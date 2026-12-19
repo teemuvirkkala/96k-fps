@@ -1,3 +1,4 @@
+import {launchRay} from '../src/bolt.js';
 // Checks dist/index.html (run `npm test`, which builds first).
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
@@ -413,4 +414,38 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   assert.equal(e.advance(0, 0, 22), -1);
   assert.equal(e.advance(0, 22, 23), 0);
   assert.ok(Math.abs(frame[64] + 12.1) < .001);
+});
+
+test('the muzzle ray hits near cover outside the crosshair and converges on the launch target', () => {
+  const e = load();
+  e.init();
+  const frame = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const ray = new Float32Array(e.memory.buffer, e.ray_ptr(), 19);
+  for (const aspect of [2, 1, .6]) {
+    e.frame(0, 0, 0, 0, 0, 0, aspect);
+    const range = e.aim_distance();
+    ray.set(frame.subarray(0,19));
+    launchRay(ray, [86,52], range, 16);
+    const point = (j,d) => ray[16+j] + d * ray[4*j+3];
+    assert.ok(Math.abs(point(0,0) - .4*86/429) < 1e-5);
+    assert.ok(Math.abs(point(1,0) - (frame[17] - .4*52/429)) < 1e-5);
+    assert.ok(Math.abs(Math.hypot(ray[3],ray[7],ray[11]) - 1) < 1e-6);
+    assert.equal(e.advance(0,0,range-.41),-1);
+    assert.equal(e.advance(0,range-.41,range),0);
+    assert.ok(Math.abs(frame[62]) < .001);
+    assert.ok(Math.abs(frame[63]-frame[17]) < .001);
+    assert.ok(Math.abs(frame[64]+12.1) < .001);
+  }
+
+  // Put a 2 cm triangle in the bolt's path, clear of the eye ray.
+  const mesh = new Float32Array(e.memory.buffer,e.ptr(2),27);
+  const target = [0,1,2].map(j => ray[16+j] + .02 * ray[4*j+3]);
+  for (const [i,x,y] of [[0,-.01,-.01],[9,.01,-.01],[18,0,.01]]) {
+    mesh.set([target[0]+x,target[1]+y,target[2]],i);
+    mesh[i+8] = 0;
+  }
+  assert.ok(e.aim_distance() > 20);
+  assert.equal(e.advance(0,0,.019),-1);
+  assert.equal(e.advance(0,.019,.021),0);
+  target.forEach((v,j) => assert.ok(Math.abs(frame[62+j]-v) < .00001));
 });

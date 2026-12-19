@@ -136,15 +136,18 @@ For fixed-camera screenshots, sampling comparisons and source maps, see
 | Plasma bolt | Left click | Tap or drag Fire, then release |
 | High Power bolt | Hold right mouse for three seconds and release | Select High Power, hold Fire until Ready, then release |
 | Toggle under-barrel flashlight | F | Tap Light |
-| Inspect or return to aim | I | Tap Inspect |
+| Inspect or return to aim | I | — |
+| Reload | R | Tap Reload |
 | Open or close nearby door | E | Tap Open or Close above Fire |
 
-On touch screens, the switch near the left thumb selects Normal or High Power
-and shows the active mode.
+Mobile play requires landscape. Where orientation lock is unavailable, rotate
+the device to resume. Power sits between Light and Reload. Normal bolts travel
+at 125 m/s and High Power bolts at 62.5 m/s. Reload starts the same three-second
+cooldown as emptying the magazine.
 Normal costs one round; High Power costs ten and needs a three-second charge.
 Drag Fire to aim while moving with your other thumb. Release Normal at any time;
 hold High Power until Ready, then release. The Open or Close button appears just
-above Fire when a door is in reach. Slide onto Cancel and lift to abort. A drag
+above Fire when a door is in reach. Tap Cancel or slide onto it and lift to abort. A drag
 starting elsewhere on the right only aims, even if it crosses Fire. Touching the
 playfield requests full screen where supported.
 

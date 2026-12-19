@@ -27,7 +27,7 @@ function setup(t) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   const events = [];
-  const input = createInput(canvas, {weapon_event: (...event) => events.push(event)}, '0', '', '');
+  const input = createInput(canvas, {interact: () => events.push(['door']), weapon_event: (...event) => events.push(event)}, '0', '', '');
   const button = name => elements.find(el => el.textContent === name);
   return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events};
 }
@@ -100,7 +100,7 @@ test('pause and resume discard a queued charged shot and movement', t => {
   assert.equal(events.at(-1)[0], 8);
 });
 
-test('keyboard and touch toggle light and inspection, firing returns to aim', t => {
+test('keyboard and touch toggle light, I inspects, firing returns to aim', t => {
   const {input, button, fire} = setup(t);
   window.onkeydown({code: 'KeyF'});
   assert.equal(input.light, true);
@@ -108,9 +108,9 @@ test('keyboard and touch toggle light and inspection, firing returns to aim', t 
   assert.equal(input.light, false);
   window.onkeydown({code: 'KeyI'});
   assert.equal(input.inspect, true);
-  button('Inspect').onclick();
+  window.onkeydown({code: 'KeyI'});
   assert.equal(input.inspect, false);
-  button('Inspect').onclick();
+  window.onkeydown({code: 'KeyI'});
   fire.onpointerdown(pointer(9));
   assert.equal(input.inspect, false);
 });
@@ -195,4 +195,25 @@ test('hidden charge feedback never masks cooldown and look cannot steal Fire', t
   assert.equal(input.feedback(100,0,.8),.8);
   fire.onpointercancel(pointer(1));
   assert.deepEqual(events.map(x => x[0]), [3,6]);
+});
+
+test('door and cancel accept a second finger without a synthesized click', t => {
+  const {input,canvas,button,events,fire} = setup(t);
+  canvas.onpointerdown(pointer(1,50,100));
+  for (const prompt of [1,-1]) {
+    input.setDoorPrompt(prompt);
+    const door = button(prompt > 0 ? 'Open' : 'Close');
+    door.onpointerdown(pointer(2));
+    door.onclick({detail:1});
+    assert.ok(input.touches[1]);
+  }
+  fire.onpointerdown(pointer(2));
+  button('Cancel').onpointerdown(pointer(3));
+  fire.onpointerup(pointer(2));
+  button('Power\nNormal').onpointerdown(pointer(3));
+  fire.onpointerdown(pointer(2));
+  button('Cancel').onpointerdown(pointer(3));
+  fire.onpointerup(pointer(2));
+  button('Reload').onpointerdown(pointer(3));
+  assert.deepEqual(events.map(x => x[0]), ['door','door',3,6,16]);
 });

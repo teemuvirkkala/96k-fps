@@ -26,23 +26,28 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     input{width:24px;height:24px;accent-color:#8ff}
     .bar button:first-child{font:bold 20px sans-serif}
     .bar button{padding:2px 4px}
-    .pad.tap button{padding:2px;font-size:13px}
-    .pad.tap button:last-child{grid-column:span 4}
-    @media(min-width:560px){div.pad.tap{width:min(530px,95vw);grid-template-columns:repeat(7,1fr)}.pad.tap button:last-child{grid-column:span 2}}
+    .pad.tap button{padding:1px;font-size:12px}
+    .pad.tap button:nth-child(-n+9){width:44px;height:44px;font-size:10px}
+    .pad.tap button:nth-child(n+6):nth-child(-n+9){font-size:20px}
+    .pad.tap button:nth-child(n+10){grid-column:span 2}
+    .pad.tap button:last-child{grid-column:span 3}
+    .rotate{position:fixed;inset:0;background:#081820;color:#8ff;display:grid;place-items:center;font:bold 16px monospace;z-index:10}
     .bar,.pad,.status,#fire,.stick{position:fixed}
     .bar,.pad{display:flex;gap:6px}
     .bar{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))}
     #d{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));padding:12px 4px;font-size:12px}
     .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 104px + env(safe-area-inset-bottom));padding:4px}
-    .power{position:fixed;left:max(8px,env(safe-area-inset-left));bottom:calc(12vh + 118px + env(safe-area-inset-bottom));min-width:72px;max-width:112px;padding:4px;font-size:12px;line-height:1.15}
+    .power{white-space:pre-line;font-size:12px;line-height:1.15}
+    .cancel{position:fixed;right:calc(9vw + 100px + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom))}
+    button{touch-action:manipulation;user-select:none}
     #h{top:56px;pointer-events:none}
     .pad{bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left))}
     .status:empty{border:0;padding:0}
     .status{top:calc(54px + max(8px,env(safe-area-inset-top)));left:max(8px,env(safe-area-inset-left));padding:2px;pointer-events:none;color:#ffbf56}
     #fire{width:clamp(74px,20vmin,88px);aspect-ratio:1;border:2px solid #8ff;border-radius:50%;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom));color:white;touch-action:none;user-select:none;white-space:pre-line}
-    .stick{border:2px solid white;border-radius:50%;width:100px;height:100px;margin:-52px;background:#10242d88;pointer-events:none}
-    .stick div{margin:34px;background:#8ff;width:32px;height:32px;border-radius:50%}
-    .pad.tap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:min(288px,90vw);max-height:45vh;overflow:auto;padding:6px}
+    .stick{border:2px solid white;border-radius:50%;width:40px;height:40px;margin:-22px;background:#10242d88;pointer-events:none}
+    .stick div{margin:11px;background:#8ff;width:18px;height:18px;border-radius:50%}
+    .pad.tap{display:grid;grid-template-columns:repeat(9,44px);max-width:92vw;max-height:45vh;overflow:auto;padding:6px}
     @media(max-width:359px){#d{font-size:11px}.bar{gap:4px}}
     [hidden]{display:none!important}
   `;
@@ -61,7 +66,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   const menu = add('dialog');
   menu.setAttribute('aria-label', 'Pause');
   menu.innerHTML = `<b>96K-FPS / PAUSED</b>
-    Drag Fire to aim and release to shoot. The left-side Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Cancel a drag by sliding onto Cancel before release.
+    Drag Fire to aim and release to shoot. The Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
@@ -85,11 +90,31 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     notice = message;
     noticeUntil = performance.now() + 1800;
   }
+  const portrait = navigator.maxTouchPoints && window.matchMedia?.('(orientation:portrait)');
+  const rotate = add('div');
+  rotate.className = 'rotate';
+  rotate.textContent = 'Rotate to landscape to play';
+  rotate.hidden = !portrait?.matches;
+  if (portrait) portrait.onchange = () => {
+    rotate.hidden = !portrait.matches;
+    if (portrait.matches) {
+      reset();
+      resetStats();
+    }
+  };
+  async function landscape() {
+    if (!navigator.maxTouchPoints) return;
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+    } catch {}
+    try { await screen.orientation.lock('landscape'); } catch {}
+  }
+  rotate.onclick = landscape;
   const input = {
     touches, lookX: 0, lookY: 0, ammo: 30,
     light: false, inspect: false, dirty: true, until: 0, charge: 0,
     get movement() { return movement | latched; },
-    get paused() { return menu.open; },
+    get paused() { return menu.open || !rotate.hidden; },
     consumeLook() { input.lookX = input.lookY = 0; },
     setDoorPrompt(value) {
       if (prompt == value) return;
@@ -119,7 +144,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (owner === fire) delete touches[triggerId];
     if (owner === fire) owner = null;
     cancel.hidden = true;
-    cancel.className = '';
+    cancel.className = tap ? '' : 'cancel';
     fire.textContent = fireLabel();
   }
   const directions = ['Right','Left','Forward','Back'].map((name, i) =>
@@ -152,6 +177,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     } else if (!tapCharging) send(1);
     fire.textContent = fireLabel();
   }
+  const light = button('Light', () => toggle('light'), pad);
   const power = button('', () => {
     if (tapCharging) abort();
     highPower = !highPower;
@@ -160,11 +186,11 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     power.textContent = highPower ? 'Power\nHigh Power' : 'Power\nNormal';
     announce(highPower ? 'High Power selected' : 'Normal selected');
     fire.textContent = fireLabel();
-  }, document.body);
+  }, pad);
   power.className = 'power';
   power.setAttribute('aria-pressed', false);
   power.setAttribute('aria-label', 'Rifle power: Normal');
-  power.hidden = !navigator.maxTouchPoints;
+
   power.textContent = 'Power\nNormal';
   function fireLabel() {
     if (tapCharging) return 'Release High Power';
@@ -180,7 +206,25 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     // A physical drag was already resolved at pointerup.
     if (tap || (!ev.detail && !ev.pointerType)) activate();
   });
-  const tools = ['light','inspect'].map(key => button(key == 'light' ? 'Light' : 'Inspect', () => toggle(key), pad));
+  function reload() {
+    abort();
+    returnToAim();
+    send(16);
+  }
+  const tools = [light, power, button('Reload', reload, pad)];
+  // Secondary touches may never synthesize a click. Keep keyboard activation.
+  for (const b of [action, cancel, ...tools]) {
+    const click = b.onclick;
+    b.onpointerdown = ev => {
+      if (!ev.button) {
+        ev.preventDefault();
+        click();
+      }
+    };
+    b.onclick = ev => {
+      if (!ev?.detail) click();
+    };
+  }
   function layout() {
     pad.className = tap ? 'pad tap' : 'pad';
     pad.hidden = fire.hidden = !tap && !navigator.maxTouchPoints;
@@ -222,6 +266,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   };
   c.tabIndex = 0;
   function resume() {
+    landscape();
     tap = option.checked;
     try { localStorage.trigger = JSON.stringify([tap]); } catch {}
     layout();
@@ -235,7 +280,6 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   menu.oncancel = resume;
   function returnToAim() {
     input.inspect = false;
-    tools[1].setAttribute('aria-pressed', false);
     input.dirty = true;
   }
   function toggle(key) {
@@ -246,7 +290,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       owner = null;
       send(8);
     }
-    tools.forEach((b,i) => b.setAttribute('aria-pressed', i ? input.inspect : input.light));
+    light.setAttribute('aria-pressed', input.light);
   }
   c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
   c.onmousedown = ev => {
@@ -269,7 +313,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       if (!ev.repeat) menu.open ? resume() : showMenu();
       return;
     }
-    if (menu.open || !playing) return;
+    if (input.paused || !playing) return;
+    if (!ev.repeat && ev.code == 'KeyR') reload();
     if (!ev.repeat && ev.code == 'KeyF') toggle('light');
     if (!ev.repeat && ev.code == 'KeyI') toggle('inspect');
     const bit = bindings[ev.code];
@@ -289,7 +334,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   // Track roles by origin. Pointer IDs (including zero) can arrive in any order.
   let triggerId;
   function begin(ev, surface) {
-    if (menu.open || ev.button || surface == fire && tap) return;
+    if (input.paused || ev.button || surface == fire && tap) return;
     if (surface == c && ev.pointerType == 'mouse') {
       c.focus();
       if (!tap && !document.pointerLockElement) c.requestPointerLock();
@@ -301,6 +346,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (surface == fire) {
       if (owner != null) return;
       ev.preventDefault();
+      cancel.className = 'cancel';
       owner = fire;
       triggerId = id;
       powerAtStart = highPower;
@@ -311,7 +357,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
         if (input.ammo < 10) announce('Need 10');
         else send(3);
       }
-    } else if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    } else if (!document.fullscreenElement) landscape();
     // The screenshot tool dispatches synthetic events with no active pointer.
     if (ev.isTrusted !== false) surface.setPointerCapture(id);
     touches[id] = [x,y,x,y,left];
@@ -328,13 +374,13 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     const x = ev.clientX, y = ev.clientY;
     if (t[4]) {
       const dx = x - t[2], dy = y - t[3], k = Math.max(1, Math.hypot(dx,dy) / 50);
-      knob.style.transform = 'translate(' + dx/k + 'px,' + dy/k + 'px)';
+      knob.style.transform = 'translate(' + dx/k*.4 + 'px,' + dy/k*.4 + 'px)';
     } else {
       input.lookX += (x - t[0]) * .006;
       input.lookY += (y - t[1]) * .006;
       if (owner == fire && triggerId == ev.pointerId) {
         const r = cancel.getBoundingClientRect();
-        cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'armed' : '';
+        cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'cancel armed' : 'cancel';
       }
     }
     t[0] = x;
@@ -347,7 +393,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     delete touches[id];
     if (t[4]) stick.hidden = true;
     if (owner !== fire || id !== triggerId) return;
-    if (!up || cancel.className) return abort();
+    if (!up || cancel.className.includes('armed')) return abort();
     if (powerAtStart) {
       if (input.ammo < 10) announce('Need 10');
       else send(2);

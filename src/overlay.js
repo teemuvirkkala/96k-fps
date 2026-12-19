@@ -454,8 +454,9 @@ export function createOverlay(c) {
     }
 
     if (inspect) return;
+    const muzzle = project(2.78, 0.56, 0);
     if (q && !reduced) {
-      const [x, y] = project(2.78, 0.56, 0);
+      const [x, y] = muzzle;
       const radius = 6 + 43 * q;
       const t = performance.now() * 0.003;
       g.save();
@@ -534,6 +535,7 @@ export function createOverlay(c) {
         g.fillRect(-3,-3,6,6);
       }
     }
+    return muzzle;
   }
   return {overlay, drawGun, cyan, hot};
 }

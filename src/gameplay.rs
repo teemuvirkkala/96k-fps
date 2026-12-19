@@ -27,7 +27,14 @@ impl Weapon {
     }
 
     pub fn event(&mut self, kind: u32, at: f32) {
-        if kind & 8 != 0 {
+        if kind == 16 {
+            self.pending = false;
+            self.charging = false;
+            if self.ammo > 0 && self.ammo < 30 {
+                self.ammo = 0;
+                self.ready = at + 3000.;
+            }
+        } else if kind & 8 != 0 {
             self.pending = false;
             self.charging = false;
         } else if kind & 1 != 0 {

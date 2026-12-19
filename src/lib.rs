@@ -229,7 +229,7 @@ pub extern "C" fn shoot(power: f32) -> i32 {
     trace(&ray, power, 0., 60.).max(0)
 }
 
-// JS retains the launch matrix and eye for each bolt. Only the segment
+// JS retains the launch matrix and muzzle for each bolt. Only the segment
 // crossed this frame can hit, using the current door and cargo geometry.
 static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
 
@@ -244,9 +244,14 @@ pub extern "C" fn advance(power: f32, start: f32, end: f32) -> i32 {
     unsafe { trace(&*(&raw const RAY), power, start, end) }
 }
 
-// -1 in flight, 0 on impact, positive vertex count on rebuild.
-fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
-    let s = unsafe { &mut *(&raw mut STATE) };
+// Aiming only selects a point. Damage and effects wait for advance().
+#[unsafe(no_mangle)]
+pub extern "C" fn aim_distance() -> f32 {
+    let s = unsafe { &*(&raw const STATE) };
+    intersect(s, &s.frame.values, 0., 60.).0
+}
+
+fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
     let mut nearest = end;
     let mut hit = s.mesh.nv;
     for i in (0..s.mesh.nv).step_by(3) {
@@ -267,12 +272,19 @@ fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
         let (u, v, w) = (edge(b, c), edge(c, a), edge(a, b));
         if u >= 0. && v >= 0. && w >= 0. && u + v + w > 0. {
             let depth = (u * a[2] + v * b[2] + w * c[2]) / (u + v + w);
-            if depth >= 0.05 && depth > start && depth <= nearest {
+            if depth > start && depth <= nearest {
                 nearest = depth;
                 hit = i;
             }
         }
     }
+    (nearest, hit)
+}
+
+// -1 in flight, 0 on impact, positive vertex count on rebuild.
+fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
+    let s = unsafe { &mut *(&raw mut STATE) };
+    let (nearest, hit) = intersect(s, f, start, end);
     if hit == s.mesh.nv { return -1; }
     for j in 0..(HIT_Z - HIT_X + 1) {
         s.frame.values[HIT_X + j] = f[FRAME_EYE_START + j]

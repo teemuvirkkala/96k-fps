@@ -89,3 +89,15 @@ test('Unified taps work below ten rounds and full release spends the last ten', 
     assert.equal(shot.power,remaining == 10 ? 1 : 0);
   }
 });
+
+test('manual reload cancels charge and refills after three seconds', () => {
+  const {event,frame} = setup();
+  event(1,0);
+  assert.equal(frame(1).ammo,29);
+  event(3,10);
+  event(16,100);
+  event(16,200);
+  event(2,3100);
+  assert.equal(frame(3099).ammo,0);
+  assert.deepEqual(frame(3100),{ammo:30,shot:false,power:0,charge:0});
+});
