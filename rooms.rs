@@ -21,7 +21,7 @@ struct Terminal {
 
 #[path = "src/connected.rs"]
 mod connected;
-pub use connected::example;
+pub use connected::{breaching, example};
 
 #[derive(Clone)]
 pub struct Section {
@@ -319,12 +319,13 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         assert!((200..=900).contains(&length));
         length
     };
-    let hits = plan.hits;
+    let (hits, resist) = (plan.hits, plan.resist);
     let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
     let mut out = format!(
         "pub(super) const DESTROY: [u32;{count}] = {masks:?};
         pub(super) const REAR_LENGTH: f32 = {:.2};
         pub(super) const BREACH_HITS: f32 = {hits}.;
+        pub(super) const BREACH_RESIST: f32 = {resist}.;
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
         pub(super) const TERMINAL_START: f32 = {:.2};
@@ -383,6 +384,15 @@ mod tests {
     }
 
     #[test]
+    fn breaching_fixture_reinforces_only_the_bay_door() {
+        let (standard, ..) = generate(&level(), &example());
+        let (reinforced, ..) = generate(&level(), &breaching());
+        assert!(standard.contains("BREACH_RESIST: f32 = 1.;"));
+        assert!(reinforced.contains("BREACH_RESIST: f32 = 2.;"));
+        assert_eq!(standard.replace("RESIST: f32 = 1.", "RESIST: f32 = 2."), reinforced);
+    }
+
+    #[test]
     fn moving_service_anchor_translates_the_chain() {
         let mut sections = level();
         sections[0].origin[1] -= 50;
@@ -435,6 +445,10 @@ mod tests {
         reject(|r| r[0].breach_hits = Some(1));
         reject(|r| r[1].breach_hits = Some(0));
         reject(|r| r[1].breach_hits = Some(3));
+        reject(|r| {
+            r[1].breach_hits = None;
+            r[1].reinforced = true;
+        });
         reject(|r| r[1].far.half = 149);
         reject(|r| r[1].cargo[0].low[0] = 0);
         reject(|r| r[1].cargo[0].low[2] = 19);
