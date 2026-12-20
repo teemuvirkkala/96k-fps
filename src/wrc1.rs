@@ -18,7 +18,7 @@ const REPEAT: u8 = 8;
 const PART: u8 = 9;
 const BEVEL: u8 = 10;
 
-const CAP: usize = if VERTICES == 0 {
+const CAP: usize = if VERTICES == 0 || cfg!(feature = "preview-api") {
     MAX_VERTICES
 } else {
     VERTICES
@@ -535,7 +535,7 @@ unsafe fn run(bytes: &[u8], config: usize, draw: bool) -> Result<Pass, ()> {
 fn validate(bytes: &[u8]) -> Result<usize, ()> {
     // SAFETY: draw=false never touches the mutable globals.
     let count = unsafe { run(bytes, 0, false)? }.vertices;
-    if count == 0 || (VERTICES != 0 && count != VERTICES) {
+    if count == 0 || (VERTICES != 0 && !cfg!(feature = "preview-api") && count != VERTICES) {
         return Err(());
     }
     Ok(count)
@@ -559,6 +559,33 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
     normals(0, BASE);
     for &(slot, start, end) in OMIT {
         if config == slot {
+            collapse(start, end);
+        }
+    }
+    COUNT
+}
+
+#[cfg(feature = "preview-api")]
+unsafe fn generate_with_omit(bytes: &[u8], config: usize, omit: &[(usize, usize, usize)]) -> usize {
+    if config >= SLOTS || validate(bytes).is_err() {
+        return 0;
+    }
+    COUNT = 0;
+    BASE = 0;
+    let Ok(pass) = run(bytes, config, true) else {
+        return 0;
+    };
+    if BASE == 0 {
+        BASE = COUNT;
+    }
+    apply_warps(BASE, config as u8, &pass.warps, pass.transforms);
+    normals(0, BASE);
+    for &(slot, start, end) in omit {
+        if config == slot {
+            if start >= end || end > COUNT {
+                COUNT = 0;
+                return 0;
+            }
             collapse(start, end);
         }
     }

@@ -43,6 +43,8 @@ const VERTICES: usize = ${report.vertices};
 const SLOTS: usize = ${modes.length};
 const OMIT: &[(usize,usize,usize)] = &[${omitted.join(',')}];
 `,
+    'weapons-preview.json': JSON.stringify({slots: modes.length, vertices: report.vertices,
+      omitted: modes.flatMap((mode, slot) => (mode.omit ?? []).map(i => [slot, ...ranges[i]]))}),
     'cues.rs': `const CUES: [(usize,f32,f32,f32,f32,f32,f32); ${sounds.length}] = [${sounds.join(',')}];\n`,
   };
 }
