@@ -23,6 +23,7 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Authoring a mesh recipe](docs/adr/0018-mesh-recipes.md#authoring-a-wall-asset)
 - [Adding and placing a mesh prefab](docs/adr/0019-mesh-prefabs.md#place-a-prefab-twice)
 - [Authoring a room section](docs/adr/0020-room-sections.md#move-a-section)
+- [Moving bay ribs and corridor pipe supports](docs/world-placements.md)
 - [Adding a rifle part and assigning motion](docs/adr/0022-shared-profiles.md#add-a-rail-light)
 
 ## Size

@@ -70,9 +70,7 @@ impl State {
             let (x, X) = span(4., 4.2);
             self.cuboid(x, 0., -21., X, 4.6, -12.4, 1, -1, -1, SOLID);
             let (x, X) = span(3.75, 4.);
-            for z in [-19., -15.] {
-                self.cuboid(x, 0., z, X, 4.6, z + 0.35, 2, -1, -1, SOLID);
-            }
+            bay_ribs!(self, x, X);
         }
         self.cuboid(-1.9, 4.1, -12.4, 1.9, 6.3, -RZ, 1, 2, -1, 0);
         // Leave clearance on both sides of the slab inside the lintel.
@@ -93,6 +91,32 @@ impl State {
         // Above the strip and outside the walkable deck. No floor contacts.
         use recipe::panel;
         wall_panels!(self);
+    }
+
+    #[inline(always)]
+    fn pipe_support(&mut self, z: f32, detailed: bool) {
+        self.cuboid(5.08, 2.2, z - 0.05, RW, 3.75, z + 0.05, 2, 2, 2, 0);
+        if detailed {
+            // Selected supports for the large positive-X pipe. The collar
+            // sits just beyond the bracket edge, where it stays visible.
+            COLLAR.emit(self, z);
+            // Paired bolt heads sit on the bracket's exposed x=5.08 face.
+            for y in [2.3, 3.65] {
+                self.cuboid(
+                    5.03,
+                    y - 0.04,
+                    z - 0.04,
+                    5.12,
+                    y + 0.04,
+                    z + 0.04,
+                    2,
+                    2,
+                    2,
+                    0,
+                );
+            }
+        }
+        self.cuboid(-RW, 2.1, z - 0.05, -5.08, 3.55, z + 0.05, 2, 2, 2, 0);
     }
 
     fn build(&mut self) {
@@ -233,32 +257,7 @@ impl State {
         self.wall_prefabs();
         // Five rack pipes clear the ribs. The return passes through the buttresses.
         PIPES.emit(self, 0.);
-        for i in 0..6 {
-            // pipe brackets, between the ribs
-            let z = i as f32 * 4. - 10.;
-            self.cuboid(5.08, 2.2, z - 0.05, RW, 3.75, z + 0.05, 2, 2, 2, 0);
-            if i & 1 == 1 {
-                // Selected supports for the large positive-X pipe. The collar
-                // sits just beyond the bracket edge, where it stays visible.
-                COLLAR.emit(self, z);
-                // Paired bolt heads sit on the bracket's exposed x=5.08 face.
-                for y in [2.3, 3.65] {
-                    self.cuboid(
-                        5.03,
-                        y - 0.04,
-                        z - 0.04,
-                        5.12,
-                        y + 0.04,
-                        z + 0.04,
-                        2,
-                        2,
-                        2,
-                        0,
-                    );
-                }
-            }
-            self.cuboid(-RW, 2.1, z - 0.05, -5.08, 3.55, z + 0.05, 2, 2, 2, 0);
-        }
+        pipe_supports!(self);
         // Sealed door behind spawn.
         // Leave the end wall visible through the frame after the slab dissolves.
         for x in [-1.9, 1.5] {
