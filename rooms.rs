@@ -32,6 +32,72 @@ struct Panel {
     fins: u8,
 }
 
+// Fixed counts preserve the collision and OTHER_VERTICES budgets.
+// World Z in cm. Each rib is mirrored by the bay's side loop.
+struct Placements {
+    bay_ribs: [i32; 2],
+    support_start: i32,
+    support_step: i32,
+}
+
+const PLACEMENTS: Placements = Placements {
+    bay_ribs: [-1900, -1500],
+    support_start: -1000,
+    support_step: 400,
+};
+
+const SUPPORT_COUNT: usize = 6;
+
+impl Placements {
+    fn compile(&self, sections: &[Section]) -> (String, String) {
+        let [a, b] = self.bay_ribs;
+        assert!((-2100..=-1275).contains(&a) && (a + 35..=-1275).contains(&b));
+        for s in sections.iter().filter(|s| s.bay) {
+            for c in &s.cargo {
+                let x = s.origin[0] + c.low[0];
+                let z = s.origin[1] + c.low[2];
+                for rib in [a, b] {
+                    assert!(
+                        (x >= -375 && x + c.size[0] <= 375)
+                            || z + c.size[2] <= rib
+                            || z >= rib + 35,
+                        "cargo intersects bay rib"
+                    );
+                }
+            }
+        }
+        let start = self.support_start;
+        let step = self.support_step;
+        assert!((-1195..0).contains(&start) && (16..=2400).contains(&step));
+        for i in 0..SUPPORT_COUNT {
+            let z = start + i as i32 * step;
+            // Bracket extends 5 cm each way, odd collars reach 11 cm forward.
+            let end = z + if i % 2 == 1 { 11 } else { 5 };
+            assert!(end <= 1200);
+            for rib in [-800, 0, 800] {
+                assert!(
+                    end <= rib - 30 || z - 5 >= rib + 30,
+                    "support intersects rib"
+                );
+            }
+        }
+        let metres = |cm: i32| format!("{:.2}", cm as f64 / 100.);
+        let ribs = format!(
+            "for z in [{}, {}] {{
+                $s.cuboid($x, 0., z, $right, 4.6, z + 0.35, 2, -1, -1, SOLID);
+            }}",
+            metres(a),
+            metres(b)
+        );
+        let supports = format!(
+            "for i in 0..{SUPPORT_COUNT} {{ let z = i as f32 * {} + {}; $s.pipe_support(z, i & 1 == 1); }}",
+            metres(step),
+            metres(start)
+        );
+        (ribs, supports)
+    }
+}
+
 pub fn level() -> Vec<Section> {
     let cube = |id, low, edge, support| Cargo {
         id,
@@ -186,8 +252,15 @@ pub fn compile(sections: &[Section]) -> String {
     if !panels.is_empty() {
         panels = vec![format!("recipe::place!($s, {});", panels.join(", "))];
     }
+    let (ribs, supports) = PLACEMENTS.compile(sections);
+    writeln!(
+        out,
+        "macro_rules! bay_ribs {{ ($s:ident, $x:ident, $right:ident) => {{{{ {ribs} }}}} }}"
+    )
+    .unwrap();
     let [hall, bay] = groups;
     for (name, body) in [
+        ("pipe_supports", supports),
         ("wall_panels", panels.join("")),
         ("bay_cargo", bay),
         ("hall_cargo", hall),
@@ -204,6 +277,65 @@ pub fn compile(sections: &[Section]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn move_assemblies() {
+        let variant = Placements {
+            bay_ribs: [-1850, -1500],
+            support_start: -975,
+            ..PLACEMENTS
+        };
+        let (ribs, supports) = variant.compile(&level());
+        assert!(ribs.contains("[-18.50, -15.00]"));
+        assert!(supports.contains("4.00 + -9.75"));
+    }
+
+    #[test]
+    fn reject_invalid_placements() {
+        for p in [
+            Placements {
+                bay_ribs: [-1900, -1870],
+                ..PLACEMENTS
+            },
+            Placements {
+                bay_ribs: [-1900, -1274],
+                ..PLACEMENTS
+            },
+            Placements {
+                support_start: -1240,
+                ..PLACEMENTS
+            },
+            Placements {
+                support_start: -810,
+                ..PLACEMENTS
+            },
+            // The fourth bracket clears the central rib but its collar overlaps by 1 cm.
+            Placements {
+                support_start: -940,
+                support_step: 300,
+                ..PLACEMENTS
+            },
+            Placements {
+                support_step: 15,
+                ..PLACEMENTS
+            },
+            Placements {
+                support_step: i32::MAX,
+                ..PLACEMENTS
+            },
+        ] {
+            assert!(std::panic::catch_unwind(|| p.compile(&level())).is_err());
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "cargo intersects bay rib")]
+    fn reject_rib_through_stack() {
+        let mut layout = level();
+        layout[0].cargo[0].low[0] = -400;
+        layout[0].cargo[1].low[0] = -390;
+        compile(&layout);
+    }
 
     #[test]
     fn translated_section() {
