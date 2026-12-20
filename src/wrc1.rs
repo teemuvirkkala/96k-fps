@@ -6,7 +6,8 @@ const MAX_TRANSFORMS: usize = 32;
 const PI: f32 = 3.14159265;
 
 const END: u8 = 0;
-const MATERIAL: u8 = 1;
+// Opcodes from MATERIAL set material * 4 + group in one byte.
+const MATERIAL: u8 = 16;
 const PLATE: u8 = 2;
 const BLOCK: u8 = 3;
 const TUBE: u8 = 4;
@@ -15,6 +16,7 @@ const TRANSFORM: u8 = 6;
 const MIRROR: u8 = 7;
 const REPEAT: u8 = 8;
 const PART: u8 = 9;
+const BEVEL: u8 = 10;
 
 const CAP: usize = if VERTICES == 0 {
     MAX_VERTICES
@@ -40,7 +42,8 @@ struct Warp {
 struct Ctx {
     material: u8,
     group: u8,
-    mirror: u8,
+    // -1 in the second copy of a MIRROR body: negate authored z.
+    sign: f32,
     offset: [f32; 3],
 }
 
@@ -54,49 +57,49 @@ struct Pass {
     transforms: usize,
 }
 
+// Reads past the block or malformed numbers set bad and yield zero. Every
+// operation checks bad before it counts or emits anything.
 struct Stream<'a> {
     bytes: &'a [u8],
     at: usize,
+    end: usize,
+    bad: bool,
 }
 
-impl<'a> Stream<'a> {
-    fn new(bytes: &'a [u8], at: usize) -> Self {
-        Self { bytes, at }
-    }
-    fn raw(&mut self, end: usize) -> Result<u8, ()> {
-        if self.at >= end {
-            return Err(());
+impl Stream<'_> {
+    fn raw(&mut self) -> u8 {
+        if self.at >= self.end {
+            self.bad = true;
+            return 0;
         }
-        let b = self.bytes[self.at];
         self.at += 1;
-        Ok(b)
+        self.bytes[self.at - 1]
     }
-    fn u16(&mut self, end: usize) -> Result<usize, ()> {
-        let a = self.raw(end)? as usize;
-        let b = self.raw(end)? as usize;
-        Ok(a | b << 8)
+    fn u16(&mut self) -> usize {
+        self.raw() as usize | (self.raw() as usize) << 8
     }
-    fn var(&mut self, end: usize) -> Result<i32, ()> {
+    fn q(&mut self) -> f32 {
         let mut x = 0u32;
         for shift in (0..35).step_by(7) {
-            let b = self.raw(end)?;
+            let b = self.raw();
             if shift == 28 && b > 15 {
-                return Err(());
+                break;
             }
             x |= ((b & 127) as u32) << shift;
             if b & 128 == 0 {
-                let sign = -((x & 1) as i32);
-                return Ok((x >> 1) as i32 ^ sign);
+                // Zigzag above a flag bit for multiples of 100 stored divided.
+                let z = x >> 1;
+                let n = (z >> 1) as i32 ^ -((z & 1) as i32);
+                if let Some(n) = n.checked_mul(if x & 1 == 0 { 1 } else { 100 }) {
+                    if (-800000..=800000).contains(&n) {
+                        return n as f32 * 0.00001;
+                    }
+                }
+                break;
             }
         }
-        Err(())
-    }
-    fn q(&mut self, end: usize) -> Result<f32, ()> {
-        let n = self.var(end)?;
-        if !(-800000..=800000).contains(&n) {
-            return Err(());
-        }
-        Ok(n as f32 * 0.00001)
+        self.bad = true;
+        0.
     }
 }
 
@@ -151,43 +154,30 @@ fn unit3(a: [f32; 3]) -> [f32; 3] {
     [a[0] / l, a[1] / l, a[2] / l]
 }
 
-unsafe fn push(m: f32, a: [f32; 3], n: [f32; 3]) {
-    let i = COUNT;
-    OUT[i] = [a[0], a[1], a[2], n[0], n[1], n[2], m];
-    COUNT += 1;
-}
+// Normals follow per range: the base after its warps, each part before it
+// may collapse.
 unsafe fn tri(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
-    let n = unit3([
-        (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
-        (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
-    ]);
-    push(m, a, n);
-    push(m, b, n);
-    push(m, c, n);
-}
-unsafe fn quad(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], mirror: bool) {
-    if mirror {
-        tri(m, a, c, b);
-        tri(m, a, d, c);
-    } else {
-        tri(m, a, b, c);
-        tri(m, a, c, d);
+    for p in [a, b, c] {
+        OUT[COUNT] = [p[0], p[1], p[2], 0., 0., 0., m];
+        COUNT += 1;
     }
 }
-unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize, mirror: bool) {
+unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize) {
     for i in 0..n {
         let j = (i + 1) % n;
-        quad(m, a[i], a[j], b[j], b[i], mirror);
+        tri(m, a[i], a[j], b[j]);
+        tri(m, a[i], b[j], b[i]);
+    }
+}
+unsafe fn fan(m: f32, cap: &[[f32; 3]; 64], n: usize) {
+    for i in 2..n {
+        tri(m, cap[0], cap[i - 1], cap[i]);
     }
 }
 
 fn transform_point(mut p: [f32; 3], ctx: Ctx) -> [f32; 3] {
     for i in 0..3 {
         p[i] += ctx.offset[i];
-        if ctx.mirror & (1 << i) != 0 {
-            p[i] = -p[i];
-        }
     }
     p
 }
@@ -200,19 +190,27 @@ fn profile(n: usize, radius: f32) -> [[f32; 2]; 64] {
     out
 }
 
-unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
-    let n = xy.len() / 2;
-    let mut p = [[0.; 2]; 64];
-    for i in 0..n {
-        p[i] = [xy[2 * i], xy[2 * i + 1]];
-    }
+// A prism along axis: plates and blocks extrude along z, tubes along their axis.
+unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f32, axis: u8, ctx: Ctx) {
+    let at = |x: f32, y: f32, h: f32| {
+        transform_point(
+            if axis == 2 {
+                [x, y, h]
+            } else if axis == 1 {
+                [x, h, y]
+            } else {
+                [h, x, y]
+            },
+            ctx,
+        )
+    };
     let mut a = [[0.; 3]; 64];
     let mut b = [[0.; 3]; 64];
     for i in 0..n {
-        a[i] = transform_point([p[i][0], p[i][1], z - d / 2. + e], ctx);
-        b[i] = transform_point([p[i][0], p[i][1], z + d / 2. - e], ctx);
+        a[i] = at(p[i][0], p[i][1], z - d / 2. + e);
+        b[i] = at(p[i][0], p[i][1], z + d / 2. - e);
     }
-    bridge(m, &a, &b, n, ctx.mirror.count_ones() % 2 != 0);
+    bridge(m, &a, &b, n);
     if e > 0. {
         for sign in [-1., 1.] {
             let mut cap = [[0.; 3]; 64];
@@ -222,89 +220,21 @@ unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
                 let u = unit2(p[j][0] - p[i][0], p[j][1] - p[i][1]);
                 let v = unit2(p[i][0] - p[k][0], p[i][1] - p[k][1]);
                 let f = e / (0.35f32.max(1. + u[0] * v[0] + u[1] * v[1]));
-                cap[i] = transform_point(
-                    [
-                        p[i][0] - (u[1] + v[1]) * f,
-                        p[i][1] + (u[0] + v[0]) * f,
-                        z + sign * d / 2.,
-                    ],
-                    ctx,
+                cap[i] = at(
+                    p[i][0] - (u[1] + v[1]) * f,
+                    p[i][1] + (u[0] + v[0]) * f,
+                    z + sign * d / 2.,
                 );
             }
-            bridge(
-                m,
-                if sign < 0. { &a } else { &b },
-                &cap,
-                n,
-                ctx.mirror.count_ones() % 2 != 0,
-            );
-            for i in 2..n {
-                if ctx.mirror.count_ones() % 2 != 0 {
-                    tri(m, cap[0], cap[i], cap[i - 1]);
-                } else {
-                    tri(m, cap[0], cap[i - 1], cap[i]);
-                }
-            }
+            bridge(m, if sign < 0. { &a } else { &b }, &cap, n);
+            fan(m, &cap, n);
         }
     } else {
-        for sign in [-1., 1.] {
-            let cap = if sign < 0. { &a } else { &b };
-            for i in 2..n {
-                if ctx.mirror.count_ones() % 2 != 0 {
-                    tri(m, cap[0], cap[i], cap[i - 1]);
-                } else {
-                    tri(m, cap[0], cap[i - 1], cap[i]);
-                }
-            }
-        }
+        fan(m, &a, n);
+        fan(m, &b, n);
     }
 }
 
-unsafe fn emit_block(m: f32, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, e: f32, ctx: Ctx) {
-    let a = x - w / 2.;
-    let b = x + w / 2.;
-    let i = y - h / 2.;
-    let j = y + h / 2.;
-    emit_plate(m, z, d, e, &[a, i, b, i, b, j, a, j], ctx);
-}
-unsafe fn emit_tube(
-    m: f32,
-    x: f32,
-    y: f32,
-    z: f32,
-    r: f32,
-    len: f32,
-    axis: u8,
-    n: usize,
-    ctx: Ctx,
-) {
-    let points = profile(n, r);
-    let mut a = [[0.; 3]; 64];
-    let mut b = [[0.; 3]; 64];
-    for i in 0..n {
-        let make = |h: f32| {
-            if axis == 2 {
-                [x + points[i][0], y + points[i][1], z + h]
-            } else if axis == 1 {
-                [x + points[i][0], y + h, z + points[i][1]]
-            } else {
-                [x + h, y + points[i][0], z + points[i][1]]
-            }
-        };
-        a[i] = transform_point(make(-len / 2.), ctx);
-        b[i] = transform_point(make(len / 2.), ctx);
-    }
-    bridge(m, &a, &b, n, ctx.mirror.count_ones() % 2 != 0);
-    for cap in [&a, &b] {
-        for i in 2..n {
-            if ctx.mirror.count_ones() % 2 != 0 {
-                tri(m, cap[0], cap[i], cap[i - 1]);
-            } else {
-                tri(m, cap[0], cap[i - 1], cap[i]);
-            }
-        }
-    }
-}
 unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
     let points = profile(10, radius);
     let mut last = [[0.; 3]; 64];
@@ -324,13 +254,7 @@ unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
             next[i] = transform_point([p[0], p[1] + points[i][1], p[2] + points[i][0]], ctx);
         }
         if have {
-            bridge(
-                if j % 3 == 0 && m == 3. { 0. } else { m },
-                &last,
-                &next,
-                10,
-                ctx.mirror.count_ones() % 2 != 0,
-            );
+            bridge(if j % 3 == 0 && m == 3. { 0. } else { m }, &last, &next, 10);
         }
         last = next;
         have = true;
@@ -348,32 +272,35 @@ unsafe fn walk(
     if depth > bytes[5] {
         return Err(());
     }
-    let mut r = Stream::new(bytes, start);
+    let mut r = Stream {
+        bytes,
+        at: start,
+        end,
+        bad: false,
+    };
     while r.at < end {
         pass.operations += 1;
         if pass.operations > 65535 {
             return Err(());
         }
-        let op = r.raw(end)?;
+        let op = r.raw();
         match op {
-            MATERIAL => {
-                ctx.material = r.raw(end)?;
-                ctx.group = r.raw(end)?;
-                if ctx.material > 8 || ctx.group > 3 {
-                    return Err(());
-                }
+            MATERIAL..=51 => {
+                ctx.material = (op - MATERIAL) >> 2;
+                ctx.group = op & 3;
             }
             TRANSFORM => {
                 let w = Warp {
-                    config: r.raw(end)?,
-                    kind: r.raw(end)?,
-                    axis: r.raw(end)?,
-                    along: r.raw(end)?,
-                    from: r.q(end)?,
-                    to: r.q(end)?,
-                    amount: r.q(end)?,
+                    config: r.raw(),
+                    kind: r.raw(),
+                    axis: r.raw(),
+                    along: r.raw(),
+                    from: r.q(),
+                    to: r.q(),
+                    amount: r.q(),
                 };
-                if pass.transforms >= MAX_TRANSFORMS
+                if r.bad
+                    || pass.transforms >= MAX_TRANSFORMS
                     || depth != 0
                     || w.config as usize >= SLOTS
                     || w.kind > 1
@@ -386,92 +313,90 @@ unsafe fn walk(
                 pass.warps[pass.transforms] = w;
                 pass.transforms += 1;
             }
-            PLATE => {
-                let n = r.raw(end)? as usize;
-                let z = r.q(end)?;
-                let d = r.q(end)?;
-                let e = r.q(end)?;
-                if !(3..=64).contains(&n) || d <= 0. || e < 0. {
+            PLATE | BLOCK | TUBE | BEVEL => {
+                let mut xy = [[0.; 2]; 64];
+                let mut n = 4;
+                let mut axis = 2;
+                let mut e = 0.;
+                let z;
+                let d;
+                if op == PLATE {
+                    n = r.raw() as usize;
+                    z = r.q() * ctx.sign;
+                    d = r.q();
+                    e = r.q();
+                    if !(3..=64).contains(&n) {
+                        return Err(());
+                    }
+                    for p in xy.iter_mut().take(n) {
+                        for x in p {
+                            *x = r.q();
+                        }
+                    }
+                } else if op != TUBE {
+                    let x = r.q();
+                    let y = r.q();
+                    z = r.q() * ctx.sign;
+                    let w = r.q();
+                    let h = r.q();
+                    d = r.q();
+                    e = r.q();
+                    if w <= 0. || h <= 0. {
+                        return Err(());
+                    }
+                    if op == BLOCK {
+                        let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
+                        xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
+                    } else {
+                        // Corners cut by e from the box at (x, y), with a shallower edge bevel.
+                        let (a, b, i, j) = (x + w, x + w - e, y + h, y + h - e);
+                        xy[..8].copy_from_slice(&[
+                            [x, y + e], [x + e, y], [b, y], [a, y + e],
+                            [a, j], [b, i], [x + e, i], [x, j],
+                        ]);
+                        n = 8;
+                        e *= 0.38;
+                    }
+                } else {
+                    let mut c = [0.; 3];
+                    for x in &mut c {
+                        *x = r.q();
+                    }
+                    c[2] *= ctx.sign;
+                    let rad = r.q();
+                    d = r.q();
+                    axis = r.raw();
+                    n = r.raw() as usize;
+                    if r.bad || rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
+                        return Err(());
+                    }
+                    // In-plane coordinates of the ring, then the centre along the axis.
+                    let (u, v) = [(1, 2), (0, 2), (0, 1)][axis as usize];
+                    let ring = profile(n, rad);
+                    for k in 0..n {
+                        xy[k] = [c[u] + ring[k][0], c[v] + ring[k][1]];
+                    }
+                    z = c[axis as usize];
+                }
+                if r.bad || d <= 0. || e < 0. {
                     return Err(());
                 }
-                let mut xy = [0.; 128];
-                for i in 0..n * 2 {
-                    xy[i] = r.q(end)?;
-                }
-
                 add(pass, plate_vertices(n, e > 0.))?;
                 if pass.draw {
-                    emit_plate(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        z,
-                        d,
-                        e,
-                        &xy[..n * 2],
-                        ctx,
-                    );
-                }
-            }
-            BLOCK => {
-                let x = r.q(end)?;
-                let y = r.q(end)?;
-                let z = r.q(end)?;
-                let w = r.q(end)?;
-                let h = r.q(end)?;
-                let d = r.q(end)?;
-                let e = r.q(end)?;
-                if w <= 0. || h <= 0. || d <= 0. || e < 0. {
-                    return Err(());
-                }
-                add(pass, plate_vertices(4, e > 0.))?;
-                if pass.draw {
-                    emit_block(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        x,
-                        y,
-                        z,
-                        w,
-                        h,
-                        d,
-                        e,
-                        ctx,
-                    );
-                }
-            }
-            TUBE => {
-                let x = r.q(end)?;
-                let y = r.q(end)?;
-                let z = r.q(end)?;
-                let rad = r.q(end)?;
-                let len = r.q(end)?;
-                let axis = r.raw(end)?;
-                let n = r.raw(end)? as usize;
-                if rad <= 0. || len <= 0. || axis > 2 || !(3..=64).contains(&n) {
-                    return Err(());
-                }
-                add(pass, 12 * n - 12)?;
-                if pass.draw {
-                    emit_tube(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        x,
-                        y,
-                        z,
-                        rad,
-                        len,
-                        axis,
-                        n,
-                        ctx,
-                    );
+                    let m = ctx.material as f32 + ctx.group as f32 * 10.;
+                    emit_plate(m, &xy, n, z, d, e, axis, ctx);
                 }
             }
             CABLE => {
-                let rad = r.q(end)?;
+                let rad = r.q();
                 let mut keys = [[0.; 3]; 4];
                 for p in &mut keys {
-                    for x in p {
-                        *x = r.q(end)?;
+                    for x in p.iter_mut() {
+                        *x = r.q();
                     }
+                    p[2] *= ctx.sign;
                 }
-                if rad <= 0. {
+                if r.bad || rad <= 0. {
                     return Err(());
                 }
                 add(pass, 32 * 10 * 6)?;
@@ -480,24 +405,26 @@ unsafe fn walk(
                 }
             }
             MIRROR | REPEAT | PART => {
-                let arg = r.raw(end)?;
+                // MIRROR walks its body again with authored z negated.
+                let arg = if op == MIRROR { 2 } else { r.raw() };
                 let mut child = ctx;
                 let mut step = [0.; 3];
                 let mut copies = 1;
                 match op {
-                    MIRROR if arg <= 2 => child.mirror ^= 1 << arg,
+                    MIRROR => copies = 2,
                     REPEAT if (1..=MAX_REPEAT).contains(&arg) => {
                         copies = arg;
                         for x in &mut step {
-                            *x = r.q(end)?;
+                            *x = r.q();
                         }
+                        step[2] *= ctx.sign;
                     }
                     PART if (arg as usize) < SLOTS => {}
                     _ => return Err(()),
                 }
-                let len = r.u16(end)?;
+                let len = r.u16();
                 let next = r.at + len;
-                if len == 0 || next > end {
+                if r.bad || len == 0 || next > end {
                     return Err(());
                 }
                 let start = pass.vertices;
@@ -508,10 +435,16 @@ unsafe fn walk(
                     for j in 0..3 {
                         child.offset[j] = ctx.offset[j] + step[j] * i as f32;
                     }
+                    if op == MIRROR && i == 1 {
+                        child.sign = -ctx.sign;
+                    }
                     walk(bytes, r.at, next, depth + 1, child, pass)?;
                 }
-                if pass.draw && op == PART && arg != pass.config {
-                    collapse(start, pass.vertices);
+                if pass.draw && op == PART {
+                    normals(start, pass.vertices);
+                    if arg != pass.config {
+                        collapse(start, pass.vertices);
+                    }
                 }
                 r.at = next;
             }
@@ -553,8 +486,8 @@ unsafe fn apply_warps(base: usize, config: u8, warps: &[Warp; MAX_TRANSFORMS], n
         }
     }
 }
-unsafe fn normals(base: usize) {
-    for i in (0..base).step_by(3) {
+unsafe fn normals(start: usize, end: usize) {
+    for i in (start..end).step_by(3) {
         let a = OUT[i];
         let b = OUT[i + 1];
         let c = OUT[i + 2];
@@ -592,7 +525,7 @@ unsafe fn run(bytes: &[u8], config: usize, draw: bool) -> Result<Pass, ()> {
     let ctx = Ctx {
         material: 0,
         group: 0,
-        mirror: 0,
+        sign: 1.,
         offset: [0.; 3],
     };
     walk(bytes, 8, end, 0, ctx, &mut pass)?;
@@ -623,7 +556,7 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
         BASE = COUNT;
     }
     apply_warps(BASE, config as u8, &pass.warps, pass.transforms);
-    normals(BASE);
+    normals(0, BASE);
     for &(slot, start, end) in OMIT {
         if config == slot {
             collapse(start, end);

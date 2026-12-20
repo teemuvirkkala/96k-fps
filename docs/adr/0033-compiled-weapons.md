@@ -70,7 +70,12 @@ charge time and cost. High Power requires a positive charge time and energy cost
    along with rules, cue data, omitted ranges and the scratch size.
 3. [WRC1](../../src/wrc1.rs) uses signed fixed-point coordinates at 0.00001
    model units, bounded child blocks, up to 32 transforms, repeat counts up to
-   32, depth up to eight and at most 100,000 expanded vertices. The same Rust
+   32, depth up to eight and at most 100,000 expanded vertices. A low flag bit
+   stores multiples of 0.001 divided by 100. Opcodes 16 to 51 set the material
+   and motion group. The compiler finds mirrored and translated runs in the
+   expanded rows: MIRROR walks its body again with authored z negated, and
+   REPEAT moves a body of up to eight rows by a constant step. Plates, blocks,
+   bevels and tubes share one prism emitter. The same Rust
    traversal validates the full stream before emitting. `weapon_generate(slot)`
    returns a vertex count or zero on failure. `weapon_ptr()` points to seven
    floats per vertex (position, normal, material with motion group). Upload
@@ -104,3 +109,39 @@ reuse one 2,630,880-byte Wasm buffer. Maximum absolute differences against
 the JS fixture were 0.0000528 for Splitrail and 0.0000372 for Longrail.
 Material and motion IDs matched exactly. The muzzle anchors remain
 `[2.78, .56, 0]` and `[4.8, .18, 0]`.
+
+## Size investigation
+
+[#139](https://github.com/teemuvirkkala/96k-fps/issues/139) measured the
+connected page after this decision. With no weapon generator or stream, the page
+was 34,727 bytes. The JS generator in `19a4c91` cost 4,936 bytes. The Rust
+generator cost 4,631 bytes and the stream 5,759. Validation cost 23 bytes.
+Each row is the final page after the change and those above it.
+
+| Change | Page | Saved |
+| --- | ---: | ---: |
+| Compiled Rust generator, before the investigation | 45,117 | |
+| Drop the unused `ring` export | 45,010 | 107 |
+| MIRROR negates authored z, no winding parity | 43,926 | 1,084 |
+| REPEAT runs of up to eight rows | 43,102 | 824 |
+| One prism emitter for plates, blocks and tubes | 42,831 | 271 |
+| BEVEL operation | 42,552 | 279 |
+| Store multiples of 0.001 divided by 100 | 41,694 | 858 |
+| Sticky stream errors, one check per operation | 41,330 | 364 |
+| Normals once per range | 41,300 | 30 |
+| Material and group in the opcode | 41,260 | 40 |
+
+The page is now 41,260 bytes, 1,597 more than `19a4c91`. The generator costs
+3,681 bytes and the stream 2,899. The base gun alone is 40,879 bytes. Longrail
+adds 381 bytes, and a third fixed attachment adds 274. The stream is
+3,593 bytes raw, down from 13,585. Each change is bit-identical to the one before,
+except repeated runs and bevels. Those add offsets and corners to decoded values
+and move coordinates by at most 0.0000184. The maximum errors against the JS
+reference are unchanged: 0.0000095 in position and 0.0000528 in normals.
+
+Rejected: shared `sn`, `cs` and `profile` helpers (+3 bytes), skipping a material
+already in effect (+5 bytes), and two-bit exponents, plate point deltas and a
+default-tube operation. Each was worse or saved under 25 bytes in the compressed
+stream alone. The world helpers
+write textured world vertices and do not match the weapon layout.
+

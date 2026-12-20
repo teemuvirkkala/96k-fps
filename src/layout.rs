@@ -27,5 +27,3 @@ pub const PTR_DETAIL: usize = 5;
 pub const PTR_CONTACT: usize = 6;
 pub const PTR_HEIGHT: usize = 7;
 pub const VERTEX_STRIDE: usize = 9;
-pub const RING_MAX: usize = 24;
-pub const RING_STRIDE: usize = 2;
