@@ -51,7 +51,7 @@ struct Door {
 
 // Original 21 solids, up to six pairs of walls with four jambs each,
 // plus the remaining cargo targets. The host checks both budgets.
-const SOLIDS: usize = if EXTRA_LIGHTS.is_empty() { 32 } else { 64 };
+const SOLIDS: usize = if EXTRA_LIGHTS.is_empty() { 32 } else { 80 };
 const MAX_VERTICES: usize = 32768;
 
 const PROFILE_POINTS: usize = 64;
@@ -106,6 +106,8 @@ struct State {
     lighting: Lighting,
     materials: Materials,
     frame: FrameOutput,
+    boost_collected: bool,
+    boost_time: f32,
 }
 
 static mut STATE: State = State {
@@ -162,6 +164,8 @@ static mut STATE: State = State {
         values: [0.; FRAME_LEN],
         time: 0.,
     },
+    boost_collected: false,
+    boost_time: 0.,
 };
 
 static mut WEAPON: gameplay::Weapon = gameplay::Weapon::new();
@@ -198,6 +202,8 @@ pub extern "C" fn init() -> i32 {
     s.player.yaw = 0.;
     s.player.pitch = 0.;
     s.frame.time = 0.;
+    s.boost_collected = false;
+    s.boost_time = 0.;
     s.door.lift = 0.;
     s.door.opening = false;
     s.destroyed = 0;
@@ -361,6 +367,16 @@ pub extern "C" fn broken_lights() -> u32 {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn boost_time() -> f32 {
+    unsafe { (*(&raw const STATE)).boost_time }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn mesh_count() -> usize {
+    unsafe { (*(&raw const STATE)).mesh.nv }
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn interact() {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
@@ -406,7 +422,9 @@ pub extern "C" fn frame(
         let held = |bit: u32| ((keys >> bit) & 1) as f32;
         let (strafe, fwd) = (held(0) - held(1) + stick_x, held(2) - held(3) + stick_z);
         let l = strafe * strafe + fwd * fwd;
-        let k = 4.5 * dt / if l > 1. { sqr(l) } else { 1. };
+        s.boost_time = mx(0., s.boost_time - dt);
+        let speed = if s.boost_time > 0. { 6.75 } else { 4.5 };
+        let k = speed * dt / if l > 1. { sqr(l) } else { 1. };
         // Reverse if someone enters the closing door's travel.
         let lift_present = s.destroyed & (1 << LIFT) == 0;
         if s.frame.values[DOOR_DAMAGE] == 0. {
@@ -416,8 +434,8 @@ pub extern "C" fn frame(
             &s.collision.solid[..s.collision.nsolid],
             0,
             (cy * strafe + sy * fwd) * k,
-            -FW,
-            FW,
+            if TERMINAL_WIDTH > 0. && s.player.pos[1] < TERMINAL_START { -TERMINAL_WIDTH - 4.5 } else { -FW },
+            if TERMINAL_WIDTH > 0. && s.player.pos[1] < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW },
         );
         let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ - 0.25 };
         let (low, high) = if lift_present && s.door.lift < 0.55 {
@@ -436,6 +454,15 @@ pub extern "C" fn frame(
             low,
             high,
         );
+        if TERMINAL_WIDTH > 0. && !s.boost_collected
+            && ab(s.player.pos[0] - (TERMINAL_WIDTH + 2.)) < 0.8
+            && ab(s.player.pos[1] - (TERMINAL_END + 5.)) < 0.8
+        {
+            s.boost_collected = true;
+            s.boost_time = 20.;
+            s.rebuild();
+            s.frame.values[WORLD_CHANGES] = WORLD_REBUILT as f32;
+        }
     }
     let [ex, ez] = s.player.pos;
     let ey = 1.65;
@@ -465,7 +492,7 @@ pub extern "C" fn frame(
     let t = s.frame.time;
     s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * 3.94;
     if old_lift != s.frame.values[DOOR_HEIGHT] {
-        s.frame.values[WORLD_CHANGES] = LIFT_MOVED as f32;
+        s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
     }
     s.frame.values[DOOR_ACTION] = if s.frame.values[DOOR_DAMAGE] > 0. || !s.player.in_reach() {
         0.

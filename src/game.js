@@ -16,6 +16,9 @@ if (!gl) throw 'WebGL2 is not available';
 
 WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   let n = e.init();
+  const boost = document.createElement('div');
+  boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
+  document.body.append(boost);
   const side = DIAGNOSTICS ? globalThis.capture.prepare(e) : 512;
   const M = e.memory.buffer;
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
@@ -268,6 +271,8 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     input.audio.frame(F[DOOR_HEIGHT]);
     input.setDoorPrompt(F[DOOR_ACTION]);
+    const boostTime = e.boost_time();
+    boost.textContent = boostTime > 0 ? 'SPEED BOOST ' + Math.ceil(boostTime) + 's' : '';
     input.consumeLook();
 
     // Keep the Wasm world's changes independent of the action that caused them.
@@ -276,7 +281,8 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     const changes = F[WORLD_CHANGES];
     let changed = changes & LIFT_MOVED ? SHADOW : 0;
     if (changes & WORLD_REBUILT) {
-      n = shotCount;
+      if (!shotCount) removed = 0;
+      n = e.mesh_count();
       changed |= MESH | CONTACT | SHADOW;
     }
     if (changed & MESH) {

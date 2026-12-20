@@ -21,7 +21,7 @@ const load = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).ex
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '3a3eec54635a74a9d8664aa0ed026a6e7076f71a0168a08f6c48a2ff2b172496';
+const GOLDEN = 'c1bc5d4222181d41aa0fcdf71c580cf38ab07b96b4a86e0efd71009be3c07108';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);

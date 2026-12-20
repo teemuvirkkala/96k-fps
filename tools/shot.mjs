@@ -50,11 +50,14 @@ if (connected || process.argv.includes('--pipe-support-x')) {
     ['breach', [0, -23, 0, 0]],
     ['rear', [0, 8, Math.PI, .1]],
     ['return', [-.5, -29, Math.PI, .1]],
+    ['terminal', [0, -32, 0, .05]],
+    ['maintenance', [6, -37, 0, .05]],
+    ['hidden-store', [11, -43.5, Math.PI / 2, .05]],
+    ['vault', [0, -50, 0, .05]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
   for (const [name, view] of views) {
-    const {images, renderer, resolution} = await page.evaluate((view) => capture.draw({
-      view, crop: [332, 182, 616, 330],
-    }), view);
+    const crop = map ? [250, Math.round(height / 2 - 100), 600, 200] : [332, 182, 616, 330];
+    const {images, renderer, resolution} = await page.evaluate(({view, crop}) => capture.draw({view, crop}), {view, crop});
     if (map) {
       const png = await page.evaluate(annotate, {src: images.full, ...overhead});
       writeFileSync(out + 'level.png', Buffer.from(png, 'base64'));

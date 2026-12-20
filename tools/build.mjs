@@ -50,6 +50,9 @@ const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
 const lights = layout.FRAME_LIGHTS_LEN / 8;
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
+const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
+const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
+const terminalWidth = /const TERMINAL_WIDTH: f32 = ([\d.]+);/.exec(rooms)[1];
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   '-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
@@ -63,6 +66,7 @@ const glsl = (f) => {
   const lines = readFileSync(at('src/shaders/' + f), 'utf8')
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
       .replaceAll('BAY_DEPTH', Number.isInteger(depth) ? depth + '.' : String(depth))
+      .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL_HALF_WIDTH', terminalWidth)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

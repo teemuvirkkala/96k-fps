@@ -138,7 +138,8 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
             writeln!(plan.calls, "$s.segment({i}, {args});").unwrap();
         }
     }
-    assert!(solids <= 64, "collision capacity");
+    // Reserve room for the terminal's walls and cargo when a chain is present.
+    assert!(solids <= if runs.is_empty() { 32 } else { 63 }, "collision capacity");
     plan.vertices += (next - BASE_CARGO) * 66;
     plan
 }
