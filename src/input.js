@@ -39,7 +39,9 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     .bar,.pad{display:flex;gap:6px}
     .bar{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))}
     #d{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));padding:12px 4px;font-size:12px}
-    .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 104px + env(safe-area-inset-bottom));padding:4px}
+    .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 152px + env(safe-area-inset-bottom));padding:4px}
+    .arms{position:fixed;display:flex;gap:6px;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + clamp(74px,20vmin,88px) + 10px + env(safe-area-inset-bottom))}
+    .arms button{font-size:12px;padding:2px 6px}
     .power{white-space:pre-line;font-size:12px;line-height:1.15}
     .cancel{position:fixed;right:calc(9vw + 100px + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom))}
     button{touch-action:manipulation;user-select:none}
@@ -72,7 +74,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     Drag Fire to aim and release to shoot. The Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
-    <p>Switch weapons with 1, 2, Q, the mouse wheel or Weapon. The Longrail holds 10 rounds: hold the right button or set Scope to look through its scope.</p>
+    <p>Switch weapons with 1, 2, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). The Longrail holds 10 rounds: hold the right button or set Scope to look through its scope.</p>
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
   const option = menu.querySelector('input');
   option.checked = tap;
@@ -201,6 +203,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     power.setAttribute('aria-label', (charges() ? 'Rifle power: ' : 'Scope: ') + (highPower ? on : off));
     power.textContent = name + '\n' + (highPower ? on : off);
     swap.textContent = 'Weapon\n' + weapons[input.slot].name;
+    picks.forEach((b, k) => b.setAttribute('aria-pressed', k == input.slot));
     fire.textContent = fireLabel();
   }
   function fireLabel() {
@@ -221,8 +224,13 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     labels();
     announce(weapons[slot].name);
   }
+  // Tap controls cycle weapons from the pad. Drag controls put one button
+  // per weapon above Fire, under the right thumb.
   const swap = button('', () => equip(input.slot + 1), pad);
   swap.className = 'power';
+  const arms = add('div');
+  arms.className = 'arms';
+  const picks = weapons.map(({name}, k) => button(name, () => equip(k), arms));
   function activate() {
     if (owner == null) {
       returnToAim();
@@ -240,7 +248,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   }
   const tools = [light, power, button('Reload', reload, pad), swap];
   // Secondary touches may never synthesize a click. Keep keyboard activation.
-  for (const b of [action, cancel, ...tools]) {
+  for (const b of [action, cancel, ...tools, ...picks]) {
     const click = b.onclick;
     b.onpointerdown = ev => {
       if (!ev.button) {
@@ -256,6 +264,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     pad.className = tap ? 'pad tap' : 'pad';
     pad.hidden = fire.hidden = !tap && !navigator.maxTouchPoints;
     for (const b of pad.children) b.hidden = !tap && !tools.includes(b);
+    swap.hidden = !tap;
+    arms.hidden = tap || !navigator.maxTouchPoints;
     fire.id = tap ? '' : 'fire';
     (tap ? pad : document.body).append(fire);
     labels();

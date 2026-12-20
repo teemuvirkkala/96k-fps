@@ -4,8 +4,8 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.12.0-alpha
 
-- Add the Longrail, a 10-round weapon with a 4x scope, as recipe data over the rifle's mesh.
-- Switch weapons with 1, 2, Q, the mouse wheel or Weapon. The rifle reshapes into the next weapon.
+- Add the Longrail, a 10-round weapon with a 10x scope and 250 m/s bolts, as recipe data over the rifle's mesh.
+- Switch weapons with 1, 2, Q, the mouse wheel or the buttons above Fire. The rifle reshapes into the next weapon.
 
 ## 0.11.0-alpha
 

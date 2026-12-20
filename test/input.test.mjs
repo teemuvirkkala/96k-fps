@@ -271,3 +271,15 @@ test('holding the secondary button scopes the Longrail without a trigger event',
   window.onmousemove({movementX: 40, movementY: 0});
   assert.equal(input.lookX, 40 * .0025 / 4, 'aim slows down by the zoom');
 });
+
+test('drag controls show one weapon button per recipe above Fire', t => {
+  const {input, button, events} = setup(t);
+  const long = button('LONGRAIL'), split = button('SPLITRAIL');
+  assert.equal(button('Weapon\nSPLITRAIL').hidden, true, 'the pad does not cycle weapons');
+  assert.equal(split['aria-pressed'], 'true');
+  long.onpointerdown({button: 0, preventDefault() {}});
+  assert.equal(input.slot, 1, 'a second finger switches without a synthesized click');
+  assert.deepEqual([split['aria-pressed'], long['aria-pressed']], ['false', 'true']);
+  long.onclick({detail: 1});
+  assert.equal(events.filter(x => x[0] == 'select').length, 1);
+});

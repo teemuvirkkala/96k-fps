@@ -7,8 +7,8 @@ phones.
 
 **Version 0.12.0-alpha** adds a second weapon, the Longrail, defined as
 [recipe data over the rifle's mesh](docs/adr/0031-weapon-table.md). Press 2, Q, turn the
-mouse wheel or tap Weapon to watch the rifle reshape into it. It holds 10 rounds; hold the
-right mouse button or set Scope to look through its 4x scope.
+mouse wheel or tap LONGRAIL above Fire to watch the rifle reshape into it. It holds 10 rounds and
+fires bolts at twice the speed; hold the right mouse button or set Scope to look through its 10x scope.
 Build the [connected room example](docs/adr/0030-connected-rooms.md) with
 `CONNECTED=1 npm run build`. The normal build keeps the original level.
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
@@ -41,10 +41,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 51,551 | 22,624 |
+| JS + shaders | 52,041 | 22,734 |
 | wasm | 24,304 | 12,955 |
-| Payload (JS + wasm together) | 75,858 | 37,361 |
-| **dist/index.html** | | **38,125 (38.8% of the budget)** |
+| Payload (JS + wasm together) | 76,348 | 37,471 |
+| **dist/index.html** | | **38,235 (38.9% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

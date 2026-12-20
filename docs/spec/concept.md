@@ -287,10 +287,11 @@ The rifle shows remaining shots and charge progress. Emptying it starts a
 three-second cooldown. Toggle the flashlight with F or Light and the side
 view with I or Inspect. Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
 
-Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap Weapon to switch to the
+Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap LONGRAIL above Fire to switch to the
 Longrail. The rifle reshapes from stock to muzzle into a long-barrelled weapon with a
-scope while its parts glow. The Longrail holds 10 rounds and fires one fast bolt every
-0.9 s. Hold the right mouse button, or set the touch switch to Scope, for a 4x view with
+scope while its parts glow. The Longrail holds 10 rounds and fires one 250 m/s bolt, twice
+the Splitrail's speed, every 0.9 s. Hold the right mouse button, or set the touch switch
+to Scope, for a 10x view with
 a reticle, the range and the rounds left. Aim slows down to match. Each weapon keeps its
 own magazine. See [ADR-0031](../adr/0031-weapon-table.md).
 
