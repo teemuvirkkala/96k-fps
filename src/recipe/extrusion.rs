@@ -53,3 +53,26 @@ impl<const W: usize, const N: usize> Extrusion<W, N> {
         }
     }
 }
+
+// Same batch interface as Placement. The host sorts endpoints and supplies
+// centres in sweep coordinates. Only transverse bundles need a rotation.
+#[allow(dead_code)]
+pub(crate) struct Pipes<const N: usize, const ACROSS: bool>(pub(crate) Extrusion<3, N>);
+
+#[allow(dead_code)]
+impl<const N: usize, const ACROSS: bool> Pipes<N, ACROSS> {
+    pub(crate) const fn vertices(&self) -> usize {
+        self.0.vertices()
+    }
+
+    pub(crate) fn emit(&self, state: &mut crate::State) {
+        let start = state.mesh.nv;
+        self.0.emit(state, 0.);
+        if ACROSS {
+            for v in &mut state.mesh.verts[start..state.mesh.nv] {
+                (v[0], v[2]) = (v[2], -v[0]);
+                (v[3], v[5]) = (v[5], -v[3]);
+            }
+        }
+    }
+}

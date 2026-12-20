@@ -7,15 +7,16 @@
 Extend [ADR-0019](0019-mesh-prefabs.md) with a host-only library of named
 panels and groups. [rooms.rs](../../rooms.rs) appends the flattened roots
 after the section panels in the same placement batch. The runtime still sees
-only flat box streams. The generated test batch is included only by Rust tests.
+flat placements. Only Rust tests include the generated examples.
 
 Declare parts in any order. The [compiler](../../src/prefabs.rs) checks every
 definition, including unused and zero-copy references. It rejects duplicate or
 missing names, cycles, paths longer than 16 named parts, turns outside 0–3,
-and repeat or fin counts outside 0–32. It caches subtree depth and box count,
+and repeat or fin counts outside 0–32. With [ADR-0028](0028-assembly-parameters.md),
+it caches subtree depth and vertex count per parameter set,
 using checked 32-bit multiplication and addition before allocating expanded
 calls. Empty branches emit nothing. The absolute limit is 32,768 vertices
-at 36 per box. The existing placement macro checks the combined batch against
+at 36 per box or 60 per pipe. The existing placement macro checks the combined batch against
 the remaining world budget at compile time and again before emission.
 
 Visit children in declaration order, finishing each copy before the next.
