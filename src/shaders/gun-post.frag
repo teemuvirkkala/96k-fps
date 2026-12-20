@@ -16,7 +16,8 @@
    float t=(float(j)+1.)/24.;
    vec4 b=texture(A,uv+B*dir*t);
    float diff=b.a-a.a;
-   ao+=smoothstep(.004+.008*t,.018+.022*t,diff)*(1.-smoothstep(.054,.13,diff));
+   // Depth differences in units of .115 per model unit, set by gun.frag.
+   ao+=smoothstep(.0034+.0067*t,.0151+.0185*t,diff)*(1.-smoothstep(.0453,.109,diff));
    glow+=b.rgb*smoothstep(.71,.95,max(b.b,b.r))*(1.-smoothstep(.16,.55,min(b.r,b.b)));
   }
   vec3 c=a.rgb*(1.-min(.59,ao*.059))+glow*.022;

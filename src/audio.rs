@@ -1,11 +1,20 @@
 // Mono at 16 kHz. Duration (ms), start/end Hz, attack/release ms, gain, noise mix.
-const CUES: [(usize, f32, f32, f32, f32, f32, f32); 5] = [
+// Rows 0 and 2 are the Splitrail's shots, 1 its charge, 3 and 4 the lift and 5
+// the Longrail's shot. Attacks under 10 ms sweep fast at first like a shot.
+const CUES: [(usize, f32, f32, f32, f32, f32, f32); 6] = [
     (180, 360., 68., 6., 174., 0.21, 0.19),
     (3000, 68., 305., 2400., 100., 0.09, 0.),
     (540, 225., 40., 9., 531., 0.27, 0.32),
     (670, 48., 113., 85., 160., 0.15, 0.48),
     (670, 98., 38., 60., 110., 0.16, 0.56),
+    (420, 610., 46., 2., 416., 0.3, 0.42),
 ];
+
+/// The music loop follows the cues, at id `cue_count()`.
+#[unsafe(no_mangle)]
+pub extern "C" fn cue_count() -> usize {
+    CUES.len()
+}
 
 static mut PCM: [f32; LOOP] = [0.; LOOP];
 
@@ -32,7 +41,7 @@ pub extern "C" fn synth(id: usize) -> *const f32 {
     let mut seed = 1u32;
     for (i, sample) in out[..=last].iter_mut().enumerate() {
         let t = i as f32 / last as f32;
-        let sweep = if id == 0 || id == 2 {
+        let sweep = if attack < 10. {
             (1. - t) * (1. - t)
         } else {
             1. - t

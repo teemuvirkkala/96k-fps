@@ -2,6 +2,7 @@ import {boltRadius, launchRay, recoilAt} from './bolt.js';
 import {createHud} from './hud.js';
 import {createOverlay} from './overlay.js';
 import {createInput} from './input.js';
+import {weapons} from './weapons.js';
 import {compileProgram, createPostPass} from './render.js';
 // Runs inside the packed page. The loader passes the wasm bytes as `W`;
 // the build replaces VS and FS with the minified shaders.
@@ -150,7 +151,11 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, cyan, hot} = createOverlay(c, e);
+  const {overlay, drawGun, select, cyan, hot} = createOverlay(c, e);
+  // The weapon on screen, the time its switch began and how far the scope is up.
+  // The scene is drawn through view: the camera with the scope's zoom applied.
+  let slot = 0, switched = -Infinity, scope = 0;
+  const view = new Float32Array(16);
   let last = 0, frames = 0, second = 0, worst = 0, gpu = 0, gpuFrames = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, cyan, hot, () => {
@@ -196,7 +201,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     // Advance existing bolts before launching another. Do not move on resume.
     for (let i = bolts.length - 1; i >= 0; i--) {
       const b = bolts[i], start = b.distance;
-      b.distance += dt * (b.power ? 62.5 : 125);
+      b.distance += dt * (b.power ? 62.5 : b.speed);
       if (b.distance <= start) continue;
       ray.set(b.ray);
       const result = e.advance(b.power, start, b.distance);
@@ -220,7 +225,22 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       }
       if (result >= 0 || b.distance > 60) bolts.splice(i, 1);
     }
-    const weapon = e.weapon_update(now), ammo = weapon >>> 22;
+    const weapon = e.weapon_update(now), ammo = weapon >>> 22 & 127;
+    if (weapon >>> 29 != slot) {
+      select(slot, weapon >>> 29);
+      slot = weapon >>> 29;
+      switched = now;
+    }
+    const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
+    input.morph = reduced.matches ? +(equip == 1) : equip;
+    const raise = input.scoped && !input.inspect && equip == 1;
+    scope = reduced.matches ? +raise : Math.min(1, Math.max(0, scope + (raise ? dt : -dt) * 7));
+    const zoom = 1 + (recipe.zoom - 1) * scope * scope;
+    input.zoom = zoom;
+    input.scope = scope;
+    if (scope == 1) input.range = e.aim_distance();
+    view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
+    for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
     const charge = input.feedback(now, ammo, (weapon & 2047) / 1000);
     if (charge != input.charge || ammo != input.ammo) input.dirty = true;
     input.charge = charge;
@@ -228,21 +248,23 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     const fired = weapon & 1 << 21;
     const power = (weapon >>> 11 & 1023) / 1000;
     if (fired) {
-      input.audio.shot(power);
+      input.audio.shot(power ? 2 : recipe.cue);
       input.kickPower = power;
+      input.kick = recipe.kick;
       input.firedAt = reduced.matches ? -Infinity : now;
     }
-    const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches);
+    const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = ammo && charge && !input.inspect && !reduced.matches;
-    if (fired || input.dirty || recoil || animateOrb || overlay.width != w || overlay.height != h) {
+    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
       const muzzle = drawGun(w, h, input, recoil, reduced.matches);
       if (fired) {
         const launch = F.slice(0, ray.length);
         launchRay(launch, muzzle, e.aim_distance(), FRAME_EYE_START);
-        bolts.push({ray: launch, power, distance: 0});
+        bolts.push({ray: launch, power, distance: 0, speed: recipe.speed});
       }
-      input.dirty = recoil;
+      // Draw once more after a switch ends or the scope comes down.
+      input.dirty = recoil || scope || equip < 1;
     }
     input.audio.frame(F[DOOR_HEIGHT]);
     input.setDoorPrompt(F[DOOR_ACTION]);
@@ -291,7 +313,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     gl.bindFramebuffer(FB, sceneBuffer);
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.uniformMatrix4fv(uV, false, F, FRAME_VIEW_START, FRAME_VIEW_LEN);
+    gl.uniformMatrix4fv(uV, false, view);
     gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
     gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
     gl.uniform4f(impact, F[HIT_X], F[HIT_Y], F[HIT_Z], Math.max(0, (hitUntil - now) / 150) * (1 + hitPower * 5));
@@ -310,8 +332,8 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     if (bolts.length || age < 1 || glass.length) {
       gl.useProgram(plasma);
-      gl.uniformMatrix4fv(pv, false, F, FRAME_VIEW_START, FRAME_VIEW_LEN);
-      const scale = 1.43 * Math.min(w, h);
+      gl.uniformMatrix4fv(pv, false, view);
+      const scale = 1.43 * Math.min(w, h) * zoom;
       gl.uniform2f(pr, scale / w, scale / h);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);

@@ -129,6 +129,11 @@ the result. A weapon can reuse existing firing rules. A new mechanic is outside 
 Keep a reproducible example, identify the files changed and report any missing operation
 that still forces a code change. Measure the first asset and a second variant separately.
 
+Weapons failed this benchmark at 0.11.0-alpha: only kick, spread and sounds were data.
+Since 0.12.0-alpha a weapon is a row in `RULES` and in `src/weapons.js` over the shared
+base mesh. The Longrail is the first such row, and a third weapon needs no code. See
+[ADR-0031](../adr/0031-weapon-table.md) for the operations that still need code.
+
 ```text
 Offline authoring (source tables or editor)
   → host compiler (validate, resolve references, fold constants)
@@ -281,6 +286,13 @@ leaving a small plume of steam. Shooting a lower box also vaporizes its load.
 The rifle shows remaining shots and charge progress. Emptying it starts a
 three-second cooldown. Toggle the flashlight with F or Light and the side
 view with I or Inspect. Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
+
+Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap Weapon to switch to the
+Longrail. The rifle reshapes from stock to muzzle into a long-barrelled weapon with a
+scope while its parts glow. The Longrail holds 10 rounds and fires one fast bolt every
+0.9 s. Hold the right mouse button, or set the touch switch to Scope, for a 4x view with
+a reticle, the range and the rounds left. Aim slows down to match. Each weapon keeps its
+own magazine. See [ADR-0031](../adr/0031-weapon-table.md).
 
 In 0.4.0-alpha the corridor connects to an 8 m wide service bay. The lift door
 responds to E or a contextual touch button within 2.5 m of the doorway on either

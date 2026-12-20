@@ -29,7 +29,8 @@ export function createAudio(e) {
         voices.delete(oldest);
       }
       const source = context.createBufferSource();
-      source.buffer = buffers[id];
+      // Id -1 is the music loop, which follows the cues.
+      source.buffer = buffers.at(id);
       source.volume = context.createGain();
       source.connect(source.volume).connect(context.destination);
       source.loop = loop;
@@ -60,7 +61,7 @@ export function createAudio(e) {
       try {
         if (!context) {
           context = new AudioContext();
-          buffers = [0,1,2,3,4,5].map(id => {
+          buffers = Array.from({length: e.cue_count() + 1}, (_, id) => {
             const n = e.cue_len(id), buffer = context.createBuffer(1, n, 16000);
             buffer.copyToChannel(new Float32Array(e.memory.buffer, e.synth(id), n), 0);
             return buffer;
@@ -73,12 +74,12 @@ export function createAudio(e) {
       } catch {}
     },
     frame(lift) {
-      if (!music && !document.hidden && document.hasFocus()) music = play(5, true);
+      if (!music && !document.hidden && document.hasFocus()) music = play(-1, true);
       const next = Math.sign(lift - height);
       if (next && next != direction) play(next > 0 ? 3 : 4);
       height = lift;
       direction = next;
     },
-    shot(power) { play(power ? 2 : 0); },
+    shot(cue) { play(cue); },
   };
 }

@@ -1,4 +1,5 @@
 import {launchRay} from '../src/bolt.js';
+import {weapons} from '../src/weapons.js';
 // Checks dist/index.html (run `npm test`, which builds first).
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
@@ -333,23 +334,33 @@ test('ring scratch is bounded and returns counterclockwise XY pairs', () => {
   for (const n of [2, 25]) assert.throws(() => e.ring(n, 1), WebAssembly.RuntimeError);
 });
 
-function checkRifle(data) {
-  assert.equal(data.length, 89496 * 7);
+// One upload per weapon in src/weapons.js: the shared base mesh reshaped
+// for it, then each weapon's own parts. Another weapon's parts collapse to a
+// point, so their triangles are degenerate and draw nothing.
+const BASE_VERTICES = 89496;
+function checkRifle(data, k) {
+  assert.equal(data.length % 21, 0);
   const groups = new Set();
+  let solid = 0;
   for (let i = 0; i < data.length; i += 21) {
     const [x,y,z,nx,ny,nz,id, bx,by,bz,,,,, cx,cy,cz] = data.subarray(i, i + 21);
     assert.ok(Number.isInteger(id) && id >= 0 && id < 39 && id % 10 <= 8);
     groups.add(Math.floor(id / 10));
+    const u = bx-x, v = by-y, w = bz-z, r = cx-x, s = cy-y, t = cz-z;
+    const a = v*t-w*s, b = w*r-u*t, c = u*s-v*r, point = !u && !v && !w && !r && !s && !t;
     for (let j = i; j < i + 21; j += 7) {
-      assert.ok(Math.abs(data[j]) < 3 && Math.abs(data[j+1]) < 1.4 && Math.abs(data[j+2]) < .8);
+      // The Splitrail draws within its original box; other weapons may reach further forward.
+      assert.ok(data[j] > -3.2 && data[j] < (k || point ? 4.8 : 3) && Math.abs(data[j+1]) < 1.6 && Math.abs(data[j+2]) < .8);
       assert.equal(data[j+6], id);
       for (let k = 3; k < 6; k++) assert.equal(data[j+k], data[i+k]);
     }
-    const u = bx-x, v = by-y, w = bz-z, r = cx-x, s = cy-y, t = cz-z;
-    const a = v*t-w*s, b = w*r-u*t, c = u*s-v*r;
     assert.ok(Math.abs(Math.hypot(nx,ny,nz) - 1) < 1e-6);
+    if (point) continue;
+    solid += 3;
     assert.ok(a*nx + b*ny + c*nz > .999 * Math.hypot(a,b,c));
   }
+  if (!k) assert.equal(solid, BASE_VERTICES, 'the Splitrail draws only the base mesh');
+  else assert.ok(solid >= BASE_VERTICES + (weapons[k].parts.length ? 3 : 0), 'own parts add triangles');
   assert.deepEqual(groups, new Set([0,1,2,3]));
 }
 
@@ -385,8 +396,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const gun = new Proxy({
     getProgramParameter: () => true,
     bufferData(_, data) {
-      gunUploads++;
-      checkRifle(data);
+      checkRifle(data, gunUploads++);
       rifle = data;
       assert.notEqual(data.buffer, e.memory.buffer);
       initial = fingerprint();
@@ -421,7 +431,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const y = Math.fround(4.38);
   const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17]];
   tick(1);
-  assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24]]);
+  // Both halves of the switch blend start on the Splitrail.
+  assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 1);
   assert.deepEqual(uploads.splice(0), expected);
   assert.equal(meshUploads, 0);
@@ -477,7 +488,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(meshUploads, 1, 'destruction uploads the mesh once');
   assert.equal(contactUploads, 1, 'destruction uploads contacts once');
   assert.equal(fingerprint(), initial);
-  assert.equal(gunUploads, 1, 'all poses reuse the original gun mesh');
+  assert.equal(gunUploads, weapons.length, 'all poses reuse one mesh per weapon');
   assert.ok(gunDraws > 1, 'the gun redraws for firing');
 });
 
