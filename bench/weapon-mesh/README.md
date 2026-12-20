@@ -1,7 +1,8 @@
 # Variant C: compact numeric Rust weapon recipes
 
-This directory is an isolated experiment for issue #134. It is not imported by
-the normal `src/game.js` build, so the playable page remains variant A.
+The isolated harness for #134 now shares the production WRC1 encoder and Rust
+decoder. Its external stream ABI below is specific to the harness. See
+[ADR-0033](../../docs/adr/0033-compiled-weapons.md) for the playable page.
 
 ## Toolchain setup
 

@@ -18,6 +18,7 @@ unsafe extern "C" {
 
 mod audio;
 mod gameplay;
+mod weapon_mesh;
 mod geometry;
 #[allow(dead_code)]
 mod layout {

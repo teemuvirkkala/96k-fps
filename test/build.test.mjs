@@ -28,7 +28,7 @@ test('the page fits in 96 KiB', () => {
 });
 
 test('attachment builders and assembly names stay on the host', () => {
-  assert.doesNotMatch(js, /invalid vent rings|mount outside tube|invalid base assemblies|fasteners/);
+  assert.doesNotMatch(js, /invalid vent rings|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
 });
 
 test('the payload unpacks into the JS and a wasm module that needs no imports', () => {
@@ -403,7 +403,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     bufferData(_, data) {
       checkRifle(data, gunUploads++);
       rifle = data;
-      assert.notEqual(data.buffer, e.memory.buffer);
+      assert.equal(data.buffer, e.memory.buffer);
+      assert.equal(data.byteOffset, e.weapon_ptr());
       initial = fingerprint();
       assert.ok(data.length > 0 && data.length % 21 === 0);
       assert.ok(data.every(Number.isFinite));
