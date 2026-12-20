@@ -43,6 +43,12 @@ move. The ammo display, name plate and muzzle follow the same blend through
 `warp()` and `sweep()` in `src/weapons.js`. Reduced motion swaps at the end
 instead of blending.
 
+**Scale.** A model unit is about 10 cm. The overlay draws the gun 4.7 units
+from the eye with the world camera's focal length (435 per 600 units against
+1.43 / 2), and a rifle sits about 47 cm from the eye. The grip, 1.1 by 0.39
+units, matches a hand at that scale. The Longrail's scope has a 30 mm tube
+and a 40 mm objective lens, and is 350 mm long.
+
 **Scope.** A weapon with no charge time ignores the secondary trigger.
 Holding the right mouse button or setting the touch mode switch to Scope
 lowers the gun and scales the camera's clip x and y by up to `zoom`. Look
@@ -55,15 +61,16 @@ the Longrail's muzzle is not discarded. The post pass thresholds scale with it.
 
 ## Benchmark result after this change
 
-The Longrail uses 4 warps, 19 parts, one rules row, one kick track and one
+The Longrail uses 4 warps, 20 parts, one rules row, one kick track and one
 cue. A third weapon that reuses the existing mechanics is data only:
 
 1. Add a row to `RULES` and an entry to `weapons`.
 2. Optionally add a row to `tracks` and to `CUES` and name them in the
    entry. A cue attack under 10 ms sweeps like a shot.
 
-The Q key, the wheel and the Weapon button cycle through every row. Digit
-keys reach the first nine. Remaining code changes: a secondary mode other
+The Q key, the wheel and the Tap controls Weapon button cycle through every
+row. Drag controls show one button per row in a row above Fire, under the
+right thumb. Digit keys reach the first nine. Remaining code changes: a secondary mode other
 than charge or scope, new bolt behaviour on impact, and moving or hiding
 base parts selectively. Warps move every vertex in their span.
 

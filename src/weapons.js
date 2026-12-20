@@ -9,17 +9,20 @@
 //   `axis`; with axis == along it stretches the span and shifts what lies past
 //   it. Kind 1 scales `axis` about zero by mix(1, amount, ramp).
 // parts: [helper, material, ...arguments] for plate, block, tube or bevel in
-//   src/overlay.js, in the weapon's own (warped) coordinates.
+//   src/overlay.js, in the weapon's own (warped) coordinates. A model unit is
+//   about 10 cm: the overlay draws the gun 4.7 units from the eye with the
+//   world camera's focal length, and a rifle sits about 47 cm from the eye.
 // secondary: what the secondary trigger does, 'High Power' (charge, with a
 //   charge time in RULES) or 'Scope' (hold to look through it at `zoom`).
 // kick: [track in src/bolt.js, milliseconds] for an uncharged shot.
-// cue: sound row in CUES in src/audio.rs. speed: bolt speed in m/s.
+// cue: sound row in CUES in src/audio.rs. speed: uncharged bolt speed in m/s.
 // muzzle: where bolts start, in the weapon's coordinates, if not the base
 //   muzzle reshaped by the warps.
 export const weapons = [
   {name: 'SPLITRAIL', secondary: 'High Power', kick: [0, 120], cue: 0, speed: 125, zoom: 1,
     warps: [], parts: []},
-  {name: 'LONGRAIL', secondary: 'Scope', kick: [3, 420], cue: 5, speed: 250, zoom: 4, muzzle: [4.8, .18, 0],
+  // Twice the Splitrail's bolt speed, and a 10x scope.
+  {name: 'LONGRAIL', secondary: 'Scope', kick: [3, 420], cue: 5, speed: 250, zoom: 10, muzzle: [4.8, .18, 0],
     warps: [
       [1, 2, 0, .4, 1.4, .7],      // slim the fore end to 70 % width
       [1, 1, 0, .6, 1.6, .86],     // and lower it
@@ -27,23 +30,26 @@ export const weapons = [
       [0, 0, 0, -1.3, -2.1, -.45], // lengthen the stock
     ],
     parts: [
-      // scope: tube, rings, eyepiece and objective with glass, turrets
-      ['tube', 3, .4, 1.2, 0, .13, 1.8],
-      ['tube', 5, 1.2, 1.2, 0, .165, .1],
-      ['tube', 2, 1.45, 1.2, 0, .2, .42],
-      ['tube', 3, 1.64, 1.2, 0, .208, .05],
-      ['tube', 8, 1.667, 1.2, 0, .17, .012],
-      ['tube', 2, -.62, 1.2, 0, .17, .32],
-      ['tube', 3, -.8, 1.2, 0, .178, .05],
-      ['tube', 8, -.827, 1.2, 0, .14, .01],
-      ['tube', 2, .35, 1.38, 0, .075, .14, 1, 16],
-      ['tube', 5, .35, 1.46, 0, .081, .03, 1, 16],
-      ['tube', 2, .35, 1.2, .17, .065, .12, 2, 16],
-      // two mounts with clamp rings
-      ['block', 0, -.15, .84, 0, .14, .56, .2],
-      ['tube', 2, -.15, 1.2, 0, .145, .1],
-      ['block', 0, .9, .84, 0, .14, .56, .18],
-      ['tube', 2, .9, 1.2, 0, .145, .1],
+      // Scope, at 1 unit = 10 cm: a 30 mm tube and a 40 mm objective lens,
+      // 350 mm from the ocular glass at x = -1.2 to the objective at 2.3.
+      ['tube', 8, -1.203, 1.25, 0, .16, .006],
+      ['tube', 2, -.99, 1.25, 0, .19, .42],
+      ['tube', 3, -1.185, 1.25, 0, .198, .03],
+      ['tube', 5, -.73, 1.25, 0, .17, .1],
+      ['tube', 3, .41, 1.25, 0, .15, 2.18],
+      ['tube', 5, 1.56, 1.25, 0, .19, .12],
+      ['tube', 2, 1.95, 1.25, 0, .23, .66],
+      ['tube', 3, 2.285, 1.25, 0, .235, .03],
+      ['tube', 8, 2.297, 1.25, 0, .2, .006],
+      // elevation and windage turrets
+      ['tube', 2, .35, 1.46, 0, .08, .16, 1, 16],
+      ['tube', 5, .35, 1.555, 0, .085, .03, 1, 16],
+      ['tube', 2, .35, 1.25, .19, .07, .14, 2, 16],
+      // two mounts with 30 mm rings
+      ['block', 0, -.15, .83, 0, .14, .55, .2],
+      ['tube', 2, -.15, 1.25, 0, .165, .1],
+      ['block', 0, .9, .83, 0, .14, .55, .18],
+      ['tube', 2, .9, 1.25, 0, .165, .1],
       // muzzle brake with three vent rings
       ['tube', 2, 4.56, .18, 0, .085, .42, 0, 16],
       ['tube', 3, 4.47, .18, 0, .095, .03, 0, 16],
