@@ -21,7 +21,7 @@ const load = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).ex
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '8d7d3851befbdc9ae124dbb71042a34f0c1091334ad8e0a339a696b1ce6da688';
+const GOLDEN = '3a3eec54635a74a9d8664aa0ed026a6e7076f71a0168a08f6c48a2ff2b172496';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -42,7 +42,7 @@ test('shared layout constants fold into production JS without runtime metadata',
   ]) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,72\)/);
+  assert.match(js, /new Float32Array\([^;]+,96\)/);
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
@@ -91,20 +91,20 @@ test('five pipes clear the ribs and the low return runs through the buttresses',
 test('production shot hits the front of the closed door', () => {
   const e = load();
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   // Strafe right from spawn for 100 ms at 4.5 m/s, then aim straight down -Z.
   e.frame(.1, 0, 1, 0, 0, 0, 1);
-  f.fill(NaN, 62, 65);
+  f.fill(NaN, 86, 89);
   e.shoot(1);
   for (const [axis, expected] of [.45, 1.65, -12.1].entries()) {
-    assert.ok(Math.abs(f[62 + axis] - expected) < .001, `hit axis ${axis}: ${f[62 + axis]}`);
+    assert.ok(Math.abs(f[86 + axis] - expected) < .001, `hit axis ${axis}: ${f[86 + axis]}`);
   }
 });
 
 test('packed movement actions merge with the stick before normalization', () => {
   const e = load();
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 65);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   e.frame(.1, 1 | 4, .27, -.41, 0, 0, 1);
   const x = 1.27, z = .59, length = Math.hypot(x, z);
   assert.ok(Math.abs(f[16] - .45 * x / length) < 1e-5, `x: ${f[16]}`);
@@ -142,18 +142,18 @@ test('generation gives the same bytes every time', () => {
 test('corridor lights keep their gains when the failing tube flickers', () => {
   const e = load();
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 62);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const gains = [1, .75, 1, .55];
   let on = false, off = false;
   for (let step = 0; step < 200; step++) {
     e.frame(.05, 0, 0, 0, 0, 0, 16 / 9);
-    const dark = f[55] === 0;
+    const dark = f[67] === 0;
     off ||= dark;
     on ||= !dark;
     for (let i = 0; i < 4; i++) {
       assert.equal(f[23 + 4 * i], 12);
       const power = i === 3 && dark ? 0 : 12 * gains[i];
-      assert.ok(Math.abs(f[43 + 4 * i] - power) < 1e-5);
+      assert.ok(Math.abs(f[55 + 4 * i] - power) < 1e-5);
     }
   }
   assert.ok(on && off);
@@ -162,13 +162,13 @@ test('corridor lights keep their gains when the failing tube flickers', () => {
 test('the player stays in the corridor and out of buttresses and cargo', () => {
   const e = load();
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 62);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   for (let turn = 0; turn < 16; turn++) {
     e.frame(0, 0, 0, 0, .4, 0, 1);
     for (let i = 0; i < 300; i++) {
       e.frame(1 / 60, 0, Math.sin(i / 20), 1, 0, 0, 16 / 9);
       const [x, z] = [f[16], f[18]];
-      assert.ok(Math.abs(x) <= 5 - .35 + 1e-4 && Math.abs(z) <= 11.75 - .35 + 1e-4, `outside: ${x}, ${z}`);
+      assert.ok(Math.abs(x) <= 5 - .35 + 1e-4 && z >= -11.4 - 1e-4 && z <= 15.15 + 1e-4, `outside: ${x}, ${z}`);
       for (const pz of [-8, 0, 8]) assert.ok(!(Math.abs(x) > 4.6 - .34 && Math.abs(z - pz) < .3 + .34), `in a buttress: ${x}, ${z}`);
     }
   }
@@ -226,43 +226,40 @@ test('seven wall profiles retain their characteristic contrast', () => {
 test('the lift door works from both sides and protects the threshold', () => {
   const e = load();
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const walk = (forward, steps, strafe = 0) => {
     for (let i = 0; i < steps; i++) e.frame(.1, 0, strafe, forward, 0, 0, 1);
     return f[18];
   };
   e.frame(0, 0, 0, 0, 0, 1);
-  assert.equal(f[65], 0);
+  assert.equal(f[89], 0);
   e.interact(); // Out of reach at spawn.
   assert.ok(Math.abs(walk(1, 60) + 11.75) < .001);
-  assert.equal(f[61], 1);
+  assert.equal(f[85], 1);
   e.interact();
   assert.ok(walk(1, 3) > -12);
-  assert.equal(f[65], 1);
-  assert.ok(f[60] > 0 && f[60] < 1.7);
+  assert.equal(f[89], 1);
+  assert.ok(f[84] > 0 && f[84] < 1.7);
   assert.ok(walk(1, 1) < -12);
-  assert.equal(f[61], 0);
+  assert.equal(f[85], 0);
   e.interact(); // Standing under the door.
   walk(0, 8);
-  assert.ok(f[60] > 3.7);
+  assert.ok(f[84] > 3.7);
   walk(1, 3);
-  assert.equal(f[61], -1);
+  assert.equal(f[85], -1);
   e.interact();
   walk(0, 8);
   assert.ok(Math.abs(walk(-1, 8) + 12.65) < .001);
-  assert.equal(f[60], 0);
+  assert.equal(f[84], 0);
   e.interact();
-  assert.ok(Math.abs(walk(1, 30) + 20.65) < .001);
-  assert.equal(f[61], 0);
-  walk(0, 12, 1);
-  assert.ok(Math.abs(f[16] - 3.65) < .001);
-  walk(0, 9, -1);
-  assert.ok(walk(-1, 25) > -11);
+  assert.ok(Math.abs(walk(1, 40) + 25.55) < .001);
+  assert.equal(f[85], 0);
+  assert.ok(walk(-1, 40) > -11);
 });
 
 test('only a full charge breaks cargo and clears its collision and contact', () => {
   const e = load(), count = e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const contact = new Uint8Array(e.memory.buffer, e.ptr(6), 256 * 512 * 4);
   const before = contact.slice();
   // Walk up to the single box to the right of spawn.
@@ -271,17 +268,17 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   assert.ok(Math.abs(f[16] - 2.95) < .001);
   e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
   assert.equal(e.shoot(0), 0);
-  assert.equal(f[65], 0);
+  assert.equal(f[89], 0);
   assert.equal(e.shoot(.99), 0);
-  assert.equal(f[65], 0);
+  assert.equal(f[89], 0);
   assert.deepEqual(contact, before);
   const remaining = e.shoot(1);
   assert.ok(remaining > 0 && remaining < count);
-  assert.equal(f[65], 2);
+  assert.equal(f[89], 2);
   assert.notDeepEqual(contact, before);
   assert.equal(e.shoot(1), 0);
   for (let i = 0; i < 3; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
-  assert.equal(f[65], 0);
+  assert.equal(f[89], 0);
   assert.ok(f[16] > 4);
 });
 
@@ -429,7 +426,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   meshUploads = 0;
   assert.deepEqual(strides, [[3, 36, 0], [3, 36, 12], [2, 36, 24], [1, 36, 32]]);
   const y = Math.fround(4.38);
-  const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17]];
+  const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4],
+    [0, y, -17], [0, y, -22.25], [0, y, -24.75], [0, y, -28.25]];
   tick(1);
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
@@ -449,7 +447,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(contactUploads, 0, 'movement does not upload contacts');
   e.interact();
   tick(201);
-  assert.ok(new Float32Array(e.memory.buffer, e.ptr(3), 66)[60] > 0);
+  assert.ok(new Float32Array(e.memory.buffer, e.ptr(3), 96)[84] > 0);
   assert.deepEqual(uploads, expected);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
@@ -496,18 +494,18 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   const e = load();
   e.init();
   e.frame(0, 0, 0, 0, 0, 0, 1);
-  const frame = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const frame = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   new Float32Array(e.memory.buffer, e.ray_ptr(), 19).set(frame.subarray(0, 19));
   e.frame(0, 0, 0, 0, 1, 0, 1);
   assert.equal(e.advance(0, 0, 22), -1);
   assert.equal(e.advance(0, 22, 23), 0);
-  assert.ok(Math.abs(frame[64] + 12.1) < .001);
+  assert.ok(Math.abs(frame[88] + 12.1) < .001);
 });
 
 test('the muzzle ray hits near cover outside the crosshair and converges on the launch target', () => {
   const e = load();
   e.init();
-  const frame = new Float32Array(e.memory.buffer, e.ptr(3), 66);
+  const frame = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const ray = new Float32Array(e.memory.buffer, e.ray_ptr(), 19);
   for (const aspect of [2, 1, .6]) {
     e.frame(0, 0, 0, 0, 0, 0, aspect);
@@ -520,9 +518,9 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
     assert.ok(Math.abs(Math.hypot(ray[3],ray[7],ray[11]) - 1) < 1e-6);
     assert.equal(e.advance(0,0,range-.41),-1);
     assert.equal(e.advance(0,range-.41,range),0);
-    assert.ok(Math.abs(frame[62]) < .001);
-    assert.ok(Math.abs(frame[63]-frame[17]) < .001);
-    assert.ok(Math.abs(frame[64]+12.1) < .001);
+    assert.ok(Math.abs(frame[86]) < .001);
+    assert.ok(Math.abs(frame[87]-frame[17]) < .001);
+    assert.ok(Math.abs(frame[88]+12.1) < .001);
   }
 
   // Put a 2 cm triangle in the bolt's path, clear of the eye ray.
@@ -535,7 +533,7 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
   assert.ok(e.aim_distance() > 20);
   assert.equal(e.advance(0,0,.019),-1);
   assert.equal(e.advance(0,.019,.021),0);
-  target.forEach((v,j) => assert.ok(Math.abs(frame[62+j]-v) < .00001));
+  target.forEach((v,j) => assert.ok(Math.abs(frame[86+j]-v) < .00001));
 });
 
 test('both service frames have outward normals and matching triangle winding', () => {
@@ -564,16 +562,16 @@ test('both service frames have outward normals and matching triangle winding', (
 
 test('normal fire disables a fixture and high power removes its housing', () => {
   const e = load(), count = e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 72);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const yaw = Math.atan2(3, 6);
   e.frame(0, 0, 0, 0, -yaw, -Math.atan2(2.75, Math.hypot(3, 6)), 1);
   const distance = e.aim_distance();
-  assert.ok(f[51] > 0);
+  assert.ok(f[63] > 0);
   assert.equal(e.shoot(0), 0);
-  assert.equal(f[51], 0);
+  assert.equal(f[63], 0);
   assert.equal(e.broken_lights(), 4);
   e.frame(.1, 0, 0, 0, 0, 0, 1);
-  assert.equal(f[51], 0);
+  assert.equal(f[63], 0);
   assert.equal(e.aim_distance(), distance);
   const remaining = e.shoot(1);
   assert.equal(remaining, count - 36);
@@ -582,39 +580,37 @@ test('normal fire disables a fixture and high power removes its housing', () => 
   assert.equal(e.shoot(1), remaining - 36);
   for (let i = 0; i < 50; i++) {
     e.frame(.1, 0, 0, 0, 0, 0, 1);
-    assert.equal(f[55], 0, 'flicker cannot restore a destroyed light');
-    assert.ok(f[43] > 0);
+    assert.equal(f[67], 0, 'flicker cannot restore a destroyed light');
+    assert.ok(f[55] > 0);
   }
 });
 
 test('three charged hits remove the lift, its collision and its prompt', () => {
   const e = load(), count = e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 72);
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const walk = () => e.frame(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 45; i++) walk();
   assert.equal(e.shoot(0), 0);
   for (const stage of [1, 2]) {
     assert.equal(e.shoot(1), 0);
-    assert.equal(f[66], stage);
-    assert.deepEqual(f.slice(68, 70), f.slice(62, 64));
-    assert.equal(f[61], 0);
+    assert.equal(f[90], stage);
+    assert.deepEqual(f.slice(92, 94), f.slice(86, 88));
+    assert.equal(f[85], 0);
     e.interact();
     for (let i = 0; i < 10; i++) walk();
-    assert.equal(f[60], 0);
-    assert.equal(f[61], 0);
-    assert.ok(Math.abs(f[64] + 12.1) < .001);
+    assert.equal(f[84], 0);
+    assert.equal(f[85], 0);
+    assert.ok(Math.abs(f[88] + 12.1) < .001);
   }
   assert.equal(e.shoot(1), count - 36);
-  assert.equal(f[61], 0);
+  assert.equal(f[85], 0);
   e.interact();
   for (let i = 0; i < 10; i++) walk();
   assert.ok(f[18] < -14);
-  assert.equal(f[60], 0);
-  assert.equal(f[61], 0);
-  assert.equal(f[67], 0);
+  assert.equal(f[84], 0);
+  assert.equal(f[85], 0);
+  assert.equal(f[91], 1); // The cargo-bay door starts with one hit.
   e.frame(0, 0, 0, 0, Math.PI, 0, 1);
   assert.equal(e.shoot(1), 0);
-  assert.equal(f[67], 1);
-  assert.equal(e.shoot(1), 0);
-  assert.ok(e.shoot(1) > 0);
+  assert.equal(f[91], 1); // The reinforced rear door cannot be damaged.
 });

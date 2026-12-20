@@ -2,18 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {inflateRawSync} from 'node:zlib';
 import {measureMesh} from '../tools/level-map.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 test('reinforced exit resists fire, breach the bay door and walk back', () => {
-  // Isolate the fixture from the packed page and the default golden.
+  // Read the generated layout, then exercise the actual packed default page.
   const target = 'target/connected';
   const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', target,
-    '--message-format=json-render-diagnostics'], {env: {...process.env, CONNECTED: '1'}, encoding: 'utf8'});
+    '--message-format=json-render-diagnostics'], {env: {...process.env, CONNECTED: ''}, encoding: 'utf8'});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
       .find(m => m.reason == 'build-script-executed');
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
-  const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
+  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
+  const packedLength = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
+  const raw = inflateRawSync(html.subarray(html.length - packedLength));
+  const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
+  const wasm = raw.subarray(3 + jsLength);
   const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
   let count = e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
