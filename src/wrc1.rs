@@ -15,6 +15,7 @@ const TRANSFORM: u8 = 6;
 const MIRROR: u8 = 7;
 const REPEAT: u8 = 8;
 const PART: u8 = 9;
+const BEVEL: u8 = 10;
 
 const CAP: usize = if VERTICES == 0 {
     MAX_VERTICES
@@ -315,7 +316,7 @@ unsafe fn walk(
                 pass.warps[pass.transforms] = w;
                 pass.transforms += 1;
             }
-            PLATE | BLOCK | TUBE => {
+            PLATE | BLOCK | TUBE | BEVEL => {
                 let mut xy = [[0.; 2]; 64];
                 let mut n = 4;
                 let mut axis = 2;
@@ -335,7 +336,7 @@ unsafe fn walk(
                             *x = r.q(end)?;
                         }
                     }
-                } else if op == BLOCK {
+                } else if op != TUBE {
                     let x = r.q(end)?;
                     let y = r.q(end)?;
                     z = r.q(end)? * ctx.sign;
@@ -346,8 +347,19 @@ unsafe fn walk(
                     if w <= 0. || h <= 0. {
                         return Err(());
                     }
-                    let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
-                    xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
+                    if op == BLOCK {
+                        let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
+                        xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
+                    } else {
+                        // Corners cut by e from the box at (x, y), with a shallower edge bevel.
+                        let (a, b, i, j) = (x + w, x + w - e, y + h, y + h - e);
+                        xy[..8].copy_from_slice(&[
+                            [x, y + e], [x + e, y], [b, y], [a, y + e],
+                            [a, j], [b, i], [x + e, i], [x, j],
+                        ]);
+                        n = 8;
+                        e *= 0.38;
+                    }
                 } else {
                     let mut c = [0.; 3];
                     for x in &mut c {

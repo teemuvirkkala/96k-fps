@@ -24,7 +24,7 @@ export const MAX_DEPTH = 8;
 export const MAX_REPEAT = 32;
 export const MAX_VERTICES = 100000;
 export const OPS = Object.freeze({END: 0, MATERIAL: 1, PLATE: 2, BLOCK: 3, TUBE: 4,
-  CABLE: 5, TRANSFORM: 6, MIRROR: 7, REPEAT: 8, PART: 9});
+  CABLE: 5, TRANSFORM: 6, MIRROR: 7, REPEAT: 8, PART: 9, BEVEL: 10});
 
 const SCALE = 100000;
 const q = (x) => {
@@ -100,11 +100,7 @@ function primitive(writer, name, args) {
       break;
     }
     case 'bevel': {
-      const [x, y, z, w, h, d, e] = p;
-      const xy = [x, y + e, x + e, y, x + w - e, y, x + w, y + e,
-        x + w, y + h - e, x + w - e, y + h, x + e, y + h, x, y + h - e];
-      writer.op(OPS.PLATE); writer.raw(8); writer.q(z, 2); writer.q(d); writer.q(e * 0.38);
-      xy.forEach((x, i) => writer.q(x, i & 1));
+      writer.op(OPS.BEVEL); p.forEach((x, i) => writer.q(x, i < 3 ? i : -1));
       break;
     }
     case 'cable': {
@@ -298,10 +294,10 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
         vertices += countPlate(n, e > 0) * repeatFactor;
         break;
       }
-      case OPS.BLOCK: {
+      case OPS.BLOCK: case OPS.BEVEL: {
         const values = Array.from({length: 7}, () => r.q());
         if (values[3] <= 0 || values[4] <= 0 || values[5] <= 0 || values[6] < 0) throw new Error('invalid block dimensions');
-        vertices += countPlate(4, values[6] > 0) * repeatFactor;
+        vertices += countPlate(op === OPS.BEVEL ? 8 : 4, values[6] > 0) * repeatFactor;
         break;
       }
       case OPS.TUBE: {
