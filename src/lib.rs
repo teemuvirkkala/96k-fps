@@ -171,6 +171,29 @@ static mut STATE: State = State {
 
 static mut WEAPON: gameplay::Weapon = gameplay::Weapon::new();
 
+// Reusable projectiles are bounded so rapid input cannot grow Wasm memory.
+// At capacity, a newly accepted shot is dropped after its weapon cost is paid.
+const PROJECTILE_CAPACITY: usize = 32;
+#[derive(Clone, Copy)]
+struct Projectile {
+    ray: [f32; FRAME_EYE_START + 3],
+    distance: f32,
+    speed: f32,
+    power: f32,
+    impact: f32,
+    caliber: f32,
+}
+static mut PROJECTILES: [Projectile; PROJECTILE_CAPACITY] = [const { Projectile {
+    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., impact: 0., caliber: 0.,
+} }; PROJECTILE_CAPACITY];
+static mut PROJECTILE_COUNT: usize = 0;
+static mut PROJECTILE_RENDER: [[f32; 6]; PROJECTILE_CAPACITY] = [[0.; 6]; PROJECTILE_CAPACITY];
+static mut PROJECTILE_EVENTS: [[f32; 5]; PROJECTILE_CAPACITY] = [[0.; 5]; PROJECTILE_CAPACITY];
+static mut PROJECTILE_EVENT_COUNT: usize = 0;
+// Retained for host diagnostics and trajectory fixture tests. The browser
+// loop uses projectile_spawn/projectile_advance and never reads this buffer.
+static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
+
 // ---------------------------------------------------------------- exports
 
 #[unsafe(no_mangle)]
@@ -199,6 +222,7 @@ pub extern "C" fn init() -> i32 {
     }
     s.materials.make_detail();
     unsafe { WEAPON = gameplay::Weapon::new(); }
+    unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
     s.player.pos = [0., 10.];
     s.player.yaw = 0.;
     s.player.pitch = 0.;
@@ -257,20 +281,88 @@ pub extern "C" fn shoot(power: f32) -> i32 {
     trace(&ray, power, 0., 60.).max(0)
 }
 
-// JS retains the launch matrix and muzzle for each bolt. Only the segment
-// crossed this frame can hit, using the current door and cargo geometry.
-static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
-
-#[unsafe(no_mangle)]
-pub extern "C" fn ray_ptr() -> *mut f32 {
-    (&raw mut RAY).cast()
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn advance(power: f32, start: f32, end: f32) -> i32 {
-    // SAFETY: JS finishes copying the launch data before calling advance.
+#[unsafe(no_mangle)] pub extern "C" fn ray_ptr() -> *mut f32 { (&raw mut RAY).cast() }
+#[unsafe(no_mangle)] pub extern "C" fn advance(power: f32, start: f32, end: f32) -> i32 {
     unsafe { trace(&*(&raw const RAY), power, start, end) }
 }
+
+/// Spawn from the current camera and the equipped muzzle measured by the
+/// overlay. The launch ray and all flight parameters are snapshotted here.
+#[unsafe(no_mangle)]
+pub extern "C" fn projectile_spawn(muzzle_x: f32, muzzle_y: f32, power: f32) -> bool {
+    unsafe {
+        let count = &mut *(&raw mut PROJECTILE_COUNT);
+        if *count == PROJECTILE_CAPACITY { return false; }
+        let s = &*(&raw const STATE);
+        let rule = (&*(&raw const WEAPON)).projectile_rule();
+        let mut ray = [0.; FRAME_EYE_START + 3];
+        ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
+        let right = muzzle_x / (300. * 1.43 * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
+        let up = -muzzle_y / (300. * 1.43 * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
+        let range = intersect(s, &s.frame.values, 0., 60.).0;
+        let depth = (range * 0.5).min(0.4);
+        let mut d = [0.; 3];
+        for j in 0..3 {
+            let k = j * 4;
+            let forward = ray[k + 3];
+            let offset = depth * (forward + right * ray[k] + up * ray[k + 1]);
+            ray[FRAME_EYE_START + j] += offset;
+            d[j] = range * forward - offset;
+        }
+        let norm = sqrtf(d[0]*d[0] + d[1]*d[1] + d[2]*d[2]);
+        for j in 0..3 { ray[j*4+3] = d[j] / norm; }
+        for i in [0, 1, 3] {
+            if i != 3 {
+                let along = ray[i]*ray[3] + ray[i+4]*ray[7] + ray[i+8]*ray[11];
+                for k in (0..12).step_by(4) { ray[k+i] -= along * ray[k+3]; }
+            }
+            ray[12+i] = -(ray[i]*ray[FRAME_EYE_START] + ray[i+4]*ray[FRAME_EYE_START+1] + ray[i+8]*ray[FRAME_EYE_START+2]);
+        }
+        let b = &mut *(&raw mut PROJECTILES);
+        b[*count] = Projectile { ray, distance: 0., speed: if power > 0. { rule.speed * 0.5 } else { rule.speed }, power,
+            impact: if power > 0. { 1. } else if rule.heavy { 2. } else { 0. }, caliber: rule.caliber };
+        *count += 1;
+        true
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn projectile_advance(dt: f32) {
+    unsafe {
+        let count = &mut *(&raw mut PROJECTILE_COUNT);
+        let bolts = &mut *(&raw mut PROJECTILES);
+        let events = &mut *(&raw mut PROJECTILE_EVENTS);
+        let event_count = &mut *(&raw mut PROJECTILE_EVENT_COUNT);
+        *event_count = 0;
+        let mut i = 0;
+        while i < *count {
+            let b = &mut bolts[i];
+            let start = b.distance;
+            b.distance = (b.distance + dt.max(0.) * b.speed).min(60.);
+            let result = if b.distance > start { trace(&b.ray, b.impact, start, b.distance) } else { -1 };
+            if result >= 0 {
+                let s = &*(&raw const STATE);
+                events[*event_count] = [s.frame.values[HIT_X], s.frame.values[HIT_Y], s.frame.values[HIT_Z], b.impact, result as f32];
+                *event_count += 1;
+            }
+            if result >= 0 || b.distance >= 60. {
+                for j in i..(*count - 1) { bolts[j] = bolts[j+1]; }
+                *count -= 1;
+            } else { i += 1; }
+        }
+        let render = &mut *(&raw mut PROJECTILE_RENDER);
+        for i in 0..*count {
+            let b = &bolts[i];
+            render[i] = [b.ray[FRAME_EYE_START] + b.ray[3]*b.distance,
+                b.ray[FRAME_EYE_START+1] + b.ray[7]*b.distance,
+                b.ray[FRAME_EYE_START+2] + b.ray[11]*b.distance, b.power, b.caliber, b.distance];
+        }
+    }
+}
+#[unsafe(no_mangle)] pub extern "C" fn projectile_count() -> usize { unsafe { *(&raw const PROJECTILE_COUNT) } }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_ptr() -> *const f32 { (&raw const PROJECTILE_RENDER).cast() }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_event_count() -> usize { unsafe { *(&raw const PROJECTILE_EVENT_COUNT) } }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_event_ptr() -> *const f32 { (&raw const PROJECTILE_EVENTS).cast() }
 
 // Aiming only selects a point. Damage and effects wait for advance().
 #[unsafe(no_mangle)]

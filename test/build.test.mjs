@@ -413,7 +413,16 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   });
   // Run the real packed loop synchronously with the production Wasm instance.
   // Record the impact grade each bolt passes to Rust.
-  const impacts = [], page = {...e, advance: (impact, ...rest) => (impacts.push(impact), e.advance(impact, ...rest))};
+  const impacts = [], launches = [];
+  let browserCollisionCalls = 0;
+  const page = {...e,
+    projectile_spawn: (x, y, power) => {
+      launches.push([x, y]);
+      impacts.push(power || 2);
+      return e.projectile_spawn(x, y, power);
+    },
+    advance: (...args) => { browserCollisionCalls++; return e.advance(...args); },
+  };
   const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
   runInNewContext(js, {
     performance, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
@@ -519,6 +528,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   tick(60002);
   tick(60100);
   assert.ok(impacts.length && impacts.every(x => x === 2), 'heavy impact reaches Rust: ' + impacts);
+  assert.ok(launches.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)), 'muzzle coordinates reach Rust');
+  assert.equal(browserCollisionCalls, 0, 'the browser makes no per-bolt collision calls');
   window.onkeydown({code: 'Digit2'});
   tick(60200);
   tick(61100);
@@ -537,6 +548,52 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   assert.equal(e.advance(0, 0, 22), -1);
   assert.equal(e.advance(0, 22, 23), 0);
   assert.ok(Math.abs(frame[88] + 12.1) < .001);
+});
+
+test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impacts once', () => {
+  const e = load();
+  e.init();
+  e.frame(0, 0, 0, 0, 0, 0, 1);
+  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  assert.equal(e.weapon_select(1, 0), 1);
+  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  e.projectile_advance(.01);
+  assert.equal(e.projectile_count(), 2);
+  const rows = new Float32Array(e.memory.buffer, e.projectile_ptr(), 12);
+  assert.ok(Math.abs(rows[5] - 1.25) < 1e-5, 'Splitrail advances at 125 m/s');
+  assert.ok(Math.abs(rows[11] - 2.5) < 1e-5, 'Longrail advances at 250 m/s');
+  const held = [...rows];
+  e.frame(0, 0, 0, 0, .8, 0, 1); // no advance call while a frame is paused
+  assert.deepEqual([...rows], held);
+  e.projectile_advance(1); // skipped frames are swept in one segment
+  assert.equal(e.projectile_count(), 0);
+  assert.equal(e.projectile_event_count(), 2);
+  const events = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 10);
+  assert.deepEqual([events[3], events[8]], [0, 0]);
+  e.projectile_advance(1);
+  assert.equal(e.projectile_event_count(), 0, 'each impact is reported once');
+});
+
+test('Wasm projectile storage is fixed at 32 and rejects overflow', () => {
+  const e = load();
+  e.init();
+  e.frame(0, 0, 0, 0, 0, 0, 1);
+  for (let i = 0; i < 32; i++) assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  assert.equal(e.projectile_spawn(0, 0, 0), 0);
+  e.projectile_advance(0);
+  assert.equal(e.projectile_count(), 32);
+});
+
+test('Rust snapshots heavy impact capability from the equipped compiled rule', () => {
+  const e = load();
+  e.init();
+  e.frame(0, 0, 0, 0, 0, 0, 1);
+  assert.equal(e.weapon_select(2, 0), 1);
+  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  e.projectile_advance(1);
+  assert.equal(e.projectile_event_count(), 1);
+  const event = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5);
+  assert.equal(event[3], 2, 'the launcher rule grades its uncharged hit as heavy');
 });
 
 test('the muzzle ray hits near cover outside the crosshair and converges on the launch target', () => {

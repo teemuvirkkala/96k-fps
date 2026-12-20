@@ -1,4 +1,4 @@
-import {boltRadius, launchRay, recoilAt} from './bolt.js';
+import {boltRadius, recoilAt} from './bolt.js';
 import {createHud} from './hud.js';
 import {createOverlay} from './overlay.js';
 import {createInput} from './input.js';
@@ -31,7 +31,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const O = compileProgram(gl, PV, PF), uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
       uK = gl.getUniformLocation(O, 'K');
 
-  const lamp = u('Y'), bolts = [], ray = new Float32Array(M, e.ray_ptr(), FRAME_EYE_START + 3);
+  const lamp = u('Y');
   const plasma = compileProgram(gl, BV, BF);
   const pw = gl.getUniformLocation(plasma, 'W'), pv = gl.getUniformLocation(plasma, 'V'), pg = gl.getUniformLocation(plasma, 'G'),
       pr = gl.getUniformLocation(plasma, 'R');
@@ -201,13 +201,11 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     for (const g of glass) g.age += dt;
     while (glass.length && glass[0].age >= 4) glass.shift();
     let shotCount = 0;
-    // Advance existing bolts before launching another. Do not move on resume.
-    for (let i = bolts.length - 1; i >= 0; i--) {
-      const b = bolts[i], start = b.distance;
-      b.distance += dt * (b.power ? 62.5 : b.speed);
-      if (b.distance <= start) continue;
-      ray.set(b.ray);
-      const result = e.advance(b.impact, start, b.distance);
+    // Rust advances snapshotted trajectories before a newly accepted shot.
+    e.projectile_advance(dt);
+    const boltEvents = new Float32Array(M, e.projectile_event_ptr(), e.projectile_event_count() * 5);
+    for (let i = 0; i < boltEvents.length; i += 5) {
+      const result = boltEvents[i + 4];
       if (result >= 0) {
         const next = e.broken_lights();
         if (next != mask) {
@@ -219,14 +217,13 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
           removed = (shotCount || n) - result;
           shotCount = result;
           age = 0;
-          x = F[HIT_X];
-          y = F[HIT_Y];
-          z = F[HIT_Z];
+          x = boltEvents[i];
+          y = boltEvents[i + 1];
+          z = boltEvents[i + 2];
         }
         hitUntil = now + 150;
-        hitPower = Math.min(1, b.impact);
+        hitPower = Math.min(1, boltEvents[i + 3]);
       }
-      if (result >= 0 || b.distance > 60) bolts.splice(i, 1);
     }
     const weapon = e.weapon_update(now), ammo = weapon >>> 22 & 127;
     if (weapon >>> 29 != slot) {
@@ -262,11 +259,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
       const muzzle = drawGun(w, h, input, recoil, reduced.matches);
       if (fired) {
-        const launch = F.slice(0, ray.length);
-        launchRay(launch, muzzle, e.aim_distance(), FRAME_EYE_START);
-        // Rust grades the impact: 1 charged, 2 heavy (bit 10), else 0.
-        bolts.push({ray: launch, power, impact: power || (weapon >> 10 & 1) * 2, distance: 0,
-          speed: recipe.speed, caliber: recipe.caliber});
+        e.projectile_spawn(muzzle[0], muzzle[1], power);
       }
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
@@ -338,7 +331,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       gl.drawArrays(gl.TRIANGLES, n, removed);
       gl.uniform4f(vapor, 0, 0, 0, 0);
     }
-    if (bolts.length || age < 1 || glass.length) {
+    if (e.projectile_count() || age < 1 || glass.length) {
       gl.useProgram(plasma);
       gl.uniformMatrix4fv(pv, false, view);
       const scale = 1.43 * Math.min(w, h) * zoom;
@@ -346,11 +339,11 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.depthMask(false);
-      for (const b of bolts) {
-        const f = b.ray, d = b.distance;
-        const point = j => f[FRAME_EYE_START + j] + f[j*4+3] * d;
-        gl.uniform1f(pw, b.power);
-        gl.uniform4f(pg, point(0), point(1), point(2), boltRadius(b.power, d, b.caliber));
+      const projectiles = new Float32Array(M, e.projectile_ptr(), e.projectile_count() * 6);
+      for (let i = 0; i < projectiles.length; i += 6) {
+        const [px, py, pz, power, caliber, distance] = projectiles.subarray(i, i + 6);
+        gl.uniform1f(pw, power);
+        gl.uniform4f(pg, px, py, pz, boltRadius(power, distance, caliber));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       if (glass.length) {

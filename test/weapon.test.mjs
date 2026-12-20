@@ -159,6 +159,18 @@ test('every recipe has a rules row, a sound and a kick track', () => {
   assert.deepEqual([0, 1, 3, 4, 5].map(f => w.weapon_rule(1, f)), [30, 0, 0, 900, 700]);
 });
 
+test('compiled rules provide projectile speeds and accepted energy costs', () => {
+  const w = new WebAssembly.Instance(module).exports;
+  assert.deepEqual([0,1,2].map(slot => w.weapon_rule(slot, 7)), [125,250,40]);
+  assert.equal(w.weapon_rule(0, 1), 10);
+  assert.equal(w.weapon_rule(1, 6), 1);
+  assert.equal(w.weapon_rule(2, 6), 5);
+  // Charge travels at half its mode's compiled speed.
+  assert.equal(w.weapon_rule(0, 7) / 2, 62.5);
+  assert.equal(w.weapon_rule(1, 7), 250);
+  assert.equal(w.weapon_rule(2, 7), 40);
+});
+
 test('switching waits for equip and shares energy in both directions', () => {
   const {w, frame, tap} = armory();
   tap(10);
