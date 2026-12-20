@@ -23,8 +23,8 @@ export function compileWeapons(source = catalog(), compact = true) {
   const {bytes, report, ranges} = compile({modes, compact});
   const rows = modes.map(({name, speed, zoom, kick, cue, caliber}) =>
     ({name, speed, zoom, kick, cue, caliber}));
-  const rules = modes.map(({cost, energy, impact, charge, cycle, equip}) =>
-    `Rule { cost: ${cost}, shot: ${energy}, heavy: ${impact === 'heavy'}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}. }`);
+  const rules = modes.map(({cost, energy, impact, speed, caliber, charge, cycle, equip}) =>
+    `Rule { cost: ${cost}, shot: ${energy}, heavy: ${impact === 'heavy'}, speed: ${Number.isInteger(speed) ? speed + '.0' : speed}, caliber: ${caliber}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}. }`);
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
   const sounds = Object.values(cues).map(([duration, ...values]) =>

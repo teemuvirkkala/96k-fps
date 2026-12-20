@@ -35,6 +35,7 @@
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
 | [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted |
 | [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Accepted |
+| [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

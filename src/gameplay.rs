@@ -7,6 +7,8 @@ pub struct Rule {
     pub cost: u32,
     pub shot: u32,
     pub heavy: bool,
+    pub speed: f32,
+    pub caliber: f32,
     pub charge: f32,
     pub cycle: f32,
     pub equip: f32,
@@ -54,6 +56,10 @@ impl Weapon {
 
     fn energy(elapsed: f32, total: f32) -> f32 {
         (elapsed / total).clamp(0., 1.)
+    }
+
+    pub fn projectile_rule(&self) -> &'static Rule {
+        &RULES[self.slot]
     }
 
     pub fn event(&mut self, kind: u32, at: f32) {
@@ -158,9 +164,8 @@ pub extern "C" fn weapon_select(slot: usize, at: f32) -> bool {
     unsafe { (&mut *(&raw mut WEAPON)).select(slot, at) }
 }
 
-/// Field 0 magazine, 1 cost of a charged shot, 2 reload, 3 charge, 4 cycle,
-/// 5 equip time in milliseconds and 6 energy of an uncharged shot. Any other
-/// slot or field reads 0.
+/// Field 0 magazine, 1 charged cost, 2 reload, 3 charge, 4 cycle, 5 equip,
+/// 6 uncharged energy and 7 uncharged speed in metres per second.
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
     if slot >= SLOTS {
@@ -175,6 +180,7 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
         4 => r.cycle as u32,
         5 => r.equip as u32,
         6 => r.shot,
+        7 => r.speed as u32,
         _ => 0,
     }
 }
