@@ -3,6 +3,70 @@
 This directory is an isolated experiment for issue #134. It is not imported by
 the normal `src/game.js` build, so the playable page remains variant A.
 
+## Toolchain setup
+
+The benchmark needs Node.js 22 or newer, `npm`, and Rust installed through
+[`rustup`](https://rustup.rs/). It invokes `cargo` to compile the isolated
+generator for `wasm32-unknown-unknown` and uses the repository's pinned Rust
+toolchain from `rust-toolchain.toml` (`1.97.0`). Do not install a separate
+system `cargo` package: it can select a different compiler and omit the Wasm
+target.
+
+If `rustup` is not installed, install it from [rustup.rs](https://rustup.rs/).
+On Linux or macOS the official installer is:
+
+```sh
+curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+. "$HOME/.cargo/env"
+```
+
+On Windows, run the `rustup-init.exe` installer from that page and open a new
+PowerShell window. `rustup` installs `cargo` and `rustc` together; installing
+only a system `cargo` package is not sufficient for this repository.
+
+From a fresh checkout:
+
+```sh
+# Install rustup first if `rustup --version` fails; use the installer at rustup.rs.
+rustup toolchain install 1.97.0 --profile minimal
+rustup target add wasm32-unknown-unknown --toolchain 1.97.0
+npm ci
+```
+
+`npm ci` installs the pinned `binaryen` package, including the local
+`node_modules/.bin/wasm-opt` used by the benchmark. A global `wasm-opt` is not
+required. The first regular build also honors `rust-toolchain.toml` and selects
+the same compiler and target:
+
+```sh
+npm run build
+```
+
+Check the installation before running the benchmark:
+
+```sh
+node --version       # 22 or newer
+npm --version
+cargo --version
+rustc --version      # 1.97.0, selected by rustup
+rustup target list --installed | grep wasm32-unknown-unknown
+test -x node_modules/.bin/wasm-opt
+```
+
+If the shell reports `cargo: command not found` after installing rustup, the
+Rust binaries are installed but their directory is not on `PATH`. Start a new
+shell, or load rustup's environment in the current one:
+
+```sh
+. "$HOME/.cargo/env"
+export PATH="$HOME/.cargo/bin:$PATH"
+```
+
+If `rustup` reports that the Wasm target is missing, run the `rustup target add`
+command above with the pinned toolchain. If `wasm-opt` is missing, run `npm ci`
+from the repository root rather than installing an unrelated global Binaryen
+version.
+
 Run the connected experiment with the repository toolchain:
 
 ```sh
