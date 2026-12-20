@@ -1,0 +1,56 @@
+# Weapon recipe files
+
+All documents use JSON with `version` 1. Edit these files and run `npm run build`
+from the repository root. Direct Cargo builds watch this directory too. Run
+`npm test` to compare generated meshes, anchors, gameplay rules and the packed page.
+To inspect the seven compiler outputs separately, run
+`mkdir -p /tmp/weapon-out && node tools/compile-weapons.mjs /tmp/weapon-out`.
+
+## Add a mode
+
+Save this as `scout.json` next to the other modes.
+
+```json
+{
+  "version": 1,
+  "id": "scout",
+  "extends": "longrail",
+  "name": "SCOUT",
+  "zoom": 4,
+  "cycle": 400,
+  "kick": ["standard", 120],
+  "cue": "shot"
+}
+```
+
+Append `"scout"` to `modes` in [catalog.json](catalog.json) and set
+`equipped` to `["longrail", "scout"]`. Keeping the launcher too would exceed
+the 100,000-vertex limit because Scout inherits the full optic and brake.
+The file stem and ID must match. Use lowercase letters, digits, underscores
+and hyphens, starting with a letter. The catalog owns capacity and reload time.
+The base always occupies slot zero. Up to three attachments follow in equipped
+order. Inheritance replaces entire fields, including lists. The example
+reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
+
+## Geometry and behavior
+
+- [assemblies.json](assemblies.json) defines the shared mesh. Its explicit
+  order fixes morph ranges. Each mode can retain a subset using its own
+  `base` array. Always keep the receiver.
+- Primitive rows start with an operator and material. Use the existing
+  plate, tube, block, bevel and cable rows as templates. A repeat is
+  `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
+  bevels or tubes, starting at offset zero. A ring is
+  `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.
+- [Longrail](longrail.json) applies ordered warps to the base, then mounts
+  an optic and brake. Each mount selects an existing builder by name and
+  supplies its parameters. Coordinates are forward, up and left in 10 cm
+  units. Mounted muzzle coordinates already include the mount translation.
+  [Launcher](launcher.json) also adds primitive rows in warped space.
+- Timing uses milliseconds, speed uses m/s and caliber uses metres.
+  See [the field notes](../../src/weapons.js) and
+  [named recoil tracks and cues](../../src/weapon-data.js).
+- The host resolves references and validates the selected geometry before
+  compiling WRC1, Rust rules and presentation tables. Save the original JSON
+  to retain editable operations. The production page excludes source files,
+  the filesystem reader and assembly builders.

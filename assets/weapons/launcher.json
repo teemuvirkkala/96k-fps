@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "id": "launcher",
+  "name": "LAUNCHER",
+  "secondary": "Scope",
+  "kick": ["charged", 520],
+  "cue": "launch",
+  "cost": 0,
+  "charge": 0,
+  "cycle": 1500,
+  "equip": 900,
+  "speed": 40,
+  "zoom": 2,
+  "energy": 5,
+  "impact": "heavy",
+  "caliber": 0.09,
+  "base": ["frame", "grip", "stock", "receiver", "hardware", "vents", "panels", "display", "wiring"],
+  "additions": [
+    {
+      "at": [0.3, 0.2, 0],
+      "assembly": "launcher",
+      "parameters": {
+        "length": 3.7,
+        "radius": 0.5,
+        "breech": 0.75,
+        "bands": 4,
+        "spacing": 0.75
+      }
+    }
+  ],
+  "parts": [
+    ["block", 0, 0.7, 0.8, 0, 0.3, 0.08, 0.3],
+    ["block", 2, 0.78, 0.94, 0.1, 0.04, 0.22, 0.04],
+    ["block", 2, 0.78, 0.94, -0.1, 0.04, 0.22, 0.04],
+    ["block", 2, 0.78, 1.05, 0, 0.04, 0.04, 0.24],
+    ["block", 7, 0.78, 0.93, 0, 0.015, 0.18, 0.16, 0],
+    ["block", 3, 1.966, -0.17, 0.41, 0.16, 0.16, 0.24],
+    ["block", 3, 1.966, -0.17, -0.41, 0.16, 0.16, 0.24],
+    ["plate", 3, 0, 0.2, 0.03, 2.12, -0.98, 2.38, -0.95, 2.45, -0.28, 2.1, -0.28],
+    ["block", 2, 2.27, -0.31, 0, 0.45, 0.08, 0.3]
+  ]
+}

@@ -1,5 +1,5 @@
 // Slot zero is the bare gun. Up to three attachments reshape the shared
-// src/splitrail.js recipe with warps and additional parts. Timing and charge
+// assets/weapons/assemblies.json recipe with warps and additional parts. Timing and charge
 // cost use the same index in RULES in src/gameplay.rs.
 // See docs/adr/0031-weapon-table.md.
 //
@@ -21,11 +21,11 @@
 // caliber: drawn diameter of an uncharged bolt in metres (default 7.62 mm).
 // muzzle: where bolts start, in the weapon's coordinates, if not the base
 //   muzzle reshaped by the warps.
-import {catalog, resolveModes} from './weapon-catalog.js';
-export {compose} from './weapon-catalog.js';
+const host = typeof BUNDLED === 'undefined' ? await import('./weapon-catalog.js') : null;
+export const compose = host?.compose;
 
 // Node fixtures evaluate the same source that tools/build.mjs embeds.
-export const weapons = typeof BUNDLED === 'undefined' ? resolveModes(catalog()) : WEAPON_ROWS;
+export const weapons = host ? host.resolveModes(host.catalog()) : WEAPON_ROWS;
 
 // The base point p reshaped for weapon k.
 export function warp(k, p, modes = weapons) {

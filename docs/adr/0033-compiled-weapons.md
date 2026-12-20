@@ -26,26 +26,10 @@ mode order and a bounded Rust implementation for future attachments.
 
 ## Add an attachment
 
-Edit [the catalog](../../src/weapon-catalog.js). Append a mode with a unique
-ID to `modes` and add its ID to `equipped`. For example, try this test mode
-with `equipped: ['longrail', 'scout']`.
-
-```js
-{id: 'scout', extends: 'longrail', name: 'SCOUT', zoom: 4, cycle: 400,
-  kick: ['standard', 120], cue: 'shot',
-  additions: [
-    {at: [-1, 1.2, 0], assembly: optic({length: 2.8, radius: .12, lens: .16,
-      mounts: [[.8, .18], [1.6, .16]]})},
-    {at: [4.6, .18, 0], assembly: brake({length: .32, radius: .075, rings: 2, spacing: .1})},
-  ]},
-```
-
-The gun owns capacity and reload. The base ID always occupies slot zero.
-Zero to three equipped IDs follow in list order. Inheritance replaces whole
-fields, including lists. The example inherits Longrail's ordered warps,
-speed and scope action. For flat geometry, supply `parts` as primitive rows.
-Clear inherited mounts with `additions: []`. To omit base parts, select
-`base: baseNames.filter(name => name !== 'fins')`. Retain the receiver.
+See the [versioned JSON recipes and Scout example](../../assets/weapons/README.md).
+The [catalog](../../assets/weapons/catalog.json) owns the shared pool, reload,
+base ID and ordered attachment list. The host resolves named builders and
+shallow inheritance before compiling the same WRC1 stream.
 
 One model unit is 10 cm. Mounts use forward, up and left coordinates after
 warping. The optic origin is its ocular glass. Mount pairs give distance

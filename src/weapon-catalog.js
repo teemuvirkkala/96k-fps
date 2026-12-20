@@ -1,3 +1,4 @@
+import {readRecipe} from './weapon-source.js';
 import {tracks, cues, impacts} from './weapon-data.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
@@ -12,52 +13,31 @@ export function compose({base = baseNames, additions = [], ...mode}) {
     muzzle: mode.muzzle ?? extra.muzzle, ...(omit.length ? {omit} : {})};
 }
 
-export function catalog() {
-  return {
-    capacity: 30, reload: 3000, base: 'splitrail', equipped: ['longrail', 'launcher'],
-    modes: [
-      {id: 'splitrail', name: 'SPLITRAIL', secondary: 'High Power', kick: ['standard', 120], cue: 'shot',
-        cost: 10, charge: 3000, cycle: 0, equip: 700, speed: 125, zoom: 1,
-        warps: []},
-      // Twice the Splitrail's bolt speed, and a 10x scope.
-      {id: 'longrail', name: 'LONGRAIL', secondary: 'Scope', kick: ['sniper', 420], cue: 'sniper',
-        cost: 0, charge: 0, cycle: 900, equip: 700, speed: 250, zoom: 10,
-        warps: [
-          [1, 2, 0, .4, 1.4, .7],      // slim the fore end to 70 % width
-          [1, 1, 0, .6, 1.6, .86],     // and lower it
-          [0, 0, 0, .85, 1.95, 1.6],   // stretch the coil section into a long barrel
-          [0, 0, 0, -1.3, -2.1, -.45], // lengthen the stock
-        ],
-        additions: [
-          {at: [-1.2, 1.25, 0], assembly: optic({length: 3.5, radius: .15, lens: .2,
-            mounts: [[1.05, .2], [2.1, .18]]})},
-          {at: [4.8, .18, 0], assembly: brake({length: .42, radius: .085, rings: 3, spacing: .11})},
-        ]},
-      // A wide launch tube over the receiver for armored targets. The rails,
-      // lamp and coil details would pierce the tube, so they collapse.
-      {id: 'launcher', name: 'LAUNCHER', secondary: 'Scope', kick: ['charged', 520], cue: 'launch',
-        cost: 0, charge: 0, cycle: 1500, equip: 900, speed: 40, zoom: 2,
-        energy: 5, impact: 'heavy', caliber: .09,
-        base: baseNames.filter(name => !['rails', 'lamp', 'lens', 'fasteners', 'fins', 'collar'].includes(name)),
-        additions: [
-          {at: [.3, .2, 0], assembly: launcher({length: 3.7, radius: .5, breech: .75, bands: 4, spacing: .75})},
-        ],
-        parts: [
-          // Reflex sight on the breech.
-          ['block', 0, .7, .8, 0, .3, .08, .3],
-          ['block', 2, .78, .94, .1, .04, .22, .04],
-          ['block', 2, .78, .94, -.1, .04, .22, .04],
-          ['block', 2, .78, 1.05, 0, .04, .04, .24],
-          ['block', 7, .78, .93, 0, .015, .18, .16, 0],
-          // Couplers from the receiver's feed sockets to the tube.
-          ['block', 3, 1.966, -.17, .41, .16, .16, .24],
-          ['block', 3, 1.966, -.17, -.41, .16, .16, .24],
-          // Fore grip and its clamp under the tube.
-          ['plate', 3, 0, .2, .03, 2.12, -.98, 2.38, -.95, 2.45, -.28, 2.1, -.28],
-          ['block', 2, 2.27, -.31, 0, .45, .08, .3],
-        ]},
-    ],
-  };
+export function catalog(read = readRecipe) {
+  const {version, modes, ...gun} = read('catalog');
+  check(version === 1, 'catalog.json version');
+  check(Array.isArray(modes), 'catalog.json modes');
+  const builders = {optic, brake, launcher};
+  return {...gun, modes: modes.map((id, i) => {
+    check(typeof id === 'string' && /^[a-z][a-z0-9_-]*$/.test(id), 'catalog.json modes[' + i + ']');
+    const {version, ...mode} = read(id);
+    check(version === 1, id + '.json version');
+    check(mode.id === id, id + '.json id');
+    if (mode.additions !== undefined) {
+      check(Array.isArray(mode.additions), id + '.additions');
+      mode.additions = mode.additions.map((mount, j) => {
+        const path = id + '.additions[' + j + ']';
+        const {at, assembly, parameters} = mount ?? {};
+        check(typeof assembly === 'string' && Object.hasOwn(builders, assembly), path + '.assembly');
+        try {
+          return {at, assembly: builders[assembly](parameters)};
+        } catch (error) {
+          throw new Error(path + '.parameters: ' + error.message, {cause: error});
+        }
+      });
+    }
+    return mode;
+  })};
 }
 
 function check(ok, path) {

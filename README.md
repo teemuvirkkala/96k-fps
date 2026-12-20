@@ -235,7 +235,8 @@ src/lighting.rs     baked probe lighting
 src/gameplay.rs    collision and player state
 src/game.js         game entry point and frame loop
 src/input.js        keyboard, pointer, touch, pause and firing controls
-src/weapon-catalog.js  mode recipes and shared gun settings
+assets/weapons/        versioned JSON recipes, assemblies and shared gun settings
+src/weapon-catalog.js  host recipe resolution and validation
 src/wrc1.rs         Rust weapon mesh decoder and generator
 src/overlay.js      weapon buffer uploads and overlay drawing
 src/hud.js          page size, download link and error display
