@@ -143,6 +143,9 @@ npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Pl
 npm run shot:pipe-support-x  # fixed oblique view of the +X pipe bracket near z=2
 ```
 
+The isolated weapon benchmark has a separate setup and troubleshooting guide:
+[bench/weapon-mesh/README.md#toolchain-setup](bench/weapon-mesh/README.md#toolchain-setup).
+
 ### Top-down map
 
 After `npm ci`, install the optional browser tools with
