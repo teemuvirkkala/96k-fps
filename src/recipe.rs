@@ -471,6 +471,34 @@ mod tests {
     }
 
     #[test]
+    fn nested_bay_matches_manual_placements() {
+        use crate::recipe;
+        let s = &mut *blank();
+        s.rebuild();
+        let c = &s.collision;
+        let before = (c.nsolid, c.nfeet, c.solid, c.feet, c.contact.to_vec());
+        let start = s.mesh.nv;
+        place!(s,
+            Placement::<3>::new(0, [4., 0., 0.8], true, 2),
+            Placement::<3>::new(0, [3., 0., 0.8], true, 2),
+            Placement::<0>::new(0, [5., 0.5, 1.], true, 2),
+            Placement::<3>::new(0, [4., 0., 3.8], true, 2),
+            Placement::<3>::new(0, [3., 0., 3.8], true, 2),
+            Placement::<0>::new(0, [5., 0.5, 4.], true, 2),
+        );
+        // Ordered vertex records include positions (hence bounds), normals,
+        // UVs and material. Triangle order fixes winding.
+        let expected = s.mesh.verts[start..s.mesh.nv].to_vec();
+        for _ in 0..2 {
+            s.rebuild();
+            include!(concat!(env!("OUT_DIR"), "/bay_fixture.rs"));
+            assert_eq!(s.mesh.verts[start..s.mesh.nv], expected);
+            let c = &s.collision;
+            assert_eq!((c.nsolid, c.nfeet, c.solid, c.feet, c.contact.to_vec()), before);
+        }
+    }
+
+    #[test]
     fn rebuild_restores_world_buffers() {
         let s = &mut *blank();
         let snapshot = |s: &crate::State| {

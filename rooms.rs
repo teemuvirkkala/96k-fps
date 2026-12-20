@@ -1,3 +1,5 @@
+#[path = "src/prefabs.rs"]
+pub(crate) mod prefabs;
 // Host-only authoring. Centimetres from the section's centre line and low Z end.
 use std::fmt::Write;
 
@@ -180,6 +182,7 @@ pub fn compile(sections: &[Section]) -> String {
     }
     assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
     let mut out = format!("pub(super) const DESTROY: [u32;7] = {masks:?};\n");
+    panels.extend(prefabs::decorations());
     if !panels.is_empty() {
         panels = vec![format!("recipe::place!($s, {});", panels.join(", "))];
     }
