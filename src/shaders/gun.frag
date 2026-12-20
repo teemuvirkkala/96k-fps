@@ -53,8 +53,6 @@ void main(){
  float braid=fract(61.*P.x+24.*P.z+24.*P.y);
  if(abs(P.z)>.595&&P.y<-.31)col*=.53+.47*smoothstep(.05,.93,braid);
  if(M==1.){
-  float grime=noise3(floor(P*vec3(186.,190.,129.)));
-  col*=1.-.33*step(.91,grime)*smoothstep(.0,.18,abs(n.z*n.y)+abs(n.x*n.y));
   col*=1.-.11*noise3(floor(P*vec3(120.,10.,10.)));
  }
  float energy=length(P-vec3(2.78,.56,0));
