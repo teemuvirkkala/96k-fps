@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {measureMesh} from '../tools/level-map.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 test('reinforced exit resists fire, breach the bay door and walk back', () => {
@@ -21,6 +22,17 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const damage = layout.DOOR_DAMAGE + 1;
   near(f[damage], 1);
   const mesh = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * layout.VERTEX_STRIDE);
+  const map = measureMesh(mesh, layout.VERTEX_STRIDE);
+  step(0);
+  near(map.spawn, f[layout.FRAME_EYE_START + 2]);
+  near(map.length, 15.5 - map.floors.at(-1).far);
+  for (const [kind, z] of [['reinforced', 11.875], ['lift', -12.2], ['damaged', -26]]) {
+    near(map.doors.find(d => d.kind === kind).z, z);
+  }
+  // The orthographic projection leaves a three-metre margin at either end.
+  const pixel = z => (1 + map.matrix[8] * z + map.matrix[12]) * map.width / 2;
+  near(pixel(15.5), 150);
+  near(pixel(map.floors.at(-1).far), map.width - 150);
   const vertices = Array.from({length: count}, (_, i) => mesh.subarray(i * layout.VERTEX_STRIDE, (i + 1) * layout.VERTEX_STRIDE));
   assert.ok(vertices.some(v => v[2] === 15.5 && v[1] === 0));
   assert.ok(vertices.some(v => v[2] > 11 && v[8] === 11));

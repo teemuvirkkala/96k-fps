@@ -9,7 +9,7 @@ export const layout = readLayout(readFileSync(new URL('../src/layout.rs', import
 // `sampling` overrides the filtering of the two arrays and the detail map:
 // {detail: 'nearest' | 'linear' (texels within each mip level), detailAF,
 // arrayAF, bias}. Unset: as shipped (trilinear detail, 8x AF on the arrays).
-export function install({mode, side, scale, exportMaps, sampling, layout}) {
+export function install({mode, side, scale, exportMaps, sampling, layout, overhead}) {
   const {PTR_ALBEDO, PTR_NORMALS, PTR_HEIGHT, PTR_DETAIL, FRAME_EYE_START,
     FRAME_LIGHTS_START, FRAME_LIGHTS_LEN} = layout;
   sampling ??= {
@@ -77,6 +77,14 @@ export function install({mode, side, scale, exportMaps, sampling, layout}) {
         s = s.replaceAll(from, to);
       }
       if (s.includes('uniform sampler2DArray A')) {
+        if (overhead) {
+          // Remove ceilings only in the colour pass. Keep live shadows and
+          // add fill to the sealed corridor which has no light fixture.
+          change('void main(){', 'void main(){if(P.y>3.75)discard;');
+          change('normalize(E.xyz-P)', 'vec3(0,1,0)');
+          change('.012*length(E.xyz-P)', '.035');
+          change('vec3 delta=', 'if(P.z>12.)c+=cd*.42;vec3 delta=');
+        }
         if (mode == 'unlit') change('o=vec4(c,1);', 'o=vec4(a.rgb,1);');
         if (mode == 'roughness') change('o=vec4(c,1);', 'o=vec4(vec3(1.-a.a*.92),1);');
         if (mode == 'fine-only' || mode == 'large-fine-only') change('micro.xy+=mid*', 'micro.xy+=0.*mid*');
@@ -118,17 +126,18 @@ export function install({mode, side, scale, exportMaps, sampling, layout}) {
       e.frame(0, 0, ...pose, aspect);
       check(F[FRAME_EYE_START] == Math.fround(pose[0]) && F[FRAME_EYE_START + 1] == Math.fround(1.65) &&
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
+      if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
       lights = Array.from(F.slice(FRAME_LIGHTS_START, FRAME_LIGHTS_START + FRAME_LIGHTS_LEN));
     },
     ready(loop, gl, hdr) {
-      const expected = {unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1};
+      const expected = {overhead: 4, unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1};
       check(changes == (expected[mode] ?? 0) + (sampling.bias ? 3 : 0), 'Missing shader variant for ' + mode);
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
       this.draw = ({view, crop}) => {
         pose = view;
         loop(0);
-        const w = 1280, h = 720;
+        const {width: w, height: h} = overhead ?? {width: 1280, height: 720};
         check(hdr(), 'RGBA16F HDR required');
         check(gl.drawingBufferWidth == w * scale && gl.drawingBufferHeight == h * scale, 'Resolution mismatch');
         const full = canvas(w, h);

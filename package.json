@@ -12,6 +12,7 @@
     "test": "node tools/build.mjs && cargo test --locked --lib --target host-tuple && node --test test/*.test.mjs",
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",
+    "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs"
