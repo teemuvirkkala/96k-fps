@@ -51,7 +51,7 @@ test('the production Wasm matches both reference meshes, slots and anchors', () 
   assert.ok(files['weapons.bin'].length < compileWeapons(source, false)['weapons.bin'].length);
   checkBuild(source, files, readFileSync('dist/game.wasm'));
   const [barrel, label, edge, plasma, screens] = anchors(resolveModes(source));
-  assert.deepEqual(barrel, [[2.78, .56, 0], [4.8, .18, 0]]);
+  assert.deepEqual(barrel, [[2.78, .56, 0], [4.8, .18, 0], [4.4, .2, 0]]);
   assert.ok(Math.abs(label[1][0] + 1.85) < 1e-10);
   assert.equal(edge[1][0], -2.596);
   assert.ok(Math.abs(plasma[1][2] - .514596) < 1e-10);

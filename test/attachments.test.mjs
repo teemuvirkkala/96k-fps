@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {brake, optic} from '../src/attachments.js';
+import {brake, launcher, optic} from '../src/attachments.js';
 import {baseNames} from '../src/splitrail.js';
 import {weapons, compose} from '../src/weapons.js';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
@@ -23,7 +23,8 @@ test('Longrail retains the original scope axis, muzzle and complete mesh buffers
     [[-1.203, 1.25, 0], [2.297, 1.25, 0]]);
   assert.deepEqual(muzzle, [4.8, .18, 0]);
   // Recorded with the deterministic profile from the pre-extraction A fixture.
-  assert.deepEqual(weaponMeshes(ring, weapons, v => createHash('sha256').update(v).digest('hex')), [
+  // Later attachments append parts, so compare the original two modes alone.
+  assert.deepEqual(weaponMeshes(ring, weapons.slice(0, 2), v => createHash('sha256').update(v).digest('hex')), [
     'bea65a1036f6b7eb7a829f305084725eb1aba1fc1bab5d1476a33f65aa30da7e',
     '2583ea990303af989e939f3a8722bfc7fddd5d12c17a177a6c783d6aa11fa7ff',
   ]);
@@ -59,4 +60,47 @@ test('invalid dimensions, counts, mounts and assembly references fail before bun
   assert.throws(() => compose({additions: [{at: [0, NaN, 0], assembly: brake(short)}]}), RangeError);
   for (const base of [['frame'], ['receiver', 'unknown'], ['receiver', 'receiver']])
     assert.throws(() => compose({base}), /base assemblies/);
+});
+
+test('the launcher keeps the core, aligns its muzzle with the bore and matches every layout', () => {
+  const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
+  const mode = weapons[k];
+  assert.ok(k > 1, 'launcher follows the Longrail');
+  // Grip, receiver and energy display stay. Rail details collapse.
+  const kept = baseNames.filter((_, i) => !mode.omit.includes(i));
+  for (const name of ['grip', 'receiver', 'display', 'stock']) assert.ok(kept.includes(name), name);
+  for (const name of ['rails', 'lamp', 'fins']) assert.ok(!kept.includes(name), name);
+  // The shell is the longest tube. The muzzle sits on its axis, ahead of every part.
+  const shell = mode.parts.filter(row => row[0] === 'tube').sort((a, b) => b[6] - a[6])[0];
+  assert.deepEqual([shell[3], shell[4]], [mode.muzzle[1], mode.muzzle[2]]);
+  assert.deepEqual(mode.muzzle, [4.4, .2, 0]);
+  const meshes = weaponMeshes(ring, weapons, v => v);
+  const own = meshes[k];
+  // Other modes' parts collapse to points, so measure drawn triangles only.
+  const drawn = mesh => Array.from({length: mesh.length / 21}, (_, t) => mesh.subarray(t * 21, t * 21 + 21))
+    .filter(v => [0, 1, 2].some(j => v[j] !== v[7 + j] || v[j] !== v[14 + j]));
+  let front = -Infinity;
+  for (const v of drawn(own)) front = Math.max(front, v[0], v[7], v[14]);
+  assert.ok(front < mode.muzzle[0] && front > mode.muzzle[0] - .05, 'muzzle just ahead of the bore ' + front);
+  for (const mesh of meshes) {
+    assert.equal(mesh.length, own.length);
+    assert.ok(mesh.every(Number.isFinite));
+    for (let i = 6; i < mesh.length; i += 7) assert.equal(mesh[i], own[i]);
+  }
+  // A distinct silhouette: a wide shell over most of the length, four bands
+  // and a hexagonal flare at the muzzle, none of which either rifle has.
+  assert.ok(shell[5] >= .5 && shell[6] > 3.5);
+  const tubes = mode.parts.filter(row => row[0] === 'tube');
+  assert.equal(tubes.filter(row => row[5] === shell[5] + .03 && row[6] === .09).length, 4);
+  assert.equal(tubes.filter(row => row[8] === 6 && row[5] > shell[5]).length, 1);
+  for (const rifle of weapons.slice(0, 2))
+    assert.ok(rifle.parts.every(row => row[0] !== 'tube' || row[5] < .3));
+});
+
+test('invalid launcher dimensions fail before bundling', () => {
+  const good = {length: 3.7, radius: .5, breech: .75, bands: 4, spacing: .75};
+  launcher(good);
+  for (const change of [{bands: 0}, {bands: 1.5}, {bands: 33}, {bands: 6}, {breech: .2}, {breech: 2},
+    {radius: 0}, {length: NaN}, {spacing: -1}])
+    assert.throws(() => launcher({...good, ...change}), RangeError);
 });

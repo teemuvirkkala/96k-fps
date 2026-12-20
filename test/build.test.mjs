@@ -347,7 +347,9 @@ function checkRifle(data, k) {
     assert.ok(a*nx + b*ny + c*nz > .999 * Math.hypot(a,b,c));
   }
   if (!k) assert.equal(solid, BASE_VERTICES, 'the Splitrail draws only the base mesh');
-  else assert.ok(solid >= BASE_VERTICES + (weapons[k].parts.length ? 3 : 0), 'own parts add triangles');
+  // A mode that selects fewer base assemblies draws fewer base triangles.
+  else if (!weapons[k].omit) assert.ok(solid >= BASE_VERTICES + (weapons[k].parts.length ? 3 : 0), 'own parts add triangles');
+  else assert.ok(solid > 0 && solid != BASE_VERTICES, 'selected assemblies and own parts');
   assert.deepEqual(groups, new Set([0,1,2,3]));
 }
 

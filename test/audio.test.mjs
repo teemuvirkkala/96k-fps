@@ -55,7 +55,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   }
   assert.equal(starts.length, 25);
   assert.equal(peak, 4);
-  assert.equal(copies, 7);
+  assert.equal(copies, e.cue_count() + 1, 'every cue and the music loop');
   audio.toggle(); frame(8000); edge(1,8001); frame(8001); audio.toggle();
   assert.equal(starts.length, 25);
 });
