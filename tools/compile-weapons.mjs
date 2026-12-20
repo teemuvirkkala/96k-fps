@@ -21,10 +21,10 @@ export function anchors(weapons) {
 export function compileWeapons(source = catalog(), compact = true) {
   const modes = resolveModes(source);
   const {bytes, report, ranges} = compile({modes, compact});
-  const rows = modes.map(({name, speed, zoom, kick, cue}) =>
-    ({name, speed, zoom, kick, cue}));
-  const rules = modes.map(({cost, charge, cycle, equip}) =>
-    `Rule { cost: ${cost}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}. }`);
+  const rows = modes.map(({name, speed, zoom, kick, cue, caliber}) =>
+    ({name, speed, zoom, kick, cue, caliber}));
+  const rules = modes.map(({cost, energy, impact, charge, cycle, equip}) =>
+    `Rule { cost: ${cost}, shot: ${energy}, heavy: ${impact === 'heavy'}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}. }`);
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
   const sounds = Object.values(cues).map(([duration, ...values]) =>

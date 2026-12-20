@@ -207,7 +207,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       b.distance += dt * (b.power ? 62.5 : b.speed);
       if (b.distance <= start) continue;
       ray.set(b.ray);
-      const result = e.advance(b.power, start, b.distance);
+      const result = e.advance(b.impact, start, b.distance);
       if (result >= 0) {
         const next = e.broken_lights();
         if (next != mask) {
@@ -224,7 +224,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
           z = F[HIT_Z];
         }
         hitUntil = now + 150;
-        hitPower = b.power;
+        hitPower = Math.min(1, b.impact);
       }
       if (result >= 0 || b.distance > 60) bolts.splice(i, 1);
     }
@@ -244,7 +244,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     if (scope == 1) input.range = e.aim_distance();
     view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
     for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
-    const charge = input.feedback(now, ammo, (weapon & 2047) / 1000);
+    const charge = input.feedback(now, ammo, (weapon & 1023) / 1000);
     if (charge != input.charge || ammo != input.ammo) input.dirty = true;
     input.charge = charge;
     input.ammo = ammo;
@@ -264,7 +264,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       if (fired) {
         const launch = F.slice(0, ray.length);
         launchRay(launch, muzzle, e.aim_distance(), FRAME_EYE_START);
-        bolts.push({ray: launch, power, distance: 0, speed: recipe.speed});
+        // Rust grades the impact: 1 charged, 2 heavy (bit 10), else 0.
+        bolts.push({ray: launch, power, impact: power || (weapon >> 10 & 1) * 2, distance: 0,
+          speed: recipe.speed, caliber: recipe.caliber});
       }
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
@@ -348,7 +350,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
         const f = b.ray, d = b.distance;
         const point = j => f[FRAME_EYE_START + j] + f[j*4+3] * d;
         gl.uniform1f(pw, b.power);
-        gl.uniform4f(pg, point(0), point(1), point(2), boltRadius(b.power, d));
+        gl.uniform4f(pg, point(0), point(1), point(2), boltRadius(b.power, d, b.caliber));
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
       if (glass.length) {

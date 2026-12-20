@@ -9,7 +9,7 @@ function setup() {
   return {event: w.weapon_event, frame(now) {
     const bits = w.weapon_update(now);
     return {ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
-      power: (bits >>> 11 & 1023) / 1000, charge: (bits & 2047) / 1000};
+      power: (bits >>> 11 & 1023) / 1000, charge: (bits & 1023) / 1000};
   }};
 }
 
@@ -141,7 +141,7 @@ function armory() {
   const w = new WebAssembly.Instance(module).exports;
   return {w, frame(now) {
     const bits = w.weapon_update(now);
-    return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), charge: (bits & 2047) / 1000};
+    return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), charge: (bits & 1023) / 1000};
   }, tap(at) { w.weapon_event(1, at); w.weapon_event(0, at); }};
 }
 
@@ -231,4 +231,50 @@ test('the base recipe expands into named assemblies without a renderer', () => {
     assert.ok(['plate', 'block', 'bevel', 'tube', 'cable'].includes(op));
     assert.ok(args.flat().every(Number.isFinite));
   }
+});
+
+test('the launcher shares the pool, refuses a short shot and keeps the reload deadline', () => {
+  const {w, tap} = armory();
+  const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
+  const frame = now => {
+    const bits = w.weapon_update(now);
+    return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), heavy: !!(bits & 1 << 10)};
+  };
+  // No magazine of its own: the gun's capacity and reload, five units a shot.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(f => w.weapon_rule(k, f)), [30, 0, 3000, 0, 1500, 900, 5]);
+  assert.deepEqual([0, 1].map(slot => w.weapon_rule(slot, 6)), [1, 1]);
+  w.weapon_select(1, 0);
+  tap(700);
+  assert.deepEqual(frame(700), {slot: 1, ammo: 29, shot: true, heavy: false});
+  assert.ok(w.weapon_select(k, 800));
+  tap(1699);
+  assert.equal(frame(1699).shot, false, 'no shot before the switch ends');
+  for (let i = 0; i < 5; i++) {
+    tap(1700 + i * 1500 - 1);
+    if (i) assert.equal(frame(1700 + i * 1500 - 1).shot, false, 'one shot every 1500 ms');
+    tap(1700 + i * 1500);
+    assert.deepEqual(frame(1700 + i * 1500), {slot: k, ammo: 24 - 5 * i, shot: true, heavy: true});
+  }
+  tap(9200);
+  assert.deepEqual(frame(9200), {slot: k, ammo: 4, shot: false, heavy: false}, 'four units cannot fire');
+  assert.ok(!w.weapon_event(3, 9300), 'the secondary trigger does not charge');
+  w.weapon_select(0, 9400);
+  assert.equal(frame(9400).ammo, 4, 'switching restores nothing');
+  tap(10100);
+  assert.deepEqual(frame(10100), {slot: 0, ammo: 3, shot: true, heavy: false});
+  w.weapon_select(k, 10200);
+  w.weapon_event(16, 11200);
+  w.weapon_select(1, 11300);
+  w.weapon_select(k, 11400);
+  assert.equal(frame(14199).ammo, 0);
+  assert.equal(frame(14200).ammo, 30, 'switching leaves the reload deadline alone');
+  w.weapon_select(1, 14300);
+  assert.equal(frame(14300).ammo, 30);
+});
+
+test('heavy bolts keep their caliber; charged plasma still expands', () => {
+  const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
+  for (const distance of [0, 10]) assert.equal(boltRadius(0, distance, weapons[k].caliber), .045);
+  assert.equal(boltRadius(1, 60, weapons[k].caliber), .52);
+  assert.deepEqual(weapons.map(mode => mode.caliber), [.00762, .00762, .09]);
 });

@@ -146,6 +146,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   };
   const send = kind => {
     input.dirty = true;
+    // Rust refuses an uncharged shot that needs more energy than remains.
+    if (kind & 1 && !(kind & 2) && input.ammo && input.ammo < rule(6)) announce('Need ' + rule(6));
     audio.trigger(kind, e.weapon_event(kind, performance.now()));
   };
   function abort() {

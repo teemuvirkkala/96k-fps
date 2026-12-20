@@ -1,4 +1,4 @@
-import {tracks, cues} from './weapon-data.js';
+import {tracks, cues, impacts} from './weapon-data.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
 
@@ -37,6 +37,7 @@ export function catalog() {
       // lamp and coil details would pierce the tube, so they collapse.
       {id: 'launcher', name: 'LAUNCHER', secondary: 'Scope', kick: ['charged', 520], cue: 'launch',
         cost: 0, charge: 0, cycle: 1500, equip: 900, speed: 40, zoom: 2,
+        energy: 5, impact: 'heavy', caliber: .09,
         base: baseNames.filter(name => !['rails', 'lamp', 'lens', 'fasteners', 'fins', 'collar'].includes(name)),
         additions: [
           {at: [.3, .2, 0], assembly: launcher({length: 3.7, radius: .5, breech: .75, bands: 4, spacing: .75})},
@@ -93,10 +94,14 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
   }
   const rows = new Map();
   for (const id of byId.keys()) {
-    const m = lookup(id, id);
+    // Defaults: one unit per uncharged shot, standard impact, a 7.62 mm bolt.
+    const m = {energy: 1, impact: 'standard', caliber: .00762, ...lookup(id, id)};
     const valid = (field, ok) => check(ok, id + '.' + field);
     valid('name', typeof m.name === 'string' && m.name.length);
     valid('cost', uint(m.cost, capacity));
+    valid('energy', uint(m.energy, capacity) && m.energy);
+    valid('impact', impacts.includes(m.impact));
+    valid('caliber', Number.isFinite(m.caliber) && m.caliber > 0 && m.caliber <= .2);
     for (const key of ['charge', 'cycle', 'equip']) valid(key, uint(m[key]) && (key !== 'equip' || m[key]));
     valid('zoom', Number.isFinite(m.zoom) && m.zoom >= 1);
     valid('speed', Number.isFinite(m.speed) && m.speed > 0);

@@ -21,11 +21,11 @@ function checkBuild(source, files, wasm) {
   const ptr = e.weapon_ptr();
   const expected = weaponMeshes(ring, modes, v => v);
   for (const [k, mode] of modes.entries()) {
-    const {name, speed, zoom, kick, cue, cost, charge, cycle, equip} = mode;
-    assert.deepEqual(rows[k], {name, speed, zoom, kick, cue});
+    const {name, speed, zoom, kick, cue, caliber, cost, energy, charge, cycle, equip} = mode;
+    assert.deepEqual(rows[k], {name, speed, zoom, kick, cue, caliber});
     assert.ok(cue < e.cue_count());
-    assert.deepEqual(Array.from({length: 6}, (_, i) => e.weapon_rule(k, i)),
-      [source.capacity, cost, source.reload, charge, cycle, equip]);
+    assert.deepEqual(Array.from({length: 7}, (_, i) => e.weapon_rule(k, i)),
+      [source.capacity, cost, source.reload, charge, cycle, equip, energy]);
     const n = e.weapon_generate(k);
     assert.equal(n, validate(stream, modes.length).vertices);
     assert.equal(e.weapon_ptr(), ptr);
@@ -103,6 +103,10 @@ test('invalid authoring references, packed fields and geometry identify the bad 
     [/cue/, s => s.modes[1].cue = 'unknown'],
     [/kick/, s => s.modes[0].kick = ['unknown', 1]],
     [/speed/, s => s.modes[0].speed = Infinity],
+    [/energy/, s => s.modes[2].energy = 0],
+    [/energy/, s => s.modes[2].energy = 31],
+    [/impact/, s => s.modes[2].impact = 'explosive'],
+    [/caliber/, s => s.modes[2].caliber = 0],
     [/warps/, s => s.modes[1].warps[0][1] = 3],
     [/warps/, s => s.modes[1].warps[0][4] = .4],
     [/warps/, s => s.modes[1].warps = Array(33).fill([0,0,0,1,2,1])],

@@ -1,9 +1,12 @@
 use crate::*;
 /// One row per mode, indexed like `weapons` in src/weapons.js. Times are
 /// milliseconds. A weapon with no charge time ignores the secondary trigger,
-/// which src/weapons.js may bind to a scope instead.
+/// which src/weapons.js may bind to a scope instead. `shot` is the energy of
+/// an uncharged shot and `heavy` gives it the heavy impact capability.
 pub struct Rule {
     pub cost: u32,
+    pub shot: u32,
+    pub heavy: bool,
     pub charge: f32,
     pub cycle: f32,
     pub equip: f32,
@@ -17,7 +20,7 @@ const _: () = {
     assert!(SLOTS > 0 && SLOTS <= 4 && CAPACITY <= 127);
     let mut i = 0;
     while i < SLOTS {
-        assert!(RULES[i].cost <= CAPACITY);
+        assert!(RULES[i].cost <= CAPACITY && RULES[i].shot > 0 && RULES[i].shot <= CAPACITY);
         i += 1;
     }
 };
@@ -75,7 +78,7 @@ impl Weapon {
                     self.charging = true;
                     self.charge_start = at;
                 }
-            } else if *ammo > 0 {
+            } else if *ammo >= rule.shot {
                 self.pending = true;
                 self.pending_power = 0.;
             }
@@ -102,7 +105,8 @@ impl Weapon {
         true
     }
 
-    // Bits 29..31 slot, 22..28 ammo, 21 shot, 11..20 power, 0..10 charge or remaining cooldown.
+    // Bits 29..31 slot, 22..28 ammo, 21 shot, 11..20 power, 10 heavy impact,
+    // 0..9 charge or remaining cooldown.
     pub fn update(&mut self, now: f32) -> u32 {
         if self.ammo == 0 && now >= self.ready {
             self.ammo = CAPACITY;
@@ -113,7 +117,7 @@ impl Weapon {
         let power = if shot { self.pending_power } else { 0. };
         if shot {
             self.pending = false;
-            *ammo -= if power == 1. { rule.cost } else { 1 };
+            *ammo -= if power == 1. { rule.cost } else { rule.shot };
             if *ammo == 0 { self.ready = now + RELOAD; }
             self.next = now + rule.cycle;
         }
@@ -126,6 +130,7 @@ impl Weapon {
         };
         (self.slot as u32) << 29 | *ammo << 22 | (shot as u32) << 21
             | ((power.clamp(0., 1.) * 1000.) as u32) << 11
+            | ((shot && power < 1. && rule.heavy) as u32) << 10
             | (charge * 1000.) as u32
     }
 }
@@ -153,8 +158,9 @@ pub extern "C" fn weapon_select(slot: usize, at: f32) -> bool {
     unsafe { (&mut *(&raw mut WEAPON)).select(slot, at) }
 }
 
-/// Field 0 magazine, 1 cost of a charged shot, 2 reload, 3 charge, 4 cycle and
-/// 5 equip time in milliseconds. Any other slot or field reads 0.
+/// Field 0 magazine, 1 cost of a charged shot, 2 reload, 3 charge, 4 cycle,
+/// 5 equip time in milliseconds and 6 energy of an uncharged shot. Any other
+/// slot or field reads 0.
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
     if slot >= SLOTS {
@@ -168,6 +174,7 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
         3 => r.charge as u32,
         4 => r.cycle as u32,
         5 => r.equip as u32,
+        6 => r.shot,
         _ => 0,
     }
 }

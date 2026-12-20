@@ -16,6 +16,9 @@
 //   charge time in RULES) or 'Scope' (hold to look through it at `zoom`).
 // kick: [track in src/bolt.js, milliseconds] for an uncharged shot.
 // cue: sound row in CUES in src/audio.rs. speed: uncharged bolt speed in m/s.
+// energy: units an uncharged shot draws from the shared pool (default 1).
+// impact: capability of an uncharged shot, from impacts in src/weapon-data.js.
+// caliber: drawn diameter of an uncharged bolt in metres (default 7.62 mm).
 // muzzle: where bolts start, in the weapon's coordinates, if not the base
 //   muzzle reshaped by the warps.
 import {catalog, resolveModes} from './weapon-catalog.js';
