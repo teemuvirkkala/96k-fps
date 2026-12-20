@@ -73,6 +73,38 @@ if (connected || process.argv.includes('--pipe-support-x')) {
   process.exit(0);
 }
 
+// Aim and inspect captures of every equipped mode: weapon-<viewport>-<slot>-<view>.png.
+if (process.argv.includes('--weapons')) {
+  for (const [name, options] of [
+    ['desktop', {viewport: {width: 1280, height: 720}}],
+    ['phone', {...devices['Pixel 7 landscape']}],
+  ]) {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(60000);
+    page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
+    await page.goto(base);
+    if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
+    await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
+    const slots = await page.evaluate(() => document.querySelectorAll('.arms button').length);
+    const key = code => page.evaluate(code => onkeydown({code}), code);
+    for (let slot = 0; slot < slots; slot++) {
+      await key('Digit' + (slot + 1));
+      await page.waitForTimeout(1500);
+      for (const view of ['aim', 'inspect']) {
+        if (view == 'inspect') await key('KeyI');
+        await page.waitForTimeout(600);
+        await page.screenshot({path: `${out}weapon-${name}-${slot}-${view}.png`});
+      }
+      await key('KeyI');
+    }
+    console.log(name, slots, 'modes |', out + 'weapon-' + name + '-*.png');
+    await page.close();
+  }
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
+}
+
 for (const [name, options] of [
   ['desktop', {viewport: {width: 1280, height: 720}}],
   ['phone', {...devices['Pixel 7 landscape']}],
