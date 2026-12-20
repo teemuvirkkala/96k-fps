@@ -5,10 +5,10 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.12.0-alpha** adds a second weapon, the Longrail, defined as
+**Version 0.13.0-alpha** shares energy between the Splitrail and Longrail, a sniper attachment, defined as
 [recipe data over the rifle's mesh](docs/adr/0031-weapon-table.md). Press 2, Q, turn the
-mouse wheel or tap LONGRAIL above Fire to watch the rifle reshape into it. It holds 10 rounds and
-fires bolts at twice the speed; hold the right mouse button or set Scope to look through its 10x scope.
+mouse wheel or tap LONGRAIL above Fire to watch the rifle reshape into it. Both modes share 30 energy units. Longrail
+fires bolts at twice the speed. Hold the right mouse button or set Scope to look through its 10x scope.
 Build the [connected room example](docs/adr/0030-connected-rooms.md) with
 `CONNECTED=1 npm run build`. The normal build keeps the original level.
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
@@ -30,7 +30,8 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Authoring a room section](docs/adr/0020-room-sections.md#move-a-section)
 - [Moving bay ribs and corridor pipe supports](docs/world-placements.md)
 - [Adding a rifle part and assigning motion](docs/adr/0022-shared-profiles.md#add-a-rail-light)
-- [Adding a weapon](docs/adr/0031-weapon-table.md#add-a-third-weapon)
+- [One gun and its attachments](docs/spec/concept.md#one-gun-and-its-attachments)
+- [Adding an attachment](docs/adr/0031-weapon-table.md#add-an-attachment)
 
 ## Size
 
@@ -41,10 +42,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,041 | 22,734 |
-| wasm | 24,304 | 12,955 |
-| Payload (JS + wasm together) | 76,348 | 37,471 |
-| **dist/index.html** | | **38,235 (38.9% of the budget)** |
+| JS + shaders | 54,066 | 23,001 |
+| wasm | 24,026 | 12,835 |
+| Payload (JS + wasm together) | 78,095 | 37,612 |
+| **dist/index.html** | | **38,376 (39.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

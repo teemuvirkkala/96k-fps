@@ -74,7 +74,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     Drag Fire to aim and release to shoot. The Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
-    <p>Switch weapons with 1, 2, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). The Longrail holds 10 rounds: hold the right button or set Scope to look through its scope.</p>
+    <p>Switch modes with 1, 2, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). Both modes share 30 energy. For Longrail zoom, hold the right button or set Scope.</p>
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
   const option = menu.querySelector('input');
   option.checked = tap;

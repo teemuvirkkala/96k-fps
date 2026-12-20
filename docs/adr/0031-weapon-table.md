@@ -3,6 +3,10 @@
 Accepted in 0.12.0-alpha. Extends [ADR-0023](0023-weapon-recipes.md) and
 [ADR-0022](0022-shared-profiles.md).
 
+> The [one-gun spec](../spec/concept.md#one-gun-and-its-attachments) supersedes
+> the original magazine, slot and base mesh decisions below. The current example
+> uses shared energy, a common reload timer and up to three attachments.
+
 ## Benchmark result before this change
 
 The [weapon benchmark](../spec/concept.md#procedural-asset-target) failed at
@@ -74,12 +78,12 @@ right thumb. Digit keys reach the first nine. Remaining code changes: a secondar
 than charge or scope, new bolt behaviour on impact, and moving or hiding
 base parts selectively. Warps move every vertex in their span.
 
-## Add a third weapon
+## Add an attachment
 
 Append to `RULES`:
 
 ```rust
-Rule { magazine: 60, cost: 0, reload: 2000., charge: 0., cycle: 80., equip: 600. },
+Rule { cost: 0, charge: 0., cycle: 80., equip: 600. },
 ```
 
 Append to `weapons`:
@@ -91,5 +95,3 @@ Append to `weapons`:
 
 Run `npm test`. It checks that every recipe has a rules row, a known cue
 and a settling kick. Press 3 to compare the shortened barrel and narrow stock.
-This example was built and run while writing this ADR. It found the old 5-bit
-ammo field, which is why the field is now 7 bits.
