@@ -5,10 +5,12 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.13.0-alpha** gives the Splitrail and its Longrail sniper attachment a shared
-pool of 30 energy units. Press 2 or Q, turn the mouse wheel or tap LONGRAIL above Fire
+**Version 0.14.0-alpha** gives the Splitrail two attachments that share its pool of
+30 energy units. Press 2, 3 or Q, turn the mouse wheel or tap a mode above Fire
 to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail doubles the bolt speed.
-Hold the right mouse button or select Scope to use its 10x scope.
+Hold the right mouse button or select Scope to use its 10x scope. The
+[Launcher](docs/adr/0034-heavy-launcher.md) fires slow, heavy bolts for five units each:
+one breaks the cargo bay door.
 
 The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
 To build the original level instead, run `CONNECTED=0 npm run build`.
@@ -46,10 +48,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 54,517 | 23,185 |
-| wasm | 26,274 | 13,875 |
-| Payload (JS + wasm together) | 80,794 | 38,857 |
-| **dist/index.html** | | **39,621 (40.3% of the budget)** |
+| JS + shaders | 42,801 | 18,532 |
+| wasm | 37,076 | 20,454 |
+| Payload (JS + wasm together) | 79,880 | 41,046 |
+| **dist/index.html** | | **41,810 (42.5% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
