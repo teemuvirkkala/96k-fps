@@ -28,10 +28,10 @@ fn main() {
     std::fs::write(out.join("pipe_fixture.rs"), format!("place!(s, {pipes})")).unwrap();
     std::fs::write(out.join("bay_fixture.rs"), rooms::prefabs::fixture()).unwrap();
     println!("cargo:rerun-if-env-changed=CONNECTED");
-    let runs = if std::env::var("CONNECTED").as_deref() == Ok("1") {
-        rooms::example()
-    } else {
+    let runs = if std::env::var("CONNECTED").as_deref() == Ok("0") {
         vec![]
+    } else {
+        rooms::example()
     };
     let (source, extra, end) = rooms::generate(&rooms::level(), &runs);
     std::fs::write(out.join("rooms.rs"), source).unwrap();

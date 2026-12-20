@@ -4,7 +4,7 @@ Accepted. Extends [ADR 0020](0020-room-sections.md).
 
 ## Play the example
 
-Run `CONNECTED=1 npm run build` and `npm run serve` after installing the
+Run `npm run build` and `npm run serve` after installing the
 locked dependencies. Turn around at spawn to see the reinforced rear door.
 Its red indicator signals a lock. The intact steel slab protects a 3.5 m
 service corridor against even fully charged shots.
@@ -103,8 +103,8 @@ Node 24.22.3, Rust 1.97.0 and locked npm dependencies were common to
 all four production builds. Folding the shadow count at pack time and
 specializing the empty light list reduced the original-level build from
 35,748 to 35,742 bytes. The original [ADR 0004](0004-deterministic-generation.md)
-golden stays unchanged. The example uses a separate Wasm build in
-[test/connected.test.mjs](../../test/connected.test.mjs).
+golden stayed unchanged at the time. The example is now the default, and
+[test/connected.test.mjs](../../test/connected.test.mjs) exercises the packed page.
 
 ## Original fixed views
 

@@ -9,8 +9,8 @@ phones.
 [recipe data over the rifle's mesh](docs/adr/0031-weapon-table.md). Press 2, Q, turn the
 mouse wheel or tap LONGRAIL above Fire to watch the rifle reshape into it. It holds 10 rounds and
 fires bolts at twice the speed; hold the right mouse button or set Scope to look through its 10x scope.
-Build the [connected room example](docs/adr/0030-connected-rooms.md) with
-`CONNECTED=1 npm run build`. The normal build keeps the original level.
+The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
+To build the original level instead, run `CONNECTED=0 npm run build`.
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
@@ -41,10 +41,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,041 | 22,734 |
-| wasm | 24,304 | 12,955 |
-| Payload (JS + wasm together) | 76,348 | 37,471 |
-| **dist/index.html** | | **38,235 (38.9% of the budget)** |
+| JS + shaders | 52,042 | 22,737 |
+| wasm | 25,128 | 13,335 |
+| Payload (JS + wasm together) | 77,173 | 37,867 |
+| **dist/index.html** | | **38,631 (39.3% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -107,10 +107,10 @@ upper vent near the wall's service assembly. World-space runoff and base grime
 continue across panel seams. See
 [ADR-0009](docs/adr/0009-panel-shuffle.md) for the layout and sampling details.
 The wall textures reuse paired ribbed and access-hatch panels (1 × 2 m) and
-X-braced 2 × 2 m plates. The scene has 11,592 vertices, including the
+X-braced 2 × 2 m plates. The scene has 12,726 vertices, including the
 corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, framed
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
-chamfered vertical edges. The 32,768-vertex buffer has 21,176 slots free. The corridor and service bay share cool white lighting and live shadows.
+chamfered vertical edges. The 32,768-vertex buffer has 20,042 slots free. The corridor and service bay share cool white lighting and live shadows.
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls
 meet the surface below them, a contact map baked from their footprints darkens the bounce
