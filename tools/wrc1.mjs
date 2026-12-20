@@ -42,12 +42,15 @@ const varint = (n) => {
 };
 const u16 = (n) => [n & 255, n >> 8 & 255];
 
+// Tokens keep each quantized value with the axis it moves along (-1 for
+// sizes), so the compiler can find rows that are translated copies.
 class Writer {
-  constructor() { this.bytes = []; }
-  op(n) { this.bytes.push(n); }
-  raw(...n) { this.bytes.push(...n); }
-  v(n) { this.bytes.push(...varint(n)); }
-  q(n) { this.v(q(n)); }
+  constructor() { this.bytes = []; this.tokens = []; }
+  op(n) { this.raw(n); }
+  raw(...n) { this.bytes.push(...n); this.tokens.push(...n); }
+  v(n) { this.bytes.push(...varint(n)); this.tokens.push(...varint(n)); }
+  q(n, axis = -1) { const x = q(n); this.bytes.push(...varint(x)); this.tokens.push({x, axis}); }
+  append(w) { this.bytes.push(...w.bytes); this.tokens.push(...w.tokens); }
 }
 
 function plateGroup(z, xy) {
@@ -82,33 +85,33 @@ function primitive(writer, name, args) {
     case 'plate': {
       const [z, d, e, ...xy] = p;
       if (xy.length < 6 || xy.length % 2) throw new Error('plate requires at least three points');
-      writer.op(OPS.PLATE); writer.raw(xy.length / 2); writer.q(z); writer.q(d); writer.q(e);
-      xy.forEach(x => writer.q(x));
+      writer.op(OPS.PLATE); writer.raw(xy.length / 2); writer.q(z, 2); writer.q(d); writer.q(e);
+      xy.forEach((x, i) => writer.q(x, i & 1));
       break;
     }
     case 'block': {
       const [x, y, z, w, h, d, e = 0.008] = p;
-      writer.op(OPS.BLOCK); [x, y, z, w, h, d, e].forEach(x => writer.q(x));
+      writer.op(OPS.BLOCK); [x, y, z, w, h, d, e].forEach((x, i) => writer.q(x, i < 3 ? i : -1));
       break;
     }
     case 'tube': {
       const [x, y, z, r, len, axis = 0, n = 24] = p;
-      writer.op(OPS.TUBE); [x, y, z, r, len].forEach(x => writer.q(x)); writer.raw(axis, n);
+      writer.op(OPS.TUBE); [x, y, z, r, len].forEach((x, i) => writer.q(x, i < 3 ? i : -1)); writer.raw(axis, n);
       break;
     }
     case 'bevel': {
       const [x, y, z, w, h, d, e] = p;
       const xy = [x, y + e, x + e, y, x + w - e, y, x + w, y + e,
         x + w, y + h - e, x + w - e, y + h, x + e, y + h, x, y + h - e];
-      writer.op(OPS.PLATE); writer.raw(8); writer.q(z); writer.q(d); writer.q(e * 0.38);
-      xy.forEach(x => writer.q(x));
+      writer.op(OPS.PLATE); writer.raw(8); writer.q(z, 2); writer.q(d); writer.q(e * 0.38);
+      xy.forEach((x, i) => writer.q(x, i & 1));
       break;
     }
     case 'cable': {
       const [r, ...keyPoints] = p;
       const keys = keyPoints.flat();
       if (keys.length !== 12) throw new Error('cable requires four cubic keys');
-      writer.op(OPS.CABLE); writer.q(r); keys.forEach(x => writer.q(x));
+      writer.op(OPS.CABLE); writer.q(r); keys.forEach((x, i) => writer.q(x, i % 3));
       break;
     }
     default: throw new Error(`unknown primitive ${name}`);
@@ -118,7 +121,7 @@ function primitive(writer, name, args) {
 function part(writer, owner, name, args) {
   const body = new Writer();
   primitive(body, name, args);
-  writer.op(OPS.PART); writer.raw(owner, ...u16(body.bytes.length), ...body.bytes);
+  writer.op(OPS.PART); writer.raw(owner, ...u16(body.bytes.length)); writer.append(body);
 }
 
 // The row with its authored z negated, as the second copy of a MIRROR body
@@ -136,56 +139,72 @@ function encodeRow([name, ...args], owner) {
   if (owner === undefined) primitive(body, name, args);
   else part(body, owner, name, args);
   parseSequence(body.bytes, 0, body.bytes.length, 0, {slots: 4});
-  return body.bytes;
+  return body;
 }
 
 const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+// Whether row b is row a moved by k steps.
+const moved = (a, b, k, step) => a.length === b.length && a.every((x, i) => typeof x === 'number' ? x === b[i] :
+  typeof b[i] === 'object' && b[i].axis === x.axis && b[i].x === x.x + (x.axis < 0 ? 0 : k * step[x.axis]));
+const size = (rows) => rows.reduce((n, row) => n + row.bytes.length, 0);
 
-// MIRROR covers runs whose second half is the first with z negated, such as
-// the two sides of the receiver. Its body may hold repeats.
+function stepOf(first, second) {
+  const step = [0, 0, 0];
+  for (let r = 0; r < first.length; r++) {
+    if (first[r].tokens.length !== second[r].tokens.length) return null;
+    for (const [i, t] of first[r].tokens.entries())
+      if (typeof t === 'object' && t.axis >= 0 && !step.seen?.[t.axis]) {
+        (step.seen ??= [])[t.axis] = true;
+        step[t.axis] = second[r].tokens[i].x - t.x;
+      }
+  }
+  return step.every(x => Math.abs(x) <= 8 * SCALE) ? step.slice(0, 3) : null;
+}
+
+// At each row, take the MIRROR or REPEAT that saves the most bytes. MIRROR
+// covers a run whose second half is the first with z negated, such as the
+// two sides of the receiver. REPEAT covers copies of a run moved by a
+// constant step. Bodies are compacted the same way. Repeat whole PART
+// records so each missing ring collapses independently.
 function emitRows(writer, rows, path, owner, compact) {
   const encoded = rows.map((row, i) => {
     try { return encodeRow(row, owner); } catch (e) { throw new Error(path + '[' + i + '] ' + e.message); }
   });
-  if (compact) {
-    const flipped = rows.map(row => encodeRow(mirrored(row), owner));
-    for (let i = 0; i < rows.length; i++) {
-      for (let n = rows.length - i >> 1; n > 0; n--) {
-        let ok = true;
-        for (let j = 0; ok && j < n; j++) ok = same(flipped[i + j], encoded[i + n + j]);
-        if (!ok) continue;
-        const body = new Writer();
-        emitRuns(body, rows.slice(i, i + n), encoded.slice(i, i + n), owner, compact);
-        emitRuns(writer, rows.slice(0, i), encoded.slice(0, i), owner, compact);
-        writer.op(OPS.MIRROR); writer.raw(...u16(body.bytes.length), ...body.bytes);
-        // Offsets index the original rows, so recurse on the remainder.
-        return emitRows(writer, rows.slice(i + 2 * n), path + '+' + (i + 2 * n), owner, compact);
-      }
-    }
-  }
-  emitRuns(writer, rows, encoded, owner, compact);
+  const flipped = compact ? rows.map(row => encodeRow(mirrored(row), owner)) : [];
+  emitRuns(writer, encoded, flipped, compact);
 }
 
-function emitRuns(writer, rows, encoded, owner, compact) {
-  // Repeat whole PART records so each missing ring collapses independently.
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i], next = rows[i+1];
-    let n = 1, step;
-    if (compact && ['block','tube'].includes(row[0]) && next?.[0] === row[0]) {
-      step = row.slice(2,5).map((x,j) => q(next[j+2]) - q(x));
-      // MATERIAL, id, group. An owned primitive also has a four-byte PART header.
-      const group = owner === undefined ? 2 : 6;
-      if (step.some(x => Math.abs(x) > 8 * SCALE)) step = null;
-      while (step && n < MAX_REPEAT && i+n < rows.length && encoded[i+n][group] === encoded[i][group] &&
-        rows[i+n].length === row.length && row.every((x,j) => j >= 2 && j < 5
-          ? q(rows[i+n][j]) === q(x) + n * step[j-2] : x === rows[i+n][j])) n++;
+function emitRuns(writer, encoded, flipped, compact) {
+  for (let i = 0; i < encoded.length;) {
+    let best = {saved: 0};
+    for (let n = compact ? encoded.length - i >> 1 : 0; n > 0; n--) {
+      let ok = true;
+      for (let j = 0; ok && j < n; j++) ok = same(flipped[i + j].bytes, encoded[i + n + j].bytes);
+      if (!ok) continue;
+      const saved = size(encoded.slice(i + n, i + 2 * n)) - 3;
+      if (saved > best.saved) best = {saved, body: n, copies: 2};
+      break;
     }
-    if (n > 1) {
-      writer.op(OPS.REPEAT); writer.raw(n); step.forEach(x => writer.v(x));
-      writer.raw(...u16(encoded[i].length));
+    for (let m = 1; compact && m <= 8 && i + 2 * m <= encoded.length; m++) {
+      const body = encoded.slice(i, i + m), step = stepOf(body, encoded.slice(i + m, i + 2 * m));
+      if (!step) continue;
+      let n = 1;
+      while (n < MAX_REPEAT && i + (n + 1) * m <= encoded.length &&
+        body.every((row, r) => moved(row.tokens, encoded[i + n * m + r].tokens, n, step))) n++;
+      const header = 4 + step.reduce((k, x) => k + varint(x).length, 0);
+      const saved = size(encoded.slice(i + m, i + n * m)) - header;
+      if (n > 1 && saved > best.saved) best = {saved, body: m, copies: n, step};
     }
-    writer.raw(...encoded[i]);
-    i += n - 1;
+    if (!best.body) {
+      writer.raw(...encoded[i++].bytes);
+      continue;
+    }
+    const body = new Writer();
+    emitRuns(body, encoded.slice(i, i + best.body), flipped.slice(i, i + best.body), compact);
+    if (best.step) { writer.op(OPS.REPEAT); writer.raw(best.copies); best.step.forEach(x => writer.v(x)); }
+    else writer.op(OPS.MIRROR);
+    writer.raw(...u16(body.bytes.length), ...body.bytes);
+    i += best.body * best.copies;
   }
 }
 
