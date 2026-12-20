@@ -1,6 +1,7 @@
 #version 300 es
 precision highp float;
 in vec3 P,N;
+in float G;
 flat in float M;
 uniform vec4 K;
 uniform float q,l;
@@ -64,7 +65,10 @@ void main(){
  if(M==6.)col=plasma+.19;
  if(M==7.)col=amber*1.25;
  if(M==8.)col=vec3(.29,.44,.53)+l+band;
- // Store view depth in alpha for the contact and glow pass.
- o=vec4(col,.54+.137*dot(P.xz,K.xy));
+ // Parts glow while they change shape.
+ col+=vec3(.15,.6,.8)*G;
+ // Store view depth in alpha for the contact and glow pass. The range fits
+ // the Longrail's muzzle (4.8 units forward) and stock (3.1 back).
+ o=vec4(col,.6+.115*dot(P.xz,K.xy));
 
 }

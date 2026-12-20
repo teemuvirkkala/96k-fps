@@ -1,4 +1,5 @@
 import {createAudio} from './audio.js';
+import {weapons} from './weapons.js';
 export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   const audio = createAudio(e);
   const TAP_MS = 250;
@@ -32,13 +33,15 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     .pad.tap button:nth-child(-n+9){width:44px;height:44px;font-size:10px}
     .pad.tap button:nth-child(n+6):nth-child(-n+9){font-size:20px}
     .pad.tap button:nth-child(n+10){grid-column:span 2}
-    .pad.tap button:last-child{grid-column:span 3}
+    .pad.tap button:last-child{grid-column:1/-1}
     .rotate{position:fixed;inset:0;background:#081820;color:#8ff;display:grid;place-items:center;font:bold 16px monospace;z-index:10}
     .bar,.pad,.status,#fire,.stick{position:fixed}
     .bar,.pad{display:flex;gap:6px}
     .bar{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))}
     #d{top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));padding:12px 4px;font-size:12px}
-    .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 104px + env(safe-area-inset-bottom));padding:4px}
+    .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 152px + env(safe-area-inset-bottom));padding:4px}
+    .arms{position:fixed;display:flex;gap:6px;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + clamp(74px,20vmin,88px) + 10px + env(safe-area-inset-bottom))}
+    .arms button{font-size:12px;padding:2px 6px}
     .power{white-space:pre-line;font-size:12px;line-height:1.15}
     .cancel{position:fixed;right:calc(9vw + 100px + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom))}
     button{touch-action:manipulation;user-select:none}
@@ -71,6 +74,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     Drag Fire to aim and release to shoot. The Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
+    <p>Switch weapons with 1, 2, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). The Longrail holds 10 rounds: hold the right button or set Scope to look through its scope.</p>
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
   const option = menu.querySelector('input');
   option.checked = tap;
@@ -87,7 +91,9 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   stick.className = 'stick';
   stick.hidden = true;
   // owner is a mouse button number or the draggable trigger.
-  let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false;
+  // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
+  let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
+  const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, need = () => 'Need ' + rule(1);
   let start = 0, tapCharging = false;
   let notice = '', noticeUntil = 0;
   function announce(message) {
@@ -115,10 +121,11 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   }
   rotate.onclick = landscape;
   const input = {
-    audio, touches, lookX: 0, lookY: 0, ammo: 30,
+    audio, touches, lookX: 0, lookY: 0, ammo: 30, slot: 0, zoom: 1,
     light: false, inspect: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get movement() { return movement | latched; },
     get paused() { return menu.open || !rotate.hidden; },
+    get scoped() { return !charges() && (scopeHeld || highPower); },
     consumeLook() { input.lookX = input.lookY = 0; },
     setDoorPrompt(value) {
       if (prompt == value) return;
@@ -130,9 +137,9 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       const charging = tapCharging || owner === fire && powerAtStart;
       const charge = ammo && charging && now - start < TAP_MS ? 0 : value;
       const message = !ammo ? 'Cooling' : charge == 1 ? 'Ready' : charge ? 'Charging' :
-        charging && ammo < 10 ? 'Need 10' : now < noticeUntil ? notice : '';
+        charging && ammo < rule(1) ? need() : now < noticeUntil ? notice : '';
       // The tap panel can cover the rifle's ammo readout in portrait.
-      const text = tap ? ammo + ' / 30' + (message ? ' · ' + message : '') : message;
+      const text = tap ? ammo + ' / ' + rule(0) + (message ? ' · ' + message : '') : message;
       if (status.textContent != text) status.textContent = text;
       return charge;
     },
@@ -165,9 +172,9 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     }, pad).setAttribute('aria-label', 'Aim ' + (x ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'));
   }
   function shootSelected() {
-    if (highPower) {
+    if (highPower && charges()) {
       if (!tapCharging) {
-        if (input.ammo < 10) return announce('Need 10');
+        if (input.ammo < rule(1)) return announce(need());
         tapCharging = true;
         start = performance.now();
         send(3);
@@ -182,24 +189,48 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     fire.textContent = fireLabel();
   }
   const light = button('Light', () => toggle('light'), pad);
+  // The mode switch selects High Power, or the scope on a weapon without a charge.
   const power = button('', () => {
     if (tapCharging) abort();
     highPower = !highPower;
-    power.setAttribute('aria-pressed', highPower);
-    power.setAttribute('aria-label', 'Rifle power: ' + (highPower ? 'High Power' : 'Normal'));
-    power.textContent = highPower ? 'Power\nHigh Power' : 'Power\nNormal';
-    announce(highPower ? 'High Power selected' : 'Normal selected');
-    fire.textContent = fireLabel();
+    labels();
+    announce(charges() ? highPower ? 'High Power selected' : 'Normal selected' : highPower ? 'Scope on' : 'Scope off');
   }, pad);
   power.className = 'power';
-  power.setAttribute('aria-pressed', false);
-  power.setAttribute('aria-label', 'Rifle power: Normal');
-
-  power.textContent = 'Power\nNormal';
+  function labels() {
+    const [name, on, off] = charges() ? ['Power', 'High Power', 'Normal'] : ['Scope', 'On', 'Off'];
+    power.setAttribute('aria-pressed', highPower);
+    power.setAttribute('aria-label', (charges() ? 'Rifle power: ' : 'Scope: ') + (highPower ? on : off));
+    power.textContent = name + '\n' + (highPower ? on : off);
+    swap.textContent = 'Weapon\n' + weapons[input.slot].name;
+    picks.forEach((b, k) => b.setAttribute('aria-pressed', k == input.slot));
+    fire.textContent = fireLabel();
+  }
   function fireLabel() {
     if (tapCharging) return 'Release High Power';
-    return tap ? 'Fire ' + (highPower ? 'High Power' : 'Normal') : 'Fire\n' + (highPower ? 'High\nPower' : 'Normal');
+    const high = highPower && charges();
+    return tap ? 'Fire ' + (high ? 'High Power' : 'Normal') : 'Fire\n' + (high ? 'High\nPower' : 'Normal');
   }
+  // Rust refuses a switch to the weapon already held. The new weapon
+  // starts in its normal mode.
+  function equip(slot) {
+    slot = (slot + weapons.length) % weapons.length;
+    if (slot == input.slot) return;
+    abort();
+    if (!e.weapon_select(slot, performance.now())) return;
+    input.slot = slot;
+    highPower = scopeHeld = false;
+    returnToAim();
+    labels();
+    announce(weapons[slot].name);
+  }
+  // Tap controls cycle weapons from the pad. Drag controls put one button
+  // per weapon above Fire, under the right thumb.
+  const swap = button('', () => equip(input.slot + 1), pad);
+  swap.className = 'power';
+  const arms = add('div');
+  arms.className = 'arms';
+  const picks = weapons.map(({name}, k) => button(name, () => equip(k), arms));
   function activate() {
     if (owner == null) {
       returnToAim();
@@ -215,9 +246,9 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     returnToAim();
     send(16);
   }
-  const tools = [light, power, button('Reload', reload, pad)];
+  const tools = [light, power, button('Reload', reload, pad), swap];
   // Secondary touches may never synthesize a click. Keep keyboard activation.
-  for (const b of [action, cancel, ...tools]) {
+  for (const b of [action, cancel, ...tools, ...picks]) {
     const click = b.onclick;
     b.onpointerdown = ev => {
       if (!ev.button) {
@@ -233,9 +264,11 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     pad.className = tap ? 'pad tap' : 'pad';
     pad.hidden = fire.hidden = !tap && !navigator.maxTouchPoints;
     for (const b of pad.children) b.hidden = !tap && !tools.includes(b);
+    swap.hidden = !tap;
+    arms.hidden = tap || !navigator.maxTouchPoints;
     fire.id = tap ? '' : 'fire';
     (tap ? pad : document.body).append(fire);
-    fire.textContent = fireLabel();
+    labels();
     latch(0);
   }
   layout();
@@ -247,6 +280,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     for (const id in touches) delete touches[id];
     input.consumeLook();
     owner = null;
+    scopeHeld = false;
     abort();
     stick.hidden = true;
     status.textContent = '';
@@ -300,13 +334,16 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   }
   c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
   c.onmousedown = ev => {
-    if (document.pointerLockElement == c && owner == null && (ev.button == 0 || ev.button == 2)) {
+    // A scope is held on the secondary button and leaves the trigger free.
+    if (ev.button == 2 && !charges()) scopeHeld = true;
+    else if (document.pointerLockElement == c && owner == null && (ev.button == 0 || ev.button == 2)) {
       owner = ev.button;
       returnToAim();
       send(1 | owner);
     }
   };
   window.onmouseup = ev => {
+    if (ev.button == 2) scopeHeld = false;
     if (typeof owner == 'number' && owner === ev.button) {
       send(owner);
       owner = null;
@@ -323,6 +360,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (!ev.repeat && ev.code == 'KeyR') reload();
     if (!ev.repeat && ev.code == 'KeyF') toggle('light');
     if (!ev.repeat && ev.code == 'KeyI') toggle('inspect');
+    if (!ev.repeat && ev.code == 'KeyQ') equip(input.slot + 1);
+    if (!ev.repeat && /^Digit[1-9]$/.test(ev.code) && ev.code[5] <= weapons.length) equip(ev.code[5] - 1);
     const bit = bindings[ev.code];
     if (bit !== undefined && !keys[ev.code] && ++held[bit] == 1) movement |= 1 << bit;
     keys[ev.code] = 1;
@@ -333,9 +372,18 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (keys[ev.code] && bit !== undefined && --held[bit] == 0) movement &= ~(1 << bit);
     keys[ev.code] = 0;
   };
-  // Pointer and touch movement accumulates until the next game frame.
+  // Pointer and touch movement accumulates until the next game frame. Aim
+  // slows down by the scope's zoom.
   window.onmousemove = (ev) => {
-    if (document.pointerLockElement) input.lookX += ev.movementX * .0025, input.lookY += ev.movementY * .0025;
+    if (document.pointerLockElement) input.lookX += ev.movementX * .0025 / input.zoom, input.lookY += ev.movementY * .0025 / input.zoom;
+  };
+  // One switch per wheel gesture: trackpads send many small events.
+  let wheelAt = 0;
+  window.onwheel = (ev) => {
+    const now = performance.now();
+    if (document.pointerLockElement != c || !ev.deltaY || now - wheelAt < 300) return;
+    wheelAt = now;
+    equip(input.slot + Math.sign(ev.deltaY));
   };
   // Track roles by origin. Pointer IDs (including zero) can arrive in any order.
   let triggerId;
@@ -356,12 +404,12 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       cancel.className = 'cancel';
       owner = fire;
       triggerId = id;
-      powerAtStart = highPower;
+      powerAtStart = highPower && charges();
       start = performance.now();
       returnToAim();
       cancel.hidden = false;
       if (powerAtStart) {
-        if (input.ammo < 10) announce('Need 10');
+        if (input.ammo < rule(1)) announce(need());
         else send(3);
       }
     } else if (!document.fullscreenElement) landscape();
@@ -383,8 +431,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       const dx = x - t[2], dy = y - t[3], k = Math.max(1, Math.hypot(dx,dy) / 50);
       knob.style.transform = 'translate(' + dx/k*.4 + 'px,' + dy/k*.4 + 'px)';
     } else {
-      input.lookX += (x - t[0]) * .006;
-      input.lookY += (y - t[1]) * .006;
+      input.lookX += (x - t[0]) * .006 / input.zoom;
+      input.lookY += (y - t[1]) * .006 / input.zoom;
       if (owner == fire && triggerId == ev.pointerId) {
         const r = cancel.getBoundingClientRect();
         cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'cancel armed' : 'cancel';
@@ -402,7 +450,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (owner !== fire || id !== triggerId) return;
     if (!up || cancel.className.includes('armed')) return abort();
     if (powerAtStart) {
-      if (input.ammo < 10) announce('Need 10');
+      if (input.ammo < rule(1)) announce(need());
       else send(2);
     } else send(1);
     owner = null;

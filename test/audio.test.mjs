@@ -9,7 +9,7 @@ const instance = () => new WebAssembly.Instance(wasm).exports;
 test('mono cues are deterministic, bounded and silent at both ends', () => {
   const e = instance();
   const pcm = id => new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice();
-  for (const [id, ms] of [180,3000,540,670,670].entries()) {
+  for (const [id, ms] of [180,3000,540,670,670,420].entries()) {
     const data = pcm(id);
     assert.equal(data.length, ms * 16);
     assert.ok(data[0] == 0 && data.at(-1) == 0);
@@ -42,7 +42,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   const edge = (kind, ms) => audio.trigger(kind, e.weapon_event(kind, ms));
   const frame = ms => {
     const w = e.weapon_update(ms);
-    if (w & 1 << 21) audio.shot(w >>> 11 & 1023);
+    if (w & 1 << 21) audio.shot(w >>> 11 & 1023 ? 2 : 0);
   };
   edge(3,0); edge(3,1); edge(2,100);
   edge(3,200); edge(6,250);
@@ -55,7 +55,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   }
   assert.equal(starts.length, 25);
   assert.equal(peak, 4);
-  assert.equal(copies, 6);
+  assert.equal(copies, 7);
   audio.toggle(); frame(8000); edge(1,8001); frame(8001); audio.toggle();
   assert.equal(starts.length, 25);
 });
@@ -71,13 +71,13 @@ test('unavailable or blocked audio drops cues', t => {
     createBuffer() { return {copyToChannel() {}}; }
     createBufferSource() { sources++; }
   };
-  a.trigger(3,true); a.shot(1); a.trigger(8);
+  a.trigger(3,true); a.shot(2); a.trigger(8);
   assert.equal(sources, 0);
 });
 
 test('music repeats deterministically with a continuous seam and headroom', () => {
   const e = instance();
-  const loop = () => new Float32Array(e.memory.buffer, e.synth(5), e.cue_len(5)).slice();
+  const loop = () => new Float32Array(e.memory.buffer, e.synth(e.cue_count()), e.cue_len(e.cue_count())).slice();
   const x = loop();
   assert.equal(x.length, 12 * 16000);
   assert.ok(x.every(v => Number.isFinite(v) && Math.abs(v) < .3));
@@ -117,7 +117,7 @@ test('one loop survives shot bursts, fades on pause and waits for unlock', t => 
   for (const y of [0,1,2,3,3,2,1,0]) audio.frame(y);
   assert.equal(nodes.length, 3);
   assert.notEqual(nodes[1].buffer, nodes[2].buffer);
-  for (let i = 0; i < 20; i++) audio.shot(i % 2);
+  for (let i = 0; i < 20; i++) audio.shot(i % 2 ? 2 : 0);
   assert.equal(nodes.filter(n => !n.stopped).length, 5);
   assert.ok(nodes[0].loop && !nodes[0].stopped);
   audio.trigger(8);

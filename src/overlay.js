@@ -1,5 +1,7 @@
 import {spreadAt} from './bolt.js';
+import {sweep, warp, weapons} from './weapons.js';
 /* global GV, GF, PV, GP, RING_STRIDE */
+const MUZZLE = [2.78, 0.56, 0];
 import {compileProgram} from './render.js';
 export function createOverlay(c, e) {
   const overlay = document.createElement('canvas'),
@@ -348,15 +350,57 @@ export function createOverlay(c, e) {
   tube(0, 2.377, -0.36, 0, 0.228, 0.201, 0, 12);
   for (let i = 0; i < 4; i++) tube(i == 1 ? 4 : 2, 2.402 + i * 0.041, -0.36, 0, 0.221 - i * 0.01, 0.03);
 
+  // Each weapon's own parts follow the shared base mesh. Upload one copy of
+  // the mesh per weapon: the base reshaped by its warps, its own parts as
+  // written and every other weapon's parts shrunk to their centres.
+  const base = verts.length / 7, own = [];
+  const helpers = {plate, block, tube, bevel};
+  weapons.forEach(({parts}, k) => {
+    for (const [name, ...args] of parts) {
+      const start = verts.length / 7;
+      helpers[name](...args);
+      const end = verts.length / 7, centre = [0, 0, 0];
+      for (let i = start; i < end; i++) for (let j = 0; j < 3; j++) centre[j] += verts[i * 7 + j] / (end - start);
+      own.push([k, start, end, centre]);
+    }
+  });
   const count = verts.length / 7;
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
-  for (let i = 0; i < 3; i++) {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, i == 2 ? 1 : 3, gl.FLOAT, false, 28, i * 12);
+  const buffers = weapons.map((_, k) => {
+    const v = new Float32Array(verts);
+    for (let i = 0; i < base; i++) v.set(warp(k, verts.slice(i * 7, i * 7 + 3)), i * 7);
+    for (const [j, start, end, centre] of own) if (j != k) for (let i = start; i < end; i++) v.set(centre, i * 7);
+    // Warps bend faces, so take each warped triangle's normal again.
+    for (let i = 0; i < base * 7; i += 21) {
+      const [x, y, z] = sub(v.subarray(i + 7, i + 10), v.subarray(i, i + 3)),
+        [u, s, w] = sub(v.subarray(i + 14, i + 17), v.subarray(i, i + 3)),
+        n = unit([y * w - z * s, z * u - x * w, x * s - y * u]);
+      for (let j = 0; j < 21; j += 7) v.set(n, i + j + 3);
+    }
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
+    return b;
+  });
+  // Attributes 0-2 come from the weapon being put away, 3-4 from the next.
+  let from = 0, to = 0;
+  function select(a, b) {
+    from = a;
+    to = b;
+    for (let i = 0; i < 5; i++) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers[i < 3 ? a : b]);
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, i == 2 ? 1 : 3, gl.FLOAT, false, 28, (i % 3) * 12);
+    }
   }
+  select(0, 0);
+  // A model point where it is drawn now, part way through a switch at T.
+  // own is the point in a weapon's own coordinates, where a recipe gives one.
+  const place = (T, p, own) => {
+    const a = own?.(from) || warp(from, p), b = own?.(to) || warp(to, p), s = sweep(T, a[0]);
+    return a.map((v, i) => v + (b[i] - v) * s);
+  };
   gl.enable(gl.DEPTH_TEST);
-  const [view, projection, energy, lamp] = ['K', 'J', 'q', 'l'].map((k) => gl.getUniformLocation(program, k));
+  const [view, projection, energy, lamp, morph] = ['K', 'J', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -365,7 +409,8 @@ export function createOverlay(c, e) {
   const post = compileProgram(gl, PV, GP);
 
   const blur = gl.getUniformLocation(post, 'B');
-  function drawGun(w, h, {inspect, light, ammo, charge}, recoil, reduced) {
+  // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
+  function drawGun(w, h, {inspect, light, ammo, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced) {
     if (overlay.width != w || overlay.height != h) {
       surface.width = overlay.width = w;
       surface.height = overlay.height = h;
@@ -377,12 +422,42 @@ export function createOverlay(c, e) {
     const scale = Math.min(w, h) / 600;
     g.setTransform(scale, 0, 0, scale, w / 2, h / 2);
     const narrow = navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
+    const magazine = e.weapon_rule(to, 0), charges = e.weapon_rule(to, 3) > 0;
+    if (scope >= 1) {
+      // Through the scope: a lens edge, a duplex reticle and the count.
+      const R = 270, W = w / scale, H = h / scale;
+      g.fillStyle = '#000';
+      g.beginPath();
+      g.rect(-W, -H, 2 * W, 2 * H);
+      g.arc(0, 0, R, 0, 7);
+      g.fill('evenodd');
+      const lens = g.createRadialGradient(0, 0, R * 0.75, 0, 0, R);
+      lens.addColorStop(0, '#0000');
+      lens.addColorStop(1, '#000d');
+      g.fillStyle = lens;
+      g.fillRect(-R, -R, 2 * R, 2 * R);
+      g.fillStyle = '#000c';
+      for (let i = 0; i < 4; i++) {
+        g.rotate(Math.PI / 2);
+        g.fillRect(70, -3, R - 70, 6);
+        g.fillRect(0, -0.7, 70, 1.4);
+        for (let j = 1; j < 4; j++) g.fillRect(j * 17 - 2, -2, 4, 4);
+      }
+      g.fillStyle = hot;
+      g.fillRect(-1.5, -1.5, 3, 3);
+      g.font = 'bold 15px monospace';
+      g.fillStyle = ammo ? cyan : hot;
+      g.fillText((ammo ? String(ammo).padStart(2, '0') + ' / ' + magazine : 'COOL'), 36, 150);
+      g.fillText(range.toFixed(1) + ' M', 36, -140);
+      return [0, 0];
+    }
     const a = inspect ? 0.32 : -0.983,
       b = Math.sqrt(1 - a * a),
       D = inspect ? 10 : 4.7 - recoil * 0.12,
       F = inspect ? 1030 : 435;
     const X = inspect ? 0.08 : narrow ? 0.84 : 1.72,
-      Y = inspect ? 0.18 : -2.18 + recoil * 0.12;
+      Y = inspect ? 0.18 : -2.18 + recoil * 0.12 - scope * 3;
+    gl.uniform1f(morph, T);
     gl.uniform4f(view, a, b, 0, D);
     gl.uniform4f(projection, X, Y, (2 * scale * F) / w, (2 * scale * F) / h);
     const q = ammo ? charge : 0;
@@ -402,7 +477,8 @@ export function createOverlay(c, e) {
     const dy = inspect ? 0 : (h / scale - 600) / 2 - (narrow ? Math.min(72, (41 * h) / w) : 0);
     g.drawImage(surface, -w / scale / 2, -h / scale / 2 + dy, w / scale, h / scale);
     // Match gun.vert when positioning the two displays and plasma.
-    function project(x, y, z) {
+    function project(x, y, z, own) {
+      [x, y, z] = place(T, [x, y, z], own);
       const d = a * x + b * z,
         k = F / (D - d);
       return [(X - b * x + a * z) * k, dy - (Y + y - 0.29 * d) * k];
@@ -423,11 +499,12 @@ export function createOverlay(c, e) {
     g.fillText(String(ammo).padStart(2, '0'), 3, 30);
     g.font = 'bold 13px monospace';
     g.fillStyle = colour;
-    g.fillText(!ammo ? 'COOL' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%', 48, 25);
+    g.fillText(!ammo ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%', 48, 25);
     g.fillStyle = steel;
     g.fillRect(4, 35, 92, 6);
-    g.fillStyle = hot;
-    g.fillRect(4, 35, 92 * charge, 6);
+    // Without a charge the bar shows the rounds left.
+    g.fillStyle = ammo && !charges ? cyan : hot;
+    g.fillRect(4, 35, 92 * (ammo && !charges ? ammo / magazine : charge), 6);
     g.restore();
     if (inspect) {
       let [x, y] = project(-1.652, 0.358, 0.319),
@@ -436,7 +513,7 @@ export function createOverlay(c, e) {
       g.transform((u - x) / 87, (v - y) / 87, 0, 0.56, x, y);
       g.fillStyle = '#13202a';
       g.font = 'bold 13px monospace';
-      g.fillText('SPLITRAIL', 0, 12);
+      g.fillText(weapons[to].name, 0, 12);
       g.restore();
     }
 
@@ -453,7 +530,7 @@ export function createOverlay(c, e) {
     }
 
     if (inspect) return;
-    const muzzle = project(2.78, 0.56, 0);
+    const muzzle = project(...MUZZLE, (k) => weapons[k].muzzle);
     if (q && !reduced) {
       const [x, y] = muzzle;
       const radius = 6 + 43 * q;
@@ -536,5 +613,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, cyan, hot};
+  return {overlay, drawGun, select, cyan, hot};
 }

@@ -8,7 +8,7 @@ function setup() {
   const w = new WebAssembly.Instance(module).exports;
   return {event: w.weapon_event, frame(now) {
     const bits = w.weapon_update(now);
-    return {ammo: bits >>> 22, shot: !!(bits & 1 << 21),
+    return {ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
       power: (bits >>> 11 & 1023) / 1000, charge: (bits & 2047) / 1000};
   }};
 }
@@ -132,4 +132,75 @@ test('motion uses absolute timestamps and keeps rail feedback under reduced moti
     assert.equal(recoilAt(45, 0, true), 0);
     assert.deepEqual([0,.25,.5,.75,1].map(spreadAt), [0,.125,.5,.875,1]);
   }
+});
+
+// RULES in src/gameplay.rs and the recipes in src/weapons.js.
+import {weapons, warp} from '../src/weapons.js';
+function armory() {
+  const w = new WebAssembly.Instance(module).exports;
+  return {w, frame(now) {
+    const bits = w.weapon_update(now);
+    return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), charge: (bits & 2047) / 1000};
+  }, tap(at) { w.weapon_event(1, at); w.weapon_event(0, at); }};
+}
+
+test('every recipe has a rules row, a sound and a kick track', () => {
+  const {w} = armory();
+  assert.equal(w.weapon_rule(weapons.length, 0), 0, 'no rules row without a recipe');
+  weapons.forEach((recipe, k) => {
+    assert.ok(w.weapon_rule(k, 0) > 0 && w.weapon_rule(k, 5) > 0);
+    assert.ok(recipe.cue < w.cue_count());
+    assert.ok(recipe.zoom >= 1 && recipe.speed > 0);
+    assert.ok(recipe.secondary == 'Scope' ? w.weapon_rule(k, 3) == 0 : w.weapon_rule(k, 3) > 0);
+    assert.ok(recoilAt(0, 0, false, recipe.kick) > 0 && recoilAt(recipe.kick[1], 0, false, recipe.kick) == 0);
+  });
+  assert.deepEqual(warp(0, [1, 2, 3]), [1, 2, 3], 'the Splitrail is the base mesh');
+  assert.deepEqual([0, 1, 3, 4, 5].map(f => w.weapon_rule(1, f)), [10, 0, 0, 900, 700]);
+});
+
+test('switching waits for the new weapon and keeps each magazine', () => {
+  const {w, frame, tap} = armory();
+  tap(10);
+  frame(10);
+  tap(11);
+  assert.equal(frame(12).ammo, 28);
+  assert.ok(!w.weapon_select(0, 20), 'already held');
+  assert.ok(w.weapon_select(1, 100));
+  assert.deepEqual(frame(100), {slot: 1, ammo: 10, shot: false, charge: 0});
+  tap(799);
+  assert.equal(frame(799).shot, false, 'no shot before the switch ends');
+  tap(800);
+  assert.deepEqual(frame(800), {slot: 1, ammo: 9, shot: true, charge: 0});
+  tap(1699);
+  assert.equal(frame(1699).shot, false, 'one shot every 900 ms');
+  tap(1700);
+  assert.equal(frame(1700).ammo, 8);
+  w.weapon_select(0, 2000);
+  assert.equal(frame(2000).ammo, 28);
+  w.weapon_select(1, 2100);
+  assert.equal(frame(2100).ammo, 8);
+});
+
+test('the Longrail ignores the secondary trigger and reloads ten rounds', () => {
+  const {w, frame, tap} = armory();
+  w.weapon_select(1, 0);
+  assert.ok(!w.weapon_event(3, 1000), 'no charge');
+  w.weapon_event(2, 4500);
+  assert.equal(frame(4500).shot, false);
+  for (let i = 0; i < 10; i++) {
+    tap(5000 + i * 900);
+    assert.equal(frame(5000 + i * 900).ammo, 9 - i);
+  }
+  const empty = 5000 + 9 * 900;
+  assert.equal(frame(empty + 1500).charge, .5);
+  assert.equal(frame(empty + 3000).ammo, 10);
+});
+
+test('a switch drops a pending charge', () => {
+  const {w, frame} = armory();
+  w.weapon_event(3, 0);
+  w.weapon_select(1, 3000);
+  w.weapon_select(0, 3100);
+  w.weapon_event(2, 4000);
+  assert.deepEqual(frame(4000), {slot: 0, ammo: 30, shot: false, charge: 0});
 });

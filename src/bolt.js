@@ -3,12 +3,14 @@ export function boltRadius(power, distance) {
   return power ? .52 * Math.min(1, (distance + .4) / 2) : .00762 / 2;
 }
 
-// Target IDs 0/1 drive normal/charged kick, 2 drives the shader rail groups.
+// Target IDs 0/1 drive normal/charged kick, 2 drives the shader rail groups,
+// 3 the Longrail's kick. A weapon in src/weapons.js names its kick row.
 // Alternating time and displacement in sixteenths, linearly interpolated.
 const tracks = [
   [0,16, 4,9, 8,4, 12,1, 16,0],
   [0,64, 4,36, 8,16, 12,4, 16,0],
   [0,0, 4,2, 12,14, 16,16],
+  [0,40, 2,34, 5,16, 10,4, 16,0],
 ];
 
 function sample(id, phase) {
@@ -22,8 +24,9 @@ function sample(id, phase) {
   return keys[keys.length-1] / 16;
 }
 
-export function recoilAt(elapsed, power, reduced) {
-  return reduced ? 0 : sample(power ? 1 : 0, elapsed / (power ? 280 : 120));
+// kick is the weapon's [track, milliseconds] for an uncharged shot.
+export function recoilAt(elapsed, power, reduced, [track, ms] = [0, 120]) {
+  return reduced ? 0 : power ? sample(1, elapsed / 280) : sample(track, elapsed / ms);
 }
 
 export function spreadAt(charge) {

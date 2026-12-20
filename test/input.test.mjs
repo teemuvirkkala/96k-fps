@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInput} from '../src/input.js';
+import {weapons} from '../src/weapons.js';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
@@ -27,7 +28,11 @@ function setup(t) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   const events = [];
-  const input = createInput(canvas, {interact: () => events.push(['door']), weapon_event: (...event) => events.push(event)}, '0', '', '');
+  // Rules as RULES in src/gameplay.rs gives them: Splitrail, then Longrail.
+  const rules = [[30, 10, 3000, 3000, 0, 700], [10, 0, 3000, 0, 900, 700]];
+  const input = createInput(canvas, {interact: () => events.push(['door']), weapon_event: (...event) => events.push(event),
+    weapon_rule: (slot, field) => rules[slot]?.[field] ?? 0,
+    weapon_select: (slot, at) => (events.push(['select', slot, at]), true)}, '0', '', '');
   const button = name => elements.find(el => el.textContent === name);
   return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events};
 }
@@ -229,4 +234,52 @@ test('pause menu exposes a keyboard-operable mute toggle across resumes', t => {
   assert.equal(mute['aria-pressed'], 'true');
   mute.onclick();
   assert.equal(mute['aria-pressed'], 'false');
+});
+
+test('Q and the Weapon button switch, and the Longrail turns Power into Scope', t => {
+  const {input, events, button, canvas} = setup(t);
+  window.onkeydown({code: 'KeyQ'});
+  assert.deepEqual(events.at(-1).slice(0, 2), ['select', 1]);
+  assert.equal(input.slot, 1);
+  assert.ok(button('Scope\nOff') && button('Weapon\nLONGRAIL'));
+  button('Scope\nOff').onclick();
+  assert.equal(input.scoped, true);
+  assert.ok(button('Fire\nNormal'), 'firing stays normal through the scope');
+  button('Weapon\nLONGRAIL').onclick();
+  assert.equal(input.slot, 2 % weapons.length, 'Weapon cycles to the next recipe');
+  window.onkeydown({code: 'Digit1'});
+  assert.equal(input.slot, 0);
+  assert.equal(input.scoped, false);
+  assert.ok(button('Power\nNormal'));
+  const switches = events.filter(x => x[0] == 'select').length;
+  window.onkeydown({code: 'Digit1'});
+  assert.equal(events.filter(x => x[0] == 'select').length, switches, 'selecting the held weapon does nothing');
+});
+
+test('holding the secondary button scopes the Longrail without a trigger event', t => {
+  const {input, events, canvas} = setup(t);
+  window.onkeydown({code: 'Digit2'});
+  events.splice(0);
+  document.pointerLockElement = canvas;
+  canvas.onmousedown({button: 2});
+  assert.equal(input.scoped, true);
+  canvas.onmousedown({button: 0});
+  window.onmouseup({button: 2});
+  assert.equal(input.scoped, false);
+  assert.deepEqual(events.map(x => x[0]), [1]);
+  input.zoom = 4;
+  window.onmousemove({movementX: 40, movementY: 0});
+  assert.equal(input.lookX, 40 * .0025 / 4, 'aim slows down by the zoom');
+});
+
+test('drag controls show one weapon button per recipe above Fire', t => {
+  const {input, button, events} = setup(t);
+  const long = button('LONGRAIL'), split = button('SPLITRAIL');
+  assert.equal(button('Weapon\nSPLITRAIL').hidden, true, 'the pad does not cycle weapons');
+  assert.equal(split['aria-pressed'], 'true');
+  long.onpointerdown({button: 0, preventDefault() {}});
+  assert.equal(input.slot, 1, 'a second finger switches without a synthesized click');
+  assert.deepEqual([split['aria-pressed'], long['aria-pressed']], ['false', 'true']);
+  long.onclick({detail: 1});
+  assert.equal(events.filter(x => x[0] == 'select').length, 1);
 });
