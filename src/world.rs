@@ -18,7 +18,6 @@ pub(super) const RZ: f32 = 12.;
 pub(super) const PLAYER_RADIUS: f32 = 0.35;
 pub(super) const DOOR_FRONT: f32 = -12.1;
 pub(super) const DOOR_BACK: f32 = -12.3;
-pub(super) const BAY_END: f32 = -21.;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
@@ -31,10 +30,10 @@ const PIPES: Extrusion<3, 6> = Extrusion::new([
 const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11], 10, 3);
 
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 + PIPES.vertices() + 3 * COLLAR.vertices();
+pub(super) const OTHER_VERTICES: usize = 10680 + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
 
 pub(super) const LIGHT: usize = DESTROY.len();
-pub(super) const LIFT: usize = LIGHT + 5;
+pub(super) const LIFT: usize = LIGHT + 5 + EXTRA_LIGHTS.len();
 pub(super) const SEALED: usize = LIFT + 1;
 pub(super) const TARGETS: usize = SEALED + 1;
 
@@ -57,6 +56,26 @@ impl State {
         self.mesh.targets[id] = (start, self.mesh.nv);
     }
 
+    #[allow(dead_code)]
+    #[inline(never)]
+    fn segment(&mut self, i: usize, z: f32, end: f32, w: f32, far: f32, fh: f32, near: f32, nh: f32) {
+        self.cuboid(-w, -0.1, z, w, 0., end, -1, -1, 0, 0);
+        self.cuboid(-w, 4.6, z, w, 4.7, end, -1, 2, -1, 0);
+        for (x, right) in [(-4.2, -w), (w, 4.2)] {
+            self.cuboid(x, 0., z, right, 4.6, end, 1, -1, -1, SOLID);
+        }
+        for (a, b, half, height) in [(z, z + 0.2, far, fh), (end - 0.2, end, near, nh)] {
+            self.cuboid(-half, height, a, half, 4.6, b, 2, 2, -1, 0);
+            if w > half {
+                for (x, right) in [(-w, -half), (half, w)] {
+                    self.cuboid(x, 0., a, right, 4.6, b, 2, -1, -1, SOLID);
+                }
+            }
+        }
+        let centre = EXTRA_LIGHTS[i];
+        self.target(LIGHT + 5 + i, 2, 4, -0.7, 4.4, centre - 0.35, 0.7, 4.6, centre + 0.35, FIT);
+    }
+
     fn service_bay(&mut self) {
         // Bulkhead, jambs and guide lights, visible from both sides.
         for side in [-1., 1.] {
@@ -68,7 +87,7 @@ impl State {
             let (x, X) = span(1.62, 1.78);
             self.cuboid(x, 0.4, -12.57, X, 3.3, -11.83, 9, 9, 9, FIT);
             let (x, X) = span(4., 4.2);
-            self.cuboid(x, 0., -21., X, 4.6, -12.4, 1, -1, -1, SOLID);
+            self.cuboid(x, 0., SERVICE_START, X, 4.6, -12.4, 1, -1, -1, SOLID);
             let (x, X) = span(3.75, 4.);
             bay_ribs!(self, x, X);
         }
@@ -79,11 +98,12 @@ impl State {
         }
         // Layer 6 tags the moving slab for both vertex shaders.
         self.target(LIFT, 6, 6, -1.5, 0., DOOR_BACK, 1.5, 3.7, DOOR_FRONT, FIT);
-        self.cuboid(-4., -0.1, -21., 4., 0., -RZ, -1, -1, 0, 0);
-        self.cuboid(-4., 4.6, -21., 4., 4.7, -12.4, -1, 2, -1, 0);
-        self.cuboid(-4., 0., -21.2, 4., 4.6, -21., 1, -1, -1, 0);
+        self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
+        self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
+        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
         self.target(LIGHT + 4, 2, 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
-        self.cuboid(-2.8, 2.8, -21., 2.8, 3., -20.95, 7, 7, 7, FIT);
+        self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
+        annex!(self);
         bay_cargo!(self);
     }
 

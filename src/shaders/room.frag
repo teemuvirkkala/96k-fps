@@ -16,7 +16,7 @@ uniform vec3 Y; // flashlight direction, zero when off
 uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
 uniform vec4 J;            // impact position and intensity
 uniform vec4 E;            // eye position, time
-uniform vec4 L[10];         // 5 x (light position, radius), 5 x (light colour, live power)
+uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, live power)
 uniform float H;
 uniform int brokenMask; // permanently broken fixtures
 uniform vec4 T; // first impacts in slab coordinates
@@ -149,16 +149,16 @@ void main() {
   // The bay lies outside the corridor's contact and probe grids.
   if (P.z < -12.) {
     c = (cd + f0) * vec3(.12, .09, .065);
-    y = N.y > .9 ? min(4. - abs(P.x), P.z + 21.) : P.y;
+    y = N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
   }
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   vec2 fracture = vec2(0);
   vec3 em = vec3(1);  // colour and brightness of the panel this pixel belongs to
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < LIGHT_COUNT; i++) {
     vec3 l = L[i].xyz - P;
     float d = length(l), z = l.y;
-    vec4 light = L[i + 5];
+    vec4 light = L[i + LIGHT_COUNT];
     // Square only the tint to preserve colour through ACES. Scale the
     // diffuser linearly with live power relative to LI in lib.rs.
     if (d < 1.) em = light.rgb * light.rgb * (light.w / 12.);

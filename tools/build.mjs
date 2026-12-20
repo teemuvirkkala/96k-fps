@@ -22,7 +22,6 @@ const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
 const debug = process.argv.includes('--debug');
 const {version} = JSON.parse(readFileSync(at('package.json'), 'utf8'));
-const layout = readLayout(readFileSync(at('src/layout.rs'), 'utf8'));
 const diagnostics = process.argv.includes('--diagnostics');
 const reportArg = process.argv.indexOf('--report');
 const reportPath = reportArg < 0 ? null : process.argv[reportArg + 1];
@@ -43,9 +42,15 @@ mkdirSync(at(output), {recursive: true});
 const features = diagnostics ? ['--features', process.argv.includes('--large') ? 'large-maps' : 'diagnostics'] : [];
 
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
-execFileSync('cargo', ['build', '--release', '--locked', ...features, '--target-dir', at('target')], {
-  cwd: root, stdio: 'inherit',
+const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...features, '--target-dir', at('target')], {
+  cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
 });
+const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
+    .find(m => m.reason === 'build-script-executed');
+const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
+const lights = layout.FRAME_LIGHTS_LEN / 8;
+const depth = -Number(readFileSync(out_dir + '/end')) / 100;
+if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   '-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
   at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', at(output + 'game.wasm'),
@@ -56,6 +61,8 @@ const wasm = readFileSync(at(output + 'game.wasm'));
 // Preprocessor lines (#version) keep their own line.
 const glsl = (f) => {
   const lines = readFileSync(at('src/shaders/' + f), 'utf8')
+      .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
+      .replaceAll('BAY_DEPTH', Number.isInteger(depth) ? depth + '.' : String(depth))
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')
@@ -78,6 +85,7 @@ const result = buildSync({
     VS: JSON.stringify(glsl('room.vert')), FS: JSON.stringify(glsl('room.frag')),
     SV: JSON.stringify(glsl('shadow.vert')), SF: JSON.stringify(glsl('shadow.frag')),
     PV: JSON.stringify(glsl('post.vert')), PF: JSON.stringify(glsl('post.frag')),
+    LIGHT_COUNT: String(lights),
     DIAGNOSTICS: JSON.stringify(diagnostics),
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),
   },

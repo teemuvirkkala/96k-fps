@@ -3,6 +3,14 @@ pub(crate) mod prefabs;
 // Host-only authoring. Centimetres from the section's centre line and low Z end.
 use std::fmt::Write;
 
+#[path = "src/annex.rs"]
+mod annex;
+use annex::{PORT, Run};
+
+pub fn example() -> Vec<Run> {
+    Vec::from(include!("src/connected.rs"))
+}
+
 #[derive(Clone)]
 pub struct Section {
     bay: bool,
@@ -17,7 +25,7 @@ pub struct Section {
 }
 
 #[derive(Clone)]
-struct Cargo {
+pub struct Cargo {
     id: usize,
     low: [i32; 3],
     size: [i32; 3],
@@ -51,7 +59,7 @@ const SUPPORT_COUNT: usize = 6;
 impl Placements {
     fn compile(&self, sections: &[Section]) -> (String, String) {
         let [a, b] = self.bay_ribs;
-        assert!((-2100..=-1275).contains(&a) && (a + 35..=-1275).contains(&b));
+        assert!((sections[0].origin[1]..=-1275).contains(&a) && (a + 35..=-1275).contains(&b));
         for s in sections.iter().filter(|s| s.bay) {
             for c in &s.cargo {
                 let x = s.origin[0] + c.low[0];
@@ -150,23 +158,47 @@ pub fn level() -> Vec<Section> {
     ]
 }
 
-pub fn compile(sections: &[Section]) -> String {
+#[cfg(test)]
+fn compile(sections: &[Section]) -> String {
+    generate(sections, &[]).0
+}
+
+pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
+    let service = &sections[0];
+    let [x, start] = service.origin;
+    assert!(service.bay && x == 0 && (-3000..=-1900).contains(&start));
+    assert_eq!(service.length, -1200 - start);
+    assert_eq!(service.opening, [PORT.half, PORT.height, 60]);
+    let hall = &sections[1];
+    assert!(!hall.bay && hall.origin == [x, start + service.length]);
+    assert_eq!(hall.opening, service.opening, "mismatched lift opening");
+    let plan = annex::expand(runs, service.origin[1]);
+    let extra = plan.lights.len();
+    let count = 7 + plan.sections.iter().map(|s| s.cargo.len()).sum::<usize>();
+    let (ribs, supports) = PLACEMENTS.compile(sections);
     let mut groups = [String::new(), String::new()];
     let mut panels = Vec::new();
-    let mut masks = [0u32; 7];
-    for s in sections {
+    let mut masks = vec![0u32; count];
+    for (i, s) in sections.iter().chain(&plan.sections).enumerate() {
         let [ox, oz] = s.origin;
         let [width, height, depth] = s.opening;
-        let (wall, start, end, ceiling) = if s.bay {
-            (400, -2100, -1200, 460)
-        } else {
-            (500, -1200, 1200, 630)
-        };
-        assert!((150..=wall).contains(&s.half_width) && (120..=end - start).contains(&s.length));
+        // Original cargo subsections may move inside the authored shell.
+        // Generated sections already own their bounds and move with their shell.
+        if i < sections.len() {
+            let (wall, start, end, ceiling) = if s.bay {
+                (400, service.origin[1], -1200, 460)
+            } else {
+                (500, -1200, 1200, 630)
+            };
+            assert!(
+                (150..=wall).contains(&s.half_width) && (120..=end - start).contains(&s.length)
+            );
+            assert!(s.height <= ceiling);
+            assert!(ox >= -wall + s.half_width && ox <= wall - s.half_width);
+            assert!(oz >= start && oz <= end - s.length);
+        }
         assert!((150..=s.half_width).contains(&width) && (370..=s.height).contains(&height));
-        assert!((60..=s.length / 2).contains(&depth) && s.height <= ceiling);
-        assert!(ox >= -wall + s.half_width && ox <= wall - s.half_width);
-        assert!(oz >= start && oz <= end - s.length);
+        assert!((60..=s.length / 2).contains(&depth));
         assert!(panels.len() + s.panels.len() <= 32, "too many panels");
         for p in &s.panels {
             assert!(!s.bay && ox == 0 && matches!(p.side, -1 | 1) && p.fins <= 32);
@@ -207,6 +239,19 @@ pub fn compile(sections: &[Section]) -> String {
                 oz + z + dz <= -1255 || oz + z >= -1185 || ox + x >= 190 || ox + x + dx <= -190,
                 "lift clearance"
             );
+            assert!(
+                x + dx <= -width || x >= width || y >= height,
+                "obstructed path"
+            );
+            for other in &s.cargo[..index] {
+                assert!(
+                    (0..3).any(|axis| {
+                        c.low[axis] >= other.low[axis] + other.size[axis]
+                            || other.low[axis] >= c.low[axis] + c.size[axis]
+                    }),
+                    "overlapping cargo"
+                );
+            }
             let mut flags = "FIT | BV".to_string();
             if !s.bay {
                 flags.push_str(" | REST");
@@ -247,12 +292,25 @@ pub fn compile(sections: &[Section]) -> String {
         }
     }
     assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
-    let mut out = format!("pub(super) const DESTROY: [u32;7] = {masks:?};\n");
+    let end = plan.end;
+    let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
+    let mut out = format!(
+        "pub(super) const DESTROY: [u32;{count}] = {masks:?};
+        pub(super) const SERVICE_START: f32 = {:.2};
+        pub(super) const BAY_END: f32 = {:.2};
+        pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
+        pub(super) const EXTRA_VERTICES: usize = {};
+        macro_rules! annex {{ ($s:ident) => {{{{ {} }}}} }}
+        ",
+        start as f64 / 100.,
+        end as f64 / 100.,
+        plan.vertices,
+        plan.calls
+    );
     panels.extend(prefabs::decorations());
     if !panels.is_empty() {
         panels = vec![format!("recipe::place!($s, {});", panels.join(", "))];
     }
-    let (ribs, supports) = PLACEMENTS.compile(sections);
     writeln!(
         out,
         "macro_rules! bay_ribs {{ ($s:ident, $x:ident, $right:ident) => {{{{ {ribs} }}}} }}"
@@ -271,12 +329,83 @@ pub fn compile(sections: &[Section]) -> String {
         )
         .unwrap();
     }
-    out
+    (out, extra, end)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_stores_with_local_stack_ids() {
+        let mut runs = example();
+        runs[1].count = 3;
+        let (source, lights, end) = generate(&level(), &runs);
+        assert_eq!((lights, end), (5, -3950));
+        assert!(source.contains("384, 256, 1536, 1024, 6144, 4096]"));
+        assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
+    }
+
+    #[test]
+    fn moving_service_anchor_translates_the_chain() {
+        let mut sections = level();
+        sections[0].origin[1] -= 50;
+        sections[0].length += 50;
+        let mut runs = example();
+        runs[1].count = 2;
+        let (source, _, end) = generate(&sections, &runs);
+        assert_eq!(end, -3550);
+        assert!(source.contains("segment(0, -24.00, -21.50"));
+    }
+
+    #[test]
+    fn check_both_faces_of_each_join() {
+        let mut modules = vec![];
+        let mut ids = ["a", "b", "c", "d", "e", "f"].into_iter();
+        for mut run in example() {
+            let count = run.count;
+            run.count = 1;
+            for _ in 0..count {
+                run.id = ids.next().unwrap();
+                modules.push(run.clone());
+            }
+        }
+        generate(&level(), &modules);
+        for i in 0..modules.len() {
+            let mut changed = modules.clone();
+            changed[i].near.height += 1;
+            assert!(std::panic::catch_unwind(|| generate(&level(), &changed)).is_err());
+            if i > 0 {
+                changed = modules.clone();
+                changed[i - 1].far.height += 1;
+                assert!(std::panic::catch_unwind(|| generate(&level(), &changed)).is_err());
+                changed[i].near.height += 1;
+                generate(&level(), &changed);
+            }
+        }
+    }
+
+    #[test]
+    fn reject_invalid_runs() {
+        let reject = |edit: fn(&mut [Run])| {
+            let mut runs = example();
+            edit(&mut runs);
+            assert!(std::panic::catch_unwind(|| generate(&level(), &runs)).is_err());
+        };
+        reject(|r| r[1].id = r[0].id);
+        reject(|r| r[1].count = 6);
+        reject(|r| r[0].count = 0);
+        reject(|r| r[1].far.half = 149);
+        reject(|r| r[1].cargo[0].low[0] = 0);
+        reject(|r| r[1].cargo[0].low[2] = 19);
+        reject(|r| r[1].cargo[1].id = 0);
+        reject(|r| r[1].cargo[1].support = Some(2));
+        reject(|r| r[1].cargo[1].support = Some(1));
+        reject(|r| {
+            let c = r[1].cargo[0].clone();
+            r[1].cargo.resize(15, c);
+        });
+    }
 
     #[test]
     fn move_assemblies() {
@@ -384,6 +513,7 @@ mod tests {
         reject(|s| s.cargo[0].size[2] = -1);
         reject(|s| s.cargo[0].low[0] = 499);
         reject(|s| s.opening[0] = 149);
+        reject(|s| s.opening[1] = 371);
         reject(|s| s.cargo[0].low = [0, 0, 10]);
         reject(|s| s.origin[1] -= 1);
     }

@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {readLayout} from '../tools/layout.mjs';
+
+test('walk through the lift, passage and stores, rebuild and walk back', () => {
+  // Isolate the fixture from the packed page and the default golden.
+  const target = 'target/connected';
+  const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', target,
+    '--message-format=json-render-diagnostics'], {env: {...process.env, CONNECTED: '1'}, encoding: 'utf8'});
+  const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
+      .find(m => m.reason == 'build-script-executed');
+  const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
+  const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
+  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const count = e.init();
+  const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
+  const step = (forward, strafe = 0) => e.frame(.05, 0, strafe, forward, 0, 0, 1);
+  const near = (x, y) => assert.ok(Math.abs(x - y) < .001, x + ' vs ' + y);
+  for (let i = 0; i < 120; i++) step(1);
+  near(f[18], -11.75);
+  e.interact();
+  for (let i = 0; i < 16; i++) step(0);
+  assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
+  const bays = layout.FRAME_LIGHTS_LEN / 8 - 7;
+  assert.ok(bays >= 1);
+  const stores = Array.from({length: bays}, (_, i) => -26 - 4.5 * i);
+  const joins = [-12.2, -21, -23.5, ...stores];
+  function cross(z, direction) {
+    assert.ok(direction * (f[18] - z) > .35);
+    for (let i = 0; i < 40 && direction * (f[18] - z) > -.35; i++) step(direction);
+    assert.ok(direction * (f[18] - z) <= -.35, 'blocked at ' + z);
+  }
+  for (const z of joins) cross(z, 1);
+  for (let i = 0; i < 20; i++) step(1);
+  near(f[18], -26 - bays * 4.5 + .35);
+  for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
+    const pos = layout.FRAME_LIGHTS_START + 4 * (j + 5);
+    near(f[pos + 2], z);
+    near(f[pos + layout.FRAME_LIGHTS_LEN / 2 + 3], 12);
+  }
+  // Shoot the lower crate in the last bay. Both boxes disappear together.
+  for (let i = 0; i < 7; i++) step(-1);
+  for (let i = 0; i < 10; i++) step(0, -1);
+  near(f[16], -1.65);
+  e.frame(0, 0, 0, 0, -Math.PI / 2, 1.05, 1);
+  assert.equal(e.shoot(1), count - 132);
+  assert.equal(f[layout.WORLD_CHANGES], layout.WORLD_REBUILT);
+  e.frame(0, 0, 0, 0, Math.PI / 2, -1.05, 1);
+  for (let i = 0; i < 10; i++) step(0, -1);
+  near(f[16], -3.65);
+  for (let i = 0; i < 16; i++) step(0, 1);
+  // Aim up from just behind the last fixture. Its light must stay off on rebuild.
+  for (let i = 0; i < 5; i++) step(-1);
+  const last = 6 + bays;
+  const lamp = layout.FRAME_LIGHTS_START + 4 * last;
+  const pitch = Math.atan2(4.4 - f[17], f[18] - f[lamp + 2]);
+  e.frame(0, 0, 0, 0, 0, -pitch, 1);
+  assert.equal(e.shoot(1), count - 132 - 36);
+  assert.equal(e.broken_lights(), 1 << last);
+  e.frame(0, 0, 0, 0, 0, pitch, 1);
+  near(f[lamp + layout.FRAME_LIGHTS_LEN / 2 + 3], 0);
+  for (const z of joins.reverse()) cross(z, -1);
+});

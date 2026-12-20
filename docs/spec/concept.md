@@ -117,6 +117,9 @@ a new lift value and refreshed shadows ([ADR-0007](../adr/0007-shadow-maps-on-de
 
 ### Procedural asset target
 
+[Connected rooms](../adr/0030-connected-rooms.md) demonstrates the room benchmark
+with two corridor segments, two storage bays and a third bay added by changing one count.
+
 **Benchmark. Can you create a new weapon, machine, architectural structure or entire room
 using only new recipe data, without modifying the engine?**
 

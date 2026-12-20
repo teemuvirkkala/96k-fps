@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.11.0-alpha
+
+- Build a connected passage and storage room from repeated modules with lights and destructible cargo.
+
 ## 0.10.0-alpha
 
 - Animate rifle recoil and rail spread from timed tracks.

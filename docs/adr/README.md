@@ -31,6 +31,7 @@
 | [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Accepted |
 | [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Accepted |
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Accepted |
+| [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

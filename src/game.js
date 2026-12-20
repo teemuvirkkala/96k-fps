@@ -95,7 +95,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const SM = 1024, T = gl.TEXTURE_2D_ARRAY, shadowTexture = gl.createTexture();
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(T, shadowTexture);
-  gl.texStorage3D(T, 1, gl.DEPTH_COMPONENT24, SM, SM, 5);
+  gl.texStorage3D(T, 1, gl.DEPTH_COMPONENT24, SM, SM, LIGHT_COUNT);
   gl.texParameteri(T, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -279,7 +279,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       gl.uniform1f(qH, F[DOOR_HEIGHT]);
       gl.bindFramebuffer(FB, shadowBuffer);
       gl.viewport(0, 0, SM, SM);
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < LIGHT_COUNT; i++) {
         gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, i);
         gl.clear(gl.DEPTH_BUFFER_BIT);
         gl.uniform3fv(uQ, F, FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE, 3);
