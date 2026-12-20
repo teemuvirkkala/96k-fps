@@ -5,8 +5,12 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.11.0-alpha** adds a [connected room example](docs/adr/0030-connected-rooms.md).
-Build it with `CONNECTED=1 npm run build`. The normal build keeps the original level.
+**Version 0.12.0-alpha** adds a second weapon, the Longrail, defined as
+[recipe data over the rifle's mesh](docs/adr/0031-weapon-table.md). Press 2, Q, turn the
+mouse wheel or tap Weapon to watch the rifle reshape into it. It holds 10 rounds; hold the
+right mouse button or set Scope to look through its 4x scope.
+Build the [connected room example](docs/adr/0030-connected-rooms.md) with
+`CONNECTED=1 npm run build`. The normal build keeps the original level.
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
@@ -26,6 +30,7 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Authoring a room section](docs/adr/0020-room-sections.md#move-a-section)
 - [Moving bay ribs and corridor pipe supports](docs/world-placements.md)
 - [Adding a rifle part and assigning motion](docs/adr/0022-shared-profiles.md#add-a-rail-light)
+- [Adding a weapon](docs/adr/0031-weapon-table.md#add-a-third-weapon)
 
 ## Size
 
@@ -36,10 +41,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 47,012 | 20,634 |
-| wasm | 23,799 | 12,677 |
-| Payload (JS + wasm together) | 70,814 | 34,978 |
-| **dist/index.html** | | **35,742 (36.4% of the budget)** |
+| JS + shaders | 51,551 | 22,624 |
+| wasm | 24,304 | 12,955 |
+| Payload (JS + wasm together) | 75,858 | 37,361 |
+| **dist/index.html** | | **38,125 (38.8% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
