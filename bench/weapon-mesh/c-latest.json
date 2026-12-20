@@ -1,0 +1,275 @@
+{
+  "variant": "C",
+  "version": 1,
+  "connected": true,
+  "runs": 7,
+  "stream": {
+    "vertices": 93960,
+    "operations": 1292,
+    "parts": 20,
+    "byteLength": 15697
+  },
+  "baseStream": {
+    "vertices": 89496,
+    "operations": 1228,
+    "parts": 0,
+    "byteLength": 15183
+  },
+  "measurements": [
+    {
+      "coldMs": 46.52155500000026,
+      "baseMs": 18.509500000000116,
+      "longrailMs": 21.830097000000023,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 19816,
+      "rawJsHeapDelta": 19816
+    },
+    {
+      "coldMs": 50.92616700000053,
+      "baseMs": 19.693851999999424,
+      "longrailMs": 22.201899000000594,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 9360,
+      "rawJsHeapDelta": 9360
+    },
+    {
+      "coldMs": 32.630857000000105,
+      "baseMs": 13.9940059999999,
+      "longrailMs": 14.885326999999961,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 9048,
+      "rawJsHeapDelta": 9048
+    },
+    {
+      "coldMs": 50.022673000000395,
+      "baseMs": 13.174547999999959,
+      "longrailMs": 24.532908000000134,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 9056,
+      "rawJsHeapDelta": 9056
+    },
+    {
+      "coldMs": 64.15155199999936,
+      "baseMs": 22.011218000000554,
+      "longrailMs": 22.306112000000212,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 17792,
+      "rawJsHeapDelta": 17792
+    },
+    {
+      "coldMs": 36.02218499999981,
+      "baseMs": 17.22312899999997,
+      "longrailMs": 13.014448000000812,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 0,
+      "rawJsHeapDelta": -16646592
+    },
+    {
+      "coldMs": 57.87381000000005,
+      "baseMs": 13.537175999999818,
+      "longrailMs": 23.494792999999845,
+      "wasmMemory": 2883584,
+      "observedJsHeapDelta": 9240,
+      "rawJsHeapDelta": 9240
+    }
+  ],
+  "median": {
+    "coldMs": 50.022673000000395,
+    "baseMs": 17.22312899999997,
+    "longrailMs": 22.201899000000594,
+    "wasmMemory": 2883584,
+    "observedJsHeapDelta": 9240,
+    "rawJsHeapDelta": 9240
+  },
+  "gpuBytes": 5261760,
+  "hashes": [
+    "ac0b8b7f",
+    "32229f1b"
+  ],
+  "checks": [
+    {
+      "maxFloatError": 0.0000527501106262207,
+      "meanFloatError": 2.0658144975553574e-7,
+      "sameVertexOrder": true,
+      "groupsMatch": true,
+      "anchors": {
+        "A": [
+          2.78,
+          0.56,
+          0
+        ],
+        "C": [
+          2.78,
+          0.56,
+          0
+        ]
+      },
+      "A": {
+        "vertices": 93960,
+        "finite": true,
+        "groups": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "materials": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "inverted": 0,
+        "zeroWinding": 1488,
+        "maxNormalError": 4.116745910831554e-8
+      },
+      "C": {
+        "vertices": 93960,
+        "finite": true,
+        "groups": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "materials": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "inverted": 0,
+        "zeroWinding": 1488,
+        "maxNormalError": 1.404070593125084e-7
+      }
+    },
+    {
+      "maxFloatError": 0.00003713369369506836,
+      "meanFloatError": 1.994272260869839e-7,
+      "sameVertexOrder": true,
+      "groupsMatch": true,
+      "anchors": {
+        "A": [
+          2.78,
+          0.56,
+          0
+        ],
+        "C": [
+          2.78,
+          0.56,
+          0
+        ]
+      },
+      "A": {
+        "vertices": 93960,
+        "finite": true,
+        "groups": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "materials": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "inverted": 0,
+        "zeroWinding": 0,
+        "maxNormalError": 4.155391708504652e-8
+      },
+      "C": {
+        "vertices": 93960,
+        "finite": true,
+        "groups": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "materials": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        "inverted": 0,
+        "zeroWinding": 0,
+        "maxNormalError": 1.3732242454267407e-7
+      }
+    }
+  ],
+  "sizes": {
+    "base": {
+      "recipeRaw": 15183,
+      "recipePacked": 5388,
+      "wasmRaw": 11070,
+      "wasmPacked": 5400,
+      "payloadRaw": 26253,
+      "payloadPacked": 11173,
+      "htmlBytes": 35439
+    },
+    "basePlusLongrail": {
+      "recipeRaw": 15697,
+      "recipePacked": 5664,
+      "wasmRaw": 11070,
+      "wasmPacked": 5400,
+      "payloadRaw": 26767,
+      "payloadPacked": 11454,
+      "htmlBytes": 36141
+    },
+    "signedLongrailDeltaBytes": 702
+  },
+  "production": {
+    "htmlBytes": 39621,
+    "components": {
+      "HTML + boot script": {
+        "raw": 764,
+        "packed": 764
+      },
+      "JS + shaders": {
+        "raw": 54517,
+        "packed": 23185
+      },
+      "wasm": {
+        "raw": 26274,
+        "packed": 13875
+      },
+      "payload (JS + wasm)": {
+        "raw": 80794,
+        "packed": 38857
+      },
+      "index.html": {
+        "raw": 39621,
+        "packed": 39621
+      }
+    }
+  },
+  "optimizationAttempt": {
+    "name": "varint stream plus shared Rust operators",
+    "signedBaseToLongrailBytes": 702,
+    "reviewThresholdBytes": 100
+  },
+  "note": "Observed JS heap delta is a Node diagnostic estimate; GPU bytes are two uploaded 7-float buffers."
+}
