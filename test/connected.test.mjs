@@ -30,14 +30,14 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const map = measureMesh(mesh, layout.VERTEX_STRIDE);
   step(0);
   near(map.spawn, f[layout.FRAME_EYE_START + 2]);
-  near(map.length, 15.5 - map.floors.at(-1).far);
+  near(map.length, 15.5 - Math.min(...map.floors.map(floor => floor.far)));
   for (const [kind, z] of [['reinforced', 11.875], ['lift', -12.2], ['damaged', -26]]) {
     near(map.doors.find(d => d.kind === kind).z, z);
   }
   // The orthographic projection leaves a three-metre margin at either end.
   const pixel = z => (1 + map.matrix[8] * z + map.matrix[12]) * map.width / 2;
   near(pixel(15.5), 150);
-  near(pixel(map.floors.at(-1).far), map.width - 150);
+  near(pixel(Math.min(...map.floors.map(floor => floor.far))), map.width - 150);
   const vertices = Array.from({length: count}, (_, i) => mesh.subarray(i * layout.VERTEX_STRIDE, (i + 1) * layout.VERTEX_STRIDE));
   assert.ok(vertices.some(v => v[2] === 15.5 && v[1] === 0));
   assert.ok(vertices.some(v => v[2] > 11 && v[8] === 11));
@@ -92,8 +92,8 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
     }
     cross(z, 1);
   }
-  for (let i = 0; i < 20; i++) step(1);
-  near(f[18], -26 - bays * 4.5 + .35);
+  for (let i = 0; i < 16; i++) step(1);
+  assert.ok(f[18] < -29.8 && f[18] > -30.5);
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
     const pos = layout.FRAME_LIGHTS_START + 4 * (j + 5);
     near(f[pos + 2], z);

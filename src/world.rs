@@ -32,7 +32,7 @@ const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11],
 // The corridor replaces the 192-vertex cap with 108 vertices of walls and deck.
 const REAR_SAVING: usize = if REAR_LENGTH > 0. { 192 - 108 } else { 0 };
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
+pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() + if TERMINAL_WIDTH > 0. { 696 } else { 0 };
 
 pub(super) const LIGHT: usize = DESTROY.len();
 pub(super) const LIFT: usize = LIGHT + 5 + EXTRA_LIGHTS.len();
@@ -97,6 +97,49 @@ impl State {
         self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 11, 11, 11, FIT);
     }
 
+    // A wide terminal with a parallel maintenance route and a recessed store.
+    // The positions are relative to the final segment so the assembly moves
+    // with the chain. SOLID walls also define the two routes for movement.
+    fn terminal(&mut self) {
+        let w = TERMINAL_WIDTH;
+        let near = TERMINAL_START;
+        let far = TERMINAL_END;
+        for (x, X, z, Z) in [(-w, w, far, near), (w, w + 4., far + 3., far + 7.), (-4., 4., BAY_END, far)] {
+            self.cuboid(x, -0.1, z, X, 0., Z, -1, -1, 0, 0);
+            self.cuboid(x, 4.6, z, X, 4.7, Z, -1, 2, -1, 0);
+        }
+        for (x, z, X, Z) in [
+            (-w - 0.2, far, -w, near),
+            (w, far, w + 0.2, far + 3.),
+            (w, far + 7., w + 0.2, near),
+            (-w, far - 0.2, -1.5, far),
+            (1.5, far - 0.2, w, far),
+            (-w, near, -4., near + 0.2),
+            (4., near, w, near + 0.2),
+            (w + 4., far + 3., w + 4.2, far + 7.),
+            (w, far + 2.8, w + 4., far + 3.),
+            (w, far + 7., w + 4., far + 7.2),
+            (-4.2, BAY_END, -4., far),
+            (4., BAY_END, 4.2, far),
+        ] {
+            self.cuboid(x, 0., z, X, 4.6, Z, 1, -1, -1, SOLID);
+        }
+        self.cuboid(3.5, 0., far + 4., 3.7, 3.4, near - 3.5, 1, -1, 2, SOLID);
+        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
+        for z in [BAY_END + 3., far + 5., near - 4.] {
+            self.cuboid(-0.7, 4.59, z - 0.35, 0.7, 4.6, z + 0.35, -1, 4, -1, 0);
+        }
+        self.cuboid(-7., 0., far + 7., -5.5, 1.2, far + 8.5, 5, -1, 5, SOLID | BV);
+        self.cuboid(-6.9, 1.2, far + 7.1, -5.6, 2.4, far + 8.4, 5, -1, 5, BV);
+        self.cuboid(-7., 0., far + 12., -5.5, 1.2, far + 13.5, 5, -1, 5, SOLID | BV);
+        for x in [-3.5, 2.] {
+            self.cuboid(x, 0., BAY_END + 1., x + 1.5, 1.2, BAY_END + 2.5, 5, -1, 5, SOLID | BV);
+        }
+        if !self.boost_collected {
+            self.cuboid(w + 1.65, 0.3, far + 4.65, w + 2.35, 1., far + 5.35, 12, -1, 12, FIT);
+        }
+    }
+
     fn service_bay(&mut self) {
         // Bulkhead, jambs and guide lights, visible from both sides.
         for side in [-1., 1.] {
@@ -121,9 +164,15 @@ impl State {
         self.target(LIFT, 6, 6, -1.5, 0., DOOR_BACK, 1.5, 3.7, DOOR_FRONT, FIT);
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
+        if TERMINAL_WIDTH == 0. {
+            self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
+        }
         self.target(LIGHT + 4, 2, 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
-        self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
+        if TERMINAL_WIDTH == 0. {
+            self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
+        } else {
+            self.terminal();
+        }
         annex!(self);
         bay_cargo!(self);
     }

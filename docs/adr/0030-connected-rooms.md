@@ -21,6 +21,10 @@ to drop the stack. The route back stays open.
 | −12.2 to −21 | Service bay |
 | −21 to −26 | Two passage modules |
 | −26 to −30.5 | Damaged door and first cargo bay |
+| −30.5 to −48.5 | Freight terminal and maintenance route |
+| −48.5 to −55.5 | Cargo vault |
+
+See [ADR 0032](0032-freight-terminal.md) for the terminal and its hidden store.
 
 The [recipe](../../src/connected.rs) sets the reinforced exit length in
 centimetres (200 through 900). Set `breach_hits` to `Some(1)` or `Some(2)`
@@ -52,7 +56,8 @@ and a destructible fixture. Its centre also supplies the light position.
 The generated frame layout gives Rust and the JS packer the same light banks,
 door offsets and shadow layer count. Only the selected geometry ships.
 
-The chain supports up to six segments, 31 targets, 64 solids and a far wall
+The chain supports up to six segments and 31 targets. The connected level has
+80 collision slots, including those reserved for the freight terminal. The chain's far wall must be
 at or above Z = -45 m, within the 60 m view and shot range. The existing
 vertex limit applies to the combined mesh. The vaulted spawn hall and lift
 remain specific to this level. Turns, offset openings, different ceiling heights

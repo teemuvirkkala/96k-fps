@@ -11,6 +11,14 @@ struct ReinforcedExit {
     corridor_cm: i32,
 }
 
+// The terminal is attached to the last run; dimensions are in centimetres.
+#[derive(Clone, Copy)]
+struct Terminal {
+    half_width: i32,
+    length: i32,
+    vault_length: i32,
+}
+
 #[path = "src/connected.rs"]
 mod connected;
 pub use connected::example;
@@ -296,7 +304,16 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         }
     }
     assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
-    let end = plan.end;
+    let terminal = if runs.is_empty() { None } else { Some(connected::TERMINAL) };
+    if let Some(t) = terminal {
+        assert!((600..=1200).contains(&t.half_width));
+        assert!((1000..=2000).contains(&t.length));
+        assert!((400..=900).contains(&t.vault_length));
+        assert_eq!(plan.sections.last().unwrap().half_width, 400, "terminal requires an 8 m entrance bay");
+        assert!(plan.end - t.length - t.vault_length >= -7000, "terminal exceeds layout range");
+    }
+    let terminal_end = plan.end - terminal.as_ref().map_or(0, |t| t.length);
+    let end = terminal_end - terminal.as_ref().map_or(0, |t| t.vault_length);
     let rear = if runs.is_empty() { 0 } else {
         let length = connected::REAR.corridor_cm;
         assert!((200..=900).contains(&length));
@@ -310,6 +327,9 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         pub(super) const BREACH_HITS: f32 = {hits}.;
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
+        pub(super) const TERMINAL_START: f32 = {:.2};
+        pub(super) const TERMINAL_END: f32 = {:.2};
+        pub(super) const TERMINAL_WIDTH: f32 = {:.2};
         pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
         pub(super) const EXTRA_VERTICES: usize = {};
         macro_rules! annex {{ ($s:ident) => {{{{ {} }}}} }}
@@ -317,6 +337,9 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         rear as f64 / 100.,
         start as f64 / 100.,
         end as f64 / 100.,
+        plan.end as f64 / 100.,
+        terminal_end as f64 / 100.,
+        terminal.as_ref().map_or(0., |t| t.half_width as f64 / 100.),
         plan.vertices,
         plan.calls
     );
@@ -354,7 +377,7 @@ mod tests {
         let mut runs = example();
         runs[1].count = 3;
         let (source, lights, end) = generate(&level(), &runs);
-        assert_eq!((lights, end), (5, -3950));
+        assert_eq!((lights, end), (5, -6450));
         assert!(source.contains("384, 256, 1536, 1024, 6144, 4096]"));
         assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
     }
@@ -367,7 +390,7 @@ mod tests {
         let mut runs = example();
         runs[1].count = 2;
         let (source, _, end) = generate(&sections, &runs);
-        assert_eq!(end, -3550);
+        assert_eq!(end, -6050);
         assert!(source.contains("segment(0, -24.00, -21.50"));
     }
 

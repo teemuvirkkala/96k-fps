@@ -144,6 +144,8 @@ void main() {
   for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * 9, 0, 0)) / vec3(27, 6, 13));
   vec3 R = reflect(-v, n);
   vec3 c = cd * max(vec4(1, n) * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
+  // Soft ambient fill for the terminal, outside the corridor's probe grid.
+  if (TERMINAL_HALF_WIDTH > 0.) c += cd * .16 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
@@ -151,7 +153,9 @@ void main() {
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
   // The bay lies outside the corridor's contact map.
   if (P.z < -12.) {
-    y = N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
+    float width = TERMINAL_HALF_WIDTH > 0. && P.z < TERMINAL_START_Z
+      ? TERMINAL_HALF_WIDTH + (P.x > TERMINAL_HALF_WIDTH ? 4. : 0.) : 4.;
+    y = N.y > .9 ? min(width - abs(P.x), P.z + BAY_DEPTH) : P.y;
   }
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
@@ -197,7 +201,8 @@ void main() {
   }
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
-    if (M == 9. && H > 0. && damage == 0.) em = vec3(.01, 1., .03);
+    if (M == 12.) em = vec3(.01, 2., .08);
+    else if (M == 9. && H > 0. && damage == 0.) em = vec3(.01, 1., .03);
     else if (M == 11. || damage > 0.) em = vec3(5., .003, .001);
   }
   c += a.rgb * b.a * 4. * em;
