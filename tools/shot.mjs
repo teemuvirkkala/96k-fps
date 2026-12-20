@@ -5,6 +5,7 @@ import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
+import {measureLevel, annotate} from './level-map.mjs';
 import {install} from './capture.mjs';
 
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
@@ -15,17 +16,24 @@ const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 let failed = false;
 
-const connected = process.argv.includes('--connected');
+const map = process.argv.includes('--map');
+const connected = map || process.argv.includes('--connected');
 if (connected || process.argv.includes('--pipe-support-x')) {
   if (connected) process.env.CONNECTED = '1';
   // The diagnostics build treats frame() inputs as an absolute camera pose.
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {stdio: 'inherit'});
   const generated = JSON.parse(readFileSync(new URL('../dist/diagnostics/layout.json', import.meta.url)));
-  const page = await browser.newPage({viewport: {width: 1280, height: 720}});
+  const overhead = map ? measureLevel(
+    readFileSync(new URL('../dist/diagnostics/game.wasm', import.meta.url)), generated,
+  ) : undefined;
+  const {width, height} = overhead || {width: 1280, height: 720};
+  const page = await browser.newPage({viewport: {width, height}});
   page.setDefaultTimeout(60000);
   page.on('pageerror', (e) => { failed = true; console.error('capture page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error('capture console:', m.text()));
-  await page.addInitScript(install, {layout: generated, mode: 'baseline', side: 512, scale: 1, exportMaps: false});
+  await page.addInitScript(install, {
+    layout: generated, overhead, mode: map ? 'overhead' : 'baseline', side: 512, scale: 1, exportMaps: false,
+  });
   await page.goto(base + 'diagnostics/index.html');
   await page.waitForFunction(() => {
     const status = document.querySelector('#h').textContent;
@@ -34,7 +42,7 @@ if (connected || process.argv.includes('--pipe-support-x')) {
   });
   // Eye at (4.15, 1.65, 2.4), looking obliquely at the +X support centered
   // at z=2 and its collar just beyond the support's +z edge.
-  const views = connected ? [
+  const views = map ? [['overhead', [0, 0, 0, 0]]] : connected ? [
     ['hall', [0, 7, 0, .05]],
     ['service', [0, -12.9, 0, .05]],
     ['passage', [0, -18.5, 0, .12]],
@@ -47,6 +55,11 @@ if (connected || process.argv.includes('--pipe-support-x')) {
     const {images, renderer, resolution} = await page.evaluate((view) => capture.draw({
       view, crop: [332, 182, 616, 330],
     }), view);
+    if (map) {
+      const png = await page.evaluate(annotate, {src: images.full, ...overhead});
+      writeFileSync(out + 'level.png', Buffer.from(png, 'base64'));
+      console.log(out + 'level.png');
+    }
     writeFileSync(out + name + '.png', Buffer.from(images.full, 'base64'));
     console.log(name, resolution.join('x'), renderer, '|', out + name + '.png');
   }

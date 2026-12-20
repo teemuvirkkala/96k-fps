@@ -128,9 +128,23 @@ npm run build   # writes dist/index.html
 npm run compare-size -- /path/to/base-size.json  # compare current build with a saved report or .html
 npm test        # builds, then checks size, unpacking, determinism and collision
 npm run serve   # serves dist/ on port 8000
+npm run map     # top-down connected level, with and without annotations
 npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Playwright
 npm run shot:pipe-support-x  # fixed oblique view of the +X pipe bracket near z=2
 ```
+
+### Top-down map
+
+After `npm ci`, install the optional browser tools with
+`npm install --no-save --package-lock=false playwright` and `npx playwright install chromium`.
+Alternatively, set `CHROMIUM` to an existing Chromium executable with Playwright installed.
+
+Run `npm run map` to rebuild the connected diagnostics level and render it at
+50 pixels per metre. The command writes `dist/shots/level.png` (labels, doors,
+spawn and scale) and `dist/shots/overhead.png` (plain cutaway). It leaves the
+packed game unchanged. The map follows the floor and door geometry of the
+straight connected layout. Adjacent runs of equal width share a label.
+The view hides ceilings and adds fill light behind the reinforced door.
 
 For fixed-camera screenshots, sampling comparisons and source maps, see
 [material diagnostics](docs/material-diagnostics.md) (`npm run diagnostics`, and
