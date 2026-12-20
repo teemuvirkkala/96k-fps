@@ -1,0 +1,69 @@
+// Host-side assembly recipes. Local +X follows the bore. One unit is 10 cm.
+function dimensions(...values) {
+  if (!values.every(x => Number.isFinite(x) && x > 0)) throw new RangeError('invalid dimension');
+}
+
+// Origin at the ocular glass. Scale the barrel along its axis independently
+// of the tube and objective radii. Mounts are [distance from ocular, width].
+export function optic({length, radius, lens, mounts}) {
+  dimensions(length, radius, lens);
+  if (!mounts.length) throw new RangeError('missing mounts');
+  const x = length / 3.5, r = radius / .15, f = lens / .2;
+  const rows = [
+    ['tube', 8, -.003*x, 0, 0, .16*r, .006*x],
+    ['tube', 2, .21*x, 0, 0, .19*r, .42*x],
+    ['tube', 3, .015*x, 0, 0, .198*r, .03*x],
+    ['tube', 5, .47*x, 0, 0, .17*r, .1*x],
+    ['tube', 3, 1.61*x, 0, 0, radius, 2.18*x],
+    ['tube', 5, 2.76*x, 0, 0, .19*f, .12*x],
+    ['tube', 2, 3.15*x, 0, 0, .23*f, .66*x],
+    ['tube', 3, 3.485*x, 0, 0, .235*f, .03*x],
+    ['tube', 8, 3.497*x, 0, 0, lens, .006*x],
+    ['tube', 2, 1.55*x, .21*r, 0, .08*r, .16*r, 1, 16],
+    ['tube', 5, 1.55*x, .305*r, 0, .085*r, .03*r, 1, 16],
+    ['tube', 2, 1.55*x, 0, .19*r, .07*r, .14*r, 2, 16],
+  ];
+  for (const [at, width] of mounts) {
+    dimensions(at, width);
+    if (at < .52*x || at > 2.7*x) throw new RangeError('mount outside tube');
+    rows.push(['block', 0, at, -.27-radius, 0, .14*x, .55, width],
+              ['tube', 2, at, 0, 0, .165*r, .1*x]);
+  }
+  return {rows};
+}
+
+// Origin at the shot anchor, just forward of the aperture.
+export function brake({length, radius, rings, spacing}) {
+  dimensions(length, radius, spacing);
+  const thickness = length / 14;
+  if (!Number.isInteger(rings) || rings < 1 || rings > 32 ||
+      spacing < 1.5 * thickness || rings * spacing + thickness / 2 > length + thickness)
+    throw new RangeError('invalid vent rings');
+  return {
+    rows: [['tube', 2, -length/2-thickness, 0, 0, radius, length, 0, 16]],
+    repeat: {count: rings, step: spacing,
+      row: ['tube', 3, -rings*spacing, 0, 0, radius + .01, thickness, 0, 16]},
+    muzzle: [0, 0, 0],
+  };
+}
+
+// Preserve the mount and repeat until the current JS renderer needs flat rows.
+// Round arithmetic noise at the model boundary to retain the authored decimals.
+export function mounted(additions) {
+  const parts = [];
+  let muzzle;
+  for (const {at, assembly: {rows, repeat, muzzle: anchor}} of additions) {
+    if (at.length !== 3 || !at.every(Number.isFinite)) throw new RangeError('invalid mount');
+    const move = p => at.map((v, i) => Number((v + p[i]).toFixed(12)));
+    if (anchor) {
+      if (muzzle) throw new Error('duplicate muzzle');
+      muzzle = move(anchor);
+    }
+    function append([op, material, x, y, z, ...args], offset = 0) {
+      parts.push([op, material, ...move([x + offset, y, z]), ...args]);
+    }
+    for (const row of rows) append(row);
+    if (repeat) for (let i = 0; i < repeat.count; i++) append(repeat.row, i * repeat.step);
+  }
+  return {parts, muzzle};
+}

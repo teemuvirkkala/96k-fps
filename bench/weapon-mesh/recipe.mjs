@@ -98,23 +98,24 @@ function part(writer, owner, name, args) {
   writer.op(OPS.PART); writer.raw(owner, ...u16(body.bytes.length), ...body.bytes);
 }
 
-export function compilePayload(includeLongrail = true) {
+export function compilePayload(includeLongrail = true, attachment = weapons[1]) {
+  const modes = [weapons[0], attachment];
   const writer = new Writer();
   // TRANSFORM is the ordered, configuration-specific base warp table. It is
   // intentionally separate from geometry so the same stream serves both guns.
-  (includeLongrail ? weapons : weapons.slice(0, 1)).forEach((weapon, config) => weapon.warps.forEach(([kind, axis, along, from, to, amount]) => {
+  (includeLongrail ? modes : modes.slice(0, 1)).forEach((weapon, config) => weapon.warps.forEach(([kind, axis, along, from, to, amount]) => {
     writer.op(OPS.TRANSFORM); writer.raw(config, kind, axis, along);
     writer.q(from); writer.q(to); writer.q(amount);
   }));
   const baseAssemblies = splitrail(ring);
   for (const assembly of baseAssemblies) for (const [name, ...args] of assembly) primitive(writer, name, args);
-  if (includeLongrail) weapons.forEach(({parts}, owner) => parts.forEach(([name, ...args]) => part(writer, owner, name, args)));
+  if (includeLongrail) modes.forEach(({parts}, owner) => parts.forEach(([name, ...args]) => part(writer, owner, name, args)));
   writer.op(OPS.END);
   return Uint8Array.from(writer.bytes);
 }
 
-export function compile({includeLongrail = true} = {}) {
-  const payload = compilePayload(includeLongrail);
+export function compile({includeLongrail = true, attachment = weapons[1]} = {}) {
+  const payload = compilePayload(includeLongrail, attachment);
   const out = new Uint8Array(8 + payload.length);
   out.set(MAGIC, 0); out[4] = VERSION; out[5] = MAX_DEPTH;
   new DataView(out.buffer).setUint16(6, payload.length, true);

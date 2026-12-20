@@ -4,17 +4,8 @@ import {sweep, warp, weapons} from './weapons.js';
 /* global GV, GF, PV, GP, RING_STRIDE */
 const MUZZLE = [2.78, 0.56, 0];
 import {compileProgram} from './render.js';
-export function createOverlay(c, e) {
-  const overlay = document.createElement('canvas'),
-    g = overlay.getContext('2d');
-  overlay.style.cssText = 'inset:0;pointer-events:none';
-  c.after(overlay);
-  const cyan = '#53efff',
-    hot = '#ffab35',
-    surface = document.createElement('canvas'),
-    gl = surface.getContext('webgl2', {alpha: true, antialias: true});
-  const program = compileProgram(gl, GV, GF);
-  gl.useProgram(program);
+
+export function weaponMeshes(profile, modes, upload) {
   // Local axes are muzzle, up and left. Each triangle carries a flat normal
   // and a material index (frame, ceramic, steel, rubber, copper, trim,
   // plasma, amber or glass). Generate the mesh only once.
@@ -68,10 +59,6 @@ export function createOverlay(c, e) {
       j = y + h / 2;
     plate(m, z, d, e, a, i, b, i, b, j, a, j);
   }
-  function profile(n, r) {
-    const p = new Float32Array(e.memory.buffer, e.ring(n, r), n * RING_STRIDE);
-    return Array.from({length: n}, (_, i) => [p[i * RING_STRIDE], p[i * RING_STRIDE + 1]]);
-  }
   function tube(m, x, y, z, r, len, axis = 0, n = 24) {
     if (x > 1.91 && y > -0.12 && Math.abs(z) > 0.26) m += 10;
     const points = profile(n, r);
@@ -120,7 +107,10 @@ export function createOverlay(c, e) {
   }
 
   const helpers = {plate, block, tube, bevel, cable};
+  // The bundle drops range tracking when every mode retains the whole base.
+  const starts = [];
   for (const assembly of splitrail(profile)) {
+    if (typeof SELECT_BASE === 'undefined' || SELECT_BASE) starts.push(verts.length / 7);
     for (const [name, ...args] of assembly) helpers[name](...args);
   }
 
@@ -128,7 +118,8 @@ export function createOverlay(c, e) {
   // the mesh per weapon: the base reshaped by its warps, its own parts as
   // written and every other weapon's parts shrunk to their centres.
   const base = verts.length / 7, own = [];
-  weapons.forEach(({parts}, k) => {
+  if (typeof SELECT_BASE === 'undefined' || SELECT_BASE) starts.push(base);
+  modes.forEach(({parts}, k) => {
     for (const [name, ...args] of parts) {
       const start = verts.length / 7;
       helpers[name](...args);
@@ -137,10 +128,9 @@ export function createOverlay(c, e) {
       own.push([k, start, end, centre]);
     }
   });
-  const count = verts.length / 7;
-  const buffers = weapons.map((_, k) => {
+  return modes.map((mode, k) => {
     const v = new Float32Array(verts);
-    for (let i = 0; i < base; i++) v.set(warp(k, verts.slice(i * 7, i * 7 + 3)), i * 7);
+    for (let i = 0; i < base; i++) v.set(warp(k, verts.slice(i * 7, i * 7 + 3), modes), i * 7);
     for (const [j, start, end, centre] of own) if (j != k) for (let i = start; i < end; i++) v.set(centre, i * 7);
     // Warps bend faces, so take each warped triangle's normal again.
     for (let i = 0; i < base * 7; i += 21) {
@@ -149,6 +139,34 @@ export function createOverlay(c, e) {
         n = unit([y * w - z * s, z * u - x * w, x * s - y * u]);
       for (let j = 0; j < 21; j += 7) v.set(n, i + j + 3);
     }
+    // Keep indices and normals even when a mode hides a base assembly.
+    if (typeof SELECT_BASE === 'undefined' || SELECT_BASE) for (const id of mode.omit || []) {
+      const start = starts[id], end = starts[id + 1], centre = [0, 0, 0];
+      for (let i = start; i < end; i++) for (let j = 0; j < 3; j++) centre[j] += v[i * 7 + j] / (end - start);
+      for (let i = start; i < end; i++) v.set(centre, i * 7);
+    }
+    return upload(v);
+  });
+}
+
+export function createOverlay(c, e) {
+  const overlay = document.createElement('canvas'),
+    g = overlay.getContext('2d');
+  overlay.style.cssText = 'inset:0;pointer-events:none';
+  c.after(overlay);
+  const cyan = '#53efff',
+    hot = '#ffab35',
+    surface = document.createElement('canvas'),
+    gl = surface.getContext('webgl2', {alpha: true, antialias: true});
+  const program = compileProgram(gl, GV, GF);
+  gl.useProgram(program);
+  function profile(n, r) {
+    const p = new Float32Array(e.memory.buffer, e.ring(n, r), n * RING_STRIDE);
+    return Array.from({length: n}, (_, i) => [p[i * RING_STRIDE], p[i * RING_STRIDE + 1]]);
+  }
+  let count;
+  const buffers = weaponMeshes(profile, weapons, v => {
+    count = v.length / 7;
     const b = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
     gl.bufferData(gl.ARRAY_BUFFER, v, gl.STATIC_DRAW);
@@ -166,12 +184,12 @@ export function createOverlay(c, e) {
     }
   }
   select(0, 0);
-  // A model point where it is drawn now, part way through a switch at T.
-  // own is the point in a weapon's own coordinates, where a recipe gives one.
-  const place = (T, p, own) => {
-    const a = own?.(from) || warp(from, p), b = own?.(to) || warp(to, p), s = sweep(T, a[0]);
-    return a.map((v, i) => v + (b[i] - v) * s);
-  };
+  // Resolve anchors once per mode. Mounted muzzles are already in warped space.
+  const anchor = (...p) => weapons.map((mode, k) => p.length ? warp(k, p) : mode.muzzle || warp(k, MUZZLE));
+  const barrel = anchor(), label = anchor(-1.652, .358, .319), edge = anchor(-2.146, .358, .319),
+    plasma = anchor(.724, -.222, .57);
+  const screens = [false, true].map(side => [[0, 0], [.76, 0], [0, .35]].map(([u, v]) =>
+    side ? anchor(-.08 - u, .25 - v, .51) : anchor(-1.332, .801 - v, .4 - u)));
   gl.enable(gl.DEPTH_TEST);
   const [view, projection, energy, lamp, morph] = ['K', 'J', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
   const tex = gl.createTexture();
@@ -250,19 +268,17 @@ export function createOverlay(c, e) {
     const dy = inspect ? 0 : (h / scale - 600) / 2 - (narrow ? Math.min(72, (41 * h) / w) : 0);
     g.drawImage(surface, -w / scale / 2, -h / scale / 2 + dy, w / scale, h / scale);
     // Match gun.vert when positioning the two displays and plasma.
-    function project(x, y, z, own) {
-      [x, y, z] = place(T, [x, y, z], own);
+    function project(points) {
+      const start = points[from], s = sweep(T, start[0]);
+      const [x, y, z] = start.map((v, i) => v + (points[to][i] - v) * s);
       const d = a * x + b * z,
         k = F / (D - d);
       return [(X - b * x + a * z) * k, dy - (Y + y - 0.29 * d) * k];
     }
-    const screen = (u, v) => (inspect ? project(-0.08 - u, 0.25 - v, 0.51) : project(-1.332, 0.801 - v, 0.4 - u));
     const black = '#030c13',
       steel = '#234259',
       colour = charge ? hot : cyan;
-    const [x, y] = screen(0, 0),
-      [r, t] = screen(0.76, 0),
-      [l, d] = screen(0, 0.35);
+    const [[x, y], [r, t], [l, d]] = screens[inspect ? 1 : 0].map(project);
     g.save();
     g.transform((r - x) / 100, (t - y) / 100, (l - x) / 46, (d - y) / 46, x, y);
     g.fillStyle = black;
@@ -280,8 +296,8 @@ export function createOverlay(c, e) {
     g.fillRect(4, 35, 92 * (ammo && !charges ? ammo / magazine : charge), 6);
     g.restore();
     if (inspect) {
-      let [x, y] = project(-1.652, 0.358, 0.319),
-        [u, v] = project(-2.146, 0.358, 0.319);
+      let [x, y] = project(label),
+        [u, v] = project(edge);
       g.save();
       g.transform((u - x) / 87, (v - y) / 87, 0, 0.56, x, y);
       g.fillStyle = '#13202a';
@@ -291,7 +307,7 @@ export function createOverlay(c, e) {
     }
 
     if (inspect) {
-      const [x, y] = project(0.724, -0.222, 0.57);
+      const [x, y] = project(plasma);
       g.save();
       g.translate(x, y);
       g.rotate(-0.05);
@@ -303,7 +319,7 @@ export function createOverlay(c, e) {
     }
 
     if (inspect) return;
-    const muzzle = project(...MUZZLE, (k) => weapons[k].muzzle);
+    const muzzle = project(barrel);
     if (q && !reduced) {
       const [x, y] = muzzle;
       const radius = 6 + 43 * q;

@@ -1,3 +1,5 @@
+export const baseNames = ['frame', 'grip', 'stock', 'receiver', 'rails', 'lamp', 'hardware', 'vents', 'lens', 'panels', 'fasteners', 'display', 'wiring', 'fins', 'collar'];
+
 // Ordered assemblies of [primitive, material, ...dimensions] in gun space.
 // Expand repeats and mirrors once at load time. profile reads the same Wasm
 // ring as the tube operator, keeping the lamp fasteners aligned.

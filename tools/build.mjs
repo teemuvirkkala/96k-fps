@@ -14,6 +14,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
+import {weapons} from '../src/weapons.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 
@@ -83,6 +84,9 @@ const result = buildSync({
   format: 'iife',
   target: 'es2022',
   define: {
+    BUNDLED: 'true',
+    WEAPON_ROWS: JSON.stringify(weapons),
+    SELECT_BASE: JSON.stringify(weapons.some(mode => mode.omit)),
     GV: JSON.stringify(glsl('gun.vert')), GF: JSON.stringify(glsl('gun.frag')),
     GP: JSON.stringify(glsl('gun-post.frag')),
     BV: JSON.stringify(glsl('bolt.vert')), BF: JSON.stringify(glsl('bolt.frag')),

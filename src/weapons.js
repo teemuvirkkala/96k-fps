@@ -18,50 +18,43 @@
 // cue: sound row in CUES in src/audio.rs. speed: uncharged bolt speed in m/s.
 // muzzle: where bolts start, in the weapon's coordinates, if not the base
 //   muzzle reshaped by the warps.
-export const weapons = [
-  {name: 'SPLITRAIL', secondary: 'High Power', kick: [0, 120], cue: 0, speed: 125, zoom: 1,
-    warps: [], parts: []},
-  // Twice the Splitrail's bolt speed, and a 10x scope.
-  {name: 'LONGRAIL', secondary: 'Scope', kick: [3, 420], cue: 5, speed: 250, zoom: 10, muzzle: [4.8, .18, 0],
-    warps: [
-      [1, 2, 0, .4, 1.4, .7],      // slim the fore end to 70 % width
-      [1, 1, 0, .6, 1.6, .86],     // and lower it
-      [0, 0, 0, .85, 1.95, 1.6],   // stretch the coil section into a long barrel
-      [0, 0, 0, -1.3, -2.1, -.45], // lengthen the stock
-    ],
-    parts: [
-      // Scope, at 1 unit = 10 cm: a 30 mm tube and a 40 mm objective lens,
-      // 350 mm from the ocular glass at x = -1.2 to the objective at 2.3.
-      ['tube', 8, -1.203, 1.25, 0, .16, .006],
-      ['tube', 2, -.99, 1.25, 0, .19, .42],
-      ['tube', 3, -1.185, 1.25, 0, .198, .03],
-      ['tube', 5, -.73, 1.25, 0, .17, .1],
-      ['tube', 3, .41, 1.25, 0, .15, 2.18],
-      ['tube', 5, 1.56, 1.25, 0, .19, .12],
-      ['tube', 2, 1.95, 1.25, 0, .23, .66],
-      ['tube', 3, 2.285, 1.25, 0, .235, .03],
-      ['tube', 8, 2.297, 1.25, 0, .2, .006],
-      // elevation and windage turrets
-      ['tube', 2, .35, 1.46, 0, .08, .16, 1, 16],
-      ['tube', 5, .35, 1.555, 0, .085, .03, 1, 16],
-      ['tube', 2, .35, 1.25, .19, .07, .14, 2, 16],
-      // two mounts with 30 mm rings
-      ['block', 0, -.15, .83, 0, .14, .55, .2],
-      ['tube', 2, -.15, 1.25, 0, .165, .1],
-      ['block', 0, .9, .83, 0, .14, .55, .18],
-      ['tube', 2, .9, 1.25, 0, .165, .1],
-      // muzzle brake with three vent rings
-      ['tube', 2, 4.56, .18, 0, .085, .42, 0, 16],
-      ['tube', 3, 4.47, .18, 0, .095, .03, 0, 16],
-      ['tube', 3, 4.58, .18, 0, .095, .03, 0, 16],
-      ['tube', 3, 4.69, .18, 0, .095, .03, 0, 16],
-    ]},
-];
+import {optic, brake, mounted} from './attachments.js';
+import {baseNames} from './splitrail.js';
+
+export function compose({base = baseNames, additions = [], ...mode}) {
+  if (!base.includes('receiver') || new Set(base).size !== base.length ||
+      base.some(name => !baseNames.includes(name))) throw new Error('invalid base assemblies');
+  const omit = baseNames.flatMap((name, i) => base.includes(name) ? [] : [i]);
+  return {...mode, ...mounted(additions), ...(omit.length ? {omit} : {})};
+}
+
+function recipes() {
+  return [
+    compose({name: 'SPLITRAIL', secondary: 'High Power', kick: [0, 120], cue: 0, speed: 125, zoom: 1,
+      warps: []}),
+    // Twice the Splitrail's bolt speed, and a 10x scope.
+    compose({name: 'LONGRAIL', secondary: 'Scope', kick: [3, 420], cue: 5, speed: 250, zoom: 10,
+      warps: [
+        [1, 2, 0, .4, 1.4, .7],      // slim the fore end to 70 % width
+        [1, 1, 0, .6, 1.6, .86],     // and lower it
+        [0, 0, 0, .85, 1.95, 1.6],   // stretch the coil section into a long barrel
+        [0, 0, 0, -1.3, -2.1, -.45], // lengthen the stock
+      ],
+      additions: [
+        {at: [-1.2, 1.25, 0], assembly: optic({length: 3.5, radius: .15, lens: .2,
+          mounts: [[1.05, .2], [2.1, .18]]})},
+        {at: [4.8, .18, 0], assembly: brake({length: .42, radius: .085, rings: 3, spacing: .11})},
+      ]}),
+  ];
+}
+
+// Node fixtures evaluate the same source that tools/build.mjs embeds.
+export const weapons = typeof BUNDLED === 'undefined' ? recipes() : WEAPON_ROWS;
 
 // The base point p reshaped for weapon k.
-export function warp(k, p) {
+export function warp(k, p, modes = weapons) {
   p = [...p];
-  for (const [kind, axis, along, from, to, amount] of weapons[k].warps) {
+  for (const [kind, axis, along, from, to, amount] of modes[k].warps) {
     const r = Math.min(1, Math.max(0, (p[along] - from) / (to - from)));
     if (kind) p[axis] *= 1 + (amount - 1) * r;
     else p[axis] += amount * r;
