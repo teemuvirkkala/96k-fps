@@ -6,7 +6,8 @@ compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and 
 phones.
 
 **Version 0.10.0-alpha** adds synthesized rifle sounds and animation tracks.
-Choose **Mute sound** in the pause menu to silence the rifle.
+Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
+Choose **Mute sound** in the pause menu to silence all audio.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
 
 Each click launches one plasma bolt.

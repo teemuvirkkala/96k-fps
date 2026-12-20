@@ -244,6 +244,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       }
       input.dirty = recoil;
     }
+    input.audio.frame(F[DOOR_HEIGHT]);
     input.setDoorPrompt(F[DOOR_ACTION]);
     input.consumeLook();
 

@@ -1,9 +1,9 @@
 export function createAudio(e) {
-  let context, buffers, charging, muted = false;
+  let music, height = 0, direction = 0, context, buffers, charging, muted = false;
   const voices = new Set();
 
   function stop(source) {
-    if (!source || !voices.has(source)) return;
+    if (!source || source != music && !voices.has(source)) return;
     if (source == charging) charging = null;
     if (context.state != 'running') return source.stop();
     if (source.fading) return;
@@ -15,14 +15,15 @@ export function createAudio(e) {
   }
 
   function silence() {
+    stop(music);
     voices.forEach(stop);
   }
 
-  function play(id) {
+  function play(id, loop = false) {
     if (muted || context?.state != 'running') return;
     try {
       // Include fading tails in the cap. Steal the oldest slot on bursts.
-      if (voices.size == 4) {
+      if (!loop && voices.size == 4) {
         const oldest = voices.values().next().value;
         oldest.stop();
         voices.delete(oldest);
@@ -31,9 +32,13 @@ export function createAudio(e) {
       source.buffer = buffers[id];
       source.volume = context.createGain();
       source.connect(source.volume).connect(context.destination);
-      source.onended = () => voices.delete(source);
+      source.loop = loop;
+      source.onended = () => {
+        if (source == music) music = null;
+        voices.delete(source);
+      };
       source.start();
-      voices.add(source);
+      if (!loop) voices.add(source);
       return source;
     } catch {}
   }
@@ -55,7 +60,7 @@ export function createAudio(e) {
       try {
         if (!context) {
           context = new AudioContext();
-          buffers = [0,1,2].map(id => {
+          buffers = [0,1,2,3,4,5].map(id => {
             const n = e.cue_len(id), buffer = context.createBuffer(1, n, 16000);
             buffer.copyToChannel(new Float32Array(e.memory.buffer, e.synth(id), n), 0);
             return buffer;
@@ -66,6 +71,13 @@ export function createAudio(e) {
         }
         if (context.state != 'running') context.resume().catch(() => {});
       } catch {}
+    },
+    frame(lift) {
+      if (!music && !document.hidden && document.hasFocus()) music = play(5, true);
+      const next = Math.sign(lift - height);
+      if (next && next != direction) play(next > 0 ? 3 : 4);
+      height = lift;
+      direction = next;
     },
     shot(power) { play(power ? 2 : 0); },
   };
