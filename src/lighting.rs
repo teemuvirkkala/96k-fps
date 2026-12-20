@@ -25,11 +25,14 @@ pub(super) const RADIUS: f32 = 12.;
 
 // Bake the steady output. Only the live light and diffuser flicker.
 pub(super) fn steady(i: usize) -> f32 {
-    LI * [1., 0.75, 1., 0.55, 1.][i]
+    LI * [1., 0.75, 1., 0.55, 1.][i.min(4)]
 }
 
 #[inline(never)]
 pub(super) fn lpos(i: usize) -> Vec3 {
+    if !EXTRA_LIGHTS.is_empty() && i > 4 {
+        return [0., 4.38, EXTRA_LIGHTS[i - 5]];
+    }
     if i == 4 {
         return [0., 4.38, -17.];
     }
@@ -49,7 +52,7 @@ const LRGB: [Vec3; 5] = [
 ];
 const TINT: [usize; 5] = [0, 0, 0, 0, 1];
 pub(super) fn lcol(i: usize) -> &'static Vec3 {
-    &LRGB[TINT[i]]
+    &LRGB[TINT[i.min(4)]]
 }
 
 // Add panel light as in room.frag, without shadows.

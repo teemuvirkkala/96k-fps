@@ -20,7 +20,9 @@ mod audio;
 mod gameplay;
 mod geometry;
 #[allow(dead_code)]
-mod layout;
+mod layout {
+    include!(concat!(env!("OUT_DIR"), "/layout.rs"));
+}
 mod lighting;
 mod materials;
 mod math;
@@ -47,6 +49,9 @@ struct Door {
     opening: bool,
 }
 
+// Original 21 solids, up to six pairs of walls with four jambs each,
+// plus the remaining cargo targets. The host checks both budgets.
+const SOLIDS: usize = if EXTRA_LIGHTS.is_empty() { 32 } else { 64 };
 const MAX_VERTICES: usize = 32768;
 
 const PROFILE_POINTS: usize = 64;
@@ -60,7 +65,7 @@ struct Mesh {
 }
 
 struct Collision {
-    solid: [[f32; 4]; 32], // collision rectangles (x0, z0, x1, z1)
+    solid: [[f32; 4]; SOLIDS], // collision rectangles (x0, z0, x1, z1)
     feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
     contact: [Texel; CW * CH],
     nsolid: usize,
@@ -131,7 +136,7 @@ static mut STATE: State = State {
         np: 0,
     },
     collision: Collision {
-        solid: [[0.; 4]; 32],
+        solid: [[0.; 4]; SOLIDS],
         feet: [[0.; 6]; 32],
         contact: [[0; 4]; CW * CH],
         nsolid: 0,

@@ -3,26 +3,29 @@
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
-import {mkdirSync, statSync, writeFileSync} from 'node:fs';
+import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
-import {install, layout} from './capture.mjs';
+import {install} from './capture.mjs';
 
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const out = new URL('../dist/shots/', import.meta.url).pathname;
 mkdirSync(out, {recursive: true});
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
-const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 let failed = false;
 
-if (process.argv.includes('--pipe-support-x')) {
+const connected = process.argv.includes('--connected');
+if (connected || process.argv.includes('--pipe-support-x')) {
+  if (connected) process.env.CONNECTED = '1';
   // The diagnostics build treats frame() inputs as an absolute camera pose.
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {stdio: 'inherit'});
+  const generated = JSON.parse(readFileSync(new URL('../dist/diagnostics/layout.json', import.meta.url)));
   const page = await browser.newPage({viewport: {width: 1280, height: 720}});
   page.setDefaultTimeout(60000);
-  page.on('pageerror', (e) => { failed = true; console.error('pipe-support-x page error:', e.message); });
-  page.on('console', (m) => m.type() == 'error' && console.error('pipe-support-x console:', m.text()));
-  await page.addInitScript(install, {layout, mode: 'baseline', side: 512, scale: 1, exportMaps: false});
+  page.on('pageerror', (e) => { failed = true; console.error('capture page error:', e.message); });
+  page.on('console', (m) => m.type() == 'error' && console.error('capture console:', m.text()));
+  await page.addInitScript(install, {layout: generated, mode: 'baseline', side: 512, scale: 1, exportMaps: false});
   await page.goto(base + 'diagnostics/index.html');
   await page.waitForFunction(() => {
     const status = document.querySelector('#h').textContent;
@@ -31,13 +34,18 @@ if (process.argv.includes('--pipe-support-x')) {
   });
   // Eye at (4.15, 1.65, 2.4), looking obliquely at the +X support centered
   // at z=2 and its collar just beyond the support's +z edge.
-  const view = [4.15, 2.4, 1.27, 0.82];
-  const {images, renderer, resolution} = await page.evaluate((view) => capture.draw({
-    view, crop: [332, 182, 616, 330],
-  }), view);
-  const image = Buffer.from(images.full, 'base64');
-  writeFileSync(`${out}pipe-support-x.png`, image);
-  console.log('pipe-support-x', resolution.join('x'), renderer, '|', `${out}pipe-support-x.png`);
+  const views = connected ? [
+    ['passage', [0, -18.5, 0, .12]],
+    ['stores', [.9, -26.6, -.42, .16]],
+    ['return', [-.5, -34, Math.PI, .1]],
+  ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
+  for (const [name, view] of views) {
+    const {images, renderer, resolution} = await page.evaluate((view) => capture.draw({
+      view, crop: [332, 182, 616, 330],
+    }), view);
+    writeFileSync(out + name + '.png', Buffer.from(images.full, 'base64'));
+    console.log(name, resolution.join('x'), renderer, '|', out + name + '.png');
+  }
   await page.close();
   await browser.close();
   server.close();
