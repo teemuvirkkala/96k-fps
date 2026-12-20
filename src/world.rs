@@ -29,13 +29,15 @@ const PIPES: Extrusion<3, 6> = Extrusion::new([
 ], [-1200, 1200], 10, 3);
 const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11], 10, 3);
 
+// The corridor replaces the 192-vertex cap with 108 vertices of walls and deck.
+const REAR_SAVING: usize = if REAR_LENGTH > 0. { 192 - 108 } else { 0 };
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
+pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
 
 pub(super) const LIGHT: usize = DESTROY.len();
 pub(super) const LIFT: usize = LIGHT + 5 + EXTRA_LIGHTS.len();
-pub(super) const SEALED: usize = LIFT + 1;
-pub(super) const TARGETS: usize = SEALED + 1;
+pub(super) const FIXED_DOOR: usize = LIFT + 1;
+pub(super) const TARGETS: usize = FIXED_DOOR + 1;
 
 impl State {
     // Draw objects first so depth testing skips hidden shell fragments.
@@ -74,6 +76,25 @@ impl State {
         }
         let centre = EXTRA_LIGHTS[i];
         self.target(LIGHT + 5 + i, 2, 4, -0.7, 4.4, centre - 0.35, 0.7, 4.6, centre + 0.35, FIT);
+    }
+
+    #[allow(dead_code)]
+    fn breach(&mut self, z: f32, half: f32, height: f32) {
+        self.target(FIXED_DOOR, 8, -1, -half, 0., z - 0.1, half, height, z + 0.1, FIT | SOLID);
+        self.cuboid(-0.7, height + 0.03, z - 0.22, 0.7, height + 0.17, z + 0.22, 10, 10, 10, FIT);
+    }
+
+    fn rear_corridor(&mut self) {
+        let end = RZ + REAR_LENGTH;
+        for (x, right) in [(-RW, -1.5), (1.5, RW)] {
+            self.cuboid(x, 0., RZ, right, 6.3, end, 1, -1, -1, SOLID);
+        }
+        self.cuboid(-1.5, 3.7, RZ, 1.5, 6.3, end, 1, 2, -1, 0);
+        self.cuboid(-1.5, -0.1, RZ, 1.5, 0., end, -1, -1, 0, 0);
+        self.cuboid(-1.5, 0., end, 1.5, 3.7, end + 0.2, 1, -1, -1, 0);
+        // Static steel has no damage target. Material 11 is always red.
+        self.cuboid(-1.5, 0., 11.75, 1.5, 3.7, RZ, 2, -1, 2, FIT | REST | SOLID);
+        self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 11, 11, 11, FIT);
     }
 
     fn service_bay(&mut self) {
@@ -279,13 +300,16 @@ impl State {
         PIPES.emit(self, 0.);
         pipe_supports!(self);
         // Sealed door behind spawn.
-        // Leave the end wall visible through the frame after the slab dissolves.
         for x in [-1.9, 1.5] {
             self.cuboid(x, 0., 11.85, x + 0.4, 3.7, RZ, 2, -1, -1, REST);
         }
         self.cuboid(-1.9, 3.7, 11.85, 1.9, 4.1, RZ, 2, 2, 2, 0);
-        self.target(SEALED, 8, -1, -1.5, 0., 11.75, 1.5, 3.7, RZ, FIT | REST);
-        self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 10, 10, 10, FIT);
+        if REAR_LENGTH > 0. {
+            self.rear_corridor();
+        } else {
+            self.target(FIXED_DOOR, 8, -1, -1.5, 0., 11.75, 1.5, 3.7, RZ, FIT | REST);
+            self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 10, 10, 10, FIT);
+        }
         self.service_bay();
         hall_cargo!(self);
 
@@ -307,7 +331,9 @@ impl State {
             // Only the spawn end is capped. The bay has a framed opening.
             let vertex = |x: f32, y: f32| [x, y, RZ, 0., 0., -1., x * 0.5, y * 0.5, 1.];
             let centre = vertex(0., 2.5);
-            self.quad(&[vertex(a.x, a.y), vertex(b.x, b.y), centre, centre]);
+            if REAR_LENGTH == 0. {
+                self.quad(&[vertex(a.x, a.y), vertex(b.x, b.y), centre, centre]);
+            }
             let l = dist(a, b);
             if l < 1e-3 {
                 continue;

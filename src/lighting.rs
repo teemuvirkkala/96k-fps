@@ -50,7 +50,7 @@ const LRGB: [Vec3; 5] = [
     [0.054, 0.701, 0.644],
     [1., 0.03, 0.014],
 ];
-const TINT: [usize; 5] = [0, 0, 0, 0, 1];
+const TINT: [usize; 5] = [0; 5];
 pub(super) fn lcol(i: usize) -> &'static Vec3 {
     &LRGB[TINT[i.min(4)]]
 }

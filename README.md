@@ -105,9 +105,8 @@ The wall textures reuse paired ribbed and access-hatch panels (1 × 2 m) and
 X-braced 2 × 2 m plates. The scene has 11,592 vertices, including the
 corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, framed
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
-chamfered vertical edges. The 32,768-vertex buffer has 21,176 slots free. Four cool corridor lights and a warm
-service bay light cast shadows that update as the door moves. The bay uses warm ambient
-light. Corridor bounce light is baked into a grid of probes at load
+chamfered vertical edges. The 32,768-vertex buffer has 21,176 slots free. The corridor and service bay share cool white lighting and live shadows.
+Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls
 meet the surface below them, a contact map baked from their footprints darkens the bounce
 light within 20 cm ([ADR-0010](docs/adr/0010-contact-map.md)).

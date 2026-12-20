@@ -7,9 +7,13 @@ use std::fmt::Write;
 mod annex;
 use annex::{PORT, Run};
 
-pub fn example() -> Vec<Run> {
-    Vec::from(include!("src/connected.rs"))
+struct ReinforcedExit {
+    corridor_cm: i32,
 }
+
+#[path = "src/connected.rs"]
+mod connected;
+pub use connected::example;
 
 #[derive(Clone)]
 pub struct Section {
@@ -293,15 +297,24 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
     }
     assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
     let end = plan.end;
+    let rear = if runs.is_empty() { 0 } else {
+        let length = connected::REAR.corridor_cm;
+        assert!((200..=900).contains(&length));
+        length
+    };
+    let hits = plan.hits;
     let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
     let mut out = format!(
         "pub(super) const DESTROY: [u32;{count}] = {masks:?};
+        pub(super) const REAR_LENGTH: f32 = {:.2};
+        pub(super) const BREACH_HITS: f32 = {hits}.;
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
         pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
         pub(super) const EXTRA_VERTICES: usize = {};
         macro_rules! annex {{ ($s:ident) => {{{{ {} }}}} }}
         ",
+        rear as f64 / 100.,
         start as f64 / 100.,
         end as f64 / 100.,
         plan.vertices,
@@ -368,6 +381,7 @@ mod tests {
             for _ in 0..count {
                 run.id = ids.next().unwrap();
                 modules.push(run.clone());
+                run.breach_hits = None;
             }
         }
         generate(&level(), &modules);
@@ -395,6 +409,9 @@ mod tests {
         reject(|r| r[1].id = r[0].id);
         reject(|r| r[1].count = 6);
         reject(|r| r[0].count = 0);
+        reject(|r| r[0].breach_hits = Some(1));
+        reject(|r| r[1].breach_hits = Some(0));
+        reject(|r| r[1].breach_hits = Some(3));
         reject(|r| r[1].far.half = 149);
         reject(|r| r[1].cargo[0].low[0] = 0);
         reject(|r| r[1].cargo[0].low[2] = 19);

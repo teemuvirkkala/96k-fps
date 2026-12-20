@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {readLayout} from '../tools/layout.mjs';
 
-test('walk through the lift, passage and stores, rebuild and walk back', () => {
+test('reinforced exit resists fire, breach the bay door and walk back', () => {
   // Isolate the fixture from the packed page and the default golden.
   const target = 'target/connected';
   const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', target,
@@ -14,15 +14,39 @@ test('walk through the lift, passage and stores, rebuild and walk back', () => {
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
   const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
   const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
-  const count = e.init();
+  let count = e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
   const step = (forward, strafe = 0) => e.frame(.05, 0, strafe, forward, 0, 0, 1);
   const near = (x, y) => assert.ok(Math.abs(x - y) < .001, x + ' vs ' + y);
+  const damage = layout.DOOR_DAMAGE + 1;
+  near(f[damage], 1);
+  const mesh = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * layout.VERTEX_STRIDE);
+  const vertices = Array.from({length: count}, (_, i) => mesh.subarray(i * layout.VERTEX_STRIDE, (i + 1) * layout.VERTEX_STRIDE));
+  assert.ok(vertices.some(v => v[2] === 15.5 && v[1] === 0));
+  assert.ok(vertices.some(v => v[2] > 11 && v[8] === 11));
+  assert.ok(!vertices.some(v => v[2] > 11 && v[8] === 8));
+  for (let i = 0; i < 20; i++) step(-1);
+  near(f[18], 11.4);
+  e.frame(0, 0, 0, 0, Math.PI, 0, 1);
+  e.interact();
+  near(f[layout.DOOR_ACTION], 0);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(e.shoot(1), 0);
+    near(f[layout.HIT_Z], 11.75);
+    near(f[damage], 1);
+  }
+  e.frame(0, 0, 0, 0, -Math.PI, 0, 1);
   for (let i = 0; i < 120; i++) step(1);
   near(f[18], -11.75);
   e.interact();
   for (let i = 0; i < 16; i++) step(0);
   assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
+  const colors = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2;
+  for (let i = 4; i < layout.FRAME_LIGHTS_LEN / 8; i++) {
+    for (let channel = 0; channel < 3; channel++) {
+      near(f[colors + i * 4 + channel], f[colors + channel]);
+    }
+  }
   const bays = layout.FRAME_LIGHTS_LEN / 8 - 7;
   assert.ok(bays >= 1);
   const stores = Array.from({length: bays}, (_, i) => -26 - 4.5 * i);
@@ -32,7 +56,25 @@ test('walk through the lift, passage and stores, rebuild and walk back', () => {
     for (let i = 0; i < 40 && direction * (f[18] - z) > -.35; i++) step(direction);
     assert.ok(direction * (f[18] - z) <= -.35, 'blocked at ' + z);
   }
-  for (const z of joins) cross(z, 1);
+  for (const z of joins) {
+    if (z === -26) {
+      for (let i = 0; i < 20; i++) step(1);
+      near(f[18], -25.55);
+      e.interact();
+      step(1);
+      near(f[layout.DOOR_ACTION], 0);
+      assert.equal(e.shoot(.5), 0);
+      near(f[damage], 1);
+      assert.equal(e.shoot(1), 0);
+      near(f[damage], 2);
+      step(1);
+      near(f[18], -25.55);
+      count -= 30;
+      assert.equal(e.shoot(1), count);
+      near(f[damage], 3);
+    }
+    cross(z, 1);
+  }
   for (let i = 0; i < 20; i++) step(1);
   near(f[18], -26 - bays * 4.5 + .35);
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {

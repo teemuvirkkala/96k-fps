@@ -35,9 +35,13 @@ if (connected || process.argv.includes('--pipe-support-x')) {
   // Eye at (4.15, 1.65, 2.4), looking obliquely at the +X support centered
   // at z=2 and its collar just beyond the support's +z edge.
   const views = connected ? [
+    ['hall', [0, 7, 0, .05]],
+    ['service', [0, -12.9, 0, .05]],
     ['passage', [0, -18.5, 0, .12]],
     ['stores', [.9, -26.6, -.42, .16]],
-    ['return', [-.5, -34, Math.PI, .1]],
+    ['breach', [0, -23, 0, 0]],
+    ['rear', [0, 8, Math.PI, .1]],
+    ['return', [-.5, -29, Math.PI, .1]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
   for (const [name, view] of views) {
     const {images, renderer, resolution} = await page.evaluate((view) => capture.draw({
