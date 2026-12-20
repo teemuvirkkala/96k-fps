@@ -126,6 +126,27 @@ test('diagnostic hooks and diagnostic wasm exports stay out of the packed game',
   assert.equal(e.ptr(-1), e.ptr(6), 'unknown selector falls back to contact');
 });
 
+test('1024 maps are opt-in and a new game reuses their memory', () => {
+  const small = load(), large = load();
+  small.init();
+  large.init(1024);
+  const bytes = (e) => e.memory.buffer.byteLength, layer = (e, side) =>
+    new Uint8Array(e.memory.buffer, e.ptr(0), side * side * 4);
+  assert.ok(bytes(large) > bytes(small) + 3 * 10 * 512 * 512 * 8, 'only the 1024 choice grows the maps');
+  const grown = bytes(large);
+  large.init(1024);
+  assert.equal(bytes(large), grown, 'a new game at the same size reuses the maps');
+  // Every 2 x 2 block of the 1024 deck averages close to the 512 texel it covers.
+  const a = layer(small, 512), b = layer(large, 1024);
+  let error = 0;
+  for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++) {
+    let sum = 0;
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) sum += b[((2 * y + dy) * 1024 + 2 * x + dx) * 4 + 1];
+    error += Math.abs(sum / 4 - a[(y * 512 + x) * 4 + 1]);
+  }
+  assert.ok(error / 512 ** 2 < 12, `mean green difference ${error / 512 ** 2}`);
+});
+
 test('generation gives the same bytes every time', () => {
   const hashes = [0, 1].map(() => {
     const e = load(), nv = e.init(), mem = new Uint8Array(e.memory.buffer);

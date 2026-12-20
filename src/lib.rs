@@ -81,12 +81,13 @@ struct Lighting {
 }
 
 struct Materials {
+    ts: usize, // side of the maps below, 0 before init
     #[cfg(feature = "diagnostics")]
-    height: [[f32; TP]; NMAT],
-    albedo: [[Texel; TP]; NMAT],  // sRGB colour + gloss
-    normals: [[Texel; TP]; NMAT], // normal x and y + metalness + emission
-    reg: [[f32; TP]; 8],
-    col: [[f32; 3]; TP],
+    height: Layers<f32>,
+    albedo: Layers<Texel>,  // sRGB colour + gloss
+    normals: Layers<Texel>, // normal x and y + metalness + emission
+    reg: Layers<f32>,
+    col: Layers<[f32; 3]>,
     // Per material, linear: average diffuse colour, average emitted light.
     mean: [[f32; 6]; NMAT],
     detail: [Texel; 256 * 256],
@@ -152,12 +153,13 @@ static mut STATE: State = State {
         prev: [[[[0.; 4]; 3 * GX]; GY]; GZ],
     },
     materials: Materials {
+        ts: 0,
         #[cfg(feature = "diagnostics")]
-        height: [[0.; TP]; NMAT],
-        albedo: [[[0; 4]; TP]; NMAT],
-        normals: [[[0; 4]; TP]; NMAT],
-        reg: [[0.0; TP]; 8],
-        col: [[0.0; 3]; TP],
+        height: Layers::EMPTY,
+        albedo: Layers::EMPTY,
+        normals: Layers::EMPTY,
+        reg: Layers::EMPTY,
+        col: Layers::EMPTY,
         mean: [[0.0; 6]; NMAT],
         detail: [[0; 4]; 256 * 256],
     },
@@ -199,13 +201,19 @@ static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
 #[unsafe(no_mangle)]
 #[cfg(feature = "diagnostics")]
 pub extern "C" fn texture_size() -> usize {
-    TS
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { (*(&raw const STATE)).materials.ts }
 }
 
+// size is the map side: 1024 for sharper maps, anything else for the
+// default. Returns the vertex count, or 0 if the memory for the maps cannot grow.
 #[unsafe(no_mangle)]
-pub extern "C" fn init() -> i32 {
+pub extern "C" fn init(size: i32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
+    if !s.materials.allocate(if size == 1024 { 1024 } else { DEFAULT_SIZE }) {
+        return 0;
+    }
     let mut p = 0;
     // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
     for m in [0, 1, 2, 3, 4, 5, 7] {
@@ -254,14 +262,14 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     // SAFETY: only form raw addresses of fields in static storage.
     unsafe {
         match i as usize {
-            PTR_ALBEDO => (&raw mut (*s).materials.albedo).cast(),
-            PTR_NORMALS => (&raw mut (*s).materials.normals).cast(),
+            PTR_ALBEDO => (*s).materials.albedo.ptr(),
+            PTR_NORMALS => (*s).materials.normals.ptr(),
             PTR_VERTICES => (&raw mut (*s).mesh.verts).cast(),
             PTR_FRAME => (&raw mut (*s).frame.values).cast(),
             PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
             #[cfg(feature = "diagnostics")]
-            PTR_HEIGHT => (&raw mut (*s).materials.height).cast(),
+            PTR_HEIGHT => (*s).materials.height.ptr(),
             // Unknown selectors historically alias contact, including height in production.
             PTR_CONTACT => (&raw mut (*s).collision.contact).cast(),
             _ => (&raw mut (*s).collision.contact).cast(),

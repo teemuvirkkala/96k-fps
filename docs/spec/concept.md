@@ -360,6 +360,9 @@ sampling and lighting on the same pixels.
 Since 0.3.1-alpha all eight materials use 512 x 512 texels and ten mip levels. Recipe
 widths and heights remain in units of 1/256 of a tile. The two RGBA8 arrays take about
 21.3 MiB on the GPU including mipmaps. Generation runs once at load.
+Since 0.15.0-alpha the pause menu offers 1024 x 1024 maps with eleven mip levels on every
+device ([ADR-0036](../adr/0036-runtime-map-size.md)). They take about 107 MiB on the GPU,
+93 MiB more Wasm memory and four times the generation time, so they are off by default.
 
 In 0.3.2-alpha, a shared 256 x 256 tile adds fine scratches and pitting. The generator
 wraps strokes and height differences at tile edges. The fine sample supplies

@@ -2,8 +2,9 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.14.1-alpha
+## 0.15.0-alpha
 
+- Add a **1024 textures** option to the pause menu on every device, phones included. It reloads with 1024² material maps.
 - Remove the dark grime speckles from the light gun hull.
 
 ## 0.14.0-alpha

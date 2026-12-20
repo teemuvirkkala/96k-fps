@@ -1,11 +1,9 @@
 use crate::*;
 
-#[cfg(not(feature = "large-maps"))]
-pub(super) const TS: usize = 512;
-#[cfg(feature = "large-maps")]
-pub(super) const TS: usize = 1024;
+// Map side in texels: 512 by default, 1024 when the player asks for sharper
+// maps. The large-maps diagnostics build defaults to 1024.
+pub(super) const DEFAULT_SIZE: usize = if cfg!(feature = "large-maps") { 1024 } else { 512 };
 pub(super) const RECIPE_SIZE: f32 = 256.0; // Mortar, bevel and height units per tile.
-pub(super) const TP: usize = TS * TS;
 pub(super) const NMAT: usize = 10;
 pub(super) type Texel = [u8; 4];
 
@@ -186,13 +184,85 @@ fn relief(m: usize, border: f32, x: f32, y: f32, h: &mut f32, colour: &mut [f32;
     }
 }
 
-// Runs the material program that starts at MATERIALS[pc].
+// Consecutive layers of one size in memory that the module grows at run time,
+// so the 512 maps cost no more than the fixed arrays did and the 1024 maps
+// cost memory only when chosen.
+pub(super) struct Layers<T> {
+    p: *mut T,
+    n: usize,
+}
+
+impl<T> Layers<T> {
+    pub(super) const EMPTY: Self = Self { p: core::ptr::null_mut(), n: 0 };
+    pub(super) fn ptr(&self) -> *mut u8 {
+        self.p.cast()
+    }
+    // Carves `count` layers of n elements from *base and advances it.
+    fn carve(base: &mut usize, n: usize, count: usize) -> Self {
+        let p = *base as *mut T;
+        *base += n * count * core::mem::size_of::<T>();
+        Self { p, n }
+    }
+}
+
+impl<T> core::ops::Index<usize> for Layers<T> {
+    type Output = [T];
+    fn index(&self, k: usize) -> &[T] {
+        // SAFETY: carve() reserved the layers; callers index known layers.
+        unsafe { core::slice::from_raw_parts(self.p.add(k * self.n), self.n) }
+    }
+}
+
+impl<T> core::ops::IndexMut<usize> for Layers<T> {
+    fn index_mut(&mut self, k: usize) -> &mut [T] {
+        // SAFETY: as index(); no two layers overlap.
+        unsafe { core::slice::from_raw_parts_mut(self.p.add(k * self.n), self.n) }
+    }
+}
+
+// Zeroed memory for the maps: fresh wasm pages, or a leaked buffer in host tests.
+// None when the memory cannot grow.
+#[cfg(not(test))]
+fn grow(bytes: usize) -> Option<usize> {
+    let old = core::arch::wasm32::memory_grow(0, bytes.div_ceil(65536));
+    (old != usize::MAX).then(|| old * 65536)
+}
+#[cfg(test)]
+fn grow(bytes: usize) -> Option<usize> {
+    Some(Box::leak(vec![0u64; bytes.div_ceil(8)].into_boxed_slice()).as_mut_ptr() as usize)
+}
+
 impl Materials {
+    // Reserves the maps for a side of ts texels. A repeated call with the same
+    // side reuses them; false if the memory cannot grow.
+    pub(super) fn allocate(&mut self, ts: usize) -> bool {
+        if self.ts == ts {
+            return true;
+        }
+        let tp = ts * ts;
+        let height = if cfg!(feature = "diagnostics") { NMAT * 4 } else { 0 };
+        let Some(mut base) = grow(tp * (NMAT * 8 + 8 * 4 + 12 + height)) else {
+            return false;
+        };
+        self.albedo = Layers::carve(&mut base, tp, NMAT);
+        self.normals = Layers::carve(&mut base, tp, NMAT);
+        self.reg = Layers::carve(&mut base, tp, 8);
+        self.col = Layers::carve(&mut base, tp, 1);
+        #[cfg(feature = "diagnostics")]
+        {
+            self.height = Layers::carve(&mut base, tp, NMAT);
+        }
+        self.ts = ts;
+        true
+    }
+
+    // Runs the material program that starts at MATERIALS[pc].
     pub(super) fn run(&mut self, m: usize, mut pc: usize) {
-        self.col.fill([0.5; 3]);
+        let (ts, tp) = (self.ts, self.ts * self.ts);
+        self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
         let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
-        for i in 0..TP {
+        for i in 0..tp {
             alb[i][3] = 0;
             nrm[i][2] = 0;
             nrm[i][3] = 0;
@@ -214,10 +284,10 @@ impl Materials {
             let r = |k: usize| a[k] as usize & 7; // register operand
             let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
-            for i in 0..TP {
-                let (px, py) = (i % TS, i / TS);
-                let (x, y) = ((px as f32 + 0.5) / TS as f32, (py as f32 + 0.5) / TS as f32);
-                let c = &mut self.col[i];
+            for i in 0..tp {
+                let (px, py) = (i % ts, i / ts);
+                let (x, y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
+                let c = &mut self.col[0][i];
                 match op {
                     NOISE => reg[d][i] = noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
                     CELLS => reg[d][i] = cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
@@ -258,15 +328,15 @@ impl Materials {
                     }
                     NORMAL => {
                         // A texel step shrinks as resolution rises. Keep the same slope per tile.
-                        let k = a[1] as f32 / 8.0 * TS as f32 / RECIPE_SIZE;
+                        let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
                         let h = &reg[d];
                         #[cfg(feature = "diagnostics")]
                         {
                             // Later instructions may overwrite this register.
                             self.height[m][i] = h[i];
                         }
-                        let dx = h[py * TS + (px + 1) % TS] - h[py * TS + (px + TS - 1) % TS];
-                        let dy = h[(py + 1) % TS * TS + px] - h[(py + TS - 1) % TS * TS + px];
+                        let dx = h[py * ts + (px + 1) % ts] - h[py * ts + (px + ts - 1) % ts];
+                        let dy = h[(py + 1) % ts * ts + px] - h[(py + ts - 1) % ts * ts + px];
                         let (nx, ny) = (-dx * k, -dy * k);
                         let l = 1.0 / sqr(nx * nx + ny * ny + 1.0);
                         nrm[i][0] = ((nx * l * 0.5 + 0.5) * 255.0) as u8;
@@ -288,10 +358,10 @@ impl Materials {
             }
             pc += PARAM_COUNT[op as usize] as usize + 1;
         }
-        for i in 0..TP {
+        for i in 0..tp {
             for j in 0..3 {
-                let v = sat(self.col[i][j]);
-                let l = v * v / TP as f32; // v squared: close enough to sRGB decoding
+                let v = sat(self.col[0][i][j]);
+                let l = v * v / tp as f32; // v squared: close enough to sRGB decoding
                 alb[i][j] = (v * 255.0) as u8;
                 mean[j] += l * (1.0 - nrm[i][2] as f32 / 510.0); // metal reflects half of it diffusely here
                 mean[3 + j] += l * nrm[i][3] as f32 * (4.0 / 255.0); // as room.frag: colour x emission x 4

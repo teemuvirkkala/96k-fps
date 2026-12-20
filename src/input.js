@@ -80,6 +80,14 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   option.checked = tap;
   const mute = button('Mute sound', () => mute.setAttribute('aria-pressed', audio.toggle()), menu);
   mute.setAttribute('aria-pressed', false);
+  // Sharper material maps take four times the memory and generation time,
+  // so they are opt-in and apply on reload (see game.js).
+  let sharp = false;
+  try { sharp = localStorage.maps == 1; } catch {}
+  button('1024 textures (reloads)', () => {
+    try { localStorage.maps = +!sharp; } catch {}
+    location.reload();
+  }, menu).setAttribute('aria-pressed', sharp);
   const pause = button('II', showMenu, bar);
   pause.setAttribute('aria-label', 'Pause');
   const action = button('', () => e.interact(), navigator.maxTouchPoints ? document.body : bar);

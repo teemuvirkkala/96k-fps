@@ -13,8 +13,8 @@ for (const [feature, side] of [['diagnostics', 512], ['large-maps', 1024]]) {
     });
     const wasm = readFileSync(new URL('../target/layout-diagnostics/wasm32-unknown-unknown/release/game.wasm', import.meta.url));
     const e = new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;
-    assert.equal(e.texture_size(), side);
     e.init();
+    assert.equal(e.texture_size(), side);
     assert.notEqual(e.ptr(7), e.ptr(6));
     e.frame(0, 0, 4.15, 2.4, 1.27, .82, 16 / 9);
     const frame = new Float32Array(e.memory.buffer, e.ptr(3), 65);
