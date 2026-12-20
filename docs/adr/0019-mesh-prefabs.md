@@ -2,6 +2,8 @@
 
 **Status** Accepted
 
+[ADR-0027](0027-nested-prefabs.md) extends authoring with nested groups compiled to these flat placements.
+
 ## Decision
 
 Keep the [ADR-0018 box format](0018-mesh-recipes.md) and move placement and fins

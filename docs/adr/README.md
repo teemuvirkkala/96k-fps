@@ -28,6 +28,7 @@
 | [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Accepted |
 | [ADR-0025](0025-asset-size.md) | Measure adjacent packed pages for recipe changes | Accepted |
 | [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted |
+| [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
