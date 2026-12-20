@@ -30,6 +30,7 @@
 | [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted |
 | [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Accepted |
 | [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Accepted |
+| [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

@@ -5,7 +5,11 @@ use std::collections::HashMap;
 mod parameters;
 use parameters::{Bundle, Fields, Overrides};
 
+#[path = "details.rs"]
+mod details;
+
 pub enum Part {
+    Clamps(details::Rail),
     Pipes(Bundle),
     Panel(u8),
     Group(&'static [Child]),
@@ -84,7 +88,8 @@ impl Pose {
 
 #[derive(Clone, Copy, Default)]
 struct Size {
-    accepts_fields: bool,
+    accepts_surface: bool,
+    accepts_pipes: bool,
     vertices: u32,
     depth: usize,
 }
@@ -120,18 +125,23 @@ impl Graph {
                     .get(name)
                     .unwrap_or_else(|| panic!("missing prefab {name}"))
                 {
+                    Part::Clamps(rule) => Size {
+                        vertices: rule.resolve(args).slots().len() as u32 * 36,
+                        accepts_surface: true,
+                        ..Size::default()
+                    },
                     Part::Panel(fins) => {
                         assert!(*fins <= 32);
                         Size {
                             vertices: (5 + u32::from(*fins)) * 36,
-                            depth: 0,
-                            accepts_fields: false,
+                            ..Size::default()
                         }
                     }
                     Part::Group(group) => self.measure(group, path, args),
                     Part::Pipes(defaults) => Size {
                         vertices: defaults.resolve(args).vertices(),
-                        accepts_fields: true,
+                        accepts_surface: true,
+                        accepts_pipes: true,
                         depth: 0,
                     },
                 };
@@ -142,10 +152,15 @@ impl Graph {
             };
             assert!(path.len() + size.depth <= 16, "prefab too deep");
             assert!(
-                c.fields.is_empty() || size.accepts_fields,
+                c.fields.iter().all(|&(key, _)| if key == "pipes" {
+                    size.accepts_pipes
+                } else {
+                    size.accepts_surface
+                }),
                 "no parameters on {name}"
             );
-            total.accepts_fields |= size.accepts_fields;
+            total.accepts_pipes |= size.accepts_pipes;
+            total.accepts_surface |= size.accepts_surface;
             total.depth = total.depth.max(size.depth);
             total.vertices = size
                 .vertices
@@ -167,6 +182,7 @@ impl Graph {
                 let pose = parent.compose(c, copy);
                 match self.parts[c.name] {
                     Part::Group(group) => self.emit(group, pose, args, out),
+                    Part::Clamps(rule) => out.push(rule.resolve(args).call(pose)),
                     Part::Pipes(defaults) => out.push(defaults.resolve(args).call(pose)),
                     Part::Panel(fins) => {
                         let at = pose.at.map(|v| v as f32 / 100.);
@@ -208,6 +224,12 @@ pub fn compile(parts: Library, roots: &[Child]) -> Vec<String> {
 mod decor;
 pub fn decorations() -> Vec<String> {
     compile(decor::PARTS, decor::ROOTS)
+}
+
+#[path = "detail_fixture.rs"]
+mod detail_fixture;
+pub(crate) fn detail_calls() -> Vec<String> {
+    compile(detail_fixture::PARTS, detail_fixture::ROOTS)
 }
 
 #[path = "pipe_fixture.rs"]
