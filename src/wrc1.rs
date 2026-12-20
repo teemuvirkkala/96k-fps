@@ -56,51 +56,49 @@ struct Pass {
     transforms: usize,
 }
 
+// Reads past the block or malformed numbers set bad and yield zero. Every
+// operation checks bad before it counts or emits anything.
 struct Stream<'a> {
     bytes: &'a [u8],
     at: usize,
+    end: usize,
+    bad: bool,
 }
 
-impl<'a> Stream<'a> {
-    fn new(bytes: &'a [u8], at: usize) -> Self {
-        Self { bytes, at }
-    }
-    fn raw(&mut self, end: usize) -> Result<u8, ()> {
-        if self.at >= end {
-            return Err(());
+impl Stream<'_> {
+    fn raw(&mut self) -> u8 {
+        if self.at >= self.end {
+            self.bad = true;
+            return 0;
         }
-        let b = self.bytes[self.at];
         self.at += 1;
-        Ok(b)
+        self.bytes[self.at - 1]
     }
-    fn u16(&mut self, end: usize) -> Result<usize, ()> {
-        let a = self.raw(end)? as usize;
-        let b = self.raw(end)? as usize;
-        Ok(a | b << 8)
+    fn u16(&mut self) -> usize {
+        self.raw() as usize | (self.raw() as usize) << 8
     }
-    fn var(&mut self, end: usize) -> Result<i32, ()> {
+    fn q(&mut self) -> f32 {
         let mut x = 0u32;
         for shift in (0..35).step_by(7) {
-            let b = self.raw(end)?;
+            let b = self.raw();
             if shift == 28 && b > 15 {
-                return Err(());
+                break;
             }
             x |= ((b & 127) as u32) << shift;
             if b & 128 == 0 {
                 // Zigzag above a flag bit for multiples of 100 stored divided.
                 let z = x >> 1;
                 let n = (z >> 1) as i32 ^ -((z & 1) as i32);
-                return if x & 1 == 0 { Ok(n) } else { n.checked_mul(100).ok_or(()) };
+                if let Some(n) = n.checked_mul(if x & 1 == 0 { 1 } else { 100 }) {
+                    if (-800000..=800000).contains(&n) {
+                        return n as f32 * 0.00001;
+                    }
+                }
+                break;
             }
         }
-        Err(())
-    }
-    fn q(&mut self, end: usize) -> Result<f32, ()> {
-        let n = self.var(end)?;
-        if !(-800000..=800000).contains(&n) {
-            return Err(());
-        }
-        Ok(n as f32 * 0.00001)
+        self.bad = true;
+        0.
     }
 }
 
@@ -280,32 +278,38 @@ unsafe fn walk(
     if depth > bytes[5] {
         return Err(());
     }
-    let mut r = Stream::new(bytes, start);
+    let mut r = Stream {
+        bytes,
+        at: start,
+        end,
+        bad: false,
+    };
     while r.at < end {
         pass.operations += 1;
         if pass.operations > 65535 {
             return Err(());
         }
-        let op = r.raw(end)?;
+        let op = r.raw();
         match op {
             MATERIAL => {
-                ctx.material = r.raw(end)?;
-                ctx.group = r.raw(end)?;
-                if ctx.material > 8 || ctx.group > 3 {
+                ctx.material = r.raw();
+                ctx.group = r.raw();
+                if r.bad || ctx.material > 8 || ctx.group > 3 {
                     return Err(());
                 }
             }
             TRANSFORM => {
                 let w = Warp {
-                    config: r.raw(end)?,
-                    kind: r.raw(end)?,
-                    axis: r.raw(end)?,
-                    along: r.raw(end)?,
-                    from: r.q(end)?,
-                    to: r.q(end)?,
-                    amount: r.q(end)?,
+                    config: r.raw(),
+                    kind: r.raw(),
+                    axis: r.raw(),
+                    along: r.raw(),
+                    from: r.q(),
+                    to: r.q(),
+                    amount: r.q(),
                 };
-                if pass.transforms >= MAX_TRANSFORMS
+                if r.bad
+                    || pass.transforms >= MAX_TRANSFORMS
                     || depth != 0
                     || w.config as usize >= SLOTS
                     || w.kind > 1
@@ -326,26 +330,26 @@ unsafe fn walk(
                 let z;
                 let d;
                 if op == PLATE {
-                    n = r.raw(end)? as usize;
-                    z = r.q(end)? * ctx.sign;
-                    d = r.q(end)?;
-                    e = r.q(end)?;
+                    n = r.raw() as usize;
+                    z = r.q() * ctx.sign;
+                    d = r.q();
+                    e = r.q();
                     if !(3..=64).contains(&n) {
                         return Err(());
                     }
                     for p in xy.iter_mut().take(n) {
                         for x in p {
-                            *x = r.q(end)?;
+                            *x = r.q();
                         }
                     }
                 } else if op != TUBE {
-                    let x = r.q(end)?;
-                    let y = r.q(end)?;
-                    z = r.q(end)? * ctx.sign;
-                    let w = r.q(end)?;
-                    let h = r.q(end)?;
-                    d = r.q(end)?;
-                    e = r.q(end)?;
+                    let x = r.q();
+                    let y = r.q();
+                    z = r.q() * ctx.sign;
+                    let w = r.q();
+                    let h = r.q();
+                    d = r.q();
+                    e = r.q();
                     if w <= 0. || h <= 0. {
                         return Err(());
                     }
@@ -365,14 +369,14 @@ unsafe fn walk(
                 } else {
                     let mut c = [0.; 3];
                     for x in &mut c {
-                        *x = r.q(end)?;
+                        *x = r.q();
                     }
                     c[2] *= ctx.sign;
-                    let rad = r.q(end)?;
-                    d = r.q(end)?;
-                    axis = r.raw(end)?;
-                    n = r.raw(end)? as usize;
-                    if rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
+                    let rad = r.q();
+                    d = r.q();
+                    axis = r.raw();
+                    n = r.raw() as usize;
+                    if r.bad || rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
                         return Err(());
                     }
                     // In-plane coordinates of the ring, then the centre along the axis.
@@ -383,7 +387,7 @@ unsafe fn walk(
                     }
                     z = c[axis as usize];
                 }
-                if d <= 0. || e < 0. {
+                if r.bad || d <= 0. || e < 0. {
                     return Err(());
                 }
                 add(pass, plate_vertices(n, e > 0.))?;
@@ -393,15 +397,15 @@ unsafe fn walk(
                 }
             }
             CABLE => {
-                let rad = r.q(end)?;
+                let rad = r.q();
                 let mut keys = [[0.; 3]; 4];
                 for p in &mut keys {
                     for x in p.iter_mut() {
-                        *x = r.q(end)?;
+                        *x = r.q();
                     }
                     p[2] *= ctx.sign;
                 }
-                if rad <= 0. {
+                if r.bad || rad <= 0. {
                     return Err(());
                 }
                 add(pass, 32 * 10 * 6)?;
@@ -411,7 +415,7 @@ unsafe fn walk(
             }
             MIRROR | REPEAT | PART => {
                 // MIRROR walks its body again with authored z negated.
-                let arg = if op == MIRROR { 2 } else { r.raw(end)? };
+                let arg = if op == MIRROR { 2 } else { r.raw() };
                 let mut child = ctx;
                 let mut step = [0.; 3];
                 let mut copies = 1;
@@ -420,16 +424,16 @@ unsafe fn walk(
                     REPEAT if (1..=MAX_REPEAT).contains(&arg) => {
                         copies = arg;
                         for x in &mut step {
-                            *x = r.q(end)?;
+                            *x = r.q();
                         }
                         step[2] *= ctx.sign;
                     }
                     PART if (arg as usize) < SLOTS => {}
                     _ => return Err(()),
                 }
-                let len = r.u16(end)?;
+                let len = r.u16();
                 let next = r.at + len;
-                if len == 0 || next > end {
+                if r.bad || len == 0 || next > end {
                     return Err(());
                 }
                 let start = pass.vertices;

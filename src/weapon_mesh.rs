@@ -39,6 +39,19 @@ mod tests {
                 assert_eq!(first, 1234.);
             }
         }
+        // Cut the payload anywhere, including inside numbers and bodies.
+        for cut in 9..RECIPE.len() - 1 {
+            let mut truncated = RECIPE[..cut].to_vec();
+            truncated.push(END);
+            let length = (truncated.len() - 8) as u16;
+            truncated[6..8].copy_from_slice(&length.to_le_bytes());
+            unsafe {
+                OUT[0][0] = 1234.;
+                assert_eq!(generate(&truncated, 0), 0, "cut at {cut}");
+                let first = OUT[0][0];
+                assert_eq!(first, 1234.);
+            }
+        }
         let mut bad = RECIPE.to_vec();
         bad[4] += 1;
         assert!(validate(&bad).is_err());
