@@ -6,7 +6,8 @@ const MAX_TRANSFORMS: usize = 32;
 const PI: f32 = 3.14159265;
 
 const END: u8 = 0;
-const MATERIAL: u8 = 1;
+// Opcodes from MATERIAL set material * 4 + group in one byte.
+const MATERIAL: u8 = 16;
 const PLATE: u8 = 2;
 const BLOCK: u8 = 3;
 const TUBE: u8 = 4;
@@ -284,12 +285,9 @@ unsafe fn walk(
         }
         let op = r.raw();
         match op {
-            MATERIAL => {
-                ctx.material = r.raw();
-                ctx.group = r.raw();
-                if r.bad || ctx.material > 8 || ctx.group > 3 {
-                    return Err(());
-                }
+            MATERIAL..=51 => {
+                ctx.material = (op - MATERIAL) >> 2;
+                ctx.group = op & 3;
             }
             TRANSFORM => {
                 let w = Warp {

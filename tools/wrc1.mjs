@@ -23,7 +23,7 @@ export const VERSION = 1;
 export const MAX_DEPTH = 8;
 export const MAX_REPEAT = 32;
 export const MAX_VERTICES = 100000;
-export const OPS = Object.freeze({END: 0, MATERIAL: 1, PLATE: 2, BLOCK: 3, TUBE: 4,
+export const OPS = Object.freeze({END: 0, MATERIAL: 16, PLATE: 2, BLOCK: 3, TUBE: 4,
   CABLE: 5, TRANSFORM: 6, MIRROR: 7, REPEAT: 8, PART: 9, BEVEL: 10});
 
 const SCALE = 100000;
@@ -82,7 +82,7 @@ function primitive(writer, name, args) {
   if (name === 'bevel') group = plateGroup(p[2], [p[0], p[1] + p[6]]);
   if (name === 'tube' && p[0] > 1.91 && p[1] > -0.12 && Math.abs(p[2]) > 0.26) group = 1;
   if (!Number.isInteger(material) || material < 0 || material > 8) throw new Error(`bad material ${material}`);
-  writer.op(OPS.MATERIAL); writer.raw(material, group);
+  writer.op(OPS.MATERIAL + material * 4 + group);
   switch (name) {
     case 'plate': {
       const [z, d, e, ...xy] = p;
@@ -274,13 +274,12 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
   while (r.i < end) {
     const op = r.raw(); operations += repeatFactor;
     if (op === OPS.END) throw new Error('END inside recipe block');
+    if (op >= OPS.MATERIAL) {
+      if (op > OPS.MATERIAL + 35) throw new Error('invalid material or motion group');
+      state.material = op - OPS.MATERIAL >> 2; state.group = op & 3;
+      continue;
+    }
     switch (op) {
-      case OPS.MATERIAL: {
-        const material = r.raw(), group = r.raw();
-        if (material > 8 || group > 3) throw new Error('invalid material or motion group');
-        state.material = material; state.group = group;
-        break;
-      }
       case OPS.TRANSFORM: {
         const config = r.raw(), kind = r.raw(), axis = r.raw(), along = r.raw();
         const from = r.q(), to = r.q(), amount = r.q();
