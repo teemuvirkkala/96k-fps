@@ -1,5 +1,7 @@
 mod extrusion;
 pub(super) use extrusion::Extrusion;
+#[allow(unused_imports)]
+pub(super) use extrusion::Pipes;
 
 // Sweep an elliptical profile. World strips need the seam endpoint for UVs,
 // closed weapon loops wrap the last edge directly to the first point.
@@ -468,6 +470,20 @@ mod tests {
         s.mesh.nv -= 1;
         place!(s, panel(1, 4, 5), panel(-1, -4, 3));
         assert_eq!(s.mesh.nv, crate::MAX_VERTICES);
+    }
+
+    #[test]
+    fn parameterized_pipes_match_explicit_extrusions() {
+        use crate::recipe;
+        let s = &mut *blank();
+        include!(concat!(env!("OUT_DIR"), "/pipe_fixture.rs"));
+        assert_eq!(s.mesh.nv, 7 * 60);
+        let actual = s.mesh.verts[..s.mesh.nv].to_vec();
+        s.mesh.nv = 0;
+        Extrusion::new([[550, 200, 10], [550, 230, 10]], [-900, -780], 10, 3).emit(s, 0.);
+        Extrusion::new([[550, 200, 10], [550, 230, 10], [550, 260, 10]], [-600, -200], 10, 2).emit(s, 0.);
+        Extrusion::new([[550, 200, 10], [550, 230, 10]], [200, 420], 10, 4).emit(s, 0.);
+        assert_eq!(actual, s.mesh.verts[..s.mesh.nv]);
     }
 
     #[test]

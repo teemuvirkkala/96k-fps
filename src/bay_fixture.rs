@@ -27,6 +27,7 @@ pub const PARTS: Library = &[
 ];
 pub const ROOTS: &[Child] = &[Child {
     name: "bay",
+    fields: &[],
     pose: Pose {
         at: [500, 0, 100],
         turn: 0,
