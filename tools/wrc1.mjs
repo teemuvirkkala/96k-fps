@@ -34,9 +34,11 @@ const q = (x) => {
   return n;
 };
 const zz = (n) => (n << 1 ^ n >> 31) >>> 0;
+// Multiples of 0.001 model units, most authored values, drop two digits
+// behind the low bit.
 const varint = (n) => {
   const out = [];
-  let x = zz(n);
+  let x = n % 100 ? zz(n) * 2 : zz(n / 100) * 2 + 1;
   do { out.push(x & 127 | (x > 127 ? 128 : 0)); x >>>= 7; } while (x);
   return out;
 };
@@ -251,7 +253,7 @@ function reader(bytes, start, end) {
       if (shift === 28 && b > 15) throw new Error('recipe integer overflow');
       x |= (b & 127) << shift;
       if (!(b & 128)) {
-        const signed = x >>> 1 ^ -(x & 1);
+        const z = x >>> 1 & 0x7fffffff, signed = (z >>> 1 ^ -(z & 1)) * (x & 1 ? 100 : 1);
         if (Math.abs(signed) > 8 * SCALE) throw new Error('coordinate out of range');
         return signed;
       }

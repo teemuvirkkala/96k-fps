@@ -87,8 +87,10 @@ impl<'a> Stream<'a> {
             }
             x |= ((b & 127) as u32) << shift;
             if b & 128 == 0 {
-                let sign = -((x & 1) as i32);
-                return Ok((x >> 1) as i32 ^ sign);
+                // Zigzag above a flag bit for multiples of 100 stored divided.
+                let z = x >> 1;
+                let n = (z >> 1) as i32 ^ -((z & 1) as i32);
+                return if x & 1 == 0 { Ok(n) } else { n.checked_mul(100).ok_or(()) };
             }
         }
         Err(())
