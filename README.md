@@ -26,6 +26,8 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 
 ## Size
 
+[Measure an asset, its variant and another placement](docs/adr/0025-asset-size.md) with `npm run asset-size`.
+
 `npm run build` prints this table and fails if the page goes over budget.
 
 | Part | Raw bytes | Compressed |
