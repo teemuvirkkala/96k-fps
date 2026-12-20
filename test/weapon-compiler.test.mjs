@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
-import {baseNames} from '../src/splitrail.js';
+import {baseNames, splitrail} from '../src/splitrail.js';
 import {compileWeapons, anchors} from '../tools/compile-weapons.mjs';
 import {validate} from '../tools/wrc1.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
@@ -64,17 +64,27 @@ test('direct Cargo rebuilds from a catalog edit with zero and three carried atta
   const cwd = mkdtempSync(join(tmpdir(), 'splitrail-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
   for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
-    'package.json', 'src', 'tools']) cpSync(path, join(cwd, path), {recursive: true});
-  const file = join(cwd, 'src/weapon-catalog.js'), original = readFileSync(file, 'utf8');
+    'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
+  const file = join(cwd, 'assets/weapons/catalog.json');
+  const manifest = JSON.parse(readFileSync(file));
   const source = catalog();
   source.modes.push({id: 'short', extends: 'longrail', name: 'SHORT', cycle: 400, additions: [],
     base: baseNames.filter(name => name !== 'frame'), parts: [['tube', 2, 4, .18, 0, .1, .2]]},
     {id: 'light', extends: 'short', name: 'LIGHT', cost: 3, charge: 500, zoom: 1,
       secondary: 'High Power', speed: 100, kick: ['standard', 90], cue: 'shot'});
-  for (const equipped of [[], ['short', 'longrail', 'light']]) {
-    source.equipped = equipped;
-    writeFileSync(file, original.replace('export function catalog()', 'function originalCatalog()') +
-      '\nexport function catalog() { return ' + JSON.stringify(source) + '; }\n');
+  for (const mode of source.modes.slice(manifest.modes.length)) {
+    manifest.modes.push(mode.id);
+    writeFileSync(join(cwd, 'assets/weapons', mode.id + '.json'), JSON.stringify({version: 1, ...mode}));
+  }
+  for (const edit of ['bare', 'equipped', 'mode']) {
+    if (edit === 'mode') {
+      const mode = source.modes.find(m => m.id === 'short');
+      mode.cycle = 450;
+      writeFileSync(join(cwd, 'assets/weapons/short.json'), JSON.stringify({version: 1, ...mode}));
+    } else {
+      source.equipped = edit === 'bare' ? [] : ['short', 'longrail', 'light'];
+      writeFileSync(file, JSON.stringify({...manifest, equipped: source.equipped}));
+    }
     const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', 'target',
       '--message-format=json-render-diagnostics'], {cwd, encoding: 'utf8'});
     const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
@@ -119,4 +129,36 @@ test('invalid authoring references, packed fields and geometry identify the bad 
     change(source);
     assert.throws(() => compileWeapons(source), path);
   }
+});
+
+test('versioned recipes round-trip, reject invalid references and compile deterministically', () => {
+  const read = id => JSON.parse(readFileSync(new URL('../assets/weapons/' + id + '.json', import.meta.url)));
+  const docs = {catalog: read('catalog')};
+  for (const id of docs.catalog.modes) docs[id] = read(id);
+  const load = () => catalog(id => docs[id]);
+  const saved = JSON.stringify(docs);
+  assert.deepEqual(compileWeapons(load()), compileWeapons());
+  assert.equal(JSON.stringify(docs), saved);
+  const reopened = JSON.parse(saved);
+  reopened.longrail.additions[0].parameters.length = 3;
+  assert.notDeepEqual(compileWeapons(catalog(id => reopened[id]))['weapons.bin'], compileWeapons()['weapons.bin']);
+  docs.longrail.additions[0].assembly = 'constructor';
+  assert.throws(load, /longrail.additions\[0\].assembly/);
+  docs.longrail.version = 2;
+  assert.throws(load, /longrail.json version/);
+  docs.catalog.modes[0] = '../invalid';
+  assert.throws(load, /catalog.json modes\[0\]/);
+  docs.catalog.version = 2;
+  assert.throws(load, /catalog.json version/);
+});
+
+test('base assemblies expand bounded repeats in order and reject invalid profiles', () => {
+  const part = ['tube', 2, 1, 0, 0, .1, .2];
+  const row = ['repeat', 3, [.5, 0, 0], [part]];
+  const source = {version: 1, order: ['grip'], assemblies: {grip: [row]}};
+  assert.deepEqual(splitrail(ring, source)[0].map(p => p[2]), [1, 1.5, 2]);
+  row[1] = 33;
+  assert.throws(() => splitrail(ring, source), /repeat in grip/);
+  source.assemblies.grip = [['ring', 0, .1, part]];
+  assert.throws(() => splitrail(ring, source), /ring in grip/);
 });

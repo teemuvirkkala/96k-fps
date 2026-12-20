@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "capacity": 30,
+  "reload": 3000,
+  "base": "splitrail",
+  "equipped": ["longrail", "launcher"],
+  "modes": ["splitrail", "longrail", "launcher"]
+}

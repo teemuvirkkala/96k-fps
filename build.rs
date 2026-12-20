@@ -19,9 +19,11 @@ fn main() {
     }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
+        "assets/weapons",
         "tools/compile-weapons.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
+        "src/weapon-source.js",
         "src/weapon-data.js",
         "src/attachments.js",
         "src/splitrail.js",

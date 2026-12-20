@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "id": "splitrail",
+  "name": "SPLITRAIL",
+  "secondary": "High Power",
+  "kick": ["standard", 120],
+  "cue": "shot",
+  "cost": 10,
+  "charge": 3000,
+  "cycle": 0,
+  "equip": 700,
+  "speed": 125,
+  "zoom": 1,
+  "warps": []
+}

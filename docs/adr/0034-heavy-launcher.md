@@ -6,7 +6,7 @@ Builds on [ADR-0033](0033-compiled-weapons.md) and the
 
 ## Decision
 
-The launcher is the third mode in [the catalog](../../src/weapon-catalog.js).
+The launcher is the third mode in [the catalog](../../assets/weapons/catalog.json).
 It keeps the Splitrail's frame, grip, stock, receiver, hardware, vents,
 panels, display and wiring, and collapses the rails, lamp, lens, fasteners,
 fins and collar that would pierce the tube. A new host assembly,

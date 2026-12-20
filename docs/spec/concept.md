@@ -194,7 +194,7 @@ profiles + plates + bevels + blocks + tubes + cables
   → one active configuration with matching mesh, muzzle, HUD, motion and sound
 ```
 
-The [weapon catalog](../../src/weapon-catalog.js) selects the base and up to
+The [weapon catalog](../../assets/weapons/catalog.json) selects the base and up to
 three carried attachments. The [build compiler](../adr/0033-compiled-weapons.md)
 resolves assemblies, repeated parts, trigger rules, recoil, cues and anchors.
 Muzzles on mounted parts use warped coordinates. Every mode retains the receiver.
