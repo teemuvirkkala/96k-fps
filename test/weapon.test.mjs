@@ -136,6 +136,7 @@ test('motion uses absolute timestamps and keeps rail feedback under reduced moti
 
 // RULES in src/gameplay.rs and the recipes in src/weapons.js.
 import {weapons, warp} from '../src/weapons.js';
+import {splitrail} from '../src/splitrail.js';
 function armory() {
   const w = new WebAssembly.Instance(module).exports;
   return {w, frame(now) {
@@ -155,10 +156,10 @@ test('every recipe has a rules row, a sound and a kick track', () => {
     assert.ok(recoilAt(0, 0, false, recipe.kick) > 0 && recoilAt(recipe.kick[1], 0, false, recipe.kick) == 0);
   });
   assert.deepEqual(warp(0, [1, 2, 3]), [1, 2, 3], 'the Splitrail is the base mesh');
-  assert.deepEqual([0, 1, 3, 4, 5].map(f => w.weapon_rule(1, f)), [10, 0, 0, 900, 700]);
+  assert.deepEqual([0, 1, 3, 4, 5].map(f => w.weapon_rule(1, f)), [30, 0, 0, 900, 700]);
 });
 
-test('switching waits for the new weapon and keeps each magazine', () => {
+test('switching waits for equip and shares energy in both directions', () => {
   const {w, frame, tap} = armory();
   tap(10);
   frame(10);
@@ -166,34 +167,35 @@ test('switching waits for the new weapon and keeps each magazine', () => {
   assert.equal(frame(12).ammo, 28);
   assert.ok(!w.weapon_select(0, 20), 'already held');
   assert.ok(w.weapon_select(1, 100));
-  assert.deepEqual(frame(100), {slot: 1, ammo: 10, shot: false, charge: 0});
+  assert.deepEqual(frame(100), {slot: 1, ammo: 28, shot: false, charge: 0});
   tap(799);
   assert.equal(frame(799).shot, false, 'no shot before the switch ends');
   tap(800);
-  assert.deepEqual(frame(800), {slot: 1, ammo: 9, shot: true, charge: 0});
+  assert.deepEqual(frame(800), {slot: 1, ammo: 27, shot: true, charge: 0});
   tap(1699);
   assert.equal(frame(1699).shot, false, 'one shot every 900 ms');
   tap(1700);
-  assert.equal(frame(1700).ammo, 8);
+  assert.equal(frame(1700).ammo, 26);
   w.weapon_select(0, 2000);
-  assert.equal(frame(2000).ammo, 28);
+  assert.equal(frame(2000).ammo, 26);
   w.weapon_select(1, 2100);
-  assert.equal(frame(2100).ammo, 8);
+  assert.equal(frame(2100).ammo, 26);
 });
 
-test('the Longrail ignores the secondary trigger and reloads ten rounds', () => {
+test('the Longrail ignores the secondary trigger and empties the shared pool', () => {
   const {w, frame, tap} = armory();
   w.weapon_select(1, 0);
   assert.ok(!w.weapon_event(3, 1000), 'no charge');
   w.weapon_event(2, 4500);
   assert.equal(frame(4500).shot, false);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 30; i++) {
     tap(5000 + i * 900);
-    assert.equal(frame(5000 + i * 900).ammo, 9 - i);
+    assert.equal(frame(5000 + i * 900).ammo, 29 - i);
   }
-  const empty = 5000 + 9 * 900;
+  const empty = 5000 + 29 * 900;
+  w.weapon_select(0, empty + 100);
   assert.equal(frame(empty + 1500).charge, .5);
-  assert.equal(frame(empty + 3000).ammo, 10);
+  assert.equal(frame(empty + 3000).ammo, 30);
 });
 
 test('a switch drops a pending charge', () => {
@@ -203,4 +205,30 @@ test('a switch drops a pending charge', () => {
   w.weapon_select(0, 3100);
   w.weapon_event(2, 4000);
   assert.deepEqual(frame(4000), {slot: 0, ammo: 30, shot: false, charge: 0});
+});
+
+test('manual reload keeps its deadline when switching attachments', () => {
+  const {w, frame, tap} = armory();
+  w.weapon_select(1, 0);
+  tap(700);
+  assert.equal(frame(700).ammo, 29);
+  w.weapon_event(16, 800);
+  w.weapon_select(0, 900);
+  tap(2300);
+  assert.deepEqual(frame(2300), {slot: 0, ammo: 0, shot: false, charge: .5});
+  w.weapon_select(1, 2500);
+  assert.equal(frame(3799).ammo, 0);
+  assert.equal(frame(3800).ammo, 30);
+});
+
+test('the base recipe expands into named assemblies without a renderer', () => {
+  const ring = n => Array.from({length: n}, () => [0, 0]);
+  const base = splitrail(ring);
+  assert.deepEqual(splitrail(ring), base);
+  assert.equal(base.length, 15);
+  assert.ok(base.every(assembly => assembly.length));
+  for (const [op, ...args] of base.flat()) {
+    assert.ok(['plate', 'block', 'bevel', 'tube', 'cable'].includes(op));
+    assert.ok(args.flat().every(Number.isFinite));
+  }
 });

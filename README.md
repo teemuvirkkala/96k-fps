@@ -5,14 +5,16 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.12.0-alpha** adds a second weapon, the Longrail, defined as
-[recipe data over the rifle's mesh](docs/adr/0031-weapon-table.md). Press 2, Q, turn the
-mouse wheel or tap LONGRAIL above Fire to watch the rifle reshape into it. It holds 10 rounds and
-fires bolts at twice the speed; hold the right mouse button or set Scope to look through its 10x scope.
+**Version 0.13.0-alpha** gives the Splitrail and its Longrail sniper attachment a shared
+pool of 30 energy units. Press 2 or Q, turn the mouse wheel or tap LONGRAIL above Fire
+to [reshape the rifle](docs/adr/0031-weapon-table.md). Longrail doubles the bolt speed.
+Hold the right mouse button or select Scope to use its 10x scope.
+
 The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
 To build the original level instead, run `CONNECTED=0 npm run build`.
 Past the cargo bay, the [freight terminal](docs/adr/0032-freight-terminal.md)
 offers a maintenance route, a cargo vault, a hidden store and a temporary speed boost.
+
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
@@ -32,7 +34,8 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Authoring a room section](docs/adr/0020-room-sections.md#move-a-section)
 - [Moving bay ribs and corridor pipe supports](docs/world-placements.md)
 - [Adding a rifle part and assigning motion](docs/adr/0022-shared-profiles.md#add-a-rail-light)
-- [Adding a weapon](docs/adr/0031-weapon-table.md#add-a-third-weapon)
+- [One gun and its attachments](docs/spec/concept.md#one-gun-and-its-attachments)
+- [Adding an attachment](docs/adr/0031-weapon-table.md#add-an-attachment)
 
 ## Size
 
@@ -43,10 +46,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,491 | 22,964 |
-| wasm | 26,552 | 13,989 |
-| Payload (JS + wasm together) | 79,046 | 38,747 |
-| **dist/index.html** | | **39,511 (40.2% of the budget)** |
+| JS + shaders | 54,517 | 23,185 |
+| wasm | 26,274 | 13,875 |
+| Payload (JS + wasm together) | 80,794 | 38,857 |
+| **dist/index.html** | | **39,621 (40.3% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

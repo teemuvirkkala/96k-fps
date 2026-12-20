@@ -1,11 +1,12 @@
 use crate::*;
-/// One row per weapon, indexed like `weapons` in src/weapons.js. Times are
+const CAPACITY: u32 = 30;
+const RELOAD: f32 = 3000.;
+
+/// One row per mode, indexed like `weapons` in src/weapons.js. Times are
 /// milliseconds. A weapon with no charge time ignores the secondary trigger,
 /// which src/weapons.js may bind to a scope instead.
 pub struct Rule {
-    pub magazine: u32,
     pub cost: u32,
-    pub reload: f32,
     pub charge: f32,
     pub cycle: f32,
     pub equip: f32,
@@ -13,17 +14,18 @@ pub struct Rule {
 
 pub const RULES: [Rule; 2] = [
     // Splitrail: 30 rounds, three-second charge for a ten-round shot.
-    Rule { magazine: 30, cost: 10, reload: 3000., charge: 3000., cycle: 0., equip: 700. },
-    // Longrail: 10 rounds, one shot every 900 ms, no charge.
-    Rule { magazine: 10, cost: 0, reload: 3000., charge: 0., cycle: 900., equip: 700. },
+    Rule { cost: 10, charge: 3000., cycle: 0., equip: 700. },
+    // Longrail attachment: one shot every 900 ms, no charge.
+    Rule { cost: 0, charge: 0., cycle: 900., equip: 700. },
 ];
 const SLOTS: usize = RULES.len();
 // weapon_update packs the slot into 3 bits and the ammo into 7.
 const _: () = {
-    assert!(SLOTS <= 8);
+    // Base gun plus up to three carried attachments.
+    assert!(SLOTS > 0 && SLOTS <= 4 && CAPACITY <= 127);
     let mut i = 0;
     while i < SLOTS {
-        assert!(RULES[i].magazine <= 127 && RULES[i].cost <= RULES[i].magazine);
+        assert!(RULES[i].cost <= CAPACITY);
         i += 1;
     }
 };
@@ -36,27 +38,21 @@ pub struct Weapon {
     charge_start: f32,
     pending: bool,
     pending_power: f32,
-    ammo: [u32; SLOTS],
-    ready: [f32; SLOTS],
+    ammo: u32,
+    ready: f32,
     next: f32,
 }
 
 impl Weapon {
     pub const fn new() -> Self {
-        let mut ammo = [0; SLOTS];
-        let mut i = 0;
-        while i < SLOTS {
-            ammo[i] = RULES[i].magazine;
-            i += 1;
-        }
         Self {
             slot: 0,
             charging: false,
             charge_start: 0.,
             pending: false,
             pending_power: 0.,
-            ammo,
-            ready: [0.; SLOTS],
+            ammo: CAPACITY,
+            ready: 0.,
             next: 0.,
         }
     }
@@ -67,13 +63,13 @@ impl Weapon {
 
     pub fn event(&mut self, kind: u32, at: f32) {
         let rule = &RULES[self.slot];
-        let ammo = &mut self.ammo[self.slot];
+        let ammo = &mut self.ammo;
         if kind == 16 {
             self.pending = false;
             self.charging = false;
-            if *ammo > 0 && *ammo < rule.magazine {
+            if *ammo > 0 && *ammo < CAPACITY {
                 *ammo = 0;
-                self.ready[self.slot] = at + rule.reload;
+                self.ready = at + RELOAD;
             }
         } else if kind & 8 != 0 {
             self.pending = false;
@@ -102,7 +98,7 @@ impl Weapon {
         }
     }
 
-    /// Change weapons. Shots wait until the new weapon is in place.
+    /// Change attachment mode. Shots wait until the new weapon is in place.
     pub fn select(&mut self, slot: usize, at: f32) -> bool {
         if slot >= SLOTS || slot == self.slot {
             return false;
@@ -116,23 +112,21 @@ impl Weapon {
 
     // Bits 29..31 slot, 22..28 ammo, 21 shot, 11..20 power, 0..10 charge or remaining cooldown.
     pub fn update(&mut self, now: f32) -> u32 {
-        for i in 0..SLOTS {
-            if self.ammo[i] == 0 && now >= self.ready[i] {
-                self.ammo[i] = RULES[i].magazine;
-            }
+        if self.ammo == 0 && now >= self.ready {
+            self.ammo = CAPACITY;
         }
         let rule = &RULES[self.slot];
-        let ammo = &mut self.ammo[self.slot];
+        let ammo = &mut self.ammo;
         let shot = self.pending;
         let power = if shot { self.pending_power } else { 0. };
         if shot {
             self.pending = false;
             *ammo -= if power == 1. { rule.cost } else { 1 };
-            if *ammo == 0 { self.ready[self.slot] = now + rule.reload; }
+            if *ammo == 0 { self.ready = now + RELOAD; }
             self.next = now + rule.cycle;
         }
         let charge = if *ammo == 0 {
-            Self::energy(self.ready[self.slot] - now, rule.reload)
+            Self::energy(self.ready - now, RELOAD)
         } else if self.charging {
             Self::energy(now - self.charge_start, rule.charge)
         } else {
@@ -176,9 +170,9 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
     }
     let r = &RULES[slot];
     match field {
-        0 => r.magazine,
+        0 => CAPACITY,
         1 => r.cost,
-        2 => r.reload as u32,
+        2 => RELOAD as u32,
         3 => r.charge as u32,
         4 => r.cycle as u32,
         5 => r.equip as u32,

@@ -1,7 +1,7 @@
-// Weapon recipes. Every weapon is the base mesh in src/overlay.js reshaped by
-// warps, plus parts of its own that grow in when it is selected. The rules
-// (ammo, reload, charge, shot interval, switch time) are the row with the
-// same index in RULES in src/gameplay.rs. See docs/adr/0031-weapon-table.md.
+// Slot zero is the bare gun. Up to three attachments reshape the shared
+// src/splitrail.js recipe with warps and additional parts. Timing and charge
+// cost use the same index in RULES in src/gameplay.rs.
+// See docs/adr/0031-weapon-table.md.
 //
 // warps: [kind, axis, along, from, to, amount], applied in order to the base
 //   mesh. Axes are 0 muzzle, 1 up and 2 left. The ramp rises from 0 at `from`

@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.13.0-alpha
+
+- Build the Splitrail from a recipe of 15 assemblies.
+- Share 30 energy units and one reload timer across the base gun and up to three attachments. Longrail is the first attachment.
+
 ## 0.12.0-alpha
 
 - Add the Longrail, a 10-round weapon with a 10x scope and 250 m/s bolts, as recipe data over the rifle's mesh.
