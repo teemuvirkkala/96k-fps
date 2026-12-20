@@ -129,10 +129,9 @@ the result. A weapon can reuse existing firing rules. A new mechanic is outside 
 Keep a reproducible example, identify the files changed and report any missing operation
 that still forces a code change. Measure the first asset and a second variant separately.
 
-Weapons failed this benchmark at 0.11.0-alpha: only kick, spread and sounds were data.
-Since 0.12.0-alpha a weapon is a row in `RULES` and in `src/weapons.js` over the shared
-base mesh. The Longrail is the first such row, and a third weapon needs no code. See
-[ADR-0031](../adr/0031-weapon-table.md) for the operations that still need code.
+Apply this test to attachments on one gun. Longrail demonstrates a scoped variant.
+The next benchmark is a heavy launcher with a different silhouette. Measure the recipe
+against frozen operators and account for any new impact mechanic separately.
 
 ```text
 Offline authoring (source tables or editor)
@@ -169,6 +168,53 @@ the flat runtime path of [ADR-0019](../adr/0019-mesh-prefabs.md). Reject cycles,
 parameters and expanded counts beyond buffer capacities before emission. Preserve winding
 under reflection. Derive solid footprints and contact data from the same placement.
 Decorations remain non-solid.
+
+#### One gun and its attachments
+
+The player always carries the Splitrail. Slot 0 selects the bare gun. Slots 1–3 select
+up to three carried attachments, one active at a time. A scope, its mounts and a brake
+together form one Longrail attachment. Returning to the base never consumes a slot.
+
+The gun owns 30 energy units and a single three-second reload timer. Both standard
+shots and sniper shots cost one unit. High Power costs ten on a successful release.
+Switching cancels charge and pending fire and starts the equip delay. Only a completed
+reload (manual or automatic on empty) refills the gun. Switching during reload leaves
+its deadline unchanged. Fire Longrail once at full energy and return to the base to
+see 29. Fire High Power and switch back to see 19.
+
+**Composition**
+
+```text
+profiles + plates + bevels + blocks + tubes + cables
+  → mirrored pairs, repeated rows and rings
+  → named assemblies (grip, receiver, stock, rails, lamp, display, …)
+  → shared Splitrail recipe
+  → selected assembly transforms + mounted parts + action bindings
+  → one active configuration with matching mesh, muzzle, HUD, motion and sound
+```
+
+Today [splitrail.js](../../src/splitrail.js) expands the ordered base assemblies into
+primitive rows at load time. [overlay.js](../../src/overlay.js) interprets the rows,
+applies the ordered base warps in [weapons.js](../../src/weapons.js), adds parts in
+warped coordinates and recomputes normals. All modes share vertex order. Collapse
+absent parts to their centres so the shader can sweep from stock to muzzle without
+uploading geometry during a switch. Reduced motion swaps at the end. Rust owns
+trigger acceptance, timing and energy. The JS mode index also selects its Rust rule.
+
+**Next steps**
+
+1. [Reusable assemblies](https://github.com/teemuvirkkala/96k-fps/issues/126) should
+   expose local mounts, parameters and per-assembly selection. Preserve the core
+   receiver and transform the muzzle and display with their parent assemblies.
+2. [The build compiler](https://github.com/teemuvirkkala/96k-fps/issues/127) should
+   validate one symbolic source and emit matching compact Rust and JS tables.
+   Distinguish the catalog from the three carried attachments. Keep mesh expansion
+   at load time and measure the final compressed page for every new operator.
+3. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
+   combine a wide tube, bands and breech on the same gun. Its intended use is
+   breaching armored targets such as reinforced doors. A future utility attachment
+   could pick up boxes. Implement new interactions through gameplay capabilities
+   and target state, keeping mesh recipes independent of collision and damage.
 
 #### Room creation hierarchy
 
@@ -289,11 +335,11 @@ view with I or Inspect. Firing returns to aim. See [ADR-0017](../adr/0017-splitr
 
 Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap LONGRAIL above Fire to switch to the
 Longrail. The rifle reshapes from stock to muzzle into a long-barrelled weapon with a
-scope while its parts glow. The Longrail holds 10 rounds and fires one 250 m/s bolt, twice
+scope while its parts glow. The Longrail attachment fires one 250 m/s bolt, twice
 the Splitrail's speed, every 0.9 s. Hold the right mouse button, or set the touch switch
 to Scope, for a 10x view with
-a reticle, the range and the rounds left. Aim slows down to match. Each weapon keeps its
-own magazine. See [ADR-0031](../adr/0031-weapon-table.md).
+a reticle, the range and the rounds left. Aim slows down to match. The [shared energy pool](#one-gun-and-its-attachments)
+follows the gun through every switch.
 
 In 0.4.0-alpha the corridor connects to an 8 m wide service bay. The lift door
 responds to E or a contextual touch button within 2.5 m of the doorway on either
