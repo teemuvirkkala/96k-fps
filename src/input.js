@@ -341,8 +341,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   let triggerId;
   function begin(ev, surface) {
     if (input.paused || ev.button || surface == fire && tap) return;
+    audio.unlock();
     if (surface == c && ev.pointerType == 'mouse') {
-      audio.unlock();
       c.focus();
       if (!tap && !document.pointerLockElement) c.requestPointerLock();
       return;

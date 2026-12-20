@@ -409,7 +409,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   });
   // Run the real packed loop synchronously with the production Wasm instance.
   runInNewContext(js, {
-    performance, document: {querySelector: () => ({...element(), getContext: () => gl}), getElementById: element, createElement: element, body: {append: noop}},
+    performance, document: {hasFocus: () => true, querySelector: () => ({...element(), getContext: () => gl}), getElementById: element, createElement: element, body: {append: noop}},
     URLSearchParams, matchMedia: () => ({matches:false}), window: {}, navigator: {}, location, devicePixelRatio: 1,
     requestAnimationFrame: callback => { tick = callback; },
     W: wasm, Z: html.length,

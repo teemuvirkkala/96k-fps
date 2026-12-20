@@ -9,7 +9,7 @@ const instance = () => new WebAssembly.Instance(wasm).exports;
 test('mono cues are deterministic, bounded and silent at both ends', () => {
   const e = instance();
   const pcm = id => new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice();
-  for (const [id, ms] of [180,3000,540].entries()) {
+  for (const [id, ms] of [180,3000,540,670,670].entries()) {
     const data = pcm(id);
     assert.equal(data.length, ms * 16);
     assert.ok(data[0] == 0 && data.at(-1) == 0);
@@ -55,7 +55,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   }
   assert.equal(starts.length, 25);
   assert.equal(peak, 4);
-  assert.equal(copies, 3);
+  assert.equal(copies, 6);
   audio.toggle(); frame(8000); edge(1,8001); frame(8001); audio.toggle();
   assert.equal(starts.length, 25);
 });
@@ -73,4 +73,69 @@ test('unavailable or blocked audio drops cues', t => {
   };
   a.trigger(3,true); a.shot(1); a.trigger(8);
   assert.equal(sources, 0);
+});
+
+test('music repeats deterministically with a continuous seam and headroom', () => {
+  const e = instance();
+  const loop = () => new Float32Array(e.memory.buffer, e.synth(5), e.cue_len(5)).slice();
+  const x = loop();
+  assert.equal(x.length, 12 * 16000);
+  assert.ok(x.every(v => Number.isFinite(v) && Math.abs(v) < .3));
+  assert.ok(x.some(v => Math.abs(v) > .1));
+  assert.ok(Math.abs(x[0] - x.at(-1)) < .005);
+  assert.ok(Math.abs(x[1] - 2*x[0] + x.at(-1)) < .001);
+  e.synth(2);
+  assert.deepEqual(loop(), x);
+});
+
+test('one loop survives shot bursts, fades on pause and waits for unlock', t => {
+  const audio = createAudio(instance()), nodes = [];
+  let context;
+  t.after(() => { delete globalThis.AudioContext; delete globalThis.document; });
+  globalThis.document = {hasFocus: () => true};
+  globalThis.AudioContext = class {
+    constructor() { context = this; }
+    state = 'suspended';
+    currentTime = 0;
+    resume() { return Promise.resolve(); }
+    createBuffer() { return {copyToChannel() {}}; }
+    createGain() {
+      return {connect() {}, gain: {setValueAtTime() {}, linearRampToValueAtTime() {}}};
+    }
+    createBufferSource() {
+      return {
+        connect(g) { return g; },
+        start() { nodes.push(this); },
+        stop(at) { this.stopped = true; if (!at) this.onended(); },
+      };
+    }
+  };
+  audio.unlock();
+  audio.frame(0);
+  assert.equal(nodes.length, 0);
+  context.state = 'running';
+  for (const y of [0,1,2,3,3,2,1,0]) audio.frame(y);
+  assert.equal(nodes.length, 3);
+  assert.notEqual(nodes[1].buffer, nodes[2].buffer);
+  for (let i = 0; i < 20; i++) audio.shot(i % 2);
+  assert.equal(nodes.filter(n => !n.stopped).length, 5);
+  assert.ok(nodes[0].loop && !nodes[0].stopped);
+  audio.trigger(8);
+  assert.ok(nodes.every(n => n.stopped));
+  audio.unlock();
+  audio.frame(0);
+  assert.equal(nodes.length, 23);
+  nodes[0].onended();
+  audio.frame(0);
+  assert.ok(nodes[23].loop);
+  audio.toggle();
+  nodes[23].onended();
+  audio.frame(0);
+  assert.equal(nodes.length, 24);
+  audio.toggle();
+  audio.frame(0);
+  assert.ok(nodes[24].loop);
+  context.state = 'suspended';
+  context.onstatechange();
+  assert.ok(nodes[24].stopped);
 });
