@@ -27,6 +27,10 @@ test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
 });
 
+test('attachment builders and assembly names stay on the host', () => {
+  assert.doesNotMatch(js, /invalid vent rings|mount outside tube|invalid base assemblies|fasteners/);
+});
+
 test('the payload unpacks into the JS and a wasm module that needs no imports', () => {
   assert.match(js, /WebAssembly\.instantiate/);
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wasm)), []);
@@ -390,7 +394,11 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
   let gunUploads = 0, gunDraws = 0;
+  let morph, range;
   const gun = new Proxy({
+    getUniformLocation: (_, name) => name,
+    uniform1f(name, value) { if (name === 'T') morph = value; },
+    fillText(text) { if (String(text).endsWith(' M')) range = text; },
     getProgramParameter: () => true,
     bufferData(_, data) {
       checkRifle(data, gunUploads++);
@@ -415,9 +423,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
+  const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
   runInNewContext(js, {
-    performance, document: {hasFocus: () => true, querySelector: () => ({...element(), getContext: () => gl}), getElementById: element, createElement: element, body: {append: noop}},
-    URLSearchParams, matchMedia: () => ({matches:false}), window: {}, navigator: {}, location, devicePixelRatio: 1,
+    performance, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
+    URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1,
     requestAnimationFrame: callback => { tick = callback; },
     W: wasm, Z: html.length,
     WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: e}})})},
@@ -486,6 +495,25 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(meshUploads, 1, 'destruction uploads the mesh once');
   assert.equal(contactUploads, 1, 'destruction uploads contacts once');
   assert.equal(fingerprint(), initial);
+  window.onkeydown({code: 'Digit2'});
+  tick(5500);
+  tick(5850);
+  assert.ok(morph > 0 && morph < 1, 'normal switch interpolates');
+  tick(6300);
+  assert.equal(morph, 1);
+  reduced.matches = true;
+  canvas.onmousedown({button: 2});
+  tick(6400);
+  assert.match(range, / M$/, 'the scope draws its range');
+  window.onmouseup({button: 2});
+  window.onkeydown({code: 'KeyI'});
+  tick(6500);
+  window.onkeydown({code: 'Digit1'});
+  tick(6600);
+  tick(6700);
+  assert.equal(morph, 0, 'reduced motion holds Longrail until equip completes');
+  tick(7600);
+  assert.equal(morph, 1);
   assert.equal(gunUploads, weapons.length, 'all poses reuse one mesh per weapon');
   assert.ok(gunDraws > 1, 'the gun redraws for firing');
 });

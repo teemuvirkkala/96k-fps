@@ -74,24 +74,43 @@ cue. A third weapon that reuses the existing mechanics is data only:
 
 The Q key, the wheel and the Tap controls Weapon button cycle through every
 row. Drag controls show one button per row in a row above Fire, under the
-right thumb. Digit keys reach the first nine. Remaining code changes: a secondary mode other
-than charge or scope, new bolt behaviour on impact, and moving or hiding
-base parts selectively. Warps move every vertex in their span.
+right thumb. Digit keys select equipped modes. A secondary mode other
+than charge or scope, new bolt behaviour on impact and per-assembly warps
+require code changes. Warps move every vertex in their span.
 
 ## Add an attachment
 
-Append to `RULES`:
-
-```rust
-Rule { cost: 0, charge: 0., cycle: 80., equip: 600. },
-```
-
-Append to `weapons`:
+The current [Longrail recipe](../../src/weapons.js) composes two
+[host-side builders](../../src/attachments.js) into one selectable mode.
+For example, this shorter optic and two-ring brake use the same operators.
 
 ```js
-{name: 'SHORTRAIL', secondary: 'Scope', kick: [0, 90], cue: 0, speed: 125, zoom: 1.5,
-  warps: [[0, 0, 0, .85, 1.95, -.6], [1, 2, 0, -2.6, -1.3, .6]], parts: []},
+compose({
+  name: 'SCOUT', secondary: 'Scope', zoom: 4, kick: [3, 420], cue: 5, speed: 250,
+  warps: weapons[1].warps,
+  additions: [
+    {at: [-1, 1.2, 0], assembly: optic({length: 2.8, radius: .12, lens: .16,
+      mounts: [[.8, .18], [1.6, .16]]})},
+    {at: [4.6, .18, 0], assembly: brake({length: .32, radius: .075, rings: 2, spacing: .1})},
+  ],
+})
 ```
 
-Run `npm test`. It checks that every recipe has a rules row, a known cue
-and a settling kick. Press 3 to compare the shortened barrel and narrow stock.
+Evaluate this example after loading the existing modes. To add it to the
+catalog, share the Longrail warp array in `recipes()` and add a matching
+Rust rule. The fixture in `test/attachments.test.mjs` exercises both parameter
+sets through the mesh generator and the experimental WRC1 encoder.
+
+One unit is 10 cm. Axes point forward, up and left. The optic origin is the
+ocular glass. Length measures the distance to the objective. Radius and lens
+are the tube and objective radii. Each mount gives an axial distance from
+the ocular glass and a width. Zoom is independent of these dimensions.
+The brake origin is its muzzle anchor. Rings step back along the bore by
+`spacing` per ring. Both origins are placed with `at` after the base warps.
+
+By default every assembly is present. Pass e.g.
+`base: baseNames.filter(name => name !== 'fins')` to omit the fins.
+Selection always keeps the receiver and preserves base order. Hidden
+assemblies collapse to their warped centres. Mounted additions collapse
+per primitive in other modes. The renderer caches display and muzzle
+positions at load time and interpolates them with the shader's sweep.

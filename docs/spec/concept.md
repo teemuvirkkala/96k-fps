@@ -201,16 +201,18 @@ absent parts to their centres so the shader can sweep from stock to muzzle witho
 uploading geometry during a switch. Reduced motion swaps at the end. Rust owns
 trigger acceptance, timing and energy. The JS mode index also selects its Rust rule.
 
+[Reusable assemblies](../adr/0031-weapon-table.md#add-an-attachment) let a mode
+select base assemblies by name and mount an optic and brake in warped space.
+The build expands local recipes to numeric dimensions and primitive rows.
+Builder functions and assembly names stay on the host. The receiver is required.
+
 **Next steps**
 
-1. [Reusable assemblies](https://github.com/teemuvirkkala/96k-fps/issues/126) should
-   expose local mounts, parameters and per-assembly selection. Preserve the core
-   receiver and transform the muzzle and display with their parent assemblies.
-2. [The build compiler](https://github.com/teemuvirkkala/96k-fps/issues/127) should
-   validate one symbolic source and emit matching compact Rust and JS tables.
+1. [The build compiler](https://github.com/teemuvirkkala/96k-fps/issues/127) should
+   validate one symbolic source and emit WRC1 geometry plus matching Rust and JS tables.
    Distinguish the catalog from the three carried attachments. Keep mesh expansion
    at load time and measure the final compressed page for every new operator.
-3. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
+2. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
    combine a wide tube, bands and breech on the same gun. Its intended use is
    breaching armored targets such as reinforced doors. A future utility attachment
    could pick up boxes. Implement new interactions through gameplay capabilities
