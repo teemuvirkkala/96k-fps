@@ -25,6 +25,13 @@ fn valid_material(m: u8) -> bool {
 }
 
 impl Overrides {
+    pub fn surface(self, length: u16, material: u8) -> (u16, u8) {
+        let length = self.length.unwrap_or(length);
+        let material = self.material.unwrap_or(material);
+        assert!(LENGTH_CM.contains(&length) && valid_material(material));
+        (length, material)
+    }
+
     pub fn scoped(mut self, fields: Fields) -> Self {
         use Value::*;
         for (i, &(key, value)) in fields.iter().enumerate() {
@@ -52,15 +59,14 @@ pub struct Bundle {
 
 impl Bundle {
     pub fn resolve(self, args: Overrides) -> Self {
-        let result = Self {
-            length_cm: args.length.unwrap_or(self.length_cm),
-            pipes: args.pipes.unwrap_or(self.pipes),
-            material: args.material.unwrap_or(self.material),
-        };
-        assert!(LENGTH_CM.contains(&result.length_cm));
-        assert!(PIPE_COUNT.contains(&result.pipes));
-        assert!(valid_material(result.material));
-        result
+        let (length_cm, material) = args.surface(self.length_cm, self.material);
+        let pipes = args.pipes.unwrap_or(self.pipes);
+        assert!(PIPE_COUNT.contains(&pipes));
+        Self {
+            length_cm,
+            material,
+            pipes,
+        }
     }
 
     pub fn vertices(self) -> u32 {

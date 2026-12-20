@@ -209,6 +209,24 @@ fn emit<const TURN: u8>(
     }
 }
 
+#[allow(dead_code)]
+pub(super) struct Clamps(pub &'static [[i16; 6]], pub i32);
+
+#[allow(dead_code)]
+impl Clamps {
+    pub(super) const fn vertices(&self) -> usize {
+        self.0.len() * VERTICES
+    }
+
+    pub(super) fn emit(self, state: &mut crate::State) {
+        for &bounds in self.0 {
+            let [x, y, z, right, top, end] = bounds.map(|v| v as f32 / 100.);
+            let m = self.1;
+            state.cuboid(x, y, z, right, top, end, m, m, m, 0);
+        }
+    }
+}
+
 pub(super) const fn check(vertices: usize, available: usize) {
     assert!(vertices <= available);
 }
@@ -484,6 +502,26 @@ mod tests {
         Extrusion::new([[550, 200, 10], [550, 230, 10], [550, 260, 10]], [-600, -200], 10, 2).emit(s, 0.);
         Extrusion::new([[550, 200, 10], [550, 230, 10]], [200, 420], 10, 4).emit(s, 0.);
         assert_eq!(actual, s.mesh.verts[..s.mesh.nv]);
+    }
+
+    #[test]
+    fn clamps_only_add_render_vertices() {
+        use crate::recipe;
+        let s = &mut *blank();
+        s.rebuild();
+        let c = &s.collision;
+        let before = (c.nsolid, c.nfeet, c.solid, c.feet, c.contact.to_vec());
+        let start = s.mesh.nv;
+        let mut first = None;
+        for _ in 0..2 {
+            s.rebuild();
+            include!(concat!(env!("OUT_DIR"), "/detail_fixture.rs"));
+            assert_eq!(s.mesh.nv - start, (4 + 4 + 3) * VERTICES);
+            let added = &s.mesh.verts[start..s.mesh.nv];
+            assert_eq!(added, first.get_or_insert_with(|| added.to_vec()).as_slice());
+            let c = &s.collision;
+            assert_eq!((c.nsolid, c.nfeet, c.solid, c.feet, c.contact.to_vec()), before);
+        }
     }
 
     #[test]
