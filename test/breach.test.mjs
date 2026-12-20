@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {inflateRawSync} from 'node:zlib';
 import {readLayout} from '../tools/layout.mjs';
 
 // The breaching prototype is a separate fixture (BREACH=1). Its bay door is
@@ -65,4 +66,22 @@ test('a reinforced bay door rejects bolts, breaks on a heavy hit and opens the r
   // A new game restores the reinforced door.
   assert.equal(e.init(), count + 30);
   near(f[damage], 1);
+});
+
+test('the default bay door breaks with one heavy hit', () => {
+  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
+  const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
+  const payload = inflateRawSync(html.subarray(html.length - n));
+  const js = payload[0] | payload[1] << 8 | payload[2] << 16;
+  const e = new WebAssembly.Instance(new WebAssembly.Module(payload.subarray(3 + js))).exports;
+  const count = e.init();
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
+  const step = z => e.frame(.05, 0, 0, z, 0, 0, 1);
+  for (let i = 0; i < 120; i++) step(1);
+  e.interact();
+  for (let i = 0; i < 16; i++) step(0);
+  for (let i = 0; i < 80; i++) step(1);
+  assert.ok(Math.abs(f[18] + 25.55) < .001);
+  assert.equal(e.shoot(2), count - 30, 'one heavy hit on the pre-damaged door');
+  assert.equal(f[91], 3);
 });

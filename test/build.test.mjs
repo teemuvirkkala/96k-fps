@@ -28,7 +28,7 @@ test('the page fits in 96 KiB', () => {
 });
 
 test('attachment builders and assembly names stay on the host', () => {
-  assert.doesNotMatch(js, /invalid vent rings|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
+  assert.doesNotMatch(js, /invalid vent rings|invalid launcher bands|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
 });
 
 test('the payload unpacks into the JS and a wasm module that needs no imports', () => {
@@ -412,13 +412,15 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
+  // Record the impact grade each bolt passes to Rust.
+  const impacts = [], page = {...e, advance: (impact, ...rest) => (impacts.push(impact), e.advance(impact, ...rest))};
   const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
   runInNewContext(js, {
     performance, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
     URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1,
     requestAnimationFrame: callback => { tick = callback; },
     W: wasm, Z: html.length,
-    WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: e}})})},
+    WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: page}})})},
   });
   assert.equal(meshUploads, 1, 'initialization uploads the mesh once');
   meshUploads = 0;
@@ -503,6 +505,24 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(morph, 0, 'reduced motion holds Longrail until equip completes');
   tick(7600);
   assert.equal(morph, 1);
+  // The launcher switches the same way and its bolt carries the heavy grade.
+  window.onkeydown({code: 'Digit3'});
+  tick(7700);
+  tick(8000);
+  assert.equal(morph, 0, 'reduced motion holds the launcher until equip completes');
+  tick(8600);
+  assert.equal(morph, 1);
+  // Rust timed the switch with the real clock, so fire well after it.
+  impacts.splice(0);
+  e.weapon_event(1, 60001);
+  e.weapon_event(0, 60001);
+  tick(60002);
+  tick(60100);
+  assert.ok(impacts.length && impacts.every(x => x === 2), 'heavy impact reaches Rust: ' + impacts);
+  window.onkeydown({code: 'Digit2'});
+  tick(60200);
+  tick(61100);
+  assert.equal(morph, 1, 'back to the Longrail');
   assert.equal(gunUploads, weapons.length, 'all poses reuse one mesh per weapon');
   assert.ok(gunDraws > 1, 'the gun redraws for firing');
 });
