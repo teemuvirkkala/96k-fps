@@ -153,20 +153,13 @@ fn unit3(a: [f32; 3]) -> [f32; 3] {
     [a[0] / l, a[1] / l, a[2] / l]
 }
 
-unsafe fn push(m: f32, a: [f32; 3], n: [f32; 3]) {
-    let i = COUNT;
-    OUT[i] = [a[0], a[1], a[2], n[0], n[1], n[2], m];
-    COUNT += 1;
-}
+// Normals follow per range: the base after its warps, each part before it
+// may collapse.
 unsafe fn tri(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
-    let n = unit3([
-        (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
-        (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
-    ]);
-    push(m, a, n);
-    push(m, b, n);
-    push(m, c, n);
+    for p in [a, b, c] {
+        OUT[COUNT] = [p[0], p[1], p[2], 0., 0., 0., m];
+        COUNT += 1;
+    }
 }
 unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize) {
     for i in 0..n {
@@ -449,8 +442,11 @@ unsafe fn walk(
                     }
                     walk(bytes, r.at, next, depth + 1, child, pass)?;
                 }
-                if pass.draw && op == PART && arg != pass.config {
-                    collapse(start, pass.vertices);
+                if pass.draw && op == PART {
+                    normals(start, pass.vertices);
+                    if arg != pass.config {
+                        collapse(start, pass.vertices);
+                    }
                 }
                 r.at = next;
             }
@@ -492,8 +488,8 @@ unsafe fn apply_warps(base: usize, config: u8, warps: &[Warp; MAX_TRANSFORMS], n
         }
     }
 }
-unsafe fn normals(base: usize) {
-    for i in (0..base).step_by(3) {
+unsafe fn normals(start: usize, end: usize) {
+    for i in (start..end).step_by(3) {
         let a = OUT[i];
         let b = OUT[i + 1];
         let c = OUT[i + 2];
@@ -562,7 +558,7 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
         BASE = COUNT;
     }
     apply_warps(BASE, config as u8, &pass.warps, pass.transforms);
-    normals(BASE);
+    normals(0, BASE);
     for &(slot, start, end) in OMIT {
         if config == slot {
             collapse(start, end);
