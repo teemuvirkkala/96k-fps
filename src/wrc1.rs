@@ -195,17 +195,25 @@ fn profile(n: usize, radius: f32) -> [[f32; 2]; 64] {
     out
 }
 
-unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
-    let n = xy.len() / 2;
-    let mut p = [[0.; 2]; 64];
-    for i in 0..n {
-        p[i] = [xy[2 * i], xy[2 * i + 1]];
-    }
+// A prism along axis: plates and blocks extrude along z, tubes along their axis.
+unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f32, axis: u8, ctx: Ctx) {
+    let at = |x: f32, y: f32, h: f32| {
+        transform_point(
+            if axis == 2 {
+                [x, y, h]
+            } else if axis == 1 {
+                [x, h, y]
+            } else {
+                [h, x, y]
+            },
+            ctx,
+        )
+    };
     let mut a = [[0.; 3]; 64];
     let mut b = [[0.; 3]; 64];
     for i in 0..n {
-        a[i] = transform_point([p[i][0], p[i][1], z - d / 2. + e], ctx);
-        b[i] = transform_point([p[i][0], p[i][1], z + d / 2. - e], ctx);
+        a[i] = at(p[i][0], p[i][1], z - d / 2. + e);
+        b[i] = at(p[i][0], p[i][1], z + d / 2. - e);
     }
     bridge(m, &a, &b, n);
     if e > 0. {
@@ -217,13 +225,10 @@ unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
                 let u = unit2(p[j][0] - p[i][0], p[j][1] - p[i][1]);
                 let v = unit2(p[i][0] - p[k][0], p[i][1] - p[k][1]);
                 let f = e / (0.35f32.max(1. + u[0] * v[0] + u[1] * v[1]));
-                cap[i] = transform_point(
-                    [
-                        p[i][0] - (u[1] + v[1]) * f,
-                        p[i][1] + (u[0] + v[0]) * f,
-                        z + sign * d / 2.,
-                    ],
-                    ctx,
+                cap[i] = at(
+                    p[i][0] - (u[1] + v[1]) * f,
+                    p[i][1] + (u[0] + v[0]) * f,
+                    z + sign * d / 2.,
                 );
             }
             bridge(m, if sign < 0. { &a } else { &b }, &cap, n);
@@ -235,44 +240,6 @@ unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
     }
 }
 
-unsafe fn emit_block(m: f32, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, e: f32, ctx: Ctx) {
-    let a = x - w / 2.;
-    let b = x + w / 2.;
-    let i = y - h / 2.;
-    let j = y + h / 2.;
-    emit_plate(m, z, d, e, &[a, i, b, i, b, j, a, j], ctx);
-}
-unsafe fn emit_tube(
-    m: f32,
-    x: f32,
-    y: f32,
-    z: f32,
-    r: f32,
-    len: f32,
-    axis: u8,
-    n: usize,
-    ctx: Ctx,
-) {
-    let points = profile(n, r);
-    let mut a = [[0.; 3]; 64];
-    let mut b = [[0.; 3]; 64];
-    for i in 0..n {
-        let make = |h: f32| {
-            if axis == 2 {
-                [x + points[i][0], y + points[i][1], z + h]
-            } else if axis == 1 {
-                [x + points[i][0], y + h, z + points[i][1]]
-            } else {
-                [x + h, y + points[i][0], z + points[i][1]]
-            }
-        };
-        a[i] = transform_point(make(-len / 2.), ctx);
-        b[i] = transform_point(make(len / 2.), ctx);
-    }
-    bridge(m, &a, &b, n);
-    fan(m, &a, n);
-    fan(m, &b, n);
-}
 unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
     let points = profile(10, radius);
     let mut last = [[0.; 3]; 64];
@@ -348,81 +315,67 @@ unsafe fn walk(
                 pass.warps[pass.transforms] = w;
                 pass.transforms += 1;
             }
-            PLATE => {
-                let n = r.raw(end)? as usize;
-                let z = r.q(end)? * ctx.sign;
-                let d = r.q(end)?;
-                let e = r.q(end)?;
-                if !(3..=64).contains(&n) || d <= 0. || e < 0. {
+            PLATE | BLOCK | TUBE => {
+                let mut xy = [[0.; 2]; 64];
+                let mut n = 4;
+                let mut axis = 2;
+                let mut e = 0.;
+                let z;
+                let d;
+                if op == PLATE {
+                    n = r.raw(end)? as usize;
+                    z = r.q(end)? * ctx.sign;
+                    d = r.q(end)?;
+                    e = r.q(end)?;
+                    if !(3..=64).contains(&n) {
+                        return Err(());
+                    }
+                    for p in xy.iter_mut().take(n) {
+                        for x in p {
+                            *x = r.q(end)?;
+                        }
+                    }
+                } else if op == BLOCK {
+                    let x = r.q(end)?;
+                    let y = r.q(end)?;
+                    z = r.q(end)? * ctx.sign;
+                    let w = r.q(end)?;
+                    let h = r.q(end)?;
+                    d = r.q(end)?;
+                    e = r.q(end)?;
+                    if w <= 0. || h <= 0. {
+                        return Err(());
+                    }
+                    let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
+                    xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
+                } else {
+                    let mut c = [0.; 3];
+                    for x in &mut c {
+                        *x = r.q(end)?;
+                    }
+                    c[2] *= ctx.sign;
+                    let rad = r.q(end)?;
+                    d = r.q(end)?;
+                    axis = r.raw(end)?;
+                    n = r.raw(end)? as usize;
+                    if rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
+                        return Err(());
+                    }
+                    // In-plane coordinates of the ring, then the centre along the axis.
+                    let (u, v) = [(1, 2), (0, 2), (0, 1)][axis as usize];
+                    let ring = profile(n, rad);
+                    for k in 0..n {
+                        xy[k] = [c[u] + ring[k][0], c[v] + ring[k][1]];
+                    }
+                    z = c[axis as usize];
+                }
+                if d <= 0. || e < 0. {
                     return Err(());
                 }
-                let mut xy = [0.; 128];
-                for i in 0..n * 2 {
-                    xy[i] = r.q(end)?;
-                }
-
                 add(pass, plate_vertices(n, e > 0.))?;
                 if pass.draw {
-                    emit_plate(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        z,
-                        d,
-                        e,
-                        &xy[..n * 2],
-                        ctx,
-                    );
-                }
-            }
-            BLOCK => {
-                let x = r.q(end)?;
-                let y = r.q(end)?;
-                let z = r.q(end)? * ctx.sign;
-                let w = r.q(end)?;
-                let h = r.q(end)?;
-                let d = r.q(end)?;
-                let e = r.q(end)?;
-                if w <= 0. || h <= 0. || d <= 0. || e < 0. {
-                    return Err(());
-                }
-                add(pass, plate_vertices(4, e > 0.))?;
-                if pass.draw {
-                    emit_block(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        x,
-                        y,
-                        z,
-                        w,
-                        h,
-                        d,
-                        e,
-                        ctx,
-                    );
-                }
-            }
-            TUBE => {
-                let x = r.q(end)?;
-                let y = r.q(end)?;
-                let z = r.q(end)? * ctx.sign;
-                let rad = r.q(end)?;
-                let len = r.q(end)?;
-                let axis = r.raw(end)?;
-                let n = r.raw(end)? as usize;
-                if rad <= 0. || len <= 0. || axis > 2 || !(3..=64).contains(&n) {
-                    return Err(());
-                }
-                add(pass, 12 * n - 12)?;
-                if pass.draw {
-                    emit_tube(
-                        ctx.material as f32 + ctx.group as f32 * 10.,
-                        x,
-                        y,
-                        z,
-                        rad,
-                        len,
-                        axis,
-                        n,
-                        ctx,
-                    );
+                    let m = ctx.material as f32 + ctx.group as f32 * 10.;
+                    emit_plate(m, &xy, n, z, d, e, axis, ctx);
                 }
             }
             CABLE => {
