@@ -321,20 +321,6 @@ test('a stack can lose its top box alone or collapse from below', () => {
   assert.deepEqual(heights(bothGone, count), [0, Math.fround(2.1)], 'both boxes survive in the dissolve range');
 });
 
-test('ring scratch is bounded and returns counterclockwise XY pairs', () => {
-  const e = load();
-  const ptr = e.ring(24, 2);
-  assert.equal(ptr % 4, 0);
-  assert.ok(ptr > 0 && ptr + 24 * 8 <= e.memory.buffer.byteLength);
-  const p = new Float32Array(e.memory.buffer, ptr, 48);
-  for (let i = 0; i < 24; i++) {
-    const a = i * Math.PI / 12;
-    assert.ok(Math.abs(p[2*i] - 2*Math.cos(a)) < .003);
-    assert.ok(Math.abs(p[2*i+1] - 2*Math.sin(a)) < .003);
-  }
-  for (const n of [2, 25]) assert.throws(() => e.ring(n, 1), WebAssembly.RuntimeError);
-});
-
 // One upload per weapon in src/weapons.js: the shared base mesh reshaped
 // for it, then each weapon's own parts. Another weapon's parts collapse to a
 // point, so their triangles are degenerate and draw nothing.

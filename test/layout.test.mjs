@@ -35,8 +35,6 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.DOOR_HEIGHT, 60);
   assert.equal(layout.DOOR_ACTION, 61);
   assert.equal(layout.VERTEX_STRIDE, 9);
-  assert.equal(layout.RING_MAX, 24);
-  assert.equal(layout.RING_STRIDE, 2);
 });
 
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {

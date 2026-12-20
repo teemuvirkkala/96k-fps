@@ -4,7 +4,7 @@ const REQUIRED = [
   'DOOR_HEIGHT', 'DOOR_ACTION', 'HIT_X', 'HIT_Y', 'HIT_Z',
   'WORLD_CHANGES', 'DOOR_DAMAGE', 'DOOR_ORIGINS', 'LIFT_MOVED', 'WORLD_REBUILT',
   'PTR_ALBEDO', 'PTR_NORMALS', 'PTR_VERTICES', 'PTR_FRAME', 'PTR_PROBES',
-  'PTR_DETAIL', 'PTR_CONTACT', 'PTR_HEIGHT', 'VERTEX_STRIDE', 'RING_MAX', 'RING_STRIDE',
+  'PTR_DETAIL', 'PTR_CONTACT', 'PTR_HEIGHT', 'VERTEX_STRIDE',
 ];
 
 // Keep this intentionally narrower than a Rust parser: the source of truth is
