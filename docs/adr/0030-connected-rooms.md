@@ -4,30 +4,32 @@ Accepted. Extends [ADR 0020](0020-room-sections.md).
 
 ## Play the example
 
-After installing the locked dependencies, run `CONNECTED=1 npm run build` and
-`npm run serve`. Walk straight from spawn, open the lift and continue through
-the service bay. The two stacks on the left belong to different bays. Charge a
-shot at the lower box in one stack. Its load vanishes and the other stack stays
-put. Walk back along the centre line.
+Run `CONNECTED=1 npm run build` and `npm run serve` after installing the
+locked dependencies. Turn around at spawn to see the reinforced rear door.
+Its red indicator signals a lock. The intact steel slab protects a 3.5 m
+service corridor against even fully charged shots.
 
-```text
-World Z (m)       Top view, looking down      clear width
- -35.00        +-------------------------+
-               | stack       *           |   stores 1   8 m
- -30.50        +-------+         +-------+
-               | stack       *           |   stores 0   8 m
- -26.00        +-------+         +-------+
-                       |     *   |           passage 1  3 m
- -23.50                |         |
-                       |     *   |           passage 0  3 m
- -21.00        +-------+         +-------+
-               |             *           |   service    8 m
- -12.20        +-------+  lift   +-------+
-                             ↑
-                         spawn hall
-```
+Open the working lift with E. Cross the service bay and follow the passage
+to the cracked door. It has already taken one of three hits. Fire two fully
+charged shots to enter the cargo bay, then shoot the lower crate on the left
+to drop the stack. The route back stays open.
 
-Each star is a shadow-casting light. Each join has a centred 3 m by 3.7 m
+| World Z (m) | Section |
+| --- | --- |
+| 15.5 to 12 | Closed rear corridor |
+| 12 to −12.2 | Spawn hall and working lift |
+| −12.2 to −21 | Service bay |
+| −21 to −26 | Two passage modules |
+| −26 to −30.5 | Damaged door and first cargo bay |
+
+The [recipe](../../src/connected.rs) sets the reinforced exit length in
+centimetres (200 through 900). Set `breach_hits` to `Some(1)` or `Some(2)`
+on one run to place a damaged door at its first entrance. Use `None` for
+a clear opening. The fixed door damage slot is shared between the original
+level's sealed door and the connected level's breach door. The reinforced
+exit has no damage target. Its indicator stays red independently of that slot.
+
+Each join has a centred 3 m by 3.7 m
 opening. The two passage segments meet under a pair of headers.
 
 ## Authoring and validation
@@ -58,7 +60,7 @@ and new structural profiles require engine work. Beyond the lift, the game
 uses the service bay's ambient approximation and live shadows. The original
 bounce probes and contact texture cover the spawn hall.
 
-## Recipe-only measurement
+## Original recipe-only measurement (before door support)
 
 With the generator frozen and `CONNECTED=1`, start from an empty array in
 `src/connected.rs`. This is the entire addition for the first example.
@@ -80,7 +82,7 @@ With the generator frozen and `CONNECTED=1`, start from an empty array in
  ]
 ```
 
-For a third bay edit
+In the original example, for a third bay edit
 only [src/connected.rs](../../src/connected.rs) and rebuild with the same flag.
 
 ```diff
@@ -102,10 +104,10 @@ specializing the empty light list reduced the original-level build from
 golden stays unchanged. The example uses a separate Wasm build in
 [test/connected.test.mjs](../../test/connected.test.mjs).
 
-## Fixed views
+## Original fixed views
 
 Run `npm run shot -- --connected` with Playwright available. This captures
-1280 × 720 diagnostics frames at time zero. These reduced views show the
+1280 × 720 diagnostics frames at time zero, including both new doors. These earlier views show the
 passage looking out, the stacks and their shadows, and the return to the lift.
 
 | Passage | Stores | Return |

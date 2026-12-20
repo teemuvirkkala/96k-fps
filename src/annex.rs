@@ -19,6 +19,8 @@ pub struct Run {
     pub count: usize,
     pub half: i32,
     pub length: i32,
+    // A breachable slab at the entrance of the first copy.
+    pub breach_hits: Option<u8>,
     pub near: Opening,
     pub far: Opening,
     pub cargo: Vec<Cargo>,
@@ -28,6 +30,7 @@ pub struct Plan {
     pub sections: Vec<Section>,
     pub lights: Vec<i32>,
     pub end: i32,
+    pub hits: u8,
     pub vertices: usize,
     pub calls: String,
 }
@@ -37,6 +40,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         sections: vec![],
         lights: vec![],
         end: start,
+        hits: 0,
         vertices: 0,
         calls: String::new(),
     };
@@ -47,7 +51,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
     const BASE_CARGO: usize = 7;
     const BASE_LIGHTS_AND_DOORS: usize = 7;
     let mut next = BASE_CARGO;
-    let mut solids = 21;
+    let mut solids = 21 + if runs.is_empty() { 0 } else { 3 };
     for run in runs {
         assert!(
             !run.id.is_empty() && ids.insert(run.id),
@@ -60,6 +64,16 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
                 (150..=run.half).contains(&port.half) && (370..=440).contains(&port.height),
                 "opening clearance"
             );
+        }
+        if let Some(hits) = run.breach_hits {
+            assert!(plan.hits == 0, "only one breach door fits the frame");
+            assert!((1..=2).contains(&hits), "invalid initial door damage");
+            plan.hits = hits;
+            solids += 1;
+            plan.vertices += 30 + 36;
+            writeln!(plan.calls, "$s.breach({:.2}, {:.2}, {:.2});",
+                anchor.0 as f64 / 100., run.near.half as f64 / 100.,
+                run.near.height as f64 / 100.).unwrap();
         }
         for _ in 0..run.count {
             let low = anchor.0 - run.length;

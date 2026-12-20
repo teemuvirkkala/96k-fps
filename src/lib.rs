@@ -203,6 +203,11 @@ pub extern "C" fn init() -> i32 {
     s.destroyed = 0;
     s.broken = 0;
     s.frame.values.fill(0.);
+    if BREACH_HITS > 0. {
+        s.frame.values[DOOR_DAMAGE + 1] = BREACH_HITS;
+        s.frame.values[DOOR_ORIGINS + 2] = -0.32;
+        s.frame.values[DOOR_ORIGINS + 3] = 1.65;
+    }
     s.rebuild();
     for b in 0..3 {
         let (prev, probe) = (&mut s.lighting.prev, &s.lighting.probe);
@@ -414,14 +419,15 @@ pub extern "C" fn frame(
             -FW,
             FW,
         );
+        let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ - 0.25 };
         let (low, high) = if lift_present && s.door.lift < 0.55 {
             if s.player.pos[1] > -12.2 {
-                (DOOR_FRONT, RZ - 0.25)
+                (DOOR_FRONT, rear)
             } else {
                 (BAY_END, DOOR_BACK)
             }
         } else {
-            (BAY_END, RZ - 0.25)
+            (BAY_END, rear)
         };
         s.player.move_axis(
             &s.collision.solid[..s.collision.nsolid],

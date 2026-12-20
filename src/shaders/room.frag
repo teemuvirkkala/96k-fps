@@ -20,7 +20,7 @@ uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, 
 uniform float H;
 uniform int brokenMask; // permanently broken fixtures
 uniform vec4 T; // first impacts in slab coordinates
-uniform vec2 W; // lift and sealed door damage
+uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
 out vec4 o;
 
@@ -196,7 +196,7 @@ void main() {
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
     if (M == 9. && H > 0. && damage == 0.) em = vec3(.01, 1., .03);
-    else if (damage > 0.) em = vec3(5., .003, .001);
+    else if (M == 11. || damage > 0.) em = vec3(5., .003, .001);
   }
   c += a.rgb * b.a * 4. * em;
   if (slab && damage > 0.) {
