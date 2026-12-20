@@ -1,6 +1,7 @@
 // World units are metres. Only the charged plasma expands after launch.
-export function boltRadius(power, distance) {
-  return power ? .52 * Math.min(1, (distance + .4) / 2) : .00762 / 2;
+// Uncharged bolts keep the firing mode's caliber.
+export function boltRadius(power, distance, caliber = .00762) {
+  return power ? .52 * Math.min(1, (distance + .4) / 2) : caliber / 2;
 }
 
 // Target IDs 0/1 drive normal/charged kick, 2 drives the shader rail groups,

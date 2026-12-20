@@ -1,5 +1,5 @@
-import {tracks, cues} from './weapon-data.js';
-import {optic, brake, mounted} from './attachments.js';
+import {tracks, cues, impacts} from './weapon-data.js';
+import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
 
 export function compose({base = baseNames, additions = [], ...mode}) {
@@ -14,7 +14,7 @@ export function compose({base = baseNames, additions = [], ...mode}) {
 
 export function catalog() {
   return {
-    capacity: 30, reload: 3000, base: 'splitrail', equipped: ['longrail'],
+    capacity: 30, reload: 3000, base: 'splitrail', equipped: ['longrail', 'launcher'],
     modes: [
       {id: 'splitrail', name: 'SPLITRAIL', secondary: 'High Power', kick: ['standard', 120], cue: 'shot',
         cost: 10, charge: 3000, cycle: 0, equip: 700, speed: 125, zoom: 1,
@@ -32,6 +32,29 @@ export function catalog() {
           {at: [-1.2, 1.25, 0], assembly: optic({length: 3.5, radius: .15, lens: .2,
             mounts: [[1.05, .2], [2.1, .18]]})},
           {at: [4.8, .18, 0], assembly: brake({length: .42, radius: .085, rings: 3, spacing: .11})},
+        ]},
+      // A wide launch tube over the receiver for armored targets. The rails,
+      // lamp and coil details would pierce the tube, so they collapse.
+      {id: 'launcher', name: 'LAUNCHER', secondary: 'Scope', kick: ['charged', 520], cue: 'launch',
+        cost: 0, charge: 0, cycle: 1500, equip: 900, speed: 40, zoom: 2,
+        energy: 5, impact: 'heavy', caliber: .09,
+        base: baseNames.filter(name => !['rails', 'lamp', 'lens', 'fasteners', 'fins', 'collar'].includes(name)),
+        additions: [
+          {at: [.3, .2, 0], assembly: launcher({length: 3.7, radius: .5, breech: .75, bands: 4, spacing: .75})},
+        ],
+        parts: [
+          // Reflex sight on the breech.
+          ['block', 0, .7, .8, 0, .3, .08, .3],
+          ['block', 2, .78, .94, .1, .04, .22, .04],
+          ['block', 2, .78, .94, -.1, .04, .22, .04],
+          ['block', 2, .78, 1.05, 0, .04, .04, .24],
+          ['block', 7, .78, .93, 0, .015, .18, .16, 0],
+          // Couplers from the receiver's feed sockets to the tube.
+          ['block', 3, 1.966, -.17, .41, .16, .16, .24],
+          ['block', 3, 1.966, -.17, -.41, .16, .16, .24],
+          // Fore grip and its clamp under the tube.
+          ['plate', 3, 0, .2, .03, 2.12, -.98, 2.38, -.95, 2.45, -.28, 2.1, -.28],
+          ['block', 2, 2.27, -.31, 0, .45, .08, .3],
         ]},
     ],
   };
@@ -71,10 +94,14 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
   }
   const rows = new Map();
   for (const id of byId.keys()) {
-    const m = lookup(id, id);
+    // Defaults: one unit per uncharged shot, standard impact, a 7.62 mm bolt.
+    const m = {energy: 1, impact: 'standard', caliber: .00762, ...lookup(id, id)};
     const valid = (field, ok) => check(ok, id + '.' + field);
     valid('name', typeof m.name === 'string' && m.name.length);
     valid('cost', uint(m.cost, capacity));
+    valid('energy', uint(m.energy, capacity) && m.energy);
+    valid('impact', impacts.includes(m.impact));
+    valid('caliber', Number.isFinite(m.caliber) && m.caliber > 0 && m.caliber <= .2);
     for (const key of ['charge', 'cycle', 'equip']) valid(key, uint(m[key]) && (key !== 'equip' || m[key]));
     valid('zoom', Number.isFinite(m.zoom) && m.zoom >= 1);
     valid('speed', Number.isFinite(m.speed) && m.speed > 0);

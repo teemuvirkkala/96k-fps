@@ -28,8 +28,8 @@ function setup(t) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   const events = [];
-  // Rules as RULES in src/gameplay.rs gives them: Splitrail, then Longrail.
-  const rules = [[30, 10, 3000, 3000, 0, 700], [10, 0, 3000, 0, 900, 700]];
+  // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
+  const rules = [[30, 10, 3000, 3000, 0, 700, 1], [10, 0, 3000, 0, 900, 700, 1], [30, 0, 3000, 0, 1500, 900, 5]];
   const input = createInput(canvas, {interact: () => events.push(['door']), weapon_event: (...event) => events.push(event),
     weapon_rule: (slot, field) => rules[slot]?.[field] ?? 0,
     weapon_select: (slot, at) => (events.push(['select', slot, at]), true)}, '0', '', '');
@@ -282,4 +282,21 @@ test('drag controls show one weapon button per recipe above Fire', t => {
   assert.deepEqual([split['aria-pressed'], long['aria-pressed']], ['false', 'true']);
   long.onclick({detail: 1});
   assert.equal(events.filter(x => x[0] == 'select').length, 1);
+});
+
+test('desktop and touch select the launcher and report a shot short of energy', t => {
+  const {input, events, button, canvas} = setup(t);
+  window.onkeydown({code: 'Digit3'});
+  assert.deepEqual(events.at(-1).slice(0, 2), ['select', 2]);
+  assert.ok(button('Scope\nOff') && button('LAUNCHER')['aria-pressed'] === 'true');
+  window.onkeydown({code: 'Digit1'});
+  button('LAUNCHER').onpointerdown({button: 0, preventDefault() {}});
+  assert.equal(input.slot, 2, 'the touch button selects it');
+  input.ammo = 4;
+  document.pointerLockElement = canvas;
+  canvas.onmousedown({button: 0});
+  window.onmouseup({button: 0});
+  assert.equal(events.filter(x => x[0] === 1).length, 1, 'Rust decides; the press is still sent');
+  input.feedback(0, 4, 0);
+  assert.ok(button('Need 5'), 'the status line names the energy a shot needs');
 });

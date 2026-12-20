@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.14.0-alpha
+
+- Add the Launcher, a third mode with a wide tube, bands, breech and hexagonal muzzle. Its heavy 9 cm bolts cost five energy units.
+- Grade hits in Rust: a heavy hit breaks the bay door at once, and breaches a reinforced door that charged bolts cannot (`BREACH=1` fixture).
+- Name the energy a shot needs when the shared pool is short.
+
 ## 0.13.0-alpha
 
 - Build the Splitrail from a recipe of 15 assemblies.

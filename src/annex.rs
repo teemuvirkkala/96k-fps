@@ -21,6 +21,8 @@ pub struct Run {
     pub length: i32,
     // A breachable slab at the entrance of the first copy.
     pub breach_hits: Option<u8>,
+    // A reinforced slab ignores charged bolts and needs a heavy impact.
+    pub reinforced: bool,
     pub near: Opening,
     pub far: Opening,
     pub cargo: Vec<Cargo>,
@@ -31,6 +33,8 @@ pub struct Plan {
     pub lights: Vec<i32>,
     pub end: i32,
     pub hits: u8,
+    // Weakest impact grade that damages the slab: 1 charged, 2 heavy.
+    pub resist: u8,
     pub vertices: usize,
     pub calls: String,
 }
@@ -41,6 +45,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         lights: vec![],
         end: start,
         hits: 0,
+        resist: 1,
         vertices: 0,
         calls: String::new(),
     };
@@ -65,10 +70,12 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
                 "opening clearance"
             );
         }
+        assert!(!run.reinforced || run.breach_hits.is_some(), "reinforcement needs a breach door");
         if let Some(hits) = run.breach_hits {
             assert!(plan.hits == 0, "only one breach door fits the frame");
             assert!((1..=2).contains(&hits), "invalid initial door damage");
             plan.hits = hits;
+            plan.resist = 1 + run.reinforced as u8;
             solids += 1;
             plan.vertices += 30 + 36;
             writeln!(plan.calls, "$s.breach({:.2}, {:.2}, {:.2});",

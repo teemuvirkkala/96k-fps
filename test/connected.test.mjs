@@ -47,8 +47,9 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   e.frame(0, 0, 0, 0, Math.PI, 0, 1);
   e.interact();
   near(f[layout.DOOR_ACTION], 0);
+  // Static steel: neither charged nor heavy hits damage the reinforced exit.
   for (let i = 0; i < 5; i++) {
-    assert.equal(e.shoot(1), 0);
+    assert.equal(e.shoot(1 + i % 2), 0);
     near(f[layout.HIT_Z], 11.75);
     near(f[damage], 1);
   }

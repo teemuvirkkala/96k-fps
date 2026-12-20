@@ -45,8 +45,11 @@ fn main() {
     std::fs::write(out.join("pipe_fixture.rs"), format!("place!(s, {pipes})")).unwrap();
     std::fs::write(out.join("bay_fixture.rs"), rooms::prefabs::fixture()).unwrap();
     println!("cargo:rerun-if-env-changed=CONNECTED");
+    println!("cargo:rerun-if-env-changed=BREACH");
     let runs = if std::env::var("CONNECTED").as_deref() == Ok("0") {
         vec![]
+    } else if std::env::var("BREACH").as_deref() == Ok("1") {
+        rooms::breaching()
     } else {
         rooms::example()
     };

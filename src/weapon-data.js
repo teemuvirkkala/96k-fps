@@ -5,6 +5,11 @@ export const tracks = {
   sniper: [0,40, 2,34, 5,16, 10,4, 16,0],
 };
 
+// Impact capabilities of an uncharged shot, weakest first. A target in
+// src/lib.rs states the capability it resists: a heavy hit breaches a
+// reinforced door that a charged bolt cannot.
+export const impacts = ['standard', 'heavy'];
+
 // Duration, start/end Hz, attack/release ms, gain and noise mix.
 export const cues = {
   shot: [180, 360., 68., 6., 174., 0.21, 0.19],
@@ -13,4 +18,5 @@ export const cues = {
   open: [670, 48., 113., 85., 160., 0.15, 0.48],
   close: [670, 98., 38., 60., 110., 0.16, 0.56],
   sniper: [420, 610., 46., 2., 416., 0.3, 0.42],
+  launch: [760, 150., 30., 4., 740., 0.34, 0.6],
 };

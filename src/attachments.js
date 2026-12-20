@@ -47,6 +47,31 @@ export function brake({length, radius, rings, spacing}) {
   };
 }
 
+// Origin on the bore axis at the rear face of the tube. A breech block wraps
+// the rear, bands repeat forward from it and a hexagonal flare with a
+// stepped bore carries the shot anchor.
+export function launcher({length, radius, breech, bands, spacing}) {
+  dimensions(length, radius, breech, spacing);
+  const L = length, R = radius;
+  if (!Number.isInteger(bands) || bands < 1 || bands > 32 || breech < .3 || breech > L / 3 ||
+      breech + .35 + (bands - 1) * spacing > L - .1) throw new RangeError('invalid launcher bands');
+  return {
+    rows: [
+      ['tube', 0, L / 2, 0, 0, R, L],
+      ['bevel', 1, -.08, -R - .06, 0, breech + .08, 2 * R + .12, 2 * R + .1, .09],
+      ['tube', 5, breech + .04, 0, 0, R + .05, .08],
+      ['block', 2, breech / 2, R + .1, 0, breech * .6, .1, .22],
+      ['tube', 2, L + .02, 0, 0, R + .03, .2],
+      ['tube', 0, L + .2, 0, 0, R + .14, .26, 0, 6],
+      ['tube', 3, L + .34, 0, 0, R * .82, .04],
+      ['tube', 7, L + .35, 0, 0, R * .56, .04],
+      ['tube', 3, L + .36, 0, 0, R * .38, .04],
+    ],
+    repeat: {count: bands, step: spacing, row: ['tube', 2, breech + .35, 0, 0, R + .03, .09]},
+    muzzle: [L + .4, 0, 0],
+  };
+}
+
 // Resolve local mounts on the host. WRC1 packs runs of translated rows.
 // Round arithmetic noise at the model boundary to retain the authored decimals.
 export function mounted(additions) {

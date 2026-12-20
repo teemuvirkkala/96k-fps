@@ -325,7 +325,10 @@ fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
                 s.broken |= 1 << i;
                 s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + i * FRAME_ROW_STRIDE + 3] = 0.;
             }
-            if power < 1. {
+            // Each target states the weakest impact that damages it: a
+            // charged bolt (1) for cargo and doors, a heavy hit (2) for a
+            // reinforced door. Doors take damage equal to the impact.
+            if power < if id == FIXED_DOOR { BREACH_RESIST } else { 1. } {
                 return 0;
             }
             if id >= LIFT {
@@ -336,7 +339,7 @@ fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
                     frame[origin] = frame[HIT_X];
                     frame[origin + 1] = frame[HIT_Y] - if id == LIFT { frame[DOOR_HEIGHT] } else { 0. };
                 }
-                frame[DOOR_DAMAGE + door] += 1.;
+                frame[DOOR_DAMAGE + door] += power;
                 if id == LIFT {
                     frame[DOOR_ACTION] = 0.;
                 }

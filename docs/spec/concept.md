@@ -175,8 +175,9 @@ The player always carries the Splitrail. Slot 0 selects the bare gun. Slots 1–
 up to three carried attachments, one active at a time. A scope, its mounts and a brake
 together form one Longrail attachment. Returning to the base never consumes a slot.
 
-The gun owns 30 energy units and a single three-second reload timer. Both standard
-shots and sniper shots cost one unit. High Power costs ten on a successful release.
+The gun owns 30 energy units and a single three-second reload timer. Standard and
+sniper shots cost one unit, a launcher shot five. Rust refuses a shot the pool cannot pay
+for. High Power costs ten on a successful release.
 Switching cancels charge and pending fire and starts the equip delay. Only a completed
 reload (manual or automatic on empty) refills the gun. Switching during reload leaves
 its deadline unchanged. Fire Longrail once at full energy and return to the base to
@@ -206,11 +207,14 @@ owns trigger acceptance, timing and energy.
 
 **Next steps**
 
-1. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
-   combine a wide tube, bands and breech on the same gun. Its intended use is
-   breaching armored targets such as reinforced doors. A future utility attachment
-   could pick up boxes. Implement new interactions through gameplay capabilities
-   and target state, keeping mesh recipes independent of collision and damage.
+1. [The heavy launcher](../adr/0034-heavy-launcher.md) combines a wide tube, bands,
+   breech and hexagonal muzzle on the same gun as catalog data. Its heavy impact
+   grade breaches a reinforced door in the `BREACH=1` fixture. Rust grades every hit
+   and each target states the weakest grade it accepts, so mesh recipes stay
+   independent of collision and damage. Splash damage, a breachable rear exit and
+   reloading below a mode's shot cost remain open.
+2. A future utility attachment could pick up boxes. It needs a carry capability
+   and target state in Rust, and a recipe within the 2,248 spare vertices.
 
 #### Room creation hierarchy
 
