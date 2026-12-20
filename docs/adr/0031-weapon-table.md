@@ -7,6 +7,8 @@ Accepted in 0.12.0-alpha. Extends [ADR-0023](0023-weapon-recipes.md) and
 > the original magazine, slot and base mesh decisions below. The current example
 > uses shared energy, a common reload timer and up to three attachments.
 
+> [ADR-0033](0033-compiled-weapons.md) supersedes the JS mesh generator and manual rules join.
+
 ## Benchmark result before this change
 
 The [weapon benchmark](../spec/concept.md#procedural-asset-target) failed at

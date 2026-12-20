@@ -6,12 +6,8 @@ export function boltRadius(power, distance) {
 // Target IDs 0/1 drive normal/charged kick, 2 drives the shader rail groups,
 // 3 the Longrail's kick. A weapon in src/weapons.js names its kick row.
 // Alternating time and displacement in sixteenths, linearly interpolated.
-const tracks = [
-  [0,16, 4,9, 8,4, 12,1, 16,0],
-  [0,64, 4,36, 8,16, 12,4, 16,0],
-  [0,0, 4,2, 12,14, 16,16],
-  [0,40, 2,34, 5,16, 10,4, 16,0],
-];
+import {tracks as namedTracks} from './weapon-data.js';
+const tracks = typeof BUNDLED === 'undefined' ? Object.values(namedTracks) : RECOIL_TRACKS;
 
 function sample(id, phase) {
   const keys = tracks[id], t = 16 * Math.max(0, phase);

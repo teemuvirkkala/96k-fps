@@ -47,7 +47,7 @@ export function brake({length, radius, rings, spacing}) {
   };
 }
 
-// Preserve the mount and repeat until the current JS renderer needs flat rows.
+// Resolve local mounts on the host. WRC1 packs runs of translated rows.
 // Round arithmetic noise at the model boundary to retain the authored decimals.
 export function mounted(additions) {
   const parts = [];
@@ -63,7 +63,11 @@ export function mounted(additions) {
       parts.push([op, material, ...move([x + offset, y, z]), ...args]);
     }
     for (const row of rows) append(row);
-    if (repeat) for (let i = 0; i < repeat.count; i++) append(repeat.row, i * repeat.step);
+    if (repeat) {
+      if (!Number.isInteger(repeat.count) || repeat.count < 1 || repeat.count > 32 || !Number.isFinite(repeat.step))
+        throw new RangeError('invalid assembly repeat');
+      for (let i = 0; i < repeat.count; i++) append(repeat.row, i * repeat.step);
+    }
   }
   return {parts, muzzle};
 }

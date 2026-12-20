@@ -33,6 +33,7 @@
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Accepted |
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
+| [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

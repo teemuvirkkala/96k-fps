@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {brake, optic} from '../src/attachments.js';
 import {baseNames} from '../src/splitrail.js';
 import {weapons, compose} from '../src/weapons.js';
-import {weaponMeshes} from '../src/overlay.js';
+import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {compile} from '../bench/weapon-mesh/recipe.mjs';
 

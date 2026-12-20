@@ -1,5 +1,4 @@
-// Isolated variant-C benchmark. It never imports the release entry point or
-// changes src/overlay.js, so the normal page remains variant A.
+// Isolated WRC1 harness. The game embeds the stream in its own Wasm module.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';

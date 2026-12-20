@@ -1,14 +1,7 @@
 // Mono at 16 kHz. Duration (ms), start/end Hz, attack/release ms, gain, noise mix.
 // Rows 0 and 2 are the Splitrail's shots, 1 its charge, 3 and 4 the lift and 5
 // the Longrail's shot. Attacks under 10 ms sweep fast at first like a shot.
-const CUES: [(usize, f32, f32, f32, f32, f32, f32); 6] = [
-    (180, 360., 68., 6., 174., 0.21, 0.19),
-    (3000, 68., 305., 2400., 100., 0.09, 0.),
-    (540, 225., 40., 9., 531., 0.27, 0.32),
-    (670, 48., 113., 85., 160., 0.15, 0.48),
-    (670, 98., 38., 60., 110., 0.16, 0.56),
-    (420, 610., 46., 2., 416., 0.3, 0.42),
-];
+include!(concat!(env!("OUT_DIR"), "/cues.rs"));
 
 /// The music loop follows the cues, at id `cue_count()`.
 #[unsafe(no_mangle)]

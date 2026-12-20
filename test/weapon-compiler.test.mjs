@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {catalog, resolveModes} from '../src/weapon-catalog.js';
+import {baseNames} from '../src/splitrail.js';
+import {compileWeapons, anchors} from '../tools/compile-weapons.mjs';
+import {validate} from '../tools/wrc1.mjs';
+import {ring} from '../bench/weapon-mesh/a.mjs';
+import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
+
+function checkBuild(source, files, wasm) {
+  const modes = resolveModes(source);
+  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const rows = JSON.parse(files['weapons.json']);
+  const stream = files['weapons.bin'];
+  assert.equal(Buffer.from(wasm).indexOf(stream) >= 0, true);
+  assert.equal(rows.length, modes.length);
+  const ptr = e.weapon_ptr();
+  const expected = weaponMeshes(ring, modes, v => v);
+  for (const [k, mode] of modes.entries()) {
+    const {name, speed, zoom, kick, cue, cost, charge, cycle, equip} = mode;
+    assert.deepEqual(rows[k], {name, speed, zoom, kick, cue});
+    assert.ok(cue < e.cue_count());
+    assert.deepEqual(Array.from({length: 6}, (_, i) => e.weapon_rule(k, i)),
+      [source.capacity, cost, source.reload, charge, cycle, equip]);
+    const n = e.weapon_generate(k);
+    assert.equal(n, validate(stream, modes.length).vertices);
+    assert.equal(e.weapon_ptr(), ptr);
+    const v = new Float32Array(e.memory.buffer, ptr, n * 7);
+    assert.equal(v.length, expected[k].length);
+    let error = 0;
+    for (let i = 0; i < v.length; i++) {
+      if (i % 7 === 6) assert.equal(v[i], expected[k][i]);
+      else error = Math.max(error, Math.abs(v[i] - expected[k][i]));
+    }
+    assert.ok(error < .00006, name + ' maximum error ' + error);
+    const snapshot = v.slice();
+    assert.equal(e.weapon_generate(k), n);
+    assert.ok(v.every((x, i) => x === snapshot[i]));
+  }
+  assert.equal(e.weapon_rule(modes.length, 0), 0);
+  assert.equal(e.weapon_generate(modes.length), 0);
+}
+
+test('the production Wasm matches both reference meshes, slots and anchors', () => {
+  const source = catalog(), files = compileWeapons(source);
+  assert.deepEqual(compileWeapons(source), files);
+  assert.ok(files['weapons.bin'].length < compileWeapons(source, false)['weapons.bin'].length);
+  checkBuild(source, files, readFileSync('dist/game.wasm'));
+  const [barrel, label, edge, plasma, screens] = anchors(resolveModes(source));
+  assert.deepEqual(barrel, [[2.78, .56, 0], [4.8, .18, 0]]);
+  assert.ok(Math.abs(label[1][0] + 1.85) < 1e-10);
+  assert.equal(edge[1][0], -2.596);
+  assert.ok(Math.abs(plasma[1][2] - .514596) < 1e-10);
+  assert.deepEqual(screens[0][0][1], [-1.35, .801, .4]);
+  assert.deepEqual(screens[1][0][1], [-.08, .25, .51]);
+});
+
+test('direct Cargo rebuilds from a catalog edit with zero and three carried attachments', t => {
+  // No generated files, npm packages or local build artifacts enter this copy.
+  const cwd = mkdtempSync(join(tmpdir(), 'splitrail-'));
+  t.after(() => rmSync(cwd, {recursive: true, force: true}));
+  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+    'package.json', 'src', 'tools']) cpSync(path, join(cwd, path), {recursive: true});
+  const file = join(cwd, 'src/weapon-catalog.js'), original = readFileSync(file, 'utf8');
+  const source = catalog();
+  source.modes.push({id: 'short', extends: 'longrail', name: 'SHORT', cycle: 400, additions: [],
+    base: baseNames.filter(name => name !== 'frame'), parts: [['tube', 2, 4, .18, 0, .1, .2]]},
+    {id: 'light', extends: 'short', name: 'LIGHT', cost: 3, charge: 500, zoom: 1,
+      secondary: 'High Power', speed: 100, kick: ['standard', 90], cue: 'shot'});
+  for (const equipped of [[], ['short', 'longrail', 'light']]) {
+    source.equipped = equipped;
+    writeFileSync(file, original.replace('export function catalog()', 'function originalCatalog()') +
+      '\nexport function catalog() { return ' + JSON.stringify(source) + '; }\n');
+    const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', 'target',
+      '--message-format=json-render-diagnostics'], {cwd, encoding: 'utf8'});
+    const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
+      .find(m => m.reason === 'build-script-executed');
+    const files = compileWeapons(source);
+    for (const [name, data] of Object.entries(files))
+      assert.ok(readFileSync(join(out_dir, name)).equals(Buffer.from(data)), name);
+    checkBuild(source, files, readFileSync(join(cwd, 'target/wasm32-unknown-unknown/release/game.wasm')));
+  }
+});
+
+test('invalid authoring references, packed fields and geometry identify the bad path', () => {
+  for (const [path, change] of [
+    [/capacity/, s => s.capacity = 128],
+    [/reload/, s => s.reload = 65536],
+    [/equipped/, s => s.equipped = ['a', 'b', 'c', 'd']],
+    [/equipped/, s => s.equipped = ['longrail', 'longrail']],
+    [/equipped/, s => s.equipped = ['missing']],
+    [/id/, s => s.modes[1].id = 'splitrail'],
+    [/extends/, s => s.modes[1].extends = 'unknown'],
+    [/cycle/, s => s.modes[1].extends = 'longrail'],
+    [/assemblies/, s => s.modes[1].additions[1].assembly.repeat.count = Infinity],
+    [/assemblies/, s => s.modes[1].base = ['receiver', 'absent']],
+    [/cost/, s => s.modes[0].cost = 31],
+    [/secondary/, s => s.modes[1].charge = 20],
+    [/cue/, s => s.modes[1].cue = 'unknown'],
+    [/kick/, s => s.modes[0].kick = ['unknown', 1]],
+    [/speed/, s => s.modes[0].speed = Infinity],
+    [/warps/, s => s.modes[1].warps[0][1] = 3],
+    [/warps/, s => s.modes[1].warps[0][4] = .4],
+    [/warps/, s => s.modes[1].warps = Array(33).fill([0,0,0,1,2,1])],
+    [/parts/, s => s.modes[0].parts = [['tube', 1, 0]]],
+    [/parts/, s => s.modes[0].parts = [['tube', 9, 0,0,0,1,1]]],
+    [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,256]]],
+    [/vertices/, s => s.modes[0].parts = Array(40).fill(['tube', 2, 0,0,0,1,1])],
+  ]) {
+    const source = catalog();
+    change(source);
+    assert.throws(() => compileWeapons(source), path);
+  }
+});

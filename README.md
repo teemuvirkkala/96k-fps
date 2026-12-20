@@ -7,7 +7,7 @@ phones.
 
 **Version 0.13.0-alpha** gives the Splitrail and its Longrail sniper attachment a shared
 pool of 30 energy units. Press 2 or Q, turn the mouse wheel or tap LONGRAIL above Fire
-to [reshape the rifle](docs/adr/0031-weapon-table.md). Longrail doubles the bolt speed.
+to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail doubles the bolt speed.
 Hold the right mouse button or select Scope to use its 10x scope.
 
 The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
@@ -35,7 +35,7 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Moving bay ribs and corridor pipe supports](docs/world-placements.md)
 - [Adding a rifle part and assigning motion](docs/adr/0022-shared-profiles.md#add-a-rail-light)
 - [One gun and its attachments](docs/spec/concept.md#one-gun-and-its-attachments)
-- [Adding an attachment](docs/adr/0031-weapon-table.md#add-an-attachment)
+- [Adding an attachment](docs/adr/0033-compiled-weapons.md#add-an-attachment)
 
 ## Size
 
@@ -233,7 +233,9 @@ src/lighting.rs     baked probe lighting
 src/gameplay.rs    collision and player state
 src/game.js         game entry point and frame loop
 src/input.js        keyboard, pointer, touch, pause and firing controls
-src/overlay.js      weapon overlay drawing
+src/weapon-catalog.js  mode recipes and shared gun settings
+src/wrc1.rs         Rust weapon mesh decoder and generator
+src/overlay.js      weapon buffer uploads and overlay drawing
 src/hud.js          page size, download link and error display
 src/render.js       WebGL shader and post-process helpers
 src/shaders/        vertex and fragment shaders

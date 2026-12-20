@@ -1,7 +1,4 @@
 use crate::*;
-const CAPACITY: u32 = 30;
-const RELOAD: f32 = 3000.;
-
 /// One row per mode, indexed like `weapons` in src/weapons.js. Times are
 /// milliseconds. A weapon with no charge time ignores the secondary trigger,
 /// which src/weapons.js may bind to a scope instead.
@@ -12,12 +9,7 @@ pub struct Rule {
     pub equip: f32,
 }
 
-pub const RULES: [Rule; 2] = [
-    // Splitrail: 30 rounds, three-second charge for a ten-round shot.
-    Rule { cost: 10, charge: 3000., cycle: 0., equip: 700. },
-    // Longrail attachment: one shot every 900 ms, no charge.
-    Rule { cost: 0, charge: 0., cycle: 900., equip: 700. },
-];
+include!(concat!(env!("OUT_DIR"), "/rules.rs"));
 const SLOTS: usize = RULES.len();
 // weapon_update packs the slot into 3 bits and the ammo into 7.
 const _: () = {

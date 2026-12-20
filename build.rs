@@ -18,6 +18,23 @@ fn main() {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    for input in [
+        "tools/compile-weapons.mjs",
+        "tools/wrc1.mjs",
+        "src/weapon-catalog.js",
+        "src/weapon-data.js",
+        "src/attachments.js",
+        "src/splitrail.js",
+        "src/weapons.js",
+    ] {
+        println!("cargo:rerun-if-changed={input}");
+    }
+    let status = std::process::Command::new("node")
+        .arg("tools/compile-weapons.mjs")
+        .arg(&out)
+        .status()
+        .expect("Node is required to compile the weapon catalog");
+    assert!(status.success(), "weapon compilation failed");
     let details = rooms::prefabs::detail_calls().join(", ");
     std::fs::write(
         out.join("detail_fixture.rs"),

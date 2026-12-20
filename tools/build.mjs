@@ -14,7 +14,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
-import {weapons} from '../src/weapons.js';
+import {compileWeapons} from './compile-weapons.mjs';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 
@@ -42,12 +42,18 @@ const output = diagnostics ? 'dist/diagnostics/' : 'dist/';
 mkdirSync(at(output), {recursive: true});
 const features = diagnostics ? ['--features', process.argv.includes('--large') ? 'large-maps' : 'diagnostics'] : [];
 
+// Fail at the authoring path before compiling Rust. Cargo owns OUT_DIR.
+const weaponFiles = compileWeapons();
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
 const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...features, '--target-dir', at('target')], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
 });
 const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason === 'build-script-executed');
+for (const [file, data] of Object.entries(weaponFiles)) {
+  if (!readFileSync(out_dir + '/' + file).equals(Buffer.from(data)))
+    throw new Error('Stale weapon output ' + file);
+}
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
 const lights = layout.FRAME_LIGHTS_LEN / 8;
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
@@ -85,8 +91,9 @@ const result = buildSync({
   target: 'es2022',
   define: {
     BUNDLED: 'true',
-    WEAPON_ROWS: JSON.stringify(weapons),
-    SELECT_BASE: JSON.stringify(weapons.some(mode => mode.omit)),
+    RECOIL_TRACKS: weaponFiles['tracks.json'],
+    WEAPON_ANCHORS: weaponFiles['anchors.json'],
+    WEAPON_ROWS: weaponFiles['weapons.json'],
     GV: JSON.stringify(glsl('gun.vert')), GF: JSON.stringify(glsl('gun.frag')),
     GP: JSON.stringify(glsl('gun-post.frag')),
     BV: JSON.stringify(glsl('bolt.vert')), BF: JSON.stringify(glsl('bolt.frag')),

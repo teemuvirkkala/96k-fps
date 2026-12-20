@@ -193,26 +193,20 @@ profiles + plates + bevels + blocks + tubes + cables
   → one active configuration with matching mesh, muzzle, HUD, motion and sound
 ```
 
-Today [splitrail.js](../../src/splitrail.js) expands the ordered base assemblies into
-primitive rows at load time. [overlay.js](../../src/overlay.js) interprets the rows,
-applies the ordered base warps in [weapons.js](../../src/weapons.js), adds parts in
-warped coordinates and recomputes normals. All modes share vertex order. Collapse
-absent parts to their centres so the shader can sweep from stock to muzzle without
-uploading geometry during a switch. Reduced motion swaps at the end. Rust owns
-trigger acceptance, timing and energy. The JS mode index also selects its Rust rule.
+The [weapon catalog](../../src/weapon-catalog.js) selects the base and up to
+three carried attachments. The [build compiler](../adr/0033-compiled-weapons.md)
+resolves assemblies, repeated parts, trigger rules, recoil, cues and anchors.
+Muzzles on mounted parts use warped coordinates. Every mode retains the receiver.
 
-[Reusable assemblies](../adr/0031-weapon-table.md#add-an-attachment) let a mode
-select base assemblies by name and mount an optic and brake in warped space.
-The build expands local recipes to numeric dimensions and primitive rows.
-Builder functions and assembly names stay on the host. The receiver is required.
+At load time [Rust](../../src/wrc1.rs) expands WRC1 into one reusable vertex
+buffer. The [overlay](../../src/overlay.js) uploads each mode before scratch
+reuse. Absent parts collapse to their centres to preserve vertex order. The
+shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
+owns trigger acceptance, timing and energy.
 
 **Next steps**
 
-1. [The build compiler](https://github.com/teemuvirkkala/96k-fps/issues/127) should
-   validate one symbolic source and emit WRC1 geometry plus matching Rust and JS tables.
-   Distinguish the catalog from the three carried attachments. Keep mesh expansion
-   at load time and measure the final compressed page for every new operator.
-2. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
+1. [The heavy launcher](https://github.com/teemuvirkkala/96k-fps/issues/128) should
    combine a wide tube, bands and breech on the same gun. Its intended use is
    breaching armored targets such as reinforced doors. A future utility attachment
    could pick up boxes. Implement new interactions through gameplay capabilities
