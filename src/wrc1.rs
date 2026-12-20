@@ -40,7 +40,8 @@ struct Warp {
 struct Ctx {
     material: u8,
     group: u8,
-    mirror: u8,
+    // -1 in the second copy of a MIRROR body: negate authored z.
+    sign: f32,
     offset: [f32; 3],
 }
 
@@ -166,28 +167,22 @@ unsafe fn tri(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
     push(m, b, n);
     push(m, c, n);
 }
-unsafe fn quad(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3], d: [f32; 3], mirror: bool) {
-    if mirror {
-        tri(m, a, c, b);
-        tri(m, a, d, c);
-    } else {
-        tri(m, a, b, c);
-        tri(m, a, c, d);
-    }
-}
-unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize, mirror: bool) {
+unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize) {
     for i in 0..n {
         let j = (i + 1) % n;
-        quad(m, a[i], a[j], b[j], b[i], mirror);
+        tri(m, a[i], a[j], b[j]);
+        tri(m, a[i], b[j], b[i]);
+    }
+}
+unsafe fn fan(m: f32, cap: &[[f32; 3]; 64], n: usize) {
+    for i in 2..n {
+        tri(m, cap[0], cap[i - 1], cap[i]);
     }
 }
 
 fn transform_point(mut p: [f32; 3], ctx: Ctx) -> [f32; 3] {
     for i in 0..3 {
         p[i] += ctx.offset[i];
-        if ctx.mirror & (1 << i) != 0 {
-            p[i] = -p[i];
-        }
     }
     p
 }
@@ -212,7 +207,7 @@ unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
         a[i] = transform_point([p[i][0], p[i][1], z - d / 2. + e], ctx);
         b[i] = transform_point([p[i][0], p[i][1], z + d / 2. - e], ctx);
     }
-    bridge(m, &a, &b, n, ctx.mirror.count_ones() % 2 != 0);
+    bridge(m, &a, &b, n);
     if e > 0. {
         for sign in [-1., 1.] {
             let mut cap = [[0.; 3]; 64];
@@ -231,32 +226,12 @@ unsafe fn emit_plate(m: f32, z: f32, d: f32, e: f32, xy: &[f32], ctx: Ctx) {
                     ctx,
                 );
             }
-            bridge(
-                m,
-                if sign < 0. { &a } else { &b },
-                &cap,
-                n,
-                ctx.mirror.count_ones() % 2 != 0,
-            );
-            for i in 2..n {
-                if ctx.mirror.count_ones() % 2 != 0 {
-                    tri(m, cap[0], cap[i], cap[i - 1]);
-                } else {
-                    tri(m, cap[0], cap[i - 1], cap[i]);
-                }
-            }
+            bridge(m, if sign < 0. { &a } else { &b }, &cap, n);
+            fan(m, &cap, n);
         }
     } else {
-        for sign in [-1., 1.] {
-            let cap = if sign < 0. { &a } else { &b };
-            for i in 2..n {
-                if ctx.mirror.count_ones() % 2 != 0 {
-                    tri(m, cap[0], cap[i], cap[i - 1]);
-                } else {
-                    tri(m, cap[0], cap[i - 1], cap[i]);
-                }
-            }
-        }
+        fan(m, &a, n);
+        fan(m, &b, n);
     }
 }
 
@@ -294,16 +269,9 @@ unsafe fn emit_tube(
         a[i] = transform_point(make(-len / 2.), ctx);
         b[i] = transform_point(make(len / 2.), ctx);
     }
-    bridge(m, &a, &b, n, ctx.mirror.count_ones() % 2 != 0);
-    for cap in [&a, &b] {
-        for i in 2..n {
-            if ctx.mirror.count_ones() % 2 != 0 {
-                tri(m, cap[0], cap[i], cap[i - 1]);
-            } else {
-                tri(m, cap[0], cap[i - 1], cap[i]);
-            }
-        }
-    }
+    bridge(m, &a, &b, n);
+    fan(m, &a, n);
+    fan(m, &b, n);
 }
 unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
     let points = profile(10, radius);
@@ -324,13 +292,7 @@ unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
             next[i] = transform_point([p[0], p[1] + points[i][1], p[2] + points[i][0]], ctx);
         }
         if have {
-            bridge(
-                if j % 3 == 0 && m == 3. { 0. } else { m },
-                &last,
-                &next,
-                10,
-                ctx.mirror.count_ones() % 2 != 0,
-            );
+            bridge(if j % 3 == 0 && m == 3. { 0. } else { m }, &last, &next, 10);
         }
         last = next;
         have = true;
@@ -388,7 +350,7 @@ unsafe fn walk(
             }
             PLATE => {
                 let n = r.raw(end)? as usize;
-                let z = r.q(end)?;
+                let z = r.q(end)? * ctx.sign;
                 let d = r.q(end)?;
                 let e = r.q(end)?;
                 if !(3..=64).contains(&n) || d <= 0. || e < 0. {
@@ -414,7 +376,7 @@ unsafe fn walk(
             BLOCK => {
                 let x = r.q(end)?;
                 let y = r.q(end)?;
-                let z = r.q(end)?;
+                let z = r.q(end)? * ctx.sign;
                 let w = r.q(end)?;
                 let h = r.q(end)?;
                 let d = r.q(end)?;
@@ -440,7 +402,7 @@ unsafe fn walk(
             TUBE => {
                 let x = r.q(end)?;
                 let y = r.q(end)?;
-                let z = r.q(end)?;
+                let z = r.q(end)? * ctx.sign;
                 let rad = r.q(end)?;
                 let len = r.q(end)?;
                 let axis = r.raw(end)?;
@@ -467,9 +429,10 @@ unsafe fn walk(
                 let rad = r.q(end)?;
                 let mut keys = [[0.; 3]; 4];
                 for p in &mut keys {
-                    for x in p {
+                    for x in p.iter_mut() {
                         *x = r.q(end)?;
                     }
+                    p[2] *= ctx.sign;
                 }
                 if rad <= 0. {
                     return Err(());
@@ -480,17 +443,19 @@ unsafe fn walk(
                 }
             }
             MIRROR | REPEAT | PART => {
-                let arg = r.raw(end)?;
+                // MIRROR walks its body again with authored z negated.
+                let arg = if op == MIRROR { 2 } else { r.raw(end)? };
                 let mut child = ctx;
                 let mut step = [0.; 3];
                 let mut copies = 1;
                 match op {
-                    MIRROR if arg <= 2 => child.mirror ^= 1 << arg,
+                    MIRROR => copies = 2,
                     REPEAT if (1..=MAX_REPEAT).contains(&arg) => {
                         copies = arg;
                         for x in &mut step {
                             *x = r.q(end)?;
                         }
+                        step[2] *= ctx.sign;
                     }
                     PART if (arg as usize) < SLOTS => {}
                     _ => return Err(()),
@@ -507,6 +472,9 @@ unsafe fn walk(
                 for i in 0..copies {
                     for j in 0..3 {
                         child.offset[j] = ctx.offset[j] + step[j] * i as f32;
+                    }
+                    if op == MIRROR && i == 1 {
+                        child.sign = -ctx.sign;
                     }
                     walk(bytes, r.at, next, depth + 1, child, pass)?;
                 }
@@ -592,7 +560,7 @@ unsafe fn run(bytes: &[u8], config: usize, draw: bool) -> Result<Pass, ()> {
     let ctx = Ctx {
         material: 0,
         group: 0,
-        mirror: 0,
+        sign: 1.,
         offset: [0.; 3],
     };
     walk(bytes, 8, end, 0, ctx, &mut pass)?;

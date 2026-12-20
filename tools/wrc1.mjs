@@ -121,16 +121,52 @@ function part(writer, owner, name, args) {
   writer.op(OPS.PART); writer.raw(owner, ...u16(body.bytes.length), ...body.bytes);
 }
 
+// The row with its authored z negated, as the second copy of a MIRROR body
+// decodes it. The quantized value keeps the negation exact.
+function mirrored([name, ...args]) {
+  const flip = z => -q(z) / SCALE;
+  if (name === 'plate') args[1] = flip(args[1]);
+  else if (name === 'cable') for (let k = 2; k < 6; k++) args[k] = [args[k][0], args[k][1], flip(args[k][2])];
+  else args[3] = flip(args[3]);
+  return [name, ...args];
+}
+
+function encodeRow([name, ...args], owner) {
+  const body = new Writer();
+  if (owner === undefined) primitive(body, name, args);
+  else part(body, owner, name, args);
+  parseSequence(body.bytes, 0, body.bytes.length, 0, {slots: 4});
+  return body.bytes;
+}
+
+const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// MIRROR covers runs whose second half is the first with z negated, such as
+// the two sides of the receiver. Its body may hold repeats.
 function emitRows(writer, rows, path, owner, compact) {
-  const encoded = rows.map(([name, ...args], i) => {
-    const body = new Writer();
-    try {
-      if (owner === undefined) primitive(body, name, args);
-      else part(body, owner, name, args);
-      parseSequence(body.bytes, 0, body.bytes.length, 0, {slots: 4});
-    } catch (e) { throw new Error(path + '[' + i + '] ' + e.message); }
-    return body.bytes;
+  const encoded = rows.map((row, i) => {
+    try { return encodeRow(row, owner); } catch (e) { throw new Error(path + '[' + i + '] ' + e.message); }
   });
+  if (compact) {
+    const flipped = rows.map(row => encodeRow(mirrored(row), owner));
+    for (let i = 0; i < rows.length; i++) {
+      for (let n = rows.length - i >> 1; n > 0; n--) {
+        let ok = true;
+        for (let j = 0; ok && j < n; j++) ok = same(flipped[i + j], encoded[i + n + j]);
+        if (!ok) continue;
+        const body = new Writer();
+        emitRuns(body, rows.slice(i, i + n), encoded.slice(i, i + n), owner, compact);
+        emitRuns(writer, rows.slice(0, i), encoded.slice(0, i), owner, compact);
+        writer.op(OPS.MIRROR); writer.raw(...u16(body.bytes.length), ...body.bytes);
+        // Offsets index the original rows, so recurse on the remainder.
+        return emitRows(writer, rows.slice(i + 2 * n), path + '+' + (i + 2 * n), owner, compact);
+      }
+    }
+  }
+  emitRuns(writer, rows, encoded, owner, compact);
+}
+
+function emitRuns(writer, rows, encoded, owner, compact) {
   // Repeat whole PART records so each missing ring collapses independently.
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i], next = rows[i+1];
@@ -264,10 +300,8 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
         break;
       }
       case OPS.MIRROR: {
-        const axis = r.raw(), len = r.u16();
-        if (axis > 2) throw new Error('invalid mirror axis');
-        const [s, e] = r.bytes(len);
-        const nested = parseSequence(bytes, s, e, depth + 1, {...state}, repeatFactor);
+        const [s, e] = r.bytes(r.u16());
+        const nested = parseSequence(bytes, s, e, depth + 1, {...state}, repeatFactor * 2);
         vertices += nested.vertices; operations += nested.operations; parts += nested.parts;
         break;
       }
