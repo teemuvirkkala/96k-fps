@@ -137,6 +137,9 @@ void main() {
   // The light arriving from direction n is a + b.n per channel: probes baked
   // in lib.rs, blended by the hardware between the eight around P.
   vec3 pg = clamp((P - vec3(-6, .3, -12)) / vec3(1.5, 1.18, 2), vec3(0), vec3(8, 5, 12)) + .5;
+  // Extend the hall's cool bounce into the narrower service rooms.
+  // Blend from the lift edge to the central probe slice over the first 5 m.
+  pg = mix(pg, vec3(clamp(P.x + 4.5, .5, 8.5), pg.y, 6.5), smoothstep(12., 17., -P.z));
   mat3x4 sh;
   for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * 9, 0, 0)) / vec3(27, 6, 13));
   vec3 R = reflect(-v, n);
@@ -146,9 +149,8 @@ void main() {
   // nearest contact, the others their height above the surface they stand on.
   vec3 m = texture(C, (P.xz + N.xz * .05) / vec2(12.8, 25.6) + .5).rgb;
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
-  // The bay lies outside the corridor's contact and probe grids.
+  // The bay lies outside the corridor's contact map.
   if (P.z < -12.) {
-    c = (cd + f0) * vec3(.12, .09, .065);
     y = N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
   }
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));

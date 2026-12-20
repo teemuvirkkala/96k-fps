@@ -56,9 +56,11 @@ The chain supports up to six segments, 31 targets, 64 solids and a far wall
 at or above Z = -45 m, within the 60 m view and shot range. The existing
 vertex limit applies to the combined mesh. The vaulted spawn hall and lift
 remain specific to this level. Turns, offset openings, different ceiling heights
-and new structural profiles require engine work. Beyond the lift, the game
-uses the service bay's ambient approximation and live shadows. The original
-bounce probes and contact texture cover the spawn hall.
+and new structural profiles require engine work. Beyond the lift, the fixtures
+use the same cool white as the spawn hall and cast live shadows. The shader
+blends from the hall's last row of bounce probes to its centre slice over
+5 m. This approximates indirect light without another bake. The contact
+texture covers the spawn hall.
 
 ## Original recipe-only measurement (before door support)
 

@@ -35,6 +35,8 @@ if (connected || process.argv.includes('--pipe-support-x')) {
   // Eye at (4.15, 1.65, 2.4), looking obliquely at the +X support centered
   // at z=2 and its collar just beyond the support's +z edge.
   const views = connected ? [
+    ['hall', [0, 7, 0, .05]],
+    ['service', [0, -12.9, 0, .05]],
     ['passage', [0, -18.5, 0, .12]],
     ['stores', [.9, -26.6, -.42, .16]],
     ['breach', [0, -23, 0, 0]],
