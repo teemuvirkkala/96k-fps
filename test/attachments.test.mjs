@@ -22,11 +22,12 @@ test('Longrail retains the original scope axis, muzzle and complete mesh buffers
   assert.deepEqual(parts.filter(row => row[1] === 8).map(row => row.slice(2, 5)),
     [[-1.203, 1.25, 0], [2.297, 1.25, 0]]);
   assert.deepEqual(muzzle, [4.8, .18, 0]);
-  // Recorded with the deterministic profile from the pre-extraction A fixture.
+  // Recorded with the deterministic profile from the pre-extraction A fixture,
+  // then again with smoothed normals and rim chamfers (#181).
   // Later attachments append parts, so compare the original two modes alone.
   assert.deepEqual(weaponMeshes(ring, weapons.slice(0, 2), v => createHash('sha256').update(v).digest('hex')), [
-    'bea65a1036f6b7eb7a829f305084725eb1aba1fc1bab5d1476a33f65aa30da7e',
-    '2583ea990303af989e939f3a8722bfc7fddd5d12c17a177a6c783d6aa11fa7ff',
+    '6451fb13bcd5ab91cb1e1c47dc0fb0a796773805d10777edf644b4a686c3d72d',
+    'dc269d6dee28cde16e6eee819f83c45ff2b88707e9a1701e19f947a47ea13d71',
   ]);
 });
 

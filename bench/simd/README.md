@@ -1,7 +1,7 @@
 # Wasm SIMD benchmark results (#168)
 
 Reports from [`tools/simd-bench.mjs`](../../tools/simd-bench.mjs), discussed in
-[ADR-0053](../../docs/adr/0053-wasm-simd-materials.md). Each report lists sizes,
+[ADR-0054](../../docs/adr/0054-wasm-simd-materials.md). Each report lists sizes,
 checks against variant A, the vector loops of every module, and timings as
 median [min, max] of 5 fresh engines.
 

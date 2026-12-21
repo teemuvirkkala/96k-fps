@@ -36,6 +36,8 @@ function checkBuild(source, files, wasm) {
     let error = 0;
     for (let i = 0; i < v.length; i++) {
       if (i % 7 === 6) assert.equal(v[i], expected[k][i]);
+      // Normals on a smoothing threshold may round either way (#181).
+      else if (i % 7 > 2 && expected[k].near.has(i / 7 | 0)) continue;
       else error = Math.max(error, Math.abs(v[i] - expected[k][i]));
     }
     assert.ok(error < .00006, name + ' maximum error ' + error);

@@ -268,7 +268,10 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)).
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). Rust smooths
+the normals after the warps by role: flat faces and caps stay flat, tubes and
+cables shade round, and chamfers roll from face to cap
+([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
 Use `npm run shot -- --weapons` to compare aim and inspect views across modes.
 
 **Next steps**
@@ -579,4 +582,4 @@ generation time, and audio that can only start after a tap.
 - Ship a Wasm SIMD module for material generation? *Not yet: explicit kernels at the
   release size policy are 20–27% faster on x86 for +1,843 bytes, but Chrome on Android
   is unmeasured, and a fallback for engines without SIMD costs +28 KB
-  ([ADR-0053](../adr/0053-wasm-simd-materials.md)).*
+  ([ADR-0054](../adr/0054-wasm-simd-materials.md)).*

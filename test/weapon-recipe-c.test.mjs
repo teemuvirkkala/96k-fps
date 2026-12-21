@@ -6,7 +6,7 @@ test('variant C compiles bounded base and Longrail streams', () => {
   const base = compile({includeLongrail: false});
   const full = compile();
   assert.equal(base.report.vertices, 89496);
-  assert.equal(full.report.vertices, 93960);
+  assert.equal(full.report.vertices, 94728);
   assert.equal(full.report.parts, 20);
   assert.ok(full.bytes.length < 65536);
   assert.deepEqual([...full.bytes.slice(0, 5)], [...MAGIC, VERSION]);

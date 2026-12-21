@@ -64,15 +64,16 @@ function plateGroup(z, xy) {
 
 function primitive(writer, name, args) {
   const [material, ...p] = args;
-  const arity = {tube: [5,6,7], block: [6,7], bevel: [7], cable: [5]};
+  const arity = {tube: [5,6,7,8], block: [6,7], bevel: [7], cable: [5]};
   if (name === 'plate' ? p.length < 9 || p.length > 131 || !(p.length % 2) : !arity[name]?.includes(p.length))
     throw new Error('invalid operation or arity ' + name);
   if (name === 'cable' && !p.slice(1).every(key => Array.isArray(key) && key.length === 3))
     throw new Error('invalid cable keys');
   if (name === 'tube') {
-    const {5: axis = 0, 6: segments = 24} = p;
+    const {3: r, 4: len, 5: axis = 0, 6: segments = 24, 7: rim = 0} = p;
     if (![0, 1, 2].includes(axis) || !Number.isInteger(segments) || segments < 3 || segments > 64)
       throw new Error('invalid tube axis or segments');
+    if (!(rim >= 0 && rim * 2 < len && rim < r / 2)) throw new Error('invalid tube rim chamfer');
   }
   if (name === 'bevel' && (p.slice(3).some(x => x <= 0) || p[6]*2 >= Math.min(p[3], p[4])))
     throw new Error('invalid bevel dimensions');
@@ -97,8 +98,11 @@ function primitive(writer, name, args) {
       break;
     }
     case 'tube': {
-      const [x, y, z, r, len, axis = 0, n = 24] = p;
-      writer.op(OPS.TUBE); [x, y, z, r, len].forEach((x, i) => writer.q(x, i < 3 ? i : -1)); writer.raw(axis, n);
+      // A rim chamfer sets the high bit of the segment count and follows it.
+      const [x, y, z, r, len, axis = 0, n = 24, rim = 0] = p;
+      writer.op(OPS.TUBE); [x, y, z, r, len].forEach((x, i) => writer.q(x, i < 3 ? i : -1));
+      writer.raw(axis, rim ? n | 128 : n);
+      if (rim) writer.q(rim);
       break;
     }
     case 'bevel': {
@@ -302,10 +306,11 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
         break;
       }
       case OPS.TUBE: {
-        const values = Array.from({length: 5}, () => r.q()), axis = r.raw(), n = r.raw();
-        if (values[3] <= 0 || values[4] <= 0 || axis > 2 || n < 3 || n > 64)
+        const values = Array.from({length: 5}, () => r.q()), axis = r.raw(), bits = r.raw();
+        const n = bits & 127, rim = bits & 128 ? r.q() : 0;
+        if (values[3] <= 0 || values[4] <= 0 || axis > 2 || n < 3 || n > 64 || rim < 0)
           throw new Error('invalid tube dimensions');
-        vertices += (12 * n - 12) * repeatFactor;
+        vertices += countPlate(n, rim > 0) * repeatFactor;
         break;
       }
       case OPS.CABLE: {

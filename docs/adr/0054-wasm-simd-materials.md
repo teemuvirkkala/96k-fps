@@ -1,4 +1,4 @@
-# ADR-0053 — Keep the scalar page while Wasm SIMD is measured on phones
+# ADR-0054 — Keep the scalar page while Wasm SIMD is measured on phones
 
 Accepted (#168) for the tooling and the opt-in kernels. Shipping SIMD stays a
 proposal until Android measurements exist. Builds on
