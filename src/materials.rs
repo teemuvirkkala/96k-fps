@@ -40,6 +40,8 @@ pub(super) const fn G(r: f64) -> u8 {
 }
 
 // Tileable fractal value noise: base period f lattice cells, o octaves.
+// The scalar form; run() uses noise_row, which gives the same bits.
+#[cfg(test)]
 pub(super) fn noise(x: f32, y: f32, mut f: i32, o: i32, seed: u32) -> f32 {
     let (mut sum, mut amp, mut tot) = (0.0, 1.0, 0.0);
     for i in 0..o {
@@ -59,6 +61,41 @@ pub(super) fn noise(x: f32, y: f32, mut f: i32, o: i32, seed: u32) -> f32 {
         amp *= 0.5;
     }
     sum / tot
+}
+
+// noise() for every texel of one row, whose centres are xs at height y,
+// written to out. Octave by octave, each lattice cell's four corners are
+// hashed once for all the texels it covers, and its row once for the row.
+// Every texel still sums the same octave values in the same order.
+fn noise_row(out: &mut [f32], xs: &[f32], y: f32, mut f: i32, o: i32, seed: u32) {
+    let (mut amp, mut tot) = (1.0, 0.0);
+    out.fill(0.0);
+    for i in 0..o {
+        let v = y * f as f32;
+        let yi = flo(v) as i32;
+        let fy = smooth(v - yi as f32);
+        let s = seed.wrapping_add(i as u32);
+        let (row0, row1) = (rnd_row(wrap(yi, f), s), rnd_row(wrap(yi + 1, f), s));
+        let (mut cell, mut corner) = (None, [0.0; 4]);
+        for (sum, &x) in out.iter_mut().zip(xs) {
+            let u = x * f as f32;
+            let xi = flo(u) as i32;
+            let fx = smooth(u - xi as f32);
+            if cell != Some(xi) {
+                let (x0, x1) = (wrap(xi, f), wrap(xi + 1, f));
+                corner = [rnd_at(x0, row0), rnd_at(x1, row0), rnd_at(x0, row1), rnd_at(x1, row1)];
+                cell = Some(xi);
+            }
+            let [a, b, c, d] = corner;
+            *sum += amp * lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+        }
+        tot += amp;
+        f *= 2;
+        amp *= 0.5;
+    }
+    for sum in out {
+        *sum /= tot;
+    }
 }
 
 // Tileable Worley noise on an n x n grid.
@@ -325,7 +362,14 @@ impl Materials {
             let set = |i: usize, v: f32| unsafe { *d.add(i) = v };
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
             match op {
-                NOISE => each(xs, |i, x, y| set(i, noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
+                NOISE => {
+                    for py in 0..ts {
+                        let y = (py as f32 + 0.5) / ts as f32;
+                        // SAFETY: as at(); row py of d, which no other reference holds.
+                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
+                        noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32);
+                    }
+                }
                 CELLS => each(xs, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
                 // Keep the vent mask on square plates only.
                 BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
@@ -804,6 +848,21 @@ mod tests {
         let programs: Vec<_> = [0, 8, 9, 1, 2, 3, 4, 5, 7].map(|m| (m, crate::material_program(m))).into();
         for ts in [256, 512] {
             differ(ts, &programs);
+        }
+    }
+
+    #[test]
+    fn row_noise_matches_scalar_noise() {
+        let xs: Vec<f32> = (0..96).map(|px| (px as f32 + 0.5) / 96.0).collect();
+        let mut out = [0.0; 96];
+        for (f, o, seed) in [(1, 1, 0), (3, 4, 71), (4, 3, 72), (16, 5, 73), (32, 2, 62), (128, 8, 255), (255, 1, 9)] {
+            for py in [0, 1, 47, 95] {
+                let y = (py as f32 + 0.5) / 96.0;
+                noise_row(&mut out, &xs, y, f, o, seed);
+                for (px, &x) in xs.iter().enumerate() {
+                    assert_eq!(out[px].to_bits(), noise(x, y, f, o, seed).to_bits(), "f {f} o {o} seed {seed} at {px}, {py}");
+                }
+            }
         }
     }
 
