@@ -1,0 +1,1067 @@
+// Host-only room graph compiler (#150). Integer centimetres, X/Y horizontal,
+// +Y north and Z up. Rooms are template instances with named openings;
+// connections pair two openings with a straight connector. The compiler
+// resolves inheritance, transforms, joins and volumes, then emits dense,
+// bounded records that carry no source names.
+// The build script uses only part of this API; tests and #153 use the rest.
+#![allow(dead_code)]
+use std::collections::BTreeMap;
+use std::fmt::{self, Write};
+
+#[allow(dead_code)]
+mod limits {
+    include!("limits.rs");
+}
+
+/// Wall, floor and ceiling thickness kept between unrelated volumes, such as
+/// an overpass deck (380–400 cm) above a 300 cm lower passage.
+pub const WALL: i32 = 20;
+pub const MAX_TEMPLATES: usize = 16;
+pub const MAX_ROOMS: usize = 32;
+pub const MAX_PORTS: usize = 8;
+pub const MAX_CONNECTORS: usize = 32;
+/// Every coordinate fits an i16 record word with margin.
+pub const MAX_COORD: i32 = 30000;
+pub const RECORD_VERSION: i16 = 1;
+
+/// Room faces in counterclockwise order, so a quarter turn adds one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Face {
+    East,
+    North,
+    West,
+    South,
+}
+
+impl Face {
+    const ALL: [Face; 4] = [Face::East, Face::North, Face::West, Face::South];
+
+    pub fn parse(s: &str) -> Option<Face> {
+        let i = ["+X", "+Y", "-X", "-Y"].iter().position(|f| *f == s)?;
+        Some(Self::ALL[i])
+    }
+
+    pub fn label(self) -> &'static str {
+        ["+X", "+Y", "-X", "-Y"][self as usize]
+    }
+
+    pub fn normal(self) -> [i32; 2] {
+        [[1, 0], [0, 1], [-1, 0], [0, -1]][self as usize]
+    }
+
+    pub fn turned(self, turn: u8) -> Face {
+        Self::ALL[(self as usize + turn as usize) % 4]
+    }
+
+    pub fn opposite(self) -> Face {
+        self.turned(2)
+    }
+}
+
+/// Rotate a horizontal vector by quarter turns counterclockwise about +Z.
+pub fn rotate([x, y]: [i32; 2], turn: u8) -> [i32; 2] {
+    match turn % 4 {
+        0 => [x, y],
+        1 => [-y, x],
+        2 => [-x, -y],
+        _ => [y, -x],
+    }
+}
+
+// ----- Source definitions, shared with the JSON loader of #153 -----
+
+#[derive(Clone, Debug)]
+pub struct PortDef {
+    pub name: String,
+    pub face: Face,
+    /// Clear width and height of the opening.
+    pub width: i32,
+    pub height: i32,
+    /// Offset of the opening centre along the face, toward the face's
+    /// counterclockwise side. Default 0, the wall centre.
+    pub offset: i32,
+    /// Opening floor above the room floor. Default 0.
+    pub sill: i32,
+}
+
+impl PortDef {
+    pub fn new(name: &str, face: Face, width: i32, height: i32) -> Self {
+        PortDef { name: name.into(), face, width, height, offset: 0, sill: 0 }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Template {
+    pub id: String,
+    pub extends: Option<String>,
+    /// [X extent, Y extent, clear height]. Inherited when None.
+    pub size: Option<[i32; 3]>,
+    /// Replaced as a unit. Inherited when None. Face centres are recomputed
+    /// from the resolved size.
+    pub ports: Option<Vec<PortDef>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RoomDef {
+    pub id: String,
+    pub template: String,
+    /// Floor centre in world space.
+    pub at: [i32; 3],
+    /// Counterclockwise quarter turns about +Z, 0–3.
+    pub turn: u8,
+    /// Instance override of the template size.
+    pub size: Option<[i32; 3]>,
+}
+
+impl RoomDef {
+    pub fn new(id: &str, template: &str, at: [i32; 3]) -> Self {
+        RoomDef { id: id.into(), template: template.into(), at, turn: 0, size: None }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Op {
+    /// Two openings in the same plane: rooms that share a doorway.
+    Join,
+    /// Level enclosed corridor. Its length is inferred from the gap.
+    Corridor { width: i32 },
+    Stairs { width: i32, steps: i32, step_height: i32, step_depth: i32, railings: bool },
+    /// Signed rise relative to the written direction.
+    Ramp { width: i32, length: i32, rise: i32, railings: bool },
+}
+
+impl Op {
+    fn width(&self) -> Option<i32> {
+        match *self {
+            Op::Join => None,
+            Op::Corridor { width } | Op::Stairs { width, .. } | Op::Ramp { width, .. } => {
+                Some(width)
+            }
+        }
+    }
+}
+
+/// `[from, to, operator]`, with endpoints written `room.port`. Both
+/// directions are walkable.
+#[derive(Clone, Debug)]
+pub struct Edge {
+    pub from: String,
+    pub to: String,
+    pub op: Op,
+}
+
+impl Edge {
+    pub fn new(from: &str, to: &str, op: Op) -> Self {
+        Edge { from: from.into(), to: to.into(), op }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct Map {
+    pub id: String,
+    pub spawn: String,
+    pub exit: String,
+    pub rooms: Vec<RoomDef>,
+    pub connections: Vec<Edge>,
+}
+
+// ----- Diagnostics -----
+
+/// A source field path and what is wrong with it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Diagnostic {
+    pub path: String,
+    pub message: String,
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "{}: {}", self.path, self.message)
+    }
+}
+
+#[derive(Default)]
+struct Report(Vec<Diagnostic>);
+
+impl Report {
+    fn error(&mut self, path: impl Into<String>, message: impl Into<String>) {
+        self.0.push(Diagnostic { path: path.into(), message: message.into() });
+    }
+
+    fn check(self) -> Result<(), Vec<Diagnostic>> {
+        if self.0.is_empty() { Ok(()) } else { Err(self.0) }
+    }
+}
+
+// ----- Resolved graph -----
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Join,
+    Corridor,
+    Stairs,
+    Ramp,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Room {
+    pub id: String,
+    pub template: usize,
+    pub origin: [i32; 3],
+    pub turn: u8,
+    /// World-space [X extent, Y extent, clear height] after the turn.
+    pub size: [i32; 3],
+    pub openings: Vec<usize>,
+}
+
+impl Room {
+    /// Clear volume as [x0, y0, z0, x1, y1, z1].
+    pub fn volume(&self) -> [i32; 6] {
+        let [x, y, z] = self.origin;
+        let [sx, sy, sz] = self.size;
+        [x - sx / 2, y - sy / 2, z, x + sx / 2, y + sy / 2, z + sz]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Opening {
+    pub room: usize,
+    pub name: String,
+    /// World face after the room's turn.
+    pub face: Face,
+    /// Centre of the opening's floor edge, in world space.
+    pub center: [i32; 3],
+    pub width: i32,
+    pub height: i32,
+    /// The connector through this opening; None is sealed.
+    pub connector: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Connector {
+    pub kind: Kind,
+    pub from: usize,
+    pub to: usize,
+    /// Floor centre at the `from` opening.
+    pub start: [i32; 3],
+    /// Unit direction of travel from `from` to `to`.
+    pub dir: [i32; 2],
+    pub width: i32,
+    /// Horizontal length and signed rise from `from` to `to`.
+    pub run: i32,
+    pub rise: i32,
+    /// Clear height above the walking surface: the smaller opening height.
+    pub clearance: i32,
+    pub steps: i32,
+    pub tread: i32,
+    pub step_rise: i32,
+    pub railings: bool,
+}
+
+impl Connector {
+    pub fn end(&self) -> [i32; 3] {
+        let [x, y, z] = self.start;
+        [x + self.dir[0] * self.run, y + self.dir[1] * self.run, z + self.rise]
+    }
+
+    /// Conservative clear volume: the footprint between both openings, from
+    /// the lower floor to the clearance above the higher one.
+    pub fn volume(&self) -> [i32; 6] {
+        let (a, b) = (self.start, self.end());
+        let side = rotate(self.dir, 1).map(|n| n.abs() * self.width / 2);
+        let low = a[2].min(b[2]);
+        let high = a[2].max(b[2]) + self.clearance;
+        [
+            a[0].min(b[0]) - side[0],
+            a[1].min(b[1]) - side[1],
+            low,
+            a[0].max(b[0]) + side[0],
+            a[1].max(b[1]) + side[1],
+            high,
+        ]
+    }
+}
+
+/// Upper bounds of what #151 generates from the records, checked against
+/// the capacity the map is compiled for.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Budget {
+    pub solids: usize,
+    pub supports: usize,
+    pub lights: usize,
+    pub vertices: usize,
+}
+
+impl Budget {
+    /// The runtime's collision and vertex capacity in src/lib.rs, with the
+    /// support array grown for a room graph.
+    pub const CAPACITY: Budget = Budget { solids: 80, supports: 32, lights: 16, vertices: 19000 };
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Graph {
+    pub id: String,
+    pub templates: Vec<String>,
+    pub rooms: Vec<Room>,
+    pub openings: Vec<Opening>,
+    pub connectors: Vec<Connector>,
+    pub spawn: usize,
+    pub exit: usize,
+    pub budget: Budget,
+}
+
+// ----- Compilation -----
+
+struct Resolved {
+    size: [i32; 3],
+    ports: Vec<PortDef>,
+}
+
+fn resolve_templates(
+    templates: &[Template],
+    report: &mut Report,
+) -> BTreeMap<String, (usize, Resolved)> {
+    let mut index = BTreeMap::new();
+    if templates.len() > MAX_TEMPLATES {
+        report.error("templates", format!("{} templates exceed {MAX_TEMPLATES}", templates.len()));
+    }
+    for (i, t) in templates.iter().enumerate() {
+        if index.insert(t.id.as_str(), i).is_some() {
+            report.error(format!("templates.{}", t.id), "duplicate template ID");
+        }
+    }
+    let mut out = BTreeMap::new();
+    for (i, t) in templates.iter().enumerate() {
+        let path = format!("templates.{}", t.id);
+        // Walk the inheritance chain; the nearest definition of a field wins.
+        let mut chain = vec![i];
+        let mut cur = t;
+        let mut broken = false;
+        while let Some(parent) = &cur.extends {
+            let Some(&p) = index.get(parent.as_str()) else {
+                report.error(format!("templates.{}.extends", cur.id), format!("unknown template `{parent}`"));
+                broken = true;
+                break;
+            };
+            if chain.contains(&p) {
+                let names: Vec<_> = chain.iter().map(|&c| templates[c].id.as_str()).collect();
+                report.error(
+                    format!("{path}.extends"),
+                    format!("inheritance cycle {} → {parent}", names.join(" → ")),
+                );
+                broken = true;
+                break;
+            }
+            chain.push(p);
+            cur = &templates[p];
+        }
+        if broken {
+            continue;
+        }
+        let size = chain.iter().find_map(|&c| templates[c].size);
+        let ports = chain.iter().find_map(|&c| templates[c].ports.clone());
+        let Some(size) = size else {
+            report.error(format!("{path}.size"), "no size in the template or its parents");
+            continue;
+        };
+        let ports = ports.unwrap_or_default();
+        if ports.len() > MAX_PORTS {
+            report.error(format!("{path}.ports"), format!("{} ports exceed {MAX_PORTS}", ports.len()));
+        }
+        for (j, p) in ports.iter().enumerate() {
+            if ports[..j].iter().any(|q| q.name == p.name) {
+                report.error(format!("{path}.ports.{}", p.name), "duplicate port name");
+            }
+        }
+        out.insert(t.id.clone(), (i, Resolved { size, ports }));
+    }
+    out
+}
+
+fn check_size(size: [i32; 3], path: &str, report: &mut Report) -> bool {
+    let ok = size.iter().all(|&n| n > 0 && n % 2 == 0 && n <= MAX_COORD)
+        && size[2] >= (limits::BODY_HEIGHT * 100.) as i32;
+    if !ok {
+        report.error(path, format!("invalid size {size:?}: positive even extents with at least body height"));
+    }
+    ok
+}
+
+fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
+    let face = if p.face.normal()[0] != 0 { size[1] } else { size[0] };
+    let body = (limits::BODY_HEIGHT * 100.) as i32;
+    let reach = (limits::PLAYER_RADIUS * 200.) as i32;
+    if p.width < reach || p.width % 2 != 0 || p.offset.abs() + p.width / 2 > face / 2 {
+        report.error(format!("{path}.width"), format!("opening {} wide at offset {} does not fit a {face} cm face", p.width, p.offset));
+    }
+    if p.height < body || p.sill < 0 || p.sill + p.height > size[2] {
+        report.error(format!("{path}.height"), format!("opening {}..{} does not fit a {} cm room", p.sill, p.sill + p.height, size[2]));
+    }
+}
+
+fn gap(a: &[i32; 6], b: &[i32; 6]) -> bool {
+    (0..3).any(|i| a[i + 3] + WALL <= b[i] || b[i + 3] + WALL <= a[i])
+}
+
+pub fn compile(templates: &[Template], map: &Map) -> Result<Graph, Vec<Diagnostic>> {
+    compile_within(templates, map, Budget::CAPACITY)
+}
+
+pub fn compile_within(
+    templates: &[Template],
+    map: &Map,
+    capacity: Budget,
+) -> Result<Graph, Vec<Diagnostic>> {
+    let mut report = Report::default();
+    let resolved = resolve_templates(templates, &mut report);
+    for (id, (_, t)) in &resolved {
+        if check_size(t.size, &format!("templates.{id}.size"), &mut report) {
+            for p in &t.ports {
+                check_port(p, t.size, &format!("templates.{id}.ports.{}", p.name), &mut report);
+            }
+        }
+    }
+    report.check()?;
+
+    // Rooms and their openings, in source order.
+    let m = &map.id;
+    let mut report = Report::default();
+    let mut rooms: Vec<Room> = vec![];
+    let mut openings: Vec<Opening> = vec![];
+    let mut room_index = BTreeMap::new();
+    if map.rooms.len() > MAX_ROOMS {
+        report.error(format!("{m}.rooms"), format!("{} rooms exceed {MAX_ROOMS}", map.rooms.len()));
+    }
+    for (i, r) in map.rooms.iter().enumerate() {
+        let path = format!("{m}.rooms[{i}]");
+        if room_index.insert(r.id.clone(), rooms.len()).is_some() {
+            report.error(format!("{path}.id"), format!("duplicate room ID `{}`", r.id));
+            continue;
+        }
+        let Some((template, t)) = resolved.get(&r.template) else {
+            report.error(format!("{path}.template"), format!("unknown template `{}`", r.template));
+            room_index.remove(&r.id);
+            continue;
+        };
+        if r.turn > 3 {
+            report.error(format!("{path}.turn"), "turn must be 0–3 quarter turns");
+        }
+        if r.at.iter().any(|c| c.abs() > MAX_COORD) {
+            report.error(format!("{path}.at"), format!("{:?} is out of range", r.at));
+        }
+        let size = r.size.unwrap_or(t.size);
+        if r.size.is_some() {
+            if !check_size(size, &format!("{path}.size"), &mut report) {
+                room_index.remove(&r.id);
+                continue;
+            }
+            for p in &t.ports {
+                check_port(p, size, &format!("{path}.size (port {})", p.name), &mut report);
+            }
+        }
+        let turn = r.turn % 4;
+        let mut room = Room {
+            id: r.id.clone(),
+            template: *template,
+            origin: r.at,
+            turn,
+            size: if turn % 2 == 1 { [size[1], size[0], size[2]] } else { size },
+            openings: vec![],
+        };
+        for p in &t.ports {
+            let n = p.face.normal();
+            let half = if n[0] != 0 { size[0] / 2 } else { size[1] / 2 };
+            let t = rotate(n, 1);
+            let local = [n[0] * half + t[0] * p.offset, n[1] * half + t[1] * p.offset];
+            let [dx, dy] = rotate(local, turn);
+            room.openings.push(openings.len());
+            openings.push(Opening {
+                room: rooms.len(),
+                name: p.name.clone(),
+                face: p.face.turned(turn),
+                center: [r.at[0] + dx, r.at[1] + dy, r.at[2] + p.sill],
+                width: p.width,
+                height: p.height,
+                connector: None,
+            });
+        }
+        rooms.push(room);
+    }
+    let room_of = |name: &str, path: &str, report: &mut Report| -> Option<usize> {
+        let r = room_index.get(name).copied();
+        if r.is_none() {
+            report.error(path, format!("unknown room `{name}`"));
+        }
+        r
+    };
+    let spawn = room_of(&map.spawn, &format!("{m}.spawn"), &mut report);
+    let exit = room_of(&map.exit, &format!("{m}.exit"), &mut report);
+
+    // Pair openings.
+    let mut connectors = vec![];
+    if map.connections.len() > MAX_CONNECTORS {
+        report.error(format!("{m}.connections"), format!("{} connections exceed {MAX_CONNECTORS}", map.connections.len()));
+    }
+    for (i, e) in map.connections.iter().enumerate() {
+        let path = format!("{m}.connections[{i}]");
+        let mut end = |k: usize, name: &str, report: &mut Report| -> Option<usize> {
+            let path = format!("{path}[{k}]");
+            let Some((room, port)) = name.split_once('.') else {
+                report.error(path, format!("`{name}` is not `room.port`"));
+                return None;
+            };
+            let r = room_of(room, &path, report)?;
+            let Some(&o) = rooms[r].openings.iter().find(|&&o| openings[o].name == port) else {
+                let names: Vec<_> = rooms[r].openings.iter().map(|&o| openings[o].name.as_str()).collect();
+                report.error(path, format!("unknown port `{name}` (room `{room}` has {})", names.join(", ")));
+                return None;
+            };
+            if let Some(c) = openings[o].connector {
+                report.error(path, format!("`{name}` is already connected by connections[{c}]"));
+                return None;
+            }
+            openings[o].connector = Some(i);
+            Some(o)
+        };
+        let (Some(a), Some(b)) = (end(0, &e.from, &mut report), end(1, &e.to, &mut report)) else {
+            connectors.push(None);
+            continue;
+        };
+        let (oa, ob) = (&openings[a], &openings[b]);
+        let path2 = format!("{path}[2]");
+        let mut bad = |message: String| report.error(&path2, message);
+        if ob.face != oa.face.opposite() {
+            bad(format!("`{}` faces {} but `{}` faces {}: openings must face each other", e.from, oa.face.label(), e.to, ob.face.label()));
+            connectors.push(None);
+            continue;
+        }
+        let n = oa.face.normal();
+        let d = [ob.center[0] - oa.center[0], ob.center[1] - oa.center[1]];
+        let run = d[0] * n[0] + d[1] * n[1];
+        let lateral = d[0] * -n[1] + d[1] * n[0];
+        let rise = ob.center[2] - oa.center[2];
+        let clearance = oa.height.min(ob.height);
+        let mut c = Connector {
+            kind: Kind::Join,
+            from: a,
+            to: b,
+            start: oa.center,
+            dir: n,
+            width: oa.width,
+            run,
+            rise,
+            clearance,
+            steps: 0,
+            tread: 0,
+            step_rise: 0,
+            railings: false,
+        };
+        if lateral != 0 {
+            bad(format!("openings are offset {lateral} cm sideways; use an explicit bend room"));
+        }
+        if oa.width != ob.width {
+            bad(format!("opening widths {} and {} differ", oa.width, ob.width));
+        }
+        if let Some(w) = e.op.width().filter(|&w| w != oa.width) {
+            bad(format!("connector width {w} does not match the {} cm openings", oa.width));
+        }
+        let step_limit = (limits::STEP_HEIGHT * 100.) as i32;
+        match e.op {
+            Op::Join => {
+                if run != 0 || rise != 0 {
+                    bad(format!("a join needs coincident openings, found a {run} cm gap and {rise} cm rise"));
+                } else if oa.height != ob.height {
+                    bad(format!("a shared doorway needs one height, found {} and {}", oa.height, ob.height));
+                }
+            }
+            Op::Corridor { .. } => {
+                c.kind = Kind::Corridor;
+                if run <= 0 || rise != 0 {
+                    bad(format!("a corridor needs a level gap, found run {run} and rise {rise}"));
+                }
+            }
+            Op::Stairs { steps, step_height, step_depth, railings, .. } => {
+                c.kind = Kind::Stairs;
+                (c.steps, c.tread, c.step_rise, c.railings) = (steps, step_depth, rise.signum() * step_height, railings);
+                if steps <= 0 || step_height <= 0 || step_depth <= 0 || step_height > step_limit {
+                    bad(format!("{steps} steps of {step_height} × {step_depth} cm exceed the {step_limit} cm step limit or are empty"));
+                } else if steps * step_depth != run || steps * step_height != rise.abs() {
+                    bad(format!(
+                        "{steps} steps cover {} × {} cm, but the openings are {run} cm apart with a {rise} cm rise",
+                        steps * step_depth,
+                        steps * step_height
+                    ));
+                }
+            }
+            Op::Ramp { length, rise: authored, railings, .. } => {
+                c.kind = Kind::Ramp;
+                c.railings = railings;
+                if length != run || authored != rise {
+                    bad(format!("ramp {length} cm long rising {authored} cm, but the openings are {run} cm apart with a {rise} cm rise"));
+                } else if rise == 0 || rise.abs() as f32 > limits::SLOPE_LIMIT * run as f32 {
+                    bad(format!("ramp rise {rise} over {run} cm is level or steeper than the walkable limit"));
+                }
+            }
+        }
+        connectors.push(Some(c));
+    }
+    report.check()?;
+    let connectors: Vec<Connector> = connectors.into_iter().map(Option::unwrap).collect();
+    let (spawn, exit) = (spawn.unwrap(), exit.unwrap());
+
+    // Volumes: nothing touches unless a connection joins it.
+    let mut report = Report::default();
+    // Each volume lists the earlier volumes it may touch.
+    let mut volumes: Vec<([i32; 6], String, Vec<usize>)> = rooms
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r.volume(), format!("{m}.rooms[{i}]"), vec![]))
+        .collect();
+    for (i, c) in connectors.iter().enumerate() {
+        let (a, b) = (openings[c.from].room, openings[c.to].room);
+        if c.kind == Kind::Join {
+            // Rooms that share a doorway touch.
+            volumes[a.max(b)].2.push(a.min(b));
+        } else {
+            volumes.push((c.volume(), format!("{m}.connections[{i}]"), vec![a, b]));
+        }
+    }
+    for (i, (a, pa, touches)) in volumes.iter().enumerate() {
+        if a.iter().any(|c| c.abs() > MAX_COORD) {
+            report.error(pa, "extends out of range");
+        }
+        for (j, (b, pb, _)) in volumes[..i].iter().enumerate() {
+            if !touches.contains(&j) && !gap(a, b) {
+                report.error(pa, format!("intersects {pb} with less than {WALL} cm between them: an unintended connection"));
+            }
+        }
+    }
+
+    // Travel runs both ways, so every room must be reachable from the spawn.
+    let graph = Graph {
+        id: map.id.clone(),
+        templates: templates.iter().map(|t| t.id.clone()).collect(),
+        rooms,
+        openings,
+        connectors,
+        spawn,
+        exit,
+        budget: Budget::default(),
+    };
+    let reach = graph.reachable(spawn, &[]);
+    for (i, r) in graph.rooms.iter().enumerate() {
+        if !reach[i] {
+            report.error(format!("{m}.rooms[{i}]"), format!("room `{}` is unreachable from the spawn", r.id));
+        }
+    }
+    report.check()?;
+    let mut graph = graph;
+    graph.budget = graph.estimate();
+    let b = graph.budget;
+    let mut report = Report::default();
+    for (name, used, cap) in [
+        ("solids", b.solids, capacity.solids),
+        ("supports", b.supports, capacity.supports),
+        ("lights", b.lights, capacity.lights),
+        ("vertices", b.vertices, capacity.vertices),
+    ] {
+        if used > cap {
+            report.error(m, format!("{used} {name} exceed the capacity of {cap}"));
+        }
+    }
+    report.check()?;
+    Ok(graph)
+}
+
+impl Graph {
+    /// Rooms reachable from `from` while the listed connectors are blocked.
+    pub fn reachable(&self, from: usize, blocked: &[usize]) -> Vec<bool> {
+        let mut seen = vec![false; self.rooms.len()];
+        let mut stack = vec![from];
+        seen[from] = true;
+        while let Some(r) = stack.pop() {
+            for (i, c) in self.connectors.iter().enumerate() {
+                if blocked.contains(&i) {
+                    continue;
+                }
+                let (a, b) = (self.openings[c.from].room, self.openings[c.to].room);
+                for (x, y) in [(a, b), (b, a)] {
+                    if x == r && !seen[y] {
+                        seen[y] = true;
+                        stack.push(y);
+                    }
+                }
+            }
+        }
+        seen
+    }
+
+    /// Independent loops: connections minus rooms plus one connected graph.
+    pub fn loops(&self) -> usize {
+        self.connectors.len() + 1 - self.rooms.len()
+    }
+
+    // Floor, ceiling and four walls per room, plus a jamb and header around
+    // each connected opening; sealed ones stay wall. Each connector adds a floor slab, ceiling, two walls and a
+    // support. Stairs draw one box per step and railings one box per side.
+    fn estimate(&self) -> Budget {
+        let mut b = Budget::default();
+        for r in &self.rooms {
+            b.lights += 1;
+            b.supports += 1;
+            let open = r.openings.iter().filter(|&&o| self.openings[o].connector.is_some()).count();
+            b.solids += 5 + 2 * open;
+            b.vertices += 36 * (6 + 2 * open);
+        }
+        for c in &self.connectors {
+            if c.kind == Kind::Join {
+                continue;
+            }
+            b.supports += 1;
+            b.solids += 4;
+            b.vertices += 36 * (4 + c.steps as usize + 2 * c.railings as usize);
+        }
+        b
+    }
+
+    /// Dense i16 records with no source names. Header, then one record per
+    /// room, opening and connector in source order:
+    /// - header: version, rooms, openings, connectors, spawn, exit
+    /// - room: template, turn, x, y, z, X extent, Y extent, clear height
+    /// - opening: room, face, x, y, z, width, height, connector or -1
+    /// - connector: kind, from, to, x, y, z, dx, dy, width, run, rise,
+    ///   clearance, steps, tread, step rise, railings
+    pub fn records(&self) -> Vec<i16> {
+        let mut out: Vec<i32> = vec![
+            RECORD_VERSION as i32,
+            self.rooms.len() as i32,
+            self.openings.len() as i32,
+            self.connectors.len() as i32,
+            self.spawn as i32,
+            self.exit as i32,
+        ];
+        for r in &self.rooms {
+            out.extend([r.template as i32, r.turn as i32]);
+            out.extend(r.origin);
+            out.extend(r.size);
+        }
+        for o in &self.openings {
+            out.extend([o.room as i32, o.face as i32]);
+            out.extend(o.center);
+            out.extend([o.width, o.height, o.connector.map_or(-1, |c| c as i32)]);
+        }
+        for c in &self.connectors {
+            out.extend([c.kind as i32, c.from as i32, c.to as i32]);
+            out.extend(c.start);
+            out.extend(c.dir);
+            out.extend([c.width, c.run, c.rise, c.clearance, c.steps, c.tread, c.step_rise, c.railings as i32]);
+        }
+        out.into_iter().map(|w| i16::try_from(w).expect("record word range")).collect()
+    }
+
+    /// Readable listing for diagnostics, keyed by dense room index and port.
+    pub fn listing(&self) -> String {
+        let mut s = String::new();
+        let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
+        for (i, r) in self.rooms.iter().enumerate() {
+            writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
+        }
+        let port = |o: usize| format!("{}.{}", self.openings[o].room, self.openings[o].name);
+        for o in &self.openings {
+            if o.connector.is_none() {
+                writeln!(s, "SEALED  {}.{}  face={}  center={}", o.room, o.name, o.face.label(), v(o.center)).unwrap();
+            }
+        }
+        for c in &self.connectors {
+            let head = format!(
+                "from={}  to={}  start={}  dir=({},{})\n        width={}",
+                port(c.from), port(c.to), v(c.start), c.dir[0], c.dir[1], c.width
+            );
+            match c.kind {
+                Kind::Join => writeln!(s, "JOIN    from={}  to={}  at={}", port(c.from), port(c.to), v(c.start)),
+                Kind::Corridor => writeln!(s, "CORRIDOR {head}  run={}  clearance={}", c.run, c.clearance),
+                Kind::Stairs => writeln!(
+                    s,
+                    "STAIRS  {head}  count={}  tread={}  risePerStep={}\n        end={}",
+                    c.steps, c.tread, c.step_rise, v(c.end())
+                ),
+                Kind::Ramp => writeln!(s, "RAMP    {head}  run={}  rise={}\n        end={}", c.run, c.rise, v(c.end())),
+            }
+            .unwrap();
+        }
+        writeln!(s, "SPAWN   {}  EXIT {}", self.spawn, self.exit).unwrap();
+        s
+    }
+}
+
+// ----- In-memory fixtures -----
+
+/// The junction and hall templates of #153.
+pub fn templates() -> Vec<Template> {
+    let port = |name, face| PortDef::new(name, face, 300, 300);
+    vec![
+        Template {
+            id: "junction".into(),
+            extends: None,
+            size: Some([600, 600, 450]),
+            ports: Some(vec![
+                port("n", Face::North),
+                port("s", Face::South),
+                port("e", Face::East),
+                port("w", Face::West),
+            ]),
+        },
+        Template { id: "hall".into(), extends: Some("junction".into()), size: Some([1000, 1200, 600]), ports: None },
+    ]
+}
+
+pub const CORRIDOR: Op = Op::Corridor { width: 300 };
+
+/// The five-room freight loop of #153: a main route through the cargo hall
+/// and an enclosed service tunnel 4 m up, climbed by stairs and left by a
+/// ramp. Both rejoin at `join`.
+pub fn freight() -> Map {
+    let room = RoomDef::new;
+    Map {
+        id: "freight".into(),
+        spawn: "fork".into(),
+        exit: "join".into(),
+        rooms: vec![
+            room("fork", "junction", [0, 0, 0]),
+            room("cargo", "hall", [0, 1200, 0]),
+            room("a", "junction", [-1800, 0, 400]),
+            room("b", "junction", [-1800, 2400, 400]),
+            room("join", "junction", [0, 2400, 0]),
+        ],
+        connections: vec![
+            Edge::new("fork.n", "cargo.s", CORRIDOR),
+            Edge::new("cargo.n", "join.s", CORRIDOR),
+            Edge::new(
+                "fork.w",
+                "a.e",
+                Op::Stairs { width: 300, steps: 20, step_height: 20, step_depth: 60, railings: true },
+            ),
+            Edge::new("a.n", "b.s", CORRIDOR),
+            Edge::new("b.e", "join.w", Op::Ramp { width: 300, length: 1200, rise: -400, railings: true }),
+        ],
+    }
+}
+
+/// The overpass of #151 as a graph: a lower passage runs east–west at Z=0
+/// under a deck that crosses north–south at Z=400 through the origin. The
+/// floors connect only through stairs at the north-east corner.
+pub fn overpass(deck: i32) -> Map {
+    let room = RoomDef::new;
+    let steps = deck / 20;
+    Map {
+        id: "overpass".into(),
+        spawn: "w".into(),
+        exit: "n".into(),
+        rooms: vec![
+            room("w", "junction", [-1500, 0, 0]),
+            room("e", "junction", [1500, 0, 0]),
+            room("s", "junction", [0, -1500, deck]),
+            room("n", "junction", [0, 1500, deck]),
+            room("ne", "junction", [1500, 1500, deck]),
+        ],
+        connections: vec![
+            Edge::new("w.e", "e.w", CORRIDOR),
+            Edge::new("s.n", "n.s", CORRIDOR),
+            Edge::new(
+                "e.n",
+                "ne.s",
+                Op::Stairs { width: 300, steps, step_height: 20, step_depth: 900 / steps, railings: true },
+            ),
+            Edge::new("ne.w", "n.e", CORRIDOR),
+        ],
+    }
+}
+
+/// Rotate a whole map by quarter turns about the world origin, then move it.
+pub fn transformed(map: &Map, turn: u8, offset: [i32; 3]) -> Map {
+    let mut map = map.clone();
+    for r in &mut map.rooms {
+        let [x, y] = rotate([r.at[0], r.at[1]], turn);
+        r.at = [x + offset[0], y + offset[1], r.at[2] + offset[2]];
+        r.turn = (r.turn + turn) % 4;
+    }
+    map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn freight_graph() -> Graph {
+        compile(&templates(), &freight()).unwrap()
+    }
+
+    fn errors(templates: &[Template], map: &Map) -> Vec<String> {
+        compile(templates, map).unwrap_err().iter().map(|d| d.to_string()).collect()
+    }
+
+    fn rejects(edit: impl FnOnce(&mut Vec<Template>, &mut Map), expected: &str) {
+        let (mut t, mut m) = (templates(), freight());
+        edit(&mut t, &mut m);
+        let found = errors(&t, &m);
+        assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+    }
+
+    fn room(g: &Graph, id: &str) -> usize {
+        g.rooms.iter().position(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn freight_loop_resolves_the_worked_example() {
+        let g = freight_graph();
+        assert_eq!((g.rooms.len(), g.openings.len(), g.connectors.len(), g.loops()), (5, 20, 5, 1));
+        // The hall inherits its ports and recomputes the face centres.
+        let cargo = &g.rooms[1];
+        let s = &g.openings[cargo.openings[1]];
+        assert_eq!((s.name.as_str(), s.center), ("s", [0, 600, 0]));
+        let runs: Vec<_> = g.connectors.iter().map(|c| (c.kind, c.run, c.rise)).collect();
+        assert_eq!(
+            runs,
+            [
+                (Kind::Corridor, 300, 0),
+                (Kind::Corridor, 300, 0),
+                (Kind::Stairs, 1200, 400),
+                (Kind::Corridor, 1800, 0),
+                (Kind::Ramp, 1200, -400),
+            ]
+        );
+        // Ten openings are used, the other ten are sealed.
+        assert_eq!(g.openings.iter().filter(|o| o.connector.is_none()).count(), 10);
+        let listing = g.listing();
+        let stairs = "STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)\n        \
+                      width=300  count=20  tread=60  risePerStep=20\n        end=(-1500,0,400)";
+        assert!(listing.contains(stairs), "{listing}");
+        assert_eq!(g.budget, Budget { solids: 65, supports: 10, lights: 5, vertices: 3384 });
+    }
+
+    #[test]
+    fn each_route_connects_while_the_other_is_blocked() {
+        let g = freight_graph();
+        let (fork, join) = (room(&g, "fork"), room(&g, "join"));
+        let main = [0, 1];
+        let service = [2, 3, 4];
+        for blocked in [&main[..], &service[..]] {
+            assert!(g.reachable(fork, blocked)[join]);
+            assert!(g.reachable(join, blocked)[fork], "backwards");
+        }
+        // Blocking one edge of each route cuts the loop.
+        assert!(!g.reachable(fork, &[1, 3])[join]);
+        assert!(!g.reachable(join, &[0, 4])[fork]);
+    }
+
+    #[test]
+    fn compilation_is_deterministic() {
+        let (a, b) = (freight_graph(), freight_graph());
+        assert_eq!(a, b);
+        assert_eq!(a.records(), b.records());
+        assert_eq!(a.records()[..6], [1, 5, 20, 5, 0, 4]);
+        assert_eq!(a.records().len(), 6 + 5 * 8 + 20 * 8 + 5 * 16);
+    }
+
+    #[test]
+    fn rotated_and_translated_maps_keep_their_connections() {
+        let base = freight_graph();
+        for turn in 0..4 {
+            let offset = [700, -1300, 200];
+            let g = compile(&templates(), &transformed(&freight(), turn, offset)).unwrap();
+            for (a, b) in base.openings.iter().zip(&g.openings) {
+                let [x, y] = rotate([a.center[0], a.center[1]], turn);
+                assert_eq!(b.center, [x + offset[0], y + offset[1], a.center[2] + offset[2]]);
+                assert_eq!((b.face, b.connector), (a.face.turned(turn), a.connector));
+            }
+            for (a, b) in base.connectors.iter().zip(&g.connectors) {
+                assert_eq!((b.run, b.rise, b.dir), (a.run, a.rise, rotate(a.dir, turn)));
+            }
+            assert_eq!(g.budget, base.budget);
+        }
+    }
+
+    #[test]
+    fn overpass_crosses_without_connecting_floors() {
+        for turn in 0..4 {
+            let map = transformed(&overpass(400), turn, [-900, 2500, 100]);
+            let g = compile(&templates(), &map).unwrap();
+            let (lower, deck) = (&g.connectors[0], &g.connectors[1]);
+            let (a, b) = (lower.volume(), deck.volume());
+            // The deck passes over the lower passage with room for its slab.
+            assert!(b[2] - a[5] >= WALL && a[2] == 100 && b[2] == 500);
+            // Blocking the stairs leaves the floors disconnected.
+            let (w, n) = (room(&g, "w"), room(&g, "n"));
+            assert!(g.reachable(w, &[])[n]);
+            assert!(!g.reachable(w, &[2])[n] && !g.reachable(n, &[2])[w]);
+        }
+        // Lowering the deck by a metre runs it into the passage below.
+        let low = errors(&templates(), &overpass(300));
+        assert_eq!(low, ["overpass.connections[1]: intersects overpass.connections[0] with less than 20 cm between them: an unintended connection"]);
+    }
+
+    #[test]
+    fn diagnose_missing_endpoints() {
+        rejects(|_, m| m.connections[2].to = "a.x".into(), "freight.connections[2][1]: unknown port `a.x` (room `a` has n, s, e, w)");
+        rejects(|_, m| m.connections[0].from = "nowhere.n".into(), "freight.connections[0][0]: unknown room `nowhere`");
+        rejects(|_, m| m.connections[0].from = "fork".into(), "is not `room.port`");
+        rejects(|_, m| m.connections[1].to = "join.w".into(), "freight.connections[4][1]: `join.w` is already connected by connections[1]");
+        rejects(|_, m| m.spawn = "lift".into(), "freight.spawn: unknown room `lift`");
+        rejects(|_, m| m.rooms[2].template = "bend".into(), "freight.rooms[2].template: unknown template `bend`");
+        rejects(|_, m| m.rooms[3].id = "a".into(), "freight.rooms[3].id: duplicate room ID `a`");
+    }
+
+    #[test]
+    fn diagnose_incompatible_joins() {
+        // Facing the same way.
+        rejects(|_, m| m.rooms[2].turn = 2, "`fork.w` faces -X but `a.e` faces -X");
+        // Shift the upper tunnel sideways.
+        rejects(|_, m| m.rooms[3].at[0] += 100, "offset");
+        rejects(|_, m| m.connections[0].op = Op::Corridor { width: 250 }, "connector width 250 does not match the 300 cm openings");
+        rejects(|_, m| m.rooms[3].at[2] = 420, "freight.connections[3][2]: a corridor needs a level gap");
+        rejects(
+            |_, m| m.connections[2].op = Op::Stairs { width: 300, steps: 10, step_height: 40, step_depth: 120, railings: false },
+            "exceed the 30 cm step limit",
+        );
+        rejects(
+            |_, m| m.connections[2].op = Op::Stairs { width: 300, steps: 20, step_height: 20, step_depth: 50, railings: false },
+            "20 steps cover 1000 × 400 cm, but the openings are 1200 cm apart",
+        );
+        // Written backwards, the ramp climbs.
+        rejects(|_, m| m.connections[4] = Edge::new("join.w", "b.e", m.connections[4].op), "rising -400 cm, but the openings are 1200 cm apart with a 400 cm rise");
+        rejects(|t, _| t[0].ports.as_mut().unwrap()[3].width = 280, "opening widths 300 and 280 differ");
+    }
+
+    #[test]
+    fn diagnose_templates_and_volumes() {
+        rejects(|t, _| t[0].extends = Some("hall".into()), "templates.junction.extends: inheritance cycle junction → hall → junction");
+        rejects(|t, _| t[1].extends = Some("bend".into()), "templates.hall.extends: unknown template `bend`");
+        rejects(|t, _| t[0].ports.as_mut().unwrap()[1].name = "n".into(), "templates.junction.ports.n: duplicate port name");
+        rejects(|t, _| t[0].ports.as_mut().unwrap()[0].offset = 200, "templates.junction.ports.n.width");
+        rejects(|t, _| t[0].ports.as_mut().unwrap()[0].height = 460, "templates.junction.ports.n.height");
+        rejects(|t, _| t[1].size = Some([1000, 1201, 600]), "templates.hall.size");
+        // A hall wide enough to reach the upper tunnel would open a lateral
+        // shortcut between the routes.
+        rejects(
+            |_, m| m.rooms[1].size = Some([3400, 1200, 600]),
+            "freight.connections[3]: intersects freight.rooms[1] with less than 20 cm",
+        );
+        // A dead end with no connection is unreachable.
+        rejects(|_, m| m.rooms.push(RoomDef::new("store", "junction", [-4000, 0, 400])), "room `store` is unreachable from the spawn");
+        let errors = compile_within(&templates(), &freight(), Budget { lights: 4, ..Budget::CAPACITY }).unwrap_err();
+        assert_eq!(errors[0].to_string(), "freight: 5 lights exceed the capacity of 4");
+    }
+
+    #[test]
+    fn optional_dead_end_and_join_rooms() {
+        let mut map = freight();
+        // A store off the upper tunnel's bend, sharing a doorway with it.
+        map.rooms.push(RoomDef::new("store", "junction", [-2400, 0, 400]));
+        map.connections.push(Edge::new("a.w", "store.e", Op::Join));
+        let g = compile(&templates(), &map).unwrap();
+        assert_eq!((g.connectors[5].kind, g.connectors[5].run, g.loops()), (Kind::Join, 0, 1));
+        assert!(g.listing().contains("JOIN    from=2.w  to=5.e  at=(-2100,0,400)"));
+        // The store hangs off the service route only.
+        assert!(!g.reachable(room(&g, "store"), &[2, 3])[0]);
+    }
+}

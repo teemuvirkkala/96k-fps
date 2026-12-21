@@ -5,6 +5,8 @@ use std::fmt::Write;
 
 #[path = "src/annex.rs"]
 mod annex;
+#[path = "src/graph.rs"]
+pub mod graph;
 use annex::{PORT, Run};
 
 struct ReinforcedExit {
