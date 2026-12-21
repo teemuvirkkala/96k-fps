@@ -7,6 +7,8 @@ use std::fmt::Write;
 mod annex;
 #[path = "src/graph.rs"]
 pub mod graph;
+#[path = "src/structure.rs"]
+pub mod structure;
 use annex::{PORT, Run};
 
 struct ReinforcedExit {
@@ -335,7 +337,7 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         pub(super) const TERMINAL_WIDTH: f32 = {:.2};
         pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
         pub(super) const EXTRA_VERTICES: usize = {};
-        macro_rules! annex {{ ($s:ident) => {{{{ {} }}}} }}
+        pub(super) const PARTS: [Part; {}] = {:?};
         ",
         rear as f64 / 100.,
         start as f64 / 100.,
@@ -344,7 +346,8 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         terminal_end as f64 / 100.,
         terminal.as_ref().map_or(0., |t| t.half_width as f64 / 100.),
         plan.vertices,
-        plan.calls
+        plan.parts.len(),
+        plan.parts
     );
     panels.extend(prefabs::decorations());
     if !panels.is_empty() {
@@ -404,7 +407,8 @@ mod tests {
         runs[1].count = 2;
         let (source, _, end) = generate(&sections, &runs);
         assert_eq!(end, -6050);
-        assert!(source.contains("segment(0, -24.00, -21.50"));
+        // The first passage's deck spans render z -24.00..-21.50.
+        assert!(source.contains("at: [-150, 2150, -10], size: [300, 250, 10]"));
     }
 
     #[test]

@@ -26,7 +26,9 @@ Collision has two kinds of record:
 
 Each frame the horizontal move is split into substeps of at most 50 cm, under
 twice the radius, so boosted movement cannot skip a solid. Each substep resolves
-X then Y as before, sliding along walls:
+X then Y as before, sliding along walls. Since
+[ADR-0042](0042-structural-records.md), solids alone confine the body: the
+hand-kept room bounds are gone.
 
 1. A solid blocks the move when it overlaps the footprint, its top is above the
    step limit and its underside is below the head. The player stops at its face.

@@ -1,7 +1,7 @@
 // Host-only chain. Each run snaps its near anchor to the previous far opening.
 // Coordinates are centimetres, +Z points back toward the lift.
+use super::structure::{self, Count, Part, BOX, FIT, SOLID, WALL};
 use super::{Cargo, Section};
-use std::fmt::Write;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Opening {
@@ -37,7 +37,15 @@ pub struct Plan {
     // The slab's armor rating: shots need at least this much piercing.
     pub armor: u32,
     pub vertices: usize,
-    pub calls: String,
+    /// Structural records in gameplay centimetres (render z is -Y).
+    pub parts: Vec<Part>,
+    /// What the parts generate, counted by their own expansion.
+    pub count: Count,
+}
+
+// A target record in gameplay space from a render-space box in centimetres.
+fn render_box(kind: u8, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) -> Part {
+    Part::new(kind, [lo[0], -hi[2], lo[1]], [hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]], mat, flags)
 }
 
 pub fn expand(runs: &[Run], start: i32) -> Plan {
@@ -48,8 +56,12 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         damage: 0,
         armor: 2,
         vertices: 0,
-        calls: String::new(),
+        parts: vec![],
+        count: Count::default(),
     };
+    // Lamps and the breach door take target IDs after all cargo.
+    let mut lamps = vec![];
+    let mut door = None;
     let mut ids = std::collections::BTreeSet::new();
     let mut anchor = (start, PORT);
     let mut breach = false;
@@ -58,7 +70,8 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
     const BASE_CARGO: usize = 7;
     const BASE_LIGHTS_AND_DOORS: usize = 7;
     let mut next = BASE_CARGO;
-    let mut solids = 21 + if runs.is_empty() { 0 } else { 3 };
+    // Static shell, bulkheads, lift and end walls outside the chain.
+    let mut solids = 25 + if runs.is_empty() { 2 } else { 4 };
     for run in runs {
         assert!(
             !run.id.is_empty() && ids.insert(run.id),
@@ -79,11 +92,10 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
             assert!(damage < 300, "invalid initial door damage");
             plan.damage = damage;
             plan.armor = 2 + run.reinforced as u32;
-            solids += 1;
-            plan.vertices += 30 + 36;
-            writeln!(plan.calls, "$s.breach({:.2}, {:.2}, {:.2});",
-                anchor.0 as f64 / 100., run.near.half as f64 / 100.,
-                run.near.height as f64 / 100.).unwrap();
+            let (z, half, height) = (anchor.0, run.near.half, run.near.height);
+            door = Some(plan.parts.len());
+            plan.parts.push(render_box(BOX, [-half, 0, z - 10], [half, height, z + 10], [8, -1, 8], FIT | SOLID));
+            plan.parts.push(render_box(BOX, [-70, height + 3, z - 22], [70, height + 17, z + 22], [10; 3], FIT));
         }
         for _ in 0..run.count {
             let low = anchor.0 - run.length;
@@ -100,7 +112,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
                 "target capacity"
             );
             let mut cargo = run.cargo.clone();
-            solids += 2 + cargo.iter().filter(|c| c.support.is_none()).count();
+            solids += cargo.iter().filter(|c| c.support.is_none()).count();
             for c in &mut cargo {
                 assert!(c.id < run.cargo.len() && c.support.is_none_or(|p| p < run.cargo.len()));
                 c.id += next;
@@ -123,33 +135,42 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
                 cargo,
                 panels: vec![],
             });
-            let i = plan.lights.len();
             plan.lights.push(low + run.length / 2);
             plan.end = low;
-            // Floor, ceiling, two walls, two headers, fixture, optional jambs.
-            plan.vertices += 12 + 48 + 60 + 36;
-            for port in [run.near, run.far] {
-                if run.half > port.half {
-                    plan.vertices += 48;
-                    solids += 2;
-                }
+            // Deck, ceiling and side walls out to the 4.2 m shell, then a
+            // doorway wall at each end and the lamp.
+            let (w, len) = (run.half, run.length);
+            let shell = 420 - w;
+            let part = |kind, at, size, mat, flags| Part::new(kind, at, size, mat, flags);
+            plan.parts.extend([
+                part(BOX, [-w, -high, -10], [2 * w, len, 10], [-1, -1, 0], 0),
+                part(BOX, [-w, -high, 460], [2 * w, len, 10], [-1, 2, -1], 0),
+                part(BOX, [-420, -high, 0], [shell, len, 460], [1, -1, -1], SOLID),
+                part(BOX, [w, -high, 0], [shell, len, 460], [1, -1, -1], SOLID),
+            ]);
+            for (y, port) in [(-low - 20, run.far), (-high, run.near)] {
+                let mut wall = part(WALL, [-w, y, 0], [2 * w, 20, 460], [2, 2, -1], SOLID);
+                wall.arg = [(w - port.half) as i16, (2 * port.half) as i16, 0, port.height as i16];
+                plan.parts.push(wall);
             }
-            let args = [
-                low,
-                high,
-                run.half,
-                run.far.half,
-                run.far.height,
-                run.near.half,
-                run.near.height,
-            ]
-            .map(|cm| format!("{:.2}", cm as f64 / 100.))
-            .join(", ");
-            writeln!(plan.calls, "$s.segment({i}, {args});").unwrap();
+            let c = low + len / 2;
+            lamps.push(plan.parts.len());
+            plan.parts.push(part(BOX, [-70, -c - 35, 440], [140, 70, 20], [2, 4, 2], FIT | structure::LIGHT));
         }
     }
+    // Lamps follow the five corridor and bay lights, the lift and then the door.
+    let light = next + 5;
+    for (i, &p) in lamps.iter().enumerate() {
+        plan.parts[p].target = (light + i) as i8;
+    }
+    if let Some(p) = door {
+        plan.parts[p].target = (light + lamps.len() + 1) as i8;
+    }
+    plan.count = Count::of(&plan.parts);
+    solids += plan.count.solids;
+    plan.vertices += plan.count.vertices;
     // Reserve room for the terminal's walls and cargo when a chain is present.
-    assert!(solids <= if runs.is_empty() { 32 } else { 63 }, "collision capacity");
+    assert!(solids <= if runs.is_empty() { 32 } else { 79 }, "collision capacity");
     plan.vertices += (next - BASE_CARGO) * 66;
     plan
 }

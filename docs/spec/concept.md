@@ -129,8 +129,14 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
-joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)). The
-runtime still builds the connected chain until #151 generates from the records.
+joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)).
+Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
+local transform, extents, materials and a collision policy. One expansion in
+`src/structure.rs` turns each record into render boxes, solids, walkable
+supports and target ranges. Wasm builds the world with it, and the host counts
+budgets with it. The connected chain ships as records. Room graphs lower to
+records and are tested in the runtime. Selecting one for the page waits on
+generated lights, probes and contact.
 
 ### Procedural asset target
 

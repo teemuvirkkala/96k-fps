@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.21.0-alpha
+
+- Build the connected rooms, their doorways, lamps and the breach door from structural records. The same expansion gives the mesh, the solids and the target ranges ([ADR-0042](docs/adr/0042-structural-records.md)).
+- Walls alone confine the player: the hand-kept room bounds are gone. The lift door's solid rises with the slab, so you pass once it clears your head.
+- Lower room graphs to the same records, with open bridges, smooth stairs, ramps, trim handrails and destructible doors. Count each map's solids, supports and vertices from the records and fail the build on overflow.
+
 ## 0.20.0-alpha
 
 - Choose 256² textures for faster startup on phones. The default stays at 512² and existing 1024² choices carry over.

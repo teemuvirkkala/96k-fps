@@ -5,7 +5,11 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.20.0-alpha** adds a faster texture setting and startup timings.
+**Version 0.21.0-alpha** builds the connected rooms and their doors from
+[structural records](docs/adr/0042-structural-records.md) that give the mesh
+and the collision together. The lift door blocks until it clears your head.
+
+Version 0.20.0-alpha added a faster texture setting and startup timings.
 Open **Pause → Textures (reloads)** and choose **256** for a faster start,
 **512** for the default or **1024** for sharper materials. The choice persists.
 
@@ -65,9 +69,9 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
 | JS + shaders | 43,094 | 18,555 |
-| wasm | 42,937 | 23,010 |
-| Payload (JS + wasm together) | 86,034 | 43,515 |
-| **dist/index.html** | | **44,279 (45.0% of the budget)** |
+| wasm | 44,370 | 23,699 |
+| Payload (JS + wasm together) | 87,467 | 44,061 |
+| **dist/index.html** | | **44,825 (45.6% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -244,7 +248,8 @@ so it must be served over HTTP, not opened as a file.
 
 ```
 build.rs, rooms.rs  validate sections and emit placement calls during the Cargo build
-src/graph.rs        host room-graph compiler: openings, connectors and checks
+src/graph.rs        host room-graph compiler: openings, connectors, checks and lowering
+src/structure.rs    structural records: one expansion into mesh, solids and supports
 src/lib.rs          Wasm exports and static storage
 src/math.rs         shared numeric helpers
 src/materials.rs    texture programs and material generation
