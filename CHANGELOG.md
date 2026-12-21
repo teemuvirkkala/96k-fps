@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.34.0-alpha
+
+- Light the weapon from the room's panels ([ADR-0058](docs/adr/0058-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag` and lights each finish with every panel's GGX and diffuse response. The ambient and analytic reflections scale with the light around the weapon. The gun now dims in dark stretches, takes the panels' tint, and flickers with the failing tube above it. In the corridor's typical light it looks as before.
+- The overlay redraws when a panel's live power changes or the player moves 10 cm.
+- `npm run shot:materials` lights its sweep with one reference panel in the old key light's direction, and its output matches the previous one within 0.0015.
+- The page grows by 347 bytes to 51,866.
+
 ## 0.33.0-alpha
 
 - Recess the Longrail scope glass in its rims (#182, [ADR-0057](docs/adr/0057-recessed-scope-glass.md)). The eyecup and objective ring are hollow, chamfered rubber, and each glass sits a few millimetres inside. Tube rows accept a `bore` radius.
