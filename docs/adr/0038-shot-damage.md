@@ -13,7 +13,7 @@ Every Splitrail mode states its shot in the recipes. One 30-unit pool funds all 
 | Normal | 1 | 30 | 3 | 0 |
 | High Power | 10 | 30 | 100 | 2 |
 | Longrail | 3 | 10 | 10 body, 50 head | 1 |
-| Launcher | 15 | 2 | 150 | 3 |
+| Launcher | 15 | 2 | 200 | 3 |
 
 **Recipes.** A mode sets `energy`, `damage`, `piercing` and an optional
 `headshot`. A High Power mode also sets `charged: {damage, piercing}` next to
@@ -63,7 +63,7 @@ intact reinforced door (`Some(0)`, AR 3). Door cracks still draw in units of 100
 Consequences: three High Power hits or two launcher hits break a fresh normal
 door. High Power never damages the reinforced door, and two launcher hits break it.
 Normal and Longrail bolts damage no current target. The pre-damaged bay door takes
-two charged or two launcher hits. A launcher bolt no longer breaks it alone.
+two charged hits or one launcher hit (200 damage).
 
 ## Reproduce
 

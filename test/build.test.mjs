@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 // Shot profiles from the recipes: [damage, piercing].
-const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [150, 3];
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 const BUDGET = 96 * 1024;
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
@@ -638,7 +638,7 @@ test('a bolt keeps the profile of the mode that fired it', () => {
   e.projectile_advance(1);
   assert.equal(e.projectile_event_count(), 1);
   const event = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5);
-  assert.equal(event[3], 150, 'the launcher hit lands after the switch with launcher damage');
+  assert.equal(event[3], 200, 'the launcher hit lands after the switch with launcher damage');
 });
 
 test('launch ignores frame rate and recoil; only the camera, mode and layout place it', () => {
@@ -784,11 +784,13 @@ test('two heavy hits remove a fresh lift door; the destruction happens once', ()
   const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   for (let i = 0; i < 45; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
   assert.equal(e.shoot(...HEAVY), 0);
-  assert.equal(f[90], 1.5);
+  assert.equal(f[90], 2);
   assert.equal(e.shoot(...HEAVY), count - 36);
   assert.equal(f[90], 3);
   assert.equal(f[89], 2, 'one rebuild');
   e.frame(0, 0, 0, 0, 0, 0, 1);
-  e.shoot(...HEAVY);
-  assert.equal(f[89], 0, 'no second destruction');
+  // The next bolt passes the empty lift frame and breaks the bay door behind,
+  // which starts at 200 HP. The lift is not destroyed again.
+  assert.equal(e.shoot(...HEAVY), count - 36 - 30);
+  assert.deepEqual([f[90], f[91]], [3, 3]);
 });

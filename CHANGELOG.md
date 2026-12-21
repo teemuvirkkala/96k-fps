@@ -4,8 +4,8 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.17.0-alpha
 
-- Give each Splitrail mode its own energy cost, damage and piercing: Normal 1/3/0, High Power 10/100/2, Longrail 3/10 (50 on a head hit)/1 and Launcher 15/150/3.
-- Give doors, cargo and light fixtures hit points and armor. Three High Power or two Launcher hits break a fresh door. Only the Launcher pierces a reinforced door. The Launcher no longer breaks the bay door with one hit.
+- Give each Splitrail mode its own energy cost, damage and piercing: Normal 1/3/0, High Power 10/100/2, Longrail 3/10 (50 on a head hit)/1 and Launcher 15/200/3.
+- Give doors, cargo and light fixtures hit points and armor. Three High Power or two Launcher hits break a fresh door. Only the Launcher pierces a reinforced door. One Launcher hit still breaks the pre-damaged bay door.
 - Count shots of the active mode on the rifle and in tap controls. Show Cooling only while reloading.
 - Rust answers every trigger press and launches bolts itself, so recoil, reduced motion and frame rate never move a shot.
 - List each mode's accessories in its recipe. Normal allows only the flashlight.

@@ -6,7 +6,7 @@ import {inflateRawSync} from 'node:zlib';
 import {measureMesh} from '../tools/level-map.mjs';
 import {readLayout} from '../tools/layout.mjs';
 // Shot profiles from the recipes: [damage, piercing].
-const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [150, 3];
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 test('reinforced exit resists fire, breach the bay door and walk back', () => {
   // Read the generated layout, then exercise the actual packed default page.

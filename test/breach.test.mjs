@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {readLayout} from '../tools/layout.mjs';
 // Shot profiles from the recipes: [damage, piercing].
-const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [150, 3];
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 // The breaching prototype is a separate fixture (BREACH=1). Its bay door is
 // intact and reinforced: 300 HP, armor 3. Only the launcher pierces it.
@@ -53,7 +53,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   for (let i = 0; i < 10; i++) step(1);
   near(f[18], -25.55);
 
-  // A launcher bolt keeps its 150 damage and piercing 3 after a switch to
+  // A launcher bolt keeps its 200 damage and piercing 3 after a switch to
   // the base before impact.
   assert.equal(e.weapon_select(2, 0), 1);
   assert.equal(e.weapon_event(1, 900), 1);
@@ -64,8 +64,8 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   e.projectile_advance(1);
   assert.equal(e.projectile_event_count(), 1);
   const event = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5);
-  assert.deepEqual([event[3], event[4]], [150, 0]);
-  near(f[damage], 1.5);
+  assert.deepEqual([event[3], event[4]], [200, 0]);
+  near(f[damage], 2);
   assert.equal(slab(), 30);
 
   // The second heavy hit reaches zero and the slab dissolves once.
@@ -87,13 +87,13 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   near(f[damage], 0);
 });
 
-test('the default bay door starts 100 HP down: two heavy or two charged hits break it', () => {
+test('the default bay door starts at 200 HP: one heavy or two charged hits break it', () => {
   const html = readFileSync(new URL('../dist/index.html', import.meta.url));
   const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
   const payload = inflateRawSync(html.subarray(html.length - n));
   const js = payload[0] | payload[1] << 8 | payload[2] << 16;
   const e = new WebAssembly.Instance(new WebAssembly.Module(payload.subarray(3 + js))).exports;
-  for (const shot of [HEAVY, CHARGED]) {
+  for (const [shot, hits] of [[HEAVY, 1], [CHARGED, 2]]) {
     const count = e.init();
     const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
     const step = z => e.frame(.05, 0, 0, z, 0, 0, 1);
@@ -106,7 +106,7 @@ test('the default bay door starts 100 HP down: two heavy or two charged hits bre
     assert.equal(e.shoot(...NORMAL), 0);
     assert.equal(e.shoot(...SNIPER), 0);
     assert.equal(f[91], 1, 'normal and sniper bolts cannot damage it');
-    assert.equal(e.shoot(...shot), 0, 'no launcher one-shot');
+    if (hits == 2) assert.equal(e.shoot(...shot), 0, 'the first charged hit leaves 100 HP');
     assert.equal(e.shoot(...shot), count - 30);
     assert.equal(f[91], 3);
   }

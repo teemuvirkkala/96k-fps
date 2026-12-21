@@ -167,7 +167,7 @@ test('compiled rules provide projectile speeds, energy, damage and piercing', ()
   const stats = slot => [6, 8, 9, 10, 11, 12].map(f => w.weapon_rule(slot, f));
   assert.deepEqual(stats(0), [1, 3, 0, 100, 2, 3]);
   assert.deepEqual(stats(1), [3, 10, 1, 0, 0, 50]);
-  assert.deepEqual(stats(2), [15, 150, 3, 0, 0, 150]);
+  assert.deepEqual(stats(2), [15, 200, 3, 0, 0, 200]);
   // Charge travels at half its mode's compiled speed.
   assert.equal(w.weapon_rule(0, 7) / 2, 62.5);
   assert.equal(w.weapon_rule(1, 7), 250);

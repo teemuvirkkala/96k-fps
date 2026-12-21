@@ -12,7 +12,7 @@
   "speed": 40,
   "zoom": 2,
   "energy": 15,
-  "damage": 150,
+  "damage": 200,
   "piercing": 3,
   "accessories": ["flashlight", "scope"],
   "caliber": 0.09,

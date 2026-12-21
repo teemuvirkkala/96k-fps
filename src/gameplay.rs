@@ -343,7 +343,7 @@ mod tests {
         for armor in [2, 3] {
             assert_eq!(normal.against(armor, false), 0);
             assert_eq!(sniper.against(armor, true), 0);
-            assert_eq!(heavy.against(armor, false), 150);
+            assert_eq!(heavy.against(armor, false), 200);
         }
         assert_eq!(charged.against(2, false), 100);
         assert_eq!(charged.against(3, false), 0, "piercing 2 cannot hurt armor 3");

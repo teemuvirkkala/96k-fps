@@ -192,7 +192,7 @@ states its shot ([ADR-0038](../adr/0038-shot-damage.md)):
 | Normal | 1 | 30 | 3 | 0 |
 | High Power | 10 | 30 | 100 | 2 |
 | Longrail / sniper | 3 | 10 | 10 body, 50 head | 1 |
-| Heavy launcher | 15 | 2 | 150 | 3 |
+| Heavy launcher | 15 | 2 | 200 | 3 |
 
 Rust refuses a shot the pool cannot pay for and keeps the leftover energy for a
 cheaper mode. High Power costs ten on a successful release; a cancelled charge

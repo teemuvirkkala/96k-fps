@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 // Shot profiles from the recipes: [damage, piercing].
-const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [150, 3];
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 // Exercise the actual production Wasm and real collision, not a diagnostics pose.
 test('terminal routes connect and the hidden speed boost is collected once', () => {
