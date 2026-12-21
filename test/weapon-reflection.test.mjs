@@ -26,3 +26,21 @@ test('weapon reflections follow the corridor at neutral and quarter-turn camera 
   assert.match(shader, /vec3 corridorR=vec3\(forward\.x\*r\.x\+right\.x\*r\.z,r\.y,forward\.y\*r\.x\+right\.y\*r\.z\);/);
 });
 
+
+test('the weapon takes its light from the room panels, not a fixed key light (ADR-0058)', () => {
+  // The same light rows and live power as room.frag, one loop over every panel.
+  assert.match(shader, /uniform vec4 L\[LIGHT_ROWS\];/);
+  assert.match(shader, /uniform vec3 E;/);
+  assert.match(shader, /for\(int i=0;i<LIGHT_COUNT;i\+\+\)\{/);
+  assert.match(shader, /vec4 c=L\[i\+LIGHT_COUNT\];/);
+  assert.match(shader, /c\.rgb\*c\.w\*/);
+  // Panels reach weapon space through the same corridor basis as reflections.
+  assert.match(shader, /vec3 s=vec3\(dot\(d\.xz,forward\),d\.y,dot\(d\.xz,right\)\)\/dist/);
+  assert.doesNotMatch(shader, /vec3 sun=/);
+  // The ambient and analytic reflections follow the light at the weapon.
+  assert.match(shader, /reflected\*=ambient;/);
+  const overlay = readFileSync(new URL('../src/overlay.js', import.meta.url), 'utf8');
+  assert.match(overlay, /gl\.uniform4fv\(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN\)/);
+  const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.match(game, /relit\(F\)/);
+});

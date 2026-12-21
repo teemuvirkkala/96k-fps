@@ -1,7 +1,7 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 import {corridorForward} from './weapon-reflection.js';
-/* global GV, GF, PV, GP, WEAPON_ANCHORS */
+/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN */
 import {compileProgram} from './render.js';
 
 export function createOverlay(c, e) {
@@ -40,7 +40,16 @@ export function createOverlay(c, e) {
   select(0, 0);
   const [barrel, label, edge, plasma, screens] = WEAPON_ANCHORS;
   gl.enable(gl.DEPTH_TEST);
-  const [view, projection, corridor, energy, lamp, morph] = ['K', 'J', 'C', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
+  const [view, projection, corridor, energy, lamp, morph, roomLights, eye] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E'].map((k) => gl.getUniformLocation(program, k));
+  // gun.frag lights the weapon from the room's panels at the eye. lit holds
+  // the eye and the live powers it was last drawn with, so relit(frame)
+  // reports a flicker, a broken light or 10 cm of movement.
+  const power = FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + 3, lit = new Float32Array(3 + FRAME_LIGHTS_LEN / 8);
+  const relit = (frame) => {
+    let changed = Math.hypot(frame[FRAME_EYE_START] - lit[0], frame[FRAME_EYE_START + 1] - lit[1], frame[FRAME_EYE_START + 2] - lit[2]) > .1;
+    for (let i = 3; i < lit.length; i++) changed ||= frame[power + (i - 3) * 4] != lit[i];
+    return changed;
+  };
   const camera = new Float32Array(2);
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -108,6 +117,10 @@ export function createOverlay(c, e) {
     const q = cooling ? 0 : charge;
     gl.uniform1f(energy, spreadAt(q));
     gl.uniform1f(lamp, +light);
+    gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
+    gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
+    lit.set(frame.subarray(FRAME_EYE_START, FRAME_EYE_START + 3));
+    for (let i = 3; i < lit.length; i++) lit[i] = frame[power + (i - 3) * 4];
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, count);
     gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
@@ -259,5 +272,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, select, narrow, accent, hot};
+  return {overlay, drawGun, relit, select, narrow, accent, hot};
 }

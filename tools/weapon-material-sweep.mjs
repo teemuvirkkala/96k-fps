@@ -5,7 +5,8 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)');
+const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)')
+  .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {
@@ -48,6 +49,14 @@ try {
     gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
+    // One white panel 1 m from the sample point, up and to the camera's
+    // right (the fixed key light gun.frag used before it took the room's
+    // lights), at the reference brightness: weapon-space radiance 1 and
+    // ambient 1. The eye is at the origin; P = (-2, 0, 0) hangs at
+    // (.2, -.35, -.2) with C = (0, -1).
+    const key = [-.4, .84, .53].map(x => x / Math.hypot(-.4, .84, .53));
+    gl.uniform3f(gl.getUniformLocation(program, 'E'), 0, 0, 0);
+    gl.uniform4fv(gl.getUniformLocation(program, 'L'), [.2 + key[2], -.35 + key[1], -.2 - key[0], 1e3, 1, 1, 1, 2 / (5 * key[1])]);
     const nLoc = gl.getUniformLocation(program, 'testN'), mLoc = gl.getUniformLocation(program, 'testM'),
       pLoc = gl.getUniformLocation(program, 'testP');
     const sample = (id, normal, at = [-2, 0, 0]) => {

@@ -268,7 +268,9 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). Rust smooths
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The room's
+panels light it, live power included, so it dims and flickers with the light
+above it ([ADR-0058](../adr/0058-room-lit-weapon.md)). Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap
 ([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
