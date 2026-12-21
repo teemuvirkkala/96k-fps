@@ -38,7 +38,7 @@ export function benchmark(id, build = measure) {
   const cwd = mkdtempSync(join(tmpdir(), '96k-asset-'));
   try {
     for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json',
-      'build.rs', 'rooms.rs', 'src', 'tools/build.mjs', 'tools/layout.mjs',
+      'build.rs', 'rooms.rs', 'src', 'tools/build.mjs', 'tools/layout.mjs', 'tools/budget.mjs',
       'tools/compile-weapons.mjs', 'tools/wrc1.mjs']) {
       cpSync(join(root, path), join(cwd, path), {recursive: true});
     }
