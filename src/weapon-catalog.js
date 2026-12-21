@@ -1,5 +1,5 @@
 import {readRecipe} from './weapon-source.js';
-import {tracks, cues, impacts} from './weapon-data.js';
+import {tracks, cues, accessories} from './weapon-data.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
 
@@ -74,13 +74,21 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
   }
   const rows = new Map();
   for (const id of byId.keys()) {
-    // Defaults: one unit per uncharged shot, standard impact, a 7.62 mm bolt.
-    const m = {energy: 1, impact: 'standard', caliber: .00762, ...lookup(id, id)};
+    // Defaults: one unit per uncharged shot, no piercing, a 7.62 mm bolt, no accessories.
+    const m = {energy: 1, piercing: 0, caliber: .00762, accessories: [], ...lookup(id, id)};
     const valid = (field, ok) => check(ok, id + '.' + field);
     valid('name', typeof m.name === 'string' && m.name.length);
     valid('cost', uint(m.cost, capacity));
     valid('energy', uint(m.energy, capacity) && m.energy);
-    valid('impact', impacts.includes(m.impact));
+    valid('damage', uint(m.damage) && m.damage);
+    valid('piercing', uint(m.piercing, 15));
+    valid('headshot', m.headshot === undefined || uint(m.headshot) && m.headshot >= m.damage);
+    const high = m.secondary === 'High Power';
+    valid('charged', high ? uint(m.charged?.damage) && m.charged.damage && uint(m.charged.piercing, 15) &&
+      Object.keys(m.charged).length === 2 : m.charged === undefined);
+    valid('accessories', Array.isArray(m.accessories) && new Set(m.accessories).size === m.accessories.length &&
+      m.accessories.every(name => accessories.includes(name)) &&
+      m.accessories.includes('scope') === (m.secondary === 'Scope'));
     valid('caliber', Number.isFinite(m.caliber) && m.caliber > 0 && m.caliber <= .2);
     for (const key of ['charge', 'cycle', 'equip']) valid(key, uint(m[key]) && (key !== 'equip' || m[key]));
     valid('zoom', Number.isFinite(m.zoom) && m.zoom >= 1);
@@ -96,7 +104,8 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
     valid('warps', m.warps === undefined || Array.isArray(m.warps));
     valid('base', m.base === undefined || Array.isArray(m.base));
     let row;
-    try { row = compose({...m, cue, kick: [track, m.kick[1]]}); }
+    try { row = compose({...m, headshot: m.headshot ?? m.damage, cue, kick: [track, m.kick[1]],
+      accessories: m.accessories.reduce((bits, name) => bits | 1 << accessories.indexOf(name), 0)}); }
     catch (err) { throw new Error(id + '.assemblies ' + err.message); }
     valid('muzzle', row.muzzle === undefined || Array.isArray(row.muzzle) && row.muzzle.length === 3 && row.muzzle.every(coordinate));
     row.warps.forEach((op, i) => valid('warps[' + i + ']', Array.isArray(op) && op.length === 6 &&

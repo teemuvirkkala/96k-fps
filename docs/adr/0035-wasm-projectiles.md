@@ -3,6 +3,8 @@
 Accepted for [#142](https://github.com/teemuvirkkala/96k-fps/issues/142).
 Builds on [compiled weapon rules](0033-compiled-weapons.md) and
 [graded impacts](0034-heavy-launcher.md).
+[ADR-0038](0038-shot-damage.md) replaces `projectile_spawn`: Rust launches each
+committed shot itself, and events report damage instead of a grade.
 
 ## Decision
 

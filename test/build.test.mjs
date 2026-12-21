@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
+// Shot profiles from the recipes: [damage, piercing].
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 const BUDGET = 96 * 1024;
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
@@ -99,7 +101,7 @@ test('production shot hits the front of the closed door', () => {
   // Strafe right from spawn for 100 ms at 4.5 m/s, then aim straight down -Z.
   e.frame(.1, 0, 1, 0, 0, 0, 1);
   f.fill(NaN, 86, 89);
-  e.shoot(1);
+  e.shoot(...CHARGED);
   for (const [axis, expected] of [.45, 1.65, -12.1].entries()) {
     assert.ok(Math.abs(f[86 + axis] - expected) < .001, `hit axis ${axis}: ${f[86 + axis]}`);
   }
@@ -292,16 +294,16 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   for (let i = 0; i < 8; i++) e.frame(.1, 0, 1, 0, 0, 0, 1);
   assert.ok(Math.abs(f[16] - 2.95) < .001);
   e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
-  assert.equal(e.shoot(0), 0);
+  assert.equal(e.shoot(...NORMAL), 0);
   assert.equal(f[89], 0);
-  assert.equal(e.shoot(.99), 0);
+  assert.equal(e.shoot(...SNIPER), 0);
   assert.equal(f[89], 0);
   assert.deepEqual(contact, before);
-  const remaining = e.shoot(1);
+  const remaining = e.shoot(...CHARGED);
   assert.ok(remaining > 0 && remaining < count);
   assert.equal(f[89], 2);
   assert.notDeepEqual(contact, before);
-  assert.equal(e.shoot(1), 0);
+  assert.equal(e.shoot(...CHARGED), 0);
   for (let i = 0; i < 3; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
   assert.equal(f[89], 0);
   assert.ok(f[16] > 4);
@@ -312,10 +314,10 @@ test('the moving door shields bay cargo until the aim ray clears it', () => {
   e.init();
   for (let i = 0; i < 45; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
   e.frame(0, 0, 0, 0, .35, .15, 1);
-  assert.equal(e.shoot(0), 0);
+  assert.equal(e.shoot(...NORMAL), 0);
   e.interact();
   for (let i = 0; i < 10; i++) e.frame(.1, 0, 0, 0, 0, 0, 1);
-  assert.ok(e.shoot(1) > 0);
+  assert.ok(e.shoot(...CHARGED) > 0);
 });
 
 test('a stack can lose its top box alone or collapse from below', () => {
@@ -328,17 +330,17 @@ test('a stack can lose its top box alone or collapse from below', () => {
     return [Math.min(...ys), Math.max(...ys)];
   };
   e.frame(0, 0, 0, 0, aim, 0, 1);
-  const topGone = e.shoot(1);
+  const topGone = e.shoot(...CHARGED);
   assert.ok(topGone > 0);
   assert.deepEqual(heights(topGone, count), [Math.fround(1.2), Math.fround(2.1)]);
-  assert.equal(e.shoot(1), 0);
+  assert.equal(e.shoot(...CHARGED), 0);
   e.frame(0, 0, 0, 0, 0, .22, 1);
-  const bothGone = e.shoot(1);
+  const bothGone = e.shoot(...CHARGED);
   assert.ok(bothGone > 0 && bothGone < topGone);
   assert.deepEqual(heights(bothGone, topGone), [0, Math.fround(1.2)]);
   e.init();
   e.frame(0, 0, 0, 0, aim, .22, 1);
-  assert.equal(e.shoot(1), bothGone);
+  assert.equal(e.shoot(...CHARGED), bothGone);
   assert.deepEqual(heights(bothGone, count), [0, Math.fround(2.1)], 'both boxes survive in the dissolve range');
 });
 
@@ -403,11 +405,12 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
   let gunUploads = 0, gunDraws = 0;
-  let morph, range;
+  let morph, range, orb;
   const gun = new Proxy({
     getUniformLocation: (_, name) => name,
     uniform1f(name, value) { if (name === 'T') morph = value; },
     fillText(text) { if (String(text).endsWith(' M')) range = text; },
+    translate(x, y) { orb = [x, y]; },
     getProgramParameter: () => true,
     bufferData(_, data) {
       checkRifle(data, gunUploads++);
@@ -433,17 +436,18 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
-  // Record the impact grade each bolt passes to Rust.
-  const impacts = [], launches = [];
+  // Rust launches every bolt; record the shots weapon_update commits.
+  const launches = [];
   let browserCollisionCalls = 0;
   const page = {...e,
-    projectile_spawn: (x, y, power) => {
-      launches.push([x, y]);
-      impacts.push(power || 2);
-      return e.projectile_spawn(x, y, power);
+    weapon_update: now => {
+      const bits = e.weapon_update(now);
+      if (bits & 1 << 21) launches.push(bits >>> 29);
+      return bits;
     },
     advance: (...args) => { browserCollisionCalls++; return e.advance(...args); },
   };
+  assert.equal(e.projectile_spawn, undefined, 'the page cannot spawn a bolt');
   const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
   runInNewContext(js, {
     performance, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
@@ -497,8 +501,16 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
   e.weapon_event(8, 201);
   e.weapon_event(3, 202);
+  tick(3000);
+  // The overlay draws the charge at the muzzle. Rust launches from the same point.
+  const muzzle = orb, launch = new Float32Array(e.memory.buffer, e.ptr(3), 19).slice();
+  launchRay(launch, muzzle, e.aim_distance(), 16);
   e.weapon_event(2, 3202);
   tick(3202);
+  e.projectile_advance(0);
+  const bolt = new Float32Array(e.memory.buffer, e.projectile_ptr(), 6);
+  assert.equal(e.projectile_count(), 1);
+  for (let j = 0; j < 3; j++) assert.ok(Math.abs(bolt[j] - launch[16 + j]) < 1e-4, 'muzzle axis ' + j);
   assert.equal(meshUploads, 0, "launch leaves the crate intact");
   assert.equal(dissolves, 0);
   tick(4202);
@@ -535,7 +547,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(morph, 0, 'reduced motion holds Longrail until equip completes');
   tick(7600);
   assert.equal(morph, 1);
-  // The launcher switches the same way and its bolt carries the heavy grade.
+  // The launcher switches the same way and Rust launches its heavy bolt.
   window.onkeydown({code: 'Digit3'});
   tick(7700);
   tick(8000);
@@ -543,13 +555,15 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   tick(8600);
   assert.equal(morph, 1);
   // Rust timed the switch with the real clock, so fire well after it.
-  impacts.splice(0);
+  launches.splice(0);
   e.weapon_event(1, 60001);
   e.weapon_event(0, 60001);
   tick(60002);
+  e.projectile_advance(0);
+  assert.deepEqual(launches, [2], 'one launcher shot');
+  const heavy = new Float32Array(e.memory.buffer, e.projectile_ptr(), 6 * e.projectile_count()).slice(-6);
+  assert.ok(Math.abs(heavy[4] - .09) < 1e-6 && heavy.every(Number.isFinite), 'the bolt keeps the launcher caliber');
   tick(60100);
-  assert.ok(impacts.length && impacts.every(x => x === 2), 'heavy impact reaches Rust: ' + impacts);
-  assert.ok(launches.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)), 'muzzle coordinates reach Rust');
   assert.equal(browserCollisionCalls, 0, 'the browser makes no per-bolt collision calls');
   window.onkeydown({code: 'Digit2'});
   tick(60200);
@@ -566,18 +580,25 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   const frame = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   new Float32Array(e.memory.buffer, e.ray_ptr(), 19).set(frame.subarray(0, 19));
   e.frame(0, 0, 0, 0, 1, 0, 1);
-  assert.equal(e.advance(0, 0, 22), -1);
-  assert.equal(e.advance(0, 22, 23), 0);
+  assert.equal(e.advance(0, 22), -1);
+  assert.equal(e.advance(22, 23), 0);
   assert.ok(Math.abs(frame[88] + 12.1) < .001);
 });
+
+// Fire the active mode through Rust's own weapon rules, as the page does.
+function fire(e, at, kind = 1) {
+  assert.equal(e.weapon_event(kind, at), 1);
+  e.weapon_event(kind & 2, at);
+  assert.ok(e.weapon_update(at) & 1 << 21, 'shot committed at ' + at);
+}
 
 test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impacts once', () => {
   const e = load();
   e.init();
   e.frame(0, 0, 0, 0, 0, 0, 1);
-  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  fire(e, 0);
   assert.equal(e.weapon_select(1, 0), 1);
-  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  fire(e, 700);
   e.projectile_advance(.01);
   assert.equal(e.projectile_count(), 2);
   const rows = new Float32Array(e.memory.buffer, e.projectile_ptr(), 12);
@@ -590,31 +611,55 @@ test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impa
   assert.equal(e.projectile_count(), 0);
   assert.equal(e.projectile_event_count(), 2);
   const events = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 10);
-  assert.deepEqual([events[3], events[8]], [0, 0]);
+  assert.deepEqual([events[3], events[8]], [3, 10], 'each bolt reports its own damage');
   e.projectile_advance(1);
   assert.equal(e.projectile_event_count(), 0, 'each impact is reported once');
 });
 
-test('Wasm projectile storage is fixed at 32 and rejects overflow', () => {
+test('Wasm projectile storage is fixed at 32 and drops a paid shot at capacity', () => {
   const e = load();
   e.init();
   e.frame(0, 0, 0, 0, 0, 0, 1);
-  for (let i = 0; i < 32; i++) assert.equal(e.projectile_spawn(0, 0, 0), 1);
-  assert.equal(e.projectile_spawn(0, 0, 0), 0);
+  for (let i = 0; i < 30; i++) fire(e, i);
+  e.weapon_update(3029);
+  for (let i = 0; i < 3; i++) fire(e, 3030 + i);
+  assert.equal(e.weapon_update(3033) >>> 22 & 127, 27, 'the dropped shot still cost energy');
   e.projectile_advance(0);
   assert.equal(e.projectile_count(), 32);
 });
 
-test('Rust snapshots heavy impact capability from the equipped compiled rule', () => {
+test('a bolt keeps the profile of the mode that fired it', () => {
   const e = load();
   e.init();
   e.frame(0, 0, 0, 0, 0, 0, 1);
   assert.equal(e.weapon_select(2, 0), 1);
-  assert.equal(e.projectile_spawn(0, 0, 0), 1);
+  fire(e, 900);
+  assert.equal(e.weapon_select(0, 1000), 1);
   e.projectile_advance(1);
   assert.equal(e.projectile_event_count(), 1);
   const event = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5);
-  assert.equal(event[3], 2, 'the launcher rule grades its uncharged hit as heavy');
+  assert.equal(event[3], 200, 'the launcher hit lands after the switch with launcher damage');
+});
+
+test('launch ignores frame rate and recoil; only the camera, mode and layout place it', () => {
+  const start = (dts, narrow, scope) => {
+    const e = load();
+    e.init();
+    for (const dt of dts) e.frame(dt, 0, 0, 0, 0, 0, 16 / 9);
+    e.frame(0, 0, 0, 0, 0, 0, 16 / 9);
+    e.aim_pose(narrow, scope);
+    fire(e, 10000);
+    e.projectile_advance(0);
+    return [...new Float32Array(e.memory.buffer, e.projectile_ptr(), 3)];
+  };
+  const reference = start([], 0, 0);
+  assert.deepEqual(start(Array(30).fill(1 / 30), 0, 0), reference);
+  assert.deepEqual(start(Array(144).fill(1 / 144), 0, 0), reference);
+  assert.notDeepEqual(start([], 1, 0), reference, 'narrow screens move the gun in');
+  const scoped = start([], 0, 1);
+  const eye = (() => { const e = load(); e.init(); e.frame(0, 0, 0, 0, 0, 0, 16 / 9);
+    return [...new Float32Array(e.memory.buffer, e.ptr(3), 19).subarray(16, 19)]; })();
+  assert.ok(Math.abs(scoped[0] - eye[0]) < 1e-6 && Math.abs(scoped[1] - eye[1]) < 1e-6, 'a raised scope fires from the eye axis');
 });
 
 test('the muzzle ray hits near cover outside the crosshair and converges on the launch target', () => {
@@ -631,8 +676,8 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
     assert.ok(Math.abs(point(0,0) - .4*86/429) < 1e-5);
     assert.ok(Math.abs(point(1,0) - (frame[17] - .4*52/429)) < 1e-5);
     assert.ok(Math.abs(Math.hypot(ray[3],ray[7],ray[11]) - 1) < 1e-6);
-    assert.equal(e.advance(0,0,range-.41),-1);
-    assert.equal(e.advance(0,range-.41,range),0);
+    assert.equal(e.advance(0,range-.41),-1);
+    assert.equal(e.advance(range-.41,range),0);
     assert.ok(Math.abs(frame[86]) < .001);
     assert.ok(Math.abs(frame[87]-frame[17]) < .001);
     assert.ok(Math.abs(frame[88]+12.1) < .001);
@@ -646,8 +691,8 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
     mesh[i+8] = 0;
   }
   assert.ok(e.aim_distance() > 20);
-  assert.equal(e.advance(0,0,.019),-1);
-  assert.equal(e.advance(0,.019,.021),0);
+  assert.equal(e.advance(0,.019),-1);
+  assert.equal(e.advance(.019,.021),0);
   target.forEach((v,j) => assert.ok(Math.abs(frame[86+j]-v) < .00001));
 });
 
@@ -682,17 +727,17 @@ test('normal fire disables a fixture and high power removes its housing', () => 
   e.frame(0, 0, 0, 0, -yaw, -Math.atan2(2.75, Math.hypot(3, 6)), 1);
   const distance = e.aim_distance();
   assert.ok(f[63] > 0);
-  assert.equal(e.shoot(0), 0);
+  assert.equal(e.shoot(...NORMAL), 0);
   assert.equal(f[63], 0);
   assert.equal(e.broken_lights(), 4);
   e.frame(.1, 0, 0, 0, 0, 0, 1);
   assert.equal(f[63], 0);
   assert.equal(e.aim_distance(), distance);
-  const remaining = e.shoot(1);
+  const remaining = e.shoot(...CHARGED);
   assert.equal(remaining, count - 36);
   assert.ok(e.aim_distance() > distance);
   e.frame(0, 0, 0, 0, 2 * yaw, 0, 1);
-  assert.equal(e.shoot(1), remaining - 36);
+  assert.equal(e.shoot(...CHARGED), remaining - 36);
   for (let i = 0; i < 50; i++) {
     e.frame(.1, 0, 0, 0, 0, 0, 1);
     assert.equal(f[67], 0, 'flicker cannot restore a destroyed light');
@@ -705,9 +750,13 @@ test('three charged hits remove the lift, its collision and its prompt', () => {
   const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const walk = () => e.frame(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 45; i++) walk();
-  assert.equal(e.shoot(0), 0);
+  // 300 HP, armor 2: normal and sniper bolts cannot pierce it.
+  for (let i = 0; i < 20; i++) {
+    assert.equal(e.shoot(...(i % 2 ? SNIPER : NORMAL)), 0);
+    assert.equal(f[90], 0);
+  }
   for (const stage of [1, 2]) {
-    assert.equal(e.shoot(1), 0);
+    assert.equal(e.shoot(...CHARGED), 0);
     assert.equal(f[90], stage);
     assert.deepEqual(f.slice(92, 94), f.slice(86, 88));
     assert.equal(f[85], 0);
@@ -717,7 +766,7 @@ test('three charged hits remove the lift, its collision and its prompt', () => {
     assert.equal(f[85], 0);
     assert.ok(Math.abs(f[88] + 12.1) < .001);
   }
-  assert.equal(e.shoot(1), count - 36);
+  assert.equal(e.shoot(...CHARGED), count - 36);
   assert.equal(f[85], 0);
   e.interact();
   for (let i = 0; i < 10; i++) walk();
@@ -726,6 +775,22 @@ test('three charged hits remove the lift, its collision and its prompt', () => {
   assert.equal(f[85], 0);
   assert.equal(f[91], 1); // The cargo-bay door starts with one hit.
   e.frame(0, 0, 0, 0, Math.PI, 0, 1);
-  assert.equal(e.shoot(1), 0);
+  assert.equal(e.shoot(...CHARGED), 0);
   assert.equal(f[91], 1); // The reinforced rear door cannot be damaged.
+});
+
+test('two heavy hits remove a fresh lift door; the destruction happens once', () => {
+  const e = load(), count = e.init();
+  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
+  for (let i = 0; i < 45; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
+  assert.equal(e.shoot(...HEAVY), 0);
+  assert.equal(f[90], 2);
+  assert.equal(e.shoot(...HEAVY), count - 36);
+  assert.equal(f[90], 3);
+  assert.equal(f[89], 2, 'one rebuild');
+  e.frame(0, 0, 0, 0, 0, 0, 1);
+  // The next bolt passes the empty lift frame and breaks the bay door behind,
+  // which starts at 200 HP. The lift is not destroyed again.
+  assert.equal(e.shoot(...HEAVY), count - 36 - 30);
+  assert.deepEqual([f[90], f[91]], [3, 3]);
 });

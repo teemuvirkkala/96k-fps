@@ -117,6 +117,11 @@ struct State {
     frame: FrameOutput,
     boost_collected: bool,
     boost_time: f32,
+    hp: [u32; TARGETS], // hit points left per mesh target
+    // The viewport and scope pose that place the muzzle (see aim_pose).
+    aspect: f32,
+    narrow: bool,
+    scope: f32,
 }
 
 static mut STATE: State = State {
@@ -180,24 +185,44 @@ static mut STATE: State = State {
     },
     boost_collected: false,
     boost_time: 0.,
+    hp: [0; TARGETS],
+    aspect: 0.,
+    narrow: false,
+    scope: 0.,
 };
+
+const DOOR_HP: u32 = 300;
+
+/// Hit points and armor rating of a fresh target: doors take 300, cargo and
+/// light fixtures 100. Only the fixed door's armor comes from level data.
+fn durability(id: usize) -> (u32, u32) {
+    if id == FIXED_DOOR {
+        (DOOR_HP, BREACH_ARMOR)
+    } else if id == LIFT {
+        (DOOR_HP, 2)
+    } else {
+        (100, 2)
+    }
+}
 
 static mut WEAPON: gameplay::Weapon = gameplay::Weapon::new();
 
 // Reusable projectiles are bounded so rapid input cannot grow Wasm memory.
 // At capacity, a newly accepted shot is dropped after its weapon cost is paid.
 const PROJECTILE_CAPACITY: usize = 32;
+// Each bolt keeps the profile of the shot that fired it, whatever the
+// player equips while it flies.
 #[derive(Clone, Copy)]
 struct Projectile {
     ray: [f32; FRAME_EYE_START + 3],
     distance: f32,
     speed: f32,
     power: f32,
-    impact: f32,
+    hit: gameplay::Hit,
     caliber: f32,
 }
 static mut PROJECTILES: [Projectile; PROJECTILE_CAPACITY] = [const { Projectile {
-    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., impact: 0., caliber: 0.,
+    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., hit: gameplay::Hit::NONE, caliber: 0.,
 } }; PROJECTILE_CAPACITY];
 static mut PROJECTILE_COUNT: usize = 0;
 static mut PROJECTILE_RENDER: [[f32; 6]; PROJECTILE_CAPACITY] = [[0.; 6]; PROJECTILE_CAPACITY];
@@ -255,8 +280,13 @@ pub extern "C" fn init(size: i32) -> i32 {
     s.destroyed = 0;
     s.broken = 0;
     s.frame.values.fill(0.);
-    if BREACH_HITS > 0. {
-        s.frame.values[DOOR_DAMAGE + 1] = BREACH_HITS;
+    for id in 0..TARGETS {
+        s.hp[id] = durability(id).0;
+    }
+    // Level data states any damage the fixed door starts with.
+    s.hp[FIXED_DOOR] -= BREACH_DAMAGE;
+    if BREACH_DAMAGE > 0 {
+        s.frame.values[DOOR_DAMAGE + 1] = BREACH_DAMAGE as f32 / 100.;
         s.frame.values[DOOR_ORIGINS + 2] = -0.32;
         s.frame.values[DOOR_ORIGINS + 3] = 1.65;
     }
@@ -293,29 +323,41 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
 // Intersect the crosshair with the same triangles the player sees. In clip
 // space the aim ray has x=y=0, so signed edge areas give barycentric weights
 // without dividing by depth (even for triangles crossing the eye plane).
+// Host fixtures hit the crosshair target with a given damage and piercing.
 #[unsafe(no_mangle)]
-pub extern "C" fn shoot(power: f32) -> i32 {
+pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     let mut ray = [0.; FRAME_EYE_START + 3];
     ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
-    trace(&ray, power, 0., 60.).max(0)
+    trace(&ray, &gameplay::Hit { damage, piercing, head: damage }, 0., 60.).max(0)
 }
 
 #[unsafe(no_mangle)] pub extern "C" fn ray_ptr() -> *mut f32 { (&raw mut RAY).cast() }
-#[unsafe(no_mangle)] pub extern "C" fn advance(power: f32, start: f32, end: f32) -> i32 {
-    unsafe { trace(&*(&raw const RAY), power, start, end) }
+#[unsafe(no_mangle)] pub extern "C" fn advance(start: f32, end: f32) -> i32 {
+    unsafe { trace(&*(&raw const RAY), &gameplay::Hit::NONE, start, end) }
 }
 
-/// Spawn from the current camera and the equipped muzzle measured by the
-/// overlay. The launch ray and all flight parameters are snapshotted here.
+/// The overlay's layout (narrow touch screens move the gun in) and how far
+/// the scope is raised. Together with the frame's aspect they place the
+/// equipped muzzle; they cannot fire anything.
 #[unsafe(no_mangle)]
-pub extern "C" fn projectile_spawn(muzzle_x: f32, muzzle_y: f32, power: f32) -> bool {
+pub extern "C" fn aim_pose(narrow: bool, scope: f32) {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    s.narrow = narrow;
+    s.scope = scope;
+}
+
+/// Launch a committed shot from the current camera and the equipped muzzle
+/// at rest. The launch ray and all flight parameters are snapshotted here.
+/// At capacity the bolt is dropped; its energy is already spent.
+fn launch(shot: &gameplay::Shot) {
     unsafe {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
-        if *count == PROJECTILE_CAPACITY { return false; }
         let s = &*(&raw const STATE);
-        let rule = (&*(&raw const WEAPON)).projectile_rule();
+        if *count == PROJECTILE_CAPACITY || s.mesh.nv == 0 { return; }
+        let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, s.aspect, s.narrow, s.scope);
         let mut ray = [0.; FRAME_EYE_START + 3];
         ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
         let right = muzzle_x / (300. * 1.43 * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
@@ -340,10 +382,8 @@ pub extern "C" fn projectile_spawn(muzzle_x: f32, muzzle_y: f32, power: f32) -> 
             ray[12+i] = -(ray[i]*ray[FRAME_EYE_START] + ray[i+4]*ray[FRAME_EYE_START+1] + ray[i+8]*ray[FRAME_EYE_START+2]);
         }
         let b = &mut *(&raw mut PROJECTILES);
-        b[*count] = Projectile { ray, distance: 0., speed: if power > 0. { rule.speed * 0.5 } else { rule.speed }, power,
-            impact: if power > 0. { 1. } else if rule.heavy { 2. } else { 0. }, caliber: rule.caliber };
+        b[*count] = Projectile { ray, distance: 0., speed: shot.speed, power: shot.power, hit: shot.hit, caliber: shot.caliber };
         *count += 1;
-        true
     }
 }
 
@@ -360,10 +400,10 @@ pub extern "C" fn projectile_advance(dt: f32) {
             let b = &mut bolts[i];
             let start = b.distance;
             b.distance = (b.distance + dt.max(0.) * b.speed).min(60.);
-            let result = if b.distance > start { trace(&b.ray, b.impact, start, b.distance) } else { -1 };
+            let result = if b.distance > start { trace(&b.ray, &b.hit, start, b.distance) } else { -1 };
             if result >= 0 {
                 let s = &*(&raw const STATE);
-                events[*event_count] = [s.frame.values[HIT_X], s.frame.values[HIT_Y], s.frame.values[HIT_Z], b.impact, result as f32];
+                events[*event_count] = [s.frame.values[HIT_X], s.frame.values[HIT_Y], s.frame.values[HIT_Z], b.hit.damage as f32, result as f32];
                 *event_count += 1;
             }
             if result >= 0 || b.distance >= 60. {
@@ -423,7 +463,7 @@ fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
-fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
+fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
     let s = unsafe { &mut *(&raw mut STATE) };
     let (nearest, hit) = intersect(s, f, start, end);
     if hit == s.mesh.nv { return -1; }
@@ -438,12 +478,15 @@ fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
                 s.broken |= 1 << i;
                 s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + i * FRAME_ROW_STRIDE + 3] = 0.;
             }
-            // Each target states the weakest impact that damages it: a
-            // charged bolt (1) for cargo and doors, a heavy hit (2) for a
-            // reinforced door. Doors take damage equal to the impact.
-            if power < if id == FIXED_DOOR { BREACH_RESIST } else { 1. } {
+            // Piercing below the target's armor deals nothing. No current
+            // target has a head zone, so every hit counts as a body hit.
+            let dealt = shot.against(durability(id).1, false);
+            let before = s.hp[id];
+            if dealt == 0 || before == 0 {
                 return 0;
             }
+            let left = before.saturating_sub(dealt);
+            s.hp[id] = left;
             if id >= LIFT {
                 let door = id - LIFT;
                 let frame = &mut s.frame.values;
@@ -452,13 +495,15 @@ fn trace(f: &[f32], power: f32, start: f32, end: f32) -> i32 {
                     frame[origin] = frame[HIT_X];
                     frame[origin + 1] = frame[HIT_Y] - if id == LIFT { frame[DOOR_HEIGHT] } else { 0. };
                 }
-                frame[DOOR_DAMAGE + door] += power;
+                // The shader draws cracks in units of 100 hit points.
+                frame[DOOR_DAMAGE + door] = (DOOR_HP - left) as f32 / 100.;
                 if id == LIFT {
                     frame[DOOR_ACTION] = 0.;
                 }
-                if frame[DOOR_DAMAGE + door] < 3. {
-                    return 0;
-                }
+            }
+            // Destroy once, on the transition to zero.
+            if left > 0 {
+                return 0;
             }
             // Keep the removed triangles after the rebuilt mesh for the dissolve.
             // Stacked crates are emitted together, bottom first.
@@ -516,6 +561,7 @@ pub extern "C" fn frame(
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     let dt = mn(dt, 0.1);
+    s.aspect = aspect;
     let old_lift = s.frame.values[DOOR_HEIGHT];
     s.frame.values[WORLD_CHANGES] = 0.;
     if cfg!(feature = "diagnostics") {

@@ -5,12 +5,14 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.14.0-alpha** gives the Splitrail two attachments that share its pool of
+**Version 0.17.0-alpha** gives every Splitrail mode its own
+[energy cost, damage and piercing](docs/adr/0038-shot-damage.md) from one pool of
 30 energy units. Press 2, 3 or Q, turn the mouse wheel or tap a mode above Fire
-to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail doubles the bolt speed.
-Hold the right mouse button or select Scope to use its 10x scope. The
-[Launcher](docs/adr/0034-heavy-launcher.md) fires slow, heavy bolts for five units each:
-one breaks the cargo bay door.
+to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail shots cost three
+units and travel at twice the speed. Hold the right mouse button or select Scope to use
+its 10x scope. The [Launcher](docs/adr/0034-heavy-launcher.md) fires slow, heavy bolts
+for 15 units each. Two of them break any fresh door, even a reinforced one.
+The readout counts shots of the active mode.
 
 The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
 To build the original level instead, run `CONNECTED=0 npm run build`.
@@ -26,7 +28,7 @@ The rifle holds 30 shots and cools for three seconds when empty.
 
 Aim at an orange cargo box and hold the secondary trigger for three seconds.
 Watch the rails spread and the amber ball grow between them. Release at READY to launch a
-larger, slower bolt that costs ten shots. An early release cancels the charge.
+larger, slower bolt that costs ten units. An early release cancels the charge at no cost.
 A glowing edge spreads from the hit, vaporizing the box and its load as a small puff of steam rises.
 
 - Concept and plan: [docs/spec/concept.md](docs/spec/concept.md)
@@ -48,10 +50,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 42,337 | 18,237 |
-| wasm | 41,558 | 22,390 |
-| Payload (JS + wasm together) | 83,898 | 42,625 |
-| **dist/index.html** | | **43,389 (44.1% of the budget)** |
+| JS + shaders | 42,553 | 18,329 |
+| wasm | 42,184 | 22,725 |
+| Payload (JS + wasm together) | 84,740 | 43,042 |
+| **dist/index.html** | | **43,806 (44.6% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -185,7 +187,7 @@ Mobile play requires landscape. Where orientation lock is unavailable, rotate
 the device to resume. Power sits between Light and Reload. Normal bolts travel
 at 125 m/s and High Power bolts at 62.5 m/s. Reload starts the same three-second
 cooldown as emptying the magazine.
-Normal costs one round; High Power costs ten and needs a three-second charge.
+Normal costs one unit; High Power costs ten and needs a three-second charge.
 Drag Fire to aim while moving with your other thumb. Release Normal at any time;
 hold High Power until Ready, then release. The Open or Close button appears just
 above Fire when a door is in reach. Tap Cancel or slide onto it and lift to abort. A drag
@@ -197,7 +199,7 @@ playfield requests full screen where supported.
 - **Tap controls** also work with Tab and Enter or Space. Toggle directions,
   press Stop to clear them and use the arrows to aim. Normal fires on one Fire
   activation. For High Power, activate Fire once to charge and again at Ready to
-  release. High Power requires ten rounds. Pause or losing focus clears held
+  release. High Power requires ten units. Pause or losing focus clears held
   actions.
 
 Pause saves the tap-controls preference on Resume when storage is available.

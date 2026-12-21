@@ -184,13 +184,32 @@ The player always carries the Splitrail. Slot 0 selects the bare gun. Slots 1–
 up to three carried attachments, one active at a time. A scope, its mounts and a brake
 together form one Longrail attachment. Returning to the base never consumes a slot.
 
-The gun owns 30 energy units and a single three-second reload timer. Standard and
-sniper shots cost one unit, a launcher shot five. Rust refuses a shot the pool cannot pay
-for. High Power costs ten on a successful release.
-Switching cancels charge and pending fire and starts the equip delay. Only a completed
-reload (manual or automatic on empty) refills the gun. Switching during reload leaves
-its deadline unchanged. Fire Longrail once at full energy and return to the base to
-see 29. Fire High Power and switch back to see 19.
+The gun owns 30 energy units and a single three-second reload timer. Each mode
+states its shot ([ADR-0038](../adr/0038-shot-damage.md)):
+
+| Shot | Energy | Full HUD | Damage | Piercing |
+|---|---:|---:|---:|---:|
+| Normal | 1 | 30 | 3 | 0 |
+| High Power | 10 | 30 | 100 | 2 |
+| Longrail / sniper | 3 | 10 | 10 body, 50 head | 1 |
+| Heavy launcher | 15 | 2 | 200 | 3 |
+
+Rust refuses a shot the pool cannot pay for and keeps the leftover energy for a
+cheaper mode. High Power costs ten on a successful release; a cancelled charge
+costs nothing. The HUD shows energy divided by the active mode's shot cost,
+so the base shows energy directly. Switching cancels charge and pending fire and
+starts the equip delay. Only a completed reload (manual or automatic on empty)
+refills the gun. Switching during reload leaves its deadline unchanged.
+
+Start at 30. Fire Longrail: 27 energy, 9 shown. Fire the launcher: 12 energy,
+0 shown, no automatic reload. Switch to the base: 12 shown. Release a full High
+Power charge: 2 shown. Another charge is refused; two standard shots empty the
+pool and start cooling.
+
+Targets have hit points and an armor rating. A shot whose piercing is below the
+armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
+High Power hits or two launcher hits break a normal door. Only the launcher pierces a
+reinforced one. Cargo and light fixtures have 100 HP and armor 2.
 
 **Composition**
 
@@ -334,7 +353,7 @@ select a cyan standard bolt or an amber High Power bolt. A standard bolt is
 hold the right mouse button for three seconds to charge High Power. On touch,
 select High Power and hold Fire. The amber ball grows at the muzzle, the rail
 covers spread and the cooling fins rise. At READY the orb stops growing while
-its sparks keep moving. Release to spend ten rounds and fire with a stronger
+its sparks keep moving. Release to spend ten units and fire with a stronger
 kick and longer recovery. Only the slower amber bolt breaks cargo on impact.
 A glowing wave vaporizes the box from the point of impact,
 leaving a small plume of steam. Shooting a lower box also vaporizes its load.

@@ -159,12 +159,15 @@ test('every recipe has a rules row, a sound and a kick track', () => {
   assert.deepEqual([0, 1, 3, 4, 5].map(f => w.weapon_rule(1, f)), [30, 0, 0, 900, 700]);
 });
 
-test('compiled rules provide projectile speeds and accepted energy costs', () => {
+test('compiled rules provide projectile speeds, energy, damage and piercing', () => {
   const w = new WebAssembly.Instance(module).exports;
   assert.deepEqual([0,1,2].map(slot => w.weapon_rule(slot, 7)), [125,250,40]);
   assert.equal(w.weapon_rule(0, 1), 10);
-  assert.equal(w.weapon_rule(1, 6), 1);
-  assert.equal(w.weapon_rule(2, 6), 5);
+  // Energy, damage, piercing, charged damage and piercing, head damage.
+  const stats = slot => [6, 8, 9, 10, 11, 12].map(f => w.weapon_rule(slot, f));
+  assert.deepEqual(stats(0), [1, 3, 0, 100, 2, 3]);
+  assert.deepEqual(stats(1), [3, 10, 1, 0, 0, 50]);
+  assert.deepEqual(stats(2), [15, 200, 3, 0, 0, 200]);
   // Charge travels at half its mode's compiled speed.
   assert.equal(w.weapon_rule(0, 7) / 2, 62.5);
   assert.equal(w.weapon_rule(1, 7), 250);
@@ -183,15 +186,15 @@ test('switching waits for equip and shares energy in both directions', () => {
   tap(799);
   assert.equal(frame(799).shot, false, 'no shot before the switch ends');
   tap(800);
-  assert.deepEqual(frame(800), {slot: 1, ammo: 27, shot: true, charge: 0});
+  assert.deepEqual(frame(800), {slot: 1, ammo: 25, shot: true, charge: 0});
   tap(1699);
   assert.equal(frame(1699).shot, false, 'one shot every 900 ms');
   tap(1700);
-  assert.equal(frame(1700).ammo, 26);
+  assert.equal(frame(1700).ammo, 22);
   w.weapon_select(0, 2000);
-  assert.equal(frame(2000).ammo, 26);
+  assert.equal(frame(2000).ammo, 22);
   w.weapon_select(1, 2100);
-  assert.equal(frame(2100).ammo, 26);
+  assert.equal(frame(2100).ammo, 22);
 });
 
 test('the Longrail ignores the secondary trigger and empties the shared pool', () => {
@@ -200,11 +203,11 @@ test('the Longrail ignores the secondary trigger and empties the shared pool', (
   assert.ok(!w.weapon_event(3, 1000), 'no charge');
   w.weapon_event(2, 4500);
   assert.equal(frame(4500).shot, false);
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < 10; i++) {
     tap(5000 + i * 900);
-    assert.equal(frame(5000 + i * 900).ammo, 29 - i);
+    assert.equal(frame(5000 + i * 900).ammo, 27 - 3 * i);
   }
-  const empty = 5000 + 29 * 900;
+  const empty = 5000 + 9 * 900;
   w.weapon_select(0, empty + 100);
   assert.equal(frame(empty + 1500).charge, .5);
   assert.equal(frame(empty + 3000).ammo, 30);
@@ -223,7 +226,7 @@ test('manual reload keeps its deadline when switching attachments', () => {
   const {w, frame, tap} = armory();
   w.weapon_select(1, 0);
   tap(700);
-  assert.equal(frame(700).ammo, 29);
+  assert.equal(frame(700).ammo, 27);
   w.weapon_event(16, 800);
   w.weapon_select(0, 900);
   tap(2300);
@@ -249,39 +252,89 @@ test('the launcher shares the pool, refuses a short shot and keeps the reload de
   const {w, tap} = armory();
   const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
   const frame = now => {
-    const bits = w.weapon_update(now);
-    return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), heavy: !!(bits & 1 << 10)};
+    const bits = w.weapon_update(now), hud = w.weapon_hud();
+    return {slot: bits >>> 29, energy: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
+      cooling: !!(bits & 1 << 10), count: hud & 255, capacity: hud >> 8};
   };
-  // No magazine of its own: the gun's capacity and reload, five units a shot.
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(f => w.weapon_rule(k, f)), [30, 0, 3000, 0, 1500, 900, 5]);
-  assert.deepEqual([0, 1].map(slot => w.weapon_rule(slot, 6)), [1, 1]);
+  // No magazine of its own: the gun's capacity and reload, 15 units a shot.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map(f => w.weapon_rule(k, f)), [30, 0, 3000, 0, 1500, 900, 15]);
+  assert.ok(w.weapon_select(k, 0));
+  assert.deepEqual(frame(0), {slot: k, energy: 30, shot: false, cooling: false, count: 2, capacity: 2});
+  tap(899);
+  assert.equal(frame(899).shot, false, 'no shot before the switch ends');
+  tap(900);
+  assert.deepEqual(frame(900), {slot: k, energy: 15, shot: true, cooling: false, count: 1, capacity: 2});
+  tap(2399);
+  assert.equal(frame(2399).shot, false, 'one shot every 1500 ms');
+  tap(2400);
+  assert.deepEqual(frame(2400), {slot: k, energy: 0, shot: true, cooling: true, count: 0, capacity: 2});
+  assert.equal(frame(5399).energy, 0);
+  assert.equal(frame(5400).energy, 30, 'an empty pool reloads');
+  tap(6000);
+  frame(6000);
+  w.weapon_select(1, 6100);
+  tap(6800);
+  assert.equal(frame(6800).energy, 12);
+  w.weapon_select(k, 6900);
+  assert.equal(w.weapon_event(1, 7800), 4, 'twelve units cannot fire');
+  assert.deepEqual(frame(7800), {slot: k, energy: 12, shot: false, cooling: false, count: 0, capacity: 2});
+  assert.equal(w.weapon_event(3, 7900), 0, 'the secondary trigger does not charge');
+  w.weapon_event(16, 8000);
+  w.weapon_select(1, 8100);
+  w.weapon_select(k, 8200);
+  assert.equal(frame(10999).energy, 0);
+  assert.equal(frame(11000).energy, 30, 'switching leaves the reload deadline alone');
+});
+
+test('mixed modes share one pool and display shots of the active mode', () => {
+  const {w} = armory();
+  const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
+  const view = now => {
+    const bits = w.weapon_update(now), hud = w.weapon_hud();
+    return [bits >>> 22 & 127, hud & 255, hud >> 8, !!(bits & 1 << 10)];
+  };
+  assert.deepEqual(view(0), [30, 30, 30, false]);
   w.weapon_select(1, 0);
-  tap(700);
-  assert.deepEqual(frame(700), {slot: 1, ammo: 29, shot: true, heavy: false});
-  assert.ok(w.weapon_select(k, 800));
-  tap(1699);
-  assert.equal(frame(1699).shot, false, 'no shot before the switch ends');
-  for (let i = 0; i < 5; i++) {
-    tap(1700 + i * 1500 - 1);
-    if (i) assert.equal(frame(1700 + i * 1500 - 1).shot, false, 'one shot every 1500 ms');
-    tap(1700 + i * 1500);
-    assert.deepEqual(frame(1700 + i * 1500), {slot: k, ammo: 24 - 5 * i, shot: true, heavy: true});
+  assert.equal(w.weapon_event(1, 700), 1);
+  w.weapon_event(0, 700);
+  assert.deepEqual(view(700), [27, 9, 10, false], 'Longrail: 27 energy shows 9');
+  w.weapon_select(k, 800);
+  assert.equal(w.weapon_event(1, 1700), 1);
+  w.weapon_event(0, 1700);
+  assert.deepEqual(view(1700), [12, 0, 2, false], 'launcher: 12 energy, no automatic reload');
+  w.weapon_select(0, 1800);
+  assert.deepEqual(view(1800), [12, 12, 30, false], 'the base shows energy without a refill');
+  assert.equal(w.weapon_event(3, 2500), 2, 'charging');
+  assert.deepEqual(view(4000), [12, 12, 30, false], 'charging costs nothing');
+  assert.equal(w.weapon_event(2, 5500), 1, 'full release accepted');
+  assert.deepEqual(view(5500), [2, 2, 30, false]);
+  assert.equal(w.weapon_event(3, 5600), 4, 'another charge is refused');
+  w.weapon_event(2, 8600);
+  for (const [at, left] of [[8700, 1], [8800, 0]]) {
+    assert.equal(w.weapon_event(1, at), 1);
+    w.weapon_event(0, at);
+    assert.deepEqual(view(at), [left, left, 30, !left]);
   }
-  tap(9200);
-  assert.deepEqual(frame(9200), {slot: k, ammo: 4, shot: false, heavy: false}, 'four units cannot fire');
-  assert.ok(!w.weapon_event(3, 9300), 'the secondary trigger does not charge');
-  w.weapon_select(0, 9400);
-  assert.equal(frame(9400).ammo, 4, 'switching restores nothing');
-  tap(10100);
-  assert.deepEqual(frame(10100), {slot: 0, ammo: 3, shot: true, heavy: false});
-  w.weapon_select(k, 10200);
-  w.weapon_event(16, 11200);
-  w.weapon_select(1, 11300);
-  w.weapon_select(k, 11400);
-  assert.equal(frame(14199).ammo, 0);
-  assert.equal(frame(14200).ammo, 30, 'switching leaves the reload deadline alone');
-  w.weapon_select(1, 14300);
-  assert.equal(frame(14300).ammo, 30);
+});
+
+test('a cancelled or early charge costs nothing and says so', () => {
+  const {w, frame} = armory();
+  assert.equal(w.weapon_event(3, 0), 2);
+  assert.equal(w.weapon_event(2, 2999), 3, 'early release');
+  assert.equal(w.weapon_event(3, 3000), 2);
+  assert.equal(w.weapon_event(6, 9000), 3, 'cancel');
+  assert.equal(frame(9000).ammo, 30);
+  assert.equal(w.weapon_event(2, 9100), 0, 'nothing to release');
+});
+
+test('Rust lists each mode\'s accessories and applies the active list on switching', () => {
+  const {w} = armory();
+  assert.deepEqual([0, 1, 2].map(slot => w.weapon_rule(slot, 13)), [1, 3, 3]);
+  assert.deepEqual([0, 1].map(bit => !!w.weapon_accessory(bit)), [true, false], 'Normal: flashlight only');
+  w.weapon_select(1, 0);
+  assert.deepEqual([0, 1].map(bit => !!w.weapon_accessory(bit)), [true, true]);
+  w.weapon_select(0, 10);
+  assert.equal(w.weapon_accessory(1), 0);
 });
 
 test('heavy bolts keep their caliber; charged plasma still expands', () => {

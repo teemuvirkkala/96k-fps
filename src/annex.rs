@@ -19,9 +19,10 @@ pub struct Run {
     pub count: usize,
     pub half: i32,
     pub length: i32,
-    // A breachable slab at the entrance of the first copy.
-    pub breach_hits: Option<u8>,
-    // A reinforced slab ignores charged bolts and needs a heavy impact.
+    // A breachable slab at the entrance of the first copy, with the hit
+    // points (of 300) it has already lost. Some(0) is an intact door.
+    pub breach_damage: Option<u32>,
+    // A reinforced slab has armor rating 3 instead of 2.
     pub reinforced: bool,
     pub near: Opening,
     pub far: Opening,
@@ -32,9 +33,9 @@ pub struct Plan {
     pub sections: Vec<Section>,
     pub lights: Vec<i32>,
     pub end: i32,
-    pub hits: u8,
-    // Weakest impact grade that damages the slab: 1 charged, 2 heavy.
-    pub resist: u8,
+    pub damage: u32,
+    // The slab's armor rating: shots need at least this much piercing.
+    pub armor: u32,
     pub vertices: usize,
     pub calls: String,
 }
@@ -44,13 +45,14 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         sections: vec![],
         lights: vec![],
         end: start,
-        hits: 0,
-        resist: 1,
+        damage: 0,
+        armor: 2,
         vertices: 0,
         calls: String::new(),
     };
     let mut ids = std::collections::BTreeSet::new();
     let mut anchor = (start, PORT);
+    let mut breach = false;
     // Runtime indices are dense. A recipe addresses a box by run ID,
     // copy index and local ID, independent of preceding runs.
     const BASE_CARGO: usize = 7;
@@ -70,12 +72,13 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
                 "opening clearance"
             );
         }
-        assert!(!run.reinforced || run.breach_hits.is_some(), "reinforcement needs a breach door");
-        if let Some(hits) = run.breach_hits {
-            assert!(plan.hits == 0, "only one breach door fits the frame");
-            assert!((1..=2).contains(&hits), "invalid initial door damage");
-            plan.hits = hits;
-            plan.resist = 1 + run.reinforced as u8;
+        assert!(!run.reinforced || run.breach_damage.is_some(), "reinforcement needs a breach door");
+        if let Some(damage) = run.breach_damage {
+            assert!(!breach, "only one breach door fits the frame");
+            breach = true;
+            assert!(damage < 300, "invalid initial door damage");
+            plan.damage = damage;
+            plan.armor = 2 + run.reinforced as u32;
             solids += 1;
             plan.vertices += 30 + 36;
             writeln!(plan.calls, "$s.breach({:.2}, {:.2}, {:.2});",

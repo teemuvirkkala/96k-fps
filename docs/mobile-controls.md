@@ -3,7 +3,7 @@
 Run `npm test` to exercise the input handlers and the packed game. The input
 fixtures use a controlled clock, pointer IDs including zero, capture loss,
 final release coordinates and interleaved movement and aiming. The weapon
-tests use the production Wasm and cover early release, the last ten rounds,
+tests use the production Wasm and cover early release, the last ten units,
 low-ammo taps, reset and refill. The game loop applies aim before it snapshots
 the bolt ray. No Rust weapon rules changed.
 

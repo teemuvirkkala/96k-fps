@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+// Shot profiles from the recipes: [damage, piercing].
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 // Exercise the actual production Wasm and real collision, not a diagnostics pose.
 test('terminal routes connect and the hidden speed boost is collected once', () => {
@@ -25,8 +27,8 @@ test('terminal routes connect and the hidden speed boost is collected once', () 
   for (let i = 0; i < 16; i++) step(0, 0);
   for (let i = 0; i < 80; i++) step(0, 1);
   assert.ok(Math.abs(f[18] + 25.55) < .001);
-  assert.equal(e.shoot(1), 0);
-  assert.ok(e.shoot(1) > 0);
+  assert.equal(e.shoot(...CHARGED), 0);
+  assert.ok(e.shoot(...CHARGED) > 0);
 
   // Main hall reaches the far wall; its internal wall blocks a direct crossing.
   go(18, -54);

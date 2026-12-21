@@ -23,8 +23,13 @@ export function compileWeapons(source = catalog(), compact = true) {
   const {bytes, report, ranges} = compile({modes, compact});
   const rows = modes.map(({name, speed, zoom, kick, cue, caliber}) =>
     ({name, speed, zoom, kick, cue, caliber}));
-  const rules = modes.map(({cost, energy, impact, speed, caliber, charge, cycle, equip}) =>
-    `Rule { cost: ${cost}, shot: ${energy}, heavy: ${impact === 'heavy'}, speed: ${Number.isInteger(speed) ? speed + '.0' : speed}, caliber: ${caliber}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}. }`);
+  const float = x => Number.isInteger(x) ? x + '.' : String(x);
+  const hit = (damage, piercing, head = damage) => `Hit { damage: ${damage}, piercing: ${piercing}, head: ${head} }`;
+  const rules = modes.map(({cost, energy, damage, piercing, headshot, charged, speed, caliber, charge, cycle, equip, accessories}) =>
+    `Rule { cost: ${cost}, shot: ${energy}, hit: ${hit(damage, piercing, headshot)}, ` +
+    `charged: ${charged ? hit(charged.damage, charged.piercing) : hit(0, 0)}, speed: ${float(speed)}, ` +
+    `caliber: ${float(caliber)}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}., accessories: ${accessories} }`);
+  const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
   const sounds = Object.values(cues).map(([duration, ...values]) =>
@@ -37,6 +42,7 @@ export function compileWeapons(source = catalog(), compact = true) {
     'rules.rs': `const CAPACITY: u32 = ${source.capacity};
 const RELOAD: f32 = ${source.reload}.;
 pub const RULES: [Rule; ${rules.length}] = [${rules.join(',')}];
+pub const MUZZLES: [[f32; 3]; ${rules.length}] = [${muzzles.join(',')}];
 `,
     'mesh.rs': `const MAX_VERTICES: usize = ${MAX_VERTICES};
 const VERTICES: usize = ${report.vertices};

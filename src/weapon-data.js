@@ -5,10 +5,9 @@ export const tracks = {
   sniper: [0,40, 2,34, 5,16, 10,4, 16,0],
 };
 
-// Impact capabilities of an uncharged shot, weakest first. A target in
-// src/lib.rs states the capability it resists: a heavy hit breaches a
-// reinforced door that a charged bolt cannot.
-export const impacts = ['standard', 'heavy'];
+// Accessories a mode may list, in bit order. Rust reports which ones the
+// active mode allows; src/input.js offers only those (0 light, 1 scope).
+export const accessories = ['flashlight', 'scope'];
 
 // Duration, start/end Hz, attack/release ms, gain and noise mix.
 export const cues = {

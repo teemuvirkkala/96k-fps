@@ -319,13 +319,13 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         assert!((200..=900).contains(&length));
         length
     };
-    let (hits, resist) = (plan.hits, plan.resist);
+    let (damage, armor) = (plan.damage, plan.armor);
     let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
     let mut out = format!(
         "pub(super) const DESTROY: [u32;{count}] = {masks:?};
         pub(super) const REAR_LENGTH: f32 = {:.2};
-        pub(super) const BREACH_HITS: f32 = {hits}.;
-        pub(super) const BREACH_RESIST: f32 = {resist}.;
+        pub(super) const BREACH_DAMAGE: u32 = {damage};
+        pub(super) const BREACH_ARMOR: u32 = {armor};
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
         pub(super) const TERMINAL_START: f32 = {:.2};
@@ -387,9 +387,10 @@ mod tests {
     fn breaching_fixture_reinforces_only_the_bay_door() {
         let (standard, ..) = generate(&level(), &example());
         let (reinforced, ..) = generate(&level(), &breaching());
-        assert!(standard.contains("BREACH_RESIST: f32 = 1.;"));
-        assert!(reinforced.contains("BREACH_RESIST: f32 = 2.;"));
-        assert_eq!(standard.replace("RESIST: f32 = 1.", "RESIST: f32 = 2."), reinforced);
+        assert!(standard.contains("BREACH_DAMAGE: u32 = 100;") && standard.contains("BREACH_ARMOR: u32 = 2;"));
+        assert!(reinforced.contains("BREACH_DAMAGE: u32 = 0;") && reinforced.contains("BREACH_ARMOR: u32 = 3;"));
+        let fresh = standard.replace("DAMAGE: u32 = 100;", "DAMAGE: u32 = 0;");
+        assert_eq!(fresh.replace("ARMOR: u32 = 2;", "ARMOR: u32 = 3;"), reinforced);
     }
 
     #[test]
@@ -414,7 +415,7 @@ mod tests {
             for _ in 0..count {
                 run.id = ids.next().unwrap();
                 modules.push(run.clone());
-                run.breach_hits = None;
+                run.breach_damage = None;
             }
         }
         generate(&level(), &modules);
@@ -442,11 +443,10 @@ mod tests {
         reject(|r| r[1].id = r[0].id);
         reject(|r| r[1].count = 6);
         reject(|r| r[0].count = 0);
-        reject(|r| r[0].breach_hits = Some(1));
-        reject(|r| r[1].breach_hits = Some(0));
-        reject(|r| r[1].breach_hits = Some(3));
+        reject(|r| r[0].breach_damage = Some(100));
+        reject(|r| r[1].breach_damage = Some(300));
         reject(|r| {
-            r[1].breach_hits = None;
+            r[1].breach_damage = None;
             r[1].reinforced = true;
         });
         reject(|r| r[1].far.half = 149);

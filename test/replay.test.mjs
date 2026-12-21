@@ -9,14 +9,19 @@ import {createInput} from '../src/input.js';
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 const instance = () => new WebAssembly.Instance(module).exports;
 
-// Same bit layout as Weapon::update in src/gameplay.rs.
+// Same bit layout as Weapon::update in src/gameplay.rs: ammo is the shared
+// energy and cooling the reload state.
 const decode = bits => ({slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
-  power: (bits >>> 11 & 1023) / 1000, heavy: !!(bits & 1 << 10)});
+  power: (bits >>> 11 & 1023) / 1000, cooling: !!(bits & 1 << 10)});
 
-// Actions: ['event', kind, at], ['select', slot, at], ['frame', at].
+// Actions: ['event', kind, at], ['select', slot, at], ['frame', at]. A frame
+// also records weapon_hud: displayed shots and capacity of the active mode.
+// An event records Rust's answer: 0 ignored, 1 accepted, 2 charging,
+// 3 cancelled, 4 insufficient energy.
 function replay(script, w = instance()) {
-  return script.map(([op, a, b]) => op == 'frame' ? {at: a, ...decode(w.weapon_update(a))}
-    : {op, a, at: b, ok: !!(op == 'event' ? w.weapon_event(a, b) : w.weapon_select(a, b))});
+  return script.map(([op, a, b]) => op == 'frame'
+    ? {at: a, ...decode(w.weapon_update(a)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]}
+    : {op, a, at: b, ok: op == 'event' ? w.weapon_event(a, b) : +w.weapon_select(a, b)});
 }
 const frames = log => log.filter(row => 'ammo' in row);
 
@@ -90,9 +95,7 @@ function browser(t) {
   // The frame loop in src/game.js reads weapon_update once per frame.
   const frame = () => {
     record.push(['frame', time]);
-    const row = {at: time, ...decode(w.weapon_update(time))};
-    input.ammo = row.ammo;
-    log.push(row);
+    log.push({at: time, ...decode(w.weapon_update(time)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]});
   };
   return {canvas, record, log, frame, at: ms => time = ms};
 }
@@ -126,6 +129,54 @@ test('browser boundary: blur cancels a held trigger through Rust, not the HUD', 
   assert.deepEqual(record.filter(r => r[0] == 'event'), [['event', 3, 10], ['event', 8, 500]]);
   assert.deepEqual([log[1].shot, log[1].ammo], [false, log[0].ammo]);
   assert.deepEqual(frames(replay(record)), log);
+});
+
+// Issue #149: modes share one pool at their own costs. Longrail 3, launcher
+// 15, High Power 10, Normal 1. Leftover energy waits for a cheaper mode.
+const MIXED = [
+  ['select', 1, 0], ['event', 1, 700], ['event', 0, 700], ['frame', 700],
+  ['select', 2, 800], ['event', 1, 1700], ['event', 0, 1700], ['frame', 1700],
+  ['event', 1, 3200], ['event', 0, 3200], ['frame', 3200],
+  ['select', 0, 3300], ['frame', 3300],
+  ['event', 3, 4000], ['event', 2, 7000], ['frame', 7000],
+  ['event', 3, 7100], ['event', 2, 7200], ['frame', 7200],
+  ['event', 1, 7300], ['event', 0, 7300], ['frame', 7300],
+  ['event', 1, 7400], ['event', 0, 7400], ['frame', 7400],
+];
+function checkMixed(log) {
+  const view = log.filter(row => 'ammo' in row).map(f => [f.ammo, ...f.hud, f.cooling]);
+  assert.deepEqual(view, [
+    [27, 9, 10, false], [12, 0, 2, false], [12, 0, 2, false], [12, 12, 30, false],
+    [2, 2, 30, false], [2, 2, 30, false], [1, 1, 30, false], [0, 0, 30, true]]);
+  const answers = log.filter(row => row.op == 'event' && row.a & 1).map(row => row.ok);
+  assert.deepEqual(answers, [1, 1, 4, 2, 4, 1, 1], 'accepted, refused short, charging, refused charge');
+}
+
+test('replay: mixed modes spend one pool and refuse what it cannot pay', () => {
+  const log = replay(MIXED);
+  checkMixed(log);
+  assert.deepEqual(replay(MIXED), log);
+});
+
+test('browser boundary: mixed modes through mouse input replay identically', t => {
+  const {canvas, record, log, frame, at} = browser(t);
+  const click = (ms, button = 0, hold = 0) => {
+    at(ms); canvas.onmousedown({button});
+    at(ms + hold); window.onmouseup({button});
+  };
+  at(0); window.onkeydown({code: 'Digit2'});
+  click(700); frame();
+  at(800); window.onkeydown({code: 'Digit3'});
+  click(1700); frame();
+  click(3200); frame();
+  at(3300); window.onkeydown({code: 'Digit1'}); frame();
+  click(4000, 2, 3000); frame();
+  click(7100, 2, 100); frame();
+  click(7300); frame();
+  click(7400); frame();
+  assert.deepEqual(record.filter(r => r[0] != 'frame'), MIXED.filter(r => r[0] != 'frame'));
+  assert.deepEqual(frames(replay(record)), log);
+  checkMixed(replay(record));
 });
 
 // Movement from issue #148: Rust owns the Z-up feet and derives the camera.
