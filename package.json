@@ -10,6 +10,7 @@
     "preview:sample": "node tools/preview-sample.mjs",
     "compare-size": "node tools/compare-size.mjs",
     "asset-size": "node tools/asset-size.mjs",
+    "maps": "node tools/maps.mjs",
     "test": "node tools/build.mjs && cargo test --locked --lib --target host-tuple && node --test test/*.test.mjs",
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",
