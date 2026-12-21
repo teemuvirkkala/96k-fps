@@ -352,8 +352,8 @@ mod tests {
     }
 
     fn blank() -> Box<crate::State> {
-        // State contains only numeric fields, booleans and arrays of those.
-        // Allocate on the heap because the material maps exceed the test stack.
+        // State contains only numeric fields, booleans, map pointers (null when
+        // zeroed) and arrays of those. Allocate on the heap: it exceeds the test stack.
         unsafe { Box::<crate::State>::new_zeroed().assume_init() }
     }
 

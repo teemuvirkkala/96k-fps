@@ -36,7 +36,7 @@ returns.
 | `preview_stage_ptr() -> *mut u8` | Start of the input staging buffer |
 | `preview_stage_capacity() -> usize` | Input capacity, 65,536 bytes |
 | `preview_material(slot, length) -> i32` | Validate and generate a material program from the first `length` staged bytes |
-| `preview_material_width/height() -> usize` | Output dimensions (512 x 512) |
+| `preview_material_width/height() -> usize` | Output side: the texture size chosen at `init()` (512 or 1024); 0 until `init()` or the first `preview_material()` |
 | `preview_material_output_for(slot, channel) -> *const u8` | Channel 0 albedo RGBA; channel 1 normal X/Y, metalness, emission RGBA |
 | `preview_omit_ptr() -> *mut usize` | Flat triples `(slot, start, end)` for WRC1 omitted ranges |
 | `preview_omit_capacity() -> usize` | Maximum omitted ranges (512) |

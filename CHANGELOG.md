@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.15.0-alpha
+
+- Add a **1024 textures** option to the pause menu on every device, phones included. It reloads with 1024² material maps.
+- Remove the dark grime speckles from the light gun hull.
+
 ## 0.14.0-alpha
 
 - Add the Launcher, a third mode with a wide tube, bands, breech and hexagonal muzzle. Its heavy 9 cm bolts cost five energy units.

@@ -15,11 +15,15 @@ const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialia
 if (!gl) throw 'WebGL2 is not available';
 
 WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
-  let n = e.init();
+  // Sharper 1024 maps when chosen in the pause menu, or 512 if memory runs out.
+  let side = 512;
+  try { if (localStorage.maps == 1) side = 1024; } catch {}
+  let n = e.init(DIAGNOSTICS ? 0 : side);
+  if (!n) n = e.init(side = 512);
   const boost = document.createElement('div');
   boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
   document.body.append(boost);
-  const side = DIAGNOSTICS ? globalThis.capture.prepare(e) : 512;
+  if (DIAGNOSTICS) side = globalThis.capture.prepare(e);
   const M = e.memory.buffer;
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
 
@@ -58,11 +62,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     const T = gl.TEXTURE_2D_ARRAY;
     gl.activeTexture(gl.TEXTURE0 + i);
     gl.bindTexture(T, gl.createTexture());
-    gl.texStorage3D(T, DIAGNOSTICS ? Math.log2(side) + 1 : 10, i ? gl.RGBA8 : gl.SRGB8_ALPHA8,
-        DIAGNOSTICS ? side : 512, DIAGNOSTICS ? side : 512, 10);
-    gl.texSubImage3D(T, 0, 0, 0, 0, DIAGNOSTICS ? side : 512, DIAGNOSTICS ? side : 512, 10,
-        gl.RGBA, gl.UNSIGNED_BYTE,
-        new Uint8Array(M, e.ptr(i ? PTR_NORMALS : PTR_ALBEDO), 10 * (DIAGNOSTICS ? side : 512) ** 2 * 4));
+    gl.texStorage3D(T, Math.log2(side) + 1, i ? gl.RGBA8 : gl.SRGB8_ALPHA8, side, side, 10);
+    gl.texSubImage3D(T, 0, 0, 0, 0, side, side, 10, gl.RGBA, gl.UNSIGNED_BYTE,
+        new Uint8Array(M, e.ptr(i ? PTR_NORMALS : PTR_ALBEDO), 10 * side * side * 4));
     gl.generateMipmap(T);
     gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     if (DIAGNOSTICS) globalThis.capture.filter(gl, af, T);

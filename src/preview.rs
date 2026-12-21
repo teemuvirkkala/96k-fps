@@ -1,5 +1,5 @@
 //! Opt-in development API. All calls reuse the shipping generator routines.
-use crate::{PARAM_COUNT, STATE, NMAT, TS};
+use crate::{PARAM_COUNT, STATE, NMAT, DEFAULT_SIZE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
@@ -80,6 +80,10 @@ pub extern "C" fn preview_material(slot: usize, length: usize) -> i32 {
     }
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let materials = unsafe { &mut (*(&raw mut STATE)).materials };
+    // Before init() the maps are not reserved yet; reserve the default size.
+    if !materials.allocate(if materials.ts == 0 { DEFAULT_SIZE } else { materials.ts }) {
+        return -1;
+    }
     materials.run_fresh(slot, program);
     0
 }
@@ -101,10 +105,16 @@ pub extern "C" fn preview_material_output_for(slot: usize, channel: usize) -> *c
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn preview_material_width() -> usize { TS }
+pub extern "C" fn preview_material_width() -> usize {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { (*(&raw const STATE)).materials.ts }
+}
 
 #[unsafe(no_mangle)]
-pub extern "C" fn preview_material_height() -> usize { TS }
+pub extern "C" fn preview_material_height() -> usize {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { (*(&raw const STATE)).materials.ts }
+}
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_weapon(slot: usize, length: usize, omit_count: usize) -> i32 {
