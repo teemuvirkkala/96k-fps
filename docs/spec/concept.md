@@ -117,7 +117,12 @@ a new lift value and refreshed shadows ([ADR-0007](../adr/0007-shadow-maps-on-de
 agents. `test/replay.test.mjs` replays timestamped actions into the Wasm module, directly
 and through the browser input handlers, and compares the results at matching times.
 
-[Room sections](../adr/0020-room-sections.md) use local centimetres. Cargo builds the placement calls, and Wasm uses those calls to generate the mesh, collision rectangles and contact footprints together.
+[Room sections](../adr/0020-room-sections.md) use local centimetres. Cargo builds the placement calls, and Wasm uses those calls to generate the mesh, collision boxes and contact footprints together.
+
+Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
+solids and sloped support surfaces with a step limit, headroom checks and falling
+([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
+`src/movement.rs` holds the one conversion between the two.
 
 ### Procedural asset target
 

@@ -27,6 +27,7 @@ mod layout {
 mod lighting;
 mod materials;
 mod math;
+mod movement;
 mod recipe;
 mod world;
 #[cfg(feature = "preview-api")]
@@ -37,6 +38,7 @@ use layout::*;
 use lighting::*;
 use materials::*;
 use math::*;
+use movement::*;
 use world::*;
 
 fn material_end(mut pc: usize) -> usize {
@@ -48,12 +50,6 @@ fn material_end(mut pc: usize) -> usize {
 
 // Keep static storage zeroed so the linker can omit the large buffers.
 // An initial value for even one field would put the whole struct in the file.
-struct Player {
-    pos: [f32; 2],
-    yaw: f32,
-    pitch: f32,
-}
-
 struct Door {
     lift: f32,
     opening: bool,
@@ -75,7 +71,9 @@ struct Mesh {
 }
 
 struct Collision {
-    solid: [[f32; 4]; SOLIDS], // collision rectangles (x0, z0, x1, z1)
+    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/movement.rs
+    support: [Support; 8],  // walkable floors and slopes
+    nsupport: usize,
     feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
     contact: [Texel; CW * CH],
     nsolid: usize,
@@ -123,7 +121,9 @@ struct State {
 
 static mut STATE: State = State {
     player: Player {
-        pos: [0.; 2],
+        pos: [0.; 3],
+        vz: 0.,
+        airborne: false,
         yaw: 0.,
         pitch: 0.,
     },
@@ -149,7 +149,9 @@ static mut STATE: State = State {
         np: 0,
     },
     collision: Collision {
-        solid: [[0.; 4]; SOLIDS],
+        solid: [[0.; 6]; SOLIDS],
+        support: [[0.; 7]; 8],
+        nsupport: 0,
         feet: [[0.; 6]; 32],
         contact: [[0; 4]; CW * CH],
         nsolid: 0,
@@ -239,7 +241,10 @@ pub extern "C" fn init(size: i32) -> i32 {
     s.materials.make_detail();
     unsafe { WEAPON = gameplay::Weapon::new(); }
     unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
-    s.player.pos = [0., 10.];
+    // Spawn at render (0, 0, 10): gameplay Y points away from render Z.
+    s.player.pos = [0., -10., 0.];
+    s.player.vz = 0.;
+    s.player.airborne = false;
     s.player.yaw = 0.;
     s.player.pitch = 0.;
     s.frame.time = 0.;
@@ -514,8 +519,10 @@ pub extern "C" fn frame(
     let old_lift = s.frame.values[DOOR_HEIGHT];
     s.frame.values[WORLD_CHANGES] = 0.;
     if cfg!(feature = "diagnostics") {
-        // Capture interprets the four input axes as an absolute pose.
-        s.player.pos = [stick_x, stick_z];
+        // Capture interprets the four input axes as an absolute pose, with the
+        // position
+        // in render x and z at floor level.
+        s.player.pos = [stick_x, -stick_z, 0.];
         s.player.yaw = dyaw;
         s.player.pitch = dpitch;
         s.frame.time = 0.;
@@ -542,33 +549,31 @@ pub extern "C" fn frame(
         if s.frame.values[DOOR_DAMAGE] == 0. {
             s.door.advance(&s.player, dt);
         }
-        s.player.move_axis(
-            &s.collision.solid[..s.collision.nsolid],
-            0,
-            (cy * strafe + sy * fwd) * k,
-            if TERMINAL_WIDTH > 0. && s.player.pos[1] < TERMINAL_START { -TERMINAL_WIDTH - 4.5 } else { -FW },
-            if TERMINAL_WIDTH > 0. && s.player.pos[1] < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW },
-        );
         let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ - 0.25 };
-        let (low, high) = if lift_present && s.door.lift < 0.55 {
-            if s.player.pos[1] > -12.2 {
-                (DOOR_FRONT, rear)
-            } else {
-                (BAY_END, DOOR_BACK)
-            }
-        } else {
-            (BAY_END, rear)
-        };
-        s.player.move_axis(
-            &s.collision.solid[..s.collision.nsolid],
-            1,
-            (sy * strafe - cy * fwd) * k,
-            low,
-            high,
+        let shut = lift_present && s.door.lift < 0.55;
+        let c = &s.collision;
+        // Room bounds come from Y-up level data, where render z is -Y.
+        s.player.walk(
+            &c.solid[..c.nsolid],
+            &c.support[..c.nsupport],
+            [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k],
+            dt,
+            |p| {
+                let z = -p[1];
+                let w = if TERMINAL_WIDTH > 0. && z < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW };
+                let (low, high) = if !shut {
+                    (BAY_END, rear)
+                } else if z > -12.2 {
+                    (DOOR_FRONT, rear)
+                } else {
+                    (BAY_END, DOOR_BACK)
+                };
+                [-w, w, -high, -low]
+            },
         );
+        let (x, y) = (TERMINAL_WIDTH + 2., -(TERMINAL_END + 5.));
         if TERMINAL_WIDTH > 0. && !s.boost_collected
-            && ab(s.player.pos[0] - (TERMINAL_WIDTH + 2.)) < 0.8
-            && ab(s.player.pos[1] - (TERMINAL_END + 5.)) < 0.8
+            && s.player.within([x - 0.8, y - 0.8, 0.3], [x + 0.8, y + 0.8, 1.])
         {
             s.boost_collected = true;
             s.boost_time = 20.;
@@ -576,8 +581,7 @@ pub extern "C" fn frame(
             s.frame.values[WORLD_CHANGES] = WORLD_REBUILT as f32;
         }
     }
-    let [ex, ez] = s.player.pos;
-    let ey = 1.65;
+    let [ex, ey, ez] = s.player.eye();
     let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
     let (rx, rz) = (cy, sy);
     let (ux, uy, uz) = (-sy * sp, cp, cy * sp);

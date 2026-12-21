@@ -48,10 +48,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 42,801 | 18,532 |
-| wasm | 37,076 | 20,454 |
-| Payload (JS + wasm together) | 79,880 | 41,046 |
-| **dist/index.html** | | **41,810 (42.5% of the budget)** |
+| JS + shaders | 42,337 | 18,237 |
+| wasm | 41,558 | 22,390 |
+| Payload (JS + wasm together) | 83,898 | 42,625 |
+| **dist/index.html** | | **43,389 (44.1% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

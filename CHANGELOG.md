@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.16.0-alpha
+
+- Move the player in Z-up space with feet height and falling. It steps up to 30 cm, follows ramps and smoothed stairs, walks over or under a bridge, and stops where its head would not fit ([ADR-0037](docs/adr/0037-z-up-movement.md)).
+- Check the door, its reach and the boost pickup at the player's height.
+
 ## 0.15.0-alpha
 
 - Add a **1024 textures** option to the pause menu on every device, phones included. It reloads with 1024² material maps.

@@ -127,3 +127,19 @@ test('browser boundary: blur cancels a held trigger through Rust, not the HUD', 
   assert.deepEqual([log[1].shot, log[1].ammo], [false, log[0].ammo]);
   assert.deepEqual(frames(replay(record)), log);
 });
+
+// Movement from issue #148: Rust owns the Z-up feet and derives the camera.
+// Frames of [dt, keys] walk forward, then right into the crate beside spawn.
+const WALK = [...Array(2).fill([.1, 1 << 2]), ...Array(8).fill([.1, 1 << 0])];
+function walk(script, w = instance()) {
+  w.init(0);
+  const f = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  return script.map(([dt, keys]) => (w.frame(dt, keys, 0, 0, 0, 0, 1), [...f.subarray(16, 19)]));
+}
+
+test('replay: walking keeps the eye 1.65 m over the deck and stops at cargo', () => {
+  const eyes = walk(WALK);
+  for (const [, y] of eyes) assert.equal(y, Math.fround(1.65), 'flat level, eye over feet');
+  assert.ok(Math.abs(eyes.at(-1)[0] - 2.95) < .001, 'stopped by the crate');
+  assert.deepEqual(walk(WALK), eyes, 'deterministic');
+});

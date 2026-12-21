@@ -70,7 +70,7 @@ impl State {
         let lo = [x, y, z];
         let hi = [X, Y, Z];
         if flags & SOLID != 0 {
-            self.collision.solid[self.collision.nsolid] = [x, z, X, Z];
+            self.collision.solid[self.collision.nsolid] = movement::solid(x, y, z, X, Y, Z);
             self.collision.nsolid += 1;
         }
         if flags & REST != 0 {
