@@ -405,7 +405,7 @@ pub(super) static MATERIALS: &[u8] = &[
   SB, 6, 2, S(-2.5), B(1.25),           // r6 near a bump
   SB, 2, 2, S(-4.0), B(1.4), MUL, 2, 2, 0,   // r2 tread bumps inside the plates
   SB, 4, 2, S(0.25), B(0.0), ADD, 4, 4, 0,    // r4 height
-  COLOR, 1, 66, 70, 76, 88, 92, 100,
+  COLOR, 1, 39, 55, 61, 72, 89, 97,
   // Grime: broad and fine noise, kept to the seams and the bumps' feet.
   NOISE, 3, 4, 3, 61, SB, 3, 3, S(2.0), B(-0.5),
   NOISE, 5, 32, 2, 62, SB, 5, 5, S(0.375), B(0.0), ADD, 3, 3, 5,  // r3 dirt
@@ -441,7 +441,7 @@ pub(super) static MATERIALS: &[u8] = &[
   SB, 4, 4, S(-1.0), B(1.0), MUL, 7, 7, 4, ADD, 3, 3, 7,
   NOISE, 7, 16, 5, 73, SB, 7, 7, S(4.0), B(-1.75), ADD, 3, 3, 7,
   SB, 1, 3, S(2.0), B(-2.75), SB, 1, 1, S(4.0), B(-1.5),                // r1 chips
-  COLOR, 1, 140, 142, 140, 170, 172, 168,
+  COLOR, 1, 67, 94, 99, 117, 137, 137,
   SB, 5, 5, S(3.0), B(-1.0), PAINT, 5, 5, 20, 22, 24, 20, 22, 24,
   NOISE, 3, 4, 3, 71, SB, 3, 3, S(2.0), B(-0.5),
   NOISE, 4, 32, 2, 72, SB, 4, 4, S(0.375), B(0.0), ADD, 3, 3, 4,  // r3 dirt
@@ -463,7 +463,7 @@ pub(super) static MATERIALS: &[u8] = &[
   SB, 3, 1, S(-1.0), B(1.0), MUL, 2, 2, 3, MUL, 2, 2, 0,  // r2 rivets
   NOISE, 4, 32, 3, 81,                  // r4 grain
   SB, 5, 2, S(0.5), B(0.0), ADD, 5, 5, 0,  // r5 height
-  COLOR, 4, 62, 66, 72, 88, 92, 98,
+  COLOR, 4, 26, 39, 46, 56, 72, 77,
   SB, 6, 0, S(0.6), B(0.4), SHADE, 6,
   SB, 6, 4, S(0.8), B(0.2), GLOSS, 6,
   SB, 6, 0, S(0.0), B(0.85), METAL, 6,
@@ -473,7 +473,7 @@ pub(super) static MATERIALS: &[u8] = &[
   STRIPE, 0, 1, 0,
   SB, 1, 0, S(-12.0), B(1.0),               // r1 joints
   NOISE, 2, 16, 4, 91,
-  COLOR, 2, 112, 116, 120, 150, 154, 158,
+  COLOR, 2, 100, 87, 81, 158, 134, 113,
   PAINT, 1, 1, 70, 72, 74, 70, 72, 74,
   // Gloss: worn steel polished in streaks, rough joints, dust on top.
   // The tile repeats every 2 m on every pipe, so no oil here.
@@ -518,7 +518,7 @@ pub(super) static MATERIALS: &[u8] = &[
   STRIPE, 0, 0, 1,                      // r0 0 at the edges, 1 in the middle
   SB, 1, 0, S(6.0), B(-2.4),
   STRIPE, 2, 16, 0, SB, 2, 2, S(8.0), B(-0.4), MUL, 1, 1, 2,  // r1 lit segments
-  COLOR, 1, 30, 32, 36, 120, 230, 255,
+  COLOR, 1, 30, 32, 36, 57, 255, 205,
   SB, 3, 1, S(0.5), B(0.0), EMIT, 3,
   SB, 3, 0, S(2.0), B(0.0), NORMAL, 3, 16,
   SB, 4, 1, S(0.0), B(0.6), GLOSS, 4, END,

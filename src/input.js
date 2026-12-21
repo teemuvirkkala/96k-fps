@@ -1,6 +1,6 @@
 import {createAudio} from './audio.js';
 import {weapons} from './weapons.js';
-export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
+export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   const audio = createAudio(e);
   const TAP_MS = 250;
   const keys = {};
@@ -19,14 +19,14 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     return b;
   };
   add('style').textContent = `
-    button,dialog,select,#d,.status{background:#10242d;color:#8ff;border:1px solid;font:bold 14px/1.4 monospace}
+    button,dialog,select,#d,.status{background:#101C1E;color:${accent};border:1px solid;font:bold 14px/1.4 monospace}
     button,select,#d{min-width:44px;min-height:44px;border-radius:8px;box-sizing:border-box}
     :focus-visible{outline:3px solid white;box-shadow:0 0 0 6px black}
-    button[aria-pressed=true],.armed{background:#ffbf56;color:#081820}
+    button[aria-pressed=true],.armed{background:${hot};color:#101C1E}
     dialog{max-width:min(42ch,78vw);max-height:75vh;color:white;overflow:auto}
     dialog::backdrop{background:#000a}
     label{display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 0}
-    input{width:24px;height:24px;accent-color:#8ff}
+    input{width:24px;height:24px;accent-color:${accent}}
     .bar button:first-child{font:bold 20px sans-serif}
     .bar button{padding:2px 4px}
     .pad.tap button{padding:1px;font-size:12px}
@@ -34,7 +34,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     .pad.tap button:nth-child(n+6):nth-child(-n+9){font-size:20px}
     .pad.tap button:nth-child(n+10){grid-column:span 2}
     .pad.tap button:last-child{grid-column:1/-1}
-    .rotate{position:fixed;inset:0;background:#081820;color:#8ff;display:grid;place-items:center;font:bold 16px monospace;z-index:10}
+    .rotate{position:fixed;inset:0;background:#101C1E;color:${accent};display:grid;place-items:center;font:bold 16px monospace;z-index:10}
     .bar,.pad,.status,#fire,.stick{position:fixed}
     .bar,.pad{display:flex;gap:6px}
     .bar{left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))}
@@ -48,10 +48,10 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     #h{top:56px;pointer-events:none}
     .pad{bottom:max(8px,env(safe-area-inset-bottom));left:max(8px,env(safe-area-inset-left))}
     .status:empty{border:0;padding:0}
-    .status{top:calc(54px + max(8px,env(safe-area-inset-top)));left:max(8px,env(safe-area-inset-left));padding:2px;pointer-events:none;color:#ffbf56}
-    #fire{width:clamp(74px,20vmin,88px);aspect-ratio:1;border:2px solid #8ff;border-radius:50%;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom));color:white;touch-action:none;user-select:none;white-space:pre-line}
-    .stick{border:2px solid white;border-radius:50%;width:40px;height:40px;margin:-22px;background:#10242d88;pointer-events:none}
-    .stick div{margin:11px;background:#8ff;width:18px;height:18px;border-radius:50%}
+    .status{top:calc(54px + max(8px,env(safe-area-inset-top)));left:max(8px,env(safe-area-inset-left));padding:2px;pointer-events:none;color:${hot}}
+    #fire{width:clamp(74px,20vmin,88px);aspect-ratio:1;border:2px solid ${accent};border-radius:50%;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom));color:white;touch-action:none;user-select:none;white-space:pre-line}
+    .stick{border:2px solid white;border-radius:50%;width:40px;height:40px;margin:-22px;background:#101C1E88;pointer-events:none}
+    .stick div{margin:11px;background:${accent};width:18px;height:18px;border-radius:50%}
     .pad.tap{display:grid;grid-template-columns:repeat(9,44px);max-width:92vw;max-height:45vh;overflow:auto;padding:6px}
     @media(max-width:359px){#d{font-size:11px}.bar{gap:4px}}
     [hidden]{display:none!important}

@@ -145,7 +145,7 @@ void main() {
   vec3 R = reflect(-v, n);
   vec3 c = cd * max(vec4(1, n) * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
   // Soft ambient fill for the terminal, outside the corridor's probe grid.
-  if (TERMINAL_HALF_WIDTH > 0.) c += cd * .16 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
+  if (TERMINAL_HALF_WIDTH > 0.) c += cd * .095 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
@@ -239,10 +239,10 @@ void main() {
     c += vec3(4., 1.1, .07) * (1. - smoothstep(0., .22, edge));
   }
   vec3 hit = P - J.xyz;
-  c += vec3(.12, .8, 1.) * J.w / (1. + 55. * dot(hit, hit));
-  // Distance haze: a dim, desaturated blue-grey that takes a quarter of the
+  c += vec3(1.0,0.776,0.42) * J.w / (1. + 55. * dot(hit, hit));
+  // Distance haze: a dim tint that takes a quarter of the
   // colour at the far end of the 24 m corridor. Linear, before exposure.
-  c = mix(c, vec3(.035, .045, .055), 1. - exp(-.012 * length(E.xyz - P)));
+  c = mix(c, vec3(.004, .025, .032), 1. - exp(-.012 * length(E.xyz - P)));
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
   // colour. Without it (no float targets): exposure, ACES fit (Narkowicz), gamma.
   if (X < .5) {

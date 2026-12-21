@@ -62,7 +62,7 @@ at or above Z = -45 m, within the 60 m view and shot range. The existing
 vertex limit applies to the combined mesh. The vaulted spawn hall and lift
 remain specific to this level. Turns, offset openings, different ceiling heights
 and new structural profiles require engine work. Beyond the lift, the fixtures
-use the same cool white as the spawn hall and cast live shadows. The shader
+share a teal tint as of 0.18.0-alpha and cast live shadows. The shader
 blends from the hall's last row of bounce probes to its centre slice over
 5 m. This approximates indirect light without another bake. The contact
 texture covers the spawn hall.

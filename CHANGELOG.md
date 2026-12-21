@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.18.0-alpha
+
+- Bring Hadal Echo’s teal lighting, rust-red service lamp and mint guide strips to the facility.
+- Give the Splitrail a gunmetal and copper finish. Match the HUD and standard bolts in amber, with red-orange for High Power.
+
 ## 0.17.0-alpha
 
 - Give each Splitrail mode its own energy cost, damage and piercing: Normal 1/3/0, High Power 10/100/2, Longrail 3/10 (50 on a head hit)/1 and Launcher 15/200/3.

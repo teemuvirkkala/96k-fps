@@ -348,13 +348,13 @@ Pausing or losing focus clears held controls and cancels pending shots.
 Press or touch again to move or fire.
 
 Splitrail Overdrive carries 30 shots. Click Fire or use the touch Power switch to
-select a cyan standard bolt or an amber High Power bolt. A standard bolt is
+select an amber standard bolt or a red-orange High Power bolt. A standard bolt is
 7.62 mm across, costs one round and gives the rifle a light kick. On desktop,
 hold the right mouse button for three seconds to charge High Power. On touch,
-select High Power and hold Fire. The amber ball grows at the muzzle, the rail
+select High Power and hold Fire. The red-orange ball grows at the muzzle, the rail
 covers spread and the cooling fins rise. At READY the orb stops growing while
 its sparks keep moving. Release to spend ten units and fire with a stronger
-kick and longer recovery. Only the slower amber bolt breaks cargo on impact.
+kick and longer recovery. Only the slower red-orange bolt breaks cargo on impact.
 A glowing wave vaporizes the box from the point of impact,
 leaving a small plume of steam. Shooting a lower box also vaporizes its load.
 The rifle shows remaining shots and charge progress. Emptying it starts a
@@ -476,21 +476,21 @@ take bounce light alone and read as dark ladders against the vault. They add no
 collision rectangles or contacts. The rungs are most of the vertices: a 60 cm pitch
 would halve them if vertex count matters on phones.
 
-Since 0.3.7-alpha light colours come from a small palette in `src/lib.rs` (`LRGB`, linear
-RGB) that the lights, the bounce bake and the panel glow share through one lookup. All four
-fixtures are cool white (#D6E8FF). The palette also holds warm service white (#FFD6A3),
-warning amber (#FF8A24), machinery cyan (#42DAD2) and emergency red (#FF3020) for later
-lights; changing a fixture's entry in `tint` recolours its pool, highlights, bounce light and
-glow together. The palette aims at about 70% neutral materials, 20% tint from the environment
-and 10% saturated accents by visible area. Since 0.3.21-alpha the cargo is a weathered, muted orange rather than
-safety orange, so it reads as a quiet warm accent instead of the brightest colour in view. The glow is tinted by the colour squared so tone
-mapping keeps saturated colours such as amber from washing out to pale yellow. The panel
-diffuser texture is neutral white.
+Hadal Echo uses three cool lamps and one rust-red lamp in the corridor. The bay
+and terminal share a teal tint. The lamp colours in `src/lighting.rs` (`LRGB`,
+linear RGB) drive direct light, reflections, baked bounce and panel glow.
+The shader squares each tint on the white diffuser to preserve saturation
+after tone mapping. Teal haze builds with distance at 0.012 per metre.
+Mint strips outline the route past dark steel panels and weathered orange cargo.
 
-The bake carries each fixture's colour: `direct()` in `src/lib.rs` adds every lamp's steady
+The Black Smoker finish pairs gunmetal with copper trim. Amber connects the
+reticle, ammo count, touch controls and standard bolts. Red-orange marks
+High Power and cooling.
+
+The bake carries each fixture's colour: `direct()` in `src/lighting.rs` adds every lamp's steady
 output (`steady()`) times its palette entry per channel, and both bounce passes propagate the
 three channels. The panels are not part of the corridor shell the bake's rays hit, so their
-glow is tinted only once, in `room.frag`; the light strips' cyan emission enters the bake
+glow is tinted only once, in `room.frag`; the light strips' mint emission enters the bake
 through their material's mean and no fixture tints it. Flicker stays in the frame data only.
 
 Next, roughly in order of effect:
@@ -498,11 +498,7 @@ Next, roughly in order of effect:
 1. **Grime by position:** dirt that gathers in corners and under pipes, from world position
    in the shader, and ambient occlusion for objects. *Contact darkening at the feet of boxes
    and walls done in 0.3.6-alpha.*
-2. **Haze and coloured accent lights:** the palette is in place since 0.3.7-alpha and a
-   distance haze since 0.3.10-alpha (exponential, 0.012 per metre, towards a dim blue-grey
-   before exposure). Still to do: lights that use the palette's warm, amber, cyan and red
-   entries.
-3. **Sweeps along any axis:** vertical pipes, curved corners, door frames.
+2. **Sweeps along any axis:** vertical pipes, curved corners, door frames.
 
 ## Testing on an Android phone
 

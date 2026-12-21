@@ -23,7 +23,7 @@ const load = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).ex
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'c1bc5d4222181d41aa0fcdf71c580cf38ab07b96b4a86e0efd71009be3c07108';
+const GOLDEN = 'eac02d3d1290e12259af17ad2d3dd9abee6546409bcab92193b6c9ec3fc0d777';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -227,7 +227,8 @@ test('wall plates keep outer grooves and omit merged seams', () => {
   e.init();
   const a = new Uint8Array(e.memory.buffer, e.ptr(0));
   for (const layer of [1, 8, 9]) {
-    const dark = (x, y) => a[4 * ((layer * 512 + y) * 512 + x)] < 100;
+    // Grooves fall below 60% of the base wall paint red channel.
+    const dark = (x, y) => a[4 * ((layer * 512 + y) * 512 + x)] < 67 * .6;
     assert.ok(dark(0, 80) && dark(80, 0));
     assert.equal(dark(256, 80), layer !== 9);
     // Sample the plain right-hand panel to avoid the vent slots.

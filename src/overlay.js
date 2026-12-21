@@ -8,8 +8,8 @@ export function createOverlay(c, e) {
     g = overlay.getContext('2d');
   overlay.style.cssText = 'inset:0;pointer-events:none';
   c.after(overlay);
-  const cyan = '#53efff',
-    hot = '#ffab35',
+  const accent = '#FFC66B',
+    hot = '#FF5433',
     surface = document.createElement('canvas'),
     gl = surface.getContext('webgl2', {alpha: true, antialias: true});
   const program = compileProgram(gl, GV, GF);
@@ -88,7 +88,7 @@ export function createOverlay(c, e) {
       g.fillStyle = hot;
       g.fillRect(-1.5, -1.5, 3, 3);
       g.font = 'bold 15px monospace';
-      g.fillStyle = cooling ? hot : cyan;
+      g.fillStyle = cooling ? hot : accent;
       g.fillText(cooling ? 'COOL' : shown + ' / ' + capacity, 36, 150);
       g.fillText(range.toFixed(1) + ' M', 36, -140);
       return [0, 0];
@@ -126,15 +126,15 @@ export function createOverlay(c, e) {
         k = F / (D - d);
       return [(X - b * x + a * z) * k, dy - (Y + y - 0.29 * d) * k];
     }
-    const black = '#030c13',
-      steel = '#234259',
-      colour = charge ? hot : cyan;
+    const black = '#101C1E',
+      steel = '#477476',
+      colour = charge ? hot : accent;
     const [[x, y], [r, t], [l, d]] = screens[inspect ? 1 : 0].map(project);
     g.save();
     g.transform((r - x) / 100, (t - y) / 100, (l - x) / 46, (d - y) / 46, x, y);
     g.fillStyle = black;
     g.fillRect(0, 0, 100, 46);
-    g.fillStyle = cooling ? hot : cyan;
+    g.fillStyle = cooling ? hot : accent;
     g.font = 'bold 32px monospace';
     g.fillText(shown, 3, 30);
     g.font = 'bold 13px monospace';
@@ -144,7 +144,7 @@ export function createOverlay(c, e) {
     g.fillRect(4, 35, 92, 6);
     // Without a charge the bar shows the shots left.
     const left = !cooling && !charges;
-    g.fillStyle = left ? cyan : hot;
+    g.fillStyle = left ? accent : hot;
     g.fillRect(4, 35, 92 * (left ? shots / capacity : charge), 6);
     g.restore();
     if (inspect) {
@@ -152,7 +152,7 @@ export function createOverlay(c, e) {
         [u, v] = project(edge);
       g.save();
       g.transform((u - x) / 87, (v - y) / 87, 0, 0.56, x, y);
-      g.fillStyle = '#13202a';
+      g.fillStyle = black;
       g.font = 'bold 13px monospace';
       g.fillText(weapons[to].name, 0, 12);
       g.restore();
@@ -223,7 +223,7 @@ export function createOverlay(c, e) {
               f * 0.71 + 0.151 * Math.cos(i * 5 + j * 4 + t * 3),
             );
           }
-          g.strokeStyle = i ? '#ffa23e95' : '#fffff6';
+          g.strokeStyle = i ? hot + '95' : '#fffff6';
           g.lineWidth = i ? 0.022 : 0.041;
           g.stroke();
         }
@@ -233,13 +233,13 @@ export function createOverlay(c, e) {
     }
     g.beginPath();
     g.arc(0, 0, 9, 0, 7);
-    g.strokeStyle = '#081820';
+    g.strokeStyle = black;
     g.lineWidth = 6;
     g.stroke();
     g.lineWidth = 2;
-    g.strokeStyle = '#fff';
+    g.strokeStyle = accent;
     g.stroke();
-    g.fillStyle = '#fff';
+    g.fillStyle = accent;
     g.fillRect(-1, -1, 2, 2);
     if (q) {
       g.beginPath();
@@ -254,5 +254,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, select, narrow, cyan, hot};
+  return {overlay, drawGun, select, narrow, accent, hot};
 }

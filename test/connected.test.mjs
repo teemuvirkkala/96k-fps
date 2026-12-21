@@ -62,9 +62,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (let i = 0; i < 16; i++) step(0);
   assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
   const colors = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2;
+  const bayTint = [0.045, 0.3975, 0.435];
   for (let i = 4; i < layout.FRAME_LIGHTS_LEN / 8; i++) {
     for (let channel = 0; channel < 3; channel++) {
-      near(f[colors + i * 4 + channel], f[colors + channel]);
+      near(f[colors + i * 4 + channel], bayTint[channel]);
     }
   }
   const bays = layout.FRAME_LIGHTS_LEN / 8 - 7;
