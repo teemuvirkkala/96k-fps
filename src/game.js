@@ -40,7 +40,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
 
   const Q = compileProgram(gl, SV, SF), uQ = gl.getUniformLocation(Q, 'Q');
-  const P = compileProgram(gl, VS, FS);
+  // #bilinear in the address compiles room.frag without cubic magnification (ADR-0055).
+  const P = compileProgram(gl, VS, FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')));
   gl.useProgram(P);
   const u = (s) => gl.getUniformLocation(P, s);
   const damage = u('W'), origins = u('T'), impact = u('J'), uV = u('V'), uE = u('E'), uL = u('L'), uH = u('H'), qH = gl.getUniformLocation(Q, 'H');

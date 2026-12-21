@@ -33,6 +33,12 @@ test('attachment builders and assembly names stay on the host', () => {
   assert.doesNotMatch(js, /invalid vent rings|invalid launcher bands|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
 });
 
+test('#bilinear can switch off cubic magnification in room.frag', () => {
+  // game.js replaces this exact text (ADR-0055); the shader must keep it once.
+  assert.equal(js.split('#define CUBIC 1.').length, 2);
+  assert.match(js, /CUBIC 1",\s*"CUBIC "\s*\+\s*\+\(location\.hash\s*!=\s*"#bilinear"\)/);
+});
+
 test('the payload unpacks into the JS and a wasm module that needs no imports', () => {
   assert.match(js, /WebAssembly\.instantiate/);
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wasm)), []);
