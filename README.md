@@ -5,7 +5,14 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.30.0-alpha** smooths the weapon's normals
+**Version 0.31.1-alpha** generates sharper textures in the background with
+about half the memory ([ADR-0055](docs/adr/0055-material-worker.md)). The
+worker makes one material layer at a time and no longer builds a second world:
+at 1024² it holds 69.5 MiB instead of 129.5 MiB. `npm run test:worker` checks
+the worker's failure paths in a real browser, and `npm run bench:worker`
+compares it with main-thread generation and two workers.
+
+Version 0.30.0-alpha smooths the weapon's normals
 ([ADR-0053](docs/adr/0053-smoothed-weapon-normals.md)). Barrels, scope tubes
 and cables shade round. Flat housings stay flat, with a narrow highlight that
 rolls across each chamfer. The scope bells, brake and launcher barrel gain

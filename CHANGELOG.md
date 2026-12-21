@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.31.1-alpha
+
+- Generate 512² and 1024² materials in the worker one layer at a time (#169, [ADR-0055](docs/adr/0055-material-worker.md)). The new Rust export `generate_layer(side, layer)` runs only that layer's recipe into one shared output slot, without the world, lighting or weapon setup of `init`. The worker's peak memory falls from 129.5 to 69.5 MiB at 1024² and from 36.5 to 21.5 MiB at 512², and at 512² the last layer arrives in 719 ms instead of 1094 ms in headless Chromium. The maps are byte for byte the same.
+- A worker that cannot start or receive the module now releases its object URL too.
+- `npm run test:worker` injects worker faults into the packed page in headless Chromium. `npm run bench:worker` compares main-thread, one-worker and two-worker production.
+
 ## 0.31.0-alpha
 
 - Light surfaces with the flashlight using the room lights' metallic-roughness response: GGX highlights with height-correlated Smith visibility, specialized for a point at the eye (#191). Metal now catches a tinted highlight instead of staying dark, gloss tightens the highlight, and dielectrics keep their diffuse light. The cone, strength and falloff are unchanged, and frames with the flashlight off are identical.

@@ -430,6 +430,9 @@ sampling and lighting on the same pixels.
 The pause menu selects the material resolution for the next load. Every load
 starts with 256² maps; 512² or 1024² are generated in a worker after the first
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
+The worker's private instance runs one layer at a time with `generate_layer`: no
+world, lighting or weapon state, and 69.5 MiB at 1024² instead of 129.5 MiB
+([ADR-0055](../adr/0055-material-worker.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
 quadruples the texels processed by the Rust generator. Since 0.29.1-alpha the
