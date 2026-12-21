@@ -1,0 +1,13 @@
+{
+  "version":1,"id":"cargo",
+  "items":[
+    {"op":"repeat","count":2,"offset":[0,600,0],
+     "item":{"op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,-300,-20],"rgb":[255,170,80]}},
+    {"op":"repeat","count":2,"offset":[0,600,0],
+     "item":{"op":"prefab","id":"support","anchor":[-1,0,-1],"at":[20,-300,0]}},
+    {"op":"repeat","count":2,"offset":[0,600,0],
+     "item":{"op":"prefab","id":"support","anchor":[1,0,-1],"at":[-20,-300,0],"turn":2}},
+    {"op":"scatter","count":2,"spread":[0,400,0],
+     "item":{"op":"prefab","id":"panel","anchor":[1,0,-1],"at":[-10,0,100]}}
+  ]
+}

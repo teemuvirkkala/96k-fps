@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.24.0-alpha** adds open landings and platforms, catwalks, deck
+**Version 0.25.0-alpha** dresses map rooms and corridors with
+[lighting and decoration themes](assets/maps/README.md#lighting-and-decoration-themes):
+reusable fixtures placed by anchors, repeats and seeded scatter. The build keeps
+doorways clear, works out which areas each light reaches and checks phone light
+limits ([ADR-0047](docs/adr/0047-decoration-themes.md)). The page is unchanged.
+
+Version 0.24.0-alpha adds open landings and platforms, catwalks, deck
 thickness and repeated assemblies to the [map sources](assets/maps/README.md).
 The new `gantry` map climbs stairs and crosses a catwalk over a tunnel. It then
 descends a ramp and repeats the same assembly turned a quarter turn

@@ -11,6 +11,8 @@ pub mod graph;
 pub mod maps;
 #[path = "src/structure.rs"]
 pub mod structure;
+#[path = "src/lights.rs"]
+pub mod lights;
 use annex::{PORT, Run};
 
 struct ReinforcedExit {

@@ -1,0 +1,16 @@
+{
+  "version":1, "id":"crossing", "spawn":"w", "exit":"n",
+  "rooms":[
+    {"id":"w","template":"junction","at":[-1500,0,0]},
+    {"id":"e","template":"junction","at":[1500,0,0]},
+    {"id":"s","template":"junction","at":[0,-1500,400]},
+    {"id":"n","template":"junction","at":[0,1500,400]},
+    {"id":"ne","template":"junction","at":[1500,1500,400]}
+  ],
+  "connections":[
+    ["w.e","e.w",{"op":"corridor","width":300,"theme":"cargo"}],
+    ["s.n","n.s",{"op":"corridor","width":300,"theme":"maintenance"}],
+    ["e.n","ne.s",{"op":"stairs","width":300,"steps":20,"stepHeight":20,"stepDepth":45,"railings":true}],
+    ["ne.w","n.e",{"op":"corridor","width":300}]
+  ]
+}

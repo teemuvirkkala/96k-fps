@@ -140,7 +140,10 @@ and reports errors with file and field paths
 Open platforms and landings, bridges, narrow catwalks with railings and
 repeated assemblies complete the structural operators. They lower to the same
 records, so a turned copy needs no runtime branch
-([ADR-0046](../adr/0046-structural-operators.md)).
+([ADR-0046](../adr/0046-structural-operators.md)). Themes place reusable light
+fixtures and details by anchors, repeats and seeded scatter, keep doorways
+and walking space clear, and give each light a coverage mask so stacked
+passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable

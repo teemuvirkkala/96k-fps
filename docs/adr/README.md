@@ -47,6 +47,7 @@
 | [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted |
 | [ADR-0045](0045-system-size.md) | Estimate packed bytes by system | Accepted |
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
+| [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

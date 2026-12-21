@@ -25,6 +25,8 @@ mod layout {
     include!(concat!(env!("OUT_DIR"), "/layout.rs"));
 }
 mod lighting;
+// Light coverage and probes for room graphs (#154); runtime tests use it.
+mod lights;
 mod materials;
 mod math;
 mod movement;

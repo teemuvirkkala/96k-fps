@@ -2,7 +2,7 @@
   "version":1, "id":"depot", "spawn":"fork", "exit":"join", "seed":7,
   "rooms":[
     {"id":"fork","template":"junction","at":[0,0,0]},
-    {"id":"cargo","template":"bay","at":[0,1200,0],"seed":11},
+    {"id":"cargo","template":"bay","at":[0,1200,0],"seed":11,"theme":"cargo"},
     {"id":"join","template":"junction","at":[0,2400,0]}
   ],
   "assemblies":[
