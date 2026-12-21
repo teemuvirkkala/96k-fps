@@ -373,6 +373,13 @@ impl Player {
     pub(super) fn in_reach(&self, d: &Solid) -> bool {
         self.within([d[0] - 0.4, d[1] - 2.4, d[2]], [d[3] + 0.4, d[4] + 2.4, d[5]]) && !self.under_door(d)
     }
+
+    /// The feet within 80 cm of the map's boost and the body overlapping it
+    /// in height (#156): a body on another floor never collects it.
+    pub(super) fn touches_boost(&self) -> bool {
+        let [x, y, z] = BOOST;
+        self.within([x - 0.8, y - 0.8, z + 0.3], [x + 0.8, y + 0.8, z + 1.])
+    }
 }
 
 impl Door {
@@ -402,6 +409,21 @@ impl FrameOutput {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_boost_is_collected_only_from_its_own_floor() {
+        // The original level (CONNECTED=0) has no terminal and no boost.
+        if !TERMINAL {
+            return;
+        }
+        let at = |dx: f32, dz: f32| Player { pos: [BOOST[0] + dx, BOOST[1], BOOST[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. };
+        assert!(BOOST[2] >= 4., "the boost stands in the upper store");
+        assert!(at(0., 0.).touches_boost() && at(0.7, 0.).touches_boost());
+        assert!(!at(0.9, 0.).touches_boost());
+        // Directly below on the lower floor, or above with feet past its top.
+        assert!(!at(0., -BOOST[2]).touches_boost() && !at(0., -2.).touches_boost());
+        assert!(!at(0., 1.).touches_boost());
+    }
 
     #[test]
     fn piercing_against_armor_and_head_hits() {

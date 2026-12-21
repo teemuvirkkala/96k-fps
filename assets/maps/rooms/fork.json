@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"fork","extends":"junction",
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":370},
+    "e":{"face":"+X","width":300,"height":300},
+    "w":{"face":"-X","width":300,"height":300}
+  }
+}

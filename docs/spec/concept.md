@@ -151,9 +151,10 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. The connected chain ships as records. Room graphs lower to
-records and are tested in the runtime. Selecting one for the page waits on
-generated lights, probes and contact.
+budgets with it. The connected chain ships as records, and the freight
+terminal past it is a map recipe attached at the chain's last doorway
+([ADR-0050](../adr/0050-freight-terminal-map.md)). Map lights, probes and
+contact are not in the page yet.
 
 ### Procedural asset target
 

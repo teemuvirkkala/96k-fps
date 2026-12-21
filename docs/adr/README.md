@@ -33,6 +33,7 @@
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Accepted |
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
+| [ADR-0032](0032-freight-terminal.md) | Freight terminal past the cargo bay | Accepted, layout superseded by ADR-0050 |
 | [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted |
 | [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Impact grades superseded by ADR-0038 |
 | [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Muzzle input superseded by ADR-0038 |
@@ -50,6 +51,7 @@
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 | [ADR-0048](0048-map-validation.md) | Validate maps on foot at build time | Accepted |
 | [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Accepted |
+| [ADR-0050](0050-freight-terminal-map.md) | Build the freight terminal from a map recipe | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

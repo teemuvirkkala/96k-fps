@@ -5,7 +5,14 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.27.0-alpha** reflects analytic corridor ceiling and side-strip
+**Version 0.28.0-alpha** rebuilds the freight terminal from a
+[map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
+Past the cargo bay, the main route crosses the cargo hall to the vault. The
+maintenance route climbs 20 steps west, runs north through an enclosed tunnel
+4 m up and descends a ramp to rejoin it. The hidden store and its speed boost
+open off the tunnel. Walk either route both ways.
+
+Version 0.27.0-alpha reflects analytic corridor ceiling and side-strip
 lighting across clean weapon surfaces, with highlights following the camera's
 room orientation. Version 0.26.2-alpha filters subpixel weapon seams and grip
 details while keeping random surface noise disabled. Version 0.26.0-alpha walks every map on
@@ -62,8 +69,9 @@ The readout counts shots of the active mode.
 
 The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
 To build the original level instead, run `CONNECTED=0 npm run build`.
-Past the cargo bay, the [freight terminal](docs/adr/0032-freight-terminal.md)
-offers a maintenance route, a cargo vault, a hidden store and a temporary speed boost.
+Past the cargo bay, the [freight terminal](docs/adr/0050-freight-terminal-map.md)
+offers an elevated maintenance tunnel, a cargo vault, a hidden store and a temporary speed boost.
+Run `npm run plan` for its annotated plans.
 
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.

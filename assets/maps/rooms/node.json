@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"node","size":[400,600,350],
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300},
+    "w":{"face":"-X","width":200,"height":300}
+  }
+}

@@ -1259,6 +1259,10 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
     let mut o = header(file, v, Some(id), e)?;
     let spawn = o.string("spawn", e);
     let exit = o.string("exit", e);
+    let entry = match o.get("entry") {
+        None => Some(None),
+        Some(_) => o.string("entry", e).map(Some),
+    };
     let seed = o.int_or("seed", SEED, 0, e);
     let loadout = match o.get("loadout") {
         None => Some(None),
@@ -1326,7 +1330,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         }
     }
     o.finish(e);
-    let (spawn, exit, seed, loadout, routes) = (spawn?, exit?, seed?, loadout?, routes?);
+    let (spawn, exit, entry, seed, loadout, routes) = (spawn?, exit?, entry?, seed?, loadout?, routes?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -1344,6 +1348,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
             id: id.into(),
             spawn,
             exit,
+            entry,
             rooms: body.rooms.iter().map(|r| r.def.clone()).collect(),
             connections: body.connections.iter().map(|c| c.0.clone()).collect(),
         },
@@ -1916,9 +1921,9 @@ impl Catalog {
         if h < rooms {
             let r = &graph.rooms[h];
             let v = r.volume();
-            for &o in &r.openings {
-                let o = &graph.openings[o];
-                if o.connector.is_none() {
+            for &k in &r.openings {
+                let o = &graph.openings[k];
+                if o.connector.is_none() && graph.entry != Some(k) {
                     continue;
                 }
                 let n = o.face.normal();
@@ -2329,7 +2334,7 @@ mod tests {
         let c = catalog();
         assert_eq!(c.default, "freight");
         let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-        assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing"]);
+        assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "terminal"]);
         // The same typed input as the in-memory fixture of #150.
         let g = compiled("freight").graph;
         let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -2429,7 +2434,7 @@ mod tests {
         assert_eq!(c[2] - t[5], 100);
         // Only the tunnel reaches the exit; landings have no lamps.
         assert!(g.reachable(g.spawn, &[])[g.exit] && !g.reachable(g.spawn, &[2])[g.exit]);
-        assert_eq!(g.budget, Budget { solids: 90, supports: 4, lights: 6, vertices: 4242 });
+        assert_eq!(g.budget, Budget { solids: 90, supports: 4, lights: 6, vertices: 4338 });
         assert!(gantry.listing().contains("BRIDGE  from=3.n  to=4.s  start=(0,1900,400)  dir=(0,1)\n        width=200  run=1600  deck=10  railings=true"));
     }
 
@@ -2447,10 +2452,10 @@ mod tests {
         assert_eq!((at("a-0/start"), at("a-1/start"), at("a/start")), (Some([0, -6600, 0]), Some([0, 0, 0]), None));
         let links: Vec<_> = src.map.connections.iter().filter(|e| e.from.starts_with("a-0")).map(|e| (e.from.as_str(), e.to.as_str())).collect();
         assert_eq!(links, [("a-0/start.n", "a-0/up.s"), ("a-0/up.n", "a-0/down.s"), ("a-0/down.n", "a-0/end.s"), ("a-0/end.n", "a-1/start.s")]);
-        // Eight more rooms than the runtime's 96 solids hold, so the build
-        // refuses it; with room to spare the copies connect.
-        let errors: Vec<_> = c.compile(src).unwrap_err().iter().map(|d| d.to_string()).collect();
-        assert_eq!(errors, ["maps/gantry.json: 129 solids exceed the capacity of 96"]);
+        // Over a 96-solid budget the build refuses it; with room to spare
+        // the copies connect.
+        let errors = graph::compile_within(&c.templates, &src.map, graph::Budget { solids: 96, ..graph::Budget::CAPACITY }).unwrap_err();
+        assert_eq!(errors[0].to_string(), "gantry: 129 solids exceed the capacity of 96");
         let g = graph::compile_within(&c.templates, &src.map, graph::Budget { solids: 200, ..graph::Budget::CAPACITY }).unwrap();
         let k = g.connectors.iter().find(|k| k.start == [0, -900, 0]).unwrap();
         assert_eq!((k.kind, k.run), (Kind::Corridor, 600));
@@ -2580,7 +2585,7 @@ mod tests {
 
     #[test]
     fn diagnose_references_with_source_paths() {
-        rejects(&[("freight.json", "\"template\":\"hall\"", "\"template\":\"vault\"")], "maps/freight.json: rooms[1].template: unknown template `vault`");
+        rejects(&[("freight.json", "\"template\":\"hall\"", "\"template\":\"crypt\"")], "maps/freight.json: rooms[1].template: unknown template `crypt`");
         rejects(&[("rooms/hall.json", "\"extends\":\"junction\"", "\"extends\":\"bend\"")], "maps/rooms/hall.json: extends: unknown template `bend`");
         rejects(&[("rooms/junction.json", "\"version\":1,", "\"version\":1,\"extends\":\"hall\",")], "maps/rooms/junction.json: extends: inheritance cycle junction → hall → junction");
         rejects(&[("freight.json", "[\"a.n\",\"b.s\"", "[\"a.x\",\"b.s\"")], "maps/freight.json: connections[3][0]: unknown port `a.x` (room `a` has n, s, e, w)");
@@ -2613,7 +2618,7 @@ mod tests {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
         assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
