@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"duct",
+  "items":[
+    {"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10]},
+    {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}
+  ]
+}

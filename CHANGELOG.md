@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.28.0-alpha
+
+- Rebuild the freight terminal from `assets/maps/terminal.json` (#156, [ADR-0050](docs/adr/0050-freight-terminal-map.md)). The maintenance route leaves the fork west up 20 steps and runs north through an enclosed tunnel 4 m up, 18 m from the cargo hall. It then descends a 12 m ramp east and rejoins before the vault. Both routes walk both ways.
+- The hidden store opens off the tunnel. Its boost stands on that floor and is collected only by a body at that height.
+- Maps can name an `entry` port left open to the attaching level. The page has no terminal-specific walls, movement bounds or pickup coordinates.
+- Stair and ramp shafts are capped above the lower room's wall, closing a gap onto the void.
+- The runtime holds 192 solids. `npm run plan` draws annotated plans, and `npm run shot -- --connected` adds views of both routes.
+
 ## 0.27.0-alpha
 
 - Reflect analytic corridor ceiling and side-strip lighting across the weapon. Roughness broadens highlights and camera orientation keeps them in the room frame (#179).

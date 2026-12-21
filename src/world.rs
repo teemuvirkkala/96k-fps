@@ -33,7 +33,11 @@ const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11],
 // The corridor replaces the 192-vertex cap with 108 vertices of walls and deck.
 const REAR_SAVING: usize = if REAR_LENGTH > 0. { 192 - 108 } else { 0 };
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() + if TERMINAL_WIDTH > 0. { 696 } else { 0 };
+pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() + BOOST_VERTICES - END_VERTICES;
+// With the terminal, the speed boost's five faces are drawn until it is
+// collected, and the bay's end wall (4 faces) and sign (6) are not.
+const BOOST_VERTICES: usize = if TERMINAL { 30 } else { 0 };
+const END_VERTICES: usize = if TERMINAL { 60 } else { 0 };
 
 pub(super) const LIGHT: usize = DESTROY.len();
 pub(super) const LIFT: usize = LIGHT + 5 + EXTRA_LIGHTS.len();
@@ -103,49 +107,6 @@ impl State {
         self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 11, 11, 11, FIT);
     }
 
-    // A wide terminal with a parallel maintenance route and a recessed store.
-    // The positions are relative to the final segment so the assembly moves
-    // with the chain. SOLID walls also define the two routes for movement.
-    fn terminal(&mut self) {
-        let w = TERMINAL_WIDTH;
-        let near = TERMINAL_START;
-        let far = TERMINAL_END;
-        for (x, X, z, Z) in [(-w, w, far, near), (w, w + 4., far + 3., far + 7.), (-4., 4., BAY_END, far)] {
-            self.cuboid(x, -0.1, z, X, 0., Z, -1, -1, 0, 0);
-            self.cuboid(x, 4.6, z, X, 4.7, Z, -1, 2, -1, 0);
-        }
-        for (x, z, X, Z) in [
-            (-w - 0.2, far, -w, near),
-            (w, far, w + 0.2, far + 3.),
-            (w, far + 7., w + 0.2, near),
-            (-w, far - 0.2, -1.5, far),
-            (1.5, far - 0.2, w, far),
-            (-w, near, -4., near + 0.2),
-            (4., near, w, near + 0.2),
-            (w + 4., far + 3., w + 4.2, far + 7.),
-            (w, far + 2.8, w + 4., far + 3.),
-            (w, far + 7., w + 4., far + 7.2),
-            (-4.2, BAY_END, -4., far),
-            (4., BAY_END, 4.2, far),
-        ] {
-            self.cuboid(x, 0., z, X, 4.6, Z, 1, -1, -1, SOLID);
-        }
-        self.cuboid(3.5, 0., far + 4., 3.7, 3.4, near - 3.5, 1, -1, 2, SOLID);
-        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
-        for z in [BAY_END + 3., far + 5., near - 4.] {
-            self.cuboid(-0.7, 4.59, z - 0.35, 0.7, 4.6, z + 0.35, -1, 4, -1, 0);
-        }
-        self.cuboid(-7., 0., far + 7., -5.5, 1.2, far + 8.5, 5, -1, 5, SOLID | BV);
-        self.cuboid(-6.9, 1.2, far + 7.1, -5.6, 2.4, far + 8.4, 5, -1, 5, BV);
-        self.cuboid(-7., 0., far + 12., -5.5, 1.2, far + 13.5, 5, -1, 5, SOLID | BV);
-        for x in [-3.5, 2.] {
-            self.cuboid(x, 0., BAY_END + 1., x + 1.5, 1.2, BAY_END + 2.5, 5, -1, 5, SOLID | BV);
-        }
-        if !self.boost_collected {
-            self.cuboid(w + 1.65, 0.3, far + 4.65, w + 2.35, 1., far + 5.35, 12, -1, 12, FIT);
-        }
-    }
-
     fn service_bay(&mut self) {
         // Bulkhead, jambs and guide lights, visible from both sides.
         for side in [-1., 1.] {
@@ -177,17 +138,20 @@ impl State {
         }
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        if TERMINAL_WIDTH == 0. {
+        if !TERMINAL {
             self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
         }
         self.target(LIGHT + 4, 2, 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
-        if TERMINAL_WIDTH == 0. {
+        if !TERMINAL {
             self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
-        } else {
-            self.terminal();
+        } else if !self.boost_collected {
+            // The map's boost (#156), drawn where frame() collects it.
+            let [x, y, z] = BOOST;
+            self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
         }
-        // The connected chain: rooms, doorways, lamps and the breach door,
-        // each expanded once into mesh, solids and target ranges.
+        // The connected chain (rooms, doorways, lamps and the breach door),
+        // then the terminal map attached at its far doorway: each record
+        // expanded once into mesh, solids, supports and target ranges.
         for p in &PARTS {
             structure::expand(p, self);
         }
@@ -893,6 +857,127 @@ mod structures {
                 host_lights::bake(&m.hosts, &m.lights, m.levels.len(), |level, x, y, h, p, rgb| theirs.push((level, x, y, h, p, rgb)));
                 assert!(!ours.is_empty() && ours == theirs, "{id} turn {turn}");
             }
+        }
+    }
+}
+
+// The terminal map attached to the shipped level (#156), walked in the
+// runtime's own collision with one branch closed by a blocker at a time.
+#[cfg(test)]
+mod terminal {
+    use super::*;
+    use crate::rooms::maps;
+
+    // Room floor centres in gameplay metres: the map's own frame moved to
+    // the chain's far doorway, which is its entry.
+    fn room(id: &str) -> [f32; 3] {
+        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        let c = catalog.resolve(catalog.map("terminal").unwrap()).unwrap();
+        let entry = c.graph.openings[c.graph.entry.unwrap()].center;
+        let r = c.graph.rooms.iter().find(|r| r.id == id).unwrap();
+        let o = r.origin;
+        [(o[0] - entry[0]) as f32 / 100., (o[1] - entry[1]) as f32 / 100. - TERMINAL_START, o[2] as f32 / 100.]
+    }
+
+    // The level with the bay door breached, plus an optional blocker.
+    fn level(blocker: Option<Solid>) -> Box<State> {
+        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        s.destroyed = 1 << FIXED_DOOR;
+        s.rebuild();
+        if let Some(b) = blocker {
+            let c = &mut s.collision;
+            c.solid[c.nsolid] = b;
+            c.nsolid += 1;
+        }
+        s
+    }
+
+    // Walk room centre to room centre in 50 ms frames; the feet must arrive
+    // on each room's floor. Returns the first leg that fails.
+    fn route(s: &State, ids: &[&str]) -> Result<(), String> {
+        let c = &s.collision;
+        let mut p = Player { pos: room(ids[0]), vz: 0., airborne: false, yaw: 0., pitch: 0. };
+        for pair in ids.windows(2) {
+            let to = room(pair[1]);
+            let mut arrived = false;
+            for _ in 0..2000 {
+                let d = [to[0] - p.pos[0], to[1] - p.pos[1]];
+                let l = sqr(d[0] * d[0] + d[1] * d[1]);
+                if l < 0.01 {
+                    arrived = true;
+                    break;
+                }
+                let k = mn(4.5 * 0.05, l) / l;
+                p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [d[0] * k, d[1] * k], 0.05);
+            }
+            if !arrived || ab(p.pos[2] - to[2]) > 0.01 {
+                return Err(format!("{} → {} stopped at {:?}", pair[0], pair[1], p.pos));
+            }
+        }
+        Ok(())
+    }
+
+    const MAIN: [&str; 5] = ["fork", "cargo", "join", "vault", "join"];
+    const SERVICE: [&str; 6] = ["fork", "a", "node", "b", "join", "vault"];
+
+    fn back(r: &[&'static str]) -> Vec<&'static str> {
+        r.iter().rev().copied().collect()
+    }
+
+    #[test]
+    fn each_branch_walks_both_ways_with_the_other_closed() {
+        // The original level (CONNECTED=0) has no terminal.
+        if !TERMINAL {
+            return;
+        }
+        let open = level(None);
+        for r in [&MAIN[..], &SERVICE[..]] {
+            route(&open, r).unwrap();
+            route(&open, &back(r)).unwrap();
+        }
+        // Close the corridor from the fork into the cargo hall.
+        let fork = room("fork");
+        let main = level(Some([-1.5, fork[1] + 4., 0., 1.5, fork[1] + 4.2, 3.]));
+        route(&main, &SERVICE).unwrap();
+        route(&main, &back(&SERVICE)).unwrap();
+        assert!(route(&main, &MAIN[..2]).is_err(), "the cargo route is closed");
+        // Close the upper tunnel between bend A and the node.
+        let a = room("a");
+        let service = level(Some([a[0] - 1.5, a[1] + 4., a[2], a[0] + 1.5, a[1] + 4.2, a[2] + 3.]));
+        route(&service, &MAIN).unwrap();
+        route(&service, &back(&MAIN)).unwrap();
+        assert!(route(&service, &SERVICE).is_err(), "the maintenance route is closed");
+        // The store is a detour off the tunnel, on its floor.
+        route(&open, &["fork", "a", "node", "store", "node", "b", "join"]).unwrap();
+    }
+
+    #[test]
+    fn no_lateral_shortcut_between_the_routes() {
+        if !TERMINAL {
+            return;
+        }
+        let s = level(None);
+        let c = &s.collision;
+        // From the hall west and east, 2 m short of its midpoint between the
+        // crates and the supports, and from the tunnel node east.
+        let hall = room("cargo");
+        let hall = [hall[0], hall[1] - 2., hall[2]];
+        for (from, dir, wall) in [(hall, -1., -5.), (hall, 1., 5.), (room("node"), 1., -16.)] {
+            let mut p = Player { pos: from, vz: 0., airborne: false, yaw: 0., pitch: 0. };
+            for _ in 0..200 {
+                p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [dir * 0.225, 0.], 0.05);
+            }
+            let stop = wall - dir * PLAYER_RADIUS;
+            assert!(ab(p.pos[0] - stop) < 0.02 && p.pos[2] == from[2], "{:?}", p.pos);
+        }
+        // The two centrelines are 18 m apart at the midpoint.
+        assert_eq!(room("cargo")[0] - room("node")[0], 18.);
+    }
+
+    #[test]
+    fn the_boost_stands_on_the_store_floor() {
+        if TERMINAL {
+            assert_eq!(BOOST, room("store"));
         }
     }
 }

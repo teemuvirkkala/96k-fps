@@ -68,9 +68,14 @@ fn main() {
     // gates and declared routes fail the build with their source fields.
     let mut catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
     catalog.weapons = rooms::maps::weapon_table(&std::fs::read_to_string(out.join("weapons.txt")).unwrap());
+    let mut terminal = None;
     for source in &catalog.maps {
         let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
         let name = &source.map.id;
+        // The connected level attaches the terminal map at its far doorway (#156).
+        if name == "terminal" {
+            terminal = Some(map.clone());
+        }
         let bytes = |words: Vec<i16>| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
         std::fs::write(out.join(format!("{name}.graph")), bytes(map.graph.records())).unwrap();
         std::fs::write(out.join(format!("{name}.objects")), bytes(map.records())).unwrap();
@@ -107,7 +112,8 @@ fn main() {
     } else {
         rooms::example()
     };
-    let (source, extra, end) = rooms::generate(&rooms::level(), &runs);
+    let terminal = terminal.expect("assets/maps/terminal.json is the connected level's terminal");
+    let (source, extra, end) = rooms::generate_with(&rooms::level(), &runs, Some(&terminal));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // Insert two vec4s per additional light before the door fields.
     let mut layout = String::new();

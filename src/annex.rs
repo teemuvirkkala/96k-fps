@@ -45,6 +45,8 @@ pub struct Plan {
     pub parts: Vec<Part>,
     /// What the parts generate, counted by their own expansion.
     pub count: Count,
+    /// Solids of the static level and the chain, before any terminal.
+    pub solids: usize,
 }
 
 // A target record in gameplay space from a render-space box in centimetres.
@@ -62,6 +64,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         vertices: 0,
         parts: vec![],
         count: Count::default(),
+        solids: 0,
     };
     // Lamps and the breach door take target IDs after all cargo.
     let mut lamps = vec![];
@@ -173,8 +176,10 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
     plan.count = Count::of(&plan.parts);
     solids += plan.count.solids;
     plan.vertices += plan.count.vertices;
-    // Reserve room for the terminal's walls and cargo when a chain is present.
+    // The original level keeps its small budget; with a chain, rooms.rs
+    // adds the attached terminal and checks the runtime's capacity.
     assert!(solids <= if runs.is_empty() { 32 } else { 79 }, "collision capacity");
+    plan.solids = solids;
     plan.vertices += (next - BASE_CARGO) * 66;
     plan
 }

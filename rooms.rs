@@ -21,14 +21,6 @@ struct ReinforcedExit {
     corridor_cm: i32,
 }
 
-// The terminal is attached to the last run; dimensions are in centimetres.
-#[derive(Clone, Copy)]
-struct Terminal {
-    half_width: i32,
-    length: i32,
-    vault_length: i32,
-}
-
 #[path = "src/connected.rs"]
 mod connected;
 pub use connected::{breaching, example};
@@ -185,7 +177,78 @@ fn compile(sections: &[Section]) -> String {
     generate(sections, &[]).0
 }
 
+/// The runtime's collision capacity (`SOLIDS` and the support array in
+/// src/lib.rs): the static level, the chain and the attached terminal.
+const SOLIDS: usize = 192;
+const SUPPORTS: usize = 8;
+
+/// A compiled map attached at the chain's far doorway (#156): its parts,
+/// cargo and boost turned and moved so its entry meets the doorway.
+struct Attached {
+    parts: Vec<structure::Part>,
+    /// Gameplay centimetres: the boost's base centre and the plan's bounds.
+    boost: [i32; 3],
+    bounds: [i32; 4],
+}
+
+fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_half: i32) -> Attached {
+    use graph::Face;
+    use maps::ObjectKind;
+    use structure::{Part, BOX, FIT, SOLID};
+    let g = &map.graph;
+    let entry = &g.openings[g.entry.expect("the terminal map needs an `entry` port")];
+    // Turn the entry to face -Y, back toward the chain, then move its centre
+    // onto the doorway's floor centre.
+    let turn = (0..4u8).find(|&t| entry.face.turned(t) == Face::South).unwrap();
+    let c = graph::rotate([entry.center[0], entry.center[1]], turn);
+    let offset = [exit[0] - c[0], exit[1] - c[1], exit[2] - entry.center[2]];
+    let place = |p: [i32; 3]| {
+        let [x, y] = graph::rotate([p[0], p[1]], turn);
+        [x + offset[0], y + offset[1], p[2] + offset[2]]
+    };
+    assert_eq!((entry.width, entry.height), (2 * doorway.half, doorway.height), "entry `{}` does not match the chain's doorway", entry.name);
+    let room = &g.rooms[entry.room];
+    let across = if turn % 2 == 0 { room.size[0] } else { room.size[1] };
+    assert!(across + 2 * graph::WALL <= 2 * bay_half, "the entry room is wider than the bay's doorway wall");
+    for o in &map.objects {
+        assert!(matches!(o.kind, ObjectKind::Cargo | ObjectKind::Boost), "the page supports cargo and one boost in the terminal, not `{}`", o.id);
+    }
+    let boosts: Vec<_> = map.objects.iter().filter(|o| o.kind == ObjectKind::Boost).map(|o| place(o.at)).collect();
+    assert_eq!(boosts.len(), 1, "the page draws and collects one boost");
+    let mut parts = map.parts.clone();
+    // Ground cargo is static in the page, as validated: solid, not a target.
+    for o in map.objects.iter().filter(|o| o.kind == ObjectKind::Cargo) {
+        let lo = [o.at[0] - o.size[0] / 2, o.at[1] - o.size[1] / 2, o.at[2]];
+        parts.push(Part::new(BOX, lo, o.size, [5, -1, 5], FIT | SOLID));
+    }
+    for p in &mut parts {
+        let at = place(p.at.map(i32::from));
+        p.at = at.map(|v| i16::try_from(v).expect("terminal out of range"));
+        p.turn = (p.turn + turn) % 4;
+    }
+    let mut bounds = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
+    let volumes = g.rooms.iter().map(|r| r.volume()).chain(g.connectors.iter().map(|k| k.volume()));
+    for v in volumes {
+        for p in [place([v[0], v[1], 0]), place([v[3], v[4], 0])] {
+            bounds = [bounds[0].min(p[0]), bounds[1].min(p[1]), bounds[2].max(p[0]), bounds[3].max(p[1])];
+        }
+    }
+    Attached { parts, boost: boosts[0], bounds }
+}
+
+/// The level as build.rs generates it, with the catalog's terminal map.
+#[cfg(test)]
 pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
+    static TERMINAL: std::sync::OnceLock<maps::Compiled> = std::sync::OnceLock::new();
+    let terminal = TERMINAL.get_or_init(|| {
+        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        catalog.resolve(catalog.map("terminal").unwrap()).unwrap()
+    });
+    generate_with(sections, runs, Some(terminal))
+}
+
+/// The level source; with a chain, `terminal` is attached at its far doorway.
+pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps::Compiled>) -> (String, usize, i32) {
     let service = &sections[0];
     let [x, start] = service.origin;
     assert!(service.bay && x == 0 && (-3000..=-1900).contains(&start));
@@ -314,16 +377,26 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         }
     }
     assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
-    let terminal = if runs.is_empty() { None } else { Some(connected::TERMINAL) };
-    if let Some(t) = terminal {
-        assert!((600..=1200).contains(&t.half_width));
-        assert!((1000..=2000).contains(&t.length));
-        assert!((400..=900).contains(&t.vault_length));
-        assert_eq!(plan.sections.last().unwrap().half_width, 400, "terminal requires an 8 m entrance bay");
-        assert!(plan.end - t.length - t.vault_length >= -7000, "terminal exceeds layout range");
+    // The terminal map (#156) meets the last bay's far doorway at gameplay
+    // Y = -plan.end. Its records follow the chain's.
+    let terminal = terminal.filter(|_| !runs.is_empty()).map(|t| {
+        let last = runs.last().unwrap();
+        attach(t, [0, -plan.end, 0], last.far, last.half)
+    });
+    let mut parts = plan.parts.clone();
+    let mut vertices = plan.vertices;
+    if let Some(t) = &terminal {
+        let count = structure::Count::of(&t.parts);
+        assert!(plan.solids + count.solids <= SOLIDS, "collision capacity: {} + {} solids", plan.solids, count.solids);
+        assert!(1 + plan.count.supports + count.supports <= SUPPORTS, "support capacity");
+        vertices += count.vertices;
+        parts.extend_from_slice(&t.parts);
     }
-    let terminal_end = plan.end - terminal.as_ref().map_or(0, |t| t.length);
-    let end = terminal_end - terminal.as_ref().map_or(0, |t| t.vault_length);
+    let (start_cm, end_cm) = match &terminal {
+        Some(t) => (plan.end, -t.bounds[3]),
+        None => (plan.end, plan.end),
+    };
+    let end = end_cm;
     let rear = if runs.is_empty() { 0 } else {
         let length = connected::REAR.corridor_cm;
         assert!((200..=900).contains(&length));
@@ -331,6 +404,9 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
     };
     let (damage, armor) = (plan.damage, plan.armor);
     let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
+    let m = |cm: i32| cm as f32 / 100.;
+    let boost = terminal.as_ref().map_or([0.; 3], |t| t.boost.map(m));
+    let bounds = terminal.as_ref().map_or([0.; 4], |t| t.bounds.map(m));
     let mut out = format!(
         "pub(super) const DESTROY: [u32;{count}] = {masks:?};
         pub(super) const REAR_LENGTH: f32 = {:.2};
@@ -338,9 +414,14 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         pub(super) const BREACH_ARMOR: u32 = {armor};
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
+        pub(super) const TERMINAL: bool = {};
+        #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:.2};
-        pub(super) const TERMINAL_END: f32 = {:.2};
-        pub(super) const TERMINAL_WIDTH: f32 = {:.2};
+        /// Gameplay metres: the boost's base centre, and the terminal's
+        /// [x0, y0, x1, y1] from its rooms and connectors.
+        pub(super) const BOOST: [f32; 3] = {boost:?};
+        #[allow(dead_code)]
+        pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
         pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
         pub(super) const EXTRA_VERTICES: usize = {};
         pub(super) const PARTS: [Part; {}] = {:?};
@@ -348,12 +429,11 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
         rear as f64 / 100.,
         start as f64 / 100.,
         end as f64 / 100.,
-        plan.end as f64 / 100.,
-        terminal_end as f64 / 100.,
-        terminal.as_ref().map_or(0., |t| t.half_width as f64 / 100.),
-        plan.vertices,
-        plan.parts.len(),
-        plan.parts
+        terminal.is_some(),
+        start_cm as f64 / 100.,
+        vertices,
+        parts.len(),
+        parts
     );
     panels.extend(prefabs::decorations());
     if !panels.is_empty() {
@@ -389,7 +469,8 @@ mod tests {
         let mut runs = example();
         runs[1].count = 3;
         let (source, lights, end) = generate(&level(), &runs);
-        assert_eq!((lights, end), (5, -6450));
+        // The terminal map reaches 37 m past the chain's far doorway.
+        assert_eq!((lights, end), (5, -7650));
         assert!(source.contains("384, 256, 1536, 1024, 6144, 4096]"));
         assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
     }
@@ -412,7 +493,7 @@ mod tests {
         let mut runs = example();
         runs[1].count = 2;
         let (source, _, end) = generate(&sections, &runs);
-        assert_eq!(end, -6050);
+        assert_eq!(end, -7250);
         // The first passage's deck spans render z -24.00..-21.50.
         assert!(source.contains("at: [-150, 2150, -10], size: [300, 250, 10]"));
     }
@@ -500,6 +581,7 @@ mod tests {
             id: "chain".into(),
             spawn: rooms[0].id.clone(),
             exit: rooms.last().unwrap().id.clone(),
+            entry: None,
             rooms,
             connections,
         };

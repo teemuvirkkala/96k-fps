@@ -312,23 +312,31 @@ mod level {
         assert!(c.support[..c.nsupport].iter().all(walkable));
         assert!(tests::FIXTURES.iter().all(walkable));
         // The flat level plays as before: no box is low enough to step onto,
-        // and lintels and the shell's headers stay above the body.
-        for b in &c.solid[..c.nsolid] {
+        // and lintels and the shell's headers stay above the body. The
+        // terminal map's decks and stairs are checked on foot by the map
+        // validator (#155, #156).
+        let level = |b: &&Solid| !TERMINAL || b[4] <= -TERMINAL_START + 1e-3;
+        for b in c.solid[..c.nsolid].iter().filter(level) {
             assert!((b[2] == 0. && b[5] > STEP_HEIGHT) || b[2] >= BODY_HEIGHT, "{b:?}");
         }
         assert!(c.nsolid <= SOLIDS);
     }
 
     // The envelope the hand-written room bounds used to enforce (render z is
-    // -Y): the corridor or terminal width and the two ends of the level.
+    // -Y): the corridor width and the two ends of the level, then the
+    // terminal map's footprint from its rooms and connectors (#156), whose
+    // floors reach 4 m.
     fn inside(p: &[f32; 3]) -> bool {
+        let r = PLAYER_RADIUS - 1e-3;
+        if TERMINAL && -p[1] < TERMINAL_START {
+            let [x0, y0, x1, y1] = TERMINAL_BOUNDS;
+            return p[0] >= x0 + r && p[0] <= x1 - r && p[1] >= y0 && p[1] <= y1 - r && (0. ..=4.).contains(&p[2]);
+        }
         let z = -p[1];
-        let w = if TERMINAL_WIDTH > 0. && z < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW };
         // Without the rear corridor the drawn end cap at RZ stops the body; the
         // old bound held it 25 cm short beside the sealed door.
         let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ };
-        let r = PLAYER_RADIUS - 1e-3;
-        p[0].abs() <= w - r && z >= BAY_END + r && z <= rear - r && p[2] == 0.
+        p[0].abs() <= FW - r && z >= BAY_END + r && z <= rear - r && p[2] == 0.
     }
 
     #[test]
@@ -361,7 +369,7 @@ mod level {
             }
         }
         // It reaches the terminal, or the far end of the bay without one.
-        let goal = if TERMINAL_WIDTH > 0. { TERMINAL_START } else { BAY_END + 2. };
+        let goal = if TERMINAL { TERMINAL_START } else { BAY_END + 2. };
         assert!(far < goal, "the walk got only to {far}");
     }
 }

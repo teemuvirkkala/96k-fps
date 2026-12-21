@@ -145,18 +145,15 @@ void main() {
   vec3 R = reflect(-v, n);
   vec3 c = cd * max(vec4(1, n) * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
   // Soft ambient fill for the terminal, outside the corridor's probe grid.
-  if (TERMINAL_HALF_WIDTH > 0.) c += cd * .095 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
+  if (TERMINAL) c += cd * .095 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
   vec3 m = texture(C, (P.xz + N.xz * .05) / vec2(12.8, 25.6) + .5).rgb;
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
-  // The bay lies outside the corridor's contact map.
-  if (P.z < -12.) {
-    float width = TERMINAL_HALF_WIDTH > 0. && P.z < TERMINAL_START_Z
-      ? TERMINAL_HALF_WIDTH + (P.x > TERMINAL_HALF_WIDTH ? 4. : 0.) : 4.;
-    y = N.y > .9 ? min(width - abs(P.x), P.z + BAY_DEPTH) : P.y;
-  }
+  // The bay lies outside the corridor's contact map. The terminal map's
+  // rooms take no contact darkening.
+  if (P.z < -12.) y = TERMINAL && P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   vec2 fracture = vec2(0);
