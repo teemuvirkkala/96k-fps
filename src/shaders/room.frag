@@ -1,4 +1,6 @@
 #version 300 es
+// 1. for cubic magnification of the material maps, 0. with #bilinear (game.js).
+#define CUBIC 1.
 precision highp float;
 precision highp sampler2DArray;
 precision highp sampler2DArrayShadow;
@@ -85,6 +87,26 @@ void main() {
   if (dot(fwidth(q) - fwidth(U), vec2(1)) > .1) {
     a = textureGrad(A, Q, t1 * w, t2 * w);
     b = textureGrad(B, Q, t1 * w, t2 * w);
+  }
+  // Up close a level-0 texel covers several pixels and bilinear filtering
+  // shows its grid, most of all in normal-mapped highlights. From 1 to 1.7
+  // pixels per texel, blend in a cubic B-spline built from four bilinear taps
+  // per map (GPU Gems 2, ch. 20). #bilinear in the address turns it off.
+  float ts = float(textureSize(A, 0).x), bc = smoothstep(1., .6, ts * max(length(t1), length(t2))) * CUBIC;
+  if (bc > 0.) {
+    vec2 x = q * ts - .5, f = fract(x), e = 1. - f, i = x - f;
+    // Six times the B-spline weights: w0 = e³, w1, w2, w3 = f³.
+    vec2 w1 = 3. * f * f * f - 6. * f * f + 4., w3 = f * f * f, g0 = e * e * e + w1;
+    vec2 s0 = (i - .5 + w1 / g0) / ts, s1 = (i + 1.5 + w3 / (6. - g0)) / ts;
+    vec4 ca = vec4(0), cb = vec4(0);
+    for (int j = 0; j < 4; j++) {
+      vec2 h = vec2(j & 1, j >> 1), g = mix(g0, 6. - g0, h) / 6.;
+      vec3 s = vec3(mix(s0, s1, h), layer);
+      ca += textureLod(A, s, 0.) * g.x * g.y;
+      cb += textureLod(B, s, 0.) * g.x * g.y;
+    }
+    a = mix(a, ca, bc);
+    b = mix(b, cb, bc);
   }
   a.rgb *= K;
 

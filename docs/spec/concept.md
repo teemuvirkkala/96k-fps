@@ -432,7 +432,7 @@ starts with 256² maps; 512² or 1024² are generated in a worker after the firs
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
 The worker's private instance runs one layer at a time with `generate_layer`: no
 world, lighting or weapon state, and 69.5 MiB at 1024² instead of 129.5 MiB
-([ADR-0055](../adr/0055-material-worker.md)).
+([ADR-0056](../adr/0056-material-worker.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
 quadruples the texels processed by the Rust generator. Since 0.29.1-alpha the
@@ -452,6 +452,12 @@ each mip level) and the arrays' 8x anisotropic filtering is clamped to the devic
 Measured alone, AF on the detail map, 16x AF and a mip bias of −0.25 or −0.5 did not reduce
 shimmer ([ADR-0013](../adr/0013-texture-filtering.md)). Frame time on real GPUs is still to be
 checked.
+
+Since 0.32.0-alpha the material arrays are magnified with a cubic B-spline where a level-0
+texel covers more than one pixel: within about 2.3 m of a wall at 512² on a phone, 3 m on a
+1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
+turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)). Larger maps
+(2048², compressed) are a proposal in #200.
 
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.

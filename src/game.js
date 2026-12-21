@@ -17,7 +17,7 @@ function stage(name) {
 }
 stage('Boot');
 const c = document.querySelector('canvas');
-const {hud, bytes, updateFrameStats} = createHud();
+const {hud, bytes, updateFrameStats, showStats} = createHud();
 // Laptops with two GPUs may otherwise give the page the slower one. The scene
 // is drawn into its own multisampled target, so the canvas needs neither.
 const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialias: false, depth: false});
@@ -34,13 +34,15 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Generation');
   const boost = document.createElement('div');
   boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
+  boost.className = 'boost';
   document.body.append(boost);
   if (DIAGNOSTICS) side = globalThis.capture.prepare(e);
   const M = e.memory.buffer;
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
 
   const Q = compileProgram(gl, SV, SF), uQ = gl.getUniformLocation(Q, 'Q');
-  const P = compileProgram(gl, VS, FS);
+  // #bilinear in the address compiles room.frag without cubic magnification (ADR-0055).
+  const P = compileProgram(gl, VS, FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')));
   gl.useProgram(P);
   const u = (s) => gl.getUniformLocation(P, s);
   const damage = u('W'), origins = u('T'), impact = u('J'), uV = u('V'), uE = u('E'), uL = u('L'), uH = u('H'), qH = gl.getUniformLocation(Q, 'H');
@@ -175,7 +177,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  }, DIAGNOSTICS ? side : target);
+  }, DIAGNOSTICS ? side : target, showStats);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:

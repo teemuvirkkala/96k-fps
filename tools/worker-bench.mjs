@@ -1,5 +1,5 @@
 // Compares ways to produce the 512² and 1024² material layers off the live
-// game (#169, ADR-0055) in headless Chromium, with a simulated consumer that
+// game (#169, ADR-0056) in headless Chromium, with a simulated consumer that
 // acknowledges each layer one frame after it arrives, as the page's uploads
 // do. Each run is a fresh browser context on a bare page (no WebGL), so the
 // numbers isolate the producer:

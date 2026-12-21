@@ -2,11 +2,19 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.31.1-alpha
+## 0.32.1-alpha
 
-- Generate 512² and 1024² materials in the worker one layer at a time (#169, [ADR-0055](docs/adr/0055-material-worker.md)). The new Rust export `generate_layer(side, layer)` runs only that layer's recipe into one shared output slot, without the world, lighting or weapon setup of `init`. The worker's peak memory falls from 129.5 to 69.5 MiB at 1024² and from 36.5 to 21.5 MiB at 512², and at 512² the last layer arrives in 719 ms instead of 1094 ms in headless Chromium. The maps are byte for byte the same.
+- Generate 512² and 1024² materials in the worker one layer at a time (#169, [ADR-0056](docs/adr/0056-material-worker.md)). The new Rust export `generate_layer(side, layer)` runs only that layer's recipe into one shared output slot, without the world, lighting or weapon setup of `init`. The worker's peak memory falls from 129.5 to 69.5 MiB at 1024² and from 36.5 to 21.5 MiB at 512², and at 512² the last layer arrives in 719 ms instead of 1094 ms in headless Chromium. The maps are byte for byte the same.
 - A worker that cannot start or receive the module now releases its object URL too.
 - `npm run test:worker` injects worker faults into the packed page in headless Chromium. `npm run bench:worker` compares main-thread, one-worker and two-worker production.
+
+## 0.32.0-alpha
+
+- Magnify the material maps with a cubic B-spline up close ([ADR-0055](docs/adr/0055-cubic-magnification.md)). Where one texel covers more than a pixel, walls and decks no longer show the bilinear texel grid, and normal-mapped highlights stop looking faceted. `#bilinear` in the address turns it off for comparison.
+- `node tools/cubic-compare.mjs` renders close walls and the deck with and without it.
+- **Show FPS** in the pause menu turns on the frame counter that used to need `?debug`.
+- **Show HUD** hides the on-screen buttons, byte counter, status line, speed boost, stick and crosshair. The pause button stays tappable but transparent in the top-left corner, so touch players can still reach the menu. Both choices are saved.
+- The page grows by 590 bytes to 50,975.
 
 ## 0.31.0-alpha
 

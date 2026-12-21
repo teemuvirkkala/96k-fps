@@ -5,8 +5,8 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.31.1-alpha** generates sharper textures in the background with
-about half the memory ([ADR-0055](docs/adr/0055-material-worker.md)). The
+**Version 0.32.1-alpha** generates sharper textures in the background with
+about half the memory ([ADR-0056](docs/adr/0056-material-worker.md)). The
 worker makes one material layer at a time and no longer builds a second world:
 at 1024² it holds 69.5 MiB instead of 129.5 MiB. `npm run test:worker` checks
 the worker's failure paths in a real browser, and `npm run bench:worker`
@@ -96,6 +96,8 @@ Run `npm run plan` for its annotated plans.
 
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.
+**Show FPS** turns the frame counter on and **Show HUD** hides the on-screen controls,
+byte counter and crosshair. Without the HUD, tap the top-left corner or press Escape to pause.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
 
 Each click launches one plasma bolt.
@@ -290,8 +292,8 @@ playfield requests full screen where supported.
 Pause saves the tap-controls preference on Resume when storage is available.
 See the [mobile control checks](docs/mobile-controls.md) for coverage and limitations.
 
-Add `?debug` to the URL to show frames per second, the average and worst frame time, and the GPU's
-time per frame where the browser can measure it. Add `#shadows` to the address to redraw the
+Choose **Show FPS** in the pause menu, or add `?debug` to the URL, to show frames per second, the
+average and worst frame time, and the GPU's time per frame where the browser can measure it. Add `#shadows` to the address to redraw the
 shadow maps every frame and compare
 ([ADR-0007](docs/adr/0007-shadow-maps-on-demand.md)).
 

@@ -1,4 +1,4 @@
-// Fault injection for the material worker (#169, ADR-0055) on the packed page
+// Fault injection for the material worker (#169, ADR-0056) on the packed page
 // in headless Chromium, served without cross-origin isolation headers. Each
 // case loads a fresh page that saves 512 or 1024 maps, injects one fault and
 // checks the outcome the pause menu reports, that frame callbacks continued,

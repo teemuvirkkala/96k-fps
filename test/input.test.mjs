@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
-function setup(t, engine) {
+function setup(t, engine, storage) {
   const elements = [];
   let time = 0;
   const fields = {};
@@ -19,7 +19,7 @@ function setup(t, engine) {
   });
   const canvas = element();
   const env = {
-    window: {}, performance: {now: () => time}, localStorage: {trigger: "[false,false]"}, navigator: {maxTouchPoints: 2}, innerWidth: 800,
+    window: {}, performance: {now: () => time}, localStorage: {trigger: "[false,false]", ...storage}, navigator: {maxTouchPoints: 2}, innerWidth: 800,
     document: {createElement: element, body: {append: (...nodes) => elements.push(...nodes)},
       fullscreenElement: canvas, pointerLockElement: null},
   };
@@ -29,7 +29,7 @@ function setup(t, engine) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   // Look deltas Rust receives: [yaw, pitch, at], radians at 1x.
-  const events = [], looks = [];
+  const events = [], looks = [], stats = [];
   // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
   // Field 13 lists accessories: bit 0 flashlight, bit 1 scope.
   const rules = [[30, 10, 3000, 3000, 0, 700, 1], [30, 0, 3000, 0, 900, 700, 3], [30, 0, 3000, 0, 1500, 900, 15]];
@@ -48,9 +48,9 @@ function setup(t, engine) {
     weapon_rule: (k, field) => rules[k]?.[field] ?? 0,
     weapon_accessory: bit => !!(accessories[slot] >> bit & 1),
     weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true),
-    look: (...l) => looks.push(l), ...engine}, '0', '', '');
+    look: (...l) => looks.push(l), ...engine}, '0', '', '', undefined, undefined, on => stats.push(on));
   const button = name => elements.find(el => el.textContent === name);
-  return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events, reply, accessories, looks,
+  return {canvas, input, button, fire: button('Fire\nNormal'), fields, stats, tick: ms => time += ms, events, reply, accessories, looks,
     look: () => looks.reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0])};
 }
 
@@ -238,6 +238,37 @@ test('door and cancel accept a second finger without a synthesized click', t => 
   fire.onpointerup(pointer(2));
   button('Reload').onpointerdown(pointer(3));
   assert.deepEqual(events.map(x => x[0]), ['door','door',3,6,16]);
+});
+
+test('Show FPS and Show HUD apply at once, persist, and the hidden pause button still pauses', t => {
+  const {input, fields, stats, button} = setup(t);
+  assert.ok(!fields['#fps'].checked, 'the FPS counter starts off');
+  assert.equal(fields['#hud'].checked, true, 'the HUD starts on');
+  assert.deepEqual(stats.map(Boolean), [false]);
+  assert.equal(document.body.className, '');
+  fields['#fps'].checked = true;
+  fields['#fps'].onchange();
+  fields['#hud'].checked = false;
+  fields['#hud'].onchange();
+  assert.deepEqual(stats.slice(-1), [true]);
+  assert.equal(input.hud, false, 'drawGun skips the crosshair');
+  assert.equal(document.body.className, 'nohud');
+  assert.equal(localStorage.view, '[true,false]');
+  // CSS only fades the pause bar under .nohud: the button keeps its handler.
+  button('II').onclick();
+  assert.ok(input.paused, 'the transparent pause button opens the menu');
+  fields['#hud'].checked = true;
+  fields['#hud'].onchange();
+  assert.equal(document.body.className, '');
+});
+
+test('saved view options load; a short or malformed value keeps the HUD on', t => {
+  let {input, fields, stats} = setup(t, undefined, {view: '[true]'});
+  assert.ok(input.hud && fields['#hud'].checked && fields['#fps'].checked);
+  assert.deepEqual(stats, [true]);
+  ({input, stats} = setup(t, undefined, {view: '{'}));
+  assert.ok(input.hud && !stats[0]);
+  assert.equal(document.body.className, '');
 });
 
 test('pause menu exposes a keyboard-operable mute toggle across resumes', t => {

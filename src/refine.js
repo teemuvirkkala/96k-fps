@@ -19,7 +19,7 @@ export function savedSide(read) {
 }
 
 // Worker body: stringified into a Blob, so it may use nothing from this module.
-// Message contract (ADR-0055): {module, ptrs} once, then {job, side, layer}
+// Message contract (ADR-0056): {module, ptrs} once, then {job, side, layer}
 // per layer. Replies {job, side, layer, albedo, normals} with two owned
 // ArrayBuffers of 4 * side * side bytes, or {job, side, layer, error} with
 // 'request' or 'allocation'. Rust's generate_layer makes one layer alone

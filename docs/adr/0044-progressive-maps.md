@@ -2,7 +2,7 @@
 
 Accepted. Amends [ADR-0041](0041-startup.md), which generated one side per load.
 The worker generates one layer at a time with `generate_layer` since
-[ADR-0055](0055-material-worker.md); the messages are unchanged.
+[ADR-0056](0056-material-worker.md); the messages are unchanged.
 
 ## Decision
 

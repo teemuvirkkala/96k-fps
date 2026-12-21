@@ -1,4 +1,4 @@
-# ADR-0055 — Generate one material layer at a time in the worker
+# ADR-0056 — Generate one material layer at a time in the worker
 
 Accepted (#169). Amends the worker of [ADR-0044](0044-progressive-maps.md),
 whose messages, upload and swap stay as they are. Keeps
@@ -108,9 +108,9 @@ runs and the Pause → About timings on hardware. Emulation checks layout only.
   in ADR-0044.
 - Layers reach the page sooner: a worker no longer builds the world before the
   first layer, so at 512² the last layer arrives in 719 ms, down from 1094 ms.
-- The page grows by 218 bytes (50,385 to 50,603): the export, its checks and
-  the one-slot layout in Wasm, and the stricter worker body and its cleanup in
-  JS. Not clearing the slot saved 25 bytes; the host test that fills it with
+- The page grows by 223 bytes on 0.32.0-alpha, from 50,975 to 51,198: the
+  export, its checks and the one-slot layout in Wasm, and the stricter worker
+  body and its cleanup in JS. Not clearing the slot saved 25 bytes; the host test that fills it with
   junk guards that. The progressive-texture JS packs to about 1.5 KB.
 - `generate_layer` reserves the maps again. The page calls it only on the
   worker's private instance; calling it on the live instance would move its
