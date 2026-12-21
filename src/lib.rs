@@ -68,12 +68,23 @@ fn material_program(m: usize) -> &'static [u8] {
 }
 
 impl Materials {
+    // Runs layer m's program. The three wall layers share their NOISE
+    // planes, from the first (8) to the last (1).
+    fn layer(&mut self, m: usize) {
+        self.memo_on = m >= 8 || m == 1;
+        if m == 8 {
+            self.memo = [None; MEMO_SLOTS];
+        }
+        self.run(m, material_program(m));
+        self.memo_on = false;
+    }
+
     // Every populated layer, then the detail tile. The wall program runs for
     // two tall plates (8) and one full plate (9) before the panels (1).
     // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
     fn generate(&mut self) {
         for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
-            self.run(m, material_program(m));
+            self.layer(m);
         }
         self.make_detail();
     }
@@ -131,6 +142,10 @@ struct Materials {
     col: Layers<[f32; 3]>,
     // Per material, linear: average diffuse colour, average emitted light.
     mean: [[f32; 6]; NMAT],
+    // NOISE planes kept for the next wall layer, by parameters, while
+    // generate() runs the wall program three times (#167). Empty otherwise.
+    memo: [Option<[u8; 3]>; MEMO_SLOTS],
+    memo_on: bool,
     detail: [Texel; 256 * 256],
 }
 
@@ -213,6 +228,8 @@ static mut STATE: State = State {
         reg: Layers::EMPTY,
         col: Layers::EMPTY,
         mean: [[0.0; 6]; NMAT],
+        memo: [None; MEMO_SLOTS],
+        memo_on: false,
         detail: [[0; 4]; 256 * 256],
     },
     frame: FrameOutput {

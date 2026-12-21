@@ -6,6 +6,10 @@ pub(super) const DEFAULT_SIZE: usize = if cfg!(feature = "large-maps") { 1024 } 
 pub(super) const RECIPE_SIZE: f32 = 256.0; // Mortar, bevel and height units per tile.
 pub(super) const NMAT: usize = 10;
 pub(super) type Texel = [u8; 4];
+// Albedo layers of the materials generated after the walls hold the wall
+// NOISE planes meanwhile: their run overwrites every byte (#167).
+pub(super) const MEMO_SLOTS: usize = 3;
+const MEMO_LAYER: usize = 2;
 
 pub(super) const END: u8 = 0;
 pub(super) const NOISE: u8 = 1;
@@ -361,6 +365,7 @@ impl Materials {
         let (ts, tp) = (self.ts, self.ts * self.ts);
         self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
+        let albedo = self.albedo.ptr();
         let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
         for i in 0..tp {
             alb[i][3] = 0;
@@ -375,6 +380,7 @@ impl Materials {
         }
         let xs = &xs[..ts];
         let plane = |k: usize| self.reg.p.wrapping_add(k * tp);
+        let memo = |k: usize| albedo.wrapping_add((MEMO_LAYER + k) * tp * 4);
         while bytes[pc] != END {
             let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
@@ -397,12 +403,23 @@ impl Materials {
             let set = |i: usize, v: f32| unsafe { *d.add(i) = v };
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
             match op {
+                // A wall NOISE plane computed for an earlier wall layer.
+                NOISE if self.memo_on && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
+                    let k = self.memo.iter().position(|&key| key == Some([a[1], a[2], a[3]])).unwrap();
+                    // SAFETY: the memo layer holds tp texels of 4 bytes; d is a distinct register plane.
+                    unsafe { core::ptr::copy_nonoverlapping(memo(k), d.cast(), tp * 4) }
+                }
                 NOISE => {
                     for py in 0..ts {
                         let y = (py as f32 + 0.5) / ts as f32;
                         // SAFETY: as at(); row py of d, which no other reference holds.
                         let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
                         noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32);
+                    }
+                    if let Some(k) = self.memo.iter().position(Option::is_none).filter(|_| self.memo_on) {
+                        self.memo[k] = Some([a[1], a[2], a[3]]);
+                        // SAFETY: as above, before any later instruction scales d.
+                        unsafe { core::ptr::copy_nonoverlapping(d.cast(), memo(k), tp * 4) }
                     }
                 }
                 CELLS => each(xs, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
@@ -852,6 +869,8 @@ mod tests {
             reg: Layers::EMPTY,
             col: Layers::EMPTY,
             mean: [[0.0; 6]; NMAT],
+            memo: [None; MEMO_SLOTS],
+            memo_on: false,
             detail: [[0; 4]; 256 * 256],
         });
         assert!(m.allocate(ts));
@@ -885,11 +904,25 @@ mod tests {
         }
     }
 
+    // Every layer as init generates it, with the wall NOISE planes shared,
+    // against the reference, then all maps once the sequence is done: the
+    // shared planes borrow the albedo of later layers.
     #[test]
     fn specialised_loops_match_reference() {
-        let programs: Vec<_> = [0, 8, 9, 1, 2, 3, 4, 5, 7].map(|m| (m, crate::material_program(m))).into();
         for ts in [256, 512] {
-            differ(ts, &programs);
+            let (mut a, mut b) = (fresh(ts), fresh(ts));
+            for pass in 0..2 {
+                for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+                    a.layer(m);
+                    b.run_reference(m, crate::material_program(m));
+                    assert!(outputs(&a, m) == outputs(&b, m), "layer {m} at {ts}, pass {pass}");
+                }
+                for m in 0..NMAT {
+                    assert!(a.albedo[m] == b.albedo[m] && a.normals[m] == b.normals[m], "layer {m} at {ts}, pass {pass}");
+                }
+                assert_eq!(a.memo, [Some([16, 5, 73]), Some([4, 3, 71]), Some([32, 2, 72])]);
+                assert!(!a.memo_on);
+            }
         }
     }
 

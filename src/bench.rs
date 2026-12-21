@@ -27,7 +27,7 @@ pub extern "C" fn bench_layer(m: i32) -> i32 {
     if m >= NMAT || materials().ts == 0 {
         return -1;
     }
-    materials().run(m, material_program(m));
+    materials().layer(m);
     0
 }
 
