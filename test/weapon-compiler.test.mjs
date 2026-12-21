@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {baseNames, splitrail} from '../src/splitrail.js';
-import {compileWeapons, anchors} from '../tools/compile-weapons.mjs';
+import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
 import {validate} from '../tools/wrc1.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
@@ -138,6 +138,8 @@ test('invalid authoring references, packed fields and geometry identify the bad 
     [/parts/, s => s.modes[0].parts = [['tube', 1, 0]]],
     [/parts/, s => s.modes[0].parts = [['tube', 9, 0,0,0,1,1]]],
     [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,256]]],
+    [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,0,24,.1,.95]]],
+    [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,0,24,0,0]]],
     [/vertices/, s => s.modes[0].parts = Array(40).fill(['tube', 2, 0,0,0,1,1])],
   ]) {
     const source = catalog();
@@ -176,4 +178,11 @@ test('base assemblies expand bounded repeats in order and reject invalid profile
   assert.throws(() => splitrail(ring, source), /repeat in grip/);
   source.assemblies.grip = [['ring', 0, .1, part]];
   assert.throws(() => splitrail(ring, source), /ring in grip/);
+});
+
+test('optical glass shares one axis that the build gives gun.frag', () => {
+  assert.equal(glassAxis(resolveModes(catalog())), 'vec2(1.25,0.)');
+  assert.equal(glassAxis([{parts: [['tube', 2, 0, 0, 0, 1, 1]]}]), 'vec2(0)');
+  assert.throws(() => glassAxis([{parts: [['tube', 8, 0, 1, 0, .2, .01], ['tube', 8, 3, 1.1, 0, .2, .01]]}]), /one axis/);
+  assert.throws(() => glassAxis([{parts: [['tube', 8, 0, 1, 0, .2, .01, 1]]}]), /along X/);
 });

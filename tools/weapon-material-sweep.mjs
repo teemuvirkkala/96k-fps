@@ -4,7 +4,8 @@ import {createRequire} from 'node:module';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
-const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8');
+// Glass is centred on the origin here; P.yz is its lens-local position.
+const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {
@@ -14,7 +15,7 @@ try {
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw Error('float WebGL2 target unavailable');
     const vertex = `#version 300 es
       precision highp float;
-      uniform vec3 testN;
+      uniform vec3 testN,testP;
       uniform float testM;
       out vec3 P,N;
       out float G;
@@ -22,7 +23,7 @@ try {
       void main(){
         vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
         gl_Position=vec4(p*2.-1.,0.,1.);
-        P=vec3(-2.,0.,0.);N=testN;G=0.;M=testM;
+        P=testP;N=testN;G=0.;M=testM;
       }`;
     const compile = (type, source) => {
       const s = gl.createShader(type);
@@ -47,9 +48,10 @@ try {
     gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
-    const nLoc = gl.getUniformLocation(program, 'testN'), mLoc = gl.getUniformLocation(program, 'testM');
-    const sample = (id, normal) => {
-      gl.uniform1f(mLoc, id); gl.uniform3fv(nLoc, normal);
+    const nLoc = gl.getUniformLocation(program, 'testN'), mLoc = gl.getUniformLocation(program, 'testM'),
+      pLoc = gl.getUniformLocation(program, 'testP');
+    const sample = (id, normal, at = [-2, 0, 0]) => {
+      gl.uniform1f(mLoc, id); gl.uniform3fv(nLoc, normal); gl.uniform3fv(pLoc, at);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       const pixel = new Float32Array(4);
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, pixel);
@@ -64,7 +66,17 @@ try {
     const angles = Array.from({length: 33}, (_, i) => (i - 16) * .05);
     const ids = [0, 1, 2, 3, 4, 5, 6, 7, 8];
     const debug = gl.getExtension('WEBGL_debug_renderer_info');
-    return {angles, ids, sweep: Object.fromEntries(ids.map(id =>
+    // Glass face-on and at grazing view, at its centre and near its rim,
+    // with the lamp off and on.
+    const lamp = gl.getUniformLocation(program, 'l'), glass = {};
+    for (const on of [0, 1]) {
+      gl.uniform1f(lamp, on);
+      for (const [view, n] of [['face', v], ['grazing', unit([0, 1, -v[1] / v[2]].map((x, i) => x + v[i] * .18))]])
+        for (const [place, at] of [['centre', [-2, 0, 0]], ['rim', [-2, .02, .14]]])
+          glass[`${view}-${place}-${on ? 'lamp' : 'dark'}`] = sample(8, n, at);
+    }
+    gl.uniform1f(lamp, 0);
+    return {angles, ids, glass, sweep: Object.fromEntries(ids.map(id =>
       [id, angles.map(angle => sample(id, normal(angle)))])),
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
   }, shader);
@@ -92,6 +104,12 @@ try {
   }
   const glass = result.sweep[8][16];
   if (glass[2] <= glass[0]) throw Error('optical glass lost its cool tint');
+  const sum = key => rgb(result.glass[key]).reduce((a, b) => a + b);
+  if (!(sum('face-centre-dark') < sum('face-rim-dark'))) throw Error('glass centre is not darker than its rim');
+  if (!(sum('face-centre-dark') < sum('grazing-centre-dark'))) throw Error('glass does not brighten at grazing view');
+  if (!(sum('face-centre-lamp') > sum('face-centre-dark'))) throw Error('the lamp is not readable on the glass');
+  for (const [key, pixel] of Object.entries(result.glass))
+    if (Math.max(...rgb(pixel)) > .8) throw Error(`glass ${key} is near white: ${pixel}`);
   const out = new URL('../dist/shots/material-sweep.json', import.meta.url);
   mkdirSync(new URL('../dist/shots/', import.meta.url), {recursive: true});
   writeFileSync(out, JSON.stringify({...result, steelWidth: steel, rubberWidth: rubber}, null, 2));
