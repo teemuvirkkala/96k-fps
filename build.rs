@@ -19,6 +19,7 @@ fn main() {
         "structure",
         "lights",
         "limits",
+        "validate",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
@@ -62,7 +63,11 @@ fn main() {
         let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
         panic!("map sources:\n{}", lines.join("\n"))
     };
-    let catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
+    // Each map is then walked on foot with the player's limits and the
+    // weapon modes' piercing (#155): unreachable rooms, leaks, obstructions,
+    // gates and declared routes fail the build with their source fields.
+    let mut catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
+    catalog.weapons = rooms::maps::weapon_table(&std::fs::read_to_string(out.join("weapons.txt")).unwrap());
     for source in &catalog.maps {
         let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
         let name = &source.map.id;
@@ -73,7 +78,26 @@ fn main() {
         let parts: Vec<_> = map.parts.iter().map(|p| format!("{p:?}")).collect();
         let listing = format!("{}{:?}\n{}\n", map.listing(), map.budget, parts.join("\n"));
         std::fs::write(out.join(format!("{name}.txt")), listing).unwrap();
+        // The lowered parts for the development wasm (feature `map-walk`).
+        let records: Vec<i16> = map
+            .parts
+            .iter()
+            .flat_map(|p| {
+                let mut w = vec![p.kind as i16, p.turn as i16];
+                w.extend(p.at.iter().chain(&p.size).chain(&p.arg));
+                w.extend(p.mat.iter().map(|&m| m as i16));
+                w.extend([p.flags as i16, p.target as i16]);
+                w
+            })
+            .collect();
+        std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
     }
+    let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include_bytes!({:?})", out.join(format!("{}.parts", m.map.id)))).collect();
+    std::fs::write(
+        out.join("map_parts.rs"),
+        format!("const MAP_PARTS: [&[u8]; {}] = [{}];\n", includes.len(), includes.join(", ")),
+    )
+    .unwrap();
     println!("cargo:rerun-if-env-changed=CONNECTED");
     println!("cargo:rerun-if-env-changed=BREACH");
     let runs = if std::env::var("CONNECTED").as_deref() == Ok("0") {

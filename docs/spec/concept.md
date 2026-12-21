@@ -144,6 +144,9 @@ records, so a turned copy needs no runtime branch
 fixtures and details by anchors, repeats and seeded scatter, keep doorways
 and walking space clear, and give each light a coverage mask so stacked
 passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
+The build then walks each map on foot with the player's limits: spawn, gates
+and weapons, leaks and obstructions with each connection closed, and declared
+independent routes ([ADR-0048](../adr/0048-map-validation.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable

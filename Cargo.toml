@@ -7,6 +7,9 @@ publish = false
 diagnostics = []
 large-maps = ["diagnostics"]
 preview-api = []
+# Development only: load a compiled map's structural records in place of the
+# level, so tests walk it through `frame` (#155). Never in the page.
+map-walk = []
 
 [lib]
 crate-type = ["cdylib"]
@@ -16,3 +19,8 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# The build script validates every map on foot (#155): optimise it so the
+# searches take a fraction of a second.
+[profile.release.build-override]
+opt-level = 2

@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.26.0-alpha
+
+- The build walks every map on foot with the player's radius, height and step limit ([ADR-0048](docs/adr/0048-map-validation.md)). It reports unreachable rooms, invalid spawns, doorways without landings, leaks and obstructions with each connection closed, and doors no weapon in reach can breach. Each error names its source field, position and reason.
+- Maps can declare independent `routes`, a `loadout`, `secret` rooms and `weapon` pickups. Freight and depot declare their two routes. The depot starts without the launcher and finds it in its upper bend.
+- Stair and ramp errors give the expected and actual elevation, for example `fork.w → a.e: expected +400 cm, got +380`.
+- A development build (`--features map-walk`) loads a map in the simulation, and a test walks the stairs, ramps and overpass both ways. The page does not change.
+
 ## 0.25.0-alpha
 
 - Dress rooms and corridors with lighting and decoration themes from `assets/maps`: reusable fixtures (strips, floods, pipes, supports, panels, signs), anchors, repeats, seeded scatter and overrides ([ADR-0047](docs/adr/0047-decoration-themes.md)).

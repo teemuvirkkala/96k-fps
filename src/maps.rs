@@ -10,6 +10,7 @@ use super::graph::{
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
+use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -20,6 +21,7 @@ pub const OBJECT_VERSION: i16 = 1;
 pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
 pub const MAX_OBJECTS: usize = 32;
+pub const MAX_ROUTES: usize = 8;
 pub const MAX_FIXTURES: usize = 16;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
@@ -472,6 +474,8 @@ pub enum ObjectDef {
     Boost { room: String, at: [i32; 3] },
     /// A breakable cargo box standing on `at` with its [X, Y, Z] size.
     Cargo { room: String, at: [i32; 3], size: [i32; 3] },
+    /// A weapon mode pickup, by its ID in assets/weapons.
+    Weapon { weapon: String, room: String, at: [i32; 3] },
 }
 
 /// One box of a fixture: centre of its base and its size, in the fixture's
@@ -568,6 +572,8 @@ struct RoomSrc {
     def: RoomDef,
     seed: Option<u16>,
     theme: Option<String>,
+    /// An optional detour (#155): never needed for the exit or a route.
+    secret: bool,
     at: String,
 }
 
@@ -601,6 +607,12 @@ pub struct MapSource {
     pub themes: Vec<Option<String>>,
     pub connection_themes: Vec<Option<String>>,
     pub objects: Vec<(String, ObjectDef)>,
+    /// Rooms marked `secret`: optional detours, never needed for the exit.
+    pub secret: Vec<bool>,
+    /// Weapon IDs held at the spawn; None holds every mode.
+    pub loadout: Option<Vec<String>>,
+    /// Declared independent routes between two rooms (#155).
+    pub routes: Vec<RouteDef>,
     rooms_at: Vec<String>,
     connections_at: Vec<String>,
     objects_at: Vec<String>,
@@ -615,9 +627,40 @@ pub struct Catalog {
     pub maps: Vec<MapSource>,
     pub fixtures: Vec<Fixture>,
     pub themes: Vec<Theme>,
+    /// Every weapon mode in catalog order, from the weapon compiler's
+    /// `weapons.txt`. Empty until the caller sets it.
+    pub weapons: Vec<Weapon>,
     file: String,
     template_files: BTreeMap<String, String>,
     template_decor: BTreeMap<String, TemplateDecor>,
+}
+
+/// A weapon mode a map can name: its catalog ID, its best piercing and
+/// whether the game equips it at the spawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Weapon {
+    pub id: String,
+    pub piercing: u32,
+    pub equipped: bool,
+}
+
+/// Read the weapon compiler's `weapons.txt`: `id piercing equipped` per line.
+pub fn weapon_table(text: &str) -> Vec<Weapon> {
+    text.lines()
+        .filter_map(|l| {
+            let mut w = l.split(' ');
+            let (id, piercing, equipped) = (w.next()?, w.next()?.parse().ok()?, w.next()?);
+            Some(Weapon { id: id.into(), piercing, equipped: equipped == "1" })
+        })
+        .collect()
+}
+
+impl MapSource {
+    /// Add an object as if written last in the map's `objects`.
+    pub fn add_object(&mut self, id: &str, object: ObjectDef) {
+        self.objects_at.push(format!("{}: objects[{}]", self.file, self.objects.len()));
+        self.objects.push((id.into(), object));
+    }
 }
 
 impl Catalog {
@@ -736,6 +779,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         maps: vec![],
         fixtures: vec![],
         themes: vec![],
+        weapons: vec![],
         file: file.clone(),
         template_files: BTreeMap::new(),
         template_decor: BTreeMap::new(),
@@ -1060,10 +1104,13 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
             let size = r.triple_opt("size", e);
             let seed = r.seed_opt(e);
             let theme = r.id_opt("theme", e);
+            let secret = r.flag("secret", e);
             r.finish(e);
-            if let (Some(id), Some(template), Some(at), Some(turn), Some(size), Some(seed), Some(theme)) = (id, template, at, turn, size, seed, theme) {
+            if let (Some(id), Some(template), Some(at), Some(turn), Some(size), Some(seed), Some(theme), Some(secret)) =
+                (id, template, at, turn, size, seed, theme, secret)
+            {
                 let def = RoomDef { id, template, at, turn: turn as u8, size };
-                b.rooms.push(RoomSrc { def, seed, theme, at: format!("{file}: {path}") });
+                b.rooms.push(RoomSrc { def, seed, theme, secret, at: format!("{file}: {path}") });
             }
         }
     }
@@ -1109,8 +1156,17 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                         _ => None,
                     }
                 }
+                Some("weapon") => {
+                    let weapon = p.id("weapon", e);
+                    let room = p.string("room", e);
+                    let at = p.triple("at", e);
+                    match (weapon, room, at) {
+                        (Some(weapon), Some(room), Some(at)) => Some(ObjectDef::Weapon { weapon, room, at }),
+                        _ => None,
+                    }
+                }
                 Some(other) => {
-                    e.at(file, &p.field("kind"), format!("unknown kind `{other}`: door, boost or cargo"));
+                    e.at(file, &p.field("kind"), format!("unknown kind `{other}`: door, boost, cargo or weapon"));
                     None
                 }
                 None => None,
@@ -1204,6 +1260,14 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
     let spawn = o.string("spawn", e);
     let exit = o.string("exit", e);
     let seed = o.int_or("seed", SEED, 0, e);
+    let loadout = match o.get("loadout") {
+        None => Some(None),
+        Some(_) => o.ids("loadout", true, e).map(Some),
+    };
+    let routes = match o.get("routes") {
+        None => Some(vec![]),
+        Some(v) => routes(file, v, e),
+    };
     let mut body = body(&mut o, e);
     // Expand each assembly instance in place after the map's own rooms.
     if let Some(v) = o.get("assemblies") {
@@ -1262,7 +1326,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         }
     }
     o.finish(e);
-    let (spawn, exit, seed) = (spawn?, exit?, seed?);
+    let (spawn, exit, seed, loadout, routes) = (spawn?, exit?, seed?, loadout?, routes?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -1289,10 +1353,49 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
         connection_themes: body.connections.iter().map(|c| c.2.clone()).collect(),
         objects,
+        secret: body.rooms.iter().map(|r| r.secret).collect(),
+        loadout,
+        routes,
         rooms_at: body.rooms.into_iter().map(|r| r.at).collect(),
         connections_at: body.connections.into_iter().map(|c| c.1).collect(),
         objects_at,
     })
+}
+
+/// `[{"id", "branches": [[room, ...], ...]}]`: each branch lists the rooms
+/// it passes in order, from the shared first room to the shared last one.
+fn routes(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<RouteDef>> {
+    let mut out = vec![];
+    let mut ok = true;
+    let items = array(file, "routes", v, e);
+    if items.len() > MAX_ROUTES {
+        e.at(file, "routes", format!("{} routes exceed {MAX_ROUTES}", items.len()));
+    }
+    for (i, rv) in items.iter().enumerate() {
+        let path = format!("routes[{i}]");
+        let Some(mut r) = Obj::new(file, path.clone(), rv, e) else {
+            ok = false;
+            continue;
+        };
+        let id = r.id("id", e);
+        let mut branches = vec![];
+        if let Some(bv) = r.need("branches", e) {
+            for (k, b) in array(file, &r.field("branches"), bv, e).iter().enumerate() {
+                let at = format!("{path}.branches[{k}]");
+                let rooms: Vec<_> = array(file, &at, b, e).iter().enumerate().map(|(j, x)| str_of(x, file, &format!("{at}[{j}]"), e)).collect();
+                match rooms.into_iter().collect::<Option<Vec<_>>>() {
+                    Some(rooms) => branches.push(rooms),
+                    None => ok = false,
+                }
+            }
+        }
+        r.finish(e);
+        match id {
+            Some(id) => out.push(RouteDef { id, branches }),
+            None => ok = false,
+        }
+    }
+    ok.then_some(out)
 }
 
 /// Copies of an assembly instance: `count` of them, each `offset` from the
@@ -1348,7 +1451,7 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
             turn: (r.turn + turn) % 4,
             size: r.size,
         };
-        out.rooms.push(RoomSrc { def, seed: src.seed, theme: src.theme.clone(), at: format!("{via}{}", src.at) });
+        out.rooms.push(RoomSrc { def, seed: src.seed, theme: src.theme.clone(), secret: src.secret, at: format!("{via}{}", src.at) });
     }
     for (c, src, theme) in &asm.body.connections {
         let edge = Edge { from: port(&c.from), to: port(&c.to), op: c.op };
@@ -1359,6 +1462,7 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
             ObjectDef::Door { port: p, reinforced } => ObjectDef::Door { port: port(p), reinforced: *reinforced },
             ObjectDef::Boost { room, at } => ObjectDef::Boost { room: name(room), at: *at },
             ObjectDef::Cargo { room, at, size } => ObjectDef::Cargo { room: name(room), at: *at, size: *size },
+            ObjectDef::Weapon { weapon, room, at } => ObjectDef::Weapon { weapon: weapon.clone(), room: name(room), at: *at },
         };
         out.objects.push((name(id).replace('/', "-"), o, format!("{via}{src}")));
     }
@@ -1371,6 +1475,7 @@ pub enum ObjectKind {
     Door,
     Boost,
     Cargo,
+    Weapon,
 }
 
 /// A resolved object in world space.
@@ -1385,6 +1490,8 @@ pub struct Object {
     /// World-space [X, Y, Z] size; a door is [width, wall, height].
     pub size: [i32; 3],
     pub reinforced: bool,
+    /// A weapon pickup's mode index in `Compiled::weapons`.
+    pub weapon: Option<usize>,
 }
 
 /// A compiled map: the graph of src/graph.rs, one decoration seed per room
@@ -1406,6 +1513,14 @@ pub struct Compiled {
     /// lights, then every placed detail.
     pub parts: Vec<Part>,
     pub budget: Budget,
+    /// Validation inputs (#155): secret rooms, the modes held at the spawn,
+    /// every weapon mode, and the declared routes.
+    pub secret: Vec<bool>,
+    pub loadout: Vec<usize>,
+    pub weapons: Vec<Weapon>,
+    pub routes: Vec<RouteDef>,
+    /// What the validator found: gate states and checked routes.
+    pub validation: Validation,
 }
 
 /// A fixture placed by a theme, in world space.
@@ -1488,11 +1603,11 @@ impl Catalog {
         let m = &src.map.id;
         let fix = |s: &str| {
             let mut s = s.to_string();
-            for (i, at) in src.rooms_at.iter().enumerate() {
-                s = s.replace(&format!("{m}.rooms[{i}]"), at);
-            }
-            for (i, at) in src.connections_at.iter().enumerate() {
-                s = s.replace(&format!("{m}.connections[{i}]"), at);
+            // Highest index first, so rooms[1] does not rewrite rooms[12].
+            for (field, at) in [("rooms", &src.rooms_at), ("connections", &src.connections_at), ("objects", &src.objects_at)] {
+                for (i, at) in at.iter().enumerate().rev() {
+                    s = s.replace(&format!("{m}.{field}[{i}]"), at);
+                }
             }
             s
         };
@@ -1512,7 +1627,21 @@ impl Catalog {
         Diagnostic { path, message: fix(&d.message) }
     }
 
+    /// Compile a map, then validate it on foot (src/validate.rs).
     pub fn compile(&self, src: &MapSource) -> Result<Compiled, Vec<Diagnostic>> {
+        self.compile_with(src, &[])
+    }
+
+    /// Compile and validate with extra structural parts in the world, such
+    /// as a test's blocker.
+    pub fn compile_with(&self, src: &MapSource, extra: &[super::structure::Part]) -> Result<Compiled, Vec<Diagnostic>> {
+        let mut c = self.resolve(src)?;
+        c.validation = validate::check(&c, extra).map_err(|ds| ds.into_iter().map(|d| self.relocate(src, d)).collect::<Vec<_>>())?;
+        Ok(c)
+    }
+
+    /// Compile the graph and objects without validating them on foot.
+    pub fn resolve(&self, src: &MapSource) -> Result<Compiled, Vec<Diagnostic>> {
         let graph = graph::compile(&self.templates, &src.map)
             .map_err(|ds| ds.into_iter().map(|d| self.relocate(src, d)).collect::<Vec<_>>())?;
         let mut e = Errors::default();
@@ -1534,6 +1663,7 @@ impl Catalog {
                     && at[2] + size[2] <= v[5];
                 (at, size, inside)
             };
+            let weapon_of = |id: &str| self.weapons.iter().position(|w| w.id == id);
             let object = match def {
                 ObjectDef::Door { port, reinforced } => {
                     let found = port.split_once('.').and_then(|(room, name)| {
@@ -1552,18 +1682,25 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, reinforced: *reinforced }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, reinforced: *reinforced, weapon: None }
                         }
                     }
                 }
-                ObjectDef::Boost { room, at: local } | ObjectDef::Cargo { room, at: local, .. } => {
+                ObjectDef::Boost { room, at: local } | ObjectDef::Cargo { room, at: local, .. } | ObjectDef::Weapon { room, at: local, .. } => {
                     let Some(r) = room_of(room) else {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
                     };
-                    let (kind, size) = match def {
-                        ObjectDef::Cargo { size, .. } => (ObjectKind::Cargo, *size),
-                        _ => (ObjectKind::Boost, [0; 3]),
+                    let (kind, size, weapon) = match def {
+                        ObjectDef::Cargo { size, .. } => (ObjectKind::Cargo, *size, None),
+                        ObjectDef::Weapon { weapon, .. } => match weapon_of(weapon) {
+                            Some(w) => (ObjectKind::Weapon, [0; 3], Some(w)),
+                            None => {
+                                e.at(&field("weapon"), "", format!("unknown weapon `{weapon}` (modes: {})", self.weapon_names()));
+                                continue;
+                            }
+                        },
+                        _ => (ObjectKind::Boost, [0; 3], None),
                     };
                     if size.iter().any(|&n| n < 0) || (kind == ObjectKind::Cargo && size.iter().any(|&n| n <= 0)) {
                         e.at(&field("size"), "", format!("{size:?} must be positive"));
@@ -1574,11 +1711,25 @@ impl Catalog {
                         e.at(&field("at"), "", format!("{local:?} is outside room `{room}`"));
                         continue;
                     }
-                    Object { id: id.clone(), kind, index: r, at: world, size, reinforced: false }
+                    Object { id: id.clone(), kind, index: r, at: world, size, reinforced: false, weapon }
                 }
             };
             objects.push(object);
         }
+        let loadout = match &src.loadout {
+            None => (0..self.weapons.len()).filter(|&w| self.weapons[w].equipped).collect(),
+            Some(ids) => ids
+                .iter()
+                .enumerate()
+                .filter_map(|(i, id)| {
+                    let w = self.weapons.iter().position(|w| w.id == *id);
+                    if w.is_none() {
+                        e.at(&src.file, &format!("loadout[{i}]"), format!("unknown weapon `{id}` (modes: {})", self.weapon_names()));
+                    }
+                    w
+                })
+                .collect(),
+        };
         if !e.0.is_empty() {
             return Err(e.0);
         }
@@ -1588,7 +1739,14 @@ impl Catalog {
             .zip(&src.seeds)
             .map(|(r, s)| s.or_else(|| self.template_decor(&graph.templates[r.template]).1).unwrap_or_else(|| room_seed(src.seed, &r.id)))
             .collect();
-        self.decorate(src, graph, seeds, objects)
+        let mut c = self.decorate(src, graph, seeds, objects)?;
+        (c.secret, c.loadout, c.weapons, c.routes) = (src.secret.clone(), loadout, self.weapons.clone(), src.routes.clone());
+        Ok(c)
+    }
+
+    fn weapon_names(&self) -> String {
+        let names: Vec<_> = self.weapons.iter().map(|w| w.id.as_str()).collect();
+        if names.is_empty() { "none loaded".into() } else { names.join(", ") }
     }
 
     /// Place each themed host's details and lights, keep the default lamp
@@ -1730,7 +1888,23 @@ impl Catalog {
         if !e.0.is_empty() {
             return Err(e.0);
         }
-        Ok(Compiled { graph, seeds, objects, hosts, levels, themed, lights, placements, parts, budget })
+        Ok(Compiled {
+            graph,
+            seeds,
+            objects,
+            hosts,
+            levels,
+            themed,
+            lights,
+            placements,
+            parts,
+            budget,
+            secret: vec![],
+            loadout: vec![],
+            weapons: vec![],
+            routes: vec![],
+            validation: Validation::default(),
+        })
     }
 
     /// The frame of host `h`: a room's floor centre and turn, or for a
@@ -1895,14 +2069,15 @@ impl Compiled {
     /// Dense i16 records next to the graph's, with no names:
     /// - header: version, rooms, objects
     /// - one decoration seed per room, as its 16 bits
-    /// - object: kind, opening or room, x, y, z, X size, Y size, Z size, reinforced
+    /// - object: kind, opening or room, x, y, z, X size, Y size, Z size, then
+    ///   reinforced for a door or the catalog mode index for a weapon
     pub fn records(&self) -> Vec<i16> {
         let mut out = vec![OBJECT_VERSION, self.seeds.len() as i16, self.objects.len() as i16];
         out.extend(self.seeds.iter().map(|&s| s as i16));
         for o in &self.objects {
             out.extend([o.kind as i16, o.index as i16]);
             out.extend(o.at.iter().chain(&o.size).map(|&n| n as i16));
-            out.push(o.reinforced as i16);
+            out.push(o.weapon.map_or(o.reinforced as i16, |w| w as i16));
         }
         out
     }
@@ -1913,10 +2088,15 @@ impl Compiled {
         writeln!(s, "SEEDS   {}", seeds.join(" ")).unwrap();
         for o in &self.objects {
             let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
-            let kind = ["DOOR", "BOOST", "CARGO"][o.kind as usize];
+            let kind = ["DOOR", "BOOST", "CARGO", "WEAPON"][o.kind as usize];
             let index = if o.kind == ObjectKind::Door { "opening" } else { "room" };
-            writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}  reinforced={}", o.id, o.index, v(o.at), v(o.size), o.reinforced).unwrap();
+            match o.weapon {
+                Some(w) => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  mode={}", o.id, o.index, v(o.at), self.weapons[w].id),
+                None => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}  reinforced={}", o.id, o.index, v(o.at), v(o.size), o.reinforced),
+            }
+            .unwrap();
         }
+        s.push_str(&self.validation.listing(self));
         s.push_str(&self.decor_listing());
         s
     }
@@ -2051,8 +2231,14 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps")
     }
 
+    fn weapons() -> Vec<Weapon> {
+        weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")))
+    }
+
     fn catalog() -> Catalog {
-        load(&assets(), "assets/maps").unwrap_or_else(|e| panic!("{e:#?}"))
+        let mut c = load(&assets(), "assets/maps").unwrap_or_else(|e| panic!("{e:#?}"));
+        c.weapons = weapons();
+        c
     }
 
     fn compiled(id: &str) -> Compiled {
@@ -2064,7 +2250,8 @@ mod tests {
     /// and compile every map. Returns the compiled maps or the diagnostics.
     fn build(edits: &[(&str, &str, &str)]) -> Result<Vec<Compiled>, Vec<String>> {
         edited_assets(edits, |dir| {
-            load(dir, "maps").and_then(|c| {
+            load(dir, "maps").and_then(|mut c| {
+                c.weapons = weapons();
                 let (mut out, mut errors) = (vec![], vec![]);
                 for m in &c.maps {
                     match c.compile(m) {
@@ -2184,16 +2371,27 @@ mod tests {
         assert_eq!(depot.seeds[0], room_seed(7, "fork"));
         assert_eq!(freight.seeds[0], room_seed(0, "fork"));
         let kinds: Vec<_> = depot.objects.iter().map(|o| (o.id.as_str(), o.kind)).collect();
-        assert_eq!(kinds, [("vault", ObjectKind::Door), ("crate", ObjectKind::Cargo), ("service-boost", ObjectKind::Boost)]);
+        assert_eq!(
+            kinds,
+            [("vault", ObjectKind::Door), ("crate", ObjectKind::Cargo), ("launcher", ObjectKind::Weapon), ("service-boost", ObjectKind::Boost)]
+        );
         let door = &depot.objects[0];
         let opening = &depot.graph.openings[door.index];
         assert_eq!((opening.name.as_str(), door.at, door.size, door.reinforced), ("n", [0, 1800, 0], [300, WALL, 300], true));
         // The boost sits at the centre of the assembly's second bend.
         let b = depot.graph.rooms.iter().position(|r| r.id == "service/b").unwrap();
-        assert_eq!((depot.objects[2].index, depot.objects[2].at), (b, [-1800, 2400, 400]));
+        assert_eq!((depot.objects[3].index, depot.objects[3].at), (b, [-1800, 2400, 400]));
         let records = depot.records();
-        assert_eq!(records[..3], [1, 5, 3]);
-        assert_eq!(records.len(), 3 + 5 + 3 * 9);
+        assert_eq!(records[..3], [1, 5, 4]);
+        assert_eq!(records.len(), 3 + 5 + 4 * 9);
+        // The launcher pickup records its mode index in the last word.
+        assert_eq!(records[3 + 5 + 2 * 9..][..9], [3, b as i16, -1800, 2600, 400, 0, 0, 0, 2]);
+        // It starts with two modes, picks up the launcher in the upper bend
+        // and then breaches the reinforced vault door.
+        let listing = depot.listing();
+        assert!(listing.contains("WEAPON  id=launcher  room=4  at=(-1800,2600,400)  mode=launcher"), "{listing}");
+        assert!(listing.contains("STATE   1  opened=vault  weapons=launcher  rooms=fork,cargo,join,service/a,service/b"), "{listing}");
+        assert!(listing.contains("ROUTE   loop  branches=2"), "{listing}");
         assert!(depot.listing().contains("DOOR    id=vault  opening="), "{}", depot.listing());
     }
 
@@ -2343,6 +2541,41 @@ mod tests {
         rejects(&[("freight.json", "\"stepHeight\":20", "\"stepHeight\":\"20\"")], "maps/freight.json: connections[2][2].stepHeight: expected an integer, found a string");
         rejects(&[("freight.json", "\"rise\":-400", "\"rise\":-400.5")], "maps/freight.json: line ");
         rejects(&[("freight.json", "{\"id\":\"a\",", "{\"id\":\"Bend A\",")], "maps/freight.json: rooms[2].id: `Bend A` is not an ID");
+    }
+
+    #[test]
+    fn mutations_of_the_worked_example_name_their_source() {
+        // #155: one step short of the 4 m climb, and a ramp that climbs.
+        rejects(
+            &[("freight.json", "\"steps\":20", "\"steps\":19")],
+            "maps/freight.json: connections[2][2]: fork.w → a.e: expected +400 cm, got +380 from 19 steps of 20 cm",
+        );
+        rejects(
+            &[("freight.json", "\"rise\":-400", "\"rise\":400")],
+            "maps/freight.json: connections[4][2]: b.e → join.w: a ramp rising +400 cm from Z=400 ends at Z=800, but `join.w` is at Z=0",
+        );
+        rejects(
+            &[("rooms/junction.json", "\"width\":300,\"height\":300}", "\"width\":300,\"height\":170}")],
+            "maps/rooms/junction.json: ports.n.height: opening clearance 170 cm is below the 180 cm body height",
+        );
+        // Validation inputs: weapons, loadouts, routes and secrets.
+        rejects(
+            &[("depot.json", "\"weapon\":\"launcher\"", "\"weapon\":\"railgun\"")],
+            "maps/depot.json: objects[2].weapon: unknown weapon `railgun` (modes: splitrail, longrail, launcher)",
+        );
+        rejects(&[("depot.json", "\"longrail\"]", "\"scope\"]")], "maps/depot.json: loadout[1]: unknown weapon `scope`");
+        rejects(&[("freight.json", "[\"fork\",\"a\",\"b\"", "[\"fork\",\"a\",\"c\"")], "maps/freight.json: routes[0].branches[1][2]: unknown room `c`");
+        rejects(
+            &[("freight.json", "{\"id\":\"a\",", "{\"id\":\"a\",\"secret\":true,")],
+            "maps/freight.json: routes[0].branches[1]: passes secret room `a`",
+        );
+        rejects(&[("freight.json", "{\"id\":\"a\",", "{\"id\":\"a\",\"secret\":1,")], "maps/freight.json: rooms[2].secret: expected true or false");
+        rejects(&[("freight.json", "\"id\":\"loop\"", "\"id\":\"loop\",\"via\":1")], "maps/freight.json: routes[0].via: unknown field");
+        // A pickup must stand inside its room, as other objects.
+        rejects(
+            &[("depot.json", "\"weapon\":\"launcher\",\"room\":\"service/b\",\"at\":[0,200,0]", "\"weapon\":\"launcher\",\"room\":\"service/b\",\"at\":[0,400,0]")],
+            "maps/depot.json: objects[2].at: [0, 400, 0] is outside room `service/b`",
+        );
     }
 
     #[test]

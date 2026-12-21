@@ -55,6 +55,33 @@ impl State {
         self.collision.bake_contact();
     }
 
+    /// Development API (feature `map-walk`, #155): replace the world with a
+    /// compiled map's structural records, 17 little-endian i16 words each, as
+    /// build.rs writes them. Movement then runs over the map's own solids and
+    /// supports. Lighting and contact keep the level's.
+    #[cfg(feature = "map-walk")]
+    pub(super) fn load_map(&mut self, records: &[u8]) {
+        self.mesh.nv = 0;
+        self.collision.nfeet = 0;
+        self.collision.nsolid = 0;
+        self.collision.nsupport = 0;
+        self.collision.moving = SOLIDS;
+        for r in records.chunks_exact(34) {
+            let w = |i: usize| i16::from_le_bytes([r[2 * i], r[2 * i + 1]]);
+            let p = structure::Part {
+                kind: w(0) as u8,
+                turn: w(1) as u8,
+                at: [w(2), w(3), w(4)],
+                size: [w(5), w(6), w(7)],
+                arg: [w(8), w(9), w(10), w(11)],
+                mat: [w(12) as i8, w(13) as i8, w(14) as i8],
+                flags: w(15) as u8,
+                target: w(16) as i8,
+            };
+            structure::expand(&p, self);
+        }
+    }
+
     fn target(&mut self, id: usize, mat: i32, bottom: i32, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, flags: i32) {
         let start = self.mesh.nv;
         if self.destroyed & (1 << id) == 0 {
@@ -409,7 +436,7 @@ impl State {
 // one conversion in src/movement.rs: gameplay (x, y, z) is render (x, z, -y).
 impl structure::Sink for State {
     // Host tests expand room graphs with every kind.
-    const KINDS: u32 = if cfg!(test) { !0 } else { structure::kinds(&PARTS) };
+    const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { structure::kinds(&PARTS) };
 
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
         let m = |cm: i32| cm as f32 / 100.;
@@ -811,7 +838,8 @@ mod structures {
     fn themed_maps_stay_walkable_and_bake_the_same_probes() {
         use crate::rooms::{lights as host_lights, maps};
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps");
-        let catalog = maps::load(&dir, "assets/maps").unwrap();
+        let mut catalog = maps::load(&dir, "assets/maps").unwrap();
+        catalog.weapons = maps::weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")));
         let routes: [(&str, &[&[&str]]); 2] = [
             ("depot", &[&["fork", "fork.n", "cargo.s", "cargo", "cargo.n", "join.s", "join"], &["fork", "fork.w", "service/a.e", "service/a", "service/a.n", "service/b.s", "service/b", "service/b.e", "join.w", "join"]]),
             ("crossing", &[&["w", "w.e", "e.w", "e", "e.n", "ne.s", "ne", "ne.w", "n.e", "n"], &["n", "n.s", "s.n", "s"]]),

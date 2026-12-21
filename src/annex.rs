@@ -8,6 +8,10 @@ pub struct Opening {
     pub half: i32,
     pub height: i32,
 }
+/// Armor rating of a fresh door slab; a reinforced one adds one. Shots need
+/// at least this much piercing. The map validator (#155) checks gates with it.
+pub const DOOR_ARMOR: u32 = 2;
+
 pub const PORT: Opening = Opening {
     half: 150,
     height: 370,
@@ -54,7 +58,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         lights: vec![],
         end: start,
         damage: 0,
-        armor: 2,
+        armor: DOOR_ARMOR,
         vertices: 0,
         parts: vec![],
         count: Count::default(),
@@ -91,7 +95,7 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
             breach = true;
             assert!(damage < 300, "invalid initial door damage");
             plan.damage = damage;
-            plan.armor = 2 + run.reinforced as u32;
+            plan.armor = DOOR_ARMOR + run.reinforced as u32;
             let (z, half, height) = (anchor.0, run.near.half, run.near.height);
             door = Some(plan.parts.len());
             plan.parts.push(render_box(BOX, [-half, 0, z - 10], [half, height, z + 10], [8, -1, 8], FIT | SOLID));

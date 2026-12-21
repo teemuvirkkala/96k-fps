@@ -1,5 +1,6 @@
 {
   "version":1, "id":"depot", "spawn":"fork", "exit":"join", "seed":7,
+  "loadout":["splitrail","longrail"],
   "rooms":[
     {"id":"fork","template":"junction","at":[0,0,0]},
     {"id":"cargo","template":"bay","at":[0,1200,0],"seed":11,"theme":"cargo"},
@@ -16,6 +17,10 @@
   ],
   "objects":[
     {"id":"vault","kind":"door","port":"cargo.n","reinforced":true},
-    {"id":"crate","kind":"cargo","room":"cargo","at":[300,0,0],"size":[140,140,140]}
+    {"id":"crate","kind":"cargo","room":"cargo","at":[300,0,0],"size":[140,140,140]},
+    {"id":"launcher","kind":"weapon","weapon":"launcher","room":"service/b","at":[0,200,0]}
+  ],
+  "routes":[
+    {"id":"loop","branches":[["fork","cargo","join"],["fork","service/a","service/b","join"]]}
   ]
 }

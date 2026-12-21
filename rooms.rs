@@ -13,6 +13,8 @@ pub mod maps;
 pub mod structure;
 #[path = "src/lights.rs"]
 pub mod lights;
+#[path = "src/validate.rs"]
+pub mod validate;
 use annex::{PORT, Run};
 
 struct ReinforcedExit {
