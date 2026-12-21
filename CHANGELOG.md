@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.31.0-alpha
+
+- Magnify the material maps with a cubic B-spline up close ([ADR-0055](docs/adr/0055-cubic-magnification.md)). Where one texel covers more than a pixel, walls and decks no longer show the bilinear texel grid, and normal-mapped highlights stop looking faceted. `#bilinear` in the address turns it off for comparison.
+- `node tools/cubic-compare.mjs` renders close walls and the deck with and without it.
+- The page grows by 298 bytes to 50,633.
+
 ## 0.30.0-alpha
 
 - Smooth the weapon's normals after its warps (#181, [ADR-0053](docs/adr/0053-smoothed-weapon-normals.md)). Tubes, the launcher barrel and cables shade round, flat faces and caps stay flat, and chamfers roll their highlight from the face to the cap.
