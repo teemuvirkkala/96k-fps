@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.22.0-alpha
+
+- Author maps as versioned JSON in `assets/maps`: room templates with inheritance, maps, reusable assemblies, doors, boosts, cargo and decoration seeds ([ADR-0043](docs/adr/0043-map-sources.md)).
+- The build compiles every map in the catalog with host Rust and reports each error with its file and field. `npm run maps` prints the listings.
+- Add the `depot` map: the freight loop with a wider cargo bay and the service route as an assembly. The page does not change.
+
 ## 0.21.0-alpha
 
 - Build the connected rooms, their doorways, lamps and the breach door from structural records. The same expansion gives the mesh, the solids and the target ranges ([ADR-0042](docs/adr/0042-structural-records.md)).
