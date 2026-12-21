@@ -28,6 +28,9 @@ page stays scalar for now ([ADR-0054](docs/adr/0054-wasm-simd-materials.md)).
 `npm run bench:gpu-deck` compares an opt-in WebGL2 prototype that generates the deck on
 the GPU with Rust. The page keeps Rust generation
 ([ADR-0058](docs/adr/0058-gpu-material-prototype.md)).
+`npm run bench:cm-pack` packs the built page with a context-mixing prototype into
+`dist/cm/`. The page keeps deflate
+([ADR-0062](docs/adr/0062-context-mixing-prototype.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
