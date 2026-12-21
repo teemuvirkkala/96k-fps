@@ -118,10 +118,9 @@ struct State {
     boost_collected: bool,
     boost_time: f32,
     hp: [u32; TARGETS], // hit points left per mesh target
-    // The viewport and scope pose that place the muzzle (see aim_pose).
+    // The viewport that places the muzzle (see aim_pose).
     aspect: f32,
     narrow: bool,
-    scope: f32,
 }
 
 static mut STATE: State = State {
@@ -188,7 +187,6 @@ static mut STATE: State = State {
     hp: [0; TARGETS],
     aspect: 0.,
     narrow: false,
-    scope: 0.,
 };
 
 const DOOR_HP: u32 = 300;
@@ -338,15 +336,24 @@ pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     unsafe { trace(&*(&raw const RAY), &gameplay::Hit::NONE, start, end) }
 }
 
-/// The overlay's layout (narrow touch screens move the gun in) and how far
-/// the scope is raised. Together with the frame's aspect they place the
-/// equipped muzzle; they cannot fire anything.
+/// The overlay's layout: narrow touch screens move the gun in. With the
+/// frame's aspect and Rust's own scope progress it places the equipped
+/// muzzle; it cannot fire anything.
 #[unsafe(no_mangle)]
-pub extern "C" fn aim_pose(narrow: bool, scope: f32) {
+pub extern "C" fn aim_pose(narrow: bool) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut *(&raw mut STATE) };
-    s.narrow = narrow;
-    s.scope = scope;
+    unsafe { (*(&raw mut STATE)).narrow = narrow; }
+}
+
+/// Turn by a device-normalized look delta (radians at 1x) received at `at`.
+/// Rust divides it by the scope's zoom at that instant, so the aim depends on
+/// the timestamps alone, never on when frames are drawn.
+#[unsafe(no_mangle)]
+pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f32) {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let (s, zoom) = unsafe { (&mut *(&raw mut STATE), (*(&raw const WEAPON)).zoom(at)) };
+    s.player.yaw += dyaw / zoom;
+    s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch / zoom));
 }
 
 /// Launch a committed shot from the current camera and the equipped muzzle
@@ -357,7 +364,7 @@ fn launch(shot: &gameplay::Shot) {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
         let s = &*(&raw const STATE);
         if *count == PROJECTILE_CAPACITY || s.mesh.nv == 0 { return; }
-        let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, s.aspect, s.narrow, s.scope);
+        let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, s.aspect, s.narrow, shot.scope);
         let mut ray = [0.; FRAME_EYE_START + 3];
         ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
         let right = muzzle_x / (300. * 1.43 * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));

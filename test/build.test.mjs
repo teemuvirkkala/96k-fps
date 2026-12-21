@@ -450,10 +450,12 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   };
   assert.equal(e.projectile_spawn, undefined, 'the page cannot spawn a bolt');
   const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
+  // Input timestamps and frame times share one clock, as in a browser.
+  let clock = 0;
   runInNewContext(js, {
-    performance, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
+    performance: {now: () => clock}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
     URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1,
-    requestAnimationFrame: callback => { tick = callback; },
+    requestAnimationFrame: callback => { tick = now => callback(clock = now); },
     W: wasm, Z: html.length,
     WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: page}})})},
   });
@@ -538,6 +540,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   reduced.matches = true;
   canvas.onmousedown({button: 2});
   tick(6400);
+  assert.equal(range, undefined, 'reduced motion does not skip the zoom Rust is still raising');
+  tick(6450);
   assert.match(range, / M$/, 'the scope draws its range');
   window.onmouseup({button: 2});
   window.onkeydown({code: 'KeyI'});
@@ -555,7 +559,6 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(morph, 0, 'reduced motion holds the launcher until equip completes');
   tick(8600);
   assert.equal(morph, 1);
-  // Rust timed the switch with the real clock, so fire well after it.
   launches.splice(0);
   e.weapon_event(1, 60001);
   e.weapon_event(0, 60001);
@@ -648,7 +651,9 @@ test('launch ignores frame rate and recoil; only the camera, mode and layout pla
     e.init();
     for (const dt of dts) e.frame(dt, 0, 0, 0, 0, 0, 16 / 9);
     e.frame(0, 0, 0, 0, 0, 0, 16 / 9);
-    e.aim_pose(narrow, scope);
+    e.aim_pose(narrow);
+    // Rust raises the Longrail's scope from its Scope switch.
+    if (scope) e.weapon_select(1, 0), e.weapon_event(128, 0);
     fire(e, 10000);
     e.projectile_advance(0);
     return [...new Float32Array(e.memory.buffer, e.projectile_ptr(), 3)];

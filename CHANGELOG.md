@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.19.0-alpha
+
+- Rust owns the scope, its zoom and aim sensitivity ([ADR-0040](docs/adr/0040-rust-scope.md)). The same timed aim and fire actions give the same camera and hits with reduced motion on or off and at any frame rate.
+- Tap arrow steps turn less through a scope, by its zoom, like mouse and touch aim.
+- Under reduced motion only the gun overlay snaps to the scope; the view still zooms in over 1/7 s.
+
 ## 0.18.0-alpha
 
 - Bring Hadal Echo’s teal lighting, rust-red service lamp and mint guide strips to the facility.

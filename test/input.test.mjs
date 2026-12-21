@@ -28,7 +28,8 @@ function setup(t, engine) {
     Object.defineProperty(globalThis, key, {configurable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  const events = [];
+  // Look deltas Rust receives: [yaw, pitch, at], radians at 1x.
+  const events = [], looks = [];
   // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
   // Field 13 lists accessories: bit 0 flashlight, bit 1 scope.
   const rules = [[30, 10, 3000, 3000, 0, 700, 1], [30, 0, 3000, 0, 900, 700, 3], [30, 0, 3000, 0, 1500, 900, 15]];
@@ -46,16 +47,18 @@ function setup(t, engine) {
     },
     weapon_rule: (k, field) => rules[k]?.[field] ?? 0,
     weapon_accessory: bit => !!(accessories[slot] >> bit & 1),
-    weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true), ...engine}, '0', '', '');
+    weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true),
+    look: (...l) => looks.push(l), ...engine}, '0', '', '');
   const button = name => elements.find(el => el.textContent === name);
-  return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events, reply, accessories};
+  return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events, reply, accessories, looks,
+    look: () => looks.reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0])};
 }
 
 const pointer = (pointerId, clientX = 0, clientY = 0) =>
   ({pointerId, pointerType: 'touch', button: 0, clientX, clientY, preventDefault() {}});
 
 test('blur clears held keys, stick, look deltas and mouse fire without release events', t => {
-  const {canvas, input, events} = setup(t);
+  const {canvas, input, events, looks} = setup(t);
   window.onkeydown({code: 'KeyW'});
   canvas.onpointerdown(pointer(1, 100, 100));
   canvas.onpointermove(pointer(1, 100, 40));
@@ -64,13 +67,13 @@ test('blur clears held keys, stick, look deltas and mouse fire without release e
   document.pointerLockElement = canvas;
   window.onmousemove({movementX: 10, movementY: 10});
   canvas.onmousedown({button: 0});
-  assert.ok(input.movement & 4 && input.touches[1] && input.lookX && input.lookY);
+  assert.ok(input.movement & 4 && input.touches[1] && looks.length == 2);
   assert.equal(events.at(-1)[0], 1);
   window.onblur();
   assert.equal(input.movement, 0);
   assert.deepEqual(Object.keys(input.touches), []);
   canvas.onpointermove(pointer(2, 680, 150));
-  assert.deepEqual([input.lookX, input.lookY], [0, 0]);
+  assert.equal(looks.length, 2, 'a released touch no longer aims');
   assert.equal(events.at(-1)[0], 8);
   window.onkeydown({code: 'KeyW'});
   assert.ok(input.movement & 4);
@@ -136,7 +139,7 @@ test('keyboard and touch toggle light, I inspects, firing returns to aim', t => 
 
 for (const ms of [0,249,250,1000,2999,3000,3500]) {
   test('High Power release at ' + ms + ' ms', t => {
-    const {fire, tick, events, input, canvas, button} = setup(t);
+    const {fire, tick, events, input, canvas, button, look} = setup(t);
     button('Power\nNormal').onclick();
     canvas.onpointerdown(pointer(1,100,100));
     fire.onpointerdown(pointer(0,600,100));
@@ -149,8 +152,8 @@ for (const ms of [0,249,250,1000,2999,3000,3500]) {
     fire.onlostpointercapture(pointer(0));
     fire.onclick({detail:1});
     assert.ok(input.touches[1]);
-    assert.ok(Math.abs(input.lookX + 1.8) < 1e-6);
-    assert.equal(input.lookY, .12);
+    assert.ok(Math.abs(look()[0] + 1.8) < 1e-6);
+    assert.ok(Math.abs(look()[1] - .12) < 1e-9);
     assert.deepEqual(events.map(x => x[0]), [3,2]);
     assert.equal(events.at(-1)[1], ms);
   });
@@ -182,7 +185,7 @@ test('Normal waits for release and fires once even after a long hold', t => {
 });
 
 test('tap controls let one pointer move and aim during a charge', t => {
-  const {input, fields, events, button, tick} = setup(t);
+  const {input, fields, events, button, tick, looks} = setup(t);
   button('II').onclick();
   fields.input.checked = true;
   button('Resume').onclick();
@@ -191,7 +194,7 @@ test('tap controls let one pointer move and aim during a charge', t => {
   button('Fire High Power').onclick({detail:1});
   button('→').onclick();
   assert.ok(input.movement & 4);
-  assert.ok(input.lookX > 0);
+  assert.deepEqual(looks, [[.06, 0, 0]], 'one unscaled step; Rust applies the zoom');
   tick(3000);
   button('Release High Power').onclick({detail:0});
   button('Stop').onclick();
@@ -257,33 +260,35 @@ test('Q and the Weapon button switch, and the Longrail turns Power into Scope', 
   assert.equal(input.slot, 1);
   assert.ok(button('Scope\nOff') && button('Weapon\nLONGRAIL'));
   button('Scope\nOff').onclick();
-  assert.equal(input.scoped, true);
+  assert.equal(events.at(-1)[0], 128, 'Rust latches the scope');
   assert.ok(button('Fire\nNormal'), 'firing stays normal through the scope');
   button('Weapon\nLONGRAIL').onclick();
   assert.equal(input.slot, 2 % weapons.length, 'Weapon cycles to the next recipe');
   window.onkeydown({code: 'Digit1'});
   assert.equal(input.slot, 0);
-  assert.equal(input.scoped, false);
+  button('Power\nNormal').onclick();
+  assert.notEqual(events.at(-1)[0], 128, 'Power on a charged weapon is a fire mode');
+  button('Power\nHigh Power').onclick();
   assert.ok(button('Power\nNormal'));
   const switches = events.filter(x => x[0] == 'select').length;
   window.onkeydown({code: 'Digit1'});
   assert.equal(events.filter(x => x[0] == 'select').length, switches, 'selecting the held weapon does nothing');
 });
 
-test('holding the secondary button scopes the Longrail without a trigger event', t => {
-  const {input, events, canvas} = setup(t);
+test('holding the secondary button scopes the Longrail and leaves the trigger free', t => {
+  const {events, canvas, looks, tick} = setup(t);
   window.onkeydown({code: 'Digit2'});
   events.splice(0);
   document.pointerLockElement = canvas;
+  tick(5);
   canvas.onmousedown({button: 2});
-  assert.equal(input.scoped, true);
   canvas.onmousedown({button: 0});
-  window.onmouseup({button: 2});
-  assert.equal(input.scoped, false);
-  assert.deepEqual(events.map(x => x[0]), [1]);
-  input.zoom = 4;
+  tick(5);
   window.onmousemove({movementX: 40, movementY: 0});
-  assert.equal(input.lookX, 40 * .0025 / 4, 'aim slows down by the zoom');
+  window.onmouseup({button: 2});
+  window.onmouseup({button: 2});
+  assert.deepEqual(events.map(x => x.slice(0, 2)), [[3, 5], [1, 5], [2, 10]], 'one press, one release');
+  assert.deepEqual(looks, [[40 * .0025, 0, 10]], 'raw delta and time; Rust divides by its zoom');
 });
 
 test('drag controls show one weapon button per recipe above Fire', t => {
@@ -354,7 +359,7 @@ for (const device of ['mouse', 'drag', 'tap']) {
   test('mixed modes share energy through ' + device + ' input', t => {
     const w = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
     const engine = {weapon_event: w.weapon_event, weapon_rule: w.weapon_rule,
-      weapon_select: w.weapon_select, weapon_accessory: w.weapon_accessory};
+      weapon_select: w.weapon_select, weapon_accessory: w.weapon_accessory, look: w.look};
     const {input, button, canvas, fields, fire, tick} = setup(t, engine);
     if (device == 'tap') {
       button('II').onclick();

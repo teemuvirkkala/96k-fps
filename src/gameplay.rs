@@ -18,10 +18,11 @@ impl Hit {
 }
 
 /// One row per mode, indexed like `weapons` in src/weapons.js. Times are
-/// milliseconds. A weapon with no charge time ignores the secondary trigger,
-/// which src/weapons.js may bind to a scope instead. `shot` is the energy of
+/// milliseconds. On a weapon with no charge time the secondary trigger holds
+/// the scope (see docs/adr/0040-rust-scope.md). `shot` is the energy of
 /// an uncharged shot and `cost` the energy of a full High Power release.
-/// `accessories` has one bit per name in src/weapon-data.js.
+/// `accessories` has one bit per name in src/weapon-data.js. `zoom` is the
+/// magnification of a fully raised scope.
 pub struct Rule {
     pub cost: u32,
     pub shot: u32,
@@ -33,6 +34,7 @@ pub struct Rule {
     pub cycle: f32,
     pub equip: f32,
     pub accessories: u32,
+    pub zoom: f32,
 }
 
 include!(concat!(env!("OUT_DIR"), "/rules.rs"));
@@ -63,7 +65,11 @@ pub struct Shot {
     pub hit: Hit,
     pub speed: f32,
     pub caliber: f32,
+    pub scope: f32,
 }
+
+/// Scope travel per millisecond: rest to fully raised in 1/7 s.
+const SCOPE_RATE: f32 = 0.007;
 
 /// Weapon timing is independent of rendering and receives every input edge
 /// with its browser timestamp, so a complete tap between frames is retained.
@@ -76,6 +82,15 @@ pub struct Weapon {
     energy: u32,
     ready: f32,
     next: f32,
+    // The scope: held on the secondary trigger, latched by the Scope switch,
+    // lowered by inspect. `base` is its progress at `since`, the last scope
+    // action; `equipped` is when the current mode may raise it.
+    held: bool,
+    latched: bool,
+    inspect: bool,
+    base: f32,
+    since: f32,
+    equipped: f32,
 }
 
 impl Weapon {
@@ -89,7 +104,39 @@ impl Weapon {
             energy: CAPACITY,
             ready: 0.,
             next: 0.,
+            held: false,
+            latched: false,
+            inspect: false,
+            base: 0.,
+            since: 0.,
+            equipped: 0.,
         }
+    }
+
+    fn raised(&self) -> bool {
+        (self.held || self.latched) && !self.inspect && RULES[self.slot].accessories & 2 != 0
+    }
+
+    /// Scope progress at `at`, from 0 at rest to 1 fully raised. It depends
+    /// only on the last scope action, so frame timing never changes it.
+    pub fn scope(&self, at: f32) -> f32 {
+        let at = at.max(self.since);
+        let up = self.raised();
+        // A raised scope keeps lowering until the mode's equip time ends.
+        let rise = if up { self.equipped.max(self.since).min(at) } else { at };
+        let p = (self.base - (rise - self.since) * SCOPE_RATE).max(0.);
+        if up { (p + (at - rise) * SCOPE_RATE).min(1.) } else { p }
+    }
+
+    /// Magnification at `at`. Look deltas are divided by it.
+    pub fn zoom(&self, at: f32) -> f32 {
+        let p = self.scope(at);
+        1. + (RULES[self.slot].zoom - 1.) * p * p
+    }
+
+    fn rebase(&mut self, at: f32) {
+        self.base = self.scope(at);
+        self.since = at.max(self.since);
     }
 
     fn fraction(elapsed: f32, total: f32) -> f32 {
@@ -98,6 +145,12 @@ impl Weapon {
 
     pub fn event(&mut self, kind: u32, at: f32) -> u32 {
         let rule = &RULES[self.slot];
+        if kind >= 128 {
+            // 128 toggles the Scope switch, 256 and 512 start and end inspect.
+            self.rebase(at);
+            if kind == 128 { self.latched = !self.latched } else { self.inspect = kind == 256 }
+            return IGNORED;
+        }
         let energy = &mut self.energy;
         if kind == 16 {
             self.pending = false;
@@ -109,14 +162,17 @@ impl Weapon {
         } else if kind & 8 != 0 {
             self.pending = false;
             self.charging = false;
+            self.rebase(at);
+            self.held = false;
+        } else if kind & 2 != 0 && rule.charge == 0. {
+            // Without a charge the secondary trigger holds the scope.
+            self.rebase(at);
+            self.held = kind & 1 != 0;
         } else if kind & 1 != 0 {
             if self.pending || self.charging || at < self.next {
                 return IGNORED;
             }
             let secondary = kind & 2 != 0;
-            if secondary && rule.charge == 0. {
-                return IGNORED;
-            }
             // Leftover energy stays for a cheaper mode or shot.
             if *energy < if secondary { rule.cost } else { rule.shot } {
                 return INSUFFICIENT;
@@ -148,8 +204,12 @@ impl Weapon {
         }
         self.pending = false;
         self.charging = false;
+        self.rebase(at);
+        self.held = false;
+        self.latched = false;
         self.slot = slot;
         self.next = at + RULES[slot].equip;
+        self.equipped = self.next;
         true
     }
 
@@ -188,6 +248,7 @@ impl Weapon {
                     // Charge travels at half its mode's compiled speed.
                     speed: if power == 1. { rule.speed * 0.5 } else { rule.speed },
                     caliber: rule.caliber,
+                    scope: self.scope(now),
                 });
             }
         }
@@ -251,6 +312,13 @@ pub extern "C" fn weapon_update(now: f32) -> u32 {
 pub extern "C" fn weapon_select(slot: usize, at: f32) -> bool {
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
     unsafe { (&mut *(&raw mut WEAPON)).select(slot, at) }
+}
+
+/// Scope progress (field 0) or zoom (field 1) at `at`, for drawing.
+#[unsafe(no_mangle)]
+pub extern "C" fn weapon_scope(at: f32, field: u32) -> f32 {
+    let w = unsafe { &*(&raw const WEAPON) };
+    if field == 0 { w.scope(at) } else { w.zoom(at) }
 }
 
 /// Bits 0..7 displayed count, 8..15 displayed capacity.
@@ -372,6 +440,72 @@ mod tests {
         assert_eq!(hits(RULES[2].hit, 3), Some(2));
         assert_eq!(hits(RULES[0].hit, 2), None);
         assert_eq!(hits(RULES[1].hit, 2), None);
+    }
+
+    // Longrail is slot 1: scope accessory, 10x, 700 ms equip.
+    fn longrail() -> Weapon {
+        let mut w = Weapon::new();
+        assert!(w.select(1, 0.));
+        w
+    }
+
+    #[test]
+    fn scope_waits_for_equip_and_rises_in_a_seventh_of_a_second() {
+        let mut w = longrail();
+        assert_eq!((RULES[1].zoom, RULES[1].equip), (10., 700.));
+        w.event(3, 100.);
+        assert_eq!(w.scope(700.), 0., "interrupted equip keeps the scope down");
+        assert!((w.scope(750.) - 0.35).abs() < 1e-6);
+        assert_eq!(w.scope(843.), 1.);
+        assert_eq!(w.zoom(900.), 10.);
+        assert!((w.zoom(750.) - (1. + 9. * 0.35 * 0.35)).abs() < 1e-5, "zoom eases in by progress squared");
+        w.event(2, 1000.);
+        assert!((w.scope(1050.) - 0.65).abs() < 1e-6);
+        assert_eq!(w.zoom(2000.), 1., "release restores 1x");
+    }
+
+    #[test]
+    fn scope_depends_on_actions_not_on_when_it_is_read() {
+        // Rapid toggles of the Scope switch, read at two different schedules.
+        let script = [(800., 128), (850., 128), (870., 128), (930., 256), (960., 512)];
+        let run = |reads: &[f32]| {
+            let mut w = longrail();
+            let mut out = [0.; 8];
+            let (mut i, mut k) = (0, 0);
+            for t in (700..1200).step_by(10) {
+                let t = t as f32;
+                while i < script.len() && script[i].0 <= t { w.event(script[i].1, script[i].0); i += 1; }
+                if reads.contains(&t) { let _ = w.scope(t); }
+                if t % 100. == 0. { out[k] = w.zoom(t); k += 1; }
+            }
+            out
+        };
+        let sparse = run(&[]);
+        let dense = run(&(700..1200).step_by(10).map(|t| t as f32).collect::<Vec<_>>());
+        assert_eq!(sparse, dense, "exact: reads never move the scope");
+        let mut w = longrail();
+        for (t, k) in script { w.event(k, t); }
+        assert!(w.scope(960.) > 0. && w.scope(960.) < 1., "inspect lowered it mid-rise");
+    }
+
+    #[test]
+    fn scope_needs_the_accessory_and_switching_or_reset_lowers_it() {
+        let mut w = Weapon::new();
+        w.event(128, 0.);
+        w.event(3, 0.);
+        assert_eq!(w.scope(1000.), 0., "Splitrail has no scope");
+        w.event(6, 1000.);
+        let mut w = longrail();
+        w.event(128, 700.);
+        assert_eq!(w.scope(900.), 1.);
+        assert!(w.select(2, 900.));
+        assert!(w.scope(950.) < 1. && w.scope(1100.) == 0., "a switch drops the latch");
+        let mut w = longrail();
+        w.event(3, 700.);
+        w.event(8, 800.);
+        assert_eq!(w.scope(1000.), 0., "focus loss releases a held scope");
+        assert_eq!(w.event(3, 1000.), IGNORED, "the scope never fires");
+        assert!(w.update(1000.).1.is_none());
     }
 
     #[test]
