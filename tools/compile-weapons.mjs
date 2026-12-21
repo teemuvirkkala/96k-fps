@@ -25,10 +25,10 @@ export function compileWeapons(source = catalog(), compact = true) {
     ({name, speed, zoom, kick, cue, caliber}));
   const float = x => Number.isInteger(x) ? x + '.' : String(x);
   const hit = (damage, piercing, head = damage) => `Hit { damage: ${damage}, piercing: ${piercing}, head: ${head} }`;
-  const rules = modes.map(({cost, energy, damage, piercing, headshot, charged, speed, caliber, charge, cycle, equip, accessories}) =>
+  const rules = modes.map(({cost, energy, damage, piercing, headshot, charged, speed, caliber, charge, cycle, equip, accessories, zoom}) =>
     `Rule { cost: ${cost}, shot: ${energy}, hit: ${hit(damage, piercing, headshot)}, ` +
     `charged: ${charged ? hit(charged.damage, charged.piercing) : hit(0, 0)}, speed: ${float(speed)}, ` +
-    `caliber: ${float(caliber)}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}., accessories: ${accessories} }`);
+    `caliber: ${float(caliber)}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}., accessories: ${accessories}, zoom: ${float(zoom)} }`);
   const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));

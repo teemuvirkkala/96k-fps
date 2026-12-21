@@ -157,9 +157,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
 
   // Device input and weapon feedback are independent modules bundled into this page.
   const {overlay, drawGun, select, narrow, accent, hot} = createOverlay(c, e);
-  // The weapon on screen, the time its switch began and how far the scope is up.
-  // The scene is drawn through view: the camera with the scope's zoom applied.
-  let slot = 0, switched = -Infinity, scope = 0;
+  // The weapon on screen and the time its switch began. The scene is drawn
+  // through view: the camera with Rust's scope zoom applied.
+  let slot = 0, switched = -Infinity;
   const view = new Float32Array(16);
   let last = 0, frames = 0, second = 0, worst = 0, gpu = 0, gpuFrames = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -198,7 +198,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     const w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
     if (c.width != w || c.height != h) c.width = w, c.height = h;
     if (DIAGNOSTICS) globalThis.capture.camera(e, F, w / h);
-    else e.frame(dt, input.movement, sx, sz, input.lookX, input.lookY, w / h);
+    else e.frame(dt, input.movement, sx, sz, 0, 0, w / h);
     age += dt;
     for (const g of glass) g.age += dt;
     while (glass.length && glass[0].age >= 4) glass.shift();
@@ -227,11 +227,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
         hitPower = Math.min(1, boltEvents[i + 3] / 100);
       }
     }
-    // The scope pose and layout place the muzzle; Rust commits and launches
+    // The layout and Rust's scope place the muzzle; Rust commits and launches
     // the shot itself, so drawing can never fire or move a bolt.
-    const raise = input.scoped && !input.inspect && now - switched >= e.weapon_rule(slot, 5);
-    scope = reduced.matches ? +raise : Math.min(1, Math.max(0, scope + (raise ? dt : -dt) * 7));
-    e.aim_pose(narrow(w, h), scope);
+    e.aim_pose(narrow(w, h));
     const weapon = e.weapon_update(now), cooling = weapon >>> 10 & 1, hud = e.weapon_hud();
     if (weapon >>> 29 != slot) {
       select(slot, weapon >>> 29);
@@ -240,9 +238,10 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
     input.morph = reduced.matches ? +(equip == 1) : equip;
-    const zoom = 1 + (recipe.zoom - 1) * scope * scope;
-    input.zoom = zoom;
-    input.scope = scope;
+    // Rust's scope sets the zoom, aim and range. Reduced motion only skips
+    // drawing the gun between rest and the lens; it never reaches Rust.
+    const scope = e.weapon_scope(now, 0), zoom = e.weapon_scope(now, 1);
+    input.scope = reduced.matches ? +(scope == 1) : scope;
     if (scope == 1) input.range = e.aim_distance();
     view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
     for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
@@ -274,7 +273,6 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     input.setDoorPrompt(F[DOOR_ACTION]);
     const boostTime = e.boost_time();
     boost.textContent = boostTime > 0 ? 'SPEED BOOST ' + Math.ceil(boostTime) + 's' : '';
-    input.consumeLook();
 
     // Keep the Wasm world's changes independent of the action that caused them.
     // Rust currently has a fixed 32,768-vertex backing array. Reallocate only
