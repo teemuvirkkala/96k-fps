@@ -11,6 +11,11 @@ pub extern "C" fn weapon_generate(slot: usize) -> usize {
     unsafe { generate(RECIPE, slot) }
 }
 
+#[cfg(feature = "preview-api")]
+pub(super) unsafe fn preview_generate(bytes: &[u8], slot: usize, omit: &[(usize, usize, usize)]) -> usize {
+    generate_with_omit(bytes, slot, omit)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_ptr() -> *const f32 {
     (&raw const OUT).cast()

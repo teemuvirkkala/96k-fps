@@ -188,7 +188,14 @@ fn relief(m: usize, border: f32, x: f32, y: f32, h: &mut f32, colour: &mut [f32;
 
 // Runs the material program that starts at MATERIALS[pc].
 impl Materials {
-    pub(super) fn run(&mut self, m: usize, mut pc: usize) {
+    #[cfg(feature = "preview-api")]
+    pub(super) fn run_fresh(&mut self, m: usize, bytes: &[u8]) {
+        self.reg.fill([0.; TP]);
+        self.run(m, bytes);
+    }
+
+    pub(super) fn run(&mut self, m: usize, bytes: &[u8]) {
+        let mut pc = 0;
         self.col.fill([0.5; 3]);
         self.mean[m] = [0.; 6];
         let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
@@ -198,12 +205,12 @@ impl Materials {
             nrm[i][3] = 0;
         }
         let reg = &mut self.reg;
-        while MATERIALS[pc] != END {
-            let op = MATERIALS[pc];
+        while bytes[pc] != END {
+            let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
             let mut a = [0u8; 8];
             for k in 0..8 {
-                a[k] = *MATERIALS.get(pc + 1 + k).unwrap_or(&0);
+                a[k] = *bytes.get(pc + 1 + k).unwrap_or(&0);
             }
             // Only the 2 by 2 panel masks change. Keep the grime gradient,
             // edge widths and slot pitch in the original 2 m texture space.
