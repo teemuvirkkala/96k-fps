@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.28.0-alpha
+
+- Separate anodized gunmetal, steel, copper, polymer and rubber with linear metallic-roughness shading. Preserve emission and glass as distinct finishes (#180).
+
 ## 0.27.0-alpha
 
 - Reflect analytic corridor ceiling and side-strip lighting across the weapon. Roughness broadens highlights and camera orientation keeps them in the room frame (#179).
