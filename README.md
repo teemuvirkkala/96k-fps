@@ -5,8 +5,8 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.16.0-alpha** gives every Splitrail mode its own
-[energy cost, damage and piercing](docs/adr/0037-shot-damage.md) from one pool of
+**Version 0.17.0-alpha** gives every Splitrail mode its own
+[energy cost, damage and piercing](docs/adr/0038-shot-damage.md) from one pool of
 30 energy units. Press 2, 3 or Q, turn the mouse wheel or tap a mode above Fire
 to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail shots cost three
 units and travel at twice the speed. Hold the right mouse button or select Scope to use
@@ -51,9 +51,9 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
 | JS + shaders | 42,553 | 18,329 |
-| wasm | 40,817 | 22,128 |
-| Payload (JS + wasm together) | 83,373 | 42,420 |
-| **dist/index.html** | | **43,184 (43.9% of the budget)** |
+| wasm | 42,184 | 22,725 |
+| Payload (JS + wasm together) | 84,740 | 43,042 |
+| **dist/index.html** | | **43,806 (44.6% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

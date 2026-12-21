@@ -1,4 +1,4 @@
-# ADR-0037 — Damage, piercing, armor and Rust-owned launches
+# ADR-0038 — Damage, piercing, armor and Rust-owned launches
 
 Accepted for [#149](https://github.com/teemuvirkkala/96k-fps/issues/149).
 Supersedes the impact grades of [ADR-0034](0034-heavy-launcher.md) and the
@@ -75,13 +75,13 @@ npm run shot -- --weapons
 
 ## Measurements
 
-Default connected page against `main` at `ebc29bd`:
+Default connected page against `main` at `f0b7a1c`:
 
 | Part | Before | After | Delta |
 |---|---:|---:|---:|
 | JS + shaders, packed | 18,237 | 18,329 | +92 |
-| wasm, packed | 21,780 | 22,128 | +348 |
-| **dist/index.html** | **42,770** | **43,184** | **+414** |
+| wasm, packed | 22,390 | 22,725 | +335 |
+| **dist/index.html** | **43,389** | **43,806** | **+417** |
 
 ## Limitations
 

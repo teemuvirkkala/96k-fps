@@ -15,7 +15,6 @@ pub(super) const RW: f32 = 6.;
 pub(super) const WH: f32 = 3.2;
 pub(super) const VH: f32 = 3.;
 pub(super) const RZ: f32 = 12.;
-pub(super) const PLAYER_RADIUS: f32 = 0.35;
 pub(super) const DOOR_FRONT: f32 = -12.1;
 pub(super) const DOOR_BACK: f32 = -12.3;
 
@@ -45,6 +44,9 @@ impl State {
         self.mesh.nv = 0;
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
+        // The decks of the current level are all at Z=0.
+        self.collision.support[0] = [-1e3, -1e3, 1e3, 1e3, 0., 0., 0.];
+        self.collision.nsupport = 1;
         self.lighting.npl = 0;
         self.build();
         self.collision.bake_contact();

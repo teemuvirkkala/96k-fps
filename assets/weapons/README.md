@@ -52,7 +52,7 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   `cost`. `energy` is the uncharged cost from the shared pool (default 1). The HUD
   shows energy divided by it. `accessories` lists `flashlight` and `scope`. A
   Scope secondary needs `scope`. Rust lets the player use only the active mode's
-  list. See [ADR-0037](../../docs/adr/0037-shot-damage.md).
+  list. See [ADR-0038](../../docs/adr/0038-shot-damage.md).
 - Timing uses milliseconds, speed uses m/s and caliber uses metres.
   See [the field notes](../../src/weapons.js) and
   [named recoil tracks and cues](../../src/weapon-data.js).
