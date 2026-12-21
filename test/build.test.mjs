@@ -163,22 +163,44 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
   assert.ok(error / 512 ** 2 < 12, `mean green difference ${error / 512 ** 2}`);
 });
 
+// The same hash at the other texture sizes. #167 recorded them from the
+// interpreter that dispatched per texel; update them with GOLDEN.
+const SIZE_GOLDEN = {
+  256: '22fcf37719b8641b973693df116b8d12f3969bd994fda8de78ae2df014420d58',
+  512: GOLDEN,
+  1024: '82b49e2b175bae45104bbadea1446e06b1acf464aa3d4c9ff0cedc76ce63daf6',
+};
+
+const contentHash = (e, nv, side) => {
+  const mem = new Uint8Array(e.memory.buffer), textureBytes = 10 * side * side * 4;
+  return createHash('sha256')
+      .update(mem.subarray(e.ptr(0), e.ptr(0) + textureBytes))
+      .update(mem.subarray(e.ptr(1), e.ptr(1) + textureBytes))
+      .update(mem.subarray(e.ptr(5), e.ptr(5) + 256 * 256 * 4))
+      .update(mem.subarray(e.ptr(2), e.ptr(2) + nv * 9 * 4))
+      .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
+      .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
+      .digest('hex');
+};
+
 test('generation gives the same bytes every time', () => {
   const hashes = [0, 1].map(() => {
-    const e = load(), nv = e.init(), mem = new Uint8Array(e.memory.buffer);
-    const textureBytes = 10 * 512 * 512 * 4;
-    return createHash('sha256')
-        .update(mem.subarray(e.ptr(0), e.ptr(0) + textureBytes))
-        .update(mem.subarray(e.ptr(1), e.ptr(1) + textureBytes))
-        .update(mem.subarray(e.ptr(5), e.ptr(5) + 256 * 256 * 4))
-        .update(mem.subarray(e.ptr(2), e.ptr(2) + nv * 9 * 4))
-        .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
-        .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
-        .digest('hex');
+    const e = load();
+    return contentHash(e, e.init(), 512);
   });
   assert.equal(hashes[0], hashes[1]);
   assert.equal(hashes[0], GOLDEN, `generated content changed: ${hashes[0]}`);
 });
+
+for (const side of [256, 512, 1024]) {
+  test(`${side}² generation matches its recorded bytes, also on a new game`, () => {
+    const e = load();
+    for (let pass = 0; pass < 2; pass++) {
+      const hash = contentHash(e, e.init(side), side);
+      assert.equal(hash, SIZE_GOLDEN[side], `generated content changed at ${side}², pass ${pass}: ${hash}`);
+    }
+  });
+}
 
 test('corridor lights keep their gains when the failing tube flickers', () => {
   const e = load();
