@@ -5,6 +5,7 @@
 // bounded records that carry no source names.
 // The build script uses only part of this API; tests and #153 use the rest.
 #![allow(dead_code)]
+use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, SOLID, STAIRS, WALK, WALL as WALL_KIND};
 use std::collections::BTreeMap;
 use std::fmt::{self, Write};
 
@@ -128,13 +129,16 @@ pub enum Op {
     Stairs { width: i32, steps: i32, step_height: i32, step_depth: i32, railings: bool },
     /// Signed rise relative to the written direction.
     Ramp { width: i32, length: i32, rise: i32, railings: bool },
+    /// Level open deck: a slab without walls or ceiling, so whatever
+    /// passes below sees its underside. Railings are solid blockers.
+    Bridge { width: i32, railings: bool },
 }
 
 impl Op {
     fn width(&self) -> Option<i32> {
         match *self {
             Op::Join => None,
-            Op::Corridor { width } | Op::Stairs { width, .. } | Op::Ramp { width, .. } => {
+            Op::Corridor { width } | Op::Stairs { width, .. } | Op::Ramp { width, .. } | Op::Bridge { width, .. } => {
                 Some(width)
             }
         }
@@ -201,6 +205,7 @@ pub enum Kind {
     Corridor,
     Stairs,
     Ramp,
+    Bridge,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -282,8 +287,9 @@ impl Connector {
     }
 }
 
-/// Upper bounds of what #151 generates from the records, checked against
-/// the capacity the map is compiled for.
+/// What the lowered parts generate, counted by the expansion that builds
+/// them (src/structure.rs), checked against the capacity the map is
+/// compiled for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Budget {
     pub solids: usize,
@@ -293,9 +299,9 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// The runtime's collision and vertex capacity in src/lib.rs, with the
-    /// support array grown for a room graph.
-    pub const CAPACITY: Budget = Budget { solids: 80, supports: 32, lights: 16, vertices: 19000 };
+    /// The runtime's collision capacity in src/lib.rs and the vertices left
+    /// free in its buffer by the connected level.
+    pub const CAPACITY: Budget = Budget { solids: 96, supports: 8, lights: 16, vertices: 19000 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -574,8 +580,12 @@ pub fn compile_within(
                     bad(format!("a shared doorway needs one height, found {} and {}", oa.height, ob.height));
                 }
             }
-            Op::Corridor { .. } => {
-                c.kind = Kind::Corridor;
+            Op::Corridor { .. } | Op::Bridge { .. } => {
+                if let Op::Bridge { railings, .. } = e.op {
+                    (c.kind, c.railings) = (Kind::Bridge, railings);
+                } else {
+                    c.kind = Kind::Corridor;
+                }
                 if run <= 0 || rise != 0 {
                     bad(format!("a corridor needs a level gap, found run {run} and rise {rise}"));
                 }
@@ -701,27 +711,139 @@ impl Graph {
         self.connectors.len() + 1 - self.rooms.len()
     }
 
-    // Floor, ceiling and four walls per room, plus a jamb and header around
-    // each connected opening; sealed ones stay wall. Each connector adds a floor slab, ceiling, two walls and a
-    // support. Stairs draw one box per step and railings one box per side.
+    /// What the lowered parts generate, counted by their own expansion.
     fn estimate(&self) -> Budget {
-        let mut b = Budget::default();
-        for r in &self.rooms {
-            b.lights += 1;
-            b.supports += 1;
-            let open = r.openings.iter().filter(|&&o| self.openings[o].connector.is_some()).count();
-            b.solids += 5 + 2 * open;
-            b.vertices += 36 * (6 + 2 * open);
+        let n = Count::of(&self.parts());
+        Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices }
+    }
+
+    /// Lower the resolved graph to structural records (src/structure.rs).
+    /// Each room has a solid deck and ceiling slab, a lamp and four walls
+    /// outside its clear volume, cut by its connected openings; sealed ones
+    /// stay wall. Each connector adds its walking surface and, unless it is
+    /// a bridge, side walls and a ceiling over the higher floor's clearance:
+    /// the conservative volume the compiler checked.
+    pub fn parts(&self) -> Vec<Part> {
+        let mut out = vec![];
+        for (i, r) in self.rooms.iter().enumerate() {
+            let [x0, y0, z0, x1, y1, z1] = r.volume();
+            let [cx, cy, _] = r.origin;
+            out.push(Part::new(BOX, [x0, y0, z0 - WALL], [x1 - x0, y1 - y0, WALL], [1, 2, 0], SOLID));
+            out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
+            out.push(Part::new(BOX, [cx - 70, cy - 35, z1 - 20], [140, 70, 20], [2, 4, 2], FIT | LIGHT));
+            for face in Face::ALL {
+                self.wall(i, face, &mut out);
+            }
         }
         for c in &self.connectors {
-            if c.kind == Kind::Join {
-                continue;
-            }
-            b.supports += 1;
-            b.solids += 4;
-            b.vertices += 36 * (4 + c.steps as usize + 2 * c.railings as usize);
+            self.lower(c, &mut out);
         }
-        b
+        out
+    }
+
+    // One face's wall, split between its connected openings so each piece
+    // cuts one. East and west walls run over the corners. A wall shared by a
+    // join straddles the plane, half into each room, and both rooms emit it.
+    fn wall(&self, room: usize, face: Face, out: &mut Vec<Part>) {
+        let r = &self.rooms[room];
+        let [x0, y0, z0, x1, y1, z1] = r.volume();
+        let n = face.normal();
+        let t = rotate(n, 1);
+        let half = if n[0] != 0 { (y1 - y0) / 2 + WALL } else { (x1 - x0) / 2 };
+        let open: Vec<&Opening> = r
+            .openings
+            .iter()
+            .map(|&o| &self.openings[o])
+            .filter(|o| o.face == face && o.connector.is_some())
+            .collect();
+        let joined = open.iter().any(|o| self.connectors[o.connector.unwrap()].kind == Kind::Join);
+        let out_by = if joined { WALL / 2 } else { WALL };
+        let [cx, cy, _] = r.origin;
+        let centre = [cx + n[0] * (x1 - x0) / 2, cy + n[1] * (y1 - y0) / 2];
+        let start = [centre[0] - t[0] * half + n[0] * out_by, centre[1] - t[1] * half + n[1] * out_by];
+        let along = |c: [i32; 3]| (c[0] - start[0]) * t[0] + (c[1] - start[1]) * t[1];
+        let mut cuts: Vec<[i32; 4]> = open
+            .iter()
+            .map(|o| {
+                // A doorway at floor level is cut through the wall's base too:
+                // the connector's own floor or support fills it.
+                let sill = if o.center[2] == z0 { 0 } else { o.center[2] - z0 + WALL };
+                [along(o.center) - o.width / 2, o.width, sill, o.center[2] + o.height - (z0 - WALL) - sill]
+            })
+            .collect();
+        cuts.sort();
+        let turn = (face as u8 + 1) % 4;
+        let mut from = 0;
+        for (k, cut) in cuts.iter().enumerate() {
+            let to = cuts.get(k + 1).map_or(2 * half, |next| (cut[0] + cut[1] + next[0]) / 2);
+            let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, WALL, z1 - z0 + 2 * WALL], [1, 2, -1], SOLID);
+            p.turn = turn;
+            p.arg = [(cut[0] - from) as i16, cut[1] as i16, cut[2] as i16, cut[3] as i16];
+            out.push(p);
+            from = to;
+        }
+        if cuts.is_empty() {
+            let mut p = Part::new(BOX, [start[0], start[1], z0 - WALL], [2 * half, WALL, z1 - z0 + 2 * WALL], [1, 2, -1], SOLID);
+            p.turn = turn;
+            out.push(p);
+        }
+    }
+
+    // A connector in its own frame: local X climbs (stairs and ramps are
+    // written from their low end), local Y spans the clear width.
+    fn lower(&self, c: &Connector, out: &mut Vec<Part>) {
+        if c.kind == Kind::Join {
+            return;
+        }
+        let (start, dir, rise) = if c.rise < 0 { (c.end(), c.dir.map(|d| -d), -c.rise) } else { (c.start, c.dir, c.rise) };
+        let turn = Face::ALL.iter().position(|f| f.normal() == dir).unwrap() as u8;
+        let left = rotate(dir, 1);
+        let (w, run) = (c.width, c.run);
+        let origin = [start[0] - left[0] * w / 2, start[1] - left[1] * w / 2, start[2]];
+        let part = |kind, lo: [i32; 3], size, mat, flags, arg| {
+            let [x, y] = rotate([lo[0], lo[1]], turn);
+            let mut p = Part::new(kind, [origin[0] + x, origin[1] + y, origin[2] + lo[2]], size, mat, flags);
+            (p.turn, p.arg) = (turn, arg);
+            p
+        };
+        let none = [0; 4];
+        out.push(match c.kind {
+            Kind::Stairs => part(STAIRS, [0; 3], [run, w, rise], [2, -1, 0], WALK, [c.steps as i16, 0, 0, 0]),
+            Kind::Ramp => part(RAMP, [0; 3], [run, w, rise], [2, 2, 0], WALK, none),
+            _ => part(BOX, [0, 0, -WALL], [run, w, WALL], [1, 2, 0], SOLID, none),
+        });
+        if c.kind == Kind::Bridge {
+            if c.railings {
+                for y in [-5, w] {
+                    out.push(part(BOX, [0, y, 0], [run, 5, 100], [2; 3], SOLID, none));
+                }
+            }
+            return;
+        }
+        let height = rise + c.clearance;
+        for y in [-WALL, w] {
+            out.push(part(BOX, [0, y, -WALL], [run, WALL, height + 2 * WALL], [1, -1, -1], SOLID, none));
+        }
+        out.push(part(BOX, [0, 0, height], [run, w, WALL], [1, 2, -1], SOLID, none));
+        // Handrails along the walls are trim: the walls already block.
+        if c.railings {
+            for y in [5, w - 5] {
+                out.push(part(RAIL, [0, y, 0], [run, 0, rise], [2, -1, -1], 0, [90, 5, 0, 0]));
+            }
+        }
+    }
+
+    /// A closed destructible door filling `opening`'s doorway in the wall
+    /// plane: drawn, hit and solid until target `target` is destroyed.
+    pub fn door(&self, opening: usize, target: i8) -> Part {
+        let o = &self.openings[opening];
+        let n = o.face.normal();
+        let t = rotate(n, 1);
+        let at = [o.center[0] - t[0] * o.width / 2 + n[0] * WALL, o.center[1] - t[1] * o.width / 2 + n[1] * WALL, o.center[2]];
+        let mut p = Part::new(BOX, at, [o.width, WALL, o.height], [8, -1, 8], FIT | SOLID);
+        p.turn = (o.face as u8 + 1) % 4;
+        p.target = target;
+        p
     }
 
     /// Dense i16 records with no source names. Header, then one record per
@@ -786,6 +908,7 @@ impl Graph {
                     c.steps, c.tread, c.step_rise, v(c.end())
                 ),
                 Kind::Ramp => writeln!(s, "RAMP    {head}  run={}  rise={}\n        end={}", c.run, c.rise, v(c.end())),
+                Kind::Bridge => writeln!(s, "BRIDGE  {head}  run={}  railings={}", c.run, c.railings),
             }
             .unwrap();
         }
@@ -816,6 +939,7 @@ pub fn templates() -> Vec<Template> {
 }
 
 pub const CORRIDOR: Op = Op::Corridor { width: 300 };
+pub const BRIDGE: Op = Op::Bridge { width: 300, railings: true };
 
 /// The five-room freight loop of #153: a main route through the cargo hall
 /// and an enclosed service tunnel 4 m up, climbed by stairs and left by a
@@ -847,9 +971,10 @@ pub fn freight() -> Map {
     }
 }
 
-/// The overpass of #151 as a graph: a lower passage runs east–west at Z=0
-/// under a deck that crosses north–south at Z=400 through the origin. The
-/// floors connect only through stairs at the north-east corner.
+/// The overpass of #151 as a graph: a lower walkway runs east–west at Z=0
+/// under a deck that crosses north–south at Z=400 through the origin. Both
+/// are open bridges, so the lower path sees the deck's underside. The floors
+/// connect only through stairs at the north-east corner.
 pub fn overpass(deck: i32) -> Map {
     let room = RoomDef::new;
     let steps = deck / 20;
@@ -865,8 +990,8 @@ pub fn overpass(deck: i32) -> Map {
             room("ne", "junction", [1500, 1500, deck]),
         ],
         connections: vec![
-            Edge::new("w.e", "e.w", CORRIDOR),
-            Edge::new("s.n", "n.s", CORRIDOR),
+            Edge::new("w.e", "e.w", BRIDGE),
+            Edge::new("s.n", "n.s", BRIDGE),
             Edge::new(
                 "e.n",
                 "ne.s",
@@ -936,7 +1061,10 @@ mod tests {
         let stairs = "STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)\n        \
                       width=300  count=20  tread=60  risePerStep=20\n        end=(-1500,0,400)";
         assert!(listing.contains(stairs), "{listing}");
-        assert_eq!(g.budget, Budget { solids: 65, supports: 10, lights: 5, vertices: 3384 });
+        // Counted by expanding the lowered parts: per room a deck, ceiling and
+        // lamp, walls, and per doorway a lintel and two jambs; the stairs and
+        // ramp are the only sloped supports.
+        assert_eq!(g.budget, Budget { solids: 68, supports: 2, lights: 5, vertices: 2766 });
     }
 
     #[test]
@@ -1050,6 +1178,9 @@ mod tests {
         rejects(|_, m| m.rooms.push(RoomDef::new("store", "junction", [-4000, 0, 400])), "room `store` is unreachable from the spawn");
         let errors = compile_within(&templates(), &freight(), Budget { lights: 4, ..Budget::CAPACITY }).unwrap_err();
         assert_eq!(errors[0].to_string(), "freight: 5 lights exceed the capacity of 4");
+        // Counts come from the generated parts, so one solid too many fails the build.
+        let errors = compile_within(&templates(), &freight(), Budget { solids: 67, ..Budget::CAPACITY }).unwrap_err();
+        assert_eq!(errors[0].to_string(), "freight: 68 solids exceed the capacity of 67");
     }
 
     #[test]

@@ -485,3 +485,272 @@ impl Collision {
 pub(super) const CW: usize = 256;
 pub(super) const CH: usize = 512;
 
+// Room graphs lowered on the host (src/graph.rs) and expanded into the
+// runtime's own buffers: walking, aiming and drawing all read what the
+// records produced, with no bounds written by hand.
+#[cfg(test)]
+mod structures {
+    use super::*;
+    use crate::rooms::{graph, structure as host};
+    use graph::{transformed, Graph};
+    use structure::rotate;
+
+    fn convert(p: &host::Part) -> Part {
+        Part { kind: p.kind, turn: p.turn, at: p.at, size: p.size, arg: p.arg, mat: p.mat, flags: p.flags, target: p.target }
+    }
+
+    fn compile(map: &graph::Map) -> Graph {
+        graph::compile(&graph::templates(), map).unwrap()
+    }
+
+    fn world(parts: &[host::Part], destroyed: u32) -> Box<State> {
+        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        s.destroyed = destroyed;
+        for p in parts {
+            structure::expand(&convert(p), &mut *s);
+        }
+        s
+    }
+
+    fn player(p: [f32; 3]) -> Player {
+        Player { pos: p, vz: 0., airborne: false, yaw: 0., pitch: 0. }
+    }
+
+    fn cm(p: [i32; 3]) -> [f32; 3] {
+        p.map(|v| v as f32 / 100.)
+    }
+
+    // Walk straight toward `to` at boosted speed in 50 ms frames. Returns
+    // whether the feet got within a centimetre.
+    fn walk(s: &State, p: &mut Player, to: [f32; 2]) -> bool {
+        let c = &s.collision;
+        for _ in 0..2000 {
+            let d = [to[0] - p.pos[0], to[1] - p.pos[1]];
+            let l = sqr(d[0] * d[0] + d[1] * d[1]);
+            if l < 0.01 {
+                return true;
+            }
+            let k = mn(6.75 * 0.05, l) / l;
+            p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [d[0] * k, d[1] * k], 0.05);
+        }
+        false
+    }
+
+    // Distance along a gameplay ray to the nearest drawn triangle.
+    fn aim(s: &State, from: [f32; 3], dir: [f32; 3]) -> f32 {
+        let (o, d) = (to_render(from), to_render(dir));
+        let mut best = 1e9;
+        for t in s.mesh.verts[..s.mesh.nv].chunks(3) {
+            let (a, b, c) = (t[0], t[1], t[2]);
+            let e1 = sub([b[0], b[1], b[2]], [a[0], a[1], a[2]]);
+            let e2 = sub([c[0], c[1], c[2]], [a[0], a[1], a[2]]);
+            let cross = |u: [f32; 3], v: [f32; 3]| [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let dot = |u: [f32; 3], v: [f32; 3]| u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+            let p = cross(d, e2);
+            let det = dot(e1, p);
+            if ab(det) < 1e-9 {
+                continue;
+            }
+            let q = sub(o, [a[0], a[1], a[2]]);
+            let (u, w) = (dot(q, p) / det, dot(d, cross(q, e1)) / det);
+            let t = dot(e2, cross(q, e1)) / det;
+            if u >= 0. && w >= 0. && u + w <= 1. && t > 1e-4 && t < best {
+                best = t;
+            }
+        }
+        best
+    }
+
+    fn near(a: f32, b: f32) -> bool {
+        ab(a - b) < 0.011
+    }
+
+    fn opening(g: &Graph, port: &str) -> usize {
+        let (room, name) = port.split_once('.').unwrap();
+        let r = g.rooms.iter().position(|r| r.id == room).unwrap();
+        g.rooms[r].openings.iter().copied().find(|&o| g.openings[o].name == name).unwrap()
+    }
+
+    // Room centres and doorways along a route, as feet positions.
+    fn route(g: &Graph, stops: &[&str]) -> Vec<[f32; 3]> {
+        stops
+            .iter()
+            .map(|s| match s.contains('.') {
+                true => cm(g.openings[opening(g, s)].center),
+                false => cm(g.rooms.iter().find(|r| r.id == *s).unwrap().origin),
+            })
+            .collect()
+    }
+
+    // Walk the stops in order. At each one the feet stand on its floor; on
+    // the way the grounded body follows the stairs and the ramp.
+    fn follow(s: &State, stops: &[[f32; 3]]) {
+        let mut p = player(stops[0]);
+        for pair in stops.windows(2) {
+            let [a, b] = [pair[0], pair[1]];
+            let mid = [(a[0] + b[0]) / 2., (a[1] + b[1]) / 2.];
+            assert!(walk(s, &mut p, mid), "blocked between {a:?} and {b:?} at {:?}", p.pos);
+            if a[2] != b[2] {
+                assert!(near(p.pos[2], (a[2] + b[2]) / 2.) && !p.airborne, "halfway up: {:?}", p.pos);
+            }
+            assert!(walk(s, &mut p, [b[0], b[1]]), "blocked before {b:?} at {:?}", p.pos);
+            assert!(near(p.pos[2], b[2]) && !p.airborne, "landed at {b:?}: {:?}", p.pos);
+        }
+    }
+
+    #[test]
+    fn freight_loop_walks_both_routes_in_both_directions() {
+        let main = ["fork", "fork.n", "cargo.s", "cargo", "cargo.n", "join.s", "join"];
+        let service = ["fork", "fork.w", "a.e", "a", "a.n", "b.s", "b", "b.e", "join.w", "join"];
+        let mut resized = graph::freight();
+        // The second hall of #153: wider, the same ports.
+        resized.rooms[1].size = Some([1200, 1200, 600]);
+        for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
+            for map in [graph::freight(), resized.clone()] {
+                let g = compile(&transformed(&map, turn, offset));
+                let parts = g.parts();
+                let s = world(&parts, 0);
+                // The host's budget is exactly what the runtime emitted.
+                let c = &s.collision;
+                assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
+                for stops in [&main[..], &service[..]] {
+                    let mut stops = route(&g, stops);
+                    follow(&s, &stops);
+                    stops.reverse();
+                    follow(&s, &stops);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sealed_openings_and_walls_stop_the_body() {
+        let g = compile(&graph::freight());
+        let s = world(&g.parts(), 0);
+        // Fork's east and south openings are sealed. The lamp above is trim.
+        for to in [[5., 0.], [0., -5.], [5., -5.]] {
+            let mut p = player([0., 0., 0.]);
+            let reached = walk(&s, &mut p, to);
+            assert!(!reached && p.pos[0].abs() <= 3. - PLAYER_RADIUS + 1e-3 && p.pos[1].abs() <= 3. - PLAYER_RADIUS + 1e-3, "{to:?}: {:?}", p.pos);
+        }
+        // Looking east from the eye: the sealed wall's inner face, 3 m out.
+        assert!(near(aim(&s, [0., 0., EYE_HEIGHT], [1., 0., 0.]), 3.));
+    }
+
+    #[test]
+    fn the_overpass_stacks_two_paths_in_any_orientation() {
+        for deck in [400, 500] {
+            for turn in 0..4 {
+                let offset = [-900, 2500, 100];
+                let g = compile(&transformed(&graph::overpass(deck), turn, offset));
+                let s = world(&g.parts(), 0);
+                let base = offset[2] as f32 / 100.;
+                let top = base + deck as f32 / 100.;
+                let centre = [offset[0] as f32 / 100., offset[1] as f32 / 100.];
+                let at = |id: &str| route(&g, &[id])[0];
+                // Below: west to east under the deck, staying at the lower floor.
+                let mut low = player(at("w"));
+                assert!(walk(&s, &mut low, centre) && low.pos[2] == base, "{:?}", low.pos);
+                assert!(walk(&s, &mut low, [at("e")[0], at("e")[1]]) && low.pos[2] == base);
+                // Above: south to north over the same point, staying on the deck.
+                let mut high = player(at("s"));
+                assert!(walk(&s, &mut high, centre) && near(high.pos[2], top), "{:?}", high.pos);
+                assert!(walk(&s, &mut high, [at("n")[0], at("n")[1]]) && near(high.pos[2], top));
+                // A shot from below meets the slab's underside, 20 cm under the
+                // deck; one from above meets the deck.
+                let up = aim(&s, [centre[0], centre[1], base + EYE_HEIGHT], [0., 0., 1.]);
+                assert!(near(up, top - 0.2 - base - EYE_HEIGHT), "{up}");
+                let down = aim(&s, [centre[0], centre[1], top + EYE_HEIGHT], [0., 0., -1.]);
+                assert!(near(down, EYE_HEIGHT), "{down}");
+                // A pickup on the deck is out of reach from the path below.
+                let (lo, hi) = ([centre[0] - 0.8, centre[1] - 0.8, top + 0.3], [centre[0] + 0.8, centre[1] + 0.8, top + 1.]);
+                let mut below = player([centre[0], centre[1], base]);
+                let mut above = player([centre[0], centre[1], top]);
+                assert!(!below.within(lo, hi) && above.within(lo, hi));
+                // The deck's railings block a step off its edge; the floors
+                // meet only by the stairs, so the route round is still walkable.
+                let side = rotate([0, 1], turn).map(|v| v as f32 * 5.);
+                assert!(!walk(&s, &mut above, [centre[0] + side[1], centre[1] - side[0]]) && near(above.pos[2], top));
+                follow(&s, &route(&g, &["w", "w.e", "e.w", "e", "e.n", "ne.s", "ne", "ne.w", "n.e", "n"]));
+                follow(&s, &route(&g, &["n", "n.s", "s.n", "s"]));
+                below.pos = at("e");
+                assert!(walk(&s, &mut below, [at("w")[0], at("w")[1]]) && below.pos[2] == base);
+            }
+        }
+    }
+
+    #[test]
+    fn a_breached_door_opens_the_path_for_walking_aiming_and_drawing() {
+        for turn in [0, 1] {
+            let g = compile(&transformed(&graph::freight(), turn, [300, -200, 0]));
+            let o = opening(&g, "fork.n");
+            let mut parts = g.parts();
+            parts.push(g.door(o, 0));
+            let (from, to) = (route(&g, &["fork"])[0], route(&g, &["cargo"])[0]);
+            let dir = rotate([0, 1], turn).map(|v| v as f32);
+            let ahead = [dir[0], dir[1], 0.];
+            let eye = [from[0], from[1], EYE_HEIGHT];
+            let intact = world(&parts, 0);
+            let mut p = player(from);
+            assert!(!walk(&intact, &mut p, [to[0], to[1]]));
+            // Stopped at the door's face, 3 m out; the bolt hits the slab there.
+            let travelled = (p.pos[0] - from[0]) * dir[0] + (p.pos[1] - from[1]) * dir[1];
+            assert!(near(travelled, 3. - PLAYER_RADIUS), "{:?}", p.pos);
+            assert!(near(aim(&intact, eye, ahead), 3.));
+            let (start, end) = intact.mesh.targets[0];
+            assert_eq!(end - start, 30, "four sides and the top");
+            // One rebuild with the target destroyed updates every output.
+            let breached = world(&parts, 1);
+            assert_eq!(breached.mesh.nv, intact.mesh.nv - 30);
+            assert_eq!(breached.collision.nsolid, intact.collision.nsolid - 1);
+            assert_eq!(breached.mesh.targets[0].0, breached.mesh.targets[0].1);
+            let mut p = player(from);
+            assert!(walk(&breached, &mut p, [to[0], to[1]]));
+            assert!(aim(&breached, eye, ahead) > 15., "the bolt now crosses the hall");
+        }
+    }
+
+    #[test]
+    fn sloped_faces_point_out_of_their_wedge_in_every_turn() {
+        for turn in 0..4 {
+            let mut ramp = host::Part::new(host::RAMP, [100, -200, 50], [1200, 300, 400], [2, 2, 0], host::WALK);
+            ramp.turn = turn;
+            let mut rail = host::Part::new(host::RAIL, [100, -200, 50], [1200, 0, 400], [2, -1, -1], 0);
+            (rail.turn, rail.arg) = (turn, [90, 5, 0, 0]);
+            let s = world(&[ramp], 0);
+            // The wedge's centroid, in render space.
+            let c = to_render(cm(ramp.point([800, 150, 133])));
+            assert_eq!(s.mesh.nv, 30);
+            for v in &s.mesh.verts[..s.mesh.nv] {
+                let out = (v[0] - c[0]) * v[3] + (v[1] - c[1]) * v[4] + (v[2] - c[2]) * v[5];
+                assert!(out > 0., "turn {turn}: {v:?}");
+            }
+            // The support climbs along the turned axis from the low end.
+            let sup = s.collision.support[0];
+            let low = cm(ramp.point([0, 150, 0]));
+            assert!(near(probe(&[], &[sup], low, 10.).0, 0.5));
+            assert!(near(probe(&[], &[sup], cm(ramp.point([600, 150, 0])), 10.).0, 2.5));
+            // A rail is a two-sided strip: one face each way.
+            let s = world(&[rail], 0);
+            assert_eq!(s.mesh.nv, 12);
+            assert!(s.mesh.verts[0][3] * s.mesh.verts[6][3] + s.mesh.verts[0][5] * s.mesh.verts[6][5] < -0.99);
+        }
+    }
+
+    #[test]
+    fn trim_is_drawn_and_hit_but_never_blocks() {
+        let g = compile(&graph::freight());
+        let mut parts = g.parts();
+        // A pipe run across the fork at waist height, declared without SOLID.
+        parts.push(host::Part::new(host::BOX, [-300, -10, 80], [600, 20, 20], [3; 3], 0));
+        let s = world(&parts, 0);
+        let mut p = player([0., -1., 0.]);
+        assert!(walk(&s, &mut p, [0., 1.]) && p.pos[2] == 0.);
+        assert!(near(aim(&s, [0., -1., 0.9], [0., 1., 0.]), 0.9));
+        // The stairs' handrails are trim too: only the walls and the smooth
+        // support decide where the body goes.
+        let rails = g.parts().iter().filter(|p| p.kind == host::RAIL).count();
+        assert_eq!(rails, 4);
+        assert!(g.parts().iter().filter(|p| p.kind == host::RAIL).all(|p| p.flags & host::SOLID == 0));
+    }
+}
