@@ -11,5 +11,10 @@
   "equip": 700,
   "speed": 125,
   "zoom": 1,
+  "energy": 1,
+  "damage": 3,
+  "piercing": 0,
+  "charged": {"damage": 100, "piercing": 2},
+  "accessories": ["flashlight"],
   "warps": []
 }

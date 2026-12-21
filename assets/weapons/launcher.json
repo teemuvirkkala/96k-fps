@@ -11,8 +11,10 @@
   "equip": 900,
   "speed": 40,
   "zoom": 2,
-  "energy": 5,
-  "impact": "heavy",
+  "energy": 15,
+  "damage": 150,
+  "piercing": 3,
+  "accessories": ["flashlight", "scope"],
   "caliber": 0.09,
   "base": ["frame", "grip", "stock", "receiver", "hardware", "vents", "panels", "display", "wiring"],
   "additions": [

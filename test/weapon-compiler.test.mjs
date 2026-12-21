@@ -21,11 +21,13 @@ function checkBuild(source, files, wasm) {
   const ptr = e.weapon_ptr();
   const expected = weaponMeshes(ring, modes, v => v);
   for (const [k, mode] of modes.entries()) {
-    const {name, speed, zoom, kick, cue, caliber, cost, energy, charge, cycle, equip} = mode;
+    const {name, speed, zoom, kick, cue, caliber, cost, energy, charge, cycle, equip,
+      damage, piercing, charged, headshot, accessories} = mode;
     assert.deepEqual(rows[k], {name, speed, zoom, kick, cue, caliber});
     assert.ok(cue < e.cue_count());
-    assert.deepEqual(Array.from({length: 7}, (_, i) => e.weapon_rule(k, i)),
-      [source.capacity, cost, source.reload, charge, cycle, equip, energy]);
+    assert.deepEqual(Array.from({length: 14}, (_, i) => e.weapon_rule(k, i)),
+      [source.capacity, cost, source.reload, charge, cycle, equip, energy, Math.floor(speed),
+        damage, piercing, charged?.damage ?? 0, charged?.piercing ?? 0, headshot, accessories]);
     const n = e.weapon_generate(k);
     assert.equal(n, validate(stream, modes.length).vertices);
     assert.equal(e.weapon_ptr(), ptr);
@@ -70,7 +72,8 @@ test('direct Cargo rebuilds from a catalog edit with zero and three carried atta
   const source = catalog();
   source.modes.push({id: 'short', extends: 'longrail', name: 'SHORT', cycle: 400, additions: [],
     base: baseNames.filter(name => name !== 'frame'), parts: [['tube', 2, 4, .18, 0, .1, .2]]},
-    {id: 'light', extends: 'short', name: 'LIGHT', cost: 3, charge: 500, zoom: 1,
+    {id: 'light', extends: 'short', name: 'LIGHT', cost: 3, charge: 500, zoom: 1, energy: 1,
+      charged: {damage: 40, piercing: 2}, accessories: [], headshot: 10,
       secondary: 'High Power', speed: 100, kick: ['standard', 90], cue: 'shot'});
   for (const mode of source.modes.slice(manifest.modes.length)) {
     manifest.modes.push(mode.id);
@@ -115,7 +118,17 @@ test('invalid authoring references, packed fields and geometry identify the bad 
     [/speed/, s => s.modes[0].speed = Infinity],
     [/energy/, s => s.modes[2].energy = 0],
     [/energy/, s => s.modes[2].energy = 31],
-    [/impact/, s => s.modes[2].impact = 'explosive'],
+    [/damage/, s => s.modes[2].damage = 0],
+    [/damage/, s => delete s.modes[1].damage],
+    [/piercing/, s => s.modes[2].piercing = 16],
+    [/headshot/, s => s.modes[1].headshot = 5],
+    [/charged/, s => delete s.modes[0].charged],
+    [/charged/, s => s.modes[0].charged = {damage: 100}],
+    [/charged/, s => s.modes[1].charged = {damage: 1, piercing: 0}],
+    [/accessories/, s => s.modes[0].accessories = ['flashlight', 'laser']],
+    [/accessories/, s => s.modes[0].accessories = ['flashlight', 'flashlight']],
+    [/accessories/, s => s.modes[0].accessories = ['scope']],
+    [/accessories/, s => s.modes[1].accessories = ['flashlight']],
     [/caliber/, s => s.modes[2].caliber = 0],
     [/warps/, s => s.modes[1].warps[0][1] = 3],
     [/warps/, s => s.modes[1].warps[0][4] = .4],

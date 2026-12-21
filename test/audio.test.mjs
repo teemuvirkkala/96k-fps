@@ -39,7 +39,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
       };
     }
   };
-  const edge = (kind, ms) => audio.trigger(kind, e.weapon_event(kind, ms));
+  const edge = (kind, ms) => audio.trigger(kind, e.weapon_event(kind, ms) == 2);
   const frame = ms => {
     const w = e.weapon_update(ms);
     if (w & 1 << 21) audio.shot(w >>> 11 & 1023 ? 2 : 0);

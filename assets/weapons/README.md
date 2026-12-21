@@ -47,6 +47,12 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   supplies its parameters. Coordinates are forward, up and left in 10 cm
   units. Mounted muzzle coordinates already include the mount translation.
   [Launcher](launcher.json) also adds primitive rows in warped space.
+- Every mode states `damage` and, optionally, `piercing` (default 0, at most 15) and
+  `headshot`. A High Power mode adds `charged: {"damage", "piercing"}` and its
+  `cost`. `energy` is the uncharged cost from the shared pool (default 1). The HUD
+  shows energy divided by it. `accessories` lists `flashlight` and `scope`. A
+  Scope secondary needs `scope`. Rust lets the player use only the active mode's
+  list. See [ADR-0037](../../docs/adr/0037-shot-damage.md).
 - Timing uses milliseconds, speed uses m/s and caliber uses metres.
   See [the field notes](../../src/weapons.js) and
   [named recoil tracks and cues](../../src/weapon-data.js).

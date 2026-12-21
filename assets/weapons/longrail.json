@@ -11,6 +11,11 @@
   "equip": 700,
   "speed": 250,
   "zoom": 10,
+  "energy": 3,
+  "damage": 10,
+  "headshot": 50,
+  "piercing": 1,
+  "accessories": ["flashlight", "scope"],
   "warps": [
     [1, 2, 0, 0.4, 1.4, 0.7],
     [1, 1, 0, 0.6, 1.6, 0.86],

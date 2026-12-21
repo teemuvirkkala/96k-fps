@@ -71,10 +71,10 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   const menu = add('dialog');
   menu.setAttribute('aria-label', 'Pause');
   menu.innerHTML = `<b>96K-FPS / PAUSED</b>
-    Drag Fire to aim and release to shoot. The Power switch selects Normal (one round) or High Power (ten rounds). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
+    Drag Fire to aim and release to shoot. The Power switch selects Normal (one unit) or High Power (ten units). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
-    <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
+    <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy: a Longrail shot costs 3, a Launcher shot 15. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
   const option = menu.querySelector('input');
   option.checked = tap;
@@ -101,7 +101,8 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   // owner is a mouse button number or the draggable trigger.
   // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
   let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
-  const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, need = () => 'Need ' + rule(1);
+  // Accessory bits follow src/weapon-data.js: 0 flashlight, 1 scope.
+  const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, scopes = () => e.weapon_accessory(1);
   let start = 0, tapCharging = false;
   let notice = '', noticeUntil = 0;
   function announce(message) {
@@ -129,11 +130,11 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   }
   rotate.onclick = landscape;
   const input = {
-    audio, touches, lookX: 0, lookY: 0, ammo: 30, slot: 0, zoom: 1,
+    audio, touches, lookX: 0, lookY: 0, count: 30, capacity: 30, cooling: 0, slot: 0, zoom: 1,
     light: false, inspect: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get movement() { return movement | latched; },
     get paused() { return menu.open || !rotate.hidden; },
-    get scoped() { return !charges() && (scopeHeld || highPower); },
+    get scoped() { return scopes() && (scopeHeld || highPower); },
     consumeLook() { input.lookX = input.lookY = 0; },
     setDoorPrompt(value) {
       if (prompt == value) return;
@@ -141,22 +142,28 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       action.hidden = !prompt;
       action.textContent = (navigator.maxTouchPoints ? '' : '[E] ') + (prompt > 0 ? 'Open' : 'Close');
     },
-    feedback(now, ammo, value) {
+    // count and capacity are the active mode's displayed shots. Cooling is
+    // Rust's reload state, not a count of zero: leftover energy may suit another mode.
+    feedback(now, count, capacity, cooling, value) {
       const charging = tapCharging || owner === fire && powerAtStart;
-      const charge = ammo && charging && now - start < TAP_MS ? 0 : value;
-      const message = !ammo ? 'Cooling' : charge == 1 ? 'Ready' : charge ? 'Charging' :
-        charging && ammo < rule(1) ? need() : now < noticeUntil ? notice : '';
-      // The tap panel can cover the rifle's ammo readout in portrait.
-      const text = tap ? ammo + ' / ' + rule(0) + (message ? ' · ' + message : '') : message;
+      const charge = !cooling && charging && now - start < TAP_MS ? 0 : value;
+      const message = cooling ? 'Cooling' : charge == 1 ? 'Ready' : charge ? 'Charging' :
+        now < noticeUntil ? notice : '';
+      // The tap panel can cover the rifle's readout in portrait.
+      const text = tap ? count + ' / ' + capacity + (message ? ' · ' + message : '') : message;
       if (status.textContent != text) status.textContent = text;
       return charge;
     },
   };
+  // Rust accepts (1), starts charging (2), cancels (3) or refuses for want
+  // of energy (4). Input only presents the answer.
   const send = kind => {
     input.dirty = true;
-    // Rust refuses an uncharged shot that needs more energy than remains.
-    if (kind & 1 && !(kind & 2) && input.ammo && input.ammo < rule(6)) announce('Need ' + rule(6));
-    audio.trigger(kind, e.weapon_event(kind, performance.now()));
+    const result = e.weapon_event(kind, performance.now());
+    if (result == 4) announce('Need ' + rule(kind & 2 ? 1 : 6));
+    if (result == 3 && kind == 2) announce('Charge cancelled');
+    audio.trigger(kind, result == 2);
+    return result;
   };
   function abort() {
     if (tapCharging || owner === fire && powerAtStart) send(6);
@@ -184,21 +191,18 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   function shootSelected() {
     if (highPower && charges()) {
       if (!tapCharging) {
-        if (input.ammo < rule(1)) return announce(need());
-        tapCharging = true;
         start = performance.now();
-        send(3);
-        cancel.hidden = false;
+        tapCharging = send(3) == 2;
+        cancel.hidden = !tapCharging;
       } else {
         send(2);
-        if (performance.now() - start < 3000) announce('Charge cancelled');
         tapCharging = false;
         cancel.hidden = true;
       }
     } else if (!tapCharging) send(1);
     fire.textContent = fireLabel();
   }
-  const light = button('Light', () => toggle('light'), pad);
+  const light = button('Light', () => e.weapon_accessory(0) && toggle('light'), pad);
   // The mode switch selects High Power, or the scope on a weapon without a charge.
   const power = button('', () => {
     if (tapCharging) abort();
@@ -212,6 +216,11 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     power.setAttribute('aria-pressed', highPower);
     power.setAttribute('aria-label', (charges() ? 'Rifle power: ' : 'Scope: ') + (highPower ? on : off));
     power.textContent = name + '\n' + (highPower ? on : off);
+    // Rust lists the active mode's accessories. Switching applies them.
+    const lit = e.weapon_accessory(0);
+    if (!lit) input.light = false;
+    light.disabled = !lit;
+    light.setAttribute('aria-pressed', input.light);
     swap.textContent = 'Weapon\n' + weapons[input.slot].name;
     picks.forEach((b, k) => b.setAttribute('aria-pressed', k == input.slot));
     fire.textContent = fireLabel();
@@ -345,7 +354,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
   c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
   c.onmousedown = ev => {
     // A scope is held on the secondary button and leaves the trigger free.
-    if (ev.button == 2 && !charges()) scopeHeld = true;
+    if (ev.button == 2 && scopes()) scopeHeld = true;
     else if (document.pointerLockElement == c && owner == null && (ev.button == 0 || ev.button == 2)) {
       owner = ev.button;
       returnToAim();
@@ -368,7 +377,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     }
     if (input.paused || !playing) return;
     if (!ev.repeat && ev.code == 'KeyR') reload();
-    if (!ev.repeat && ev.code == 'KeyF') toggle('light');
+    if (!ev.repeat && ev.code == 'KeyF' && e.weapon_accessory(0)) toggle('light');
     if (!ev.repeat && ev.code == 'KeyI') toggle('inspect');
     if (!ev.repeat && ev.code == 'KeyQ') equip(input.slot + 1);
     if (!ev.repeat && /^Digit[1-9]$/.test(ev.code) && ev.code[5] <= weapons.length) equip(ev.code[5] - 1);
@@ -418,10 +427,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
       start = performance.now();
       returnToAim();
       cancel.hidden = false;
-      if (powerAtStart) {
-        if (input.ammo < rule(1)) announce(need());
-        else send(3);
-      }
+      if (powerAtStart) send(3);
     } else if (!document.fullscreenElement) landscape();
     // The screenshot tool dispatches synthetic events with no active pointer.
     if (ev.isTrusted !== false) surface.setPointerCapture(id);
@@ -459,10 +465,7 @@ export function createInput(c, e, bytes, cyan, hot, resetStats = () => {}) {
     if (t[4]) stick.hidden = true;
     if (owner !== fire || id !== triggerId) return;
     if (!up || cancel.className.includes('armed')) return abort();
-    if (powerAtStart) {
-      if (input.ammo < rule(1)) announce(need());
-      else send(2);
-    } else send(1);
+    send(powerAtStart ? 2 : 1);
     owner = null;
     powerAtStart = false;
     cancel.hidden = true;

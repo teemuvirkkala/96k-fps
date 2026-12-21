@@ -5,6 +5,8 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {measureMesh} from '../tools/level-map.mjs';
 import {readLayout} from '../tools/layout.mjs';
+// Shot profiles from the recipes: [damage, piercing].
+const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [150, 3];
 
 test('reinforced exit resists fire, breach the bay door and walk back', () => {
   // Read the generated layout, then exercise the actual packed default page.
@@ -49,7 +51,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   near(f[layout.DOOR_ACTION], 0);
   // Static steel: neither charged nor heavy hits damage the reinforced exit.
   for (let i = 0; i < 5; i++) {
-    assert.equal(e.shoot(1 + i % 2), 0);
+    assert.equal(e.shoot(...(i % 2 ? HEAVY : CHARGED)), 0);
     near(f[layout.HIT_Z], 11.75);
     near(f[damage], 1);
   }
@@ -81,14 +83,14 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
       e.interact();
       step(1);
       near(f[layout.DOOR_ACTION], 0);
-      assert.equal(e.shoot(.5), 0);
+      assert.equal(e.shoot(...SNIPER), 0);
       near(f[damage], 1);
-      assert.equal(e.shoot(1), 0);
+      assert.equal(e.shoot(...CHARGED), 0);
       near(f[damage], 2);
       step(1);
       near(f[18], -25.55);
       count -= 30;
-      assert.equal(e.shoot(1), count);
+      assert.equal(e.shoot(...CHARGED), count);
       near(f[damage], 3);
     }
     cross(z, 1);
@@ -105,7 +107,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (let i = 0; i < 10; i++) step(0, -1);
   near(f[16], -1.65);
   e.frame(0, 0, 0, 0, -Math.PI / 2, 1.05, 1);
-  assert.equal(e.shoot(1), count - 132);
+  assert.equal(e.shoot(...CHARGED), count - 132);
   assert.equal(f[layout.WORLD_CHANGES], layout.WORLD_REBUILT);
   e.frame(0, 0, 0, 0, Math.PI / 2, -1.05, 1);
   for (let i = 0; i < 10; i++) step(0, -1);
@@ -117,7 +119,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const lamp = layout.FRAME_LIGHTS_START + 4 * last;
   const pitch = Math.atan2(4.4 - f[17], f[18] - f[lamp + 2]);
   e.frame(0, 0, 0, 0, 0, -pitch, 1);
-  assert.equal(e.shoot(1), count - 132 - 36);
+  assert.equal(e.shoot(...CHARGED), count - 132 - 36);
   assert.equal(e.broken_lights(), 1 << last);
   e.frame(0, 0, 0, 0, 0, pitch, 1);
   near(f[lamp + layout.FRAME_LIGHTS_LEN / 2 + 3], 0);

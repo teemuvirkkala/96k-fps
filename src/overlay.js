@@ -48,8 +48,12 @@ export function createOverlay(c, e) {
   const post = compileProgram(gl, PV, GP);
 
   const blur = gl.getUniformLocation(post, 'B');
+  // Phones and narrow windows move the gun in. src/gameplay.rs places the
+  // launch muzzle with the same layout.
+  const narrow = (w, h) => !!navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
   // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
-  function drawGun(w, h, {inspect, light, ammo, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced) {
+  // count and capacity are the active mode's displayed shots.
+  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced) {
     if (overlay.width != w || overlay.height != h) {
       surface.width = overlay.width = w;
       surface.height = overlay.height = h;
@@ -60,8 +64,7 @@ export function createOverlay(c, e) {
     g.clearRect(0, 0, w, h);
     const scale = Math.min(w, h) / 600;
     g.setTransform(scale, 0, 0, scale, w / 2, h / 2);
-    const narrow = navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
-    const magazine = e.weapon_rule(to, 0), charges = e.weapon_rule(to, 3) > 0;
+    const near = narrow(w, h), charges = e.weapon_rule(to, 3) > 0, shown = String(shots).padStart(2, '0');
     if (scope >= 1) {
       // Through the scope: a lens edge, a duplex reticle and the count.
       const R = 270, W = w / scale, H = h / scale;
@@ -85,8 +88,8 @@ export function createOverlay(c, e) {
       g.fillStyle = hot;
       g.fillRect(-1.5, -1.5, 3, 3);
       g.font = 'bold 15px monospace';
-      g.fillStyle = ammo ? cyan : hot;
-      g.fillText((ammo ? String(ammo).padStart(2, '0') + ' / ' + magazine : 'COOL'), 36, 150);
+      g.fillStyle = cooling ? hot : cyan;
+      g.fillText(cooling ? 'COOL' : shown + ' / ' + capacity, 36, 150);
       g.fillText(range.toFixed(1) + ' M', 36, -140);
       return [0, 0];
     }
@@ -94,12 +97,12 @@ export function createOverlay(c, e) {
       b = Math.sqrt(1 - a * a),
       D = inspect ? 10 : 4.7 - recoil * 0.12,
       F = inspect ? 1030 : 435;
-    const X = inspect ? 0.08 : narrow ? 0.84 : 1.72,
+    const X = inspect ? 0.08 : near ? 0.84 : 1.72,
       Y = inspect ? 0.18 : -2.18 + recoil * 0.12 - scope * 3;
     gl.uniform1f(morph, T);
     gl.uniform4f(view, a, b, 0, D);
     gl.uniform4f(projection, X, Y, (2 * scale * F) / w, (2 * scale * F) / h);
-    const q = ammo ? charge : 0;
+    const q = cooling ? 0 : charge;
     gl.uniform1f(energy, spreadAt(q));
     gl.uniform1f(lamp, +light);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -113,7 +116,7 @@ export function createOverlay(c, e) {
     gl.useProgram(program);
     gl.enable(gl.DEPTH_TEST);
 
-    const dy = inspect ? 0 : (h / scale - 600) / 2 - (narrow ? Math.min(72, (41 * h) / w) : 0);
+    const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(72, (41 * h) / w) : 0);
     g.drawImage(surface, -w / scale / 2, -h / scale / 2 + dy, w / scale, h / scale);
     // Match gun.vert when positioning the two displays and plasma.
     function project(points) {
@@ -131,17 +134,18 @@ export function createOverlay(c, e) {
     g.transform((r - x) / 100, (t - y) / 100, (l - x) / 46, (d - y) / 46, x, y);
     g.fillStyle = black;
     g.fillRect(0, 0, 100, 46);
-    g.fillStyle = ammo ? cyan : hot;
+    g.fillStyle = cooling ? hot : cyan;
     g.font = 'bold 32px monospace';
-    g.fillText(String(ammo).padStart(2, '0'), 3, 30);
+    g.fillText(shown, 3, 30);
     g.font = 'bold 13px monospace';
     g.fillStyle = colour;
-    g.fillText(!ammo ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%', 48, 25);
+    g.fillText(cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%', 48, 25);
     g.fillStyle = steel;
     g.fillRect(4, 35, 92, 6);
-    // Without a charge the bar shows the rounds left.
-    g.fillStyle = ammo && !charges ? cyan : hot;
-    g.fillRect(4, 35, 92 * (ammo && !charges ? ammo / magazine : charge), 6);
+    // Without a charge the bar shows the shots left.
+    const left = !cooling && !charges;
+    g.fillStyle = left ? cyan : hot;
+    g.fillRect(4, 35, 92 * (left ? shots / capacity : charge), 6);
     g.restore();
     if (inspect) {
       let [x, y] = project(label),
@@ -250,5 +254,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, select, cyan, hot};
+  return {overlay, drawGun, select, narrow, cyan, hot};
 }

@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createInput} from '../src/input.js';
 import {weapons} from '../src/weapons.js';
+import {readFileSync} from 'node:fs';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
-function setup(t) {
+function setup(t, engine) {
   const elements = [];
   let time = 0;
   const fields = {};
@@ -29,12 +30,25 @@ function setup(t) {
   }
   const events = [];
   // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
-  const rules = [[30, 10, 3000, 3000, 0, 700, 1], [10, 0, 3000, 0, 900, 700, 1], [30, 0, 3000, 0, 1500, 900, 5]];
-  const input = createInput(canvas, {interact: () => events.push(['door']), weapon_event: (...event) => events.push(event),
-    weapon_rule: (slot, field) => rules[slot]?.[field] ?? 0,
-    weapon_select: (slot, at) => (events.push(['select', slot, at]), true)}, '0', '', '');
+  // Field 13 lists accessories: bit 0 flashlight, bit 1 scope.
+  const rules = [[30, 10, 3000, 3000, 0, 700, 1], [30, 0, 3000, 0, 900, 700, 3], [30, 0, 3000, 0, 1500, 900, 15]];
+  const accessories = [1, 3, 3];
+  // Stand-in for Rust's answers: charging on a secondary press, else accepted.
+  // `answer` overrides the next result, for example 4 for too little energy.
+  let slot = 0;
+  const reply = {answer: 0};
+  const input = createInput(canvas, {interact: () => events.push(['door']),
+    weapon_event: (...event) => {
+      events.push(event);
+      const answer = reply.answer;
+      reply.answer = 0;
+      return answer || (event[0] == 3 ? 2 : 1);
+    },
+    weapon_rule: (k, field) => rules[k]?.[field] ?? 0,
+    weapon_accessory: bit => !!(accessories[slot] >> bit & 1),
+    weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true), ...engine}, '0', '', '');
   const button = name => elements.find(el => el.textContent === name);
-  return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events};
+  return {canvas, input, button, fire: button('Fire\nNormal'), fields, tick: ms => time += ms, events, reply, accessories};
 }
 
 const pointer = (pointerId, clientX = 0, clientY = 0) =>
@@ -195,9 +209,9 @@ test('hidden charge feedback never masks cooldown and look cannot steal Fire', t
   canvas.onpointerup(pointer(0,700,200));
   assert.deepEqual(events, []);
   fire.onpointerdown(pointer(1));
-  assert.equal(input.feedback(249,30,.083),0);
-  assert.equal(input.feedback(250,30,.083),.083);
-  assert.equal(input.feedback(100,0,.8),.8);
+  assert.equal(input.feedback(249,30,30,0,.083),0);
+  assert.equal(input.feedback(250,30,30,0,.083),.083);
+  assert.equal(input.feedback(100,0,30,1,.8),.8);
   fire.onpointercancel(pointer(1));
   assert.deepEqual(events.map(x => x[0]), [3,6]);
 });
@@ -285,18 +299,124 @@ test('drag controls show one weapon button per recipe above Fire', t => {
 });
 
 test('desktop and touch select the launcher and report a shot short of energy', t => {
-  const {input, events, button, canvas} = setup(t);
+  const {input, events, button, canvas, reply} = setup(t);
   window.onkeydown({code: 'Digit3'});
   assert.deepEqual(events.at(-1).slice(0, 2), ['select', 2]);
   assert.ok(button('Scope\nOff') && button('LAUNCHER')['aria-pressed'] === 'true');
   window.onkeydown({code: 'Digit1'});
   button('LAUNCHER').onpointerdown({button: 0, preventDefault() {}});
   assert.equal(input.slot, 2, 'the touch button selects it');
-  input.ammo = 4;
   document.pointerLockElement = canvas;
+  reply.answer = 4;
   canvas.onmousedown({button: 0});
   window.onmouseup({button: 0});
   assert.equal(events.filter(x => x[0] === 1).length, 1, 'Rust decides; the press is still sent');
-  input.feedback(0, 4, 0);
-  assert.ok(button('Need 5'), 'the status line names the energy a shot needs');
+  input.feedback(0, 0, 2, 0, 0);
+  assert.ok(button('Need 15'), 'the status line names the energy a shot needs');
+  assert.ok(!button('Cooling'), 'zero affordable shots is not cooling');
 });
+
+test('a refused charge and an early release report Rust\'s answer, not a prediction', t => {
+  const {button, events, reply, tick} = setup(t);
+  button('II').onclick();
+  button('Resume').onclick();
+  button('Power\nNormal').onclick();
+  reply.answer = 4;
+  button('Fire\nHigh\nPower').onclick({detail: 0});
+  assert.ok(!button('Release High Power'), 'no charge without energy');
+  button('Fire\nHigh\nPower').onclick({detail: 0});
+  tick(1000);
+  reply.answer = 3;
+  button('Release High Power').onclick({detail: 0});
+  assert.deepEqual(events.map(x => x[0]), [8, 3, 3, 2]);
+});
+
+test('the active mode\'s accessories decide whether Light works', t => {
+  const {input, button, accessories} = setup(t);
+  window.onkeydown({code: 'KeyF'});
+  assert.equal(input.light, true);
+  accessories[1] = 2;
+  window.onkeydown({code: 'Digit2'});
+  assert.equal(input.light, false, 'switching applies the new list');
+  assert.equal(button('Light').disabled, true);
+  window.onkeydown({code: 'KeyF'});
+  button('Light').onclick();
+  assert.equal(input.light, false);
+  window.onkeydown({code: 'Digit1'});
+  assert.equal(button('Light').disabled, false);
+  window.onkeydown({code: 'KeyF'});
+  assert.equal(input.light, true);
+});
+
+// The issue's mixed-mode example through real input handlers and the
+// production Wasm rules: Rust answers, the status line presents.
+for (const device of ['mouse', 'drag', 'tap']) {
+  test('mixed modes share energy through ' + device + ' input', t => {
+    const w = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
+    const engine = {weapon_event: w.weapon_event, weapon_rule: w.weapon_rule,
+      weapon_select: w.weapon_select, weapon_accessory: w.weapon_accessory};
+    const {input, button, canvas, fields, fire, tick} = setup(t, engine);
+    if (device == 'tap') {
+      button('II').onclick();
+      fields.input.checked = true;
+      button('Resume').onclick();
+    }
+    document.pointerLockElement = canvas;
+    const view = () => {
+      const bits = w.weapon_update(performance.now()), hud = w.weapon_hud();
+      return [bits >>> 22 & 127, hud & 255, hud >> 8, bits >>> 10 & 1];
+    };
+    const status = () => input.feedback(performance.now(), ...view().slice(1), 0) ?? 0;
+    const firing = button(device == 'tap' ? 'Fire Normal' : 'Fire\nNormal') ?? fire;
+    function shoot(high, hold = 3000) {
+      if (device == 'mouse') {
+        canvas.onmousedown({button: high ? 2 : 0});
+        if (high) tick(hold);
+        window.onmouseup({button: high ? 2 : 0});
+      } else if (device == 'drag') {
+        fire.onpointerdown(pointer(1, 600, 100));
+        if (high) tick(hold);
+        fire.onpointerup(pointer(1, 600, 100));
+      } else {
+        firing.onclick({detail: 1});
+        if (high && button('Release High Power')) {
+          tick(3000);
+          button('Release High Power').onclick({detail: 1});
+        }
+      }
+    }
+    tick(10000);
+    window.onkeydown({code: 'Digit2'});
+    tick(700);
+    shoot();
+    assert.deepEqual(view(), [27, 9, 10, 0], 'Longrail');
+    window.onkeydown({code: 'Digit3'});
+    tick(900);
+    shoot();
+    assert.deepEqual(view(), [12, 0, 2, 0], 'launcher');
+    tick(1500);
+    shoot();
+    status();
+    assert.ok(button('Need 15') || button('0 / 2 · Need 15'), 'a short shot is refused and named');
+    assert.ok(!button('Cooling') && !button('0 / 2 · Cooling'), 'no automatic reload');
+    window.onkeydown({code: 'Digit1'});
+    assert.deepEqual(view(), [12, 12, 30, 0], 'base');
+    tick(700);
+    if (device != 'mouse') button('Power\nNormal').onclick();
+    shoot(true);
+    assert.deepEqual(view(), [2, 2, 30, 0], 'High Power');
+    tick(100);
+    shoot(true, 0);
+    status();
+    assert.ok(button('Need 10') || button('2 / 30 · Need 10'), 'another charge is refused');
+    assert.deepEqual(view(), [2, 2, 30, 0]);
+    if (device != 'mouse') button('Power\nHigh Power').onclick();
+    for (const left of [1, 0]) {
+      tick(10);
+      shoot();
+      assert.deepEqual(view(), [left, left, 30, +!left]);
+    }
+    status();
+    assert.ok(button('Cooling') || button('0 / 30 · Cooling'));
+  });
+}

@@ -17,7 +17,11 @@
 // kick: [track in src/bolt.js, milliseconds] for an uncharged shot.
 // cue: sound row in CUES in src/audio.rs. speed: uncharged bolt speed in m/s.
 // energy: units an uncharged shot draws from the shared pool (default 1).
-// impact: capability of an uncharged shot, from impacts in src/weapon-data.js.
+// damage, piercing: hit points an uncharged hit removes from a target whose
+//   armor rating is at most `piercing` (default 0). headshot: damage on a head
+//   hit (default `damage`). charged: {damage, piercing} of a High Power
+//   release, required with that secondary. See docs/adr/0037-shot-damage.md.
+// accessories: names from accessories in src/weapon-data.js. Scope requires 'scope'.
 // caliber: drawn diameter of an uncharged bolt in metres (default 7.62 mm).
 // muzzle: where bolts start, in the weapon's coordinates, if not the base
 //   muzzle reshaped by the warps.

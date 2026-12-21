@@ -156,7 +156,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, select, cyan, hot} = createOverlay(c, e);
+  const {overlay, drawGun, select, narrow, cyan, hot} = createOverlay(c, e);
   // The weapon on screen, the time its switch began and how far the scope is up.
   // The scene is drawn through view: the camera with the scope's zoom applied.
   let slot = 0, switched = -Infinity, scope = 0;
@@ -224,10 +224,15 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
           z = boltEvents[i + 2];
         }
         hitUntil = now + 150;
-        hitPower = Math.min(1, boltEvents[i + 3]);
+        hitPower = Math.min(1, boltEvents[i + 3] / 100);
       }
     }
-    const weapon = e.weapon_update(now), ammo = weapon >>> 22 & 127;
+    // The scope pose and layout place the muzzle; Rust commits and launches
+    // the shot itself, so drawing can never fire or move a bolt.
+    const raise = input.scoped && !input.inspect && now - switched >= e.weapon_rule(slot, 5);
+    scope = reduced.matches ? +raise : Math.min(1, Math.max(0, scope + (raise ? dt : -dt) * 7));
+    e.aim_pose(narrow(w, h), scope);
+    const weapon = e.weapon_update(now), cooling = weapon >>> 10 & 1, hud = e.weapon_hud();
     if (weapon >>> 29 != slot) {
       select(slot, weapon >>> 29);
       slot = weapon >>> 29;
@@ -235,18 +240,20 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
     input.morph = reduced.matches ? +(equip == 1) : equip;
-    const raise = input.scoped && !input.inspect && equip == 1;
-    scope = reduced.matches ? +raise : Math.min(1, Math.max(0, scope + (raise ? dt : -dt) * 7));
     const zoom = 1 + (recipe.zoom - 1) * scope * scope;
     input.zoom = zoom;
     input.scope = scope;
     if (scope == 1) input.range = e.aim_distance();
     view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
     for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
-    const charge = input.feedback(now, ammo, (weapon & 1023) / 1000);
-    if (charge != input.charge || ammo != input.ammo) input.dirty = true;
+    // Displayed shots of the active mode, its capacity and the reload state.
+    const count = hud & 255, capacity = hud >> 8;
+    const charge = input.feedback(now, count, capacity, cooling, (weapon & 1023) / 1000);
+    if (charge != input.charge || count != input.count || cooling != input.cooling) input.dirty = true;
     input.charge = charge;
-    input.ammo = ammo;
+    input.count = count;
+    input.capacity = capacity;
+    input.cooling = cooling;
     const fired = weapon & 1 << 21;
     const power = (weapon >>> 11 & 1023) / 1000;
     if (fired) {
@@ -257,12 +264,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
-    const animateOrb = ammo && charge && !input.inspect && !reduced.matches;
+    const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
     if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
-      const muzzle = drawGun(w, h, input, recoil, reduced.matches);
-      if (fired) {
-        e.projectile_spawn(muzzle[0], muzzle[1], power);
-      }
+      drawGun(w, h, input, recoil, reduced.matches);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
     }
