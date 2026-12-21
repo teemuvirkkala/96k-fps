@@ -281,7 +281,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
     if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
-      drawGun(w, h, input, recoil, reduced.matches);
+      drawGun(w, h, input, recoil, reduced.matches, F);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
     }
