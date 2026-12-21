@@ -47,3 +47,35 @@ pub extern "C" fn bench_materials() {
 pub extern "C" fn bench_mean_ptr() -> *const f32 {
     materials().mean.as_ptr().cast()
 }
+
+const STAGE_CAPACITY: usize = 4096;
+static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_stage_ptr() -> *mut u8 {
+    (&raw mut STAGE).cast()
+}
+
+// Runs the staged program of len bytes as layer m, to time single
+// instructions. The program must end with END.
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_program(m: i32, len: usize) -> i32 {
+    // SAFETY: single-threaded; STAGE is only read here.
+    let bytes = unsafe { &(&*(&raw const STAGE))[..len.min(STAGE_CAPACITY)] };
+    if m as usize >= NMAT || materials().ts == 0 || bytes.last() != Some(&crate::END) {
+        return -1;
+    }
+    materials().run(m as usize, bytes);
+    0
+}
+
+// The program of logical layer m, END included, for single-instruction timing.
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_program_ptr(m: i32) -> *const u8 {
+    material_program(m as usize).as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_program_len(m: i32) -> usize {
+    material_program(m as usize).len()
+}
