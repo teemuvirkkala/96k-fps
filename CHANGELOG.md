@@ -2,12 +2,27 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.24.0-alpha
+## 0.26.0-alpha
 
-- The build walks every map on foot with the player's radius, height and step limit ([ADR-0045](docs/adr/0045-map-validation.md)). It reports unreachable rooms, invalid spawns, doorways without landings, leaks and obstructions with each connection closed, and doors no weapon in reach can breach. Each error names its source field, position and reason.
+- The build walks every map on foot with the player's radius, height and step limit ([ADR-0048](docs/adr/0048-map-validation.md)). It reports unreachable rooms, invalid spawns, doorways without landings, leaks and obstructions with each connection closed, and doors no weapon in reach can breach. Each error names its source field, position and reason.
 - Maps can declare independent `routes`, a `loadout`, `secret` rooms and `weapon` pickups. Freight and depot declare their two routes. The depot starts without the launcher and finds it in its upper bend.
 - Stair and ramp errors give the expected and actual elevation, for example `fork.w → a.e: expected +400 cm, got +380`.
 - A development build (`--features map-walk`) loads a map in the simulation, and a test walks the stairs, ramps and overpass both ways. The page does not change.
+
+## 0.25.0-alpha
+
+- Dress rooms and corridors with lighting and decoration themes from `assets/maps`: reusable fixtures (strips, floods, pipes, supports, panels, signs), anchors, repeats, seeded scatter and overrides ([ADR-0047](docs/adr/0047-decoration-themes.md)).
+- The build keeps doorways, corridor ends and the walking space clear, gives each light the rooms and corridors it reaches, and checks the phone limits of 6 lights and 4 shadow maps per area. `npm run maps` lists the lights and a top-down view of the probes on each floor.
+- The depot's routes read apart: amber floods on the lower cargo route, blue strips in the upper tunnel. Add the `crossing` map, where an enclosed corridor passes over another without sharing its light. The page does not change.
+
+## 0.24.0-alpha
+
+- Add open platforms and landings to map templates: a deck of chosen thickness and optional railings that break at connected openings ([ADR-0046](docs/adr/0046-structural-operators.md)).
+- Add the `catwalk` preset, a narrow bridge with railings and a grating deck, and a `thickness` for bridges. Volume checks keep paths below clear of the deck.
+- Repeat an assembly with `repeat: {count, offset, link}`. Copies are bounded before they are made.
+- Reject stairs steeper than the walkable slope.
+- Add the `gantry` map: stairs, a catwalk over the exit tunnel and a ramp, reused turned a quarter turn. The page does not change.
+- Room graph records move to version 2 with deck thickness and railings.
 
 ## 0.23.0-alpha
 

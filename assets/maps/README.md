@@ -7,7 +7,8 @@ before committing. See [ADR-0043](../../docs/adr/0043-map-sources.md) for the de
 [ADR-0039](../../docs/adr/0039-room-graph.md) for the graph rules.
 
 To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
-`<id>.graph` and `<id>.objects` (the compact records) and `<id>.txt` (a readable listing).
+`<id>.graph`, `<id>.objects` and `<id>.decor` (the compact records) and `<id>.txt`
+(a readable listing).
 
 ## Units and axes
 
@@ -23,10 +24,12 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 
 | File | Fields |
 |---|---|
-| [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies` |
-| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports` |
+| [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
+| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
+| `fixtures/<id>.json` | `id`, `boxes`, optional `solid`, `light` |
+| `themes/<id>.json` | `id`, `items` |
 
 Each file must be listed in the catalog. Unknown fields are errors.
 
@@ -52,11 +55,26 @@ Openings default to the wall centre at floor level.
 are replaced as a unit. Face centres are recomputed after resizing, so
 [hall.json](rooms/hall.json) is one line. Cycles are rejected.
 
+`platform` makes an open landing or elevated platform instead of an enclosed room:
+a deck slab, no walls, ceiling or lamp, and optional railings.
+
+```json
+{"version":1,"id":"landing","size":[200,400,300],
+ "platform":{"thickness":20,"railings":true},
+ "ports":{"n":{"face":"+Y","width":200,"height":300},"s":{"face":"-Y","width":200,"height":300}}}
+```
+
+`thickness` is 5–100 cm (default 20) and hangs below the floor. `railings` (default
+false) are solid bars, 5 cm thick and 100 cm tall, just outside the clear area. They break only at
+connected openings. The clear height still counts in the volume checks. Platform ports
+have no `sill`.
+
 ### Rooms
 
-`{"id", "template", "at", "turn"?, "size"?, "seed"?, "secret"?}`. `size` overrides the
-template for this room only. Ports that no connection uses are sealed. A `secret` room is
-an optional detour: the exit, every other room and every route must work without it.
+`{"id", "template", "at", "turn"?, "size"?, "seed"?, "theme"?, "secret"?}`. `size` and `theme`
+override the template for this room only. Ports that no connection uses are sealed. A
+`secret` room is an optional detour: the exit, every other room and every route must work
+without it.
 
 ### Connections
 
@@ -67,9 +85,10 @@ openings. Clearance is the smaller opening height.
 | Operator | Fields |
 |---|---|
 | `{"op":"join"}` | none: the rooms share one doorway |
-| `{"op":"corridor"}` | `width`. The length is the gap |
-| `{"op":"bridge"}` | `width`, optional `railings`. An open deck |
-| `{"op":"stairs"}` | `width`, `steps`, `stepHeight`, `stepDepth`, optional `railings` |
+| `{"op":"corridor"}` | `width`, optional `theme`. The length is the gap |
+| `{"op":"bridge"}` | `width`, optional `railings` and `thickness` (5–100, default 20). An open deck; railings sit outside the clear width |
+| `{"op":"catwalk"}` | `width` up to 200, optional `thickness` (default 10). A bridge preset with railings |
+| `{"op":"stairs"}` | `width`, `steps`, `stepHeight` (at most 30, and at most `stepDepth`), `stepDepth`, optional `railings` |
 | `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` |
 
 ### Assemblies
@@ -84,6 +103,20 @@ frame. A map places it like a room:
 Its rooms become `service/a` and `service/b`, turned about the assembly's origin and
 moved to `at`. Connect them with `service/a.e`.
 
+`repeat` places several copies in a row:
+
+```json
+{"id":"seg","assembly":"cell","at":[0,0,0],"turn":1,
+ "repeat":{"count":3,"offset":[0,600,0],"link":["a.n","a.s",{"op":"join"}]}}
+```
+
+The copies are `seg-0`, `seg-1` and `seg-2`, so rooms are named like `seg-1/a`. Copy *k* stands at `at`
+plus *k* times `offset`, and the offset turns with the instance. The optional `link`
+connects each copy's `from` port to the next copy's `to` port. `count` is 1–32, and the
+copies together may hold at most 32 rooms. Assemblies cannot contain assemblies.
+
+Turn and move an assembly in place of a mirrored copy. `mirror` is not supported yet.
+
 ### Objects and seeds
 
 | Kind | Fields |
@@ -95,13 +128,104 @@ moved to `at`. Connect them with `service/a.e`.
 
 `at` is local to the room's floor centre and turns with it. Objects must stay inside the
 room. A map `seed` (default 0) and an optional room `seed` (0–65535) drive decoration. A
-room without one gets a seed from the map seed and its ID, so adding a room leaves the
-others alone.
+room without one takes its template's `seed`, or a seed mixed from the map seed and its
+ID, so adding a room leaves the others alone. A themed corridor mixes the map seed with
+`from>to`.
+
+## Lighting and decoration themes
+
+A theme is a reusable set of lights and details for a room or a corridor
+([ADR-0047](../../docs/adr/0047-decoration-themes.md)). It never changes the graph: the
+same rooms, openings and connectors compile with any theme or none.
+
+### Fixtures
+
+A fixture is up to 8 boxes in its own frame: `at` is the centre of a box's base and
+`size` its extents (even X and Y). `material` is `trim`, `lamp` (glowing underside),
+`wall` or `steel`. `solid` (default false) says whether its boxes block the body. A light
+fixture adds `light`:
+
+```json
+{
+  "version":1,"id":"strip",
+  "boxes":[{"at":[0,0,0],"size":[30,180,10],"material":"lamp"}],
+  "light":{"rgb":[100,180,255],"intensity":60,"radius":700}
+}
+```
+
+`intensity` is a percentage of the standard panel (1–400), `radius` the reach in
+centimetres (100–3000), optional `at` the emitter in the fixture's frame (default its
+base centre), optional `shadows` (default false) whether it casts shadows.
+
+### Themes
+
+```json
+{
+  "version":1,"id":"maintenance",
+  "items":[
+    {"op":"repeat","count":3,"offset":[0,400,0],
+     "item":{"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,-400,-10]}},
+    {"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230],"solid":false},
+    {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}
+  ]
+}
+```
+
+| Operation | Fields |
+|---|---|
+| `light` | `fixture` (one with `light`), `at`, optional `anchor`, `turn`, `rgb`, `intensity` |
+| `prefab` | `id` (a fixture without `light`), `at`, optional `anchor`, `turn`, `solid` |
+| `repeat` | `count` (1–32), `offset`: copies at 0, `offset`, 2 × `offset`, … |
+| `scatter` | `count` (1–32), `spread`: each copy moves by a seeded offset within ±`spread` in 10 cm steps |
+
+`repeat` and `scatter` take one `item` and nest up to 4 deep. A theme expands to at most
+48 details, checked before anything is placed.
+
+**Frames.** `at` is in centimetres in the host's frame, measured from an `anchor` of its
+clear volume: −1, 0 or 1 per axis for the low side, the centre or the high side. The
+default `[0,0,-1]` is the floor centre, as for objects. `[0,0,1]` hangs from the ceiling,
+so the same strip fits a 600 cm hall and a 300 cm corridor. A room's frame turns with the
+room. A corridor's frame is centred on its floor with +Y in the written direction (from
+`from` to `to`) and −X on the left. `turn` turns the fixture in that frame.
+
+**Rules.** Every box must stay inside the host's clear volume and out of each connected
+doorway's opening, extended 100 cm into the host, and out of a themed corridor's last
+100 cm at either end. It must not overlap a door, cargo, boost (100 × 100 × 180 cm) or an
+earlier detail. A solid box must stand within 60 cm of a wall (a corridor's side walls)
+or start at least 200 cm above the floor, so the middle stays walkable. A scatter copy
+that breaks a rule is drawn again, up to 8 times; an explicit placement that breaks one
+is an error:
+
+```text
+assets/maps/themes/cargo.json: items[1].item: `support` at [0, -300, 0] is solid in the walking space: keep it within 60 cm of a wall or 200 cm above the floor in room `cargo` (assets/maps/depot.json: rooms[1].theme)
+```
+
+**Lights.** A room whose theme places a light loses its default lamp; other rooms keep it.
+A light reaches its own host and, within its radius, the connectors and joined rooms it
+opens onto. Hosts behind a floor, ceiling or wall get none of it, so a corridor stacked
+over another does not light it. Each host may be reached by at most 6 lights and 4
+shadow-casting lights, for phones, and the whole map stays within the runtime's budget.
+
+**Applying themes.** A template's `theme` and `seed` are inherited along `extends`. A
+room's `theme` overrides its template's, and a corridor takes `theme` in its operator,
+also in an assembly's `repeat` link. Stairs, ramps, bridges and catwalks take none yet.
+A platform has no default lamp.
+
+```json
+{"version":1,"id":"service-hall","extends":"hall","size":[1200,1200,600],"theme":"maintenance","seed":42}
+{"version":1,"id":"cargo-hall","extends":"service-hall","theme":"cargo"}
+```
+
+The two halls have the same size, ports and seed; only their theme differs. The listing
+of each map shows its themes, every light with the hosts it reaches and those it is
+blocked from, the details, the busiest host against the phone limits, and a top-down view
+of the baked probes on each floor level: `B`/`b` blue, `A`/`a` amber, `W`/`w` white, `.`
+dark, capitals bright.
 
 ## Validation on foot
 
 The build then walks each map with the player's 35 cm radius, 180 cm height and
-30 cm step ([ADR-0045](../../docs/adr/0045-map-validation.md)). It needs:
+30 cm step ([ADR-0048](../../docs/adr/0048-map-validation.md)). It needs:
 
 - room to stand at the spawn room's centre;
 - a landing under every connected doorway: no sill above the step limit;
@@ -176,6 +300,38 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
    vault door opens in the second state.
 
 Register a new template, assembly or map by adding its ID to the catalog.
+
+## Stairs, a catwalk and a ramp: gantry
+
+The [gantry assembly](assemblies/gantry.json) climbs 20 steps of 20 × 60 cm to a
+[landing](rooms/landing.json), crosses a 1600 cm catwalk at 400 cm to a second landing and
+descends a ramp, 1200 cm long with a −400 cm rise. [gantry.json](gantry.json) places it as
+`a`, then again as `b`, turned a quarter turn clockwise (`"turn":3`). `b` shares a doorway
+with `a`'s end. Past `b`, the tall room `r` turns south to an enclosed tunnel. The tunnel
+passes under `a`'s catwalk with 100 cm between its clear height and the grating, then
+reaches the exit `l`.
+
+```text
+CORRIDOR from=0.w  to=1.e  start=(5700,2700,0)  dir=(-1,0)
+        width=200  run=6900  clearance=300
+BRIDGE  from=3.n  to=4.s  start=(0,1900,400)  dir=(0,1)
+        width=200  run=1600  deck=10  railings=true
+```
+
+See [ADR-0046](../../docs/adr/0046-structural-operators.md) for every operator.
+
+## Route landmarks: depot and crossing
+
+The depot themes its two routes so they read apart: the lower cargo route has amber
+floods, steel supports and wall panels (`"theme":"cargo"` on the bay), and the upper
+service tunnel has blue ceiling strips, a pipe run and a service sign (`"theme":"maintenance"`
+on the assembly's corridor). The fork and join keep their white lamps, so both junctions
+show where the routes meet.
+
+[crossing.json](crossing.json) is the overpass with enclosed corridors: the upper
+maintenance corridor crosses 4 m above the lower cargo corridor. Each corridor's lights
+reach the other's volume but are blocked by the slab between them, and the probes under
+the crossing take only amber light.
 
 ## Errors
 

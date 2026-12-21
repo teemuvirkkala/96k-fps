@@ -1,4 +1,4 @@
-# ADR-0045 — Validate maps on foot at build time
+# ADR-0048 — Validate maps on foot at build time
 
 Accepted (issue #155). Checks the room graphs of [ADR-0039](0039-room-graph.md),
 read from the sources of [ADR-0043](0043-map-sources.md) and lowered to the
@@ -122,8 +122,8 @@ then breaches its reinforced vault door. Its listing shows both states.
   300 cm.
 - Cargo blocks as if it could not be destroyed, so no route depends on
   breaking a box.
-- No operator makes an intentional drop yet. A drop is reported as one-way
-  until #152 adds one that declares it.
+- No operator declares an intentional drop yet; the operators of ADR-0046 add
+  none. A drop is reported as one-way until one can declare it.
 - The shipped freight terminal is procedural, not a map. Its breach door stays
   covered by `test/breach.test.mjs` and `test/connected.test.mjs`, before and
   after it breaks.

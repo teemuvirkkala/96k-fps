@@ -5,7 +5,7 @@
     {"id":"b","template":"junction","at":[0,2400,0]}
   ],
   "connections":[
-    ["a.n","b.s",{"op":"corridor","width":300}]
+    ["a.n","b.s",{"op":"corridor","width":300,"theme":"maintenance"}]
   ],
   "objects":[
     {"id":"boost","kind":"boost","room":"b","at":[0,0,0]}

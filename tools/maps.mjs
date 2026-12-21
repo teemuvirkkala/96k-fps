@@ -1,7 +1,7 @@
 // Compile the map sources in assets/maps and show what the build made.
 //
 //   npm run maps                    print each map's listing and budget
-//   npm run maps -- <dir>           also copy <id>.graph, <id>.objects and <id>.txt to <dir>
+//   npm run maps -- <dir>           also copy <id>.graph, <id>.objects, <id>.decor and <id>.txt to <dir>
 //
 // Cargo's build script (build.rs) parses and checks the JSON in host Rust
 // (src/maps.rs), so this runs the same compiler as `npm run build` and a direct
@@ -37,7 +37,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     // The listing ends with the budget; the lowered parts follow it.
     const end = text.indexOf('Budget');
     console.log(`== ${id}\n${text.slice(0, text.indexOf('\n', end) + 1)}`);
-    if (dest) for (const ext of ['graph', 'objects', 'txt'])
+    if (dest) for (const ext of ['graph', 'objects', 'decor', 'txt'])
       copyFileSync(join(out_dir, `${id}.${ext}`), join(dest, `${id}.${ext}`));
   }
   if (dest) console.log(`Copied ${maps.length} maps to ${dest}`);

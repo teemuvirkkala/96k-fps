@@ -405,7 +405,8 @@ pub fn plug(g: &Graph, connector: usize) -> Part {
 /// Everything that blocks or carries the body: the lowered graph, each door
 /// as target `k` (its index among the doors), the cargo, then `extra`.
 pub fn parts(c: &Compiled, extra: &[Part]) -> Vec<Part> {
-    let mut out = c.graph.parts();
+    // The graph and every placed detail, as the map would be generated.
+    let mut out = c.parts.clone();
     for (k, &d) in doors(c).iter().enumerate() {
         out.push(c.graph.door(c.objects[d].index, k as i8));
     }
@@ -1002,7 +1003,7 @@ mod tests {
     fn a_deck_without_railings_leaks_onto_the_path_below() {
         let src = source("overpass");
         let compiled = catalog().resolve(&src).unwrap();
-        let mut world = compiled.graph.parts();
+        let mut world = compiled.parts.clone();
         // Drop the deck's two railings: 5 cm wide, 100 cm tall, at Z=400.
         let before = world.len();
         world.retain(|p| !(p.size[2] == 100 && p.at[2] == 400 && p.flags & SOLID != 0));
@@ -1018,7 +1019,7 @@ mod tests {
         let reached = nav.rooms(g, &nav.search(nav.stand(g, s).unwrap()));
         assert!(reached[0], "walking off the deck lands on the lower bridge");
         // The validator names it as a leak through the closed stairs.
-        let mut parts = c.graph.parts();
+        let mut parts = c.parts.clone();
         parts.retain(|p| !(p.size[2] == 100 && p.at[2] == 400 && p.flags & SOLID != 0));
         let errors = check_world(&c, parts).unwrap_err();
         let text: Vec<_> = errors.iter().map(|d| d.to_string()).collect();
