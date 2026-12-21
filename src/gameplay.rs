@@ -294,26 +294,28 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
     }
 }
 
-// The lift door, in gameplay coordinates (render z is -Y), up to its lintel.
+// Volumes around the lift door's solid at rest (gameplay coordinates).
 impl Player {
-    pub(super) fn under_door(&self) -> bool {
-        self.within([-1e3, -DOOR_FRONT - PLAYER_RADIUS, 0.], [1e3, -DOOR_BACK + PLAYER_RADIUS, 3.7])
+    /// Inside the slab's travel, across the whole width, up to its lintel.
+    pub(super) fn under_door(&self, d: &Solid) -> bool {
+        self.within([-1e3, d[1] - PLAYER_RADIUS, d[2]], [1e3, d[4] + PLAYER_RADIUS, d[5]])
     }
 
-    pub(super) fn in_reach(&self) -> bool {
-        self.within([-1.9, 9.7, 0.], [1.9, 14.7, 3.7]) && !self.under_door()
+    /// Within 2.4 m of either face and 40 cm of either side.
+    pub(super) fn in_reach(&self, d: &Solid) -> bool {
+        self.within([d[0] - 0.4, d[1] - 2.4, d[2]], [d[3] + 0.4, d[4] + 2.4, d[5]]) && !self.under_door(d)
     }
 }
 
 impl Door {
-    pub(super) fn interact(&mut self, player: &Player) {
-        if player.in_reach() {
+    pub(super) fn interact(&mut self, player: &Player, door: &Solid) {
+        if player.in_reach(door) {
             self.opening = !self.opening;
         }
     }
 
-    pub(super) fn advance(&mut self, player: &Player, dt: f32) {
-        if player.under_door() {
+    pub(super) fn advance(&mut self, player: &Player, door: &Solid, dt: f32) {
+        if player.under_door(door) {
             self.opening = true;
         }
         self.lift = sat(self.lift + if self.opening { dt * 1.5 } else { -dt * 1.5 });

@@ -4,9 +4,9 @@ use crate::*;
 pub(super) fn mx(a: f32, b: f32) -> f32 {
     if a > b { a } else { b }
 }
-pub(super) const FIT: i32 = 2;
-pub(super) const SOLID: i32 = 4;
-pub(super) const REST: i32 = 8;
+pub(super) const FIT: i32 = structure::FIT as i32;
+pub(super) const SOLID: i32 = structure::SOLID as i32;
+pub(super) const REST: i32 = structure::REST as i32;
 // Chamfer the four vertical edges at 45 degrees, 2 cm (BV) or 4 cm (BV2) in.
 pub(super) const BV: i32 = 16;
 pub(super) const BV2: i32 = 32;
@@ -19,6 +19,8 @@ pub(super) const DOOR_FRONT: f32 = -12.1;
 pub(super) const DOOR_BACK: f32 = -12.3;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
+
+use structure::Part;
 
 use recipe::Extrusion;
 
@@ -48,6 +50,7 @@ impl State {
         self.collision.support[0] = [-1e3, -1e3, 1e3, 1e3, 0., 0., 0.];
         self.collision.nsupport = 1;
         self.lighting.npl = 0;
+        self.collision.moving = SOLIDS;
         self.build();
         self.collision.bake_contact();
     }
@@ -60,32 +63,6 @@ impl State {
         self.mesh.targets[id] = (start, self.mesh.nv);
     }
 
-    #[allow(dead_code)]
-    #[inline(never)]
-    fn segment(&mut self, i: usize, z: f32, end: f32, w: f32, far: f32, fh: f32, near: f32, nh: f32) {
-        self.cuboid(-w, -0.1, z, w, 0., end, -1, -1, 0, 0);
-        self.cuboid(-w, 4.6, z, w, 4.7, end, -1, 2, -1, 0);
-        for (x, right) in [(-4.2, -w), (w, 4.2)] {
-            self.cuboid(x, 0., z, right, 4.6, end, 1, -1, -1, SOLID);
-        }
-        for (a, b, half, height) in [(z, z + 0.2, far, fh), (end - 0.2, end, near, nh)] {
-            self.cuboid(-half, height, a, half, 4.6, b, 2, 2, -1, 0);
-            if w > half {
-                for (x, right) in [(-w, -half), (half, w)] {
-                    self.cuboid(x, 0., a, right, 4.6, b, 2, -1, -1, SOLID);
-                }
-            }
-        }
-        let centre = EXTRA_LIGHTS[i];
-        self.target(LIGHT + 5 + i, 2, 4, -0.7, 4.4, centre - 0.35, 0.7, 4.6, centre + 0.35, FIT);
-    }
-
-    #[allow(dead_code)]
-    fn breach(&mut self, z: f32, half: f32, height: f32) {
-        self.target(FIXED_DOOR, 8, -1, -half, 0., z - 0.1, half, height, z + 0.1, FIT | SOLID);
-        self.cuboid(-0.7, height + 0.03, z - 0.22, 0.7, height + 0.17, z + 0.22, 10, 10, 10, FIT);
-    }
-
     fn rear_corridor(&mut self) {
         let end = RZ + REAR_LENGTH;
         for (x, right) in [(-RW, -1.5), (1.5, RW)] {
@@ -93,7 +70,7 @@ impl State {
         }
         self.cuboid(-1.5, 3.7, RZ, 1.5, 6.3, end, 1, 2, -1, 0);
         self.cuboid(-1.5, -0.1, RZ, 1.5, 0., end, -1, -1, 0, 0);
-        self.cuboid(-1.5, 0., end, 1.5, 3.7, end + 0.2, 1, -1, -1, 0);
+        self.cuboid(-1.5, 0., end, 1.5, 3.7, end + 0.2, 1, -1, -1, SOLID);
         // Static steel has no damage target. Material 11 is always red.
         self.cuboid(-1.5, 0., 11.75, 1.5, 3.7, RZ, 2, -1, 2, FIT | REST | SOLID);
         self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 11, 11, 11, FIT);
@@ -127,7 +104,7 @@ impl State {
             self.cuboid(x, 0., z, X, 4.6, Z, 1, -1, -1, SOLID);
         }
         self.cuboid(3.5, 0., far + 4., 3.7, 3.4, near - 3.5, 1, -1, 2, SOLID);
-        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
+        self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
         for z in [BAY_END + 3., far + 5., near - 4.] {
             self.cuboid(-0.7, 4.59, z - 0.35, 0.7, 4.6, z + 0.35, -1, 4, -1, 0);
         }
@@ -162,12 +139,19 @@ impl State {
         for (z, Z) in [(-12.55, DOOR_BACK - 0.06), (DOOR_FRONT + 0.06, -11.85)] {
             self.cuboid(-1.5, 3.7, z, 1.5, 4.1, Z, 2, 2, -1, 0);
         }
-        // Layer 6 tags the moving slab for both vertex shaders.
-        self.target(LIFT, 6, 6, -1.5, 0., DOOR_BACK, 1.5, 3.7, DOOR_FRONT, FIT);
+        // Layer 6 tags the moving slab for both vertex shaders. Its solid
+        // follows the slab: frame() raises it with the door before movement.
+        let i = self.collision.nsolid;
+        let (x, y, z, X, Y, Z) = (-1.5, 0., DOOR_BACK, 1.5, 3.7, DOOR_FRONT);
+        self.target(LIFT, 6, 6, x, y, z, X, Y, Z, FIT | SOLID);
+        self.collision.lift = movement::solid(x, y, z, X, Y, Z);
+        if self.collision.nsolid > i {
+            self.collision.moving = i;
+        }
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
         if TERMINAL_WIDTH == 0. {
-            self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, 0);
+            self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
         }
         self.target(LIGHT + 4, 2, 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
         if TERMINAL_WIDTH == 0. {
@@ -175,7 +159,11 @@ impl State {
         } else {
             self.terminal();
         }
-        annex!(self);
+        // The connected chain: rooms, doorways, lamps and the breach door,
+        // each expanded once into mesh, solids and target ranges.
+        for p in &PARTS {
+            structure::expand(p, self);
+        }
         bay_cargo!(self);
     }
 
@@ -358,8 +346,10 @@ impl State {
         if REAR_LENGTH > 0. {
             self.rear_corridor();
         } else {
-            self.target(FIXED_DOOR, 8, -1, -1.5, 0., 11.75, 1.5, 3.7, RZ, FIT | REST);
+            self.target(FIXED_DOOR, 8, -1, -1.5, 0., 11.75, 1.5, 3.7, RZ, FIT | REST | SOLID);
             self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 10, 10, 10, FIT);
+            // The sealed end wall around the door.
+            self.cuboid(-RW, 0., RZ, RW, 6.3, RZ + 0.2, -1, -1, -1, SOLID);
         }
         self.service_bay();
         hall_cargo!(self);
@@ -373,6 +363,11 @@ impl State {
         self.line(-RW, 1.12, -RW, 1., 7);
         self.line(-RW, 1., -FW, 0., 2);
         self.sweep(-RZ, RZ, 0.);
+        // The shell's collision: the lower wall slopes out from FW to RW, and
+        // the body stops at its foot. These solids are not drawn.
+        for x in [-RW, FW] {
+            self.cuboid(x, 0., -RZ, x + RW - FW, 6.3, RZ, -1, -1, -1, SOLID);
+        }
 
         for i in 1..self.mesh.np {
             let (a, b) = (self.mesh.pr[i - 1], self.mesh.pr[i]);
@@ -410,6 +405,50 @@ impl State {
     // at an edge, so the linear filter adds no halo.
 }
 
+// Records in gameplay centimetres become render boxes in metres through the
+// one conversion in src/movement.rs: gameplay (x, y, z) is render (x, z, -y).
+impl structure::Sink for State {
+    // Host tests expand room graphs with every kind.
+    const KINDS: u32 = if cfg!(test) { !0 } else { structure::kinds(&PARTS) };
+
+    fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
+        let m = |cm: i32| cm as f32 / 100.;
+        let [side, bottom, top] = mat.map(i32::from);
+        self.cuboid(m(lo[0]), m(lo[2]), m(-hi[1]), m(hi[0]), m(hi[2]), m(-lo[1]), side, bottom, top, flags as i32);
+    }
+
+    fn quad(&mut self, c: [[i32; 3]; 4], mat: i8) {
+        let p = c.map(|q| to_render(q.map(|cm| cm as f32 / 100.)));
+        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        // World-space UVs on the two axes the face spans most.
+        let a = if ab(n[0]) >= mx(ab(n[1]), ab(n[2])) { 0 } else if ab(n[1]) >= ab(n[2]) { 1 } else { 2 };
+        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
+        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
+    }
+
+    fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
+        let m = |cm: i32| cm as f32 / 100.;
+        let c = &mut self.collision;
+        c.support[c.nsupport] = [m(lo[0]), m(lo[1]), m(hi[0]), m(hi[1]), m(z[0]), m(z[1]), axis as f32];
+        c.nsupport += 1;
+    }
+
+    fn begin(&mut self, target: i8) -> bool {
+        self.mesh.mark = self.mesh.nv;
+        self.destroyed & 1 << target == 0
+    }
+
+    fn end(&mut self, target: i8) {
+        self.mesh.targets[target as usize] = (self.mesh.mark, self.mesh.nv);
+    }
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
 impl Collision {
     fn bake_contact(&mut self) {
         for i in 0..CW * CH {
@@ -445,3 +484,4 @@ impl Collision {
 }
 pub(super) const CW: usize = 256;
 pub(super) const CH: usize = 512;
+

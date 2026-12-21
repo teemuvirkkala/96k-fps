@@ -29,6 +29,7 @@ mod materials;
 mod math;
 mod movement;
 mod recipe;
+mod structure;
 mod world;
 #[cfg(feature = "preview-api")]
 mod preview;
@@ -55,9 +56,9 @@ struct Door {
     opening: bool,
 }
 
-// Original 21 solids, up to six pairs of walls with four jambs each,
-// plus the remaining cargo targets. The host checks both budgets.
-const SOLIDS: usize = if EXTRA_LIGHTS.is_empty() { 32 } else { 80 };
+// The static level, up to six chain rooms with solid lintels and jambs, the
+// terminal and the remaining cargo targets. The host checks both budgets.
+const SOLIDS: usize = 96;
 const MAX_VERTICES: usize = 32768;
 
 const PROFILE_POINTS: usize = 64;
@@ -68,6 +69,7 @@ struct Mesh {
     nv: usize,
     pr: [Pt; PROFILE_POINTS],
     np: usize,
+    mark: usize, // first vertex of the target a structural part is emitting
 }
 
 struct Collision {
@@ -78,6 +80,8 @@ struct Collision {
     contact: [Texel; CW * CH],
     nsolid: usize,
     nfeet: usize,
+    lift: Solid,   // the lift slab at rest, for its solid and reach volumes
+    moving: usize, // index of the slab's solid, SOLIDS while it is destroyed
 }
 
 struct Lighting {
@@ -152,6 +156,7 @@ static mut STATE: State = State {
             start: false,
         }; PROFILE_POINTS],
         np: 0,
+        mark: 0,
     },
     collision: Collision {
         solid: [[0.; 6]; SOLIDS],
@@ -161,6 +166,8 @@ static mut STATE: State = State {
         contact: [[0; 4]; CW * CH],
         nsolid: 0,
         nfeet: 0,
+        lift: [0.; 6],
+        moving: 0,
     },
     lighting: Lighting {
         pl: [[0.; 6]; 48],
@@ -543,7 +550,7 @@ pub extern "C" fn interact() {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     if s.frame.values[DOOR_DAMAGE] == 0. {
-        s.door.interact(&s.player);
+        s.door.interact(&s.player, &s.collision.lift);
     }
 }
 
@@ -591,32 +598,18 @@ pub extern "C" fn frame(
         let speed = if s.boost_time > 0. { 6.75 } else { 4.5 };
         let k = speed * dt / if l > 1. { sqr(l) } else { 1. };
         // Reverse if someone enters the closing door's travel.
-        let lift_present = s.destroyed & (1 << LIFT) == 0;
         if s.frame.values[DOOR_DAMAGE] == 0. {
-            s.door.advance(&s.player, dt);
+            s.door.advance(&s.player, &s.collision.lift, dt);
         }
-        let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ - 0.25 };
-        let shut = lift_present && s.door.lift < 0.55;
-        let c = &s.collision;
-        // Room bounds come from Y-up level data, where render z is -Y.
-        s.player.walk(
-            &c.solid[..c.nsolid],
-            &c.support[..c.nsupport],
-            [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k],
-            dt,
-            |p| {
-                let z = -p[1];
-                let w = if TERMINAL_WIDTH > 0. && z < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW };
-                let (low, high) = if !shut {
-                    (BAY_END, rear)
-                } else if z > -12.2 {
-                    (DOOR_FRONT, rear)
-                } else {
-                    (BAY_END, DOOR_BACK)
-                };
-                [-w, w, -high, -low]
-            },
-        );
+        // The slab's solid rises with it before the move, so the body passes
+        // once the underside clears its head.
+        let lift = smooth(s.door.lift) * 3.94;
+        let c = &mut s.collision;
+        if c.moving < c.nsolid {
+            let r = c.lift;
+            c.solid[c.moving] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
+        }
+        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], dt);
         let (x, y) = (TERMINAL_WIDTH + 2., -(TERMINAL_END + 5.));
         if TERMINAL_WIDTH > 0. && !s.boost_collected
             && s.player.within([x - 0.8, y - 0.8, 0.3], [x + 0.8, y + 0.8, 1.])
@@ -656,7 +649,7 @@ pub extern "C" fn frame(
     if old_lift != s.frame.values[DOOR_HEIGHT] {
         s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
     }
-    s.frame.values[DOOR_ACTION] = if s.frame.values[DOOR_DAMAGE] > 0. || !s.player.in_reach() {
+    s.frame.values[DOOR_ACTION] = if s.frame.values[DOOR_DAMAGE] > 0. || !s.player.in_reach(&s.collision.lift) {
         0.
     } else if s.door.opening {
         -1.

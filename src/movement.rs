@@ -84,21 +84,13 @@ impl Player {
             && p[2] < hi[2] && p[2] + BODY_HEIGHT > lo[2]
     }
 
-    /// Move by the horizontal displacement `d` over `dt` seconds. `bounds`
-    /// gives the room's `[x0, x1, y0, y1]` at the current position.
-    pub(super) fn walk(
-        &mut self,
-        solids: &[Solid],
-        supports: &[Support],
-        d: [f32; 2],
-        dt: f32,
-        bounds: impl Fn(&[f32; 3]) -> [f32; 4],
-    ) {
+    /// Move by the horizontal displacement `d` over `dt` seconds. Solids
+    /// alone confine the body: walls come from the same records as the mesh.
+    pub(super) fn walk(&mut self, solids: &[Solid], supports: &[Support], d: [f32; 2], dt: f32) {
         let n = 1 + (sqr(d[0] * d[0] + d[1] * d[1]) / MAX_SUBSTEP) as usize;
         for _ in 0..n {
             for axis in 0..2 {
-                let b = bounds(&self.pos);
-                self.move_axis(solids, supports, axis, d[axis] / n as f32, b[axis * 2], b[axis * 2 + 1]);
+                self.move_axis(solids, supports, axis, d[axis] / n as f32);
             }
             // Follow reachable support up steps and down slopes, or start to fall.
             let (floor, _) = probe(solids, supports, self.pos, self.pos[2] + STEP_HEIGHT);
@@ -126,12 +118,12 @@ impl Player {
         }
     }
 
-    // Resolve one axis against the room and solids at the body's height, then
+    // Resolve one axis against the solids at the body's height, then
     // refuse the move if the body would not fit at the new support.
-    fn move_axis(&mut self, solids: &[Solid], supports: &[Support], axis: usize, d: f32, low: f32, high: f32) {
+    fn move_axis(&mut self, solids: &[Solid], supports: &[Support], axis: usize, d: f32) {
         const R: f32 = PLAYER_RADIUS;
         let (old, z) = (self.pos[axis], self.pos[2]);
-        self.pos[axis] = mx(low + R, mn(high - R, old + d));
+        self.pos[axis] = old + d;
         for s in solids {
             if overlaps(&self.pos, s[0], s[1], s[3], s[4]) && s[5] > z + STEP_HEIGHT && s[2] < z + BODY_HEIGHT {
                 self.pos[axis] = if d > 0. { s[axis] - R } else { s[axis + 3] + R };
@@ -148,7 +140,6 @@ impl Player {
 mod tests {
     use super::*;
 
-    const OPEN: [f32; 4] = [-100., 100., -100., 100.];
     const FLOOR: Support = [-40., -40., 40., 40., 0., 0., 0.];
     // The recommended surface model: a 3 m ramp rising north from Z=0 to 4 m
     // over 12 m, a landing slab at 4 m (underside 3.8), a catwalk crossing
@@ -169,7 +160,7 @@ mod tests {
     // Walk at `speed` m/s along `dir` for `seconds` in 0.1 s frames.
     fn walk(p: &mut Player, solids: &[Solid], supports: &[Support], dir: [f32; 2], speed: f32, seconds: f32) {
         for _ in 0..(seconds * 10.) as usize {
-            p.walk(solids, supports, [dir[0] * speed * 0.1, dir[1] * speed * 0.1], 0.1, |_| OPEN);
+            p.walk(solids, supports, [dir[0] * speed * 0.1, dir[1] * speed * 0.1], 0.1);
         }
     }
 
@@ -320,9 +311,57 @@ mod level {
         let c = &s.collision;
         assert!(c.support[..c.nsupport].iter().all(walkable));
         assert!(tests::FIXTURES.iter().all(walkable));
-        // The flat level plays as before: no box is low enough to step onto.
+        // The flat level plays as before: no box is low enough to step onto,
+        // and lintels and the shell's headers stay above the body.
         for b in &c.solid[..c.nsolid] {
-            assert!(b[2] == 0. && b[5] > STEP_HEIGHT, "{b:?}");
+            assert!((b[2] == 0. && b[5] > STEP_HEIGHT) || b[2] >= BODY_HEIGHT, "{b:?}");
         }
+        assert!(c.nsolid <= SOLIDS);
+    }
+
+    // The envelope the hand-written room bounds used to enforce (render z is
+    // -Y): the corridor or terminal width and the two ends of the level.
+    fn inside(p: &[f32; 3]) -> bool {
+        let z = -p[1];
+        let w = if TERMINAL_WIDTH > 0. && z < TERMINAL_START { TERMINAL_WIDTH + 4.5 } else { FW };
+        // Without the rear corridor the drawn end cap at RZ stops the body; the
+        // old bound held it 25 cm short beside the sealed door.
+        let rear = if REAR_LENGTH > 0. { RZ + REAR_LENGTH } else { RZ };
+        let r = PLAYER_RADIUS - 1e-3;
+        p[0].abs() <= w - r && z >= BAY_END + r && z <= rear - r && p[2] == 0.
+    }
+
+    #[test]
+    fn walls_from_level_data_keep_the_player_inside() {
+        let s = &mut *unsafe { Box::<crate::State>::new_zeroed().assume_init() };
+        // Breach the door so the walk reaches the chain and the terminal.
+        s.destroyed = 1 << crate::FIXED_DOOR;
+        s.rebuild();
+        let open = s.collision.lift;
+        let (mut seed, mut far) = (7u32, 0f32);
+        for raised in [0., 3.94] {
+            // The lift's solid at rest, then raised with the slab.
+            let c = &mut s.collision;
+            c.solid[c.moving] = [open[0], open[1], open[2] + raised, open[3], open[4], open[5] + raised];
+            let mut p = Player { pos: [0., -10., 0.], vz: 0., airborne: false, yaw: 0., pitch: 0. };
+            let mut dir = [0., 1.];
+            for i in 0..60000 {
+                if i % 40 == 0 {
+                    // Mostly toward the bay, sometimes sideways or back.
+                    seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                    let a = (seed >> 8) as f32 / 16777216. * 6.283;
+                    dir = [sn(a), 0.6 + cs(a)];
+                }
+                p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [dir[0] * 0.3375, dir[1] * 0.3375], 0.05);
+                assert!(inside(&p.pos), "escaped at {:?}", p.pos);
+                far = mn(far, -p.pos[1]);
+            }
+            if raised == 0. {
+                assert!(far > DOOR_FRONT, "the closed lift stops the walk: {far}");
+            }
+        }
+        // It reaches the terminal, or the far end of the bay without one.
+        let goal = if TERMINAL_WIDTH > 0. { TERMINAL_START } else { BAY_END + 2. };
+        assert!(far < goal, "the walk got only to {far}");
     }
 }

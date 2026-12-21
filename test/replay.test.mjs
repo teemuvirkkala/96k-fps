@@ -194,3 +194,22 @@ test('replay: walking keeps the eye 1.65 m over the deck and stops at cargo', ()
   assert.ok(Math.abs(eyes.at(-1)[0] - 2.95) < .001, 'stopped by the crate');
   assert.deepEqual(walk(WALK), eyes, 'deterministic');
 });
+
+// Issue #151: the lift slab's solid rises with it. Hold forward into the
+// closed lift, open it, and keep walking: the body passes in the first frame
+// whose slab underside clears its 1.8 m height, and not before. The slab
+// travels 1.5 lift units per second, eased by smoothstep up to 3.94 m.
+test('replay: the rising lift door blocks until its underside clears the head', () => {
+  const w = instance();
+  w.init(0);
+  const f = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const step = () => (w.frame(.05, 1 << 2, 0, 0, 0, 0, 1), f[18]);
+  for (let i = 0; i < 120; i++) step();
+  assert.ok(Math.abs(f[18] + 11.75) < .001, 'stopped at the closed slab');
+  w.interact();
+  const z = Array.from({length: 30}, step);
+  const underside = k => { const t = Math.min(1, .075 * (k + 1)); return t * t * (3 - 2 * t) * 3.94; };
+  const clear = z.findIndex((_, k) => underside(k) > 1.8);
+  assert.ok(z.slice(0, clear).every(v => Math.abs(v + 11.75) < .001), 'held while the slab was lower');
+  assert.ok(z[clear] < -11.76, `passes at ${underside(clear).toFixed(2)} m`);
+});
