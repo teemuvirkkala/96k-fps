@@ -487,7 +487,10 @@ impl Materials {
                                 // Later instructions may overwrite this register.
                                 self.height[m][i] = at(d, i);
                             }
-                            let dx = at(d, py * ts + (px + 1) % ts) - at(d, py * ts + (px + ts - 1) % ts);
+                            // Wrap across the left and right edges without dividing.
+                            let right = if px + 1 == ts { 0 } else { px + 1 };
+                            let left = if px == 0 { ts - 1 } else { px - 1 };
+                            let dx = at(d, py * ts + right) - at(d, py * ts + left);
                             let dy = at(d, up + px) - at(d, down + px);
                             let (nx, ny) = (-dx * k, -dy * k);
                             let l = 1.0 / sqr(nx * nx + ny * ny + 1.0);
