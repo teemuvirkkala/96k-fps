@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {BUDGET, packerNotice} from '../tools/budget.mjs';
 import {estimate, pack, readPage, readSettings, unpacker} from '../tools/cm/pack.mjs';
 
 const {js, wasm} = readPage(readFileSync(new URL('../dist/index.html', import.meta.url)));
@@ -36,6 +37,13 @@ test('the unpacker uses only arithmetic that every engine rounds alike', () => {
   const calls = new Set(unpacker().match(/Math\.\w+/g));
   assert.deepEqual([...calls].sort(), ['Math.floor', 'Math.imul']);
   assert.ok(!unpacker().includes('**'));
+});
+
+test('the build asks for this packer from 90% of the budget', () => {
+  assert.equal(packerNotice(Math.floor(BUDGET * .9)), null);
+  assert.match(packerNotice(Math.ceil(BUDGET * .9)), /90\.0%.*tools\/cm\/README\.md/);
+  assert.match(packerNotice(BUDGET + 1), /tools\/cm\/README\.md/);
+  assert.match(readFileSync(new URL('../tools/build.mjs', import.meta.url), 'utf8'), /packerNotice\(html\.length\)/);
 });
 
 test('the game page does not contain the experiment', () => {

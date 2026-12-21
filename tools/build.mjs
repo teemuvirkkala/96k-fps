@@ -18,8 +18,8 @@ import {compileWeapons, glassAxis} from './compile-weapons.mjs';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
+import {BUDGET, packerNotice} from './budget.mjs';
 
-export const BUDGET = 96 * 1024;
 const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
 const debug = process.argv.includes('--debug');
@@ -143,6 +143,9 @@ const rows = [
 console.log('part'.padEnd(22) + 'raw'.padStart(8) + 'packed'.padStart(9));
 for (const [name, r, p] of rows) console.log(name.padEnd(22) + String(r).padStart(8) + String(p).padStart(9));
 console.log(`version ${version}, budget used: ${(100 * html.length / BUDGET).toFixed(1)}% of ${BUDGET} bytes`);
+const notice = packerNotice(html.length);
+// GitHub Actions shows ::warning lines on the run and the pull request.
+if (notice) console.warn((process.env.GITHUB_ACTIONS ? '::warning title=Page size::' : 'warning: ') + notice);
 const sizeReport = JSON.stringify(Object.fromEntries(rows.map(([n, r, p]) => [n, {raw: r, packed: p}])), null, 2) + '\n';
 writeFileSync(at('dist/size.json'), sizeReport);
 if (reportPath) {
