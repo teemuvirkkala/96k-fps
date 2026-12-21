@@ -82,7 +82,7 @@ const glsl = (f) => {
 };
 
 // 3. Bundle the game modules into the single inline script, with shaders inlined.
-const result = buildSync({
+const options = {
   entryPoints: [at('src/game.js')],
   bundle: true,
   write: false,
@@ -104,7 +104,8 @@ const result = buildSync({
     DIAGNOSTICS: JSON.stringify(diagnostics),
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),
   },
-});
+};
+const result = buildSync(options);
 const jsBytes = Buffer.from(result.outputFiles[0].contents);
 
 // 4. Payload.
@@ -145,6 +146,11 @@ if (reportPath) {
   const destination = resolve(process.cwd(), reportPath);
   mkdirSync(dirname(destination), {recursive: true});
   writeFileSync(destination, sizeReport);
+}
+if (process.argv.includes('--systems')) {
+  const {systemSize} = await import('./system-size.mjs');
+  const report = await systemSize({options, at, jsBytes, wasm, raw, payload, html, budget: BUDGET});
+  writeFileSync(at('target/system-size.json'), JSON.stringify(report, null, 2) + '\n');
 }
 if (html.length > BUDGET) {
   console.error(`dist/index.html is ${html.length - BUDGET} bytes over budget`);

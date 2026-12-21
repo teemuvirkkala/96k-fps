@@ -67,6 +67,13 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 
 ## Size
 
+Run `npm run system-size` to compare each system with the
+[rough budget](docs/spec/concept.md#rough-budget). It rebuilds the release page,
+prints bytes and KiB by system and component, and saves the estimates in
+`target/system-size.json`. The total and remaining bytes are exact. Shared
+compression and inlining make the breakdown approximate. See
+[ADR-0045](docs/adr/0045-system-size.md) for how to interpret it.
+
 [Measure an asset, its variant and another placement](docs/adr/0025-asset-size.md) with `npm run asset-size`.
 
 `npm run build` prints this table and fails if the page goes over budget.
