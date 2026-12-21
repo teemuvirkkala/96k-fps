@@ -239,13 +239,17 @@ pub extern "C" fn texture_size() -> usize {
     unsafe { (*(&raw const STATE)).materials.ts }
 }
 
-// size is the map side: 1024 for sharper maps, anything else for the
-// default. Returns the vertex count, or 0 if the memory for the maps cannot grow.
+// Unspecified sizes use the build default, including large-map diagnostics.
+// Returns the vertex count or zero on allocation failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn init(size: i32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    if !s.materials.allocate(if size == 1024 { 1024 } else { DEFAULT_SIZE }) {
+    let side = match size {
+        256 | 512 | 1024 => size as usize,
+        _ => DEFAULT_SIZE,
+    };
+    if !s.materials.allocate(side) {
         return 0;
     }
     let mut p = 0;

@@ -5,7 +5,17 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.18.0-alpha** pairs Hadal Echo’s teal corridor lighting and mint guide
+**Version 0.20.0-alpha** adds a faster texture setting and startup timings.
+Open **Pause → Textures (reloads)** and choose **256** for a faster start,
+**512** for the default or **1024** for sharper materials. The choice persists.
+
+Under **About**, compare **Ready** across reloads. **Generation** includes
+materials, geometry and lighting. **Wait** includes time spent in the initial
+menu or waiting for landscape. After playing, reopen Pause to see the first
+frame submission time. GPU work may finish later.
+See [startup measurements](docs/adr/0041-startup.md).
+
+The game pairs Hadal Echo’s teal corridor lighting and mint guide
 strips with Black Smoker’s gunmetal and copper Splitrail. The amber reticle
 turns red-orange while charging High Power.
 
@@ -54,10 +64,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 42,634 | 18,354 |
-| wasm | 42,213 | 22,732 |
-| Payload (JS + wasm together) | 84,850 | 43,064 |
-| **dist/index.html** | | **43,828 (44.6% of the budget)** |
+| JS + shaders | 43,094 | 18,555 |
+| wasm | 42,937 | 23,010 |
+| Payload (JS + wasm together) | 86,034 | 43,515 |
+| **dist/index.html** | | **44,279 (45.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

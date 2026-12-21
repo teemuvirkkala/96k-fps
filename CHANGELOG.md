@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.20.0-alpha
+
+- Choose 256² textures for faster startup on phones. The default stays at 512² and existing 1024² choices carry over.
+- See setup time, generation, uploads and first frame submission in the pause menu ([ADR-0041](docs/adr/0041-startup.md)).
+
 ## 0.19.0-alpha
 
 - Rust owns the scope, its zoom and aim sensitivity ([ADR-0040](docs/adr/0040-rust-scope.md)). The same timed aim and fire actions give the same camera and hits with reduced motion on or off and at any frame rate.

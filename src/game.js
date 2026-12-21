@@ -7,6 +7,14 @@ import {compileProgram, createPostPass} from './render.js';
 // Runs inside the packed page. The loader passes the wasm bytes as `W`;
 // the build replaces VS and FS with the minified shaders.
 /* global W, Z, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
+// Milliseconds from navigation. Upload and frame times measure CPU submission.
+let previous = 0, timings = '';
+function stage(name) {
+  const end = performance.now();
+  timings += name + ' ' + Math.round(end - previous) + ' ms. ';
+  previous = end;
+}
+stage('Boot');
 const c = document.querySelector('canvas');
 const {hud, bytes, updateFrameStats} = createHud();
 // Laptops with two GPUs may otherwise give the page the slower one. The scene
@@ -14,12 +22,19 @@ const {hud, bytes, updateFrameStats} = createHud();
 const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialias: false, depth: false});
 if (!gl) throw 'WebGL2 is not available';
 
+stage('WebGL');
 WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
-  // Sharper 1024 maps when chosen in the pause menu, or 512 if memory runs out.
+  stage('Wasm');
   let side = 512;
-  try { if (localStorage.maps == 1) side = 1024; } catch {}
+  try {
+    const saved = +localStorage.maps;
+    if (saved == 1 || saved == 1024) side = 1024; // Legacy toggle stored 1.
+    if (saved == 256) side = 256;
+  } catch {}
   let n = e.init(DIAGNOSTICS ? 0 : side);
-  if (!n) n = e.init(side = 512);
+  while (!n && side > 256) n = e.init(side /= 2);
+  if (!n) throw Error('Texture allocation failed');
+  stage('Generation');
   const boost = document.createElement('div');
   boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
   document.body.append(boost);
@@ -44,6 +59,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   let age = 1, removed = 0, x, y, z;
   let hitUntil = 0, hitPower = 0;
 
+  stage('Shaders');
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, e.ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);
@@ -95,6 +111,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.uniform1i(u('I'), 3);
 
+  stage('Uploads');
   // Shadow maps: one depth layer per light, sampled with hardware comparison.
   // The light's projection mirrors the image, so back-face culling keeps the
   // faces turned away from the light: surfaces facing it never shadow themselves.
@@ -165,16 +182,21 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  });
+  }, side);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
   // queries are reused, uniforms are read from F at an offset.
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = [], spare = [];
   const MESH = 1, CONTACT = 2, SHADOW = 4;
+  stage('Setup');
+  const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ';
+  input.startup.textContent = ready + timings;
+  let starting = true;
   const loop = (now) => {
     if (!DIAGNOSTICS) requestAnimationFrame(loop);
     if (input.paused) return;
+    if (starting) stage('Wait');
     const dt = last ? (now - last) / 1000 : 0;
     if (!last) second = now;
     last = now;
@@ -382,6 +404,11 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       pass(null, w, h, 6, 7, 0, 0, 2);
     }
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
+    if (starting) {
+      starting = false;
+      stage('Draw');
+      input.startup.textContent = ready + timings + 'Frame submitted at ' + Math.round(previous) + ' ms.';
+    }
   };
   if (DIAGNOSTICS) globalThis.capture.ready(loop, gl, () => !!hdr);
   else requestAnimationFrame(loop);

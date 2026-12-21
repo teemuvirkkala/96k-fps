@@ -41,6 +41,7 @@
 | [ADR-0038](0038-shot-damage.md) | Resolve damage, piercing and armor; launch bolts in Rust | Scope pose superseded by ADR-0040 |
 | [ADR-0039](0039-room-graph.md) | Compile rooms as a graph of openings and connectors | Accepted |
 | [ADR-0040](0040-rust-scope.md) | Own the scope, zoom and aim sensitivity in Rust | Accepted |
+| [ADR-0041](0041-startup.md) | Offer 256² maps and report startup time | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

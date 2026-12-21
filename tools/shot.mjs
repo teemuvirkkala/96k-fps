@@ -116,7 +116,18 @@ for (const [name, options] of [
   page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error(name, 'console:', m.text()));
   await page.goto(base);
-  if (options.hasTouch) await page.getByText("Resume", {exact:true}).click();
+  if (options.hasTouch) {
+    const maps = page.getByLabel('Textures (reloads)');
+    await maps.waitFor();
+    if (await maps.inputValue() != '512') throw Error('Expected default maps');
+    await Promise.all([page.waitForEvent('load'), maps.selectOption('256')]);
+    await page.getByText('Resume', {exact:true}).click();
+  }
+  const side = options.hasTouch ? 256 : 512;
+  await page.waitForFunction(side => {
+    const text = document.querySelector('dialog')?.textContent || '';
+    return text.includes('(' + side + '²)') && text.includes('Frame submitted at');
+  }, side);
   await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent))
       .catch(async () => { failed = true; console.error(name, 'HUD:', await page.textContent('#h')); });
   await page.screenshot({path: `${out}${name}-start.png`});
