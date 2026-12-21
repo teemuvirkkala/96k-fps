@@ -403,7 +403,9 @@ Removing the sealed panel behind spawn exposes the end wall.
 Use the [fixed-camera diagnostics](../material-diagnostics.md) to compare generated maps,
 sampling and lighting on the same pixels.
 
-The pause menu selects the material resolution for the next load.
+The pause menu selects the material resolution for the next load. Every load
+starts with 256² maps; 512² or 1024² are generated in a worker after the first
+frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
 quadruples the texels processed by the Rust generator. Recipe dimensions

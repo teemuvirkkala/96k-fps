@@ -1,6 +1,7 @@
 # ADR-0041 — Offer 256² maps and report startup time
 
-Accepted. Extends [ADR-0036](0036-runtime-map-size.md).
+Accepted. Extends [ADR-0036](0036-runtime-map-size.md). [ADR-0044](0044-progressive-maps.md) amends
+it: every load starts at 256² and refines to the selected side in a worker.
 
 ## Decision
 

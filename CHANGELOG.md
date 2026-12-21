@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.23.0-alpha
+
+- Play starts with 256² textures at every setting. The selected 512² or 1024² textures are generated in a background worker and swap in without a pause ([ADR-0044](docs/adr/0044-progressive-maps.md)). 1024² no longer generates 512² first, and a failure keeps the 256² textures.
+- The pause menu reports when the selected textures arrived, or why they did not.
+
 ## 0.22.0-alpha
 
 - Author maps as versioned JSON in `assets/maps`: room templates with inheritance, maps, reusable assemblies, doors, boosts, cargo and decoration seeds ([ADR-0043](docs/adr/0043-map-sources.md)).

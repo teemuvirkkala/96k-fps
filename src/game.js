@@ -4,6 +4,7 @@ import {createOverlay} from './overlay.js';
 import {createInput} from './input.js';
 import {weapons} from './weapons.js';
 import {compileProgram, createPostPass} from './render.js';
+import {createMaterials, savedSide, workerProducer} from './refine.js';
 // Runs inside the packed page. The loader passes the wasm bytes as `W`;
 // the build replaces VS and FS with the minified shaders.
 /* global W, Z, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
@@ -23,17 +24,13 @@ const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialia
 if (!gl) throw 'WebGL2 is not available';
 
 stage('WebGL');
-WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
+WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Wasm');
-  let side = 512;
-  try {
-    const saved = +localStorage.maps;
-    if (saved == 1 || saved == 1024) side = 1024; // Legacy toggle stored 1.
-    if (saved == 256) side = 256;
-  } catch {}
-  let n = e.init(DIAGNOSTICS ? 0 : side);
-  while (!n && side > 256) n = e.init(side /= 2);
-  if (!n) throw Error('Texture allocation failed');
+  // The game always starts at 256²; a larger selection follows in the
+  // background after the first frame (ADR-0044). Diagnostics use the build default.
+  const target = savedSide(() => localStorage.maps);
+  let side = 256, n = e.init(DIAGNOSTICS ? 0 : side);
+  if (!n) throw hud.textContent = 'Texture allocation failed';
   stage('Generation');
   const boost = document.createElement('div');
   boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
@@ -74,19 +71,15 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   // neither helped on the oblique deck (issue #34).
   const af = gl.getExtension('EXT_texture_filter_anisotropic'),
       aniso = af && Math.min(8, gl.getParameter(af.MAX_TEXTURE_MAX_ANISOTROPY_EXT));
-  for (let i = 0; i < 2; i++) {
-    const T = gl.TEXTURE_2D_ARRAY;
-    gl.activeTexture(gl.TEXTURE0 + i);
-    gl.bindTexture(T, gl.createTexture());
-    gl.texStorage3D(T, Math.log2(side) + 1, i ? gl.RGBA8 : gl.SRGB8_ALPHA8, side, side, 10);
-    gl.texSubImage3D(T, 0, 0, 0, 0, side, side, 10, gl.RGBA, gl.UNSIGNED_BYTE,
-        new Uint8Array(M, e.ptr(i ? PTR_NORMALS : PTR_ALBEDO), 10 * side * side * 4));
-    gl.generateMipmap(T);
-    gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  const materials = createMaterials(gl, (T) => {
     if (DIAGNOSTICS) globalThis.capture.filter(gl, af, T);
     else if (af) gl.texParameterf(T, af.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
-    gl.uniform1i(u('AB'[i]), i);
-  }
+  }, workerProducer(module, [PTR_ALBEDO, PTR_NORMALS]));
+  const layers = (i) => new Uint8Array(M, e.ptr(i), 10 * side * side * 4);
+  materials.fill(side, layers(PTR_ALBEDO), layers(PTR_NORMALS));
+  // A lost context invalidates the job; the live pair stays as it was.
+  c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
+  for (let i = 0; i < 2; i++) gl.uniform1i(u('AB'[i]), i);
 
   // Linear RGBA8 images from wasm: the repeating detail map for all
   // non-luminous surfaces, and the contact map (no mipmaps).
@@ -182,7 +175,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  }, side);
+  }, DIAGNOSTICS ? side : target);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
@@ -191,7 +184,8 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const MESH = 1, CONTACT = 2, SHADOW = 4;
   stage('Setup');
   const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ';
-  input.startup.textContent = ready + timings;
+  let submitted = '';
+  (materials.onchange = () => input.startup.textContent = ready + timings + submitted + materials.text)();
   let starting = true;
   const loop = (now) => {
     if (!DIAGNOSTICS) requestAnimationFrame(loop);
@@ -318,6 +312,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     if (changed & SHADOW) shadows = 1;
 
+    materials.frame();
     if (tq) {
       queries.push(spare.pop() || gl.createQuery());
       gl.beginQuery(tq.TIME_ELAPSED_EXT, queries.at(-1));
@@ -407,7 +402,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     if (starting) {
       starting = false;
       stage('Draw');
-      input.startup.textContent = ready + timings + 'Frame submitted at ' + Math.round(previous) + ' ms.';
+      submitted = 'Frame submitted at ' + Math.round(previous) + ' ms. ';
+      if (!DIAGNOSTICS && target > side) materials.refine(target);
+      materials.onchange();
     }
   };
   if (DIAGNOSTICS) globalThis.capture.ready(loop, gl, () => !!hdr);

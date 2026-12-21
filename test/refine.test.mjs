@@ -1,0 +1,424 @@
+// Progressive material maps (issue #166, ADR-0044): the page starts at 256²
+// and swaps in the selected side from a private Wasm instance. Checks the
+// request sequences, staged uploads, failures and the swap, and that play
+// across the swap matches a run that never refines.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {inflateRawSync} from 'node:zlib';
+import {LAYERS, createMaterials, produce, savedSide} from '../src/refine.js';
+
+const html = readFileSync(new URL('../dist/index.html', import.meta.url));
+const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
+const raw = inflateRawSync(html.subarray(html.length - packed));
+const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
+const js = raw.subarray(3, 3 + jsLength).toString();
+const module = new WebAssembly.Module(raw.subarray(3 + jsLength));
+// PTR_ALBEDO and PTR_NORMALS in the generated layout.
+const PTRS = [0, 1];
+const TEXTURE0 = 0x84C0, OUT_OF_MEMORY = 0x505;
+
+// Records texture objects and their level-0 bytes. Other constants read as
+// their names and other calls are recorded and ignored.
+function fakeGL({oom = () => false, cost = () => {}} = {}) {
+  const calls = [], live = new Set(), bound = {};
+  let active = TEXTURE0, error = 0, id = 0;
+  const target = {
+    TEXTURE0, TEXTURE9: TEXTURE0 + 9, OUT_OF_MEMORY,
+    getProgramParameter: () => true,
+    getInternalformatParameter: () => [4],
+    getUniformLocation: (_, name) => name,
+    createTexture() {
+      const t = {id: ++id};
+      live.add(t);
+      return t;
+    },
+    deleteTexture: t => live.delete(t),
+    activeTexture: unit => active = unit,
+    bindTexture: (_, t) => bound[active] = t,
+    texStorage3D(_, levels, format, side, h, depth) {
+      if (levels == 1) return;
+      Object.assign(bound[active], {levels, format, side, data: new Uint8Array(side * side * depth * 4)});
+      if (oom(side)) error = OUT_OF_MEMORY;
+    },
+    texSubImage3D(_, level, x, y, z, w, h, d, format, type, data) {
+      const t = bound[active];
+      cost(h);
+      assert.equal(data.length, w * h * d * 4);
+      t.data.set(data, ((z * t.side + y) * t.side + x) * 4);
+    },
+    getError() {
+      const e = error;
+      error = 0;
+      return e;
+    },
+  };
+  const gl = new Proxy(target, {get(o, k) {
+    if (typeof k != 'string') return undefined;
+    if (k in o) return typeof o[k] == 'function' ? (...a) => (calls.push([k, ...a]), o[k](...a)) : o[k];
+    return /^[A-Z0-9_]+$/.test(k) ? k : (...a) => void calls.push([k, ...a]);
+  }});
+  const storage = () => calls.filter(c => c[0] == 'texStorage3D' && c[2] > 1).map(c => c[4]);
+  return {gl, calls, live, bound, storage};
+}
+
+// A producer whose replies the test delivers by hand.
+function manual() {
+  const log = [], p = {log, live: 0};
+  p.make = (receive, fail) => {
+    Object.assign(p, {receive, fail});
+    p.live++;
+    return {request: m => log.push(m), dispose: () => p.live--};
+  };
+  return p;
+}
+const reply = (m, side = m.side, n = 4 * side * side) =>
+  ({...m, side, albedo: new ArrayBuffer(n), normals: new ArrayBuffer(n)});
+
+// The real worker body with a private instance; messages wait for pump().
+function inProcess() {
+  const toWorker = [], toMain = [], stats = {inits: 0, live: 0};
+  const make = (receive) => {
+    const self = {postMessage: m => toMain.push(m)};
+    produce(self);
+    toWorker.push({module, ptrs: PTRS});
+    stats.live++;
+    let gone = false;
+    stats.pump = () => {
+      while (!gone && (toWorker.length || toMain.length)) {
+        if (toWorker.length) self.onmessage({data: toWorker.shift()});
+        else receive(toMain.shift());
+      }
+    };
+    return {request: m => toWorker.push(m), dispose: () => (gone = true, stats.live--)};
+  };
+  return {make, stats};
+}
+
+const run = (materials, frames, pump = () => {}) => {
+  for (let i = 0; i < frames; i++) pump(), materials.frame();
+};
+
+test('the saved choice maps legacy, missing and blocked storage', () => {
+  const read = v => () => v;
+  assert.deepEqual(['256', '512', '1024', '1', '0', undefined, '', '2048', 'x'].map(v => savedSide(read(v))),
+      [256, 512, 1024, 1024, 512, 512, 512, 512, 512]);
+  assert.equal(savedSide(() => { throw new Error('SecurityError'); }), 512);
+});
+
+test('refinement requests one layer at a time and swaps both arrays together', () => {
+  for (const side of [512, 1024]) {
+    const {gl, live, bound, storage} = fakeGL(), p = manual();
+    const m = createMaterials(gl, () => {}, p.make, () => 0);
+    m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+    const initial = [bound[TEXTURE0], bound[TEXTURE0 + 1]];
+    m.refine(side);
+    assert.equal(m.text, `Textures ${side}² loading. `);
+    for (const layer of LAYERS) {
+      assert.deepEqual(p.log.at(-1), {job: 1, side, layer}, 'the next layer follows an upload');
+      p.receive(reply(p.log.at(-1)));
+      // A paused game (menu or portrait) calls no frames: nothing more is requested.
+      assert.equal(p.log.length, LAYERS.indexOf(layer) + 1, 'one outstanding layer');
+      run(m, 40);
+      assert.deepEqual([bound[TEXTURE0], bound[TEXTURE0 + 1]], m.side == 256 ? initial : [bound[TEXTURE0], bound[TEXTURE0 + 1]]);
+    }
+    assert.equal(m.side, side);
+    assert.deepEqual(storage(), [256, 256, side, side], 'no other base size is allocated');
+    assert.equal(bound[TEXTURE0].side, side);
+    assert.equal(bound[TEXTURE0 + 1].side, side);
+    assert.equal(bound[TEXTURE0].format, 'SRGB8_ALPHA8');
+    assert.equal(bound[TEXTURE0 + 1].format, 'RGBA8');
+    assert.equal(bound[TEXTURE0].levels, Math.log2(side) + 1);
+    assert.equal(live.size, 2, 'the 256 pair is released');
+    assert.equal(p.live, 0, 'the producer is released');
+    assert.match(m.text, new RegExp(`^Textures ${side}² at \\d+ ms: generation \\d+ ms, uploads \\d+ ms, mipmaps \\d+ ms\\. $`));
+  }
+});
+
+test('the swap happens at one frame boundary after both mip chains are built', () => {
+  const {gl, calls, bound} = fakeGL(), p = manual();
+  const m = createMaterials(gl, () => {}, p.make, () => 0);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  const old = bound[TEXTURE0];
+  m.refine(512);
+  const frames = [];
+  for (let i = 0; i < 500 && m.side == 256; i++) {
+    if (!p.log.at(-1).sent) p.log.at(-1).sent = p.receive(reply(p.log.at(-1))) ?? 1;
+    calls.length = 0;
+    m.frame();
+    frames.push(calls.map(c => c[0]).filter(k => k != 'activeTexture'));
+  }
+  const swap = frames.pop(), mip = frames.pop();
+  assert.deepEqual(swap, ['bindTexture', 'bindTexture', 'deleteTexture', 'deleteTexture'], 'both bindings switch together');
+  assert.deepEqual(mip, ['bindTexture', 'generateMipmap', 'bindTexture', 'generateMipmap'], 'mip chains before the swap');
+  const uploads = frames.filter(f => f.includes('texSubImage3D'));
+  assert.ok(uploads.every(f => f.filter(k => k == 'texSubImage3D').length == 2), 'each band reaches both arrays');
+  assert.ok(frames.every(f => !f.includes('generateMipmap') && !f.includes('deleteTexture')));
+  assert.equal(m.side, 512);
+  assert.notEqual(bound[TEXTURE0], old);
+  calls.length = 0;
+  m.frame();
+  assert.deepEqual(calls, [], 'nothing left to do');
+});
+
+test('uploads stay within the measured budget and cover every row once', () => {
+  // Each upload costs 1 ms per 64 rows: a 4 ms budget settles at 256 rows.
+  let clock = 0;
+  const {gl, calls} = fakeGL({cost: rows => clock += rows / 64}), p = manual();
+  const m = createMaterials(gl, () => {}, p.make, () => clock, 4);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  m.refine(1024);
+  p.receive(reply(p.log.at(-1)));
+  const bands = [];
+  while (p.log.length == 1) {
+    calls.length = 0;
+    m.frame();
+    bands.push(calls.filter(c => c[0] == 'texSubImage3D').map(c => [c[4], c[7]])[0]);
+  }
+  bands.reduce((y, [at, h]) => (assert.equal(at, y), y + h), 0);
+  assert.equal(bands.reduce((a, [, h]) => a + h, 0), 1024, 'every row of the layer once');
+  // Two arrays per band: 128 rows each keep the frame at 4 ms.
+  assert.ok(bands.slice(1, -1).every(([, h]) => h == 128), 'bands follow the budget: ' + bands.map(b => b[1]));
+});
+
+test('failures keep the working pair and release partial resources', () => {
+  const cases = {
+    error: p => p.receive({...p.log.at(-1), error: 'allocation'}),
+    'wrong length': p => p.receive(reply(p.log.at(-1), 1024, 100)),
+    'wrong side': p => p.receive(reply(p.log.at(-1), 512)),
+    'not buffers': p => p.receive({...p.log.at(-1), albedo: [], normals: []}),
+    'worker crash': p => p.fail('worker'),
+    'context lost': (p, m) => m.cancel('context lost'),
+  };
+  for (const [name, inject] of Object.entries(cases)) for (const after of [0, 3]) {
+    const {gl, live, bound, storage} = fakeGL(), p = manual();
+    const m = createMaterials(gl, () => {}, p.make, () => 0);
+    m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+    const initial = bound[TEXTURE0];
+    m.refine(1024);
+    for (let i = 0; i < after; i++) p.receive(reply(p.log.at(-1))), run(m, 40);
+    inject(p, m);
+    run(m, 5);
+    assert.equal(m.side, 256, name);
+    assert.equal(bound[TEXTURE0], initial, name);
+    assert.equal(live.size, 2, name + ': partial arrays are deleted');
+    assert.equal(p.live, 0, name + ': the producer is released');
+    assert.match(m.text, /^Textures stay 256² \(.+\)\. $/, name);
+    assert.ok(!storage().includes(512), name + ': no 512 fallback');
+    // A late reply after the failure is rejected and changes nothing.
+    const requests = p.log.length;
+    p.receive(reply({job: 1, side: 1024, layer: LAYERS[after]}));
+    run(m, 40);
+    assert.equal(p.log.length, requests, name);
+    assert.equal(live.size, 2, name);
+  }
+});
+
+test('stale, duplicate and unexpected replies are rejected', () => {
+  const {gl, live} = fakeGL(), p = manual();
+  const m = createMaterials(gl, () => {}, p.make, () => 0);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  m.refine(512);
+  m.refine(512); // A second request replaces the first job.
+  assert.deepEqual(p.log.map(q => q.job), [1, 2]);
+  p.receive(reply({job: 1, side: 512, layer: 0}));
+  p.receive(reply({job: 2, side: 512, layer: 6}));
+  p.receive(reply({job: 2, side: 512, layer: 1}));
+  p.receive(null);
+  assert.equal(m.rejected, 4);
+  p.receive(reply({job: 2, side: 512, layer: 0}));
+  p.receive(reply({job: 2, side: 512, layer: 0}));
+  assert.equal(m.rejected, 5, 'a duplicate is rejected');
+  for (let i = 0; i < 200 && m.side == 256; i++) {
+    m.frame();
+    const q = p.log.at(-1);
+    if (q.layer != 0 && !q.done) q.done = p.receive(reply(q)) ?? 1;
+  }
+  assert.equal(m.side, 512);
+  assert.equal(live.size, 2);
+});
+
+test('allocation failure and a producer that cannot start keep 256', () => {
+  const {gl, live, storage} = fakeGL({oom: side => side == 1024}), p = manual();
+  const m = createMaterials(gl, () => {}, p.make, () => 0);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  m.refine(1024);
+  p.receive(reply(p.log.at(-1)));
+  run(m, 3);
+  assert.equal(m.text, 'Textures stay 256² (allocation). ');
+  assert.equal(live.size, 2);
+  assert.deepEqual(storage(), [256, 256, 1024, 1024], 'no smaller retry');
+  m.refine(1024);
+  assert.equal(p.log.length, 2, 'the player may retry; nothing retries on its own');
+  const broken = createMaterials(gl, () => {}, () => { throw new DOMException('blocked'); }, () => 0);
+  broken.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  broken.refine(512);
+  assert.equal(broken.text, 'Textures stay 256² (worker). ');
+});
+
+test('repeated attempts leak no textures or producers', () => {
+  const {gl, live} = fakeGL(), p = manual();
+  const m = createMaterials(gl, () => {}, p.make, () => 0);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  for (let k = 0; k < 6; k++) {
+    m.refine(512);
+    for (let i = 0; i < k; i++) p.receive(reply(p.log.at(-1))), run(m, 40);
+    if (k % 2) m.cancel('reload');
+  }
+  m.refine(512);
+  for (const _ of LAYERS) p.receive(reply(p.log.at(-1))), run(m, 40);
+  run(m, 2);
+  assert.equal(m.side, 512);
+  assert.equal(live.size, 2);
+  assert.equal(p.live, 0);
+});
+
+test('the worker body gives the bytes of direct generation and rejects bad requests', () => {
+  const direct = new WebAssembly.Instance(module).exports;
+  for (const side of [512, 1024]) {
+    const {gl, bound} = fakeGL(), {make, stats} = inProcess();
+    const m = createMaterials(gl, () => {}, make, () => 0);
+    m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+    m.refine(side);
+    run(m, 200, () => stats.pump());
+    assert.equal(m.side, side);
+    assert.ok(direct.init(side));
+    const n = 10 * side * side * 4;
+    for (const i of [0, 1]) {
+      const expected = new Uint8Array(direct.memory.buffer, direct.ptr(PTRS[i]), n);
+      assert.ok(Buffer.from(bound[TEXTURE0 + i].data).equals(expected), `array ${i} at ${side}² matches direct generation`);
+    }
+  }
+  const out = [], self = {postMessage: m => out.push(m)};
+  produce(self);
+  self.onmessage({data: {module, ptrs: PTRS}});
+  for (const [side, layer] of [[2048, 0], [512, 6], [512, 10], [512, -1], [300, 1]])
+    self.onmessage({data: {job: 1, side, layer}});
+  assert.deepEqual(out.map(m => m.error), Array(5).fill('request'));
+  self.onmessage({data: {job: 3, side: 512, layer: 9}});
+  self.onmessage({data: {job: 4, side: 512, layer: 9}});
+  assert.ok(Buffer.from(out[5].albedo).equals(Buffer.from(out[6].albedo)), 'repeated layers match');
+  assert.equal(out[5].albedo.byteLength, 4 * 512 * 512);
+});
+
+// The packed page with a fake Worker that runs the real Blob source.
+function page(maps, script = []) {
+  const {gl, live, bound, storage} = fakeGL();
+  const live0 = new WebAssembly.Instance(module).exports, inits = [], bits = [];
+  const e = {...live0,
+    init: s => (inits.push(s), live0.init(s)),
+    weapon_update: now => (bits.push(live0.weapon_update(now)), bits.at(-1)),
+  };
+  const blobs = [], toWorker = [], toMain = [], workers = [], texts = [];
+  const worker = {inits: 0};
+  class Blob { constructor(parts) { this.text = parts.join(''); } }
+  class Worker {
+    constructor(url) {
+      // Structured clone into this realm, as a browser delivers it.
+      this.self = {postMessage: (m, transfer) => toMain.push([this, structuredClone(m, {transfer})])};
+      runInNewContext(blobs[url.slice(5)].text, {self: this.self, WebAssembly});
+      workers.push(this);
+    }
+    postMessage(m) { toWorker.push([this, m]); }
+    terminate() { this.dead = true; }
+  }
+  const pump = () => {
+    while (toWorker.length || toMain.length) {
+      if (toWorker.length) {
+        const [w, m] = toWorker.shift();
+        if (!w.dead) w.self.onmessage({data: m});
+      } else {
+        const [w, m] = toMain.shift();
+        if (!w.dead) w.onmessage({data: m});
+      }
+    }
+  };
+  const noop = () => {};
+  const gun = new Proxy({getProgramParameter: () => true, createRadialGradient: () => ({addColorStop: noop})},
+      {get: (o, k) => o[k] ?? noop});
+  const element = () => {
+    const el = {style: {}, children: [], append: noop, setAttribute: noop, after: noop, querySelector: element,
+      getContext: () => gun, clientWidth: 640, clientHeight: 360, addEventListener: noop};
+    texts.push(el);
+    return el;
+  };
+  const canvas = {...element(), getContext: () => gl};
+  const window = {};
+  const localStorage = maps === Error ? undefined : {maps};
+  let clock = 0, tick;
+  runInNewContext(js, {
+    performance: {now: () => clock}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element,
+      createElement: element, body: {append: noop}},
+    URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {}, location: {hash: '', search: ''},
+    // Cloned replies arrive as this realm's buffers: the page checks them against this ArrayBuffer.
+    devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
+    get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
+    URL: {createObjectURL: b => 'blob:' + (blobs.push(b) - 1), revokeObjectURL: noop},
+    requestAnimationFrame: callback => { tick = now => callback(clock = now); },
+    W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module, instance: {exports: e}})})},
+  });
+  const F = () => new Float32Array(live0.memory.buffer, live0.ptr(3), 96).slice();
+  const log = [];
+  let swapped = -1;
+  for (const [at, act] of script) {
+    act?.(live0, window);
+    tick(at);
+    pump();
+    log.push({at, frame: [...F()], bits: bits.at(-1), mesh: live0.mesh_count(), broken: live0.broken_lights(),
+      bolts: live0.projectile_count()});
+    if (swapped < 0 && bound[TEXTURE0].side > 256) swapped = at;
+  }
+  const status = texts.map(t => t.textContent).find(t => /^Ready at/.test(t ?? ''));
+  return {inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at)};
+}
+
+test('each saved choice starts at 256 and requests only its own side', () => {
+  const rows = [['256', null], ['512', 512], ['1024', 1024], ['1', 1024], ['0', 512], [undefined, 512], [Error, 512]];
+  for (const [maps, target] of rows) {
+    const p = page(maps);
+    p.tick(1);
+    assert.deepEqual(p.inits, [256], `${maps}: the live game generates 256 once`);
+    const messages = p.toWorker.map(([, m]) => m.module ? 'module' : {...m});
+    // The first frame starts the job: the module, then the first layer.
+    assert.deepEqual(messages, target ? ['module', {job: 1, side: target, layer: 0}] : [], String(maps));
+    assert.deepEqual(p.storage(), [256, 256]);
+  }
+});
+
+// Charge at the crate, fire, open the door and walk, as in build.test.mjs.
+const PLAY = [
+  [1, e => {
+    for (let i = 0; i < 2; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
+    for (let i = 0; i < 8; i++) e.frame(.1, 0, 1, 0, 0, 0, 1);
+    e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
+  }],
+  [201, e => (e.weapon_event(8, 201), e.weapon_event(3, 202))],
+  ...Array.from({length: 60}, (_, i) => [250 + i * 50]),
+  [3202, e => e.weapon_event(2, 3202)],
+  ...Array.from({length: 50}, (_, i) => [3250 + i * 50]),
+  [5800, e => e.interact()],
+  [5850, (e, w) => w.onkeydown({code: 'KeyW'})],
+  ...Array.from({length: 40}, (_, i) => [5900 + i * 50]),
+  [7950, (e, w) => w.onkeyup({code: 'KeyW'})],
+  [8000],
+];
+
+test('play across the swap matches a run that never refines', () => {
+  const control = page('256', PLAY);
+  assert.equal(control.swapped, -1);
+  assert.ok(control.log.at(-1).mesh != control.log[0].mesh, 'the charged shot destroys cargo');
+  assert.ok(control.log.some(r => r.bolts), 'a bolt flies');
+  for (const maps of ['512', '1024']) {
+    const p = page(maps, PLAY);
+    const side = +maps;
+    assert.ok(p.swapped > 201 && p.swapped < 3202, `${side}² swaps in while charging (${p.swapped} ms)`);
+    assert.deepEqual(p.log, control.log, `${side}: player, weapon, damage and collision outputs match`);
+    assert.equal(p.bound[TEXTURE0].side, side);
+    assert.deepEqual(p.storage(), [256, 256, side, side]);
+    assert.equal(p.live.size - (control.live.size - 2), 2, 'the 256 pair is released');
+    assert.ok(p.workers.every(w => w.dead), 'the worker is terminated');
+    assert.match(p.status, new RegExp(`\\(256²\\)\\..*Frame submitted at \\d+ ms\\. Textures ${side}² at \\d+ ms`));
+  }
+  assert.match(control.status, /\(256²\)\..*Frame submitted at \d+ ms\. $/);
+});
