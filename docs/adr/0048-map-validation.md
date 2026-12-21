@@ -124,6 +124,30 @@ then breaches its reinforced vault door. Its listing shows both states.
   breaking a box.
 - No operator declares an intentional drop yet; the operators of ADR-0046 add
   none. A drop is reported as one-way until one can declare it.
-- The shipped freight terminal is procedural, not a map. Its breach door stays
-  covered by `test/breach.test.mjs` and `test/connected.test.mjs`, before and
-  after it breaks.
+- The connected terminal is now loaded from `assets/maps/terminal.json`
+  (#156). Its breach door stays covered by `test/breach.test.mjs` and
+  `test/connected.test.mjs`, before and after it breaks.
+
+## Build performance (#190)
+
+The host validator reuses dense generation-stamped visited slots by grid
+column, with a separate height lookup for stacked surfaces. Parent steps are
+saved only when a path is needed; a failed leak check repeats its search with
+parents to keep the same deterministic diagnostic. The last gate search records
+every legal directed edge. A reverse traversal from the exact spawn node
+proves that each selected room position can return to it. When that proof
+fails, the original per-room searches still run, including their obstruction
+diagnostics. Static solids, supports and their column index are built once;
+door and connector plug geometry is indexed as an overlay for each state.
+
+Successful map outputs are cached under `OUT_DIR/map-cache-v1`. Each entry is
+keyed by its map source, shared map inputs, weapon table, host Rust sources,
+compiler and relevant Cargo settings. Build script rerun tracking still covers
+the source inputs. Every build loads and checks the catalog first. A hit
+regenerates all five outputs for that map. The connected terminal is resolved
+on a cache hit to supply its parts to level generation, while its successful
+walking check is reused. A missing, corrupt or old entry is compiled again.
+Failed validations are never saved. Set `MAP_CACHE=0` to disable reuse
+or `MAP_BENCH=1` for phase timings, search counts and cache hit reports in
+`cargo build -vv`. Both settings are host only. See
+[the measurements](../bench/map-validation.md) for reproduction and results.

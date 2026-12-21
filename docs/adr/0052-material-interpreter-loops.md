@@ -1,4 +1,4 @@
-# ADR-0051 — Run each material instruction in its own loop
+# ADR-0052 — Run each material instruction in its own loop
 
 Accepted (#167). Keeps [ADR-0004](0004-deterministic-generation.md): every map,
 mean and lighting probe keeps its bytes at 256², 512² and 1024².
@@ -85,7 +85,8 @@ is the instance memory after `init`:
 | 512² | 1043.8 [1035.1, 1084.6] → 271.6 [267.3, 282.8] | 1144.4 → 362.0 | 1137.0 → 356.4 | 36.4 MiB, unchanged |
 | 1024² | 4275.1 [4208.3, 4291.6] → 1262.8 [1222.4, 1328.6] | 4319.5 → 1365.9 | 4387.2 → 1308.0 | 129.4 MiB, unchanged |
 
-The page grows by 863 bytes from `main` (48,162), to 49,025 of 98,304. No Android phone or desktop
+The packed page sizes in the step table predate merging 0.29.0-alpha. On top of it
+the page grows by 849 bytes, from 48,282 to 49,131 of 98,304. No Android phone or desktop
 browser was available for these runs. The Ready, Generation and Upload timings
 on Chrome for Android listed in #167 still need to be measured on a device, with
 `npm run serve` and `adb reverse tcp:8000 tcp:8000`.

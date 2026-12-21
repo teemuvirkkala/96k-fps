@@ -85,8 +85,11 @@ if (process.argv.includes('--weapons')) {
     ['phone', {...devices['Pixel 7 landscape']}],
   ]) {
     const page = await browser.newPage(options);
-    page.setDefaultTimeout(60000);
+    page.setDefaultTimeout(180000);
     page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
+    // Keep material comparisons responsive on software WebGL while using the
+    // same texture resolution for both viewports and all equipped modes.
+    await page.addInitScript(() => { localStorage.maps = '256'; });
     await page.goto(base);
     if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
     await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
@@ -116,8 +119,8 @@ for (const [name, options] of [
 ]) {
   const page = await browser.newPage(options);
   // A full-resolution Pixel 7 frame can take seconds on software WebGL.
-  // Allow the HUD and screenshot to wait for several queued frames.
-  page.setDefaultTimeout(60000);
+  // Allow slow software WebGL to finish the 512² refinement before capture.
+  page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error(name, 'console:', m.text()));
   await page.goto(base);

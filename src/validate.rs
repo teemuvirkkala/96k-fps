@@ -24,8 +24,27 @@ use super::annex::DOOR_ARMOR;
 use super::graph::{rotate, Diagnostic, Graph, WALL};
 use super::maps::{Compiled, ObjectKind};
 use super::structure::{expand, Part, Sink, BOX, SOLID};
-use std::collections::{HashMap, VecDeque};
+use std::cell::{RefCell, RefMut};
+use std::collections::HashMap;
 use std::fmt::Write;
+use std::rc::Rc;
+use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+static SEARCHES: AtomicUsize = AtomicUsize::new(0);
+static VISITED: AtomicUsize = AtomicUsize::new(0);
+
+fn benchmarking() -> bool {
+    static ENABLED: OnceLock<bool> = OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("MAP_BENCH").as_deref() == Ok("1"))
+}
+
+fn peak_rss_kib() -> usize {
+    std::fs::read_to_string("/proc/self/status").ok()
+        .and_then(|status| status.lines().find(|line| line.starts_with("VmHWM:")).and_then(|line| line.split_whitespace().nth(1)).and_then(|n| n.parse().ok()))
+        .unwrap_or(0)
+}
 
 mod limits {
     include!("limits.rs");
@@ -198,8 +217,20 @@ pub struct Nav<'a> {
     pub geo: &'a Geometry,
     origin: [i32; 2],
     n: [usize; 2],
-    solids: Vec<Vec<u32>>,
-    supports: Vec<Vec<u32>>,
+    solids: Arc<Vec<Vec<u32>>>,
+    supports: Arc<Vec<Vec<u32>>>,
+    overlay_solids: HashMap<u32, Vec<u32>>,
+    overlay_supports: HashMap<u32, Vec<u32>>,
+    scratch: Rc<RefCell<SearchScratch>>,
+}
+
+struct NavIndex {
+    origin: [i32; 2],
+    n: [usize; 2],
+    solids: Arc<Vec<Vec<u32>>>,
+    supports: Arc<Vec<Vec<u32>>>,
+    solid_count: usize,
+    support_count: usize,
 }
 
 /// A feet position: grid column and floor height.
@@ -209,6 +240,64 @@ pub type Node = (u32, i32);
 pub struct Reach {
     pub nodes: Vec<Node>,
     parent: Vec<u32>,
+    /// (destination, source), including transitions to previously reached nodes.
+    edges: Vec<(u32, u32)>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Visit {
+    generation: u32,
+    z: i32,
+    index: u32,
+}
+
+#[derive(Default)]
+struct SearchScratch {
+    generation: u32,
+    first: Vec<Visit>,
+    extra: HashMap<Node, u32>,
+    reach: Reach,
+}
+
+impl Default for Reach {
+    fn default() -> Self {
+        Self { nodes: Vec::new(), parent: Vec::new(), edges: Vec::new() }
+    }
+}
+
+impl Reach {
+    /// Every chosen room representative can return to the exact spawn node.
+    /// The forward search already proved spawn can reach each representative.
+    fn returns_to_spawn(&self, starts: &[Option<Node>]) -> bool {
+        let mut counts = vec![0usize; self.nodes.len()];
+        for &(to, _) in &self.edges { counts[to as usize] += 1; }
+        let mut offsets = vec![0usize; counts.len() + 1];
+        for i in 0..counts.len() { offsets[i + 1] = offsets[i] + counts[i]; }
+        let mut next = offsets[..counts.len()].to_vec();
+        let mut incoming = vec![0u32; self.edges.len()];
+        for &(to, from) in &self.edges {
+            let at = &mut next[to as usize];
+            incoming[*at] = from;
+            *at += 1;
+        }
+        let mut seen = vec![false; self.nodes.len()];
+        seen[0] = true;
+        let mut queue = vec![0u32];
+        let mut cursor = 0;
+        while cursor < queue.len() {
+            let i = queue[cursor] as usize;
+            cursor += 1;
+            for &from in &incoming[offsets[i]..offsets[i + 1]] {
+                if !seen[from as usize] {
+                    seen[from as usize] = true;
+                    queue.push(from);
+                }
+            }
+        }
+        starts.iter().all(|start| start.is_some_and(|node| {
+            self.nodes.iter().position(|&n| n == node).is_some_and(|i| seen[i])
+        }))
+    }
 }
 
 impl<'a> Nav<'a> {
@@ -216,12 +305,26 @@ impl<'a> Nav<'a> {
     pub fn new(geo: &'a Geometry, bounds: [i32; 4], anchor: [i32; 2]) -> Nav<'a> {
         let origin = [0, 1].map(|i| anchor[i] - (anchor[i] - bounds[i]).div_euclid(CELL) * CELL - CELL);
         let n = [0, 1].map(|i| ((bounds[i + 2] - origin[i]) / CELL + 2) as usize);
-        let mut nav = Nav { geo, origin, n, solids: vec![vec![]; n[0] * n[1]], supports: vec![vec![]; n[0] * n[1]] };
+        let mut nav = Nav { geo, origin, n, solids: Arc::new(vec![vec![]; n[0] * n[1]]), supports: Arc::new(vec![vec![]; n[0] * n[1]]), overlay_solids: HashMap::new(), overlay_supports: HashMap::new(), scratch: Rc::new(RefCell::new(SearchScratch::default())) };
         for (i, s) in geo.solids.iter().enumerate() {
             nav.cover([s[0], s[1]], [s[3], s[4]], i as u32, false);
         }
         for (i, s) in geo.supports.iter().enumerate() {
             nav.cover(s.lo, s.hi, i as u32, true);
+        }
+        nav
+    }
+
+    fn with_base(geo: &'a Geometry, base: &NavIndex, scratch: Rc<RefCell<SearchScratch>>) -> Nav<'a> {
+        let mut nav = Nav {
+            geo, origin: base.origin, n: base.n, solids: base.solids.clone(), supports: base.supports.clone(),
+            overlay_solids: HashMap::new(), overlay_supports: HashMap::new(), scratch,
+        };
+        for (i, s) in geo.solids.iter().enumerate().skip(base.solid_count) {
+            nav.cover_overlay([s[0], s[1]], [s[3], s[4]], i as u32, false);
+        }
+        for (i, s) in geo.supports.iter().enumerate().skip(base.support_count) {
+            nav.cover_overlay(s.lo, s.hi, i as u32, true);
         }
         nav
     }
@@ -236,7 +339,21 @@ impl<'a> Nav<'a> {
         for y in range(1) {
             for x in range(0) {
                 let c = y as usize * self.n[0] + x as usize;
-                if support { &mut self.supports[c] } else { &mut self.solids[c] }.push(i);
+                (if support { Arc::get_mut(&mut self.supports).unwrap() } else { Arc::get_mut(&mut self.solids).unwrap() })[c].push(i);
+            }
+        }
+    }
+
+    fn cover_overlay(&mut self, lo: [i32; 2], hi: [i32; 2], i: u32, support: bool) {
+        let range = |a: usize| {
+            let first = (lo[a] - RADIUS - self.origin[a]).div_euclid(CELL) + 1;
+            let last = (hi[a] + RADIUS - self.origin[a] - 1).div_euclid(CELL);
+            first.max(0)..=last.min(self.n[a] as i32 - 1)
+        };
+        for y in range(1) {
+            for x in range(0) {
+                let c = (y as usize * self.n[0] + x as usize) as u32;
+                if support { &mut self.overlay_supports } else { &mut self.overlay_solids }.entry(c).or_default().push(i);
             }
         }
     }
@@ -254,7 +371,9 @@ impl<'a> Nav<'a> {
 
     fn probe(&self, c: u32, reach: i32) -> (i32, i32) {
         let p = self.point(c);
-        self.geo.probe_in(p, reach, self.solids[c as usize].iter().copied(), self.supports[c as usize].iter().copied())
+        let solids = self.solids[c as usize].iter().chain(self.overlay_solids.get(&c).into_iter().flatten()).copied();
+        let supports = self.supports[c as usize].iter().chain(self.overlay_supports.get(&c).into_iter().flatten()).copied();
+        self.geo.probe_in(p, reach, solids, supports)
     }
 
     /// Where the feet end up after stepping from `z` onto column `to`, as the
@@ -262,7 +381,7 @@ impl<'a> Nav<'a> {
     /// ceiling too low over the new support, or by a missing floor. A drop
     /// past the step limit falls to the floor below.
     pub fn step(&self, z: i32, to: u32) -> Option<i32> {
-        for &i in &self.solids[to as usize] {
+        for &i in self.solids[to as usize].iter().chain(self.overlay_solids.get(&to).into_iter().flatten()) {
             let s = &self.geo.solids[i as usize];
             if s[5] > z + STEP && s[2] < z + BODY {
                 return None;
@@ -294,15 +413,43 @@ impl<'a> Nav<'a> {
         best.map(|b| b.1)
     }
 
-    pub fn search(&self, start: Node) -> Reach {
-        let mut index: HashMap<Node, u32> = HashMap::new();
-        let mut r = Reach { nodes: vec![start], parent: vec![u32::MAX] };
-        index.insert(start, 0);
-        let mut queue = VecDeque::from([0u32]);
+    pub fn search(&self, start: Node) -> RefMut<'_, Reach> {
+        self.search_options(start, false, false)
+    }
+
+    pub fn search_with_path(&self, start: Node) -> RefMut<'_, Reach> {
+        self.search_options(start, true, false)
+    }
+
+    fn search_with_edges(&self, start: Node) -> RefMut<'_, Reach> {
+        self.search_options(start, false, true)
+    }
+
+    fn search_options(&self, start: Node, parents: bool, edges: bool) -> RefMut<'_, Reach> {
+        let mut s = self.scratch.borrow_mut();
+        s.generation = s.generation.wrapping_add(1);
+        if s.generation == 0 {
+            s.first.fill(Visit::default());
+            s.generation = 1;
+        }
+        if s.first.len() != self.n[0] * self.n[1] {
+            s.first.resize(self.n[0] * self.n[1], Visit::default());
+        }
+        s.extra.clear();
+        s.reach.nodes.clear();
+        s.reach.parent.clear();
+        s.reach.edges.clear();
+        s.reach.nodes.push(start);
+        if parents { s.reach.parent.push(u32::MAX); }
+        let generation = s.generation;
+        s.first[start.0 as usize] = Visit { generation, z: start.1, index: 0 };
+        let mut cursor = 0;
         let nx = self.n[0] as i64;
         let cols = (self.n[0] * self.n[1]) as i64;
-        while let Some(i) = queue.pop_front() {
-            let (c, z) = r.nodes[i as usize];
+        while cursor < s.reach.nodes.len() {
+            let i = cursor as u32;
+            cursor += 1;
+            let (c, z) = s.reach.nodes[i as usize];
             let x = c as i64 % nx;
             for (d, ok) in [(1, x + 1 < nx), (-1, x > 0), (nx, true), (-nx, true)] {
                 let to = c as i64 + d;
@@ -311,16 +458,31 @@ impl<'a> Nav<'a> {
                 }
                 if let Some(fz) = self.step(z, to as u32) {
                     let node = (to as u32, fz);
-                    if !index.contains_key(&node) {
-                        index.insert(node, r.nodes.len() as u32);
-                        r.nodes.push(node);
-                        r.parent.push(i);
-                        queue.push_back(r.nodes.len() as u32 - 1);
+                    let slot = s.first[to as usize];
+                    let found = if slot.generation == generation && slot.z == fz {
+                        Some(slot.index)
+                    } else if slot.generation == generation {
+                        s.extra.get(&node).copied()
+                    } else { None };
+                    let target = if let Some(found) = found { found } else {
+                        let at = s.reach.nodes.len() as u32;
+                        s.reach.nodes.push(node);
+                        if parents { s.reach.parent.push(i); }
+                        if slot.generation == generation { s.extra.insert(node, at); }
+                        else { s.first[to as usize] = Visit { generation, z: fz, index: at }; }
+                        at
+                    };
+                    if edges {
+                        s.reach.edges.push((target, i));
                     }
                 }
             }
         }
-        r
+        if benchmarking() {
+            SEARCHES.fetch_add(1, Ordering::Relaxed);
+            VISITED.fetch_add(s.reach.nodes.len(), Ordering::Relaxed);
+        }
+        RefMut::map(s, |s| &mut s.reach)
     }
 
     /// For each room, the reached position nearest its floor centre.
@@ -474,16 +636,40 @@ fn components(g: &Graph, blocked: &[usize]) -> Vec<Vec<bool>> {
 
 struct World<'c> {
     c: &'c Compiled,
-    parts: Vec<Part>,
-    bounds: [i32; 4],
-    anchor: [i32; 2],
+    static_geo: Geometry,
+    dynamic_parts: Vec<Part>,
+    index: NavIndex,
+    scratch: Rc<RefCell<SearchScratch>>,
 }
 
 impl World<'_> {
+    fn new<'c>(c: &'c Compiled, parts: Vec<Part>, bounds: [i32; 4], anchor: [i32; 2]) -> World<'c> {
+        let (fixed, dynamic_parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|p| p.target < 0);
+        let static_geo = Geometry::of(&fixed, &[]);
+        let nav = Nav::new(&static_geo, bounds, anchor);
+        let index = NavIndex {
+            origin: nav.origin, n: nav.n, solids: nav.solids.clone(), supports: nav.supports.clone(),
+            solid_count: static_geo.solids.len(), support_count: static_geo.supports.len(),
+        };
+        let scratch = nav.scratch.clone();
+        drop(nav);
+        World { c, static_geo, dynamic_parts, index, scratch }
+    }
+
     fn geometry(&self, open: &[bool], closed: &[usize]) -> Geometry {
-        let mut parts = self.parts.clone();
-        parts.extend(closed.iter().map(|&k| plug(&self.c.graph, k)));
-        Geometry::of(&parts, open)
+        let mut geo = self.static_geo.clone();
+        let mut overlay = Geometry::of(&self.dynamic_parts, open);
+        let plugs: Vec<_> = closed.iter().map(|&k| plug(&self.c.graph, k)).collect();
+        let plug_geo = Geometry::of(&plugs, &[]);
+        overlay.solids.extend(plug_geo.solids);
+        overlay.supports.extend(plug_geo.supports);
+        geo.solids.extend(overlay.solids);
+        geo.supports.extend(overlay.supports);
+        geo
+    }
+
+    fn nav<'a>(&self, geo: &'a Geometry) -> Nav<'a> {
+        Nav::with_base(geo, &self.index, self.scratch.clone())
     }
 
     /// Why `from` cannot walk to `to` through connector `k`: sample the
@@ -654,6 +840,11 @@ pub fn check(c: &Compiled, extra: &[Part]) -> Result<Validation, Vec<Diagnostic>
 /// Validate with a complete list of parts in place of `parts(c, ..)`, as a
 /// test that removes a wall or a railing needs. Door `k` is target `k`.
 pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Diagnostic>> {
+    let begin = Instant::now();
+    if benchmarking() {
+        SEARCHES.store(0, Ordering::Relaxed);
+        VISITED.store(0, Ordering::Relaxed);
+    }
     let g = &c.graph;
     let m = &g.id;
     let mut e = Errors::default();
@@ -684,11 +875,13 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     }
     let routes = resolve_routes(c, &mut e);
     e.check()?;
+    let graph_ms = begin.elapsed().as_millis();
     let mut e = Errors::default();
 
     // 2. Gates.
     let spawn_at = g.rooms[g.spawn].origin;
-    let world = World { c, parts: world, bounds: bounds(g), anchor: [spawn_at[0], spawn_at[1]] };
+    let world = World::new(c, world, bounds(g), [spawn_at[0], spawn_at[1]]);
+    let initial_ms = begin.elapsed().as_millis();
     let doors = doors(c);
     let mut open = vec![false; doors.len()];
     let mut held = vec![false; c.weapons.len()];
@@ -698,16 +891,16 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     let mut states: Vec<GateState> = vec![];
     let mut opened: Vec<usize> = vec![];
     let mut gained: Vec<usize> = c.loadout.clone();
-    let (geo, rooms, starts) = loop {
+    let (geo, rooms, starts, mutual) = loop {
         let geo = world.geometry(&open, &[]);
-        let nav = Nav::new(&geo, world.bounds, world.anchor);
+        let nav = world.nav(&geo);
         let start = nav.column([spawn_at[0], spawn_at[1]]).map(|col| (col, nav.probe(col, spawn_at[2] + STEP)));
         let Some((col, (floor, _))) = start.filter(|(_, (f, c))| (spawn_at[2]..=spawn_at[2] + STEP).contains(f) && c - f >= BODY) else {
             let clear = start.map_or(0, |(_, (f, c))| (c - f.max(spawn_at[2])).max(0));
             e.at(format!("{m}.spawn"), format!("the spawn at the centre of `{}` {} is obstructed: clearance {clear} cm, needs {BODY} cm", g.rooms[g.spawn].id, v3(spawn_at)));
             return Err(e.0);
         };
-        let reach = nav.search((col, floor));
+        let reach = nav.search_with_edges((col, floor));
         let rooms = nav.rooms(g, &reach);
         states.push(GateState { opened: std::mem::take(&mut opened), weapons: std::mem::take(&mut gained), rooms: rooms.clone() });
         for o in &c.objects {
@@ -733,8 +926,10 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
                 states.last_mut().unwrap().weapons.append(&mut gained);
             }
             let starts = nav.starts(g, &reach);
+            let mutual = reach.returns_to_spawn(&starts);
+            drop(reach);
             drop(nav);
-            break (geo, rooms, starts);
+            break (geo, rooms, starts, mutual);
         }
     };
     let closed_doors: Vec<usize> = (0..doors.len()).filter(|&k| !open[k]).map(|k| doors[k]).collect();
@@ -772,13 +967,16 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         return Err(e.0);
     }
     let shut: Vec<usize> = closed_doors.iter().filter_map(|&d| g.openings[c.objects[d].index].connector).collect();
+    let gate_ms = begin.elapsed().as_millis();
+    let gate_searches = SEARCHES.load(Ordering::Relaxed);
 
     // 3. No one-way connections: every room reaches every room.
-    let nav = Nav::new(&geo, world.bounds, world.anchor);
+    let nav = world.nav(&geo);
     let all = g.reachable(g.spawn, &shut);
     // Searches start where the spawn's search reached each room, so a
     // pocket cut off inside a room is not mistaken for the room.
     for r in 0..g.rooms.len() {
+        if mutual { break; }
         let reached = nav.rooms(g, &nav.search(starts[r].unwrap()));
         if let Some((k, why)) = world.obstruction(&geo, &reached, &all, &shut, &closed_doors) {
             // One-way if the far side comes back through this connection alone.
@@ -786,13 +984,15 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
             let (front, back) = if reached[a] { (a, b) } else { (b, a) };
             let others: Vec<usize> = (0..g.connectors.len()).filter(|&j| j != k).collect();
             let alone = world.geometry(&open, &others);
-            let nav = Nav::new(&alone, world.bounds, world.anchor);
+            let nav = world.nav(&alone);
             let one_way = nav.rooms(g, &nav.search(starts[back].unwrap()))[front];
             let why = if one_way { format!("one-way: {why}") } else { why };
             e.at(connection(k), why);
         }
     }
     e.check()?;
+    let one_way_ms = begin.elapsed().as_millis();
+    let one_way_searches = SEARCHES.load(Ordering::Relaxed) - gate_searches;
     let mut e = Errors::default();
 
     // 4. Close each connection in turn: walking must match the graph.
@@ -807,13 +1007,16 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         let mut blocked = shut.clone();
         blocked.push(k);
         let geo = world.geometry(&open, &[k]);
-        let nav = Nav::new(&geo, world.bounds, world.anchor);
+        let nav = world.nav(&geo);
         for part in components(g, &blocked) {
             let Some(r) = (0..g.rooms.len()).find(|&r| part[r]) else { continue };
             let reach = nav.search(starts[r].unwrap());
             let reached = nav.rooms(g, &reach);
             if let Some(leak) = (0..g.rooms.len()).find(|&x| reached[x] && !part[x]) {
-                let at = leak_point(g, &nav, &nav.path(g, &reach, leak).unwrap(), &part, &blocked);
+                // Parents are only needed for a failing leak diagnostic.
+                drop(reach);
+                let path_reach = nav.search_with_path(starts[r].unwrap());
+                let at = leak_point(g, &nav, &nav.path(g, &path_reach, leak).unwrap(), &part, &blocked);
                 e.at(
                     connection(k),
                     format!(
@@ -832,6 +1035,8 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
             }
         }
     }
+    let closure_ms = begin.elapsed().as_millis();
+    let closure_searches = SEARCHES.load(Ordering::Relaxed) - gate_searches - one_way_searches;
 
     // 5. Declared routes: each branch on its own, both ways.
     let mut checked = vec![];
@@ -840,7 +1045,7 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
             let others: Vec<usize> =
                 branches.iter().enumerate().filter(|&(x, _)| x != b).flat_map(|(_, o)| o.connectors.clone()).filter(|k| !branch.connectors.contains(k)).collect();
             let geo = world.geometry(&open, &others);
-            let nav = Nav::new(&geo, world.bounds, world.anchor);
+            let nav = world.nav(&geo);
             let names: Vec<_> = branch.rooms.iter().map(|&r| g.rooms[r].id.as_str()).collect();
             for forward in [true, false] {
                 let order: Vec<usize> = if forward { branch.rooms.clone() } else { branch.rooms.iter().rev().copied().collect() };
@@ -863,6 +1068,16 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         checked.push((c.routes[i].id.clone(), branches.len()));
     }
     e.check()?;
+    if benchmarking() {
+        eprintln!(
+            "validate {}: graph={}ms static_geometry_index={}ms gates={}ms/{} searches one_way={}ms/{} searches closures={}ms/{} searches routes={}ms/{} searches total={}ms visited={} nodes proof={} peak_rss={}KiB",
+            m, graph_ms, initial_ms - graph_ms, gate_ms - initial_ms, gate_searches,
+            one_way_ms - gate_ms, one_way_searches, closure_ms - one_way_ms, closure_searches,
+            begin.elapsed().as_millis() - closure_ms,
+            SEARCHES.load(Ordering::Relaxed) - gate_searches - one_way_searches - closure_searches,
+            begin.elapsed().as_millis(), VISITED.load(Ordering::Relaxed), mutual, peak_rss_kib(),
+        );
+    }
     Ok(Validation { states, routes: checked, closed })
 }
 
@@ -884,6 +1099,75 @@ mod tests {
     use super::super::maps::{self, Catalog, ObjectDef};
     use super::*;
     use std::path::Path;
+    use std::collections::{HashMap, VecDeque};
+
+    fn reference_search(nav: &Nav, start: Node) -> Reach {
+        let mut index = HashMap::new();
+        let mut r = Reach { nodes: vec![start], parent: vec![u32::MAX], edges: vec![] };
+        index.insert(start, 0u32);
+        let mut queue = VecDeque::from([0u32]);
+        let nx = nav.n[0] as i64;
+        let cols = (nav.n[0] * nav.n[1]) as i64;
+        while let Some(i) = queue.pop_front() {
+            let (c, z) = r.nodes[i as usize];
+            let x = c as i64 % nx;
+            for (d, ok) in [(1, x + 1 < nx), (-1, x > 0), (nx, true), (-nx, true)] {
+                let to = c as i64 + d;
+                if !ok || to < 0 || to >= cols { continue; }
+                if let Some(fz) = nav.step(z, to as u32) {
+                    let node = (to as u32, fz);
+                    if !index.contains_key(&node) {
+                        index.insert(node, r.nodes.len() as u32);
+                        r.parent.push(i);
+                        queue.push_back(r.nodes.len() as u32);
+                        r.nodes.push(node);
+                    }
+                }
+            }
+        }
+        r
+    }
+
+    #[test]
+    fn reverse_proof_uses_edges_outside_the_forward_tree() {
+        // The parent tree is spawn -> a -> b; only the extra b -> spawn
+        // transition makes every selected room position mutually reachable.
+        let mut reach = Reach {
+            nodes: vec![(0, 0), (1, 0), (2, 0)], parent: vec![],
+            edges: vec![(1, 0), (2, 1), (0, 2)],
+        };
+        let starts = [Some((0, 0)), Some((1, 0)), Some((2, 0))];
+        assert!(reach.returns_to_spawn(&starts));
+        reach.edges.pop();
+        assert!(!reach.returns_to_spawn(&starts));
+    }
+
+    #[test]
+    fn indexed_overlay_and_dense_search_match_full_reconstruction() {
+        let catalog = catalog();
+        for id in ["depot", "overpass", "gantry"] {
+            let c = catalog.compile(catalog.map(id).unwrap()).unwrap();
+            let g = &c.graph;
+            let w = World::new(&c, parts(&c, &[]), bounds(g), [g.rooms[g.spawn].origin[0], g.rooms[g.spawn].origin[1]]);
+            for closed in [vec![], vec![0]] {
+                let open = vec![true; doors(&c).len()];
+                let geo = w.geometry(&open, &closed);
+                let mut all = parts(&c, &[]);
+                all.extend(closed.iter().map(|&k| plug(g, k)));
+                let full = Geometry::of(&all, &open);
+                let nav = w.nav(&geo);
+                let original = Nav::new(&full, bounds(g), [g.rooms[g.spawn].origin[0], g.rooms[g.spawn].origin[1]]);
+                let start = nav.stand(g, g.spawn).unwrap();
+                let reached = nav.search_with_path(start);
+                let expected = reference_search(&original, start);
+                assert_eq!(reached.nodes, expected.nodes, "{id} {closed:?}");
+                assert_eq!(reached.parent, expected.parent, "{id} {closed:?}");
+                for &(col, z) in &reached.nodes {
+                    assert_eq!(nav.probe(col, z + STEP), full.probe(nav.point(col), z + STEP), "{id} {closed:?}");
+                }
+            }
+        }
+    }
 
     fn catalog() -> Catalog {
         let mut c = maps::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps"), "assets/maps").unwrap();
@@ -915,10 +1199,10 @@ mod tests {
     // connections closed, and the feet heights on the way.
     fn walk(c: &Compiled, closed: &[usize]) -> Option<(Vec<String>, Vec<i32>)> {
         let g = &c.graph;
-        let w = World { c, parts: parts(c, &[]), bounds: bounds(g), anchor: [0, 0] };
+        let w = World::new(c, parts(c, &[]), bounds(g), [0, 0]);
         let geo = w.geometry(&[true; 8], closed);
-        let nav = Nav::new(&geo, w.bounds, w.anchor);
-        let reach = nav.search(nav.stand(g, g.spawn).unwrap());
+        let nav = w.nav(&geo);
+        let reach = nav.search_with_path(nav.stand(g, g.spawn).unwrap());
         let path = nav.path(g, &reach, g.exit)?;
         let rooms = nav.rooms_along(g, &path).iter().map(|&r| g.rooms[r].id.clone()).collect();
         Some((rooms, path.iter().map(|n| n.1).collect()))
@@ -989,9 +1273,9 @@ mod tests {
         let g = &c.graph;
         let stairs = connector(g, "e.n");
         // Lower floor and deck pass each other; only the stairs join them.
-        let w = World { c: &c, parts: parts(&c, &[]), bounds: bounds(g), anchor: [0, 0] };
+        let w = World::new(&c, parts(&c, &[]), bounds(g), [0, 0]);
         let geo = w.geometry(&[], &[stairs]);
-        let nav = Nav::new(&geo, w.bounds, w.anchor);
+        let nav = w.nav(&geo);
         for (from, to, other) in [("w", "e", "n"), ("s", "n", "w")] {
             let r = |id: &str| g.rooms.iter().position(|r| r.id == id).unwrap();
             let reached = nav.rooms(g, &nav.search(nav.stand(g, r(from)).unwrap()));
@@ -1010,11 +1294,11 @@ mod tests {
         assert_eq!(before - world.len(), 2);
         let mut c = compiled.clone();
         c.objects.clear();
-        let w = World { c: &c, parts: world, bounds: bounds(&c.graph), anchor: [0, 0] };
+        let w = World::new(&c, world, bounds(&c.graph), [0, 0]);
         let g = &c.graph;
         let stairs = connector(g, "e.n");
         let geo = w.geometry(&[], &[stairs]);
-        let nav = Nav::new(&geo, w.bounds, w.anchor);
+        let nav = w.nav(&geo);
         let s = g.rooms.iter().position(|r| r.id == "s").unwrap();
         let reached = nav.rooms(g, &nav.search(nav.stand(g, s).unwrap()));
         assert!(reached[0], "walking off the deck lands on the lower bridge");

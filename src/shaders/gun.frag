@@ -26,21 +26,31 @@ void main(){
  // C is the camera's horizontal forward vector in the world corridor.
  vec2 forward=normalize(C),right=vec2(-forward.y,forward.x);
  vec3 corridorR=vec3(forward.x*r.x+right.x*r.z,r.y,forward.y*r.x+right.y*r.z);
- float facing=clamp(dot(v,n),0.,1.),fresnel=pow(1.-facing,5.);
- float light=max(0.,dot(n,normalize(vec3(-.4,.84,.53))));
- vec3 idle=vec3(1.0,0.776,0.42),hot=vec3(1.0,0.329,0.2),plasma=mix(idle,hot,step(.001,q));
+ float nv=max(dot(n,v),.001);
+ vec3 sun=normalize(vec3(-.4,.84,.53)),h=normalize(v+sun);
+ float nl=max(dot(n,sun),0.),nh=max(dot(n,h),0.);
+ vec3 idle=pow(vec3(1.0,0.776,0.42),vec3(2.2)),hot=pow(vec3(1.0,0.329,0.2),vec3(2.2)),plasma=mix(idle,hot,step(.001,q));
  vec3 base=M==1.?vec3(0.161,0.247,0.259):M==2.?vec3(0.181,0.296,0.301):M==3.?vec3(0.038,0.066,0.071):M==4.?vec3(0.78,0.439,0.212):M==5.?vec3(0.208,0.443,0.424):vec3(0.063,0.11,0.118);
- float spec=M==1.?.23:M==3.?.08:.59;
- float roughness=M==1.?.2:M==2.?.3:M==3.?.78:M==4.?.24:M==5.?.38:.55;
- vec3 f0=mix(vec3(.04),base,M==1.||M==2.||M==4.||M==5.? .72:.04);
- vec3 reflected=environment(corridorR,roughness)*(f0+(1.-f0)*fresnel)*spec;
+ // Recipe IDs are the units digit after gun.vert removes animation tens.
+ // 0/2 anodized, 1 steel, 3 rubber, 4 copper, 5 polymer, 8 glass.
+ float metallic=M==1.||M==4.?1.:M==0.||M==2.?.9:0.;
+ float roughness=M==1.?.20:M==4.?.24:M==3.?.78:M==5.?.58:M==8.?.06:.28;
+ base=pow(base,vec3(2.2)); // Palette is authored in display colour.
+ vec3 f0=mix(vec3(.04),base,metallic);
+ vec3 F=f0+(1.-f0)*pow(1.-nv,5.);
+ vec3 reflected=environment(corridorR,roughness)*F;
+ float a=roughness*roughness,a2=a*a,den=nh*nh*(a2-1.)+1.;
+ float k=(roughness+1.)*(roughness+1.)*.125;
+ float visibility=1./max(4.*(nv*(1.-k)+k)*(nl*(1.-k)+k),.001);
+ vec3 Fh=f0+(1.-f0)*pow(1.-max(dot(v,h),0.),5.);
+ vec3 direct=Fh*(a2/(3.14159*den*den))*visibility*nl*.43;
  float seamCoord=P.x*.89+P.y*.46+.22;
  float seamFootprint=fwidth(seamCoord);
  float gripCoord=P.y*62.+P.x*32.;
  float gripFootprint=fwidth(gripCoord);
  float braidCoord=61.*P.x+24.*P.z+24.*P.y;
  float braidFootprint=fwidth(braidCoord);
- vec3 col=base*(.24+.43*light+.1*n.y)+reflected;
+ vec3 col=base*(1.-metallic)*(1.-F)*(.24+.43*nl+.1*n.y)+direct+reflected;
  col+=plasma*(.16+.42*q)/(1.+12.*dot(P.yz-vec2(.22,0),P.yz-vec2(.22,0)))*smoothstep(.2,1.,P.x);
  float ao=1.-.49*exp(-abs(P.y-.39)*9.)*exp(-abs(P.x+.82)*2.);
  ao-=.28*exp(-abs(P.x-.33)*11.)*(1.-smoothstep(.04,.48,abs(P.y)));
@@ -54,7 +64,7 @@ void main(){
   float seamVisibility=detailVisibility(seamFootprint);
   col*=1.-.66*mix(.012,seamInner,seamVisibility);
   col+=mix(.0015,.15*(seamOuter-seamInner),seamVisibility);
-  if(P.x>1.91&&P.x<2.11&&P.y>.0&&abs(P.z)>.4)col=mix(col,vec3(0.78,0.439,0.212),.85);
+  if(P.x>1.91&&P.x<2.11&&P.y>.0&&abs(P.z)>.4)col=mix(col,pow(vec3(0.78,0.439,0.212),vec3(2.2)),.85);
  }
  if(M==3.&&P.y<-.42&&P.x<-.55){
   float gripPhase=fract(gripCoord);
@@ -62,13 +72,7 @@ void main(){
   float gripLine=smoothstep(.5-gripHalf,.5+gripHalf,gripPhase);
   col+=.042*mix(.5,gripLine,detailVisibility(gripFootprint));
  }
- col+=vec3(0.036,0.077,0.073)*pow(1.-abs(n.y),5.)*(.5+.5*P.y);
-
- if(M==4.){
-  col+=vec3(0.359,0.202,0.097)*pow(max(0.,dot(n,normalize(vec3(.1,.79,.51)))),8.);
-  col*=.97;
- }
- if(P.x>.78&&P.x<2.1&&abs(P.z)>.37)col+=vec3(0.78,0.439,0.212)*.23/(1.+18.*abs(P.y-.13));
+ if(P.x>.78&&P.x<2.1&&abs(P.z)>.37)col+=pow(vec3(0.78,0.439,0.212),vec3(2.2))*.23/(1.+18.*abs(P.y-.13));
 
  float braid=fract(braidCoord);
  float braidHalf=max(.00001,min(braidFootprint*.5,.49));
@@ -77,15 +81,15 @@ void main(){
  float energy=length(P-vec3(2.78,.56,0));
  col+=hot*q*1.3/(1.+8.*energy*energy);
  col+=.14*idle*smoothstep(.44,.67,P.y)*exp(-abs(P.x)*2.1);
- if(M==0.||M==2.)col+=.12*reflected;
-
  if(M==6.)col=plasma+.04;
  if(M==7.)col=hot*1.25;
- if(M==8.)col=vec3(.29,.44,.53)+l+reflected;
+ if(M==8.)col=pow(vec3(.29,.44,.53),vec3(2.2))+l+environment(corridorR,.06)*(vec3(.04)+vec3(.96)*pow(1.-nv,5.));
  // Parts glow while they change shape.
  col+=vec3(0.8,0.621,0.336)*G;
  // Store view depth in alpha for the contact and glow pass. The range fits
  // the Longrail's muzzle (4.8 units forward) and stock (3.1 back).
- o=vec4(col,.6+.115*dot(P.xz,K.xy));
+ // The overlay is an RGBA8 canvas; encode the linear result for display.
+ col=max(col,vec3(0.));
+ o=vec4(pow(col/(1.+col),vec3(1./2.2)),.6+.115*dot(P.xz,K.xy));
 
 }

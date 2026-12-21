@@ -1,0 +1,101 @@
+// Render the shipped weapon fragment shader at fixed normals and material IDs.
+// Optional browser dependency: npm install --no-save --package-lock=false playwright
+import {createRequire} from 'node:module';
+import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
+
+const {chromium} = createRequire(import.meta.url)('playwright');
+const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8');
+const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
+  args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
+try {
+  const page = await browser.newPage();
+  const result = await page.evaluate(shader => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw Error('float WebGL2 target unavailable');
+    const vertex = `#version 300 es
+      precision highp float;
+      uniform vec3 testN;
+      uniform float testM;
+      out vec3 P,N;
+      out float G;
+      flat out float M;
+      void main(){
+        vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+        gl_Position=vec4(p*2.-1.,0.,1.);
+        P=vec3(-2.,0.,0.);N=testN;G=0.;M=testM;
+      }`;
+    const compile = (type, source) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, source); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(s));
+      return s;
+    };
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, vertex));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, shader));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    const tex = gl.createTexture(), fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 1, 1, 0, gl.RGBA, gl.FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) throw Error('float framebuffer incomplete');
+    gl.viewport(0, 0, 1, 1);
+    gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, 4.7);
+    gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
+    gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
+    gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
+    const nLoc = gl.getUniformLocation(program, 'testN'), mLoc = gl.getUniformLocation(program, 'testM');
+    const sample = (id, normal) => {
+      gl.uniform1f(mLoc, id); gl.uniform3fv(nLoc, normal);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const pixel = new Float32Array(4);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.FLOAT, pixel);
+      if (gl.getError()) throw Error('WebGL draw/read error');
+      return [...pixel].map(x => +x.toFixed(5));
+    };
+    const unit = a => a.map(x => x / Math.hypot(...a));
+    const v = unit([.32, .29, .95]), sun = unit([-.4, .84, .53]);
+    const h = unit(v.map((x, i) => x + sun[i]));
+    const side = unit([h[2], 0, -h[0]]);
+    const normal = angle => unit(h.map((x, i) => x * Math.cos(angle) + side[i] * Math.sin(angle)));
+    const angles = Array.from({length: 33}, (_, i) => (i - 16) * .05);
+    const ids = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+    const debug = gl.getExtension('WEBGL_debug_renderer_info');
+    return {angles, ids, sweep: Object.fromEntries(ids.map(id =>
+      [id, angles.map(angle => sample(id, normal(angle)))])),
+      renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
+  }, shader);
+  const rgb = p => p.slice(0, 3);
+  for (const [id, row] of Object.entries(result.sweep)) {
+    for (const pixel of row) {
+      if (!rgb(pixel).every(x => Number.isFinite(x) && x >= 0 && x < 1))
+        throw Error(`material ${id}: non-finite or clipped output ${pixel}`);
+    }
+  }
+  const peak = id => result.sweep[id].map(p => Math.max(...rgb(p)));
+  const width = id => {
+    const values = peak(id), floor = Math.min(...values), ceiling = Math.max(...values);
+    return values.filter(x => x > floor + (ceiling - floor) * .5).length;
+  };
+  const steel = width(1), rubber = width(3);
+  if (steel >= rubber) throw Error(`steel highlight width ${steel} >= rubber ${rubber}`);
+  const copper = result.sweep[4][16];
+  if (copper[0] <= copper[2]) throw Error('copper reflection is not warm');
+  const polymer = result.sweep[5][16];
+  if (rgb(polymer).reduce((a, b) => a + b) < .09) throw Error('polymer is unreadably dark');
+  for (const id of [6, 7]) {
+    const glow = result.sweep[id][16];
+    if (!(glow[0] > glow[1] && glow[1] > glow[2])) throw Error(`charge colour ${id} is lost`);
+  }
+  const glass = result.sweep[8][16];
+  if (glass[2] <= glass[0]) throw Error('optical glass lost its cool tint');
+  const out = new URL('../dist/shots/material-sweep.json', import.meta.url);
+  mkdirSync(new URL('../dist/shots/', import.meta.url), {recursive: true});
+  writeFileSync(out, JSON.stringify({...result, steelWidth: steel, rubberWidth: rubber}, null, 2));
+  console.log(`material sweep: steel width ${steel}, rubber width ${rubber}; ${out.pathname}`);
+} finally {
+  await browser.close();
+}

@@ -265,8 +265,10 @@ reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
 owns trigger acceptance, timing and energy.
 
-The [weapon shader](../../src/shaders/gun.frag) keeps broad surfaces free of
-random grain and wear. Seams, grip patterns and cable braid remain visible.
+The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
+polymer and rubber fixed metallic-roughness responses while keeping broad
+surfaces free of random grain and wear. Seams, grip patterns and cable braid
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)).
 Use `npm run shot -- --weapons` to compare aim and inspect views across modes.
 
 **Next steps**
@@ -426,9 +428,9 @@ starts with 256² maps; 512² or 1024² are generated in a worker after the firs
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
-quadruples the texels processed by the Rust generator. Since 0.28.1-alpha the
+quadruples the texels processed by the Rust generator. Since 0.29.1-alpha the
 interpreter runs each instruction in its own loop and evaluates noise a row at
-a time ([ADR-0051](../adr/0051-material-interpreter-loops.md)). Recipe dimensions
+a time ([ADR-0052](../adr/0052-material-interpreter-loops.md)). Recipe dimensions
 stay in units of 1/256 of a tile. The menu shows startup timings including
 generation, uploads and first frame submission. See [ADR-0041](../adr/0041-startup.md).
 
