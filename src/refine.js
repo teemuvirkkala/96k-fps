@@ -19,11 +19,14 @@ export function savedSide(read) {
 }
 
 // Worker body: stringified into a Blob, so it may use nothing from this module.
-// Message contract: {module, ptrs} once, then {job, side, layer} per layer.
-// Replies {job, side, layer, albedo, normals} with two owned ArrayBuffers of
-// 4 * side * side bytes, or {job, side, layer, error}.
+// Message contract (ADR-0055): {module, ptrs} once, then {job, side, layer}
+// per layer. Replies {job, side, layer, albedo, normals} with two owned
+// ArrayBuffers of 4 * side * side bytes, or {job, side, layer, error} with
+// 'request' or 'allocation'. Rust's generate_layer makes one layer alone
+// into a shared slot, with no world or lighting: the worker keeps one output
+// layer and the scratch planes, not all ten layers.
 export function produce(self) {
-  let e, made, ptrs;
+  let e, ptrs;
   self.onmessage = ({data: d}) => {
     if (d.module) {
       e = new WebAssembly.Instance(d.module).exports;
@@ -32,12 +35,13 @@ export function produce(self) {
     }
     const {job, side, layer} = d;
     try {
-      if (!(side == 256 || side == 512 || side == 1024) || !(layer >= 0 && layer < 10 && layer != 6)) throw 'request';
-      if (made != side && !e.init(side)) throw 'allocation';
-      made = side;
-      // Views are read after init: memory growth detaches older ones.
-      const n = 4 * side * side, M = e.memory.buffer,
-          [albedo, normals] = ptrs.map(p => M.slice(e.ptr(p) + layer * n, e.ptr(p) + layer * n + n));
+      // Wasm would truncate 512.5 or '512' to 512: only exact integers pass.
+      const n = side === (side | 0) && layer === (layer | 0) ? e.generate_layer(side, layer) : -1;
+      if (n < 0) throw 'request';
+      if (!n) throw 'allocation';
+      // Read the buffer after generating: memory growth detaches older ones.
+      // Copies of the two spans are transferred; the memory never is.
+      const M = e.memory.buffer, [albedo, normals] = ptrs.map(p => M.slice(e.ptr(p), e.ptr(p) + n));
       self.postMessage({job, side, layer, albedo, normals}, [albedo, normals]);
     } catch (x) {
       self.postMessage({job, side, layer, error: '' + x});
@@ -46,20 +50,26 @@ export function produce(self) {
 }
 
 // A producer in a Blob worker bundled with the page. Throws if the worker
-// cannot start or the module cannot be cloned; reports later failures.
+// cannot start or the module cannot be cloned, releasing both the worker and
+// its object URL; reports later failures through fail.
 export function workerProducer(module, ptrs) {
   return (receive, fail) => {
-    const url = URL.createObjectURL(new Blob(['(' + produce + ')(self)'])), worker = new Worker(url);
+    const url = URL.createObjectURL(new Blob(['(' + produce + ')(self)']));
+    let worker;
+    const dispose = () => {
+      worker?.terminate();
+      URL.revokeObjectURL(url);
+    };
+    try {
+      worker = new Worker(url);
+      worker.postMessage({module, ptrs});
+    } catch (x) {
+      dispose();
+      throw x;
+    }
     worker.onmessage = ev => receive(ev.data);
     worker.onerror = worker.onmessageerror = () => fail('worker');
-    worker.postMessage({module, ptrs});
-    return {
-      request: message => worker.postMessage(message),
-      dispose() {
-        worker.terminate();
-        URL.revokeObjectURL(url);
-      },
-    };
+    return {request: message => worker.postMessage(message), dispose};
   };
 }
 
