@@ -24,3 +24,9 @@ panic = "abort"
 # searches take a fraction of a second.
 [profile.release.build-override]
 opt-level = 2
+
+[profile.dev.build-override]
+opt-level = 2
+
+[profile.test.build-override]
+opt-level = 2

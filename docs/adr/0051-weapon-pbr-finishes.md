@@ -1,4 +1,4 @@
-# ADR-0050: Separate weapon finishes with metallic-roughness shading
+# ADR-0051: Separate weapon finishes with metallic-roughness shading
 
 ## Status
 

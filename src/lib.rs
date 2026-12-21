@@ -59,8 +59,8 @@ struct Door {
 }
 
 // The static level, up to six chain rooms with solid lintels and jambs, the
-// terminal and the remaining cargo targets. The host checks both budgets.
-const SOLIDS: usize = 96;
+// terminal map and the remaining cargo targets. rooms.rs checks the total.
+const SOLIDS: usize = 192;
 const MAX_VERTICES: usize = 32768;
 
 const PROFILE_POINTS: usize = 64;
@@ -606,9 +606,9 @@ pub extern "C" fn frame(
     s.frame.values[WORLD_CHANGES] = 0.;
     if cfg!(feature = "diagnostics") {
         // Capture interprets the four input axes as an absolute pose, with the
-        // position
-        // in render x and z at floor level.
-        s.player.pos = [stick_x, -stick_z, 0.];
+        // position in render x and z, and `keys` as the feet's height in
+        // centimetres, for the terminal's upper tunnel (#156).
+        s.player.pos = [stick_x, -stick_z, keys as f32 / 100.];
         s.player.yaw = dyaw;
         s.player.pitch = dpitch;
         s.frame.time = 0.;
@@ -643,10 +643,7 @@ pub extern "C" fn frame(
             c.solid[c.moving] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
         }
         s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], dt);
-        let (x, y) = (TERMINAL_WIDTH + 2., -(TERMINAL_END + 5.));
-        if TERMINAL_WIDTH > 0. && !s.boost_collected
-            && s.player.within([x - 0.8, y - 0.8, 0.3], [x + 0.8, y + 0.8, 1.])
-        {
+        if TERMINAL && !s.boost_collected && s.player.touches_boost() {
             s.boost_collected = true;
             s.boost_time = 20.;
             s.rebuild();

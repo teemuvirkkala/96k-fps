@@ -1,4 +1,6 @@
 mod rooms;
+#[path = "src/build_cache.rs"]
+mod build_cache;
 
 fn main() {
     println!("cargo:rerun-if-changed=rooms.rs");
@@ -67,10 +69,29 @@ fn main() {
     // weapon modes' piercing (#155): unreachable rooms, leaks, obstructions,
     // gates and declared routes fail the build with their source fields.
     let mut catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
-    catalog.weapons = rooms::maps::weapon_table(&std::fs::read_to_string(out.join("weapons.txt")).unwrap());
+    let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
+    catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
+    let cache = build_cache::MapCache::new(&out, &weapons);
+    let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
+    let mut terminal = None;
     for source in &catalog.maps {
-        let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
+        let started = std::time::Instant::now();
         let name = &source.map.id;
+        let key = cache.key(&source.file);
+        if cache.restore(name, &key, &out) {
+            // The runtime generator needs the terminal's lowered parts even
+            // when its successful validation and outputs come from cache.
+            if name == "terminal" {
+                terminal = Some(catalog.resolve(source).unwrap_or_else(|e| fail(e)));
+            }
+            if bench { eprintln!("map {name}: cache hit, {} ms", started.elapsed().as_millis()); }
+            continue;
+        }
+        let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
+        // The connected level attaches the terminal map at its far doorway (#156).
+        if name == "terminal" {
+            terminal = Some(map.clone());
+        }
         let bytes = |words: Vec<i16>| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
         std::fs::write(out.join(format!("{name}.graph")), bytes(map.graph.records())).unwrap();
         std::fs::write(out.join(format!("{name}.objects")), bytes(map.records())).unwrap();
@@ -91,6 +112,8 @@ fn main() {
             })
             .collect();
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
+        cache.save(name, &key, &out);
+        if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
     let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include_bytes!({:?})", out.join(format!("{}.parts", m.map.id)))).collect();
     std::fs::write(
@@ -107,7 +130,8 @@ fn main() {
     } else {
         rooms::example()
     };
-    let (source, extra, end) = rooms::generate(&rooms::level(), &runs);
+    let terminal = terminal.expect("assets/maps/terminal.json is the connected level's terminal");
+    let (source, extra, end) = rooms::generate_with(&rooms::level(), &runs, Some(&terminal));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // Insert two vec4s per additional light before the door fields.
     let mut layout = String::new();

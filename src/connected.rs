@@ -1,7 +1,6 @@
-use super::{Cargo, PORT, ReinforcedExit, Run, Terminal};
+use super::{Cargo, PORT, ReinforcedExit, Run};
 
 pub(super) const REAR: ReinforcedExit = ReinforcedExit { corridor_cm: 350 };
-pub(super) const TERMINAL: Terminal = Terminal { half_width: 1000, length: 1800, vault_length: 700 };
 
 pub fn example() -> Vec<Run> {
     vec![

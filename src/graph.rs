@@ -186,6 +186,10 @@ pub struct Map {
     pub id: String,
     pub spawn: String,
     pub exit: String,
+    /// A `room.port` left open to the level the map attaches to (#156). The
+    /// host level supplies that face's doorway wall, so the room emits none
+    /// there. None for a standalone map.
+    pub entry: Option<String>,
     pub rooms: Vec<RoomDef>,
     pub connections: Vec<Edge>,
 }
@@ -331,7 +335,7 @@ pub struct Budget {
 impl Budget {
     /// The runtime's collision capacity in src/lib.rs and the vertices left
     /// free in its buffer by the connected level.
-    pub const CAPACITY: Budget = Budget { solids: 96, supports: 8, lights: 16, vertices: 19000 };
+    pub const CAPACITY: Budget = Budget { solids: 192, supports: 8, lights: 16, vertices: 19000 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -343,6 +347,8 @@ pub struct Graph {
     pub connectors: Vec<Connector>,
     pub spawn: usize,
     pub exit: usize,
+    /// The opening left open to the attaching level, if any.
+    pub entry: Option<usize>,
     pub budget: Budget,
 }
 
@@ -681,6 +687,31 @@ pub fn compile_within(
         }
         connectors.push(Some(c));
     }
+    // The entry is an unconnected floor-level doorway, alone on its face: the
+    // attaching level's wall closes the rest of that face.
+    let mut entry = None;
+    if let Some(name) = &map.entry {
+        let path = format!("{m}.entry");
+        match name.split_once('.') {
+            None => report.error(&path, format!("`{name}` is not `room.port`")),
+            Some((room, port)) => {
+                if let Some(r) = room_of(room, &path, &mut report) {
+                    match rooms[r].openings.iter().copied().find(|&o| openings[o].name == port) {
+                        None => report.error(&path, format!("unknown port `{name}`")),
+                        Some(o) if openings[o].connector.is_some() => report.error(&path, format!("`{name}` is connected; the entry must stay open to the level")),
+                        Some(o) if openings[o].center[2] != rooms[r].origin[2] => report.error(&path, format!("`{name}` has a sill; the entry must be at floor level")),
+                        Some(o) => {
+                            let face = openings[o].face;
+                            if rooms[r].openings.iter().any(|&k| k != o && openings[k].face == face && openings[k].connector.is_some()) {
+                                report.error(&path, format!("`{name}` shares its face with a connected opening"));
+                            }
+                            entry = Some(o);
+                        }
+                    }
+                }
+            }
+        }
+    }
     report.check()?;
     let connectors: Vec<Connector> = connectors.into_iter().map(Option::unwrap).collect();
     let (spawn, exit) = (spawn.unwrap(), exit.unwrap());
@@ -728,6 +759,7 @@ pub fn compile_within(
         connectors,
         spawn,
         exit,
+        entry,
         budget: Budget::default(),
     };
     let reach = graph.reachable(spawn, &[]);
@@ -834,6 +866,10 @@ impl Graph {
     // join straddles the plane, half into each room, and both rooms emit it.
     fn wall(&self, room: usize, face: Face, out: &mut Vec<Part>) {
         let r = &self.rooms[room];
+        // The attaching level's doorway wall closes the entry's face.
+        if self.entry.is_some_and(|o| self.openings[o].room == room && self.openings[o].face == face) {
+            return;
+        }
         let [x0, y0, z0, x1, y1, z1] = r.volume();
         let n = face.normal();
         let t = rotate(n, 1);
@@ -950,6 +986,17 @@ impl Graph {
             out.push(part(BOX, [0, y, -WALL], [run, WALL, height + 2 * WALL], [1, -1, -1], SOLID, none));
         }
         out.push(part(BOX, [0, 0, height], [run, w, WALL], [1, 2, -1], SOLID, none));
+        // Over a stair or ramp's low end the shaft is taller than the lower
+        // room's wall: cap the gap between that wall's top and the ceiling,
+        // or the room's lamp-lit shaft opens onto the void (#156). Out of
+        // reach, so drawn only.
+        if rise > 0 {
+            let low = &self.rooms[self.openings[if c.rise < 0 { c.to } else { c.from }].room];
+            let top = low.volume()[5] + WALL - start[2];
+            if top < height + WALL {
+                out.push(part(BOX, [-WALL, -WALL, top], [WALL, w + 2 * WALL, height + WALL - top], [1, -1, -1], 0, none));
+            }
+        }
         // Handrails along the walls are trim: the walls already block.
         if c.railings {
             for y in [5, w - 5] {
@@ -1024,8 +1071,10 @@ impl Graph {
             writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}{deck}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
         }
         let port = |o: usize| format!("{}.{}", self.openings[o].room, self.openings[o].name);
-        for o in &self.openings {
-            if o.connector.is_none() {
+        for (i, o) in self.openings.iter().enumerate() {
+            if self.entry == Some(i) {
+                writeln!(s, "ENTRY   {}.{}  face={}  center={}  width={}  height={}", o.room, o.name, o.face.label(), v(o.center), o.width, o.height).unwrap();
+            } else if o.connector.is_none() {
                 writeln!(s, "SEALED  {}.{}  face={}  center={}", o.room, o.name, o.face.label(), v(o.center)).unwrap();
             }
         }
@@ -1086,6 +1135,7 @@ pub fn freight() -> Map {
         id: "freight".into(),
         spawn: "fork".into(),
         exit: "join".into(),
+        entry: None,
         rooms: vec![
             room("fork", "junction", [0, 0, 0]),
             room("cargo", "hall", [0, 1200, 0]),
@@ -1118,6 +1168,7 @@ pub fn overpass(deck: i32) -> Map {
         id: "overpass".into(),
         spawn: "w".into(),
         exit: "n".into(),
+        entry: None,
         rooms: vec![
             room("w", "junction", [-1500, 0, 0]),
             room("e", "junction", [1500, 0, 0]),
@@ -1199,8 +1250,9 @@ mod tests {
         assert!(listing.contains(stairs), "{listing}");
         // Counted by expanding the lowered parts: per room a deck, ceiling and
         // lamp, walls, and per doorway a lintel and two jambs; the stairs and
-        // ramp are the only sloped supports.
-        assert_eq!(g.budget, Budget { solids: 68, supports: 2, lights: 5, vertices: 2766 });
+        // ramp each cap their shaft over the lower room, and they
+        // are the only sloped supports.
+        assert_eq!(g.budget, Budget { solids: 68, supports: 2, lights: 5, vertices: 2814 });
     }
 
     #[test]

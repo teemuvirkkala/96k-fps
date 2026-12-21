@@ -50,10 +50,15 @@ if (connected || process.argv.includes('--pipe-support-x')) {
     ['breach', [0, -23, 0, 0]],
     ['rear', [0, 8, Math.PI, .1]],
     ['return', [-.5, -29, Math.PI, .1]],
-    ['terminal', [0, -32, 0, .05]],
-    ['maintenance', [6, -37, 0, .05]],
-    ['hidden-store', [11, -43.5, Math.PI / 2, .05]],
-    ['vault', [0, -50, 0, .05]],
+    // The terminal map (#156), entry at render z -30.5: [x, z, yaw, pitch, feet].
+    ['fork', [0, -31.5, 0, .05]],
+    ['cargo-hall', [0, -40, 0, .05]],
+    ['stairs', [-1.5, -33.5, -Math.PI / 2, -.12]],
+    ['upper-tunnel', [-18, -35, 0, .05, 4]],
+    ['hidden-store', [-18.5, -45.5, -Math.PI / 2, .1, 4]],
+    ['ramp', [-16.5, -57.5, Math.PI / 2, .15, 4]],
+    ['join', [0, -55, 0, .05]],
+    ['vault', [0, -61, 0, .05]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
   for (const [name, view] of views) {
     const crop = map ? [250, Math.round(height / 2 - 100), 600, 200] : [332, 182, 616, 330];

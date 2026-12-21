@@ -123,8 +123,10 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       anisotropy.push(actual);
     },
     camera(e, F, aspect) {
-      e.frame(0, 0, ...pose, aspect);
-      check(F[FRAME_EYE_START] == Math.fround(pose[0]) && F[FRAME_EYE_START + 1] == Math.fround(1.65) &&
+      // An optional fifth value lifts the feet, in metres.
+      const [x, z, yaw, pitch, feet = 0] = pose;
+      e.frame(0, Math.round(feet * 100), x, z, yaw, pitch, aspect);
+      check(F[FRAME_EYE_START] == Math.fround(pose[0]) && Math.abs(F[FRAME_EYE_START + 1] - feet - 1.65) < 1e-5 &&
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
       if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
       lights = Array.from(F.slice(FRAME_LIGHTS_START, FRAME_LIGHTS_START + FRAME_LIGHTS_LEN));

@@ -1,0 +1,118 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1409.6" height="940.8" viewBox="0 0 1409.6 940.8" font-family="Arial, sans-serif">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>
+<pattern id="steps" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 3H6" stroke="#8aa2b4" stroke-width="1"/></pattern></defs>
+<rect width="1409.6" height="940.8" fill="#0b141c"/>
+<text x="20.0" y="30.0" fill="#d9e6ef" font-size="18" font-weight="700" text-anchor="start">Freight terminal: assets/maps/terminal.json</text>
+<text x="20.0" y="50.0" fill="#8aa2b4" font-size="12" font-weight="400" text-anchor="start">Map frame in metres; +Y north, Z up. The entry doorway is the origin and meets the cargo bay at Y = 30.5 m in the level.</text>
+<text x="382.4" y="72.0" fill="#d9e6ef" font-size="15" font-weight="700" text-anchor="middle">Plan at Z = 0 m</text>
+<rect x="204.4" y="490.4" width="72.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="216.4" y="346.4" width="48.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="168.4" y="358.4" width="48.0" height="48.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="204.4" y="202.4" width="72.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="438.4" y="454.4" width="36.0" height="36.0" fill="#f0a45a22" stroke="#f0a45a" stroke-width="2"/>
+<text x="480.4" y="476.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">3 m</text>
+<rect x="438.4" y="274.4" width="36.0" height="36.0" fill="#f0a45a22" stroke="#f0a45a" stroke-width="2"/>
+<text x="480.4" y="296.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">3 m</text>
+<rect x="276.4" y="508.4" width="144.0" height="36.0" fill="url(#steps)" stroke="#6fc3ff" stroke-width="2"/>
+<line x1="420.4" y1="526.4" x2="276.4" y2="526.4" stroke="#6fc3ff" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="348.4" y="560.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="middle">20 steps up 0→4 m, 12 m</text>
+<rect x="222.4" y="418.4" width="36.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="222.4" y="274.4" width="36.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="276.4" y="220.4" width="144.0" height="36.0" fill="url(#steps)" stroke="#6fc3ff" stroke-width="2"/>
+<line x1="420.4" y1="238.4" x2="276.4" y2="238.4" stroke="#6fc3ff" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="348.4" y="212.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="middle">ramp up 0→4 m, 12 m</text>
+<rect x="420.4" y="490.4" width="72.0" height="72.0" fill="#f0a45a33" stroke="#f0a45a" stroke-width="2"/>
+<text x="456.4" y="524.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Fork</text>
+<text x="456.4" y="538.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 × 6 m</text>
+<rect x="396.4" y="310.4" width="120.0" height="144.0" fill="#f0a45a33" stroke="#f0a45a" stroke-width="2"/>
+<text x="456.4" y="380.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Cargo hall</text>
+<text x="456.4" y="394.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">10 × 12 m</text>
+<rect x="420.4" y="202.4" width="72.0" height="72.0" fill="#f0a45a33" stroke="#f0a45a" stroke-width="2"/>
+<text x="456.4" y="236.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Join</text>
+<text x="456.4" y="250.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 × 6 m</text>
+<rect x="408.4" y="118.4" width="96.0" height="84.0" fill="#f0a45a33" stroke="#f0a45a" stroke-width="2"/>
+<text x="456.4" y="158.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Cargo vault</text>
+<text x="456.4" y="172.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">8 × 7 m</text>
+<rect x="410.8" y="382.4" width="14.4" height="14.4" fill="#a0642c" stroke="none" stroke-width="2"/>
+<rect x="410.8" y="363.2" width="14.4" height="14.4" fill="#a0642c" stroke="none" stroke-width="2"/>
+<rect x="417.4" y="133.4" width="18.0" height="18.0" fill="#a0642c" stroke="none" stroke-width="2"/>
+<rect x="477.4" y="133.4" width="18.0" height="18.0" fill="#a0642c" stroke="none" stroke-width="2"/>
+<line x1="456.4" y1="602.4" x2="456.4" y2="564.4" stroke="#d9e6ef" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="456.4" y="616.4" fill="#d9e6ef" font-size="11" font-weight="400" text-anchor="middle">from the cargo bay (entry)</text>
+<text x="499.6" y="238.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="start">← rejoin</text>
+<text x="511.6" y="160.4" fill="#d9e6ef" font-size="11" font-weight="400" text-anchor="start">← exit</text>
+<line x1="134.8" y1="596.0" x2="194.8" y2="596.0" stroke="#d9e6ef" stroke-width="3"/>
+<text x="164.8" y="590.0" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">5 m</text>
+<text x="1107.2" y="72.0" fill="#d9e6ef" font-size="15" font-weight="700" text-anchor="middle">Plan at Z = 4 m</text>
+<rect x="1145.2" y="490.4" width="72.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1121.2" y="310.4" width="120.0" height="144.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1145.2" y="202.4" width="72.0" height="72.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1133.2" y="118.4" width="96.0" height="84.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1163.2" y="454.4" width="36.0" height="36.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1163.2" y="274.4" width="36.0" height="36.0" fill="none" stroke="#24394a" stroke-width="2" stroke-dasharray="4 4"/>
+<rect x="1001.2" y="508.4" width="144.0" height="36.0" fill="url(#steps)" stroke="#6fc3ff" stroke-width="2"/>
+<line x1="1145.2" y1="526.4" x2="1001.2" y2="526.4" stroke="#6fc3ff" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="1073.2" y="560.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="middle">20 steps up 0→4 m, 12 m</text>
+<rect x="947.2" y="418.4" width="36.0" height="72.0" fill="#6fc3ff22" stroke="#6fc3ff" stroke-width="2"/>
+<text x="989.2" y="458.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 m</text>
+<rect x="947.2" y="274.4" width="36.0" height="72.0" fill="#6fc3ff22" stroke="#6fc3ff" stroke-width="2"/>
+<text x="989.2" y="314.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 m</text>
+<rect x="1001.2" y="220.4" width="144.0" height="36.0" fill="url(#steps)" stroke="#6fc3ff" stroke-width="2"/>
+<line x1="1145.2" y1="238.4" x2="1001.2" y2="238.4" stroke="#6fc3ff" stroke-width="2.5" marker-end="url(#arrow)"/>
+<text x="1073.2" y="212.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="middle">ramp up 0→4 m, 12 m</text>
+<rect x="929.2" y="490.4" width="72.0" height="72.0" fill="#6fc3ff33" stroke="#6fc3ff" stroke-width="2"/>
+<text x="965.2" y="524.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Bend A</text>
+<text x="965.2" y="538.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 × 6 m</text>
+<rect x="941.2" y="346.4" width="48.0" height="72.0" fill="#6fc3ff33" stroke="#6fc3ff" stroke-width="2"/>
+<text x="965.2" y="380.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Tunnel node</text>
+<text x="965.2" y="394.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">4 × 6 m</text>
+<rect x="893.2" y="358.4" width="48.0" height="48.0" fill="#6fc3ff33" stroke="#6fc3ff" stroke-width="2"/>
+<text x="892.0" y="380.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="end">Hidden store</text>
+<text x="892.0" y="394.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="end">4 × 4 m</text>
+<rect x="929.2" y="202.4" width="72.0" height="72.0" fill="#6fc3ff33" stroke="#6fc3ff" stroke-width="2"/>
+<text x="965.2" y="236.4" fill="#d9e6ef" font-size="12" font-weight="700" text-anchor="middle">Bend B</text>
+<text x="965.2" y="250.4" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">6 × 6 m</text>
+<circle cx="917.2" cy="406.4" r="6" fill="#7dff8a"/>
+<text x="917.2" y="424.4" fill="#7dff8a" font-size="10" font-weight="400" text-anchor="middle">speed boost</text>
+<text x="924.4" y="550.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="end">turn north</text>
+<text x="924.4" y="214.4" fill="#6fc3ff" font-size="11" font-weight="400" text-anchor="end">turn east</text>
+<line x1="965.2" y1="437.6" x2="1181.2" y2="437.6" stroke="#8aa2b4" stroke-width="1" stroke-dasharray="3 3"/>
+<text x="1073.2" y="431.6" fill="#8aa2b4" font-size="10" font-weight="400" text-anchor="middle">18 m between centrelines, solid walls, no opening</text>
+<line x1="859.6" y1="596.0" x2="919.6" y2="596.0" stroke="#d9e6ef" stroke-width="3"/>
+<text x="889.6" y="590.0" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">5 m</text>
+<text x="704.8" y="664.8" fill="#d9e6ef" font-size="15" font-weight="700" text-anchor="middle">Developed section along each route (distance travelled from the entry, height ×4)</text>
+<text x="120.0" y="824.8" fill="#6fc3ff" font-size="12" font-weight="700" text-anchor="end">Maintenance</text>
+<line x1="130.0" y1="820.8" x2="190.0" y2="820.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="160.0" y="812.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Fork</text>
+<polyline points="190.0,820.8 190.0,816.8 196.0,816.8 196.0,812.8 202.0,812.8 202.0,808.8 208.0,808.8 208.0,804.8 214.0,804.8 214.0,800.8 220.0,800.8 220.0,796.8 226.0,796.8 226.0,792.8 232.0,792.8 232.0,788.8 238.0,788.8 238.0,784.8 244.0,784.8 244.0,780.8 250.0,780.8 250.0,776.8 256.0,776.8 256.0,772.8 262.0,772.8 262.0,768.8 268.0,768.8 268.0,764.8 274.0,764.8 274.0,760.8 280.0,760.8 280.0,756.8 286.0,756.8 286.0,752.8 292.0,752.8 292.0,748.8 298.0,748.8 298.0,744.8 304.0,744.8 304.0,740.8 310.0,740.8" fill="none" stroke="#6fc3ff" stroke-width="2"/>
+<text x="236.0" y="780.8" fill="#6fc3ff" font-size="10" font-weight="400" text-anchor="end">stairs: 20 × 20 cm over 12 m</text>
+<line x1="310.0" y1="740.8" x2="370.0" y2="740.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="340.0" y="732.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Bend A</text>
+<line x1="370.0" y1="740.8" x2="430.0" y2="740.8" stroke="#6fc3ff" stroke-width="3"/>
+<text x="400.0" y="754.8" fill="#8aa2b4" font-size="9" font-weight="400" text-anchor="middle">corridor 6 m</text>
+<line x1="430.0" y1="740.8" x2="490.0" y2="740.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="460.0" y="732.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Tunnel node</text>
+<line x1="490.0" y1="740.8" x2="550.0" y2="740.8" stroke="#6fc3ff" stroke-width="3"/>
+<text x="520.0" y="754.8" fill="#8aa2b4" font-size="9" font-weight="400" text-anchor="middle">corridor 6 m</text>
+<line x1="550.0" y1="740.8" x2="610.0" y2="740.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="580.0" y="732.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Bend B</text>
+<line x1="610.0" y1="740.8" x2="730.0" y2="820.8" stroke="#6fc3ff" stroke-width="3"/>
+<text x="684.0" y="780.8" fill="#6fc3ff" font-size="10" font-weight="400" text-anchor="start">ramp: -4 m over 12 m</text>
+<line x1="730.0" y1="820.8" x2="790.0" y2="820.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="760.0" y="812.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Join</text>
+<line x1="790.0" y1="820.8" x2="860.0" y2="820.8" stroke="#6fc3ff" stroke-width="5"/>
+<text x="825.0" y="812.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Cargo vault</text>
+<text x="120.0" y="924.8" fill="#f0a45a" font-size="12" font-weight="700" text-anchor="end">Main</text>
+<line x1="130.0" y1="920.8" x2="190.0" y2="920.8" stroke="#f0a45a" stroke-width="5"/>
+<text x="160.0" y="912.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Fork</text>
+<line x1="190.0" y1="920.8" x2="220.0" y2="920.8" stroke="#f0a45a" stroke-width="3"/>
+<text x="205.0" y="934.8" fill="#8aa2b4" font-size="9" font-weight="400" text-anchor="middle">corridor 3 m</text>
+<line x1="220.0" y1="920.8" x2="340.0" y2="920.8" stroke="#f0a45a" stroke-width="5"/>
+<text x="280.0" y="912.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Cargo hall</text>
+<line x1="340.0" y1="920.8" x2="370.0" y2="920.8" stroke="#f0a45a" stroke-width="3"/>
+<text x="355.0" y="934.8" fill="#8aa2b4" font-size="9" font-weight="400" text-anchor="middle">corridor 3 m</text>
+<line x1="370.0" y1="920.8" x2="430.0" y2="920.8" stroke="#f0a45a" stroke-width="5"/>
+<text x="400.0" y="912.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Join</text>
+<line x1="430.0" y1="920.8" x2="500.0" y2="920.8" stroke="#f0a45a" stroke-width="5"/>
+<text x="465.0" y="912.8" fill="#d9e6ef" font-size="10" font-weight="400" text-anchor="middle">Cargo vault</text>
+</svg>

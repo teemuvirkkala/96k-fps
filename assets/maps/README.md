@@ -27,7 +27,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
+| `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes`, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items` |
 
@@ -286,6 +286,24 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
         width=300  count=20  tread=60  risePerStep=20
         end=(-1500,0,400)
 ```
+
+## The shipped terminal
+
+[terminal.json](terminal.json) is the freight loop the page plays past the
+cargo bay ([ADR-0050](../../docs/adr/0050-freight-terminal-map.md)). It adds a
+tunnel `node` halfway along the upper tunnel, a `secret` store off the node with
+the boost, and a vault joined to the join. Its `entry` names the port that stays
+open to the level:
+
+```json
+{"version":1, "id":"terminal", "spawn":"fork", "exit":"vault", "entry":"fork.s", ...}
+```
+
+The entry must be an unconnected floor-level opening alone on its face, and
+the room emits no wall there. The build turns and moves the map so the entry
+meets the cargo bay's far doorway and checks that the two match (300 × 370 cm).
+The page takes cargo and one boost from it. `npm run plan` draws its plans at
+Z=0 and Z=400 cm and a section of both routes.
 
 ## A second layout from data alone
 

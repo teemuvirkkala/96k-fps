@@ -1,5 +1,8 @@
 # ADR 0032 – Freight terminal
 
+The layout below is superseded by [ADR-0050](0050-freight-terminal-map.md): the
+terminal is now a map recipe with a separate tunnel 4 m up.
+
 The default connected level continues beyond the first cargo bay into an 18 m
 long, 20 m wide freight hall. A partition creates a maintenance route that
 rejoins the main floor at both ends. Both routes lead to a 7 m cargo vault.
