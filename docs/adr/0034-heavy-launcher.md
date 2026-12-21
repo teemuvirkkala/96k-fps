@@ -1,6 +1,9 @@
 # ADR-0034 — Heavy launcher from recipe data and graded impacts
 
 Accepted for [#128](https://github.com/teemuvirkkala/96k-fps/issues/128).
+The energy costs and impact grades below are superseded by
+[ADR-0037](0037-shot-damage.md): the launcher now costs 15 units and deals
+150 damage with piercing 3.
 Builds on [ADR-0033](0033-compiled-weapons.md) and the
 [one-gun rules](../spec/concept.md#one-gun-and-its-attachments).
 

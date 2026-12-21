@@ -34,9 +34,10 @@
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
 | [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted |
-| [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Accepted |
-| [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Accepted |
+| [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Impact grades superseded by ADR-0037 |
+| [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Muzzle input superseded by ADR-0037 |
 | [ADR-0036](0036-runtime-map-size.md) | Choose the material map size at run time | Accepted |
+| [ADR-0037](0037-shot-damage.md) | Resolve damage, piercing and armor; launch bolts in Rust | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
