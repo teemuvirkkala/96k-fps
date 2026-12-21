@@ -37,7 +37,8 @@ it, and shows Cooling only from the reload bit.
 
 **Launch.** Rust commits a shot in `weapon_update` and launches its bolt in the same
 call. It uses the frame's camera and aspect, the compiled muzzle anchor, and the
-layout and scope pose that JavaScript reports through `aim_pose(narrow, scope)`.
+layout and scope pose that JavaScript reports through `aim_pose(narrow, scope)`
+(the scope pose moved into Rust with [ADR-0039](0039-rust-scope.md)).
 Rust places the muzzle as the overlay draws the gun at rest. Recoil and the switch
 animation only change the drawing. So reduced motion and frame rate never change a
 shot. `projectile_spawn` is gone: drawing cannot fire a bolt.

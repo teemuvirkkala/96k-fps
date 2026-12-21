@@ -4,8 +4,8 @@ Run `npm test` to exercise the input handlers and the packed game. The input
 fixtures use a controlled clock, pointer IDs including zero, capture loss,
 final release coordinates and interleaved movement and aiming. The weapon
 tests use the production Wasm and cover early release, the last ten units,
-low-ammo taps, reset and refill. The game loop applies aim before it snapshots
-the bolt ray. No Rust weapon rules changed.
+low-ammo taps, reset and refill. Each look delta reaches Rust with its timestamp,
+and Rust divides it by the scope's zoom at that time ([ADR-0039](adr/0039-rust-scope.md)).
 
 ## Browser walkthrough
 

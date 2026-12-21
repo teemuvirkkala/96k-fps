@@ -108,6 +108,9 @@ applies gameplay rules and writes the camera, lights and other render data into 
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 
+Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
+scope's zoom at that time ([ADR-0039](../adr/0039-rust-scope.md)).
+
 For example, Rust decides whether a charged shot destroys a crate and updates collision
 and geometry. JavaScript draws the muzzle flash even when the shot misses. It uploads
 changed geometry and contact data before refreshing shadows. A moving door only needs

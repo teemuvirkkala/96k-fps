@@ -202,7 +202,8 @@ playfield requests full screen where supported.
 - The desktop right mouse button still charges for three seconds; the left
   mouse button fires one primary shot.
 - **Tap controls** also work with Tab and Enter or Space. Toggle directions,
-  press Stop to clear them and use the arrows to aim. Normal fires on one Fire
+  press Stop to clear them and use the arrows to aim. Through a scope each arrow
+  step turns less, by the zoom. Normal fires on one Fire
   activation. For High Power, activate Fire once to charge and again at Ready to
   release. High Power requires ten units. Pause or losing focus clears held
   actions.
