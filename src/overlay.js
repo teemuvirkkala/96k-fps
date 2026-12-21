@@ -1,5 +1,6 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
+import {corridorForward} from './weapon-reflection.js';
 /* global GV, GF, PV, GP, WEAPON_ANCHORS */
 import {compileProgram} from './render.js';
 
@@ -39,7 +40,8 @@ export function createOverlay(c, e) {
   select(0, 0);
   const [barrel, label, edge, plasma, screens] = WEAPON_ANCHORS;
   gl.enable(gl.DEPTH_TEST);
-  const [view, projection, energy, lamp, morph] = ['K', 'J', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
+  const [view, projection, corridor, energy, lamp, morph] = ['K', 'J', 'C', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
+  const camera = new Float32Array(2);
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
@@ -53,7 +55,7 @@ export function createOverlay(c, e) {
   const narrow = (w, h) => !!navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
   // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
   // count and capacity are the active mode's displayed shots.
-  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced) {
+  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced, frame) {
     if (overlay.width != w || overlay.height != h) {
       surface.width = overlay.width = w;
       surface.height = overlay.height = h;
@@ -101,6 +103,7 @@ export function createOverlay(c, e) {
       Y = inspect ? 0.18 : -2.18 + recoil * 0.12 - scope * 3;
     gl.uniform1f(morph, T);
     gl.uniform4f(view, a, b, 0, D);
+    gl.uniform2fv(corridor, corridorForward(frame, camera));
     gl.uniform4f(projection, X, Y, (2 * scale * F) / w, (2 * scale * F) / h);
     const q = cooling ? 0 : charge;
     gl.uniform1f(energy, spreadAt(q));

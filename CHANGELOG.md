@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.27.0-alpha
+
+- Reflect analytic corridor ceiling and side-strip lighting across the weapon. Roughness broadens highlights and camera orientation keeps them in the room frame (#179).
+
 ## 0.26.2-alpha
 
 - Filter subpixel weapon seams, braid and grip lines with derivative based coverage. Unresolved detail fades to its mean; procedural noise stays disabled (#178).

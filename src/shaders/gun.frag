@@ -4,34 +4,48 @@ in vec3 P,N;
 in float G;
 flat in float M;
 uniform vec4 K;
+uniform vec2 C;
 uniform float q,l;
 out vec4 o;
 float detailVisibility(float footprint){
  return 1.-smoothstep(.3,1.,footprint);
 }
+vec3 environment(vec3 r,float roughness){
+ float blur=mix(.003,.12,roughness),shine=1.-.72*roughness;
+ vec3 c=mix(vec3(.018,.035,.040),vec3(.12,.22,.24),r.y*.5+.5);
+ c+=vec3(.45,1.,.92)*smoothstep(1.-blur,1.-blur*.18,r.y)*shine;
+ c+=vec3(.12,.85,.82)*exp(-abs(r.y-.08)/(.022+blur))*abs(r.x)*shine;
+ c+=vec3(.13,.055,.024)*pow(max(0.,dot(r,normalize(vec3(-.72,.31,.62)))),mix(38.,5.,roughness));
+ return c;
+}
 void main(){
  vec3 n=normalize(N),v=normalize(vec3(K.x,.29,K.y));
  if(dot(n,v)<0.)n=-n;
  vec3 r=reflect(-v,n);
- float edge=pow(clamp(1.-dot(v,n),0.,1.),3.);
+ // Weapon X points along the view direction; weapon Z points to camera right.
+ // C is the camera's horizontal forward vector in the world corridor.
+ vec2 forward=normalize(C),right=vec2(-forward.y,forward.x);
+ vec3 corridorR=vec3(forward.x*r.x+right.x*r.z,r.y,forward.y*r.x+right.y*r.z);
+ float facing=clamp(dot(v,n),0.,1.),fresnel=pow(1.-facing,5.);
  float light=max(0.,dot(n,normalize(vec3(-.4,.84,.53))));
  vec3 idle=vec3(1.0,0.776,0.42),hot=vec3(1.0,0.329,0.2),plasma=mix(idle,hot,step(.001,q));
  vec3 base=M==1.?vec3(0.161,0.247,0.259):M==2.?vec3(0.181,0.296,0.301):M==3.?vec3(0.038,0.066,0.071):M==4.?vec3(0.78,0.439,0.212):M==5.?vec3(0.208,0.443,0.424):vec3(0.063,0.11,0.118);
  float spec=M==1.?.23:M==3.?.08:.59;
+ float roughness=M==1.?.2:M==2.?.3:M==3.?.78:M==4.?.24:M==5.?.38:.55;
+ vec3 f0=mix(vec3(.04),base,M==1.||M==2.||M==4.||M==5.? .72:.04);
+ vec3 reflected=environment(corridorR,roughness)*(f0+(1.-f0)*fresnel)*spec;
  float seamCoord=P.x*.89+P.y*.46+.22;
  float seamFootprint=fwidth(seamCoord);
  float gripCoord=P.y*62.+P.x*32.;
  float gripFootprint=fwidth(gripCoord);
  float braidCoord=61.*P.x+24.*P.z+24.*P.y;
  float braidFootprint=fwidth(braidCoord);
- float band=smoothstep(.89,.99,r.y)*.45+smoothstep(.955,.98,dot(r,normalize(vec3(-.5,.4,.7))))+smoothstep(.94,.99,r.x);
- vec3 col=base*(.24+.43*light+.1*n.y)+vec3(0.272,0.579,0.555)*(spec*(.22+.2*r.y+band)+edge*.23);
+ vec3 col=base*(.24+.43*light+.1*n.y)+reflected;
  col+=plasma*(.16+.42*q)/(1.+12.*dot(P.yz-vec2(.22,0),P.yz-vec2(.22,0)))*smoothstep(.2,1.,P.x);
  float ao=1.-.49*exp(-abs(P.y-.39)*9.)*exp(-abs(P.x+.82)*2.);
  ao-=.28*exp(-abs(P.x-.33)*11.)*(1.-smoothstep(.04,.48,abs(P.y)));
  ao-=.25*exp(-abs(P.x+1.16)*7.)*(1.-smoothstep(.2,.52,abs(P.y)));
  col*=.91*ao*(.8+.21*smoothstep(-.43,.34,P.y));
- col+=vec3(0.4,0.851,0.816)*.25*pow(max(0.,dot(r,normalize(vec3(.71,.64,-.25)))),18.)*spec;
  if(M==1.){
   float seam=abs(fract(seamCoord)-.5);
   float seamHalf=max(.00001,min(seamFootprint*.5,.5));
@@ -63,11 +77,11 @@ void main(){
  float energy=length(P-vec3(2.78,.56,0));
  col+=hot*q*1.3/(1.+8.*energy*energy);
  col+=.14*idle*smoothstep(.44,.67,P.y)*exp(-abs(P.x)*2.1);
- if(M==0.||M==2.)col+=.26*vec3(0.4,0.851,0.816)*pow(max(0.,dot(r,normalize(vec3(-.69,.55,.44)))),16.);
+ if(M==0.||M==2.)col+=.12*reflected;
 
  if(M==6.)col=plasma+.04;
  if(M==7.)col=hot*1.25;
- if(M==8.)col=vec3(.29,.44,.53)+l+band;
+ if(M==8.)col=vec3(.29,.44,.53)+l+reflected;
  // Parts glow while they change shape.
  col+=vec3(0.8,0.621,0.336)*G;
  // Store view depth in alpha for the contact and glow pass. The range fits

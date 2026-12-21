@@ -49,6 +49,7 @@
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 | [ADR-0048](0048-map-validation.md) | Validate maps on foot at build time | Accepted |
+| [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
