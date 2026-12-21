@@ -213,6 +213,7 @@ npm run serve   # serves dist/ on port 8000
 npm run map     # top-down connected level, with and without annotations
 npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Playwright
 npm run shot:pipe-support-x  # fixed oblique view of the +X pipe bracket near z=2
+npm run shot:flashlight  # five fixed views, each with the flashlight off and on
 ```
 
 The isolated weapon benchmark has a separate setup and troubleshooting guide:

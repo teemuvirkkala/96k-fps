@@ -21,6 +21,7 @@
     "bench:materials": "node tools/material-bench.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
+    "shot:flashlight": "node tools/shot.mjs --flashlight",
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs"
   },
