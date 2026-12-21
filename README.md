@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.21.0-alpha** builds the connected rooms and their doors from
+**Version 0.22.0-alpha** lets you author maps as
+[versioned JSON](assets/maps/README.md): room templates, reusable assemblies,
+connections, doors, pickups and decoration seeds. The build checks them and
+names the file and field of each error ([ADR-0043](docs/adr/0043-map-sources.md)).
+Run `npm run maps` to see the compiled maps. The page is unchanged.
+
+Version 0.21.0-alpha built the connected rooms and their doors from
 [structural records](docs/adr/0042-structural-records.md) that give the mesh
 and the collision together. The lift door blocks until it clears your head.
 

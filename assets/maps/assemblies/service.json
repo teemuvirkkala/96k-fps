@@ -1,0 +1,13 @@
+{
+  "version":1, "id":"service",
+  "rooms":[
+    {"id":"a","template":"junction","at":[0,0,0]},
+    {"id":"b","template":"junction","at":[0,2400,0]}
+  ],
+  "connections":[
+    ["a.n","b.s",{"op":"corridor","width":300}]
+  ],
+  "objects":[
+    {"id":"boost","kind":"boost","room":"b","at":[0,0,0]}
+  ]
+}
