@@ -19,6 +19,7 @@
     "shot:materials": "node tools/weapon-material-sweep.mjs",
     "bench:weapon": "node tools/weapon-benchmark.mjs",
     "bench:materials": "node tools/material-bench.mjs",
+    "bench:simd": "node tools/simd-bench.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "diagnostics": "node tools/diagnostics.mjs",
