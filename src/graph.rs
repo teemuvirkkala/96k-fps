@@ -400,7 +400,9 @@ fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
     if p.width < reach || p.width % 2 != 0 || p.offset.abs() + p.width / 2 > face / 2 {
         report.error(format!("{path}.width"), format!("opening {} wide at offset {} does not fit a {face} cm face", p.width, p.offset));
     }
-    if p.height < body || p.sill < 0 || p.sill + p.height > size[2] {
+    if p.height < body {
+        report.error(format!("{path}.height"), format!("opening clearance {} cm is below the {body} cm body height", p.height));
+    } else if p.sill < 0 || p.sill + p.height > size[2] {
         report.error(format!("{path}.height"), format!("opening {}..{} does not fit a {} cm room", p.sill, p.sill + p.height, size[2]));
     }
 }
@@ -593,21 +595,36 @@ pub fn compile_within(
             Op::Stairs { steps, step_height, step_depth, railings, .. } => {
                 c.kind = Kind::Stairs;
                 (c.steps, c.tread, c.step_rise, c.railings) = (steps, step_depth, rise.signum() * step_height, railings);
+                // Stairs climb toward the higher opening, so the authored
+                // steps give the rise's size and the openings its sign.
+                let (along, up) = (steps * step_depth, rise.signum() * steps * step_height);
                 if steps <= 0 || step_height <= 0 || step_depth <= 0 || step_height > step_limit {
                     bad(format!("{steps} steps of {step_height} × {step_depth} cm exceed the {step_limit} cm step limit or are empty"));
-                } else if steps * step_depth != run || steps * step_height != rise.abs() {
+                } else if rise == 0 || up != rise {
                     bad(format!(
-                        "{steps} steps cover {} × {} cm, but the openings are {run} cm apart with a {rise} cm rise",
-                        steps * step_depth,
-                        steps * step_height
+                        "{} → {}: expected {rise:+} cm, got {:+} from {steps} steps of {step_height} cm",
+                        e.from,
+                        e.to,
+                        if rise == 0 { steps * step_height } else { up }
                     ));
+                } else if along != run {
+                    bad(format!("{} → {}: the openings are {run} cm apart, but {steps} steps of {step_depth} cm cover {along}", e.from, e.to));
                 }
             }
             Op::Ramp { length, rise: authored, railings, .. } => {
                 c.kind = Kind::Ramp;
                 c.railings = railings;
-                if length != run || authored != rise {
-                    bad(format!("ramp {length} cm long rising {authored} cm, but the openings are {run} cm apart with a {rise} cm rise"));
+                let (from_z, to_z) = (oa.center[2], ob.center[2]);
+                if authored != rise {
+                    bad(format!(
+                        "{} → {}: a ramp rising {authored:+} cm from Z={from_z} ends at Z={}, but `{}` is at Z={to_z}",
+                        e.from,
+                        e.to,
+                        from_z + authored,
+                        e.to
+                    ));
+                } else if length != run {
+                    bad(format!("{} → {}: the openings are {run} cm apart, but the ramp is {length} cm long", e.from, e.to));
                 } else if rise == 0 || rise.abs() as f32 > limits::SLOPE_LIMIT * run as f32 {
                     bad(format!("ramp rise {rise} over {run} cm is level or steeper than the walkable limit"));
                 }
@@ -1153,10 +1170,19 @@ mod tests {
         );
         rejects(
             |_, m| m.connections[2].op = Op::Stairs { width: 300, steps: 20, step_height: 20, step_depth: 50, railings: false },
-            "20 steps cover 1000 × 400 cm, but the openings are 1200 cm apart",
+            "freight.connections[2][2]: fork.w → a.e: the openings are 1200 cm apart, but 20 steps of 50 cm cover 1000",
         );
         // Written backwards, the ramp climbs.
-        rejects(|_, m| m.connections[4] = Edge::new("join.w", "b.e", m.connections[4].op), "rising -400 cm, but the openings are 1200 cm apart with a 400 cm rise");
+        rejects(|_, m| m.connections[4] = Edge::new("join.w", "b.e", m.connections[4].op), "join.w → b.e: a ramp rising -400 cm from Z=0 ends at Z=-400, but `b.e` is at Z=400");
+        // One step short of the 4 m climb (#155).
+        rejects(
+            |_, m| m.connections[2].op = Op::Stairs { width: 300, steps: 19, step_height: 20, step_depth: 60, railings: true },
+            "freight.connections[2][2]: fork.w → a.e: expected +400 cm, got +380 from 19 steps of 20 cm",
+        );
+        rejects(
+            |_, m| m.connections[4].op = Op::Ramp { width: 300, length: 1200, rise: 400, railings: true },
+            "freight.connections[4][2]: b.e → join.w: a ramp rising +400 cm from Z=400 ends at Z=800, but `join.w` is at Z=0",
+        );
         rejects(|t, _| t[0].ports.as_mut().unwrap()[3].width = 280, "opening widths 300 and 280 differ");
     }
 
