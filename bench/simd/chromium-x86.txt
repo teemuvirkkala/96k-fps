@@ -1,0 +1,225 @@
+f7070db, rustc 1.97.0 (2d8144b78 2026-07-07), wasm-opt version 132 (version_132), node v22.23.5, Chromium 158.0.8127.88 (headless), 5 runs
+
+Variants and sizes (bytes)
+variant  Rust  wasm-opt  simd128  kernels  wasm   deflated  page   page + fallback  vector ops  matches A                               engine without SIMD                                                                                 
+A        z     -Oz                         49920  26507     49131                   0           yes                                     valid                                                                                               
+C        3     -O3                         78589  33437     56223                   0           yes                                     valid                                                                                               
+D        3     -O3       yes               89848  36302     59134  85453            1788        yes                                     rejected: [wasm-validator error in function 1] unexpected false: SIMD operations require SIMD [--ena
+E        3     -O3       yes      yes      92240  36879     59706  86002            2035        yes (NaN bits differ: NaN bits 37 #26)  rejected: [wasm-validator error in function 1] unexpected false: SIMD operations require SIMD [--ena
+F        z     -Oz       yes      yes      54702  28336     50974  77331            139         yes (NaN bits differ: NaN bits 37 #26)  rejected: [wasm-validator error in function 22] unexpected false: all used features should be allowe
+
+SIMD probe validates here: true; detection adds 116 bytes of JS before packing.
+
+D: vector loops by function (innermost loops holding vector instructions)
+  init: 508 ops, 16 loops
+    v128.store×6 v128.const×6
+    v128.store×2 f32x4.sub×2 v128.const×6 f32x4.div×2 f32x4.convert_i32x4_s×2 i32x4.add×2
+    f32x4.extract_lane×2 f32x4.add×1
+    f32x4.extract_lane×4 f32x4.mul×1 f32x4.sub×1 v128.load32_lane×1 v128.load32_zero×1 v128.store×1 v128.const×1
+    v128.store×1 f32x4.add×1 v128.load×3 f32x4.mul×1 f32x4.sub×1
+    v128.store×1 f32x4.mul×1 v128.load×2
+    v128.store×1 f32x4.add×1 v128.load×2
+    f32x4.extract_lane×6 f32x4.mul×6 f32x4.sub×3 f32x4.add×3 f32x4.convert_i32x4_u×3 v128.xor×6 i32x4.shr_u×6 i32x4.mul×6 i32x4.replace_lane×3 i32x4.splat×3 v128.const×9 f32x4.replace_lane×3
+    f32x4.mul×2 f32x4.convert_i32x4_u×1 v128.xor×3 i32x4.shr_u×3 i32x4.mul×2 i32x4.replace_lane×3 i32x4.splat×1 v128.const×3 f32x4.extract_lane×2 f32x4.add×1 i8x16.shuffle×1 f32x4.splat×1 f32x4.sub×1
+    v128.store×1 f32x4.div×1 v128.load×1
+    v128.store×1 f32x4.add×3 f32x4.sqrt×1 f32x4.mul×2 f32x4.sub×1 v128.load×1 f32x4.floor×1 v128.const×1
+    i32x4.extract_lane×8 i32x4.add×3 f32x4.extract_lane×8 f32x4.mul×10 f32x4.add×4 f32x4.neg×2 f32x4.sub×2 v128.load32_lane×3 v128.and×1 i32x4.ne×1 v128.const×10 v128.load32_zero×1 v128.load×3 f32x4.div×1 f32x4.sqrt×1
+  weapon_generate: 92 ops, 8 loops
+    f32x4.extract_lane×4 f32x4.mul×2 v128.load32_lane×3 v128.load32_zero×1 f32x4.add×1 f32x4.pmin×1 v128.andnot×1 f32x4.div×1 f32x4.sub×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.lt×1 v128.const×3
+    f32x4.extract_lane×4 f32x4.add×1 v128.load32_lane×3 v128.load32_zero×1 f32x4.mul×1 f32x4.pmin×1 v128.andnot×1 f32x4.div×1 f32x4.sub×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.lt×1 v128.const×2
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+  synth: 572 ops, 7 loops
+    v128.store×1 f32x4.add×19 f32x4.mul×46 f32x4.sub×18 f32x4.convert_i32x4_s×1 v128.const×41 f32x4.floor×6 f32x4.abs×12 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+  _RNvNtCskKi8eW1850C_4game11weapon_mesh4walk: 98 ops, 4 loops
+    v128.store×3 v128.const×3
+    v128.store×3 v128.const×3
+    v128.store×2 i8x16.shuffle×2 f32x4.mul×15 f32x4.add×5 f32x4.sub×6 f32x4.div×1 f32x4.convert_i32x4_s×3 v128.const×13 i32x4.trunc_sat_f32x4_s×2 f32x4.abs×4 i32x4.add×1
+    v128.store×2 f32x4.add×2 v128.load×2
+  _RNvMNtCskKi8eW1850C_4game5worldNtB4_5State7rebuild: 169 ops, 3 loops
+    v128.store×1 i8x16.shuffle×2 f32x4.add×4 f32x4.mul×8 f32x4.sub×2 f32x4.replace_lane×1 f32x4.splat×2 v128.const×7 f32x4.floor×1 f32x4.abs×2 f32x4.div×1 f32x4.extract_lane×2
+    v128.store×16 f32x4.mul×20 f32x4.add×8 i8x16.shuffle×2 v128.const×24 f32x4.sub×6 f32x4.replace_lane×2 f32x4.splat×2 f32x4.floor×2 f32x4.abs×4 f32x4.extract_lane×8 v128.load×12
+    v128.store×1 v128.const×1
+  _RNvMs0_NtCskKi8eW1850C_4game8geometryNtB7_5State5sweep: 34 ops, 2 loops
+    f32x4.extract_lane×4 f32x4.mul×1 v128.load32_lane×3 v128.load32_zero×1
+    v128.store×12 v128.load×12
+  _RNvNtCskKi8eW1850C_4game11weapon_mesh7normals: 109 ops, 2 loops
+    f32x4.extract_lane×12 f32x4.div×3 f32x4.sub×9 f32x4.mul×9 v128.load32_lane×27 v128.load32_zero×9 i32x4.extract_lane×4 i32x4.add×2 v128.const×4 v128.bitselect×1 f32x4.sqrt×1 f32x4.add×2 f32x4.eq×1
+    f32x4.extract_lane×8 f32x4.sub×5 f32x4.mul×3 v128.load64_zero×6
+  _RNvMs0_NtCskKi8eW1850C_4game8geometryNtB7_5State6cuboid: 46 ops, 1 loops
+    v128.load64_zero×4 v128.load32_lane×1 i8x16.shuffle×3 v128.store×12 v128.load×12 f32x4.extract_lane×5 f32x4.sub×4 f32x4.replace_lane×2 f32x4.mul×3
+
+E: vector loops by function (innermost loops holding vector instructions)
+  init: 755 ops, 27 loops
+    v128.store×6 v128.const×6
+    v128.store×2 f32x4.sub×2 v128.const×6 f32x4.div×2 f32x4.convert_i32x4_s×2 i32x4.add×2
+    f32x4.extract_lane×2 f32x4.add×1
+    f32x4.extract_lane×4 f32x4.mul×1 f32x4.sub×1 v128.load32_lane×1 v128.load32_zero×1 v128.store×1 v128.const×1
+    f32x4.extract_lane×6 f32x4.mul×6 f32x4.sub×3 f32x4.add×3 f32x4.convert_i32x4_u×3 v128.xor×6 i32x4.shr_u×6 i32x4.mul×6 i32x4.replace_lane×3 i32x4.splat×3 v128.const×9 f32x4.replace_lane×3
+    v128.store×3 f32x4.add×6 v128.load×4 f32x4.sub×3 f32x4.div×3 f32x4.mul×3 i8x16.shuffle×3 f32x4.pmin×1 v128.andnot×1 f32x4.lt×1 v128.const×5
+    f32x4.pmin×2 v128.andnot×2 v128.load×5 f32x4.lt×2 v128.const×7 v128.store×3 f32x4.add×6 f32x4.mul×6 i8x16.shuffle×6 f32x4.sub×3 f32x4.div×3
+    f32x4.mul×2 f32x4.convert_i32x4_u×1 v128.xor×3 i32x4.shr_u×3 i32x4.mul×2 i32x4.replace_lane×3 i32x4.splat×1 v128.const×3 f32x4.extract_lane×2 f32x4.add×1 i8x16.shuffle×1 f32x4.splat×1 f32x4.sub×1
+    v128.store×1 f32x4.div×1 v128.load×1
+    v128.store×1 f32x4.add×3 f32x4.sqrt×1 f32x4.mul×2 f32x4.sub×1 v128.load×1 f32x4.floor×1 v128.const×1
+    i32x4.extract_lane×8 i32x4.add×3 f32x4.extract_lane×8 f32x4.mul×10 f32x4.add×4 f32x4.neg×2 f32x4.sub×2 v128.load32_lane×3 v128.and×1 i32x4.ne×1 v128.const×10 v128.load32_zero×1 v128.load×3 f32x4.div×1 f32x4.sqrt×1
+    v128.store8_lane×4 i32x4.trunc_sat_f32x4_s×1 f32x4.mul×1 f32x4.pmin×1 v128.andnot×1 v128.load×1 f32x4.lt×1 v128.const×3
+  weapon_generate: 92 ops, 8 loops
+    f32x4.extract_lane×4 f32x4.mul×2 v128.load32_lane×3 v128.load32_zero×1 f32x4.add×1 f32x4.pmin×1 v128.andnot×1 f32x4.div×1 f32x4.sub×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.lt×1 v128.const×3
+    f32x4.extract_lane×4 f32x4.add×1 v128.load32_lane×3 v128.load32_zero×1 f32x4.mul×1 f32x4.pmin×1 v128.andnot×1 f32x4.div×1 f32x4.sub×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.lt×1 v128.const×2
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+    f32x4.add×1 f32x4.div×1 v128.load64_zero×1 v128.const×1
+  synth: 572 ops, 7 loops
+    v128.store×1 f32x4.add×19 f32x4.mul×46 f32x4.sub×18 f32x4.convert_i32x4_s×1 v128.const×41 f32x4.floor×6 f32x4.abs×12 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×6 v128.load×1 f32x4.mul×20 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+    v128.store×1 f32x4.add×7 v128.load×1 f32x4.mul×21 f32x4.sub×7 v128.const×16 f32x4.div×1 f32x4.convert_i32x4_s×1 f32x4.replace_lane×3 f32x4.splat×1 f32x4.extract_lane×4 f32x4.floor×2 f32x4.abs×4 i32x4.add×1
+  _RNvNtCsfSB6pQSgkqg_4game11weapon_mesh4walk: 98 ops, 4 loops
+    v128.store×3 v128.const×3
+    v128.store×3 v128.const×3
+    v128.store×2 i8x16.shuffle×2 f32x4.mul×15 f32x4.add×5 f32x4.sub×6 f32x4.div×1 f32x4.convert_i32x4_s×3 v128.const×13 i32x4.trunc_sat_f32x4_s×2 f32x4.abs×4 i32x4.add×1
+    v128.store×2 f32x4.add×2 v128.load×2
+  _RNvMNtCsfSB6pQSgkqg_4game5worldNtB4_5State7rebuild: 169 ops, 3 loops
+    v128.store×1 i8x16.shuffle×2 f32x4.add×4 f32x4.mul×8 f32x4.sub×2 f32x4.replace_lane×1 f32x4.splat×2 v128.const×7 f32x4.floor×1 f32x4.abs×2 f32x4.div×1 f32x4.extract_lane×2
+    v128.store×16 f32x4.mul×20 f32x4.add×8 i8x16.shuffle×2 v128.const×24 f32x4.sub×6 f32x4.replace_lane×2 f32x4.splat×2 f32x4.floor×2 f32x4.abs×4 f32x4.extract_lane×8 v128.load×12
+    v128.store×1 v128.const×1
+  _RNvMs0_NtCsfSB6pQSgkqg_4game8geometryNtB7_5State5sweep: 34 ops, 2 loops
+    f32x4.extract_lane×4 f32x4.mul×1 v128.load32_lane×3 v128.load32_zero×1
+    v128.store×12 v128.load×12
+  _RNvNtCsfSB6pQSgkqg_4game11weapon_mesh7normals: 109 ops, 2 loops
+    f32x4.extract_lane×12 f32x4.div×3 f32x4.sub×9 f32x4.mul×9 v128.load32_lane×27 v128.load32_zero×9 i32x4.extract_lane×4 i32x4.add×2 v128.const×4 v128.bitselect×1 f32x4.sqrt×1 f32x4.add×2 f32x4.eq×1
+    f32x4.extract_lane×8 f32x4.sub×5 f32x4.mul×3 v128.load64_zero×6
+  _RNvMs0_NtCsfSB6pQSgkqg_4game8geometryNtB7_5State6cuboid: 46 ops, 1 loops
+    v128.load64_zero×4 v128.load32_lane×1 i8x16.shuffle×3 v128.store×12 v128.load×12 f32x4.extract_lane×5 f32x4.sub×4 f32x4.replace_lane×2 f32x4.mul×3
+
+F: vector loops by function (innermost loops holding vector instructions)
+  init: 120 ops, 8 loops
+    v128.store×1 v128.load×1
+    v128.store×1 f32x4.add×2 v128.load×5 f32x4.mul×2 f32x4.sub×2 f32x4.div×1 v128.const×1
+    v128.store×1 f32x4.mul×1 v128.load×2
+    v128.store×1 f32x4.add×1 v128.load×2 f32x4.mul×1 f32x4.sub×1 f32x4.pmin×1 v128.andnot×1 f32x4.lt×1 v128.const×2
+    v128.store×1 f32x4.pmin×1 v128.andnot×1 f32x4.add×1 f32x4.mul×2 v128.load×1 v128.const×3 f32x4.lt×1
+    v128.store×1 f32x4.add×1 v128.load×3 f32x4.mul×1 f32x4.sub×1
+    v128.store×1 f32x4.mul×1 v128.load×2
+    v128.store×1 f32x4.add×1 v128.load×2
+  _RNvMNtCshtUtprer1AG_4game5worldNtB4_5State7rebuild: 2 ops, 1 loops
+    v128.store×1 v128.const×1
+  _RNvNtCshtUtprer1AG_4game11weapon_mesh4walk: 4 ops, 1 loops
+    v128.store×1 v128.load×1
+  _RNvNtNtCshtUtprer1AG_4game4simd3imp5bytes: 13 ops, 1 loops
+    v128.store8_lane×4 i32x4.trunc_sat_f32x4_s×1 f32x4.mul×1 f32x4.pmin×1 v128.andnot×1 v128.load×1 f32x4.lt×1 v128.const×3
+
+256² (ms unless noted: median [min, max]; memory in MiB)
+                        A                     C                     D                     E                     F                   
+compile                 0.9 [0.8, 1.4]        1.0 [0.9, 1.2]        1.1 [1.1, 1.4]        1.1 [1.0, 1.1]        1.0 [0.8, 1.4]      
+instantiate             0.1 [0.0, 0.1]        0.1 [0.1, 0.2]        0.1 [0.0, 0.2]        0.1 [0.0, 0.1]        0.2 [0.0, 0.2]      
+init (first)            404.9 [377.1, 417.1]  261.8 [251.8, 288.5]  246.2 [235.5, 264.7]  210.6 [202.5, 225.8]  352.0 [331.4, 374.4]
+init (repeat)           214.9 [212.9, 217.0]  187.1 [183.3, 210.0]  204.4 [192.9, 223.5]  188.6 [177.5, 198.7]  198.3 [193.5, 214.7]
+memory                  13.1                  13.1                  13.1                  13.1                  13.1                
+frame (µs)              3.50 [3.50, 3.83]     3.50 [3.17, 5.50]     3.50 [3.33, 4.33]     3.83 [3.50, 4.17]     4.17 [3.67, 5.00]   
+layer 0                 25.3 [23.8, 31.2]     21.5 [19.6, 24.6]     16.8 [16.5, 26.7]     13.9 [13.2, 19.7]     19.0 [18.1, 22.4]   
+layer 8                 27.5 [27.3, 27.8]     21.8 [17.7, 26.6]     19.9 [19.6, 26.8]     15.8 [15.3, 17.3]     24.9 [23.8, 25.9]   
+layer 9                 9.7 [9.6, 10.0]       9.9 [9.1, 10.8]       7.1 [6.8, 7.2]        4.2 [4.2, 4.7]        6.4 [6.3, 9.6]      
+layer 1                 11.0 [10.8, 11.1]     11.3 [10.3, 13.5]     7.7 [7.6, 8.1]        5.0 [4.8, 5.3]        7.7 [7.2, 9.8]      
+layer 2                 8.9 [8.7, 10.7]       6.9 [6.6, 8.7]        8.9 [8.8, 9.6]        8.0 [7.9, 9.7]        7.8 [7.5, 8.9]      
+layer 3                 14.5 [14.2, 14.8]     10.2 [8.9, 11.7]      16.0 [15.9, 20.2]     15.1 [14.4, 17.0]     12.7 [12.5, 13.6]   
+layer 4                 3.0 [3.0, 3.2]        3.2 [3.0, 4.1]        2.5 [2.5, 2.7]        2.0 [1.8, 2.9]        2.4 [2.4, 2.4]      
+layer 5                 20.0 [19.6, 20.2]     13.0 [12.5, 16.6]     21.8 [21.1, 25.2]     19.9 [18.9, 20.9]     16.9 [16.4, 18.7]   
+layer 7                 3.6 [3.6, 3.6]        3.9 [3.7, 5.3]        3.4 [3.3, 4.2]        2.8 [2.6, 3.7]        2.6 [2.5, 3.0]      
+detail                  2.2 [2.1, 2.3]        1.5 [1.2, 2.2]        1.4 [1.3, 1.9]        1.5 [1.4, 1.9]        2.2 [2.0, 2.2]      
+all materials           126.2 [123.9, 130.8]  107.2 [95.1, 118.8]   106.6 [104.8, 125.8]  92.0 [86.0, 96.2]     103.7 [99.9, 115.4] 
+ADD 3,3,4 (ns/texel)    0.57 [0.57, 0.67]     0.57 [0.48, 0.76]     0.57 [0.48, 0.67]     0.10 [0.10, 0.19]     0.19 [0.10, 0.29]   
+MUL 5,3,4 (ns/texel)    0.67 [0.48, 0.76]     0.57 [0.48, 0.76]     0.19 [0.10, 0.29]     0.10 [0.10, 0.29]     0.10 [0.10, 0.29]   
+MIX 6,6,7,5 (ns/texel)  0.86 [0.67, 0.86]     0.86 [0.86, 1.24]     0.67 [0.57, 0.95]     0.29 [0.10, 0.38]     0.19 [0.19, 0.29]   
+SB 3,3 (ns/texel)       1.14 [1.05, 1.14]     1.34 [1.24, 1.81]     1.34 [1.24, 1.62]     0.19 [0.10, 0.29]     0.19 [0.19, 0.38]   
+TO 7,6 (ns/texel)       1.14 [1.05, 1.34]     1.05 [0.57, 1.05]     0.38 [0.19, 0.48]     0.38 [0.19, 0.95]     0.29 [0.19, 0.38]   
+COLOR 1 (ns/texel)      6.39 [6.20, 6.58]     6.48 [5.82, 6.58]     6.48 [6.39, 8.58]     0.95 [0.95, 1.53]     1.43 [1.34, 1.62]   
+PAINT 5,5 (ns/texel)    6.39 [6.10, 6.48]     6.58 [6.01, 7.25]     6.68 [6.58, 7.63]     1.34 [1.14, 2.00]     1.62 [1.43, 1.91]   
+SHADE 3 (ns/texel)      1.53 [1.43, 1.62]     1.14 [0.57, 1.24]     1.24 [1.05, 1.34]     0.38 [0.38, 0.86]     0.57 [0.48, 1.14]   
+GLOSS 7 (ns/texel)      3.24 [3.05, 3.34]     2.96 [2.38, 3.43]     2.96 [2.77, 3.53]     0.57 [0.38, 1.24]     0.57 [0.48, 0.95]   
+STRIPE 3 (ns/texel)     3.72 [3.43, 4.39]     5.15 [4.77, 5.25]     5.15 [4.96, 5.34]     5.25 [5.15, 5.63]     3.53 [3.53, 4.39]   
+NOISE 3,4,3 (ns/texel)  57.70 [56.93, 58.94]  19.65 [19.45, 19.84]  68.38 [66.57, 68.86]  68.19 [67.04, 71.81]  58.08 [57.41, 59.51]
+BRICK 0 (ns/texel)      3.81 [3.72, 4.01]     5.25 [5.15, 5.44]     1.14 [1.05, 1.34]     1.14 [1.05, 1.72]     4.01 [3.81, 4.86]   
+NORMAL 4 (ns/texel)     12.11 [12.02, 12.68]  12.21 [11.92, 15.64]  10.97 [10.68, 11.63]  11.06 [10.78, 11.73]  12.21 [12.02, 13.35]
+
+512² (ms unless noted: median [min, max]; memory in MiB)
+                        A                     C                     D                     E                     F                   
+compile                 1.0 [0.8, 1.1]        1.0 [0.9, 1.1]        1.2 [0.9, 1.4]        1.1 [0.9, 1.3]        1.1 [0.9, 1.2]      
+instantiate             0.1 [0.1, 0.2]        0.1 [0.1, 0.2]        0.2 [0.1, 0.7]        0.1 [0.0, 0.1]        0.1 [0.1, 0.2]      
+init (first)            859.8 [827.7, 977.9]  613.2 [594.8, 730.6]  550.8 [524.9, 616.9]  419.7 [403.4, 495.7]  685.7 [639.7, 773.8]
+init (repeat)           549.9 [537.5, 572.2]  493.7 [488.0, 529.2]  543.6 [534.6, 581.1]  464.9 [453.8, 513.0]  496.3 [481.5, 567.0]
+memory                  36.4                  36.4                  36.4                  36.4                  36.4                
+frame (µs)              3.83 [3.50, 7.33]     3.50 [3.33, 4.33]     3.50 [3.50, 6.33]     3.83 [3.67, 5.17]     3.67 [3.33, 3.67]   
+layer 0                 91.7 [87.6, 117.6]    72.9 [68.9, 93.5]     65.2 [62.2, 86.1]     50.7 [47.3, 69.0]     66.8 [64.1, 95.6]   
+layer 8                 110.7 [98.2, 112.7]   63.2 [61.7, 65.7]     101.0 [99.3, 106.1]   88.9 [85.1, 98.0]     91.7 [88.2, 123.1]  
+layer 9                 38.1 [37.1, 40.9]     37.1 [36.5, 39.3]     30.2 [29.4, 33.2]     18.2 [17.8, 22.0]     26.8 [25.6, 38.9]   
+layer 1                 43.3 [41.9, 45.6]     41.8 [39.1, 50.9]     31.6 [30.2, 35.8]     19.3 [19.2, 27.2]     33.7 [30.2, 35.7]   
+layer 2                 34.0 [32.7, 35.0]     24.6 [23.9, 28.5]     33.9 [32.6, 35.0]     29.2 [28.8, 33.9]     29.1 [28.5, 38.2]   
+layer 3                 57.0 [54.1, 61.0]     32.0 [31.5, 33.3]     60.7 [59.8, 68.3]     56.5 [55.2, 61.4]     49.0 [48.4, 49.9]   
+layer 4                 12.8 [12.3, 15.0]     12.1 [11.9, 13.1]     10.8 [10.3, 12.6]     8.4 [7.6, 9.4]        10.0 [9.7, 10.1]    
+layer 5                 76.1 [74.9, 81.9]     43.8 [42.9, 47.5]     79.8 [77.4, 85.2]     70.7 [70.1, 73.3]     64.2 [63.1, 69.2]   
+layer 7                 14.8 [14.2, 22.6]     17.2 [14.6, 18.0]     14.4 [13.8, 16.3]     10.8 [10.7, 11.4]     11.6 [11.3, 12.8]   
+detail                  2.3 [2.2, 4.0]        1.4 [1.3, 1.5]        1.4 [1.3, 2.1]        1.3 [1.3, 1.9]        2.2 [2.0, 2.3]      
+all materials           485.1 [467.9, 520.2]  357.1 [340.9, 377.8]  435.9 [427.0, 460.7]  354.0 [347.9, 403.7]  387.5 [381.3, 459.3]
+ADD 3,3,4 (ns/texel)    0.60 [0.57, 0.74]     0.57 [0.57, 0.69]     0.52 [0.38, 0.57]     0.17 [0.12, 0.21]     0.24 [0.17, 0.26]   
+MUL 5,3,4 (ns/texel)    0.64 [0.60, 0.67]     0.57 [0.55, 0.60]     0.38 [0.21, 0.43]     0.43 [0.36, 0.48]     0.43 [0.36, 0.50]   
+MIX 6,6,7,5 (ns/texel)  0.83 [0.74, 1.67]     0.91 [0.79, 1.74]     0.69 [0.60, 0.76]     0.41 [0.36, 0.48]     0.45 [0.38, 0.57]   
+SB 3,3 (ns/texel)       1.19 [1.07, 1.53]     1.43 [1.29, 2.19]     1.34 [1.22, 1.45]     0.19 [0.19, 0.91]     0.24 [0.24, 0.98]   
+TO 7,6 (ns/texel)       1.14 [1.12, 1.48]     1.14 [1.05, 1.34]     0.29 [0.19, 0.38]     0.36 [0.26, 1.03]     0.29 [0.24, 1.00]   
+COLOR 1 (ns/texel)      6.65 [6.27, 7.61]     6.63 [6.41, 8.23]     6.53 [6.32, 6.75]     1.05 [0.98, 1.98]     1.48 [1.43, 3.10]   
+PAINT 5,5 (ns/texel)    6.68 [6.46, 6.82]     6.79 [6.44, 7.84]     6.63 [6.60, 7.10]     1.43 [1.26, 1.93]     1.79 [1.50, 3.29]   
+SHADE 3 (ns/texel)      1.57 [1.50, 1.96]     1.22 [1.14, 2.74]     1.19 [1.07, 1.22]     0.60 [0.57, 1.12]     0.69 [0.60, 1.55]   
+GLOSS 7 (ns/texel)      3.41 [3.22, 3.77]     3.22 [2.81, 5.51]     2.93 [2.79, 2.98]     0.57 [0.55, 1.24]     0.52 [0.45, 0.55]   
+STRIPE 3 (ns/texel)     3.67 [3.62, 4.72]     5.20 [5.01, 5.34]     5.15 [4.96, 5.22]     5.17 [5.15, 5.34]     3.70 [3.58, 3.81]   
+NOISE 3,4,3 (ns/texel)  57.55 [55.81, 57.94]  18.38 [18.17, 19.38]  66.61 [65.45, 67.04]  65.80 [65.09, 65.92]  57.79 [57.70, 59.80]
+BRICK 0 (ns/texel)      4.22 [4.01, 4.34]     5.46 [5.32, 6.25]     1.07 [1.07, 1.31]     1.12 [1.10, 1.14]     4.20 [4.10, 4.53]   
+NORMAL 4 (ns/texel)     12.52 [12.28, 12.92]  12.49 [12.21, 13.16]  11.09 [10.92, 11.87]  11.16 [10.78, 11.40]  12.78 [12.59, 12.92]
+
+1024² (ms unless noted: median [min, max]; memory in MiB)
+                        A                        C                        D                        E                        F                      
+compile                 1.2 [0.8, 1.4]           1.0 [0.8, 1.2]           0.9 [0.8, 1.1]           0.9 [0.9, 1.2]           0.8 [0.7, 1.5]         
+instantiate             0.1 [0.0, 0.2]           0.1 [0.0, 0.2]           0.1 [0.0, 0.1]           0.1 [0.0, 0.1]           0.1 [0.0, 0.2]         
+init (first)            2586.6 [2501.6, 3205.6]  1948.5 [1918.5, 2012.2]  1678.6 [1643.6, 1790.9]  1223.5 [1180.8, 1440.7]  1813.6 [1727.2, 1874.2]
+init (repeat)           1915.0 [1882.2, 2038.3]  1710.2 [1689.3, 1803.6]  1818.8 [1802.0, 1844.1]  1570.4 [1561.3, 1641.7]  1656.8 [1603.8, 1677.4]
+memory                  129.4                    129.4                    129.4                    129.4                    129.4                  
+frame (µs)              3.33 [3.33, 3.67]        3.33 [3.17, 3.67]        3.50 [3.33, 3.83]        3.67 [3.33, 3.83]        4.00 [3.67, 6.83]      
+layer 0                 358.5 [336.2, 375.9]     271.8 [264.6, 347.7]     232.7 [222.1, 242.1]     178.9 [177.9, 192.2]     244.9 [240.0, 254.5]   
+layer 8                 398.5 [381.6, 408.7]     248.4 [234.6, 250.3]     376.8 [366.3, 389.3]     338.2 [331.9, 343.7]     344.5 [341.4, 361.4]   
+layer 9                 160.2 [150.4, 164.3]     153.1 [150.0, 162.8]     122.0 [116.3, 132.9]     76.7 [74.8, 84.1]        111.8 [104.4, 119.1]   
+layer 1                 177.0 [165.5, 181.1]     161.0 [159.9, 172.7]     126.3 [125.3, 138.6]     85.9 [82.1, 91.1]        128.1 [122.7, 131.3]   
+layer 2                 140.7 [135.4, 160.5]     117.9 [92.1, 137.1]      132.3 [123.2, 141.4]     116.5 [113.3, 123.5]     117.5 [113.7, 120.0]   
+layer 3                 226.7 [219.0, 243.4]     134.6 [120.3, 150.3]     238.1 [230.2, 247.5]     217.5 [214.0, 229.6]     193.1 [190.1, 210.9]   
+layer 4                 58.7 [54.8, 60.1]        55.8 [48.3, 66.2]        43.4 [41.1, 50.6]        32.8 [31.9, 38.3]        41.1 [39.7, 46.1]      
+layer 5                 301.8 [285.6, 316.8]     170.6 [164.1, 174.4]     304.7 [302.8, 327.5]     272.4 [269.1, 283.3]     245.4 [241.3, 262.3]   
+layer 7                 63.0 [60.3, 64.4]        61.3 [60.7, 65.3]        59.5 [54.7, 70.6]        45.8 [44.5, 54.8]        45.6 [43.5, 47.4]      
+detail                  2.3 [2.1, 2.5]           1.4 [1.3, 1.6]           1.4 [1.3, 2.1]           1.4 [1.4, 2.1]           2.1 [2.0, 2.1]         
+all materials           1908.5 [1814.6, 1924.0]  1374.7 [1313.3, 1512.9]  1664.8 [1586.3, 1685.7]  1365.1 [1349.9, 1420.5]  1473.7 [1440.4, 1536.6]
+ADD 3,3,4 (ns/texel)    0.66 [0.57, 0.70]        0.53 [0.49, 0.64]        0.57 [0.19, 0.79]        0.30 [0.27, 0.32]        0.29 [0.27, 0.33]      
+MUL 5,3,4 (ns/texel)    0.68 [0.61, 0.75]        0.61 [0.56, 0.70]        0.44 [-0.04, 0.46]       0.44 [0.42, 0.45]        0.45 [0.44, 0.48]      
+MIX 6,6,7,5 (ns/texel)  0.84 [0.83, 1.04]        0.94 [0.83, 1.03]        0.83 [0.28, 0.88]        0.45 [0.43, 0.46]        0.43 [0.42, 0.50]      
+SB 3,3 (ns/texel)       1.11 [1.07, 1.23]        1.34 [1.28, 1.49]        1.35 [0.92, 1.41]        0.23 [0.20, 0.25]        0.26 [0.22, 0.32]      
+TO 7,6 (ns/texel)       1.18 [1.11, 1.25]        1.12 [1.00, 1.17]        0.34 [-0.13, 0.47]       0.31 [0.29, 0.36]        0.33 [0.26, 0.49]      
+COLOR 1 (ns/texel)      6.28 [6.25, 6.60]        6.63 [6.56, 6.85]        6.51 [6.00, 6.66]        0.95 [0.94, 0.99]        1.41 [1.29, 1.50]      
+PAINT 5,5 (ns/texel)    6.39 [6.37, 6.50]        6.74 [6.56, 6.91]        6.65 [6.43, 6.94]        1.29 [1.26, 1.42]        1.48 [1.43, 1.63]      
+SHADE 3 (ns/texel)      1.46 [1.35, 1.55]        1.14 [1.07, 1.21]        1.11 [0.85, 1.17]        0.60 [0.59, 0.63]        0.66 [0.64, 0.69]      
+GLOSS 7 (ns/texel)      3.11 [2.96, 3.19]        2.86 [2.82, 3.12]        2.88 [2.81, 2.96]        0.52 [0.46, 0.52]        0.49 [0.47, 0.55]      
+STRIPE 3 (ns/texel)     3.56 [3.51, 3.65]        5.19 [5.06, 5.50]        5.11 [4.92, 5.26]        5.15 [5.11, 5.35]        3.61 [3.55, 3.96]      
+NOISE 3,4,3 (ns/texel)  56.93 [55.40, 57.21]     17.61 [17.52, 18.01]     64.74 [64.56, 64.80]     64.33 [64.15, 66.29]     57.48 [55.79, 57.85]   
+BRICK 0 (ns/texel)      3.92 [3.83, 4.11]        5.28 [5.23, 5.36]        1.07 [1.02, 1.09]        1.10 [1.06, 1.14]        4.11 [3.93, 4.36]      
+NORMAL 4 (ns/texel)     12.73 [12.51, 13.14]     12.33 [11.94, 12.69]     11.13 [10.45, 11.31]     10.98 [10.89, 11.01]     12.40 [12.17, 12.63]   

@@ -9,6 +9,9 @@ large-maps = ["diagnostics"]
 preview-api = []
 # Benchmarks only (#167): run material layers one at a time. Never in the page.
 bench = []
+# Benchmarks only (#168): four-lane kernels for the streaming material
+# instructions. Needs -C target-feature=+simd128; never in the page.
+simd = []
 # Development only: load a compiled map's structural records in place of the
 # level, so tests walk it through `frame` (#155). Never in the page.
 map-walk = []

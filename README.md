@@ -16,6 +16,8 @@ Version 0.29.1-alpha generates the same materials about 3.8 times faster
 instruction runs its own loop, noise is evaluated a row at a time and the wall
 layers share their noise. Run `npm run bench:materials -- --base <rev>` to
 compare revisions.
+`npm run bench:simd` compares compiler levels and opt-in Wasm SIMD kernels; the
+page stays scalar for now ([ADR-0054](docs/adr/0054-wasm-simd-materials.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
