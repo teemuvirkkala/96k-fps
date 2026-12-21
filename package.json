@@ -20,6 +20,7 @@
     "bench:weapon": "node tools/weapon-benchmark.mjs",
     "bench:materials": "node tools/material-bench.mjs",
     "bench:simd": "node tools/simd-bench.mjs",
+    "bench:gpu-deck": "node tools/gpu-deck.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "shot:flashlight": "node tools/shot.mjs --flashlight",
