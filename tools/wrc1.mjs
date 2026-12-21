@@ -84,7 +84,7 @@ function primitive(writer, name, args) {
   if (name === 'block') group = plateGroup(p[2], [p[0] - p[3] / 2, p[1] - p[4] / 2]);
   if (name === 'bevel') group = plateGroup(p[2], [p[0], p[1] + p[6]]);
   if (name === 'tube' && p[0] > 1.91 && p[1] > -0.12 && Math.abs(p[2]) > 0.26) group = 1;
-  if (!Number.isInteger(material) || material < 0 || material > 8) throw new Error(`bad material ${material}`);
+  if (!Number.isInteger(material) || material < 0 || material > 9) throw new Error(`bad material ${material}`);
   writer.op(OPS.MATERIAL + material * 4 + group);
   switch (name) {
     case 'plate': {
@@ -283,7 +283,7 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
     const op = r.raw(); operations += repeatFactor;
     if (op === OPS.END) throw new Error('END inside recipe block');
     if (op >= OPS.MATERIAL) {
-      if (op > OPS.MATERIAL + 35) throw new Error('invalid material or motion group');
+      if (op > OPS.MATERIAL + 39) throw new Error('invalid material or motion group');
       state.material = op - OPS.MATERIAL >> 2; state.group = op & 3;
       continue;
     }

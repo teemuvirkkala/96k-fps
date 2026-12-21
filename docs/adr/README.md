@@ -59,8 +59,10 @@
 | [ADR-0055](0055-cubic-magnification.md) | Magnify the material maps with a cubic B-spline up close | Accepted; real-GPU cost is open |
 | [ADR-0056](0056-material-worker.md) | Generate one material layer at a time in the worker | Accepted |
 | [ADR-0057](0057-recessed-scope-glass.md) | Recess the scope glass in bored rims and shade it as coated glass | Accepted |
-| [ADR-0058](0058-room-lit-weapon.md) | Light the weapon from the room's panels | Accepted |
-| [ADR-0059](0059-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
+| [ADR-0058](0058-gpu-material-prototype.md) | Keep Rust material generation while GPU generation is measured on phones | Accepted for the prototype; GPU generation in the page is a proposal |
+| [ADR-0059](0059-weapon-screen.md) | Shade the weapon's display as a lit screen and carve detail in the shader | Accepted; real-phone cost is open |
+| [ADR-0060](0060-room-lit-weapon.md) | Light the weapon from the room's panels | Accepted |
+| [ADR-0061](0061-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

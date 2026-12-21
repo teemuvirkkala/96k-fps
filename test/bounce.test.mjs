@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {readLayout} from '../tools/layout.mjs';
 
-// Bounce light follows the panels' live power (ADR-0058): Rust bakes one part
+// Bounce light follows the panels' live power (ADR-0061): Rust bakes one part
 // of the probes per panel and sums them again when one goes dark or comes back.
 // The level's layout, as tools/build.mjs reads it for dist/game.wasm: the
 // number of light rows follows the level.

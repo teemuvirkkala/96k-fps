@@ -1,0 +1,23 @@
+Which correction of the exact strategy removes which native mismatch, at 512²
+(uint intermediate; one fresh headless Chromium page each). Texels of layer 0
+differing from Rust at level 0, then the count per channel R, G, B, A (gloss),
+and the CPU time of the draws (mostly ANGLE and SwiftShader compiling at the
+first draw) and the fence completion, in ms.
+
+83c00ad plus #170, Chromium 158.0.8127.88 headless, ANGLE on SwiftShader (Subzero).
+Counts reproduce with node tools/gpu-deck.mjs --sizes 512 --no-time --variants <variant>;
+add --json to see the times.
+
+variant          texels  R  G  B  A    draws  complete
+native-uint         140  0  0  1  139     39      191
+mul-uint            138  0  0  1  137     59      184
+sqrt-uint           140  0  0  1  139     65      195
+u2f-uint            134  0  0  1  133     84      293
+div-uint              7  0  0  0    7    310      479
+div+mul-uint          5  0  0  0    5    338      487
+div+sqrt-uint         7  0  0  0    7    339      514
+div+u2f-uint          2  0  0  0    2    358      580
+exact-uint            0  0  0  0    0    472      639
+
+Every native mismatch is one byte. None is on a wrapped edge, and the normal
+map (normal X and Y, metalness, emission) matches in every variant.

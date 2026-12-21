@@ -15,15 +15,15 @@ export function createOverlay(c, e) {
     gl = surface.getContext('webgl2', {alpha: true, antialias: true});
   const program = compileProgram(gl, GV, GF);
   gl.useProgram(program);
-  // The room's bounce-light probes on unit 1, as game.js uploads them for
+  // The room's bounce-light probes on unit 2 (the screen image is on 1), as game.js uploads them for
   // room.frag: now, before the weapon meshes reuse Wasm scratch, and again
   // whenever Rust sums them for the panels' live power.
-  gl.activeTexture(gl.TEXTURE1);
+  gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.uniform1i(gl.getUniformLocation(program, 'I'), 1);
+  gl.uniform1i(gl.getUniformLocation(program, 'I'), 2);
   const probes = () => {
-    gl.activeTexture(gl.TEXTURE1);
+    gl.activeTexture(gl.TEXTURE2);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
     gl.activeTexture(gl.TEXTURE0);
   };
@@ -51,7 +51,7 @@ export function createOverlay(c, e) {
     }
   }
   select(0, 0);
-  const [barrel, label, edge, plasma, screens] = WEAPON_ANCHORS;
+  const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
   gl.enable(gl.DEPTH_TEST);
   const [view, projection, corridor, energy, lamp, morph, roomLights, eye] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E'].map((k) => gl.getUniformLocation(program, k));
   // gun.frag lights the weapon from the room's panels at the eye. lit holds
@@ -69,6 +69,50 @@ export function createOverlay(c, e) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  // The gun's two screens (material 9) share this texture. It has mipmaps, and
+  // is redrawn only when its content changes.
+  const panel = document.createElement('canvas'), p = panel.getContext('2d');
+  panel.width = 448;
+  panel.height = 192;
+  let drawn;
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.uniform1i(gl.getUniformLocation(program, 'S'), 1);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.activeTexture(gl.TEXTURE0);
+  // value is the big number, note the small one and level fills the bar.
+  function drawPanel(value, note, level, ink, noteInk, barInk) {
+    const key = [value, note, level, ink, noteInk, barInk].join();
+    if (key == drawn) return;
+    drawn = key;
+    // 112 x 48 units.
+    p.setTransform(4, 0, 0, 4, 0, 0);
+    p.fillStyle = '#0B1618';
+    p.fillRect(0, 0, 112, 48);
+    p.fillStyle = '#132528';
+    for (let y = 1; y < 48; y += 2) p.fillRect(0, y, 112, 1);
+    p.font = 'bold 36px monospace';
+    p.fillStyle = '#20393C';
+    p.fillText('88', 5, 32);
+    p.fillStyle = ink;
+    p.fillText(value, 5, 32);
+    p.fillStyle = noteInk;
+    p.font = 'bold 16px monospace';
+    p.fillText(note, 57, 20);
+    p.fillStyle = '#477476';
+    p.fillRect(57, 26, 50, 1.5);
+    for (let i = 0; i < 6; i++) p.fillRect(57 + i * 9.7, 27, 1.5, i % 5 ? 3 : 5);
+    for (let i = 0; i < 16; i++) {
+      p.fillStyle = i < level ? barInk : '#264447';
+      p.fillRect(5 + i * 6.4, 37, 5, 7);
+    }
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, panel);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+  }
   const post = compileProgram(gl, PV, GP);
 
   const blur = gl.getUniformLocation(post, 'B');
@@ -134,6 +178,10 @@ export function createOverlay(c, e) {
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
     lit.set(frame.subarray(FRAME_EYE_START, FRAME_EYE_START + 3));
     for (let i = 3; i < lit.length; i++) lit[i] = frame[power + (i - 3) * 4];
+    // Without a charge the bar shows the shots left.
+    const colour = charge ? hot : accent, left = !charges && !cooling;
+    drawPanel(shown, cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%',
+      Math.ceil((left ? shots / capacity : charge) * 16), cooling || shots * 5 <= capacity ? hot : accent, colour, left ? accent : hot);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, count);
     gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
@@ -147,7 +195,7 @@ export function createOverlay(c, e) {
 
     const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(72, (41 * h) / w) : 0);
     g.drawImage(surface, -w / scale / 2, -h / scale / 2 + dy, w / scale, h / scale);
-    // Match gun.vert when positioning the two displays and plasma.
+    // Match gun.vert when positioning the label and plasma.
     function project(points) {
       const start = points[from], s = sweep(T, start[0]);
       const [x, y, z] = start.map((v, i) => v + (points[to][i] - v) * s);
@@ -155,27 +203,7 @@ export function createOverlay(c, e) {
         k = F / (D - d);
       return [(X - b * x + a * z) * k, dy - (Y + y - 0.29 * d) * k];
     }
-    const black = '#101C1E',
-      steel = '#477476',
-      colour = charge ? hot : accent;
-    const [[x, y], [r, t], [l, d]] = screens[inspect ? 1 : 0].map(project);
-    g.save();
-    g.transform((r - x) / 100, (t - y) / 100, (l - x) / 46, (d - y) / 46, x, y);
-    g.fillStyle = black;
-    g.fillRect(0, 0, 100, 46);
-    g.fillStyle = cooling ? hot : accent;
-    g.font = 'bold 32px monospace';
-    g.fillText(shown, 3, 30);
-    g.font = 'bold 13px monospace';
-    g.fillStyle = colour;
-    g.fillText(cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%', 48, 25);
-    g.fillStyle = steel;
-    g.fillRect(4, 35, 92, 6);
-    // Without a charge the bar shows the shots left.
-    const left = !cooling && !charges;
-    g.fillStyle = left ? accent : hot;
-    g.fillRect(4, 35, 92 * (left ? shots / capacity : charge), 6);
-    g.restore();
+    const black = '#101C1E';
     if (inspect) {
       let [x, y] = project(label),
         [u, v] = project(edge);

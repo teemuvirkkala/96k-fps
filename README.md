@@ -25,6 +25,9 @@ layers share their noise. Run `npm run bench:materials -- --base <rev>` to
 compare revisions.
 `npm run bench:simd` compares compiler levels and opt-in Wasm SIMD kernels; the
 page stays scalar for now ([ADR-0054](docs/adr/0054-wasm-simd-materials.md)).
+`npm run bench:gpu-deck` compares an opt-in WebGL2 prototype that generates the deck on
+the GPU with Rust. The page keeps Rust generation
+([ADR-0058](docs/adr/0058-gpu-material-prototype.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).

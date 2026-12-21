@@ -25,11 +25,11 @@ test('Longrail retains the scope axis, muzzle and complete mesh buffers', () => 
   assert.deepEqual(muzzle, [4.8, .18, 0]);
   // Recorded with the deterministic profile from the pre-extraction A fixture,
   // then again with smoothed normals and rim chamfers (#181) and with the
-  // glasses recessed in bored rims (#182).
+  // glasses recessed in bored rims (#182), and with the two screens (ADR-0059).
   // Later attachments append parts, so compare the original two modes alone.
   assert.deepEqual(weaponMeshes(ring, weapons.slice(0, 2), v => createHash('sha256').update(v).digest('hex')), [
-    '69512f45b7012e6ff84933e8555b4b65338e53fa6282b2a2e19765ff8bbec418',
-    'dc2d54ad454a088d5458d23e10b14da823764cebbcd581c6367f52a70b02107d',
+    '3fe00e33df2fd52b14927c86cce6358c7256dd49283ebab5f4c10204a9861bd5',
+    '1bf26ce271494b1ba0df01d3be55a2d570b72977772a3f87527a2d4254f90be9',
   ]);
 });
 

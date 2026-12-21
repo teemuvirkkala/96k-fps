@@ -27,7 +27,7 @@ test('weapon reflections follow the corridor at neutral and quarter-turn camera 
 });
 
 
-test('the weapon takes its light from the room panels, not a fixed key light (ADR-0058)', () => {
+test('the weapon takes its light from the room panels, not a fixed key light (ADR-0060)', () => {
   // The same light rows and live power as room.frag, one loop over every panel.
   assert.match(shader, /uniform vec4 L\[LIGHT_ROWS\];/);
   assert.match(shader, /uniform vec3 E;/);

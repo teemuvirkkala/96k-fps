@@ -3,7 +3,7 @@
 ## Status
 
 Accepted. Its fixed key light and constant ambient are superseded by
-[ADR-0058](0058-room-lit-weapon.md).
+[ADR-0060](0060-room-lit-weapon.md).
 
 ## Context
 

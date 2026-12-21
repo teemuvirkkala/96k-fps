@@ -1,4 +1,4 @@
-# ADR-0058: Light the weapon from the room's panels
+# ADR-0060: Light the weapon from the room's panels
 
 ## Status
 
@@ -50,7 +50,7 @@ bounce light where it stands. The probes hold the panels' steady output, so
 bounce light and the reflections scaled by it do not follow flicker or broken
 lights, in the room or on the weapon. Under the failing tube at (2.7, 3.7),
 the overlay's mean brightness is 41.0 with the tube lit and 40.2 dark (48.1
-before this ADR, fixed). [ADR-0059](0059-live-bounce-light.md) makes the
+before this ADR, fixed). [ADR-0061](0061-live-bounce-light.md) makes the
 bounce light follow live power;
 [#205](https://github.com/teemuvirkkala/96k-fps/issues/205) tracks drawing the
 weapon in the main context. The overlay is redrawn while the player walks and

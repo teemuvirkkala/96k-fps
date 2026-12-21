@@ -1,4 +1,4 @@
-# ADR-0059: Bake bounce light per panel and follow live power
+# ADR-0061: Bake bounce light per panel and follow live power
 
 ## Status
 
@@ -9,7 +9,7 @@ rays and passes stay; the bake keeps one result per panel.
 
 The probes held the panels' steady output. When the failing tube flickered or
 a shot broke a panel, its direct light went out but the bounce light it had
-fed stayed, in the room and on the weapon ([ADR-0058](0058-room-lit-weapon.md)).
+fed stayed, in the room and on the weapon ([ADR-0060](0060-room-lit-weapon.md)).
 Metal reflects its surroundings, so the weapon, lit mostly by bounce light and
 reflections, barely changed under the flickering tube.
 
@@ -38,7 +38,7 @@ reflections, barely changed under the flickering tube.
   goes dark; at the hall's far end they hold within 1%
   (`test/bounce.test.mjs`).
 - The weapon dims by about 3% under the tube, in step with the walls around
-  it, up from 2% with steady probes. ADR-0058's first heuristic, which tied
+  it, up from 2% with steady probes. ADR-0060's first heuristic, which tied
   all reflections to the direct light, gave about 20%.
 - The probes' bytes change: each part's gradient is limited separately, and
   constant terms move by at most 3%. Textures, mesh and contact map are

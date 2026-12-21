@@ -270,7 +270,7 @@ polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
 remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The room's
 panels light it, live power included, so it dims and flickers with the light
-above it ([ADR-0058](../adr/0058-room-lit-weapon.md)). Rust smooths
+above it ([ADR-0060](../adr/0060-room-lit-weapon.md)). Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap
 ([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
@@ -359,9 +359,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls
-   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Since 0.34.0-alpha
+   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Since 0.35.0-alpha
    it is baked per panel and follows flicker and broken panels
-   ([ADR-0059](../adr/0059-live-bounce-light.md)). Still to do: objects
+   ([ADR-0061](../adr/0061-live-bounce-light.md)). Still to do: objects
    inside the corridor neither block the probes nor reflect bounce light.
 4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
@@ -597,3 +597,7 @@ generation time, and audio that can only start after a tap.
   release size policy are 20–27% faster on x86 for +1,843 bytes, but Chrome on Android
   is unmeasured, and a fallback for engines without SIMD costs +28 KB
   ([ADR-0054](../adr/0054-wasm-simd-materials.md)).*
+- Generate materials on the GPU? *Not yet: a fragment shader reproduces the deck's bytes
+  exactly only with integer-corrected arithmetic. On SwiftShader that is slower than Rust.
+  The lighting means still need Rust, and phones are unmeasured
+  ([ADR-0058](../adr/0058-gpu-material-prototype.md)).*
