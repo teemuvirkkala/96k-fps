@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.26.2-alpha
+
+- Filter subpixel weapon seams, braid and grip lines with derivative based coverage. Unresolved detail fades to its mean; procedural noise stays disabled (#178).
+
 ## 0.26.1-alpha
 
 - Remove random grain, scratches and edge wear from all three weapon finishes while preserving seams, grip patterns and charge lighting (#177).

@@ -5,11 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.26.0-alpha** walks every map on foot when it builds, with the
-player's size and step limit. It reports unreachable rooms, leaks between
-floors, blocked doorways, doors no weapon in reach can breach and routes that
-fail when another is closed, each with its source field and position
-([ADR-0048](docs/adr/0048-map-validation.md)). The page is unchanged.
+**Version 0.26.2-alpha** filters subpixel weapon seams and grip details while
+keeping random surface noise disabled. Version 0.26.0-alpha walks every map on
+foot when it builds, with the player's size and step limit. It reports
+unreachable rooms, leaks between floors, blocked doorways, doors no weapon in
+reach can breach and routes that fail when another is closed, each with its
+source field and position ([ADR-0048](docs/adr/0048-map-validation.md)). The
+page is unchanged.
 
 Version 0.25.0-alpha dresses map rooms and corridors with
 [lighting and decoration themes](assets/maps/README.md#lighting-and-decoration-themes):
