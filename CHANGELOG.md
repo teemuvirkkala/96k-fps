@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.33.0-alpha
+
+- Recess the Longrail scope glass in its rims (#182, [ADR-0056](docs/adr/0056-recessed-scope-glass.md)). The eyecup and objective ring are hollow, chamfered rubber, and each glass sits a few millimetres inside. Tube rows accept a `bore` radius.
+- Shade the glass as coated optics: a dark interior that lightens towards the rim, the shared environment reflection with a blue-violet tint, brighter at grazing angles. The lamp adds a soft glint instead of whitening the disk.
+- The Longrail mesh grows by 984 vertices, to 99,792 of 100,000. The page grows by 342 bytes to 51,317.
+
 ## 0.32.0-alpha
 
 - Magnify the material maps with a cubic B-spline up close ([ADR-0055](docs/adr/0055-cubic-magnification.md)). Where one texel covers more than a pixel, walls and decks no longer show the bilinear texel grid, and normal-mapped highlights stop looking faceted. `#bilinear` in the address turns it off for comparison.
