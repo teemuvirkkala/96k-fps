@@ -113,7 +113,12 @@ and geometry. JavaScript draws the muzzle flash even when the shot misses. It up
 changed geometry and contact data before refreshing shadows. A moving door only needs
 a new lift value and refreshed shadows ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).
 
-[Room sections](../adr/0020-room-sections.md) use local centimetres. Cargo builds the placement calls, and Wasm uses those calls to generate the mesh, collision rectangles and contact footprints together.
+[Room sections](../adr/0020-room-sections.md) use local centimetres. Cargo builds the placement calls, and Wasm uses those calls to generate the mesh, collision boxes and contact footprints together.
+
+Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
+solids and sloped support surfaces with a step limit, headroom checks and falling
+([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
+`src/movement.rs` holds the one conversion between the two.
 
 ### Procedural asset target
 
