@@ -39,9 +39,13 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   `base` array. Always keep the receiver.
 - Primitive rows start with an operator and material. Use the existing
   plate, tube, block, bevel and cable rows as templates. A tube row is
-  `["tube", material, x, y, z, radius, length, axis, segments, rim]`, where
-  the optional `rim` chamfers both ends (less than half the length and the
-  radius). A repeat is
+  `["tube", material, x, y, z, radius, length, axis, segments, rim, bore]`,
+  where the optional `rim` chamfers both ends (less than half the length and
+  the radius) and the optional `bore` hollows the tube to that inner radius
+  (less than the radius minus the rim). The optic's eyecup and objective ring
+  are bored, with the glass (material 8) sunk inside them. All glass must
+  share one axis along X: the build passes it to `gun.frag`
+  ([ADR-0057](../../docs/adr/0057-recessed-scope-glass.md)). A repeat is
   `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
   bevels or tubes, starting at offset zero. A ring is
   `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.

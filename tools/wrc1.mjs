@@ -64,16 +64,18 @@ function plateGroup(z, xy) {
 
 function primitive(writer, name, args) {
   const [material, ...p] = args;
-  const arity = {tube: [5,6,7,8], block: [6,7], bevel: [7], cable: [5]};
+  const arity = {tube: [5,6,7,8,9], block: [6,7], bevel: [7], cable: [5]};
   if (name === 'plate' ? p.length < 9 || p.length > 131 || !(p.length % 2) : !arity[name]?.includes(p.length))
     throw new Error('invalid operation or arity ' + name);
   if (name === 'cable' && !p.slice(1).every(key => Array.isArray(key) && key.length === 3))
     throw new Error('invalid cable keys');
   if (name === 'tube') {
-    const {3: r, 4: len, 5: axis = 0, 6: segments = 24, 7: rim = 0} = p;
+    const {3: r, 4: len, 5: axis = 0, 6: segments = 24, 7: rim = 0, 8: bore = 0} = p;
     if (![0, 1, 2].includes(axis) || !Number.isInteger(segments) || segments < 3 || segments > 64)
       throw new Error('invalid tube axis or segments');
     if (!(rim >= 0 && rim * 2 < len && rim < r / 2)) throw new Error('invalid tube rim chamfer');
+    // Quantize first: Rust compares the decoded values.
+    if (p.length > 8 && !(q(bore) > 0 && q(bore) < q(r) - q(rim))) throw new Error('invalid tube bore');
   }
   if (name === 'bevel' && (p.slice(3).some(x => x <= 0) || p[6]*2 >= Math.min(p[3], p[4])))
     throw new Error('invalid bevel dimensions');
@@ -99,10 +101,12 @@ function primitive(writer, name, args) {
     }
     case 'tube': {
       // A rim chamfer sets the high bit of the segment count and follows it.
-      const [x, y, z, r, len, axis = 0, n = 24, rim = 0] = p;
+      // A bore radius sets bit 2 of the axis and follows the chamfer.
+      const [x, y, z, r, len, axis = 0, n = 24, rim = 0, bore = 0] = p;
       writer.op(OPS.TUBE); [x, y, z, r, len].forEach((x, i) => writer.q(x, i < 3 ? i : -1));
-      writer.raw(axis, rim ? n | 128 : n);
+      writer.raw(bore ? axis | 4 : axis, rim ? n | 128 : n);
       if (rim) writer.q(rim);
+      if (bore) writer.q(bore);
       break;
     }
     case 'bevel': {
@@ -270,7 +274,7 @@ function reader(bytes, start, end) {
     end: () => end};
 }
 
-function countPlate(points, bevel) { return points * 6 + (bevel ? points * 12 : 0) + (points - 2) * 6; }
+function countPlate(points, bevel, bore) { return points * 6 + (bevel ? points * 12 : 0) + (bore ? points * 18 : (points - 2) * 6); }
 function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
   if (depth > (state.depth ?? MAX_DEPTH)) throw new Error('recipe recursion limit');
   const r = reader(bytes, start, end);
@@ -306,11 +310,12 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
         break;
       }
       case OPS.TUBE: {
-        const values = Array.from({length: 5}, () => r.q()), axis = r.raw(), bits = r.raw();
-        const n = bits & 127, rim = bits & 128 ? r.q() : 0;
-        if (values[3] <= 0 || values[4] <= 0 || axis > 2 || n < 3 || n > 64 || rim < 0)
+        const values = Array.from({length: 5}, () => r.q()), flags = r.raw(), bits = r.raw();
+        const axis = flags & ~4, n = bits & 127, rim = bits & 128 ? r.q() : 0, bore = flags & 4 ? r.q() : 0;
+        if (values[3] <= 0 || values[4] <= 0 || axis > 2 || n < 3 || n > 64 || rim < 0 ||
+            flags & 4 && !(bore > 0 && bore < values[3] - rim))
           throw new Error('invalid tube dimensions');
-        vertices += countPlate(n, rim > 0) * repeatFactor;
+        vertices += countPlate(n, rim > 0, bore > 0) * repeatFactor;
         break;
       }
       case OPS.CABLE: {

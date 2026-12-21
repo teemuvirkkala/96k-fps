@@ -1,7 +1,7 @@
 # GPU-generated deck results (#170)
 
 Reports from [`tools/gpu-deck.mjs`](../../tools/gpu-deck.mjs) (`npm run bench:gpu-deck`),
-discussed in [ADR-0056](../../docs/adr/0056-gpu-material-prototype.md).
+discussed in [ADR-0058](../../docs/adr/0058-gpu-material-prototype.md).
 
 - [`chromium-swiftshader.txt`](chromium-swiftshader.txt): `npm run build && node tools/gpu-deck.mjs --runs 5 --reloads 5`.
   Compiler check, per-channel comparisons of all six variants at 256², 512² and

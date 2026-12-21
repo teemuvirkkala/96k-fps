@@ -5,7 +5,14 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.30.0-alpha** smooths the weapon's normals
+**Version 0.32.1-alpha** generates sharper textures in the background with
+about half the memory ([ADR-0056](docs/adr/0056-material-worker.md)). The
+worker makes one material layer at a time and no longer builds a second world:
+at 1024² it holds 69.5 MiB instead of 129.5 MiB. `npm run test:worker` checks
+the worker's failure paths in a real browser, and `npm run bench:worker`
+compares it with main-thread generation and two workers.
+
+Version 0.30.0-alpha smooths the weapon's normals
 ([ADR-0053](docs/adr/0053-smoothed-weapon-normals.md)). Barrels, scope tubes
 and cables shade round. Flat housings stay flat, with a narrow highlight that
 rolls across each chamfer. The scope bells, brake and launcher barrel gain
@@ -20,7 +27,7 @@ compare revisions.
 page stays scalar for now ([ADR-0054](docs/adr/0054-wasm-simd-materials.md)).
 `npm run bench:gpu-deck` compares an opt-in WebGL2 prototype that generates the deck on
 the GPU with Rust. The page keeps Rust generation
-([ADR-0056](docs/adr/0056-gpu-material-prototype.md)).
+([ADR-0058](docs/adr/0058-gpu-material-prototype.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).

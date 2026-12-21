@@ -3,22 +3,24 @@ function dimensions(...values) {
   if (!values.every(x => Number.isFinite(x) && x > 0)) throw new RangeError('invalid dimension');
 }
 
-// Origin at the ocular glass. Scale the barrel along its axis independently
-// of the tube and objective radii. Mounts are [distance from ocular, width].
+// Origin at the ocular end of the tube. Scale the barrel along its axis
+// independently of the tube and objective radii. Mounts are [distance from
+// ocular, width]. Both glasses sit recessed in bored rubber rims, and their
+// 16-sided edges hide inside the rim walls.
 export function optic({length, radius, lens, mounts}) {
   dimensions(length, radius, lens);
   if (!mounts.length) throw new RangeError('missing mounts');
   const x = length / 3.5, r = radius / .15, f = lens / .2;
   const rows = [
-    ['tube', 8, -.003*x, 0, 0, .16*r, .006*x],
+    ['tube', 8, -.027*x, 0, 0, .158*r, .006*x, 0, 16],
     ['tube', 2, .21*x, 0, 0, .19*r, .42*x, 0, 24, .02*r],
-    ['tube', 3, .015*x, 0, 0, .198*r, .03*x],
+    ['tube', 3, -.0325*x, 0, 0, .198*r, .085*x, 0, 24, .014*r, .148*r],
     ['tube', 5, .47*x, 0, 0, .17*r, .1*x],
     ['tube', 3, 1.61*x, 0, 0, radius, 2.18*x],
     ['tube', 5, 2.76*x, 0, 0, .19*f, .12*x],
     ['tube', 2, 3.15*x, 0, 0, .23*f, .66*x, 0, 24, .024*f],
-    ['tube', 3, 3.485*x, 0, 0, .235*f, .03*x],
-    ['tube', 8, 3.497*x, 0, 0, lens, .006*x],
+    ['tube', 3, 3.495*x, 0, 0, .235*f, .05*x, 0, 24, .012*f, .19*f],
+    ['tube', 8, 3.487*x, 0, 0, lens, .006*x, 0, 16],
     ['tube', 2, 1.55*x, .21*r, 0, .08*r, .16*r, 1, 16],
     ['tube', 5, 1.55*x, .305*r, 0, .085*r, .03*r, 1, 16],
     ['tube', 2, 1.55*x, 0, .19*r, .07*r, .14*r, 2, 16],

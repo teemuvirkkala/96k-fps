@@ -1,4 +1,4 @@
-# ADR-0056: Keep Rust material generation while GPU generation is measured on phones
+# ADR-0058: Keep Rust material generation while GPU generation is measured on phones
 
 **Status:** Accepted, 2026-12-21 (#170), for the development prototype and its tools. Generating
 materials on the GPU in the page stays a proposal. It would need Android measurements, a
@@ -116,8 +116,10 @@ page of a fresh browser; warm is the median of 25 reloads. Full report with rang
 | 1024², first usable frame (cold) | 379.3 | 479.8 | 1443.9 |
 
 - **Rust** includes deck generation (19, 68 and 255 ms cold), the layer upload (0.4 to
-  4.7 ms) and the mipmap call. Its longest frame equals its generation, because it blocks
-  the main thread.
+  4.7 ms) and the mipmap call. Its longest frame equals its generation, because the harness
+  runs it on the main thread. In the page only the 256² start does that. The 512² and
+  1024² refinement already runs one layer at a time in a worker
+  ([ADR-0056](0056-material-worker.md)), so there the GPU path would save no main-thread time.
 - **GPU** includes compilation and linking (7 to 10 ms cold, 1.5 to 2.7 ms warm), allocation
   (1 to 7 ms), two passes and the mipmaps. SwiftShader compiles the shader at the first
   draw: the draws took 42 ms for native and 420 ms for exact at every size. That is

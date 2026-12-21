@@ -45,7 +45,7 @@
 | [ADR-0041](0041-startup.md) | Offer 256² maps and report startup time | Accepted; one side per load amended by ADR-0044 |
 | [ADR-0042](0042-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 | [ADR-0043](0043-map-sources.md) | Author maps as versioned JSON compiled on the host | Accepted; validated on foot by ADR-0048 |
-| [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted |
+| [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted; worker amended by ADR-0056 |
 | [ADR-0045](0045-system-size.md) | Estimate packed bytes by system | Accepted |
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
@@ -57,7 +57,9 @@
 | [ADR-0053](0053-smoothed-weapon-normals.md) | Smooth weapon normals by role and chamfer tube rims | Accepted |
 | [ADR-0054](0054-wasm-simd-materials.md) | Keep the scalar page while Wasm SIMD is measured on phones | Accepted; shipping SIMD is a proposal |
 | [ADR-0055](0055-cubic-magnification.md) | Magnify the material maps with a cubic B-spline up close | Accepted; real-GPU cost is open |
-| [ADR-0056](0056-gpu-material-prototype.md) | Keep Rust material generation while GPU generation is measured on phones | Accepted for the prototype; GPU generation in the page is a proposal |
+| [ADR-0056](0056-material-worker.md) | Generate one material layer at a time in the worker | Accepted |
+| [ADR-0057](0057-recessed-scope-glass.md) | Recess the scope glass in bored rims and shade it as coated glass | Accepted |
+| [ADR-0058](0058-gpu-material-prototype.md) | Keep Rust material generation while GPU generation is measured on phones | Accepted for the prototype; GPU generation in the page is a proposal |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
