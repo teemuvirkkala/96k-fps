@@ -4,10 +4,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.34.0-alpha
 
-- Light the weapon from the room's panels ([ADR-0058](docs/adr/0058-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag` and lights each finish with every panel's GGX and diffuse response. The ambient and analytic reflections scale with the light around the weapon. The gun now dims in dark stretches, takes the panels' tint, and flickers with the failing tube above it. In the corridor's typical light it looks as before.
+- Light the weapon from the room ([ADR-0058](docs/adr/0058-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag`, with area highlights from each 1.2 x 0.6 m panel, and the room's bounce-light probes at the weapon in place of a constant ambient. The gun takes the panels' tint and dims in dark stretches. The probes are baked at steady power, so flicker shows only in the direct light.
 - The overlay redraws when a panel's live power changes or the player moves 10 cm.
-- `npm run shot:materials` lights its sweep with one reference panel in the old key light's direction, and its output matches the previous one within 0.0015.
-- The page grows by 347 bytes to 51,866.
+- `npm run shot:materials` lights its sweep with one distant reference panel and reference probes.
+- The page grows by 610 bytes to 52,129.
 
 ## 0.33.0-alpha
 

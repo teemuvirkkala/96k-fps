@@ -37,8 +37,12 @@ test('the weapon takes its light from the room panels, not a fixed key light (AD
   // Panels reach weapon space through the same corridor basis as reflections.
   assert.match(shader, /vec3 s=vec3\(dot\(d\.xz,forward\),d\.y,dot\(d\.xz,right\)\)\/dist/);
   assert.doesNotMatch(shader, /vec3 sun=/);
-  // The ambient and analytic reflections follow the light at the weapon.
-  assert.match(shader, /reflected\*=ambient;/);
+  // Highlights aim at the nearest point of each panel, as in room.frag.
+  assert.match(shader, /vec2 hp=clamp\(corridorR\.xz\*\(d\.y\/max\(corridorR\.y,\.001\)\)-d\.xz,-vec2\(\.6,\.3\),vec2\(\.6,\.3\)\);/);
+  // Bounce light comes from the room's probes, mapped as room.frag maps them.
+  assert.match(shader, /uniform highp sampler3D I;/);
+  assert.match(shader, /sh\[i\]=texture\(I,\(pg\+vec3\(i\*9,0,0\)\)\/vec3\(27,6,13\)\)/);
+  assert.match(shader, /reflected\*=dot\(vec4\(1,0,0,0\)\*sh,/);
   const overlay = readFileSync(new URL('../src/overlay.js', import.meta.url), 'utf8');
   assert.match(overlay, /gl\.uniform4fv\(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN\)/);
   const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');

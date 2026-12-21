@@ -1,7 +1,7 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 import {corridorForward} from './weapon-reflection.js';
-/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN */
+/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, PTR_PROBES */
 import {compileProgram} from './render.js';
 
 export function createOverlay(c, e) {
@@ -15,6 +15,14 @@ export function createOverlay(c, e) {
     gl = surface.getContext('webgl2', {alpha: true, antialias: true});
   const program = compileProgram(gl, GV, GF);
   gl.useProgram(program);
+  // The room's bounce-light probes on unit 1, as game.js uploads them for
+  // room.frag, before the weapon meshes reuse Wasm scratch.
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.uniform1i(gl.getUniformLocation(program, 'I'), 1);
+  gl.activeTexture(gl.TEXTURE0);
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {

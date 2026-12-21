@@ -25,13 +25,19 @@ falloff (smooth cut-off at the radius, inverse square, cosine below the
 panel) and the existing GGX and diffuse terms in the panel's direction in
 weapon space. Panels are points and cast no shadow onto the weapon.
 
-The sum of the panels' radiance, as luminance, drives the ambient: 0.35 is
-a floor for bounce light, plus 0.65 times that luminance. The ambient scales
-the constant diffuse term and the analytic reflections. Radiance is scaled by
-5 so the corridor's typical light at the weapon (luminance 0.2) reproduces
-the previous key light and ambient. `npm run shot:materials` lights its
-sweep with one white panel in the old key light's direction at that
-reference, so it matches the previous output within 0.0015.
+Highlights aim at the point of each 1.2 x 0.6 m panel nearest the reflected
+ray and widen with the panel's apparent size, as in `room.frag`. The fixed
+ceiling band in the analytic `environment()` is removed: the panels replace it.
+
+Bounce light comes from the room's baked probes. The overlay uploads them from
+Wasm memory, and `gun.frag` maps them at the weapon as `room.frag` does, for
+the world normal. They are scaled by 9 so the corridor's bounce gives the
+authored ambient, and the analytic reflections scale with the probes' mean
+light. Radiance is scaled by 5, so the corridor's typical panel light at the
+weapon (luminance 0.2) reproduces the previous key light. `npm run
+shot:materials` lights its sweep with one white panel 100 m away in the old
+key light's direction, with probes at the old ambient, so the widths still
+compare the finishes' lobes.
 
 `relit` in `overlay.js` redraws the overlay when a panel's live power
 changes or the eye moves 10 cm since the last draw. Rust still decides the
@@ -39,8 +45,12 @@ flicker and broken lights; JS only uploads them.
 
 ## Consequences
 
-The weapon dims, takes the panels' tint and flickers with the light above
-it. Standing under the failing tube at (2.25, 4.6), the overlay's mean
-brightness is 48.8 with the tube lit and 40.9 dark; before, it stayed at
-48.1. The overlay is redrawn while the player walks and during flicker,
-where before it was mostly static. The page grows by 347 bytes.
+The weapon takes the panels' tint and their area highlights, and the room's
+bounce light where it stands. The probes hold the panels' steady output, so
+bounce light and the reflections scaled by it do not follow flicker or broken
+lights, in the room or on the weapon. Under the failing tube at (2.7, 3.7),
+the overlay's mean brightness is 41.0 with the tube lit and 40.2 dark (48.1
+before this ADR, fixed). Making the bounce light follow live power is open;
+[#205](https://github.com/teemuvirkkala/96k-fps/issues/205) tracks drawing the
+weapon in the main context. The overlay is redrawn while the player walks and
+during flicker. The page grows by 610 bytes.
