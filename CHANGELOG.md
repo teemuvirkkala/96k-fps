@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.24.0-alpha
+
+- The build walks every map on foot with the player's radius, height and step limit ([ADR-0045](docs/adr/0045-map-validation.md)). It reports unreachable rooms, invalid spawns, doorways without landings, leaks and obstructions with each connection closed, and doors no weapon in reach can breach. Each error names its source field, position and reason.
+- Maps can declare independent `routes`, a `loadout`, `secret` rooms and `weapon` pickups. Freight and depot declare their two routes. The depot starts without the launcher and finds it in its upper bend.
+- Stair and ramp errors give the expected and actual elevation, for example `fork.w → a.e: expected +400 cm, got +380`.
+- A development build (`--features map-walk`) loads a map in the simulation, and a test walks the stairs, ramps and overpass both ways. The page does not change.
+
 ## 0.23.0-alpha
 
 - Play starts with 256² textures at every setting. The selected 512² or 1024² textures are generated in a background worker and swap in without a pause ([ADR-0044](docs/adr/0044-progressive-maps.md)). 1024² no longer generates 512² first, and a failure keeps the 256² textures.
