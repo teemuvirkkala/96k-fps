@@ -565,6 +565,26 @@ pub extern "C" fn interact() {
     }
 }
 
+// Development API (feature `map-walk`, #155): the structural records of each
+// catalog map, in catalog order, written by build.rs.
+#[cfg(feature = "map-walk")]
+include!(concat!(env!("OUT_DIR"), "/map_parts.rs"));
+
+/// Replace the world's collision with map `map` and put the feet at gameplay
+/// `(x, y, z)` in metres, facing +Y. Returns the solid count.
+#[cfg(feature = "map-walk")]
+#[unsafe(no_mangle)]
+pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    s.load_map(MAP_PARTS[map]);
+    s.player.pos = [x, y, z];
+    s.player.vz = 0.;
+    s.player.airborne = false;
+    s.player.yaw = 0.;
+    s.collision.nsolid as i32
+}
+
 // View-projection, eye and time, five lights, door height and action.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(

@@ -51,6 +51,13 @@ const OMIT: &[(usize,usize,usize)] = &[${omitted.join(',')}];
 `,
     'weapons-preview.json': JSON.stringify({slots: modes.length, vertices: report.vertices,
       omitted: modes.flatMap((mode, slot) => (mode.omit ?? []).map(i => [slot, ...ranges[i]]))}),
+    // Host map validation (#155): every catalog mode, equipped or not, with
+    // its best piercing (charged shots included) and 1 if the game equips it
+    // at the spawn. Maps place any mode as a pickup and default to that loadout.
+    'weapons.txt': source.modes.map(({id}) => {
+      const [{piercing, charged}] = resolveModes({...source, base: id, equipped: []});
+      return `${id} ${Math.max(piercing, charged?.piercing ?? 0)} ${+[source.base, ...source.equipped].includes(id)}\n`;
+    }).join(''),
     'cues.rs': `const CUES: [(usize,f32,f32,f32,f32,f32,f32); ${sounds.length}] = [${sounds.join(',')}];\n`,
   };
 }

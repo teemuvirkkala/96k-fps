@@ -26,7 +26,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, optional `seed`, `rooms`, optional `assemblies`, `connections`, optional `objects` |
+| `<id>.json` | `id`, `spawn`, `exit`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 
 Each file must be listed in the catalog. Unknown fields are errors.
 
@@ -54,8 +54,9 @@ are replaced as a unit. Face centres are recomputed after resizing, so
 
 ### Rooms
 
-`{"id", "template", "at", "turn"?, "size"?, "seed"?}`. `size` overrides the template
-for this room only. Ports that no connection uses are sealed.
+`{"id", "template", "at", "turn"?, "size"?, "seed"?, "secret"?}`. `size` overrides the
+template for this room only. Ports that no connection uses are sealed. A `secret` room is
+an optional detour: the exit, every other room and every route must work without it.
 
 ### Connections
 
@@ -90,11 +91,45 @@ moved to `at`. Connect them with `service/a.e`.
 | `door` | `port` (a connected `room.port`), optional `reinforced` |
 | `boost` | `room`, `at` |
 | `cargo` | `room`, `at` (centre of its base), `size` |
+| `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
 `at` is local to the room's floor centre and turns with it. Objects must stay inside the
 room. A map `seed` (default 0) and an optional room `seed` (0–65535) drive decoration. A
 room without one gets a seed from the map seed and its ID, so adding a room leaves the
 others alone.
+
+## Validation on foot
+
+The build then walks each map with the player's 35 cm radius, 180 cm height and
+30 cm step ([ADR-0045](../../docs/adr/0045-map-validation.md)). It needs:
+
+- room to stand at the spawn room's centre;
+- a landing under every connected doorway: no sill above the step limit;
+- every room, secrets included, reachable once the gates have opened. A door
+  opens if a weapon in hand pierces its armor: 2, or 3 if `reinforced`. You hold
+  the map's `loadout` (default: the modes `assets/weapons` equips) and each `weapon` pickup in a room
+  you reached;
+- every room reachable from every other room, so no connection is one-way;
+- with any one connection closed, exactly the rooms the graph still connects:
+  no leaks through walls or floors, no blocked doorways or low ceilings;
+- each branch of each declared route walkable both ways with the other
+  branches closed.
+
+Declare independent routes by the rooms each branch passes. Branches share
+their first and last room and nothing else:
+
+```json
+"routes":[{"id":"loop","branches":[["fork","cargo","join"],["fork","a","b","join"]]}]
+```
+
+`npm run maps` lists the reachable states and the checked routes:
+
+```text
+STATE   0  opened=-  weapons=splitrail,longrail  rooms=fork,cargo,join,service/a,service/b
+STATE   1  opened=vault  weapons=launcher  rooms=fork,cargo,join,service/a,service/b
+ROUTE   loop  branches=2  walked both ways with the others closed
+CLOSED  5 connections in turn: no leaks or obstructions
+```
 
 ## Worked example: freight
 
@@ -137,6 +172,8 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
    [service assembly](assemblies/service.json).
 3. A reinforced door closes the hall's north opening, a cargo box stands in the hall and
    the assembly places a boost in its second bend.
+4. It starts with Splitrail and Longrail. The launcher lies in the second bend, so the
+   vault door opens in the second state.
 
 Register a new template, assembly or map by adding its ID to the catalog.
 
@@ -148,4 +185,6 @@ Every error names its file and field, for example:
 assets/maps/freight.json: connections[3][0]: unknown port `a.x` (room `a` has n, s, e, w)
 assets/maps/rooms/hall.json: extends: unknown template `bend`
 assets/maps/catalog.json: version: unsupported version 2; this build reads version 1
+assets/maps/freight.json: connections[2][2]: fork.w → a.e: expected +400 cm, got +380 from 19 steps of 20 cm
+assets/maps/freight.json: routes[0].branches[1]: route `loop` branch 1 (fork → a → b → join) fails with the other branches closed: `a` → `b` (a.n → b.s) is blocked: clearance 0 cm, needs 180 cm, from (-1800,1160,400) to (-1800,1240,400)
 ```
