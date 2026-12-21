@@ -576,3 +576,7 @@ generation time, and audio that can only start after a tap.
 - Is the goal a demoscene competition entry (follow that party's rules) or a personal challenge?
 - Generated content must be identical in every browser: settled by
   [ADR-0004](../adr/0004-deterministic-generation.md).
+- Ship a Wasm SIMD module for material generation? *Not yet: explicit kernels at the
+  release size policy are 20–27% faster on x86 for +1,843 bytes, but Chrome on Android
+  is unmeasured, and a fallback for engines without SIMD costs +28 KB
+  ([ADR-0053](../adr/0053-wasm-simd-materials.md)).*

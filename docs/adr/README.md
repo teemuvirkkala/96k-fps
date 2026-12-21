@@ -8,7 +8,7 @@
 | [ADR-0004](0004-deterministic-generation.md) | Generation never uses JavaScript maths | Accepted |
 | [ADR-0005](0005-metallic-roughness-shading.md) | Metallic-roughness shading and texture channels | Accepted, fill light superseded by ADR-0008 |
 | [ADR-0006](0006-shadow-maps.md) | Real-time shadow maps for downward lights | Accepted, partly superseded by ADR-0007 |
-| [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted |
+| [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted; its SIMD note is replaced by ADR-0053 |
 | [ADR-0008](0008-baked-bounce-light.md) | Bounce light baked into an irradiance volume | Accepted |
 | [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted |
 | [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted |
@@ -54,6 +54,7 @@
 | [ADR-0050](0050-freight-terminal-map.md) | Build the freight terminal from a map recipe | Accepted |
 | [ADR-0051](0051-weapon-pbr-finishes.md) | Separate weapon finishes with metallic-roughness shading | Accepted |
 | [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
+| [ADR-0053](0053-wasm-simd-materials.md) | Keep the scalar page while Wasm SIMD is measured on phones | Accepted; shipping SIMD is a proposal |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
