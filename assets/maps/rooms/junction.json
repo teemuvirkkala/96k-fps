@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"junction","size":[600,600,450],
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300},
+    "e":{"face":"+X","width":300,"height":300},
+    "w":{"face":"-X","width":300,"height":300}
+  }
+}

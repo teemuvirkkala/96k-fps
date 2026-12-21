@@ -1,4 +1,4 @@
-// Times progressive material maps (ADR-0043) in headless Chromium: for each
+// Times progressive material maps (ADR-0044) in headless Chromium: for each
 // saved side, fresh pages report the first frame, the swap and the frame
 // intervals in between, plus WebGL errors. Instrumentation lives here, not in
 // the packed page. Software WebGL makes absolute times meaningful only for

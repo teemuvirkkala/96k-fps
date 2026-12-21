@@ -15,6 +15,7 @@ fn main() {
         "parameters",
         "pipe_fixture",
         "graph",
+        "maps",
         "structure",
         "limits",
     ] {
@@ -23,6 +24,7 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
         "assets/weapons",
+        "assets/maps",
         "tools/compile-weapons.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
@@ -49,19 +51,24 @@ fn main() {
     let pipes = rooms::prefabs::pipe_calls().join(", ");
     std::fs::write(out.join("pipe_fixture.rs"), format!("place!(s, {pipes})")).unwrap();
     std::fs::write(out.join("bay_fixture.rs"), rooms::prefabs::fixture()).unwrap();
-    // Compile the room-graph fixtures (#150) on every build. Their budgets are
-    // counted by expanding the lowered parts with src/structure.rs, so a map
-    // that overflows the runtime's buffers fails here (#151). The records are
-    // not part of the page until a map selects them.
-    for (name, map) in [("freight", rooms::graph::freight()), ("overpass", rooms::graph::overpass(400))] {
-        let graph = rooms::graph::compile(&rooms::graph::templates(), &map).unwrap_or_else(|errors| {
-            let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
-            panic!("room graph:\n{}", lines.join("\n"))
-        });
-        let words: Vec<u8> = graph.records().iter().flat_map(|w| w.to_le_bytes()).collect();
-        std::fs::write(out.join(format!("{name}.graph")), words).unwrap();
-        let parts: Vec<_> = graph.parts().iter().map(|p| format!("{p:?}")).collect();
-        let listing = format!("{}{:?}\n{}\n", graph.listing(), graph.budget, parts.join("\n"));
+    // Compile every map in assets/maps (#153) to room graphs (#150) on every
+    // build. Their budgets are counted by expanding the lowered parts with
+    // src/structure.rs, so a map that overflows the runtime's buffers fails
+    // here (#151). Errors name the source file and field. The records are not
+    // part of the page until a map selects them.
+    let fail = |errors: Vec<rooms::graph::Diagnostic>| -> ! {
+        let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
+        panic!("map sources:\n{}", lines.join("\n"))
+    };
+    let catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
+    for source in &catalog.maps {
+        let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
+        let name = &source.map.id;
+        let bytes = |words: Vec<i16>| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
+        std::fs::write(out.join(format!("{name}.graph")), bytes(map.graph.records())).unwrap();
+        std::fs::write(out.join(format!("{name}.objects")), bytes(map.records())).unwrap();
+        let parts: Vec<_> = map.graph.parts().iter().map(|p| format!("{p:?}")).collect();
+        let listing = format!("{}{:?}\n{}\n", map.listing(), map.graph.budget, parts.join("\n"));
         std::fs::write(out.join(format!("{name}.txt")), listing).unwrap();
     }
     println!("cargo:rerun-if-env-changed=CONNECTED");

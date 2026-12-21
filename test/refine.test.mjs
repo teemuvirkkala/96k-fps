@@ -1,4 +1,4 @@
-// Progressive material maps (issue #166, ADR-0043): the page starts at 256²
+// Progressive material maps (issue #166, ADR-0044): the page starts at 256²
 // and swaps in the selected side from a private Wasm instance. Checks the
 // request sequences, staged uploads, failures and the swap, and that play
 // across the swap matches a run that never refines.

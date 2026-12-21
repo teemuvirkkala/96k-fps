@@ -27,7 +27,7 @@ stage('WebGL');
 WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Wasm');
   // The game always starts at 256²; a larger selection follows in the
-  // background after the first frame (ADR-0043). Diagnostics use the build default.
+  // background after the first frame (ADR-0044). Diagnostics use the build default.
   const target = savedSide(() => localStorage.maps);
   let side = 256, n = e.init(DIAGNOSTICS ? 0 : side);
   if (!n) throw hud.textContent = 'Texture allocation failed';

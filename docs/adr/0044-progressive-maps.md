@@ -1,4 +1,4 @@
-# ADR-0043 — Start at 256² and refine to the selected maps in a worker
+# ADR-0044 — Start at 256² and refine to the selected maps in a worker
 
 Accepted. Amends [ADR-0041](0041-startup.md), which generated one side per load.
 
