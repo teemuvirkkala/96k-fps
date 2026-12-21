@@ -359,7 +359,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls
-   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Still to do: objects
+   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Since 0.34.0-alpha
+   it is baked per panel and follows flicker and broken panels
+   ([ADR-0059](../adr/0059-live-bounce-light.md)). Still to do: objects
    inside the corridor neither block the probes nor reflect bounce light.
 4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the

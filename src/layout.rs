@@ -18,6 +18,7 @@ pub const DOOR_DAMAGE: usize = 66;
 pub const DOOR_ORIGINS: usize = 68;
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
+pub const PROBES_CHANGED: usize = 4;
 pub const PTR_ALBEDO: usize = 0;
 pub const PTR_NORMALS: usize = 1;
 pub const PTR_VERTICES: usize = 2;

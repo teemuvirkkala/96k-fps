@@ -16,13 +16,18 @@ export function createOverlay(c, e) {
   const program = compileProgram(gl, GV, GF);
   gl.useProgram(program);
   // The room's bounce-light probes on unit 1, as game.js uploads them for
-  // room.frag, before the weapon meshes reuse Wasm scratch.
+  // room.frag: now, before the weapon meshes reuse Wasm scratch, and again
+  // whenever Rust sums them for the panels' live power.
   gl.activeTexture(gl.TEXTURE1);
   gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
-  gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
   gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.uniform1i(gl.getUniformLocation(program, 'I'), 1);
-  gl.activeTexture(gl.TEXTURE0);
+  const probes = () => {
+    gl.activeTexture(gl.TEXTURE1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  probes();
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {
@@ -280,5 +285,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, relit, select, narrow, accent, hot};
+  return {overlay, drawGun, relit, probes, select, narrow, accent, hot};
 }

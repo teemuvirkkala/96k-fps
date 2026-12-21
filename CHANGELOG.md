@@ -4,10 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.34.0-alpha
 
-- Light the weapon from the room ([ADR-0058](docs/adr/0058-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag`, with area highlights from each 1.2 x 0.6 m panel, and the room's bounce-light probes at the weapon in place of a constant ambient. The gun takes the panels' tint and dims in dark stretches. The probes are baked at steady power, so flicker shows only in the direct light.
+- Light the weapon from the room ([ADR-0058](docs/adr/0058-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag`, with area highlights from each 1.2 x 0.6 m panel, and the room's bounce-light probes at the weapon in place of a constant ambient. The gun takes the panels' tint and dims in dark stretches.
+- Bounce light follows live power ([ADR-0059](docs/adr/0059-live-bounce-light.md)). The probes are baked per panel and summed again when a panel flickers off, breaks or comes back, so the room's bounce light and the weapon's reflections dim with it. Under the failing tube the probes fall by 14-19% when it goes dark. The bake takes about 15% longer at load, and the probes' bytes change slightly (`GOLDEN` updated).
 - The overlay redraws when a panel's live power changes or the player moves 10 cm.
 - `npm run shot:materials` lights its sweep with one distant reference panel and reference probes.
-- The page grows by 610 bytes to 52,129.
+- The page grows by 1,052 bytes to 52,571.
 
 ## 0.33.0-alpha
 
