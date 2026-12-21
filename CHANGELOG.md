@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.31.0-alpha
+
+- Light surfaces with the flashlight using the room lights' metallic-roughness response: GGX highlights with height-correlated Smith visibility, specialized for a point at the eye (#191). Metal now catches a tinted highlight instead of staying dark, gloss tightens the highlight, and dielectrics keep their diffuse light. The cone, strength and falloff are unchanged, and frames with the flashlight off are identical.
+- `npm run shot:flashlight` saves five fixed views with the flashlight off and on.
+
 ## 0.30.0-alpha
 
 - Smooth the weapon's normals after its warps (#181, [ADR-0053](docs/adr/0053-smoothed-weapon-normals.md)). Tubes, the launcher barrel and cables shade round, flat faces and caps stay flat, and chamfers roll their highlight from the face to the cap.

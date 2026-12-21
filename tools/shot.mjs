@@ -18,7 +18,9 @@ let failed = false;
 
 const map = process.argv.includes('--map');
 const connected = map || process.argv.includes('--connected');
-if (connected || process.argv.includes('--pipe-support-x')) {
+// --flashlight: each view with the beam off and on, <view>-off.png and <view>-on.png.
+const flashlight = process.argv.includes('--flashlight');
+if (connected || flashlight || process.argv.includes('--pipe-support-x')) {
   if (connected) process.env.CONNECTED = '1';
   // The diagnostics build treats frame() inputs as an absolute camera pose.
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {stdio: 'inherit'});
@@ -59,10 +61,22 @@ if (connected || process.argv.includes('--pipe-support-x')) {
     ['ramp', [-16.5, -57.5, Math.PI / 2, .15, 4]],
     ['join', [0, -55, 0, .05]],
     ['vault', [0, -61, 0, .05]],
+  ] : flashlight ? [
+    // Dim corners at several distances: steel lift slab, wall panels and deck,
+    // a grazing wall, the floor at the feet and a far wall.
+    ['beam-slab', [0, -9.5, 0, 0]],
+    ['beam-wall', [2.6, 4, -Math.PI / 2, .05]],
+    ['beam-grazing', [3.2, 0, -.35, .1]],
+    ['beam-deck', [0, 6, 0, -.7]],
+    ['beam-far', [0, 10, 0, 0]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
-  for (const [name, view] of views) {
+  const shots = flashlight ? views.flatMap(([name, view]) => [[name + '-off', view], [name + '-on', view]]) : views;
+  for (const [name, view] of shots) {
     const crop = map ? [250, Math.round(height / 2 - 100), 600, 200] : [332, 182, 616, 330];
+    const lamp = flashlight && name.endsWith('-on');
+    if (lamp) await page.evaluate(() => onkeydown({code: 'KeyF'}));
     const {images, renderer, resolution} = await page.evaluate(({view, crop}) => capture.draw({view, crop}), {view, crop});
+    if (lamp) await page.evaluate(() => onkeydown({code: 'KeyF'}));
     if (map) {
       const png = await page.evaluate(annotate, {src: images.full, ...overhead});
       writeFileSync(out + 'level.png', Buffer.from(png, 'base64'));
