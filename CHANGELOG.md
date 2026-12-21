@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.34.0-alpha
+
+- Turn the weapon's display into a lit screen in the gun's own scene ([ADR-0059](docs/adr/0059-weapon-screen.md)). It has a bezel, convex glass that reflects the corridor, a segmented bar, and a glow on the housing around it. The count turns red in the last fifth of the shots. The left flank's screen now shows while aiming too.
+- Carve grooves, slots and screws around it in the shader, without extra geometry or noise.
+- The weapon mesh grows by 72 vertices, to 99,864 of 100,000. The page grows by 990 bytes to 52,509.
+
 ## 0.33.0-alpha
 
 - Recess the Longrail scope glass in its rims (#182, [ADR-0057](docs/adr/0057-recessed-scope-glass.md)). The eyecup and objective ring are hollow, chamfered rubber, and each glass sits a few millimetres inside. Tube rows accept a `bore` radius.

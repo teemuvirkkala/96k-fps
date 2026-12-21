@@ -45,7 +45,9 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   (less than the radius minus the rim). The optic's eyecup and objective ring
   are bored, with the glass (material 8) sunk inside them. All glass must
   share one axis along X: the build passes it to `gun.frag`
-  ([ADR-0057](../../docs/adr/0057-recessed-scope-glass.md)). A repeat is
+  ([ADR-0057](../../docs/adr/0057-recessed-scope-glass.md)). Material 9 is a
+  screen: `gun.frag` holds the centres of the two display blocks, so move both
+  together ([ADR-0059](../../docs/adr/0059-weapon-screen.md)). A repeat is
   `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
   bevels or tubes, starting at offset zero. A ring is
   `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.

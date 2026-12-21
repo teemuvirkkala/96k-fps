@@ -12,9 +12,7 @@ export function anchors(weapons) {
   const anchor = (...p) => weapons.map((mode, k) => p.length ? warp(k, p, weapons) : mode.muzzle || warp(k, MUZZLE, weapons));
   const barrel = anchor(), label = anchor(-1.652, .358, .319), edge = anchor(-2.146, .358, .319),
     plasma = anchor(.724, -.222, .57);
-  const screens = [false, true].map(side => [[0, 0], [.76, 0], [0, .35]].map(([u, v]) =>
-    side ? anchor(-.08 - u, .25 - v, .51) : anchor(-1.332, .801 - v, .4 - u)));
-  return [barrel, label, edge, plasma, screens];
+  return [barrel, label, edge, plasma];
 }
 
 // gun.frag shades optical glass (material 8) from its distance to one shared
