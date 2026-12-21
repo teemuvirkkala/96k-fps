@@ -1,7 +1,7 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 import {corridorForward} from './weapon-reflection.js';
-/* global GV, GF, PV, GP, WEAPON_ANCHORS */
+/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, PTR_PROBES */
 import {compileProgram} from './render.js';
 
 export function createOverlay(c, e) {
@@ -15,6 +15,19 @@ export function createOverlay(c, e) {
     gl = surface.getContext('webgl2', {alpha: true, antialias: true});
   const program = compileProgram(gl, GV, GF);
   gl.useProgram(program);
+  // The room's bounce-light probes on unit 2 (the screen image is on 1), as game.js uploads them for
+  // room.frag: now, before the weapon meshes reuse Wasm scratch, and again
+  // whenever Rust sums them for the panels' live power.
+  gl.activeTexture(gl.TEXTURE2);
+  gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.uniform1i(gl.getUniformLocation(program, 'I'), 2);
+  const probes = () => {
+    gl.activeTexture(gl.TEXTURE2);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+    gl.activeTexture(gl.TEXTURE0);
+  };
+  probes();
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {
@@ -40,7 +53,16 @@ export function createOverlay(c, e) {
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
   gl.enable(gl.DEPTH_TEST);
-  const [view, projection, corridor, energy, lamp, morph] = ['K', 'J', 'C', 'q', 'l', 'T'].map((k) => gl.getUniformLocation(program, k));
+  const [view, projection, corridor, energy, lamp, morph, roomLights, eye] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E'].map((k) => gl.getUniformLocation(program, k));
+  // gun.frag lights the weapon from the room's panels at the eye. lit holds
+  // the eye and the live powers it was last drawn with, so relit(frame)
+  // reports a flicker, a broken light or 10 cm of movement.
+  const power = FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + 3, lit = new Float32Array(3 + FRAME_LIGHTS_LEN / 8);
+  const relit = (frame) => {
+    let changed = Math.hypot(frame[FRAME_EYE_START] - lit[0], frame[FRAME_EYE_START + 1] - lit[1], frame[FRAME_EYE_START + 2] - lit[2]) > .1;
+    for (let i = 3; i < lit.length; i++) changed ||= frame[power + (i - 3) * 4] != lit[i];
+    return changed;
+  };
   const camera = new Float32Array(2);
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -152,6 +174,10 @@ export function createOverlay(c, e) {
     const q = cooling ? 0 : charge;
     gl.uniform1f(energy, spreadAt(q));
     gl.uniform1f(lamp, +light);
+    gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
+    gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
+    lit.set(frame.subarray(FRAME_EYE_START, FRAME_EYE_START + 3));
+    for (let i = 3; i < lit.length; i++) lit[i] = frame[power + (i - 3) * 4];
     // Without a charge the bar shows the shots left.
     const colour = charge ? hot : accent, left = !charges && !cooling;
     drawPanel(shown, cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%',
@@ -287,5 +313,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, select, narrow, accent, hot};
+  return {overlay, drawGun, relit, probes, select, narrow, accent, hot};
 }

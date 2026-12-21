@@ -268,7 +268,9 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). Rust smooths
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The room's
+panels light it, live power included, so it dims and flickers with the light
+above it ([ADR-0060](../adr/0060-room-lit-weapon.md)). Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap
 ([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
@@ -357,7 +359,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls
-   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Still to do: objects
+   meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Since 0.35.0-alpha
+   it is baked per panel and follows flicker and broken panels
+   ([ADR-0061](../adr/0061-live-bounce-light.md)). Still to do: objects
    inside the corridor neither block the probes nor reflect bounce light.
 4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the

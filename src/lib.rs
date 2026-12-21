@@ -129,8 +129,10 @@ struct Collision {
 struct Lighting {
     pl: [[f32; 6]; 48],
     npl: usize,
-    probe: Grid,
-    prev: Grid,
+    probe: Grid, // the parts summed for the panels' live power (PTR_PROBES)
+    parts: [Grid; BAKE_PARTS],
+    prev: [Grid; BAKE_PARTS],
+    on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
 }
 
 struct Materials {
@@ -219,7 +221,9 @@ static mut STATE: State = State {
         pl: [[0.; 6]; 48],
         npl: 0,
         probe: [[[[0.; 4]; 3 * GX]; GY]; GZ],
-        prev: [[[[0.; 4]; 3 * GX]; GY]; GZ],
+        parts: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
+        prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
+        on: [0.; BAKE_PARTS - 1],
     },
     materials: Materials {
         ts: 0,
@@ -338,10 +342,11 @@ pub extern "C" fn init(size: i32) -> i32 {
     }
     s.rebuild();
     for b in 0..3 {
-        let (prev, probe) = (&mut s.lighting.prev, &s.lighting.probe);
-        prev.copy_from_slice(probe);
+        let (prev, parts) = (&mut s.lighting.prev, &s.lighting.parts);
+        prev.copy_from_slice(parts);
         s.lighting.gather(b != 0, &s.materials.mean);
     }
+    s.lighting.combine([1.; BAKE_PARTS - 1]);
     s.mesh.nv as i32
 }
 
@@ -743,6 +748,7 @@ pub extern "C" fn frame(
     } else {
         1.
     };
+    let mut on = [1.; BAKE_PARTS - 1];
     let fr = &mut s.frame.values;
     fr[FRAME_EYE_START] = ex;
     fr[FRAME_EYE_START + 1] = ey;
@@ -767,6 +773,15 @@ pub extern "C" fn frame(
             fr[color + j] = lcol(i)[j];
         }
         fr[color + 3] = steady(i) * b;
+        if i < BAKE_PARTS - 1 {
+            on[i] = b;
+        }
+    }
+    // Bounce light follows the panels that light it: sum the bake's parts
+    // again when one goes dark or comes back, and tell JS to upload them.
+    if on != s.lighting.on {
+        s.lighting.combine(on);
+        fr[WORLD_CHANGES] = (fr[WORLD_CHANGES] as u32 | PROBES_CHANGED as u32) as f32;
     }
     fr.as_ptr()
 }

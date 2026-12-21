@@ -23,7 +23,7 @@ const load = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).ex
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'f6f4b177aba178ff24dc0fee8a111de284840fc2231fcb4a0ccb4c71d9c1130b';
+const GOLDEN = '3c4cf99f04ad01428490e0a8036a29e03992fb43035538bd1a32794bb6aecfc6';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -172,9 +172,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '22fcf37719b8641b973693df116b8d12f3969bd994fda8de78ae2df014420d58',
+  256: 'ffcd4e8b790ce64390bbe01fb39f123f9fec3d95159b9c54c30ff182bc6d61e9',
   512: GOLDEN,
-  1024: '82b49e2b175bae45104bbadea1446e06b1acf464aa3d4c9ff0cedc76ce63daf6',
+  1024: 'df8ae95cd19965cbbea533ad4a37422ec2baf28d4ab40c913c1d802539c1dfa4',
 };
 
 const contentHash = (e, nv, side) => {
@@ -332,23 +332,24 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
   const contact = new Uint8Array(e.memory.buffer, e.ptr(6), 256 * 512 * 4);
   const before = contact.slice();
+  // f[89] is WORLD_CHANGES; bit 4 (PROBES_CHANGED) follows the failing tube.
   // Walk up to the single box to the right of spawn.
   for (let i = 0; i < 2; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 8; i++) e.frame(.1, 0, 1, 0, 0, 0, 1);
   assert.ok(Math.abs(f[16] - 2.95) < .001);
   e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
   assert.equal(e.shoot(...NORMAL), 0);
-  assert.equal(f[89], 0);
+  assert.equal(f[89] & 3, 0);
   assert.equal(e.shoot(...SNIPER), 0);
-  assert.equal(f[89], 0);
+  assert.equal(f[89] & 3, 0);
   assert.deepEqual(contact, before);
   const remaining = e.shoot(...CHARGED);
   assert.ok(remaining > 0 && remaining < count);
-  assert.equal(f[89], 2);
+  assert.equal(f[89] & 3, 2);
   assert.notDeepEqual(contact, before);
   assert.equal(e.shoot(...CHARGED), 0);
   for (let i = 0; i < 3; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
-  assert.equal(f[89], 0);
+  assert.equal(f[89] & 3, 0);
   assert.ok(f[16] > 4);
 });
 

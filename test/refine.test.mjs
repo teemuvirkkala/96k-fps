@@ -44,6 +44,9 @@ function fakeGL({oom = () => false, cost = () => {}} = {}) {
     },
     texSubImage3D(_, level, x, y, z, w, h, d, format, type, data) {
       const t = bound[active];
+      // The bounce-light probes (texImage3D, re-uploaded when a panel changes)
+      // are not material layers.
+      if (!t.side) return;
       cost(h);
       assert.equal(data.length, w * h * d * 4);
       t.data.set(data, ((z * t.side + y) * t.side + x) * 4);

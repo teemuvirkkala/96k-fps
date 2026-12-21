@@ -168,7 +168,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, select, narrow, accent, hot} = createOverlay(c, e);
+  const {overlay, drawGun, relit, probes, select, narrow, accent, hot} = createOverlay(c, e);
   // The weapon on screen and the time its switch began. The scene is drawn
   // through view: the camera with Rust's scope zoom applied.
   let slot = 0, switched = -Infinity;
@@ -282,7 +282,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
-    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
+    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || relit(F) || overlay.width != w || overlay.height != h) {
       drawGun(w, h, input, recoil, reduced.matches, F);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
@@ -306,6 +306,12 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       if (n > 32768) throw new RangeError('mesh exceeds Wasm vertex capacity');
       gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, e.ptr(PTR_VERTICES), (n + removed) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
+    }
+    // A panel went dark or came back: Rust summed the bounce light again.
+    if (changes & PROBES_CHANGED) {
+      gl.activeTexture(gl.TEXTURE3);
+      gl.texSubImage3D(T3, 0, 0, 0, 0, 27, 6, 13, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+      probes();
     }
     if (changed & CONTACT) {
       gl.activeTexture(gl.TEXTURE5);

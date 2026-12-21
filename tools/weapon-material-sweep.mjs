@@ -5,7 +5,9 @@ import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)');
+const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)')
+  .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
+  .replaceAll('TERMINAL_START_Z', '0.').replaceAll('TERMINAL', 'false');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {
@@ -54,6 +56,26 @@ try {
     gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
+    // One white panel up and to the camera's right (the fixed key light
+    // gun.frag used before it took the room's lights), at the reference
+    // brightness: weapon-space radiance 1. It is 100 m away, so its
+    // 1.2 x 0.6 m area and energy widening vanish and the widths compare the
+    // finishes' lobes under a point. At a ceiling panel's 3 m, steel mirrors
+    // the panel's whole image, wider than rubber's lobe, as it should. The eye is at the origin; P = (-2, 0, 0) hangs at
+    // (.2, -.35, -.2) with C = (0, -1).
+    const key = [-.4, .84, .53].map(x => x / Math.hypot(-.4, .84, .53));
+    gl.uniform3f(gl.getUniformLocation(program, 'E'), 0, 0, 0);
+    gl.uniform4fv(gl.getUniformLocation(program, 'L'), [.2 + 100 * key[2], -.35 + 100 * key[1], -.2 - 100 * key[0], 1e4, 1, 1, 1, 10001 / (5 * key[1])]);
+    // Uniform white bounce light at the reference: probe a + b.n with
+    // a = .24 / 9 and b = (0, .1 / 9, 0) per channel, the ambient the
+    // fixed light used before gun.frag sampled the room's probes.
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA32F, 1, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array([.24 / 9, 0, .1 / 9, 0]));
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(gl.getUniformLocation(program, 'I'), 2);
+    gl.activeTexture(gl.TEXTURE0);
     const nLoc = gl.getUniformLocation(program, 'testN'), mLoc = gl.getUniformLocation(program, 'testM'),
       pLoc = gl.getUniformLocation(program, 'testP');
     const sample = (id, normal, at = [-2, 0, 0]) => {
