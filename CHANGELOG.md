@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.24.0-alpha
+
+- Add open platforms and landings to map templates: a deck of chosen thickness and optional railings that break at connected openings ([ADR-0046](docs/adr/0046-structural-operators.md)).
+- Add the `catwalk` preset, a narrow bridge with railings and a grating deck, and a `thickness` for bridges. Volume checks keep paths below clear of the deck.
+- Repeat an assembly with `repeat: {count, offset, link}`. Copies are bounded before they are made.
+- Reject stairs steeper than the walkable slope.
+- Add the `gantry` map: stairs, a catwalk over the exit tunnel and a ramp, reused turned a quarter turn. The page does not change.
+- Room graph records move to version 2 with deck thickness and railings.
+
 ## 0.23.0-alpha
 
 - Play starts with 256² textures at every setting. The selected 512² or 1024² textures are generated in a background worker and swap in without a pause ([ADR-0044](docs/adr/0044-progressive-maps.md)). 1024² no longer generates 512² first, and a failure keeps the 256² textures.

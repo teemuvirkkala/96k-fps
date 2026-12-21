@@ -679,6 +679,55 @@ mod structures {
         }
     }
 
+    // The gantry of #152 from assets/maps: stairs up, a catwalk over the
+    // tunnel to the exit and a ramp down, then the same assembly turned a
+    // quarter turn. The runtime expands both through the same records.
+    #[test]
+    fn the_gantry_walks_over_and_under_its_catwalk_both_ways_in_any_orientation() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps");
+        let catalog = crate::rooms::maps::load(&dir, "assets/maps").unwrap();
+        let source = &catalog.map("gantry").unwrap().map;
+        let gantry = |at: &str| ["start", "start.n", "up.s", "up", "up.n", "down.s", "down", "down.n", "end.s", "end"].map(|s| format!("{at}/{s}"));
+        let mut stops: Vec<String> = gantry("a").into();
+        stops.extend(gantry("b"));
+        stops.extend(["b/end.e", "r", "r.w", "l.e", "l"].map(String::from));
+        let stops: Vec<&str> = stops.iter().map(String::as_str).collect();
+        for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
+            let g = graph::compile(&catalog.templates, &transformed(source, turn, offset)).unwrap();
+            let s = world(&g.parts(), 0);
+            let c = &s.collision;
+            assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
+            let mut stops = route(&g, &stops);
+            follow(&s, &stops);
+            stops.reverse();
+            follow(&s, &stops);
+            // Over and under the first catwalk's midpoint.
+            let base = offset[2] as f32 / 100.;
+            let [x, y] = rotate([0, 2700], turn);
+            let mid = [(x + offset[0]) as f32 / 100., (y + offset[1]) as f32 / 100.];
+            let (l, r) = (route(&g, &["l"])[0], route(&g, &["r"])[0]);
+            let mut low = player(l);
+            assert!(walk(&s, &mut low, mid) && low.pos[2] == base, "{:?}", low.pos);
+            // The tunnel's ceiling is 3 m up; from the catwalk, its grating.
+            assert!(near(aim(&s, [mid[0], mid[1], base + EYE_HEIGHT], [0., 0., 1.]), 3. - EYE_HEIGHT));
+            assert!(walk(&s, &mut low, [r[0], r[1]]) && low.pos[2] == base);
+            let mut high = player(route(&g, &["a/up"])[0]);
+            assert!(walk(&s, &mut high, mid) && near(high.pos[2], base + 4.), "{:?}", high.pos);
+            assert!(near(aim(&s, [mid[0], mid[1], base + 4. + EYE_HEIGHT], [0., 0., -1.]), EYE_HEIGHT));
+            // Railings stop a step off the catwalk or the landing, either side.
+            let side = rotate([1, 0], turn).map(|v| v as f32 * 3.);
+            for k in [-1., 1.] {
+                let mut p = player(high.pos);
+                assert!(!walk(&s, &mut p, [mid[0] + k * side[0], mid[1] + k * side[1]]) && near(p.pos[2], base + 4.));
+                assert!((p.pos[0] - mid[0]).abs().max((p.pos[1] - mid[1]).abs()) <= 1. - PLAYER_RADIUS + 1e-3, "{:?}", p.pos);
+                let landing = route(&g, &["b/down"])[0];
+                let mut p = player(landing);
+                let across = rotate([0, 1], turn).map(|v| v as f32 * 3.);
+                assert!(!walk(&s, &mut p, [landing[0] + k * across[0], landing[1] + k * across[1]]) && near(p.pos[2], landing[2]));
+            }
+        }
+    }
+
     #[test]
     fn a_breached_door_opens_the_path_for_walking_aiming_and_drawing() {
         for turn in [0, 1] {

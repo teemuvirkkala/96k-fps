@@ -1,0 +1,16 @@
+{
+  "version":1, "id":"gantry", "spawn":"a/start", "exit":"l",
+  "rooms":[
+    {"id":"r","template":"cell","at":[6000,2700,0],"size":[600,4800,450]},
+    {"id":"l","template":"cell","at":[-1500,2700,0]}
+  ],
+  "assemblies":[
+    {"id":"a","assembly":"gantry","at":[0,0,0]},
+    {"id":"b","assembly":"gantry","at":[600,5400,0],"turn":3}
+  ],
+  "connections":[
+    ["a/end.e","b/start.s",{"op":"join"}],
+    ["b/end.e","r.n",{"op":"join"}],
+    ["r.w","l.e",{"op":"corridor","width":200}]
+  ]
+}

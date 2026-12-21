@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"landing","size":[200,400,300],
+  "platform":{"thickness":20,"railings":true},
+  "ports":{
+    "n":{"face":"+Y","width":200,"height":300},
+    "s":{"face":"-Y","width":200,"height":300}
+  }
+}

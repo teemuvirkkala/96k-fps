@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"cell","extends":"junction",
+  "ports":{
+    "n":{"face":"+Y","width":200,"height":300},
+    "s":{"face":"-Y","width":200,"height":300},
+    "e":{"face":"+X","width":200,"height":300},
+    "w":{"face":"-X","width":200,"height":300}
+  }
+}
