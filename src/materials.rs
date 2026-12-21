@@ -511,13 +511,23 @@ impl Materials {
             }
             pc += PARAM_COUNT[op as usize] as usize + 1;
         }
+        // Dividing by a power of two and multiplying by its reciprocal round
+        // alike, so the maps of the game multiply. Other sizes divide.
+        let (n, inv) = (tp as f32, 1.0 / tp as f32);
+        let share = |x: f32| if tp.is_power_of_two() { x * inv } else { x / n };
+        // The diffuse share of each metal byte, as 1 - metal / 510 for every texel.
+        let mut diffuse = [0f32; 256];
+        for (k, f) in diffuse.iter_mut().enumerate() {
+            *f = 1.0 - k as f32 / 510.0;
+        }
         for i in 0..tp {
+            let (metal, emit) = (diffuse[nrm[i][2] as usize], nrm[i][3] as f32);
             for j in 0..3 {
                 let v = clamp01(col[i][j]);
-                let l = v * v / tp as f32; // v squared: close enough to sRGB decoding
+                let l = share(v * v); // v squared: close enough to sRGB decoding
                 alb[i][j] = (v * 255.0) as u8;
-                mean[j] += l * (1.0 - nrm[i][2] as f32 / 510.0); // metal reflects half of it diffusely here
-                mean[3 + j] += l * nrm[i][3] as f32 * (4.0 / 255.0); // as room.frag: colour x emission x 4
+                mean[j] += l * metal; // metal reflects half of it diffusely here
+                mean[3 + j] += l * emit * (4.0 / 255.0); // as room.frag: colour x emission x 4
             }
         }
     }
