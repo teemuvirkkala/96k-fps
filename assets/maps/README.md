@@ -186,7 +186,7 @@ BRIDGE  from=3.n  to=4.s  start=(0,1900,400)  dir=(0,1)
         width=200  run=1600  deck=10  railings=true
 ```
 
-See [ADR-0045](../../docs/adr/0045-structural-operators.md) for every operator.
+See [ADR-0046](../../docs/adr/0046-structural-operators.md) for every operator.
 
 ## Errors
 

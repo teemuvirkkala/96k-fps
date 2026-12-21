@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync, statSync} from 'node:fs';
+import {deflateRawSync} from 'node:zlib';
+import {attribute, functionLabel} from '../tools/system-size.mjs';
+
+test('production system estimates reconcile with the page and spec', () => {
+  const report = JSON.parse(readFileSync(new URL('../target/system-size.json', import.meta.url)));
+  const spec = readFileSync(new URL('../docs/spec/concept.md', import.meta.url), 'utf8');
+  const budget = spec.split('## Rough budget')[1].split('**Total**')[0];
+  const ranges = [...budget.replaceAll('**', '').matchAll(/\| (\d+)–(\d+) \|/g)].map(m => [+m[1], +m[2]]);
+  assert.deepEqual(report.systems.map(s => [s.minKiB, s.maxKiB]), ranges);
+  assert.equal(report.bytes, statSync(new URL('../dist/index.html', import.meta.url)).size);
+  assert.equal(report.remaining + report.bytes, 96 * 1024);
+  assert.equal(report.systems.reduce((sum, s) => sum + s.bytes, 0), report.bytes);
+  for (const row of report.systems) {
+    assert.equal(Object.values(row.details).reduce((a, b) => a + b), row.bytes);
+    assert(row.bytes > 0, row.name);
+  }
+});
+
+test('one compressed stream charges both owners and checks the raw bytes', async () => {
+  const raw = Buffer.from('a'.repeat(1000) + 'b'.repeat(1000));
+  const packed = deflateRawSync(raw);
+  const owners = Array(2000).fill('a').fill('b', 1000);
+  const counts = await attribute(packed, raw, owners);
+  assert(counts.get('a') > 0 && counts.get('b') > 0);
+  assert.equal(counts.get('a') + counts.get('b'), packed.length);
+  await assert.rejects(attribute(packed, Buffer.alloc(raw.length), owners), /Payload mismatch/);
+});
+
+test('specific Wasm names take priority over broader categories', () => {
+  assert.equal(functionLabel('game11weapon_mesh4walk'), 'Weapon meshes');
+  assert.equal(functionLabel('game8geometry9Collision4foot'), 'Simulation and shared code');
+  assert.equal(functionLabel('weapon_update'), 'Gameplay');
+});

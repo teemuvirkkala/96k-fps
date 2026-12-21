@@ -69,6 +69,9 @@ Estimates to check with a prototype, all sizes after compression:
 | **Content data:** operator graphs, levels, music, text | **25–35** |
 | **Total** | **≈ 96** |
 
+Run `npm run system-size` to compare the current page with these ranges in KiB
+([ADR-0045](../adr/0045-system-size.md)). Only the total of 98,304 bytes is a hard limit.
+
 The engine takes about two thirds; content takes the rest. With a compact graph format
 (4–10 bytes per operator), 30 KB of content is roughly:
 
@@ -137,7 +140,7 @@ and reports errors with file and field paths
 Open platforms and landings, bridges, narrow catwalks with railings and
 repeated assemblies complete the structural operators. They lower to the same
 records, so a turned copy needs no runtime branch
-([ADR-0045](../adr/0045-structural-operators.md)).
+([ADR-0046](../adr/0046-structural-operators.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable

@@ -1,4 +1,4 @@
-# ADR-0045 — Compose maps from structural operators and presets
+# ADR-0046 — Compose maps from structural operators and presets
 
 Accepted (issue #152). Extends the room graph of [ADR-0039](0039-room-graph.md),
 its records of [ADR-0042](0042-structural-records.md) and the JSON sources of

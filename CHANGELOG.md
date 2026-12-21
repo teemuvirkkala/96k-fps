@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.24.0-alpha
 
-- Add open platforms and landings to map templates: a deck of chosen thickness and optional railings that break at connected openings ([ADR-0045](docs/adr/0045-structural-operators.md)).
+- Add open platforms and landings to map templates: a deck of chosen thickness and optional railings that break at connected openings ([ADR-0046](docs/adr/0046-structural-operators.md)).
 - Add the `catwalk` preset, a narrow bridge with railings and a grating deck, and a `thickness` for bridges. Volume checks keep paths below clear of the deck.
 - Repeat an assembly with `repeat: {count, offset, link}`. Copies are bounded before they are made.
 - Reject stairs steeper than the walkable slope.
