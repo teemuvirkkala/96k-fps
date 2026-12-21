@@ -24,12 +24,19 @@ and emulated touch. They do not measure performance on a phone.
    Escape to pause or resume. Confirm focus returns to the playfield.
 3. On desktop click the canvas, fire with the left button, hold the right
    button to Ready and release. Pause with P and resume with Escape.
+4. At 915 × 412, clear Show HUD in Pause and resume. Check that the buttons,
+   byte counter, status line, stick and crosshair are gone and the rifle and
+   its readout remain. Tap the empty top-left corner: Pause opens. Set Show
+   FPS and check the counter under that corner. Reload: both choices persist.
 
 ## Accessibility review
 
 - Tap controls give alternatives to dragging, simultaneous gestures and timed
   presses. Release or explicit activation commits a shot. Slide to Cancel or
   activate Cancel to discard it. Losing focus clears held actions.
+- With Show HUD cleared, the other controls are hidden and inactive, so touch
+  players can look and move but not fire until they show the HUD again. The
+  pause button stays in place, transparent, and the menu says where it is.
 - The trigger selector, checkbox, dialog and buttons are native controls.
   Pressed states and status text supplement color. The double focus outline
   uses white and black. The charge ring gains a square center at Ready.

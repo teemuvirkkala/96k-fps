@@ -450,6 +450,12 @@ Measured alone, AF on the detail map, 16x AF and a mip bias of −0.25 or −0.5
 shimmer ([ADR-0013](../adr/0013-texture-filtering.md)). Frame time on real GPUs is still to be
 checked.
 
+Since 0.32.0-alpha the material arrays are magnified with a cubic B-spline where a level-0
+texel covers more than one pixel: within about 2.3 m of a wall at 512² on a phone, 3 m on a
+1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
+turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)). Larger maps
+(2048², compressed) are a proposal in #200.
+
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.
 The deck takes a weaker layer and pipe scores stretch along the axis. This costs one

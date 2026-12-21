@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.32.0-alpha
+
+- Magnify the material maps with a cubic B-spline up close ([ADR-0055](docs/adr/0055-cubic-magnification.md)). Where one texel covers more than a pixel, walls and decks no longer show the bilinear texel grid, and normal-mapped highlights stop looking faceted. `#bilinear` in the address turns it off for comparison.
+- `node tools/cubic-compare.mjs` renders close walls and the deck with and without it.
+- **Show FPS** in the pause menu turns on the frame counter that used to need `?debug`.
+- **Show HUD** hides the on-screen buttons, byte counter, status line, speed boost, stick and crosshair. The pause button stays tappable but transparent in the top-left corner, so touch players can still reach the menu. Both choices are saved.
+- The page grows by 590 bytes to 50,975.
+
 ## 0.31.0-alpha
 
 - Light surfaces with the flashlight using the room lights' metallic-roughness response: GGX highlights with height-correlated Smith visibility, specialized for a point at the eye (#191). Metal now catches a tinted highlight instead of staying dark, gloss tightens the highlight, and dielectrics keep their diffuse light. The cone, strength and falloff are unchanged, and frames with the flashlight off are identical.
