@@ -39,7 +39,8 @@
 | [ADR-0036](0036-runtime-map-size.md) | Choose the material map size at run time | Accepted |
 | [ADR-0037](0037-z-up-movement.md) | Move the player in Z-up space over support surfaces | Accepted |
 | [ADR-0038](0038-shot-damage.md) | Resolve damage, piercing and armor; launch bolts in Rust | Accepted |
-| [ADR-0039](0039-room-graph.md) | Compile rooms as a graph of openings and connectors | Accepted |
+| [ADR-0039](0039-room-graph.md) | Compile rooms as a graph of openings and connectors | Accepted; budgets counted by ADR-0040 |
+| [ADR-0040](0040-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

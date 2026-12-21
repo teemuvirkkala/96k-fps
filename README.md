@@ -5,7 +5,10 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.18.0-alpha** pairs Hadal Echo’s teal corridor lighting and mint guide
+**Version 0.19.0-alpha** builds the connected rooms and their doors from
+[structural records](docs/adr/0040-structural-records.md) that give the mesh
+and the collision together. The lift door blocks until it clears your head.
+It pairs Hadal Echo’s teal corridor lighting and mint guide
 strips with Black Smoker’s gunmetal and copper Splitrail. The amber reticle
 turns red-orange while charging High Power.
 
@@ -55,9 +58,9 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
 | JS + shaders | 42,634 | 18,354 |
-| wasm | 42,213 | 22,732 |
-| Payload (JS + wasm together) | 84,850 | 43,064 |
-| **dist/index.html** | | **43,828 (44.6% of the budget)** |
+| wasm | 43,646 | 23,356 |
+| Payload (JS + wasm together) | 86,283 | 43,617 |
+| **dist/index.html** | | **44,381 (45.1% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -233,7 +236,8 @@ so it must be served over HTTP, not opened as a file.
 
 ```
 build.rs, rooms.rs  validate sections and emit placement calls during the Cargo build
-src/graph.rs        host room-graph compiler: openings, connectors and checks
+src/graph.rs        host room-graph compiler: openings, connectors, checks and lowering
+src/structure.rs    structural records: one expansion into mesh, solids and supports
 src/lib.rs          Wasm exports and static storage
 src/math.rs         shared numeric helpers
 src/materials.rs    texture programs and material generation

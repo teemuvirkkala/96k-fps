@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.19.0-alpha
+
+- Build the connected rooms, their doorways, lamps and the breach door from structural records. The same expansion gives the mesh, the solids and the target ranges ([ADR-0040](docs/adr/0040-structural-records.md)).
+- Walls alone confine the player: the hand-kept room bounds are gone. The lift door's solid rises with the slab, so you pass once it clears your head.
+- Lower room graphs to the same records, with open bridges, smooth stairs, ramps, trim handrails and destructible doors. Count each map's solids, supports and vertices from the records and fail the build on overflow.
+
 ## 0.18.0-alpha
 
 - Bring Hadal Echo’s teal lighting, rust-red service lamp and mint guide strips to the facility.
