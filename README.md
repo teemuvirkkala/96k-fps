@@ -29,8 +29,8 @@ page stays scalar for now ([ADR-0054](docs/adr/0054-wasm-simd-materials.md)).
 the GPU with Rust. The page keeps Rust generation
 ([ADR-0058](docs/adr/0058-gpu-material-prototype.md)).
 `npm run bench:cm-pack` packs the built page with a context-mixing prototype into
-`dist/cm/`. The page keeps deflate
-([ADR-0062](docs/adr/0062-context-mixing-prototype.md)).
+`dist/cm/`. The page keeps deflate until the build warns at 90% of the budget
+([ADR-0062](docs/adr/0062-context-mixing-prototype.md), [how to tune and switch](tools/cm/README.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
