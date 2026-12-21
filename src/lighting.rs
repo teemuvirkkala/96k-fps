@@ -42,17 +42,16 @@ pub(super) fn lpos(i: usize) -> Vec3 {
         if i & 2 != 0 { 4. } else { -4. },
     ]
 }
-// Cool white, warm service, warning amber, machinery cyan, emergency red.
+// Hadal Echo fixture tints in corridor order, then the bay and terminal.
 const LRGB: [Vec3; 5] = [
-    [0.672, 0.807, 1.],
-    [1., 0.672, 0.366],
-    [1., 0.254, 0.018],
-    [0.054, 0.701, 0.644],
-    [1., 0.03, 0.014],
+    [0.03375, 0.4875, 0.495],
+    [0.705, 0.12, 0.045],
+    [0.1575, 0.345, 0.405],
+    [0.01875, 0.36, 0.3075],
+    [0.045, 0.3975, 0.435],
 ];
-const TINT: [usize; 5] = [0; 5];
 pub(super) fn lcol(i: usize) -> &'static Vec3 {
-    &LRGB[TINT[i.min(4)]]
+    &LRGB[i.min(4)]
 }
 
 // Add panel light as in room.frag, without shadows.

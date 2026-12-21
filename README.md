@@ -5,7 +5,11 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.17.0-alpha** gives every Splitrail mode its own
+**Version 0.18.0-alpha** pairs Hadal Echo’s teal corridor lighting and mint guide
+strips with Black Smoker’s gunmetal and copper Splitrail. The amber reticle
+turns red-orange while charging High Power.
+
+Each Splitrail mode has its own
 [energy cost, damage and piercing](docs/adr/0038-shot-damage.md) from one pool of
 30 energy units. Press 2, 3 or Q, turn the mouse wheel or tap a mode above Fire
 to [reshape the rifle](docs/adr/0033-compiled-weapons.md). Longrail shots cost three
@@ -27,7 +31,7 @@ Each click launches one plasma bolt.
 The rifle holds 30 shots and cools for three seconds when empty.
 
 Aim at an orange cargo box and hold the secondary trigger for three seconds.
-Watch the rails spread and the amber ball grow between them. Release at READY to launch a
+Watch the rails spread and the red-orange ball grow between them. Release at READY to launch a
 larger, slower bolt that costs ten units. An early release cancels the charge at no cost.
 A glowing edge spreads from the hit, vaporizing the box and its load as a small puff of steam rises.
 
@@ -50,10 +54,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 42,553 | 18,329 |
-| wasm | 42,184 | 22,725 |
-| Payload (JS + wasm together) | 84,740 | 43,042 |
-| **dist/index.html** | | **43,806 (44.6% of the budget)** |
+| JS + shaders | 42,634 | 18,354 |
+| wasm | 42,213 | 22,732 |
+| Payload (JS + wasm together) | 84,850 | 43,064 |
+| **dist/index.html** | | **43,828 (44.6% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -119,7 +123,8 @@ The wall textures reuse paired ribbed and access-hatch panels (1 × 2 m) and
 X-braced 2 × 2 m plates. The scene has 13,422 vertices, including the
 corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, framed
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
-chamfered vertical edges. The 32,768-vertex buffer has 19,346 slots free. The corridor and service bay share cool white lighting and live shadows.
+chamfered vertical edges. The 32,768-vertex buffer has 19,346 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
+The service bay and terminal use teal lighting.
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls
 meet the surface below them, a contact map baked from their footprints darkens the bounce

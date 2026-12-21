@@ -156,14 +156,14 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, select, narrow, cyan, hot} = createOverlay(c, e);
+  const {overlay, drawGun, select, narrow, accent, hot} = createOverlay(c, e);
   // The weapon on screen, the time its switch began and how far the scope is up.
   // The scene is drawn through view: the camera with the scope's zoom applied.
   let slot = 0, switched = -Infinity, scope = 0;
   const view = new Float32Array(16);
   let last = 0, frames = 0, second = 0, worst = 0, gpu = 0, gpuFrames = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const input = createInput(c, e, bytes, cyan, hot, () => {
+  const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
   });
   // HUD, once a second: frames, average and worst frame time, and the GPU's
