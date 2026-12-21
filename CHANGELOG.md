@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.26.1-alpha
+
+- Remove random grain, scratches and edge wear from all three weapon finishes while preserving seams, grip patterns and charge lighting (#177).
+
 ## 0.26.0-alpha
 
 - The build walks every map on foot with the player's radius, height and step limit ([ADR-0048](docs/adr/0048-map-validation.md)). It reports unreachable rooms, invalid spawns, doorways without landings, leaks and obstructions with each connection closed, and doors no weapon in reach can breach. Each error names its source field, position and reason.
