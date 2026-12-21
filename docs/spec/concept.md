@@ -109,7 +109,7 @@ memory. JavaScript reads those buffers through typed arrays and updates GPU reso
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
-scope's zoom at that time ([ADR-0039](../adr/0039-rust-scope.md)).
+scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
 
 For example, Rust decides whether a charged shot destroys a crate and updates collision
 and geometry. JavaScript draws the muzzle flash even when the shot misses. It uploads
@@ -126,6 +126,11 @@ Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
 solids and sloped support surfaces with a step limit, headroom checks and falling
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
 `src/movement.rs` holds the one conversion between the two.
+
+The host compiles room graphs: rooms with named openings on any face, quarter
+turns, elevations, and corridors, stairs and ramps between them, checked for
+joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)). The
+runtime still builds the connected chain until #151 generates from the records.
 
 ### Procedural asset target
 

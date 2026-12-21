@@ -19,7 +19,7 @@ impl Hit {
 
 /// One row per mode, indexed like `weapons` in src/weapons.js. Times are
 /// milliseconds. On a weapon with no charge time the secondary trigger holds
-/// the scope (see docs/adr/0039-rust-scope.md). `shot` is the energy of
+/// the scope (see docs/adr/0040-rust-scope.md). `shot` is the energy of
 /// an uncharged shot and `cost` the energy of a full High Power release.
 /// `accessories` has one bit per name in src/weapon-data.js. `zoom` is the
 /// magnification of a fully raised scope.

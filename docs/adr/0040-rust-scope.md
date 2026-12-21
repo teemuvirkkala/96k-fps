@@ -1,4 +1,4 @@
-# ADR-0039 — Rust owns the scope, zoom and aim sensitivity
+# ADR-0040 — Rust owns the scope, zoom and aim sensitivity
 
 Accepted for [#158](https://github.com/teemuvirkkala/96k-fps/issues/158).
 Supersedes the scope pose that JavaScript reported through `aim_pose` in
