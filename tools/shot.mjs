@@ -123,10 +123,12 @@ for (const [name, options] of [
     await Promise.all([page.waitForEvent('load'), maps.selectOption('256')]);
     await page.getByText('Resume', {exact:true}).click();
   }
+  // Both start at 256². The desktop's default 512 replaces them after the first frame.
   const side = options.hasTouch ? 256 : 512;
   await page.waitForFunction(side => {
     const text = document.querySelector('dialog')?.textContent || '';
-    return text.includes('(' + side + '²)') && text.includes('Frame submitted at');
+    return text.includes('(256²)') && text.includes('Frame submitted at') &&
+        (side == 256 || text.includes('Textures ' + side + '² at'));
   }, side);
   await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent))
       .catch(async () => { failed = true; console.error(name, 'HUD:', await page.textContent('#h')); });

@@ -392,7 +392,7 @@ function checkRifle(data, k) {
 }
 
 test('packed shadow pass and vertex attributes use the production ABI before and after door movement', () => {
-  const e = load(), uploads = [], strides = [];
+  const e = load(), uploads = [], strides = [], arrays = [];
   let meshUploads = 0, contactUploads = 0;
   let dissolves = 0, steam = 0;
   const location = {hash: '', search: ''};
@@ -410,6 +410,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     },
     bufferData: (_, data) => { if (data?.length) meshUploads++; },
     texSubImage2D: () => contactUploads++,
+    texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
     vertexAttribPointer: (_, size, type, normalized, stride, offset) => strides.push([size, stride, offset]),
     uniform3fv(name, data, offset, length) {
       assert.equal(name, 'Q');
@@ -463,7 +464,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     advance: (...args) => { browserCollisionCalls++; return e.advance(...args); },
   };
   assert.equal(e.projectile_spawn, undefined, 'the page cannot spawn a bolt');
-  const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl};
+  const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl, addEventListener: noop};
   // Input timestamps and frame times share one clock, as in a browser.
   let clock = 0;
   runInNewContext(js, {
@@ -480,6 +481,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4],
     [0, y, -17], [0, y, -22.25], [0, y, -24.75], [0, y, -28.25]];
   tick(1);
+  // The page starts at 256². Without a Worker the 512 request fails and keeps them.
+  assert.deepEqual(arrays, [[9, 256], [9, 256]]);
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 1);
@@ -512,7 +515,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   location.hash = '';
 
   // Aim at the single crate from the same position used by the Rust gameplay test.
-  e.init();
+  e.init(256); // The page's side: a new game reuses its memory and views.
   for (let i = 0; i < 2; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 8; i++) e.frame(.1, 0, 1, 0, 0, 0, 1);
   e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
