@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.29.1-alpha** generates the same materials about 3.8 times faster
+**Version 0.30.0-alpha** smooths the weapon's normals
+([ADR-0053](docs/adr/0053-smoothed-weapon-normals.md)). Barrels, scope tubes
+and cables shade round. Flat housings stay flat, with a narrow highlight that
+rolls across each chamfer. The scope bells, brake and launcher barrel gain
+chamfered rims.
+
+Version 0.29.1-alpha generates the same materials about 3.8 times faster
 ([ADR-0052](docs/adr/0052-material-interpreter-loops.md)). Each recipe
 instruction runs its own loop, noise is evaluated a row at a time and the wall
 layers share their noise. Run `npm run bench:materials -- --base <rev>` to

@@ -11,12 +11,12 @@ export function optic({length, radius, lens, mounts}) {
   const x = length / 3.5, r = radius / .15, f = lens / .2;
   const rows = [
     ['tube', 8, -.003*x, 0, 0, .16*r, .006*x],
-    ['tube', 2, .21*x, 0, 0, .19*r, .42*x],
+    ['tube', 2, .21*x, 0, 0, .19*r, .42*x, 0, 24, .02*r],
     ['tube', 3, .015*x, 0, 0, .198*r, .03*x],
     ['tube', 5, .47*x, 0, 0, .17*r, .1*x],
     ['tube', 3, 1.61*x, 0, 0, radius, 2.18*x],
     ['tube', 5, 2.76*x, 0, 0, .19*f, .12*x],
-    ['tube', 2, 3.15*x, 0, 0, .23*f, .66*x],
+    ['tube', 2, 3.15*x, 0, 0, .23*f, .66*x, 0, 24, .024*f],
     ['tube', 3, 3.485*x, 0, 0, .235*f, .03*x],
     ['tube', 8, 3.497*x, 0, 0, lens, .006*x],
     ['tube', 2, 1.55*x, .21*r, 0, .08*r, .16*r, 1, 16],
@@ -40,7 +40,7 @@ export function brake({length, radius, rings, spacing}) {
       spacing < 1.5 * thickness || rings * spacing + thickness / 2 > length + thickness)
     throw new RangeError('invalid vent rings');
   return {
-    rows: [['tube', 2, -length/2-thickness, 0, 0, radius, length, 0, 16]],
+    rows: [['tube', 2, -length/2-thickness, 0, 0, radius, length, 0, 16, radius / 7]],
     repeat: {count: rings, step: spacing,
       row: ['tube', 3, -rings*spacing, 0, 0, radius + .01, thickness, 0, 16]},
     muzzle: [0, 0, 0],
@@ -57,7 +57,7 @@ export function launcher({length, radius, breech, bands, spacing}) {
       breech + .35 + (bands - 1) * spacing > L - .1) throw new RangeError('invalid launcher bands');
   return {
     rows: [
-      ['tube', 0, L / 2, 0, 0, R, L],
+      ['tube', 0, L / 2, 0, 0, R, L, 0, 24, R / 12],
       ['bevel', 1, -.08, -R - .06, 0, breech + .08, 2 * R + .12, 2 * R + .1, .09],
       ['tube', 5, breech + .04, 0, 0, R + .05, .08],
       ['block', 2, breech / 2, R + .1, 0, breech * .6, .1, .22],

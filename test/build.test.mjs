@@ -390,7 +390,7 @@ function checkRifle(data, k) {
   const groups = new Set();
   let solid = 0;
   for (let i = 0; i < data.length; i += 21) {
-    const [x,y,z,nx,ny,nz,id, bx,by,bz,,,,, cx,cy,cz] = data.subarray(i, i + 21);
+    const [x,y,z,,,,id, bx,by,bz,,,,, cx,cy,cz] = data.subarray(i, i + 21);
     assert.ok(Number.isInteger(id) && id >= 0 && id < 39 && id % 10 <= 8);
     groups.add(Math.floor(id / 10));
     const u = bx-x, v = by-y, w = bz-z, r = cx-x, s = cy-y, t = cz-z;
@@ -399,12 +399,11 @@ function checkRifle(data, k) {
       // The Splitrail draws within its original box; other weapons may reach further forward.
       assert.ok(data[j] > -3.2 && data[j] < (k || point ? 4.8 : 3) && Math.abs(data[j+1]) < 1.6 && Math.abs(data[j+2]) < .8);
       assert.equal(data[j+6], id);
-      for (let k = 3; k < 6; k++) assert.equal(data[j+k], data[i+k]);
+      assert.ok(Math.abs(Math.hypot(data[j+3], data[j+4], data[j+5]) - 1) < 1e-6);
+      // Smoothed normals stay within about 63 degrees of their face (#181).
+      if (!point) assert.ok(a*data[j+3] + b*data[j+4] + c*data[j+5] > .44 * Math.hypot(a,b,c));
     }
-    assert.ok(Math.abs(Math.hypot(nx,ny,nz) - 1) < 1e-6);
-    if (point) continue;
-    solid += 3;
-    assert.ok(a*nx + b*ny + c*nz > .999 * Math.hypot(a,b,c));
+    if (!point) solid += 3;
   }
   if (!k) assert.equal(solid, BASE_VERTICES, 'the Splitrail draws only the base mesh');
   // A mode that selects fewer base assemblies draws fewer base triangles.
