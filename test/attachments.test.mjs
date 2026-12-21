@@ -17,17 +17,19 @@ function fixture() {
   ]});
 }
 
-test('Longrail retains the original scope axis, muzzle and complete mesh buffers', () => {
+test('Longrail retains the scope axis, muzzle and complete mesh buffers', () => {
   const {parts, muzzle} = weapons[1];
+  // Both glasses sit recessed in their rims on the original axis (#182).
   assert.deepEqual(parts.filter(row => row[1] === 8).map(row => row.slice(2, 5)),
-    [[-1.203, 1.25, 0], [2.297, 1.25, 0]]);
+    [[-1.227, 1.25, 0], [2.287, 1.25, 0]]);
   assert.deepEqual(muzzle, [4.8, .18, 0]);
   // Recorded with the deterministic profile from the pre-extraction A fixture,
-  // then again with smoothed normals and rim chamfers (#181).
+  // then again with smoothed normals and rim chamfers (#181) and with the
+  // glasses recessed in bored rims (#182).
   // Later attachments append parts, so compare the original two modes alone.
   assert.deepEqual(weaponMeshes(ring, weapons.slice(0, 2), v => createHash('sha256').update(v).digest('hex')), [
-    '6451fb13bcd5ab91cb1e1c47dc0fb0a796773805d10777edf644b4a686c3d72d',
-    'dc269d6dee28cde16e6eee819f83c45ff2b88707e9a1701e19f947a47ea13d71',
+    '69512f45b7012e6ff84933e8555b4b65338e53fa6282b2a2e19765ff8bbec418',
+    'dc2d54ad454a088d5458d23e10b14da823764cebbcd581c6367f52a70b02107d',
   ]);
 });
 

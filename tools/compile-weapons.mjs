@@ -17,6 +17,19 @@ export function anchors(weapons) {
   return [barrel, label, edge, plasma, screens];
 }
 
+// gun.frag shades optical glass (material 8) from its distance to one shared
+// axis along X. Mounted parts are not warped, so their authored rows give it.
+export function glassAxis(modes) {
+  const axes = new Set(modes.flatMap(({parts = []}) => parts)
+    .filter(([op, material]) => op === 'tube' && material === 8)
+    .map(([, , , y, z, , , axis = 0]) => {
+      if (axis) throw new Error('optical glass must face along X');
+      return `vec2(${[y, z].map(v => Number.isInteger(v) ? v + '.' : v)})`;
+    }));
+  if (axes.size > 1) throw new Error('optical glass must share one axis');
+  return [...axes][0] ?? 'vec2(0)';
+}
+
 // Node and direct Cargo builds both use this pure compilation step.
 export function compileWeapons(source = catalog(), compact = true) {
   const modes = resolveModes(source);

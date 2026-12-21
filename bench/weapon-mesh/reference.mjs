@@ -87,7 +87,8 @@ export function weaponMeshes(profile, modes, upload) {
     });
   }
   // Extrude a counterclockwise profile with an inset bevel along an axis.
-  function extrude(m, z, d, e, p, axis, walls) {
+  // A bore ring q replaces the cap fans with annuli and lines the bore.
+  function extrude(m, z, d, e, p, axis, walls, q) {
     prim++;
     const n = p.length;
     const at = (x, y, h) => axis == 2 ? [x, y, h] : axis == 1 ? [x, h, y] : [h, x, y];
@@ -101,12 +102,17 @@ export function weaponMeshes(profile, modes, upload) {
     const a = ring(z - d / 2 + e, 0),
       b = ring(z + d / 2 - e, 0);
     bridge(m, a, 0, b, n, walls);
+    const bores = [];
     for (const sign of [-1, 1]) {
-      const side = sign < 0 ? 0 : n, from = e ? side + 2 * n : side;
-      const cap = e ? ring(z + (sign * d) / 2, e) : sign < 0 ? a : b;
+      const side = sign < 0 ? 0 : n, from = e ? side + 2 * n : side, h = z + (sign * d) / 2;
+      const cap = e ? ring(h, e) : sign < 0 ? a : b;
       if (e) bridge(m, sign < 0 ? a : b, side, cap, from, CHAMFER);
-      for (let i = 2; i < n; i++) tri(m, HARD, [cap[0], from], [cap[i - 1], from + i - 1], [cap[i], from + i]);
+      if (q) {
+        bores.push(q.map(([x, y]) => at(x, y, h)));
+        bridge(m, cap, from, bores.at(-1), 4 * n + side, HARD);
+      } else for (let i = 2; i < n; i++) tri(m, HARD, [cap[0], from], [cap[i - 1], from + i - 1], [cap[i], from + i]);
     }
+    if (q) bridge(m, bores[0], 4 * n, bores[1], 5 * n, SMOOTH);
   }
   // Classify each part by its anchor so all of its vertices articulate together.
   function walled(walls, m, z, d, e, ...xy) {
@@ -125,10 +131,11 @@ export function weaponMeshes(profile, modes, upload) {
       j = y + h / 2;
     plate(m, z, d, e, a, i, b, i, b, j, a, j);
   }
-  function tube(m, x, y, z, r, len, axis = 0, n = 24, rim = 0) {
+  function tube(m, x, y, z, r, len, axis = 0, n = 24, rim = 0, bore = 0) {
     if (x > 1.91 && y > -0.12 && Math.abs(z) > 0.26) m += 10;
-    const c = [x, y, z], [u, v] = [[1, 2], [0, 2], [0, 1]][axis];
-    extrude(m, c[axis], len, rim, profile(n, r).map(([s, t]) => [c[u] + s, c[v] + t]), axis, SMOOTH);
+    const c = [x, y, z], [u, v] = [[1, 2], [0, 2], [0, 1]][axis], ring = profile(n, r);
+    extrude(m, c[axis], len, rim, ring.map(([s, t]) => [c[u] + s, c[v] + t]), axis, SMOOTH,
+      bore && ring.map(([s, t]) => [c[u] + s * bore / r, c[v] + t * bore / r]));
   }
   const bevel = (m, x, y, z, w, h, d, e) =>
     walled(

@@ -14,7 +14,8 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
-import {compileWeapons} from './compile-weapons.mjs';
+import {compileWeapons, glassAxis} from './compile-weapons.mjs';
+import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 
@@ -44,6 +45,7 @@ const features = diagnostics ? ['--features', process.argv.includes('--large') ?
 
 // Fail at the authoring path before compiling Rust. Cargo owns OUT_DIR.
 const weaponFiles = compileWeapons();
+const glass = glassAxis(resolveModes(catalog()));
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
 const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...features, '--target-dir', at('target')], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
@@ -74,6 +76,7 @@ const glsl = (f) => {
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
       .replaceAll('BAY_DEPTH', Number.isInteger(depth) ? depth + '.' : String(depth))
       .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL', terminal)
+      .replaceAll('GLASS_AXIS', glass)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

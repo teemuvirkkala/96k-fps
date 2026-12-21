@@ -83,7 +83,19 @@ void main(){
  col+=.14*idle*smoothstep(.44,.67,P.y)*exp(-abs(P.x)*2.1);
  if(M==6.)col=plasma+.04;
  if(M==7.)col=hot*1.25;
- if(M==8.)col=pow(vec3(.29,.44,.53),vec3(2.2))+l+environment(corridorR,.06)*(vec3(.04)+vec3(.96)*pow(1.-nv,5.));
+ if(M==8.){
+  // Opaque optical glass, recessed in its rim: the dark tube interior
+  // lightens towards the rim, reflections follow the same Schlick term and
+  // pick up a blue-violet coating, and the lamp adds a soft glint rather
+  // than whitening the disk. The disk is flat, so the sun's GGX peak would
+  // light all of it at once; it is left out. GLASS_AXIS is the optic axis
+  // from the recipe.
+  vec2 u=(P.yz-GLASS_AXIS)*6.;
+  float edge=smoothstep(.1,1.2,dot(u,u));
+  u-=vec2(.38,.3);
+  col=mix(vec3(.0015,.002,.006),vec3(.012,.016,.04),edge)*(1.-F)+reflected*vec3(.8,.78,1.)
+   +l*vec3(.42,.38,.3)*(.02+.22*exp(-7.*dot(u,u)));
+ }
  // Parts glow while they change shape.
  col+=vec3(0.8,0.621,0.336)*G;
  // Store view depth in alpha for the contact and glow pass. The range fits

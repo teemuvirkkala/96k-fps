@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.33.0-alpha
+
+- Recess the Longrail scope glass in its rims (#182, [ADR-0057](docs/adr/0057-recessed-scope-glass.md)). The eyecup and objective ring are hollow, chamfered rubber, and each glass sits a few millimetres inside. Tube rows accept a `bore` radius.
+- Shade the glass as coated optics: a dark interior that lightens towards the rim, the shared environment reflection with a blue-violet tint, brighter at grazing angles. The lamp adds a soft glint instead of whitening the disk.
+- The Longrail mesh grows by 984 vertices, to 99,792 of 100,000. The page grows by 321 bytes to 51,519.
+
 ## 0.32.1-alpha
 
 - Generate 512² and 1024² materials in the worker one layer at a time (#169, [ADR-0056](docs/adr/0056-material-worker.md)). The new Rust export `generate_layer(side, layer)` runs only that layer's recipe into one shared output slot, without the world, lighting or weapon setup of `init`. The worker's peak memory falls from 129.5 to 69.5 MiB at 1024² and from 36.5 to 21.5 MiB at 512², and at 512² the last layer arrives in 719 ms instead of 1094 ms in headless Chromium. The maps are byte for byte the same.
