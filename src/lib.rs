@@ -135,6 +135,7 @@ struct Lighting {
 
 struct Materials {
     ts: usize, // side of the maps below, 0 before init
+    slots: usize, // output layers reserved: NMAT, or 1 for generate_layer
     #[cfg(feature = "diagnostics")]
     height: Layers<f32>,
     albedo: Layers<Texel>,  // sRGB colour + gloss
@@ -222,6 +223,7 @@ static mut STATE: State = State {
     },
     materials: Materials {
         ts: 0,
+        slots: 0,
         #[cfg(feature = "diagnostics")]
         height: Layers::EMPTY,
         albedo: Layers::EMPTY,
@@ -341,6 +343,28 @@ pub extern "C" fn init(size: i32) -> i32 {
         s.lighting.gather(b != 0, &s.materials.mean);
     }
     s.mesh.nv as i32
+}
+
+// Material-only generation for the private instance of a worker (#169):
+// logical layer `layer` at `size`² into one shared output slot, read through
+// ptr(PTR_ALBEDO) and ptr(PTR_NORMALS). The bytes equal that layer after
+// init(size), whatever was generated before. No world, lighting, weapon or
+// player state is touched, but the maps' memory is reserved again, so never
+// call it on the instance that draws the game. Returns the byte length of each
+// output (4 * size²), 0 when memory cannot grow, or -1 for a side other than
+// 256, 512 or 1024 or a layer outside 0..=9 or the reserved 6.
+#[unsafe(no_mangle)]
+pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut (*(&raw mut STATE)).materials };
+    if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=5 | 7..=9) {
+        return -1;
+    }
+    if !s.reserve(size as usize, 1) {
+        return 0;
+    }
+    s.single(layer as usize);
+    4 * size * size
 }
 
 #[unsafe(no_mangle)]
