@@ -130,6 +130,10 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
 joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)).
+Maps are authored as versioned JSON in `assets/maps`: templates, reusable
+assemblies, maps, gameplay objects and decoration seeds. Host Rust reads them
+and reports errors with file and field paths
+([ADR-0043](../adr/0043-map-sources.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
