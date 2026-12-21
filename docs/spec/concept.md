@@ -134,6 +134,10 @@ Maps are authored as versioned JSON in `assets/maps`: templates, reusable
 assemblies, maps, gameplay objects and decoration seeds. Host Rust reads them
 and reports errors with file and field paths
 ([ADR-0043](../adr/0043-map-sources.md)).
+Open platforms and landings, bridges, narrow catwalks with railings and
+repeated assemblies complete the structural operators. They lower to the same
+records, so a turned copy needs no runtime branch
+([ADR-0045](../adr/0045-structural-operators.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable

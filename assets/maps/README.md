@@ -24,7 +24,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | File | Fields |
 |---|---|
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies` |
-| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports` |
+| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `seed`, `rooms`, optional `assemblies`, `connections`, optional `objects` |
 
@@ -52,6 +52,20 @@ Openings default to the wall centre at floor level.
 are replaced as a unit. Face centres are recomputed after resizing, so
 [hall.json](rooms/hall.json) is one line. Cycles are rejected.
 
+`platform` makes an open landing or elevated platform instead of an enclosed room:
+a deck slab, no walls, ceiling or lamp, and optional railings.
+
+```json
+{"version":1,"id":"landing","size":[200,400,300],
+ "platform":{"thickness":20,"railings":true},
+ "ports":{"n":{"face":"+Y","width":200,"height":300},"s":{"face":"-Y","width":200,"height":300}}}
+```
+
+`thickness` is 5–100 cm (default 20) and hangs below the floor. `railings` (default
+false) are solid bars, 5 cm thick and 100 cm tall, just outside the clear area. They break only at
+connected openings. The clear height still counts in the volume checks. Platform ports
+have no `sill`.
+
 ### Rooms
 
 `{"id", "template", "at", "turn"?, "size"?, "seed"?}`. `size` overrides the template
@@ -67,8 +81,9 @@ openings. Clearance is the smaller opening height.
 |---|---|
 | `{"op":"join"}` | none: the rooms share one doorway |
 | `{"op":"corridor"}` | `width`. The length is the gap |
-| `{"op":"bridge"}` | `width`, optional `railings`. An open deck |
-| `{"op":"stairs"}` | `width`, `steps`, `stepHeight`, `stepDepth`, optional `railings` |
+| `{"op":"bridge"}` | `width`, optional `railings` and `thickness` (5–100, default 20). An open deck; railings sit outside the clear width |
+| `{"op":"catwalk"}` | `width` up to 200, optional `thickness` (default 10). A bridge preset with railings |
+| `{"op":"stairs"}` | `width`, `steps`, `stepHeight` (at most 30, and at most `stepDepth`), `stepDepth`, optional `railings` |
 | `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` |
 
 ### Assemblies
@@ -82,6 +97,20 @@ frame. A map places it like a room:
 
 Its rooms become `service/a` and `service/b`, turned about the assembly's origin and
 moved to `at`. Connect them with `service/a.e`.
+
+`repeat` places several copies in a row:
+
+```json
+{"id":"seg","assembly":"cell","at":[0,0,0],"turn":1,
+ "repeat":{"count":3,"offset":[0,600,0],"link":["a.n","a.s",{"op":"join"}]}}
+```
+
+The copies are `seg-0`, `seg-1` and `seg-2`, so rooms are named like `seg-1/a`. Copy *k* stands at `at`
+plus *k* times `offset`, and the offset turns with the instance. The optional `link`
+connects each copy's `from` port to the next copy's `to` port. `count` is 1–32, and the
+copies together may hold at most 32 rooms. Assemblies cannot contain assemblies.
+
+Turn and move an assembly in place of a mirrored copy. `mirror` is not supported yet.
 
 ### Objects and seeds
 
@@ -139,6 +168,25 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
    the assembly places a boost in its second bend.
 
 Register a new template, assembly or map by adding its ID to the catalog.
+
+## Stairs, a catwalk and a ramp: gantry
+
+The [gantry assembly](assemblies/gantry.json) climbs 20 steps of 20 × 60 cm to a
+[landing](rooms/landing.json), crosses a 1600 cm catwalk at 400 cm to a second landing and
+descends a ramp, 1200 cm long with a −400 cm rise. [gantry.json](gantry.json) places it as
+`a`, then again as `b`, turned a quarter turn clockwise (`"turn":3`). `b` shares a doorway
+with `a`'s end. Past `b`, the tall room `r` turns south to an enclosed tunnel. The tunnel
+passes under `a`'s catwalk with 100 cm between its clear height and the grating, then
+reaches the exit `l`.
+
+```text
+CORRIDOR from=0.w  to=1.e  start=(5700,2700,0)  dir=(-1,0)
+        width=200  run=6900  clearance=300
+BRIDGE  from=3.n  to=4.s  start=(0,1900,400)  dir=(0,1)
+        width=200  run=1600  deck=10  railings=true
+```
+
+See [ADR-0045](../../docs/adr/0045-structural-operators.md) for every operator.
 
 ## Errors
 

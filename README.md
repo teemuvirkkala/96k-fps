@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.22.0-alpha** lets you author maps as
+**Version 0.24.0-alpha** adds open landings and platforms, catwalks, deck
+thickness and repeated assemblies to the [map sources](assets/maps/README.md).
+The new `gantry` map climbs stairs and crosses a catwalk over a tunnel. It then
+descends a ramp and repeats the same assembly turned a quarter turn
+([ADR-0045](docs/adr/0045-structural-operators.md)). The page is unchanged.
+
+Version 0.22.0-alpha lets you author maps as
 [versioned JSON](assets/maps/README.md): room templates, reusable assemblies,
 connections, doors, pickups and decoration seeds. The build checks them and
 names the file and field of each error ([ADR-0043](docs/adr/0043-map-sources.md)).
