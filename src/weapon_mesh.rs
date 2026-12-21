@@ -79,7 +79,7 @@ mod tests {
             q(&mut body, x);
         }
         let v = unsafe { draw(&body) };
-        assert_eq!(v.len(), plate_vertices(4, true));
+        assert_eq!(v.len(), plate_vertices(4, true, false));
         let walls = 4 * 6;
         let chamfers = walls..walls + 2 * (4 * 6 + 2 * 3);
         for (t, tri) in v.chunks(3).enumerate() {
@@ -118,7 +118,7 @@ mod tests {
         body.extend_from_slice(&[0, 24 | 128]);
         q(&mut body, 0.02);
         let v = unsafe { draw(&body) };
-        assert_eq!(v.len(), plate_vertices(24, true));
+        assert_eq!(v.len(), plate_vertices(24, true, false));
         for p in &v[..24 * 6] {
             let n = normal(*p);
             let r = unit3([0., p[1], p[2]]);
@@ -128,6 +128,46 @@ mod tests {
             let f = face(tri);
             assert!(tri.iter().all(|p| unit(normal(*p)) && dot(normal(*p), f) > 0.44));
         }
+    }
+
+    #[test]
+    fn bored_tube_opens_its_caps_and_lines_the_bore() {
+        let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+        let mut body = vec![TUBE];
+        for x in [0., 0., 0., 0.2, 0.06] {
+            q(&mut body, x);
+        }
+        body.extend_from_slice(&[4, 24 | 128]);
+        q(&mut body, 0.01);
+        q(&mut body, 0.15);
+        let v = unsafe { draw(&body) };
+        assert_eq!(v.len(), plate_vertices(24, true, true));
+        // Nothing covers the bore: every vertex lies on or outside it.
+        assert!(v.iter().all(|p| (p[1] * p[1] + p[2] * p[2]).sqrt() > 0.1495));
+        // The last 24 quads line the bore with radial normals.
+        for p in &v[v.len() - 24 * 6..] {
+            let r = unit3([0., p[1], p[2]]);
+            assert!((p[1] * p[1] + p[2] * p[2]).sqrt() < 0.1505);
+            assert!(unit(normal(*p)) && dot(normal(*p), r).abs() > 0.999);
+        }
+        for tri in v.chunks(3) {
+            let f = face(tri);
+            assert!(tri.iter().all(|p| unit(normal(*p)) && dot(normal(*p), f) > 0.44));
+        }
+        // A bore must stay inside the chamfered rim.
+        let mut wide = vec![TUBE];
+        for x in [0., 0., 0., 0.2, 0.06] {
+            q(&mut wide, x);
+        }
+        wide.extend_from_slice(&[4, 24 | 128]);
+        q(&mut wide, 0.01);
+        q(&mut wide, 0.19);
+        let mut bytes = vec![0x57, 0x52, 0x43, 0x31, VERSION, MAX_DEPTH, 0, 0, MATERIAL];
+        bytes.extend_from_slice(&wide);
+        bytes.push(END);
+        let length = (bytes.len() - 8) as u16;
+        bytes[6..8].copy_from_slice(&length.to_le_bytes());
+        assert!(unsafe { run(&bytes, 0, false) }.is_err());
     }
 
     #[test]

@@ -143,8 +143,9 @@ fn add(counts: &mut Pass, vertices: usize) -> Result<(), ()> {
     Ok(())
 }
 
-fn plate_vertices(n: usize, bevel: bool) -> usize {
-    n * 6 + if bevel { n * 12 } else { 0 } + (n - 2) * 6
+// A bore replaces the two cap fans with annuli and adds an inner wall.
+fn plate_vertices(n: usize, bevel: bool, bore: bool) -> usize {
+    n * 6 + if bevel { n * 12 } else { 0 } + if bore { n * 18 } else { (n - 2) * 6 }
 }
 
 fn sin(x: f32) -> f32 {
@@ -209,7 +210,9 @@ fn profile(n: usize, radius: f32) -> [[f32; 2]; 64] {
 }
 
 // A prism along axis: plates and blocks extrude along z, tubes along their axis.
-unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f32, axis: u8, walls: u8, ctx: Ctx) {
+// A hollow tube bridges each cap to the bore ring q and lines the bore.
+#[allow(clippy::too_many_arguments)]
+unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], q: &[[f32; 2]; 64], hole: bool, n: usize, z: f32, d: f32, e: f32, axis: u8, walls: u8, ctx: Ctx) {
     PRIM += 1.;
     let at = |x: f32, y: f32, h: f32| {
         transform_point(
@@ -230,8 +233,12 @@ unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f3
         b[i] = at(p[i][0], p[i][1], z + d / 2. - e);
     }
     bridge(m, &a, 0, &b, n, n, walls);
-    if e > 0. {
-        for sign in [-1., 1.] {
+    let mut rims = [a, b];
+    let mut bore = [[[0.; 3]; 64]; 2];
+    for s in 0..2 {
+        let h = z + (s as f32 * 2. - 1.) * d / 2.;
+        let mut side = s * n;
+        if e > 0. {
             let mut cap = [[0.; 3]; 64];
             for i in 0..n {
                 let j = (i + 1) % n;
@@ -239,19 +246,23 @@ unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f3
                 let u = unit2(p[j][0] - p[i][0], p[j][1] - p[i][1]);
                 let v = unit2(p[i][0] - p[k][0], p[i][1] - p[k][1]);
                 let f = e / (0.35f32.max(1. + u[0] * v[0] + u[1] * v[1]));
-                cap[i] = at(
-                    p[i][0] - (u[1] + v[1]) * f,
-                    p[i][1] + (u[0] + v[0]) * f,
-                    z + sign * d / 2.,
-                );
+                cap[i] = at(p[i][0] - (u[1] + v[1]) * f, p[i][1] + (u[0] + v[0]) * f, h);
             }
-            let side = if sign < 0. { 0 } else { n };
-            bridge(m, if sign < 0. { &a } else { &b }, side, &cap, side + 2 * n, n, CHAMFER);
-            fan(m, &cap, side + 2 * n, n);
+            bridge(m, &rims[s], side, &cap, side + 2 * n, n, CHAMFER);
+            rims[s] = cap;
+            side += 2 * n;
         }
-    } else {
-        fan(m, &a, 0, n);
-        fan(m, &b, n, n);
+        if hole {
+            for i in 0..n {
+                bore[s][i] = at(q[i][0], q[i][1], h);
+            }
+            bridge(m, &rims[s], side, &bore[s], (4 + s) * n, n, HARD);
+        } else {
+            fan(m, &rims[s], side, n);
+        }
+    }
+    if hole {
+        bridge(m, &bore[0], 4 * n, &bore[1], 5 * n, n, SMOOTH);
     }
 }
 
@@ -337,6 +348,8 @@ unsafe fn walk(
             }
             PLATE | BLOCK | TUBE | BEVEL => {
                 let mut xy = [[0.; 2]; 64];
+                let mut inner = xy;
+                let mut hole = false;
                 let mut n = 4;
                 let mut axis = 2;
                 let mut e = 0.;
@@ -391,10 +404,19 @@ unsafe fn walk(
                     d = r.q();
                     axis = r.raw();
                     n = r.raw() as usize;
-                    // The high bit adds a rim chamfer.
+                    // The high bit adds a rim chamfer. Axis bit 2 adds a bore radius.
                     if n > 127 {
                         n -= 128;
                         e = r.q();
+                    }
+                    let mut bore = 0.;
+                    if axis > 3 {
+                        axis -= 4;
+                        hole = true;
+                        bore = r.q();
+                        if bore <= 0. || bore >= rad - e {
+                            return Err(());
+                        }
                     }
                     walls = SMOOTH;
                     if r.bad || rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
@@ -405,16 +427,17 @@ unsafe fn walk(
                     let ring = profile(n, rad);
                     for k in 0..n {
                         xy[k] = [c[u] + ring[k][0], c[v] + ring[k][1]];
+                        inner[k] = [c[u] + ring[k][0] * bore / rad, c[v] + ring[k][1] * bore / rad];
                     }
                     z = c[axis as usize];
                 }
                 if r.bad || d <= 0. || e < 0. {
                     return Err(());
                 }
-                add(pass, plate_vertices(n, e > 0.))?;
+                add(pass, plate_vertices(n, e > 0., hole))?;
                 if pass.draw {
                     let m = ctx.material as f32 + ctx.group as f32 * 10.;
-                    emit_plate(m, &xy, n, z, d, e, axis, walls, ctx);
+                    emit_plate(m, &xy, &inner, hole, n, z, d, e, axis, walls, ctx);
                 }
             }
             CABLE => {
