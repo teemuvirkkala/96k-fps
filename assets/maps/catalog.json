@@ -1,1 +1,1 @@
-{"version":1,"default":"freight","maps":["freight","depot","overpass"],"templates":["junction","hall","bay"],"assemblies":["service"]}
+{"version":1,"default":"freight","maps":["freight","depot","overpass","gantry"],"templates":["junction","hall","bay","cell","landing"],"assemblies":["service","gantry"]}
