@@ -1,6 +1,6 @@
 import {createAudio} from './audio.js';
 import {weapons} from './weapons.js';
-export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
+export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512) {
   const audio = createAudio(e);
   const TAP_MS = 250;
   const keys = {};
@@ -75,19 +75,22 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
     <label><input type=checkbox> Tap controls</label>
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
     <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy: a Longrail shot costs 3, a Launcher shot 15. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
-    <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.<p></p>`;
+    <label>Textures (reloads) <select><option>256</option><option>512</option><option>1024</option></select></label>
+    <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.`;
   const option = menu.querySelector('input');
   option.checked = tap;
   const mute = button('Mute sound', () => mute.setAttribute('aria-pressed', audio.toggle()), menu);
   mute.setAttribute('aria-pressed', false);
-  // Sharper material maps take four times the memory and generation time,
-  // so they are opt-in and apply on reload (see game.js).
-  let sharp = false;
-  try { sharp = localStorage.maps == 1; } catch {}
-  button('1024 textures (reloads)', () => {
-    try { localStorage.maps = +!sharp; } catch {}
+  const maps = menu.querySelector('select');
+  maps.value = side;
+  maps.onchange = () => {
+    try { localStorage.maps = maps.value; } catch {
+      maps.value = side;
+      maps.disabled = true;
+      return;
+    }
     location.reload();
-  }, menu).setAttribute('aria-pressed', sharp);
+  };
   const pause = button('II', showMenu, bar);
   pause.setAttribute('aria-label', 'Pause');
   const action = button('', () => e.interact(), navigator.maxTouchPoints ? document.body : bar);
@@ -100,10 +103,12 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   stick.hidden = true;
   // owner is a mouse button number or the draggable trigger.
   // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
+  // scopeHeld pairs a forwarded secondary press with its release.
   let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
   // Accessory bits follow src/weapon-data.js: 0 flashlight, 1 scope.
   const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, scopes = () => e.weapon_accessory(1);
   let start = 0, tapCharging = false;
+  const look = (x, y) => e.look(x, y, performance.now());
   let notice = '', noticeUntil = 0;
   function announce(message) {
     notice = message;
@@ -130,12 +135,11 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   }
   rotate.onclick = landscape;
   const input = {
-    audio, touches, lookX: 0, lookY: 0, count: 30, capacity: 30, cooling: 0, slot: 0, zoom: 1,
+    startup: add('p', menu),
+    audio, touches, count: 30, capacity: 30, cooling: 0, slot: 0,
     light: false, inspect: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get movement() { return movement | latched; },
     get paused() { return menu.open || !rotate.hidden; },
-    get scoped() { return scopes() && (scopeHeld || highPower); },
-    consumeLook() { input.lookX = input.lookY = 0; },
     setDoorPrompt(value) {
       if (prompt == value) return;
       prompt = value;
@@ -183,10 +187,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   }
   button('Stop', () => latch(0), pad);
   for (const [name,x,y] of [['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]]) {
-    button(name, () => {
-      input.lookX += x * .06;
-      input.lookY += y * .06;
-    }, pad).setAttribute('aria-label', 'Aim ' + (x ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'));
+    button(name, () => look(x * .06, y * .06), pad).setAttribute('aria-label', 'Aim ' + (x ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'));
   }
   function shootSelected() {
     if (highPower && charges()) {
@@ -207,6 +208,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   const power = button('', () => {
     if (tapCharging) abort();
     highPower = !highPower;
+    // Rust owns the scope; Power on a charged weapon stays a fire mode here.
+    if (!charges()) send(128);
     labels();
     announce(charges() ? highPower ? 'High Power selected' : 'Normal selected' : highPower ? 'Scope on' : 'Scope off');
   }, pad);
@@ -297,7 +300,6 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
     movement = 0;
     latch(0);
     for (const id in touches) delete touches[id];
-    input.consumeLook();
     owner = null;
     scopeHeld = false;
     abort();
@@ -338,12 +340,15 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   button('Resume', resume, menu);
   menu.oncancel = resume;
   function returnToAim() {
+    if (input.inspect) send(512);
     input.inspect = false;
     input.dirty = true;
   }
   function toggle(key) {
     input[key] = !input[key];
     input.dirty = true;
+    // Inspect lowers the scope, so Rust hears when it starts and ends.
+    if (key == 'inspect') send(input.inspect ? 256 : 512);
     if (input.inspect) {
       abort();
       owner = null;
@@ -354,7 +359,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
   c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
   c.onmousedown = ev => {
     // A scope is held on the secondary button and leaves the trigger free.
-    if (ev.button == 2 && scopes()) scopeHeld = true;
+    if (ev.button == 2 && scopes()) scopeHeld = true, send(3);
     else if (document.pointerLockElement == c && owner == null && (ev.button == 0 || ev.button == 2)) {
       owner = ev.button;
       returnToAim();
@@ -362,7 +367,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
     }
   };
   window.onmouseup = ev => {
-    if (ev.button == 2) scopeHeld = false;
+    if (ev.button == 2 && scopeHeld) scopeHeld = false, send(2);
     if (typeof owner == 'number' && owner === ev.button) {
       send(owner);
       owner = null;
@@ -391,10 +396,10 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
     if (keys[ev.code] && bit !== undefined && --held[bit] == 0) movement &= ~(1 << bit);
     keys[ev.code] = 0;
   };
-  // Pointer and touch movement accumulates until the next game frame. Aim
-  // slows down by the scope's zoom.
+  // Pointer and touch movement reaches Rust at once, in radians at 1x, with
+  // its timestamp. Rust divides by the scope's zoom at that time.
   window.onmousemove = (ev) => {
-    if (document.pointerLockElement) input.lookX += ev.movementX * .0025 / input.zoom, input.lookY += ev.movementY * .0025 / input.zoom;
+    if (document.pointerLockElement) look(ev.movementX * .0025, ev.movementY * .0025);
   };
   // One switch per wheel gesture: trackpads send many small events.
   let wheelAt = 0;
@@ -447,8 +452,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}) {
       const dx = x - t[2], dy = y - t[3], k = Math.max(1, Math.hypot(dx,dy) / 50);
       knob.style.transform = 'translate(' + dx/k*.4 + 'px,' + dy/k*.4 + 'px)';
     } else {
-      input.lookX += (x - t[0]) * .006 / input.zoom;
-      input.lookY += (y - t[1]) * .006 / input.zoom;
+      look((x - t[0]) * .006, (y - t[1]) * .006);
       if (owner == fire && triggerId == ev.pointerId) {
         const r = cancel.getBoundingClientRect();
         cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'cancel armed' : 'cancel';

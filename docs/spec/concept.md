@@ -108,6 +108,9 @@ applies gameplay rules and writes the camera, lights and other render data into 
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 
+Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
+scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
+
 For example, Rust decides whether a charged shot destroys a crate and updates collision
 and geometry. JavaScript draws the muzzle flash even when the shot misses. It uploads
 changed geometry and contact data before refreshing shadows. A moving door only needs
@@ -127,7 +130,7 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
 joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)).
-Structural records ([ADR-0040](../adr/0040-structural-records.md)) carry a
+Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
@@ -396,12 +399,12 @@ Removing the sealed panel behind spawn exposes the end wall.
 Use the [fixed-camera diagnostics](../material-diagnostics.md) to compare generated maps,
 sampling and lighting on the same pixels.
 
-Since 0.3.1-alpha all eight materials use 512 x 512 texels and ten mip levels. Recipe
-widths and heights remain in units of 1/256 of a tile. The two RGBA8 arrays take about
-21.3 MiB on the GPU including mipmaps. Generation runs once at load.
-Since 0.15.0-alpha the pause menu offers 1024 x 1024 maps with eleven mip levels on every
-device ([ADR-0036](../adr/0036-runtime-map-size.md)). They take about 107 MiB on the GPU,
-93 MiB more Wasm memory and four times the generation time, so they are off by default.
+The pause menu selects the material resolution for the next load.
+The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
+512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
+quadruples the texels processed by the Rust generator. Recipe dimensions
+stay in units of 1/256 of a tile. The menu shows startup timings including
+generation, uploads and first frame submission. See [ADR-0041](../adr/0041-startup.md).
 
 In 0.3.2-alpha, a shared 256 x 256 tile adds fine scratches and pitting. The generator
 wraps strokes and height differences at tile edges. The fine sample supplies

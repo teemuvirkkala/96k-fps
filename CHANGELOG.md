@@ -2,11 +2,22 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.19.0-alpha
+## 0.21.0-alpha
 
-- Build the connected rooms, their doorways, lamps and the breach door from structural records. The same expansion gives the mesh, the solids and the target ranges ([ADR-0040](docs/adr/0040-structural-records.md)).
+- Build the connected rooms, their doorways, lamps and the breach door from structural records. The same expansion gives the mesh, the solids and the target ranges ([ADR-0042](docs/adr/0042-structural-records.md)).
 - Walls alone confine the player: the hand-kept room bounds are gone. The lift door's solid rises with the slab, so you pass once it clears your head.
 - Lower room graphs to the same records, with open bridges, smooth stairs, ramps, trim handrails and destructible doors. Count each map's solids, supports and vertices from the records and fail the build on overflow.
+
+## 0.20.0-alpha
+
+- Choose 256² textures for faster startup on phones. The default stays at 512² and existing 1024² choices carry over.
+- See setup time, generation, uploads and first frame submission in the pause menu ([ADR-0041](docs/adr/0041-startup.md)).
+
+## 0.19.0-alpha
+
+- Rust owns the scope, its zoom and aim sensitivity ([ADR-0040](docs/adr/0040-rust-scope.md)). The same timed aim and fire actions give the same camera and hits with reduced motion on or off and at any frame rate.
+- Tap arrow steps turn less through a scope, by its zoom, like mouse and touch aim.
+- Under reduced motion only the gun overlay snaps to the scope; the view still zooms in over 1/7 s.
 
 ## 0.18.0-alpha
 

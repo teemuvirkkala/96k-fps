@@ -1,7 +1,7 @@
 # ADR-0039 — Compile rooms as a graph of openings and connectors
 
 Accepted for the host compiler (issue #150).
-[ADR-0040](0040-structural-records.md) lowers the graph to structural records,
+[ADR-0042](0042-structural-records.md) lowers the graph to structural records,
 expands them in Wasm and counts the budget from them (#151).
 
 ## Decision
@@ -77,7 +77,7 @@ the page, so its size is unchanged.
 
 - No runtime code names a room or assumes one progression axis; a changed
   graph needs no room-specific code.
-- The budget counts were estimates. ADR-0040 replaces them with counts of the
+- The budget counts were estimates. ADR-0042 replaces them with counts of the
   emitted parts: the freight loop needs 68 solids and 2 supports.
 - Records and generated calls still need a packed-size comparison once a
   generator consumes them.

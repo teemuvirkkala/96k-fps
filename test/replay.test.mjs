@@ -67,7 +67,7 @@ test('replay check fails on a skipped input or a duplicate deduction', () => {
 // Wasm, record every call JS makes into Rust, and replay that record into a
 // fresh instance. JS must forward each device edge once, unchanged and with
 // its timestamp; it must not drop, add or alter actions.
-function browser(t) {
+function browser(t, w = instance()) {
   let time = 0;
   const fields = {};
   const element = () => ({
@@ -87,8 +87,9 @@ function browser(t) {
     Object.defineProperty(globalThis, key, {configurable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  const w = instance(), record = [], log = [];
+  const record = [], log = [];
   const exports = {...w, interact() {},
+    look: (x, y, at) => (record.push(['look', x, y, at]), w.look(x, y, at)),
     weapon_event: (kind, at) => (record.push(['event', kind, at]), w.weapon_event(kind, at)),
     weapon_select: (slot, at) => (record.push(['select', slot, at]), w.weapon_select(slot, at))};
   const input = createInput(canvas, exports, '0', '', '');
@@ -97,7 +98,7 @@ function browser(t) {
     record.push(['frame', time]);
     log.push({at: time, ...decode(w.weapon_update(time)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]});
   };
-  return {canvas, record, log, frame, at: ms => time = ms};
+  return {canvas, record, log, frame, at: ms => time = ms, w};
 }
 
 test('browser boundary: mouse and keys reach Rust unchanged and replay identically', t => {
@@ -213,3 +214,160 @@ test('replay: the rising lift door blocks until its underside clears the head', 
   assert.ok(z.slice(0, clear).every(v => Math.abs(v + 11.75) < .001), 'held while the slab was lower');
   assert.ok(z[clear] < -11.76, `passes at ${underside(clear).toFixed(2)} m`);
 });
+
+// Issue #158: Rust owns the scope, its zoom and aim sensitivity. Look deltas
+// arrive unscaled with their timestamps, so the camera, zoom, aim and hits
+// depend on the action times alone, never on when frames are drawn.
+// Tolerance: yaw, pitch, zoom, eye and aim distance match exactly; hit points
+// within 1e-5 m (a bolt is swept in different segment lengths per schedule).
+// Longrail is slot 1: 10x, 700 ms equip, the scope rises in 1/7 s.
+const AIM = [
+  ['select', 1, 0],
+  ['event', 3, 600],                        // scope held during the equip
+  ...[700, 720, 740, 760, 780, 800, 820, 840, 860].map(at => ['look', .02, .01, at]),
+  ['event', 1, 900], ['event', 0, 900],     // full zoom
+  ['look', .02, 0, 950],                    // 10x: turns .002 rad
+  ['event', 2, 1000],                       // release, back toward 1x
+  ['look', .02, 0, 1050],
+  ['event', 3, 1900],
+  ['look', -.03, 0, 1940],
+  ['event', 1, 1960], ['event', 0, 1960],   // mid-transition shot
+  ['event', 2, 1980], ['event', 3, 1990], ['event', 2, 1995], // rapid toggles
+  ['select', 0, 2100],                      // switch lowers the scope
+  ['look', .02, 0, 2200],                   // 1x again
+];
+const MATCHED = [0, 700, 760, 843, 900, 950, 1000, 1100, 1960, 2000, 2100, 2200, 2400];
+const schedule = step => [...new Set([...MATCHED,
+  ...Array.from({length: Math.floor(2400 / step)}, (_, i) => i * step)])].sort((a, b) => a - b);
+
+// legacy replays the coupling this issue removed: deltas accumulate between
+// frames and are divided by the zoom drawn at frame time.
+function aim(script, frameTimes, legacy = false) {
+  const w = instance();
+  w.init(0);
+  const F = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const actions = [...script], rows = {}, hits = [];
+  let last = 0, yaw = 0, pitch = 0;
+  for (const now of frameTimes) {
+    while (actions.length && actions[0].at(-1) <= now) {
+      const [op, a, b, c] = actions.shift();
+      if (op == 'event') w.weapon_event(a, b);
+      else if (op == 'select') w.weapon_select(a, b);
+      else if (legacy) yaw += a, pitch += b;
+      else w.look(a, b, c);
+    }
+    const zoom = w.weapon_scope(now, 1);
+    w.frame((now - last) / 1000, 0, 0, 0, yaw / zoom, pitch / zoom, 16 / 9);
+    yaw = pitch = 0;
+    w.projectile_advance((now - last) / 1000);
+    for (let i = 0; i < w.projectile_event_count() * 5; i += 5)
+      hits.push([...new Float32Array(w.memory.buffer, w.projectile_event_ptr() + i * 4, 5)]);
+    w.aim_pose(false);
+    const shot = !!(w.weapon_update(now) & 1 << 21);
+    last = now;
+    if (MATCHED.includes(now)) rows[now] = {forward: [F[3], F[7], F[11]], eye: [...F.subarray(16, 19)],
+      zoom, scope: w.weapon_scope(now, 0), range: w.aim_distance(), shot};
+  }
+  for (let k = 0; k < 200; k++) {
+    w.projectile_advance(.01);
+    for (let i = 0; i < w.projectile_event_count() * 5; i += 5)
+      hits.push([...new Float32Array(w.memory.buffer, w.projectile_event_ptr() + i * 4, 5)]);
+  }
+  return {rows, hits};
+}
+function sameAim(a, b) {
+  assert.deepEqual(a.rows, b.rows);
+  assert.equal(a.hits.length, b.hits.length, 'same impacts');
+  a.hits.forEach((h, i) => h.forEach((v, j) => assert.ok(Math.abs(v - b.hits[i][j]) < 1e-5, `hit ${i}.${j}`)));
+}
+
+test('replay: scoped aim, zoom and hits are the same for every render schedule', () => {
+  const reference = aim(AIM, MATCHED);
+  for (const step of [7, 16, 33]) sameAim(aim(AIM, schedule(step)), reference);
+  const {rows, hits} = reference;
+  assert.deepEqual([rows[700].zoom, rows[843].zoom, rows[950].zoom], [1, 10, 10], 'interrupted equip, then full zoom');
+  assert.ok(rows[1960].scope > 0 && rows[1960].scope < 1 && rows[1960].shot, 'a shot mid-transition');
+  assert.deepEqual([rows[2200].zoom, rows[2400].zoom], [1, 1], 'restored to 1x after the switch');
+  assert.ok(rows[900].shot && hits.length == 2, 'both Longrail shots land');
+  // Inverse response: .02 rad at 1x turns .02, at 10x .002.
+  const turn = (from, to) => Math.atan2(rows[to].forward[0], -rows[to].forward[2]) - Math.atan2(rows[from].forward[0], -rows[from].forward[2]);
+  // The forward vector goes through src/math.rs's fast sine, within 2% here.
+  assert.ok(Math.abs(turn(900, 950) / .002 - 1) < .02, '10x');
+  assert.ok(Math.abs(turn(2100, 2200) / .02 - 1) < .02, '1x');
+  assert.ok(Math.abs(turn(2100, 2200) / turn(900, 950) - 10) < .01, 'ten times slower at 10x');
+});
+
+test('replay check catches look scaled by the zoom drawn at frame time', () => {
+  const legacy = aim(AIM, MATCHED, true);
+  assert.throws(() => sameAim(aim(AIM, schedule(16), true), legacy), 'frame timing moved the aim');
+});
+
+// The browser path: the real handlers in src/input.js and the page's frame
+// order, with reduced motion on and off. Reduced motion only changes the scope
+// pose handed to the overlay; Rust never sees it.
+function scopedSession(t, {reduced, step, touch}) {
+  globalThis.matchMedia = () => ({matches: reduced});
+  t.after(() => delete globalThis.matchMedia);
+  const page = instance();
+  page.init(0);
+  const {canvas, record, at, w} = browser(t, page);
+  const F = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const shown = [];
+  let last = 0;
+  const frame = now => {
+    at(now);
+    page.frame((now - last) / 1000, 0, 0, 0, 0, 0, 16 / 9);
+    page.aim_pose(false);
+    page.weapon_update(now);
+    const scope = page.weapon_scope(now, 0);
+    shown.push(reduced ? +(scope == 1) : scope); // the overlay's pose, never sent back
+    last = now;
+    return {forward: [F[3], F[7], F[11]], zoom: page.weapon_scope(now, 1)};
+  };
+  // Each schedule draws a frame at every action time and adds its own between.
+  const actions = new Map();
+  const on = (ms, act) => actions.set(ms, [...actions.get(ms) ?? [], act]);
+  const drag = touch
+    ? [() => canvas.onpointerdown({pointerId: 7, pointerType: 'touch', button: 0, clientX: 900, clientY: 300}),
+      ms => canvas.onpointermove({pointerId: 7, clientX: 900 + (ms - 700) / 10, clientY: 300})]
+    : [() => {}, () => window.onmousemove({movementX: 8, movementY: 2})];
+  on(0, () => window.onkeydown({code: 'Digit2'}));
+  on(600, () => canvas.onmousedown({button: 2}));
+  on(700, drag[0]);
+  for (const ms of [720, 760, 800, 840, 880, 960]) on(ms, () => drag[1](ms));
+  on(800, () => (canvas.onmousedown({button: 0}), window.onmouseup({button: 0}))); // mid-transition
+  on(1000, () => window.onmouseup({button: 2}));
+  on(1100, () => window.onkeydown({code: 'Digit1'}));
+  const rows = {};
+  for (const now of [...new Set([...schedule(step), ...actions.keys()])].sort((a, b) => a - b)) {
+    at(now);
+    for (const act of actions.get(now) ?? []) act();
+    const row = frame(now);
+    if (MATCHED.includes(now)) rows[now] = row;
+  }
+  return {rows, record, shown};
+}
+
+for (const touch of [false, true]) {
+  test(`browser boundary: ${touch ? 'touch' : 'mouse'} aim matches with reduced motion on and off`, t => {
+    const runs = [[false, 16], [true, 16], [false, 7], [true, 33]].map(([reduced, step]) =>
+      scopedSession(t, {reduced, step, touch}));
+    const [reference] = runs;
+    for (const run of runs.slice(1)) {
+      assert.deepEqual(run.rows, reference.rows, 'yaw, pitch and zoom');
+      assert.deepEqual(run.record.filter(r => r[0] != 'frame'), reference.record.filter(r => r[0] != 'frame'));
+    }
+    assert.ok(reference.rows[760].zoom > 1 && reference.rows[760].zoom < 10, 'the drag crosses the transition');
+    assert.ok(runs[1].shown.some(s => s > 0) && runs[1].shown.every(s => s == 0 || s == 1), 'reduced motion snaps the overlay');
+    // Look reaches Rust unscaled, in radians at 1x, with its own time.
+    const looks = reference.record.filter(c => c[0] == 'look');
+    assert.deepEqual(looks.map(c => c[3]), [720, 760, 800, 840, 880, 960]);
+    // Touch moves 1 px per 10 ms from 700 ms at .006 rad/px; mouse moves 8, 2 counts.
+    looks.forEach(([, x, y, ms], i) => assert.ok(touch
+      ? Math.abs(x - (ms - (looks[i - 1]?.[3] ?? 700)) / 10 * .006) < 1e-9 && y == 0
+      : x == 8 * .0025 && y == 2 * .0025, 'look ' + ms));
+    // The mid-transition shot and the scope edges arrive as pressed.
+    assert.deepEqual(reference.record.filter(c => c[0] == 'event').map(c => c.slice(1)),
+      [[3, 600], [1, 800], [0, 800], [2, 1000]]);
+  });
+}

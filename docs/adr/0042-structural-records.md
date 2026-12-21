@@ -1,4 +1,4 @@
-# ADR-0040 — Generate geometry and collision from structural records
+# ADR-0042 — Generate geometry and collision from structural records
 
 Accepted (issue #151). Builds on the room graph of [ADR-0039](0039-room-graph.md)
 and the Z-up movement of [ADR-0037](0037-z-up-movement.md).
@@ -121,7 +121,7 @@ expand every kind.
 
 ## Consequences
 
-- The page grows by 553 B, to 44,381 B. Of that, 888 B of stairs, ramp and rail
+- The page grows by 546 B, to 44,825 B (measured on top of 0.20.0-alpha). Of that, 888 B of stairs, ramp and rail
   generators and 34 B of rotation were removed by `KINDS`. Generating the
   chain with direct calls instead of a loop over `PARTS` measured 7 B larger.
 - In the build without the rear corridor (`CONNECTED=0`), the player now

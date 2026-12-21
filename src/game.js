@@ -7,6 +7,14 @@ import {compileProgram, createPostPass} from './render.js';
 // Runs inside the packed page. The loader passes the wasm bytes as `W`;
 // the build replaces VS and FS with the minified shaders.
 /* global W, Z, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
+// Milliseconds from navigation. Upload and frame times measure CPU submission.
+let previous = 0, timings = '';
+function stage(name) {
+  const end = performance.now();
+  timings += name + ' ' + Math.round(end - previous) + ' ms. ';
+  previous = end;
+}
+stage('Boot');
 const c = document.querySelector('canvas');
 const {hud, bytes, updateFrameStats} = createHud();
 // Laptops with two GPUs may otherwise give the page the slower one. The scene
@@ -14,12 +22,19 @@ const {hud, bytes, updateFrameStats} = createHud();
 const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialias: false, depth: false});
 if (!gl) throw 'WebGL2 is not available';
 
+stage('WebGL');
 WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
-  // Sharper 1024 maps when chosen in the pause menu, or 512 if memory runs out.
+  stage('Wasm');
   let side = 512;
-  try { if (localStorage.maps == 1) side = 1024; } catch {}
+  try {
+    const saved = +localStorage.maps;
+    if (saved == 1 || saved == 1024) side = 1024; // Legacy toggle stored 1.
+    if (saved == 256) side = 256;
+  } catch {}
   let n = e.init(DIAGNOSTICS ? 0 : side);
-  if (!n) n = e.init(side = 512);
+  while (!n && side > 256) n = e.init(side /= 2);
+  if (!n) throw Error('Texture allocation failed');
+  stage('Generation');
   const boost = document.createElement('div');
   boost.style.cssText = 'position:fixed;top:8px;left:50%;transform:translateX(-50%);color:#8f8;font:14px monospace;pointer-events:none';
   document.body.append(boost);
@@ -44,6 +59,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   let age = 1, removed = 0, x, y, z;
   let hitUntil = 0, hitPower = 0;
 
+  stage('Shaders');
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, e.ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);
@@ -95,6 +111,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.uniform1i(u('I'), 3);
 
+  stage('Uploads');
   // Shadow maps: one depth layer per light, sampled with hardware comparison.
   // The light's projection mirrors the image, so back-face culling keeps the
   // faces turned away from the light: surfaces facing it never shadow themselves.
@@ -157,24 +174,29 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
 
   // Device input and weapon feedback are independent modules bundled into this page.
   const {overlay, drawGun, select, narrow, accent, hot} = createOverlay(c, e);
-  // The weapon on screen, the time its switch began and how far the scope is up.
-  // The scene is drawn through view: the camera with the scope's zoom applied.
-  let slot = 0, switched = -Infinity, scope = 0;
+  // The weapon on screen and the time its switch began. The scene is drawn
+  // through view: the camera with Rust's scope zoom applied.
+  let slot = 0, switched = -Infinity;
   const view = new Float32Array(16);
   let last = 0, frames = 0, second = 0, worst = 0, gpu = 0, gpuFrames = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  });
+  }, side);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
   // queries are reused, uniforms are read from F at an offset.
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = [], spare = [];
   const MESH = 1, CONTACT = 2, SHADOW = 4;
+  stage('Setup');
+  const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ';
+  input.startup.textContent = ready + timings;
+  let starting = true;
   const loop = (now) => {
     if (!DIAGNOSTICS) requestAnimationFrame(loop);
     if (input.paused) return;
+    if (starting) stage('Wait');
     const dt = last ? (now - last) / 1000 : 0;
     if (!last) second = now;
     last = now;
@@ -198,7 +220,7 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     const w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
     if (c.width != w || c.height != h) c.width = w, c.height = h;
     if (DIAGNOSTICS) globalThis.capture.camera(e, F, w / h);
-    else e.frame(dt, input.movement, sx, sz, input.lookX, input.lookY, w / h);
+    else e.frame(dt, input.movement, sx, sz, 0, 0, w / h);
     age += dt;
     for (const g of glass) g.age += dt;
     while (glass.length && glass[0].age >= 4) glass.shift();
@@ -227,11 +249,9 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
         hitPower = Math.min(1, boltEvents[i + 3] / 100);
       }
     }
-    // The scope pose and layout place the muzzle; Rust commits and launches
+    // The layout and Rust's scope place the muzzle; Rust commits and launches
     // the shot itself, so drawing can never fire or move a bolt.
-    const raise = input.scoped && !input.inspect && now - switched >= e.weapon_rule(slot, 5);
-    scope = reduced.matches ? +raise : Math.min(1, Math.max(0, scope + (raise ? dt : -dt) * 7));
-    e.aim_pose(narrow(w, h), scope);
+    e.aim_pose(narrow(w, h));
     const weapon = e.weapon_update(now), cooling = weapon >>> 10 & 1, hud = e.weapon_hud();
     if (weapon >>> 29 != slot) {
       select(slot, weapon >>> 29);
@@ -240,9 +260,10 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     }
     const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
     input.morph = reduced.matches ? +(equip == 1) : equip;
-    const zoom = 1 + (recipe.zoom - 1) * scope * scope;
-    input.zoom = zoom;
-    input.scope = scope;
+    // Rust's scope sets the zoom, aim and range. Reduced motion only skips
+    // drawing the gun between rest and the lens; it never reaches Rust.
+    const scope = e.weapon_scope(now, 0), zoom = e.weapon_scope(now, 1);
+    input.scope = reduced.matches ? +(scope == 1) : scope;
     if (scope == 1) input.range = e.aim_distance();
     view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
     for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
@@ -274,7 +295,6 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
     input.setDoorPrompt(F[DOOR_ACTION]);
     const boostTime = e.boost_time();
     boost.textContent = boostTime > 0 ? 'SPEED BOOST ' + Math.ceil(boostTime) + 's' : '';
-    input.consumeLook();
 
     // Keep the Wasm world's changes independent of the action that caused them.
     // Rust currently has a fixed 32,768-vertex backing array. Reallocate only
@@ -384,6 +404,11 @@ WebAssembly.instantiate(W).then(({instance: {exports: e}}) => {
       pass(null, w, h, 6, 7, 0, 0, 2);
     }
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
+    if (starting) {
+      starting = false;
+      stage('Draw');
+      input.startup.textContent = ready + timings + 'Frame submitted at ' + Math.round(previous) + ' ms.';
+    }
   };
   if (DIAGNOSTICS) globalThis.capture.ready(loop, gl, () => !!hdr);
   else requestAnimationFrame(loop);

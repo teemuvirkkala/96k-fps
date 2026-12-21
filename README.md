@@ -5,10 +5,21 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.19.0-alpha** builds the connected rooms and their doors from
-[structural records](docs/adr/0040-structural-records.md) that give the mesh
+**Version 0.21.0-alpha** builds the connected rooms and their doors from
+[structural records](docs/adr/0042-structural-records.md) that give the mesh
 and the collision together. The lift door blocks until it clears your head.
-It pairs Hadal Echo’s teal corridor lighting and mint guide
+
+Version 0.20.0-alpha added a faster texture setting and startup timings.
+Open **Pause → Textures (reloads)** and choose **256** for a faster start,
+**512** for the default or **1024** for sharper materials. The choice persists.
+
+Under **About**, compare **Ready** across reloads. **Generation** includes
+materials, geometry and lighting. **Wait** includes time spent in the initial
+menu or waiting for landscape. After playing, reopen Pause to see the first
+frame submission time. GPU work may finish later.
+See [startup measurements](docs/adr/0041-startup.md).
+
+The game pairs Hadal Echo’s teal corridor lighting and mint guide
 strips with Black Smoker’s gunmetal and copper Splitrail. The amber reticle
 turns red-orange while charging High Power.
 
@@ -57,10 +68,10 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 42,634 | 18,354 |
-| wasm | 43,646 | 23,356 |
-| Payload (JS + wasm together) | 86,283 | 43,617 |
-| **dist/index.html** | | **44,381 (45.1% of the budget)** |
+| JS + shaders | 43,094 | 18,555 |
+| wasm | 44,370 | 23,699 |
+| Payload (JS + wasm together) | 87,467 | 44,061 |
+| **dist/index.html** | | **44,825 (45.6% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -205,7 +216,8 @@ playfield requests full screen where supported.
 - The desktop right mouse button still charges for three seconds; the left
   mouse button fires one primary shot.
 - **Tap controls** also work with Tab and Enter or Space. Toggle directions,
-  press Stop to clear them and use the arrows to aim. Normal fires on one Fire
+  press Stop to clear them and use the arrows to aim. Through a scope each arrow
+  step turns less, by the zoom. Normal fires on one Fire
   activation. For High Power, activate Fire once to charge and again at Ready to
   release. High Power requires ten units. Pause or losing focus clears held
   actions.
