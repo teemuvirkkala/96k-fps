@@ -6,7 +6,9 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 - Magnify the material maps with a cubic B-spline up close ([ADR-0055](docs/adr/0055-cubic-magnification.md)). Where one texel covers more than a pixel, walls and decks no longer show the bilinear texel grid, and normal-mapped highlights stop looking faceted. `#bilinear` in the address turns it off for comparison.
 - `node tools/cubic-compare.mjs` renders close walls and the deck with and without it.
-- The page grows by 298 bytes to 50,633.
+- **Show FPS** in the pause menu turns on the frame counter that used to need `?debug`.
+- **Show HUD** hides the on-screen buttons, byte counter, status line, speed boost, stick and crosshair. The pause button stays tappable but transparent in the top-left corner, so touch players can still reach the menu. Both choices are saved.
+- The page grows by 589 bytes to 50,924.
 
 ## 0.30.0-alpha
 

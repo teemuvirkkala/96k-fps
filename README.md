@@ -89,6 +89,8 @@ Run `npm run plan` for its annotated plans.
 
 Click or tap to start the [industrial score and lift sounds](docs/adr/0026-audio.md).
 Choose **Mute sound** in the pause menu to silence all audio.
+**Show FPS** turns the frame counter on and **Show HUD** hides the on-screen controls,
+byte counter and crosshair. Without the HUD, tap the top-left corner or press Escape to pause.
 See [weapon recipes and inspection steps](docs/adr/0023-weapon-recipes.md).
 
 Each click launches one plasma bolt.
@@ -282,8 +284,8 @@ playfield requests full screen where supported.
 Pause saves the tap-controls preference on Resume when storage is available.
 See the [mobile control checks](docs/mobile-controls.md) for coverage and limitations.
 
-Add `?debug` to the URL to show frames per second, the average and worst frame time, and the GPU's
-time per frame where the browser can measure it. Add `#shadows` to the address to redraw the
+Choose **Show FPS** in the pause menu, or add `?debug` to the URL, to show frames per second, the
+average and worst frame time, and the GPU's time per frame where the browser can measure it. Add `#shadows` to the address to redraw the
 shadow maps every frame and compare
 ([ADR-0007](docs/adr/0007-shadow-maps-on-demand.md)).
 
