@@ -124,6 +124,11 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
 `src/movement.rs` holds the one conversion between the two.
 
+The host compiles room graphs: rooms with named openings on any face, quarter
+turns, elevations, and corridors, stairs and ramps between them, checked for
+joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)). The
+runtime still builds the connected chain until #151 generates from the records.
+
 ### Procedural asset target
 
 [Connected rooms](../adr/0030-connected-rooms.md) demonstrates the room benchmark
