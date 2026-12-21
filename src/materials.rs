@@ -130,7 +130,9 @@ pub(super) fn cells(x: f32, y: f32, n: i32, mode: i32, seed: u32) -> f32 {
 
 // Bricks/tiles: c columns, r rows, mortar and bevel in recipe units,
 // odd rows shifted by shift/256 of a brick. mode 0: shape, 1: brick id.
-// p: the BRICK op's bytes after the destination register.
+// p: the BRICK op's bytes after the destination register. The scalar form;
+// run() uses brick_row, which gives the same bits.
+#[cfg(test)]
 pub(super) fn brick(x: f32, y: f32, p: &[u8; 7]) -> f32 {
     let (c, r) = (p[0] as i32, p[1] as i32);
     let (mut u, v) = (x * c as f32, y * r as f32);
@@ -145,6 +147,39 @@ pub(super) fn brick(x: f32, y: f32, p: &[u8; 7]) -> f32 {
         mn(fy, 1.0 - fy) * RECIPE_SIZE / r as f32,
     );
     sat((e - p[2] as f32) / (p[3] as i32 + 1) as f32)
+}
+
+// brick() for every texel of one row at height y, written to out. The row's
+// lattice row, offset and vertical edge distance are worked out once.
+fn brick_row(out: &mut [f32], xs: &[f32], y: f32, p: &[u8; 7]) {
+    let (c, r) = (p[0] as i32, p[1] as i32);
+    let v = y * r as f32;
+    let row = flo(v);
+    let shift = row * p[4] as f32 / 256.0;
+    if p[5] != 0 {
+        let hashed = rnd_row(row as i32, 77);
+        for (out, &x) in out.iter_mut().zip(xs) {
+            *out = rnd_at(wrap(flo(x * c as f32 + shift) as i32, c), hashed);
+        }
+        return;
+    }
+    let fy = fra(v);
+    let ey = mn(fy, 1.0 - fy) * RECIPE_SIZE / r as f32;
+    let (inset, bevel) = (p[2] as f32, (p[3] as i32 + 1) as f32);
+    for (out, &x) in out.iter_mut().zip(xs) {
+        let fx = fra(x * c as f32 + shift);
+        *out = clamp01((mn2(mn2(fx, 1.0 - fx) * RECIPE_SIZE / c as f32, ey) - inset) / bevel);
+    }
+}
+
+// sat and mn inlined into the hot loops, with the same results.
+#[inline(always)]
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+#[inline(always)]
+fn mn2(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
 }
 
 pub(super) const PARAM_COUNT: [u8; 19] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2];
@@ -373,25 +408,32 @@ impl Materials {
                 CELLS => each(xs, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
                 // Keep the vent mask on square plates only.
                 BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
-                BRICK => each(xs, |i, x, y| set(i, brick(x, y, p))),
+                BRICK => {
+                    for py in 0..ts {
+                        let y = (py as f32 + 0.5) / ts as f32;
+                        // SAFETY: as at(); row py of d, which no other reference holds.
+                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
+                        brick_row(out, xs, y, p);
+                    }
+                }
                 ADD => (0..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
                 MUL => (0..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
                 MIX => (0..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
                 SB => {
                     let (scale, bias) = (a[2] as i8 as f32, a[3] as i8 as f32 / 32.0);
-                    (0..tp).for_each(|i| set(i, sat(at(r1, i) * scale / 8.0 + bias)))
+                    (0..tp).for_each(|i| set(i, clamp01(at(r1, i) * scale / 8.0 + bias)))
                 }
                 // Towards the constant a[2] / 255 where the mask r1 is 1.
                 TO => {
                     let to = a[2] as f32 / 255.0;
-                    (0..tp).for_each(|i| set(i, lerp(at(d, i), to, sat(at(r1, i)))))
+                    (0..tp).for_each(|i| set(i, lerp(at(d, i), to, clamp01(at(r1, i)))))
                 }
                 COLOR | PAINT => {
                     let k = if op == PAINT { 2 } else { 1 };
                     for i in 0..tp {
                         let c = &mut col[i];
-                        let t = sat(at(d, i));
-                        let mask = if op == PAINT { sat(at(r1, i)) } else { 1.0 };
+                        let t = clamp01(at(d, i));
+                        let mask = if op == PAINT { clamp01(at(r1, i)) } else { 1.0 };
                         for j in 0..3 {
                             c[j] = lerp(
                                 c[j],
@@ -408,9 +450,9 @@ impl Materials {
                         }
                     }
                 }
-                GLOSS => (0..tp).for_each(|i| alb[i][3] = (sat(at(d, i)) * 255.0) as u8),
-                EMIT => (0..tp).for_each(|i| nrm[i][3] = (sat(at(d, i)) * 255.0) as u8),
-                METAL => (0..tp).for_each(|i| nrm[i][2] = (sat(at(d, i)) * 255.0) as u8),
+                GLOSS => (0..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                EMIT => (0..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                METAL => (0..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
                 RELIEF => each(xs, |i, x, y| {
                     // SAFETY: as at(); relief changes texel i only.
                     let h = unsafe { &mut *d.add(i) };
@@ -454,7 +496,7 @@ impl Materials {
         }
         for i in 0..tp {
             for j in 0..3 {
-                let v = sat(col[i][j]);
+                let v = clamp01(col[i][j]);
                 let l = v * v / tp as f32; // v squared: close enough to sRGB decoding
                 alb[i][j] = (v * 255.0) as u8;
                 mean[j] += l * (1.0 - nrm[i][2] as f32 / 510.0); // metal reflects half of it diffusely here
@@ -866,6 +908,22 @@ mod tests {
         }
     }
 
+    #[test]
+    fn row_bricks_match_scalar_bricks() {
+        let xs: Vec<f32> = (0..96).map(|px| (px as f32 + 0.5) / 96.0).collect();
+        let mut out = [0.0; 96];
+        for p in [[2, 2, 3, 2, 0, 0, 0], [2, 2, 2, 5, 0, 1, 0], [1, 2, 14, 1, 0, 0, 0], [3, 5, 0, 255, 128, 0, 0],
+                  [4, 1, 9, 0, 200, 1, 0], [1, 1, 26, 2, 0, 0, 0], [7, 3, 255, 4, 77, 0, 0]] {
+            for py in [0, 1, 47, 95] {
+                let y = (py as f32 + 0.5) / 96.0;
+                brick_row(&mut out, &xs, y, &p);
+                for (px, &x) in xs.iter().enumerate() {
+                    assert_eq!(out[px].to_bits(), brick(x, y, &p).to_bits(), "{p:?} at {px}, {py}");
+                }
+            }
+        }
+    }
+
     // In-place and repeated operands, normals that wrap across both edges of
     // odd sizes, and random programs of every instruction.
     #[test]
@@ -875,6 +933,11 @@ mod tests {
               MIX, 4, 4, 4, 2, SB, 4, 4, S(-2.0), B(1.5), TO, 3, 3, G(0.3), NORMAL, 3, 40, END],
             &[STRIPE, 0, 3, 250, DOTS, 1, 5, PAINT, 1, 1, 9, 8, 7, 200, 100, 0, SHADE, 0,
               COLOR, 0, 1, 2, 3, 4, 5, 6, GLOSS, 0, EMIT, 1, METAL, 0, NORMAL, 0, 255, END],
+            // Chains of SB into the same register after NOISE, BRICK and SB.
+            &[NOISE, 3, 4, 3, 71, SB, 3, 3, S(2.0), B(-0.5), SB, 3, 3, S(-1.0), B(1.0), SB, 3, 3, S(3.0), B(0.25),
+              BRICK, 4, 2, 2, 2, 10, 0, 0, SB, 4, 4, S(-0.75), B(0.75), SB, 5, 4, S(2.0), B(0.0), SB, 5, 5, S(1.0), B(0.5),
+              BRICK, 6, 2, 1, 0, 0, 0, 1, SB, 6, 6, S(-2.625), B(2.28125), SB, 7, 3, S(1.0), B(0.0), SB, 3, 7, S(1.0), B(0.0),
+              NOISE, 2, 8, 2, 5, SB, 2, 10, S(4.0), B(0.0), MUL, 2, 2, 3, NORMAL, 2, 30, END],
             &[BRICK, 0, 2, 2, 3, 2, 0, 0, BRICK, 1, 2, 2, 2, 5, 0, 1, CELLS, 2, 5, 1, 4,
               CELLS, 2, 3, 2, 5, RELIEF, 0, 12, NORMAL, 0, 20, END],
         ];
