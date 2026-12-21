@@ -35,6 +35,8 @@ mod structure;
 mod world;
 #[cfg(feature = "preview-api")]
 mod preview;
+#[cfg(feature = "bench")]
+mod bench;
 
 use geometry::*;
 use layout::*;
@@ -49,6 +51,32 @@ fn material_end(mut pc: usize) -> usize {
         pc += PARAM_COUNT[MATERIALS[pc] as usize] as usize + 1;
     }
     pc
+}
+
+// The program of logical layer m in MATERIALS, END included. Layers 8 and 9
+// reuse the wall program (layer 1); layer 6 has none.
+fn material_program(m: usize) -> &'static [u8] {
+    let mut p = 0;
+    for k in [0, 1, 2, 3, 4, 5, 7] {
+        let end = material_end(p);
+        if k == m || (k == 1 && m >= 8) {
+            return &MATERIALS[p..=end];
+        }
+        p = end + 1;
+    }
+    &[END]
+}
+
+impl Materials {
+    // Every populated layer, then the detail tile. The wall program runs for
+    // two tall plates (8) and one full plate (9) before the panels (1).
+    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
+    fn generate(&mut self) {
+        for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+            self.run(m, material_program(m));
+        }
+        self.make_detail();
+    }
 }
 
 // Keep static storage zeroed so the linker can omit the large buffers.
@@ -261,20 +289,7 @@ pub extern "C" fn init(size: i32) -> i32 {
     if !s.materials.allocate(side) {
         return 0;
     }
-    let mut p = 0;
-    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
-    for m in [0, 1, 2, 3, 4, 5, 7] {
-        if m == 1 {
-            // Reuse the wall program for two tall plates and one full plate.
-            let end = material_end(p);
-            s.materials.run(8, &MATERIALS[p..=end]);
-            s.materials.run(9, &MATERIALS[p..=end]);
-        }
-        let end = material_end(p);
-        s.materials.run(m, &MATERIALS[p..=end]);
-        p = end + 1;
-    }
-    s.materials.make_detail();
+    s.materials.generate();
     unsafe { WEAPON = gameplay::Weapon::new(); }
     unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
     // Spawn at render (0, 0, 10): gameplay Y points away from render Z.

@@ -17,6 +17,7 @@
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",
     "bench:weapon": "node tools/weapon-benchmark.mjs",
+    "bench:materials": "node tools/material-bench.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "diagnostics": "node tools/diagnostics.mjs",
