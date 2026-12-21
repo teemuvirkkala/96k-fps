@@ -6,6 +6,9 @@ flat in float M;
 uniform vec4 K;
 uniform float q,l;
 out vec4 o;
+float detailVisibility(float footprint){
+ return 1.-smoothstep(.3,1.,footprint);
+}
 void main(){
  vec3 n=normalize(N),v=normalize(vec3(K.x,.29,K.y));
  if(dot(n,v)<0.)n=-n;
@@ -15,6 +18,12 @@ void main(){
  vec3 idle=vec3(1.0,0.776,0.42),hot=vec3(1.0,0.329,0.2),plasma=mix(idle,hot,step(.001,q));
  vec3 base=M==1.?vec3(0.161,0.247,0.259):M==2.?vec3(0.181,0.296,0.301):M==3.?vec3(0.038,0.066,0.071):M==4.?vec3(0.78,0.439,0.212):M==5.?vec3(0.208,0.443,0.424):vec3(0.063,0.11,0.118);
  float spec=M==1.?.23:M==3.?.08:.59;
+ float seamCoord=P.x*.89+P.y*.46+.22;
+ float seamFootprint=fwidth(seamCoord);
+ float gripCoord=P.y*62.+P.x*32.;
+ float gripFootprint=fwidth(gripCoord);
+ float braidCoord=61.*P.x+24.*P.z+24.*P.y;
+ float braidFootprint=fwidth(braidCoord);
  float band=smoothstep(.89,.99,r.y)*.45+smoothstep(.955,.98,dot(r,normalize(vec3(-.5,.4,.7))))+smoothstep(.94,.99,r.x);
  vec3 col=base*(.24+.43*light+.1*n.y)+vec3(0.272,0.579,0.555)*(spec*(.22+.2*r.y+band)+edge*.23);
  col+=plasma*(.16+.42*q)/(1.+12.*dot(P.yz-vec2(.22,0),P.yz-vec2(.22,0)))*smoothstep(.2,1.,P.x);
@@ -24,12 +33,21 @@ void main(){
  col*=.91*ao*(.8+.21*smoothstep(-.43,.34,P.y));
  col+=vec3(0.4,0.851,0.816)*.25*pow(max(0.,dot(r,normalize(vec3(.71,.64,-.25)))),18.)*spec;
  if(M==1.){
-  float seam=abs(fract(P.x*.89+P.y*.46+.22)-.5);
-  if(seam<.006)col*=.34;
-  if(seam>.006&&seam<.011)col+=.15;
+  float seam=abs(fract(seamCoord)-.5);
+  float seamHalf=max(.00001,min(seamFootprint*.5,.5));
+  float seamInner=1.-smoothstep(.006-seamHalf,.006+seamHalf,seam);
+  float seamOuter=1.-smoothstep(.011-seamHalf,.011+seamHalf,seam);
+  float seamVisibility=detailVisibility(seamFootprint);
+  col*=1.-.66*mix(.012,seamInner,seamVisibility);
+  col+=mix(.0015,.15*(seamOuter-seamInner),seamVisibility);
   if(P.x>1.91&&P.x<2.11&&P.y>.0&&abs(P.z)>.4)col=mix(col,vec3(0.78,0.439,0.212),.85);
  }
- if(M==3.&&P.y<-.42&&P.x<-.55)col+=.042*step(.5,fract(P.y*62.+P.x*32.));
+ if(M==3.&&P.y<-.42&&P.x<-.55){
+  float gripPhase=fract(gripCoord);
+  float gripHalf=max(.00001,min(gripFootprint*.5,.49));
+  float gripLine=smoothstep(.5-gripHalf,.5+gripHalf,gripPhase);
+  col+=.042*mix(.5,gripLine,detailVisibility(gripFootprint));
+ }
  col+=vec3(0.036,0.077,0.073)*pow(1.-abs(n.y),5.)*(.5+.5*P.y);
 
  if(M==4.){
@@ -38,8 +56,10 @@ void main(){
  }
  if(P.x>.78&&P.x<2.1&&abs(P.z)>.37)col+=vec3(0.78,0.439,0.212)*.23/(1.+18.*abs(P.y-.13));
 
- float braid=fract(61.*P.x+24.*P.z+24.*P.y);
- if(abs(P.z)>.595&&P.y<-.31)col*=.53+.47*smoothstep(.05,.93,braid);
+ float braid=fract(braidCoord);
+ float braidHalf=max(.00001,min(braidFootprint*.5,.49));
+ float braidPattern=smoothstep(.05-braidHalf,.93+braidHalf,braid);
+ if(abs(P.z)>.595&&P.y<-.31)col*=.53+.47*mix(.88,braidPattern,detailVisibility(braidFootprint));
  float energy=length(P-vec3(2.78,.56,0));
  col+=hot*q*1.3/(1.+8.*energy*energy);
  col+=.14*idle*smoothstep(.44,.67,P.y)*exp(-abs(P.x)*2.1);
