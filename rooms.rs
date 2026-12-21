@@ -5,6 +5,8 @@ use std::fmt::Write;
 
 #[path = "src/annex.rs"]
 mod annex;
+#[path = "src/graph.rs"]
+pub mod graph;
 use annex::{PORT, Run};
 
 struct ReinforcedExit {
@@ -459,6 +461,57 @@ mod tests {
             let c = r[1].cargo[0].clone();
             r[1].cargo.resize(15, c);
         });
+    }
+
+    // The chain as a compatibility input to the room graph: each copy is a
+    // room, consecutive copies share a doorway. Render Z maps to gameplay -Y.
+    fn chain_graph(runs: &[Run]) -> (Vec<graph::Template>, graph::Map) {
+        use graph::{Edge, Face, Op, PortDef, RoomDef, Template};
+        let (mut templates, mut rooms, mut connections) = (vec![], vec![], vec![]);
+        let mut y = -level()[0].origin[1];
+        for run in runs {
+            let port = |name, face, p: annex::Opening| PortDef::new(name, face, 2 * p.half, p.height);
+            templates.push(Template {
+                id: run.id.into(),
+                size: Some([2 * run.half, run.length, 460]),
+                ports: Some(vec![port("s", Face::South, run.near), port("n", Face::North, run.far)]),
+                ..Template::default()
+            });
+            for k in 0..run.count {
+                let id = format!("{}{k}", run.id);
+                if let Some(prev) = rooms.last().map(|r: &RoomDef| r.id.clone()) {
+                    connections.push(Edge::new(&format!("{prev}.n"), &format!("{id}.s"), Op::Join));
+                }
+                rooms.push(RoomDef::new(&id, run.id, [0, y + run.length / 2, 0]));
+                y += run.length;
+            }
+        }
+        let map = graph::Map {
+            id: "chain".into(),
+            spawn: rooms[0].id.clone(),
+            exit: rooms.last().unwrap().id.clone(),
+            rooms,
+            connections,
+        };
+        (templates, map)
+    }
+
+    #[test]
+    fn chain_compiles_as_a_room_graph() {
+        let runs = example();
+        let plan = annex::expand(&runs, level()[0].origin[1]);
+        let (templates, map) = chain_graph(&runs);
+        let g = graph::compile(&templates, &map).unwrap();
+        let centres: Vec<_> = g.rooms.iter().map(|r| r.origin[1]).collect();
+        let expected: Vec<_> = plan.sections.iter().map(|s| -(s.origin[1] + s.length / 2)).collect();
+        assert_eq!(centres, expected);
+        assert_eq!((g.loops(), g.exit), (0, 2));
+        // The chain's mismatched-opening check holds in the graph as well.
+        let mut changed = runs.clone();
+        changed[1].near.height += 1;
+        let (templates, map) = chain_graph(&changed);
+        let errors = graph::compile(&templates, &map).unwrap_err();
+        assert_eq!(errors[0].to_string(), "chain.connections[1][2]: a shared doorway needs one height, found 370 and 371");
     }
 
     #[test]

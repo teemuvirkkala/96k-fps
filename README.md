@@ -233,6 +233,7 @@ so it must be served over HTTP, not opened as a file.
 
 ```
 build.rs, rooms.rs  validate sections and emit placement calls during the Cargo build
+src/graph.rs        host room-graph compiler: openings, connectors and checks
 src/lib.rs          Wasm exports and static storage
 src/math.rs         shared numeric helpers
 src/materials.rs    texture programs and material generation

@@ -14,6 +14,8 @@ fn main() {
         "bay_fixture",
         "parameters",
         "pipe_fixture",
+        "graph",
+        "limits",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
@@ -46,6 +48,16 @@ fn main() {
     let pipes = rooms::prefabs::pipe_calls().join(", ");
     std::fs::write(out.join("pipe_fixture.rs"), format!("place!(s, {pipes})")).unwrap();
     std::fs::write(out.join("bay_fixture.rs"), rooms::prefabs::fixture()).unwrap();
+    // Validate the room-graph fixture (#150) on every build. Its records are
+    // not part of the page until a generator consumes them (#151).
+    let graph = rooms::graph::compile(&rooms::graph::templates(), &rooms::graph::freight())
+        .unwrap_or_else(|errors| {
+            let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
+            panic!("room graph:\n{}", lines.join("\n"))
+        });
+    let words: Vec<u8> = graph.records().iter().flat_map(|w| w.to_le_bytes()).collect();
+    std::fs::write(out.join("freight.graph"), words).unwrap();
+    std::fs::write(out.join("freight.txt"), graph.listing()).unwrap();
     println!("cargo:rerun-if-env-changed=CONNECTED");
     println!("cargo:rerun-if-env-changed=BREACH");
     let runs = if std::env::var("CONNECTED").as_deref() == Ok("0") {
