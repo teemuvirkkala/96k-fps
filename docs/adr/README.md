@@ -56,6 +56,7 @@
 | [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
 | [ADR-0053](0053-smoothed-weapon-normals.md) | Smooth weapon normals by role and chamfer tube rims | Accepted |
 | [ADR-0054](0054-wasm-simd-materials.md) | Keep the scalar page while Wasm SIMD is measured on phones | Accepted; shipping SIMD is a proposal |
+| [ADR-0055](0055-cubic-magnification.md) | Magnify the material maps with a cubic B-spline up close | Accepted; real-GPU cost is open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
