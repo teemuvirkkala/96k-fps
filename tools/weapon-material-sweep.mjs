@@ -44,6 +44,12 @@ try {
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) != gl.FRAMEBUFFER_COMPLETE) throw Error('float framebuffer incomplete');
     gl.viewport(0, 0, 1, 1);
+    // The display samples its own texture: one amber texel on unit 1.
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 198, 107, 255]));
+    gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1i(gl.getUniformLocation(program, 'S'), 1);
     gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, 4.7);
     gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
@@ -76,7 +82,9 @@ try {
           glass[`${view}-${place}-${on ? 'lamp' : 'dark'}`] = sample(8, n, at);
     }
     gl.uniform1f(lamp, 0);
-    return {angles, ids, glass, sweep: Object.fromEntries(ids.map(id =>
+    // The rear screen's centre and its bezel, seen from behind.
+    const screen = [sample(9, [-1, 0, 0], [-1.352, .61, 0]), sample(9, [-1, 0, 0], [-1.352, .61, .384])];
+    return {angles, ids, glass, screen, sweep: Object.fromEntries(ids.map(id =>
       [id, angles.map(angle => sample(id, normal(angle)))])),
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
   }, shader);
@@ -104,6 +112,9 @@ try {
   }
   const glass = result.sweep[8][16];
   if (glass[2] <= glass[0]) throw Error('optical glass lost its cool tint');
+  const [lit, bezel] = result.screen;
+  if (!(lit[0] > .9 && lit[0] > lit[1] && lit[1] > lit[2])) throw Error(`screen lost its amber: ${lit}`);
+  if (Math.max(...rgb(bezel)) > .5) throw Error(`bezel shows the screen image: ${bezel}`);
   const sum = key => rgb(result.glass[key]).reduce((a, b) => a + b);
   if (!(sum('face-centre-dark') < sum('face-rim-dark'))) throw Error('glass centre is not darker than its rim');
   if (!(sum('face-centre-dark') < sum('grazing-centre-dark'))) throw Error('glass does not brighten at grazing view');

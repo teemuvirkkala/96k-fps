@@ -390,14 +390,14 @@ test('a stack can lose its top box alone or collapse from below', () => {
 // One upload per weapon in src/weapons.js: the shared base mesh reshaped
 // for it, then each weapon's own parts. Another weapon's parts collapse to a
 // point, so their triangles are degenerate and draw nothing.
-const BASE_VERTICES = 89496;
+const BASE_VERTICES = 89568;
 function checkRifle(data, k) {
   assert.equal(data.length % 21, 0);
   const groups = new Set();
   let solid = 0;
   for (let i = 0; i < data.length; i += 21) {
     const [x,y,z,,,,id, bx,by,bz,,,,, cx,cy,cz] = data.subarray(i, i + 21);
-    assert.ok(Number.isInteger(id) && id >= 0 && id < 39 && id % 10 <= 8);
+    assert.ok(Number.isInteger(id) && id >= 0 && id < 39 && id % 10 <= 9);
     groups.add(Math.floor(id / 10));
     const u = bx-x, v = by-y, w = bz-z, r = cx-x, s = cy-y, t = cz-z;
     const a = v*t-w*s, b = w*r-u*t, c = u*s-v*r, point = !u && !v && !w && !r && !s && !t;

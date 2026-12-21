@@ -318,7 +318,7 @@ unsafe fn walk(
         }
         let op = r.raw();
         match op {
-            MATERIAL..=51 => {
+            MATERIAL..=55 => {
                 ctx.material = (op - MATERIAL) >> 2;
                 ctx.group = op & 3;
             }

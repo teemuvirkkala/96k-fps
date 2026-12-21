@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {baseNames, splitrail} from '../src/splitrail.js';
 import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
+import {warp} from '../src/weapons.js';
 import {validate} from '../tools/wrc1.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
@@ -54,13 +55,29 @@ test('the production Wasm matches both reference meshes, slots and anchors', () 
   assert.deepEqual(compileWeapons(source), files);
   assert.ok(files['weapons.bin'].length < compileWeapons(source, false)['weapons.bin'].length);
   checkBuild(source, files, readFileSync('dist/game.wasm'));
-  const [barrel, label, edge, plasma, screens] = anchors(resolveModes(source));
+  const [barrel, label, edge, plasma] = anchors(resolveModes(source));
   assert.deepEqual(barrel, [[2.78, .56, 0], [4.8, .18, 0], [4.4, .2, 0]]);
   assert.ok(Math.abs(label[1][0] + 1.85) < 1e-10);
   assert.equal(edge[1][0], -2.596);
   assert.ok(Math.abs(plasma[1][2] - .514596) < 1e-10);
-  assert.deepEqual(screens[0][0][1], [-1.35, .801, .4]);
-  assert.deepEqual(screens[1][0][1], [-.08, .25, .51]);
+});
+
+test('gun.frag centres the display image on both screen blocks in every mode', () => {
+  const source = catalog();
+  // [block, material, x, y, z, length, height, width]
+  const screens = JSON.parse(readFileSync('assets/weapons/assemblies.json')).assemblies.display.filter(([, material]) => material === 9);
+  assert.equal(screens.length, 2);
+  const [[, , , rearY, rearZ, , rearH, rearW], [, , sideX, sideY, , sideL, sideH]] = screens;
+  const shader = readFileSync('src/shaders/gun.frag', 'utf8'), n = x => String(Math.abs(x)).replace(/^0/, '');
+  assert.equal(rearZ, 0);
+  assert.ok(shader.includes(`vec2(-P.z,P.y-${n(rearY)}):vec2(-P.x-${n(sideX)},P.y-${n(sideY)})`));
+  // The 0.70 x 0.30 image leaves room for a bezel.
+  for (const [w, h] of [[rearW, rearH], [sideL, sideH]]) assert.ok(w > .72 && h > .32);
+  for (const mode of resolveModes(source)) {
+    // Warps leave the screens in place, so gun.frag can use one position.
+    for (const p of [[sideX - sideL / 2, sideY, .5], [sideX + sideL / 2, sideY, .5]])
+      assert.deepEqual(warp(0, p, [mode]), p);
+  }
 });
 
 test('direct Cargo rebuilds from a catalog edit with zero and three carried attachments', t => {
@@ -136,7 +153,7 @@ test('invalid authoring references, packed fields and geometry identify the bad 
     [/warps/, s => s.modes[1].warps[0][4] = .4],
     [/warps/, s => s.modes[1].warps = Array(33).fill([0,0,0,1,2,1])],
     [/parts/, s => s.modes[0].parts = [['tube', 1, 0]]],
-    [/parts/, s => s.modes[0].parts = [['tube', 9, 0,0,0,1,1]]],
+    [/parts/, s => s.modes[0].parts = [['tube', 10, 0,0,0,1,1]]],
     [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,256]]],
     [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,0,24,.1,.95]]],
     [/parts/, s => s.modes[0].parts = [['tube', 2, 0,0,0,1,1,0,24,0,0]]],
