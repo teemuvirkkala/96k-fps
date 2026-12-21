@@ -264,6 +264,10 @@ reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
 owns trigger acceptance, timing and energy.
 
+The [weapon shader](../../src/shaders/gun.frag) keeps broad surfaces free of
+random grain and wear. Seams, grip patterns and cable braid remain visible.
+Use `npm run shot -- --weapons` to compare aim and inspect views across modes.
+
 **Next steps**
 
 1. [The heavy launcher](../adr/0034-heavy-launcher.md) combines a wide tube, bands,

@@ -422,7 +422,9 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
   let gunUploads = 0, gunDraws = 0;
   let morph, range, orb;
+  const gunShaders = [];
   const gun = new Proxy({
+    shaderSource(_, source) { gunShaders.push(source); },
     getUniformLocation: (_, name) => name,
     uniform1f(name, value) { if (name === 'T') morph = value; },
     fillText(text) { if (String(text).endsWith(' M')) range = text; },
@@ -486,6 +488,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 1);
+  // Check the production overlay without restricting procedural room textures.
+  const finish = gunShaders.find(source => source.includes('flat in float M;'));
+  assert.ok(finish, 'missing weapon material shader');
+  assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   assert.deepEqual(uploads.splice(0), expected);
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);
