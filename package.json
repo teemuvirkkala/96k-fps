@@ -20,6 +20,7 @@
     "bench:weapon": "node tools/weapon-benchmark.mjs",
     "bench:materials": "node tools/material-bench.mjs",
     "bench:simd": "node tools/simd-bench.mjs",
+    "bench:gpu-deck": "node tools/gpu-deck.mjs",
     "bench:worker": "node tools/worker-bench.mjs",
     "test:worker": "node tools/worker-faults.mjs",
     "map": "node tools/shot.mjs --map",
