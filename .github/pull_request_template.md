@@ -19,6 +19,11 @@ cost. This is a soft review threshold. The 98,304-byte cap is mandatory. -->
 Tested: `npm test`; screenshots in headless Chromium (desktop, Pixel 7) with `npm run shot`.
 <!-- Also say what was not tested, such as a real phone. -->
 
+Ownership: each new rule sits in the layer CLAUDE.md assigns it. Regression: `test/replay.test.mjs`
+covers new or changed actions and gameplay rules, or say why not.
+<!-- Tests cannot catch every misplaced rule. Check by hand that JS forwards actions with their
+timestamps and does not gate gameplay on cached HUD state or animated transforms. -->
+
 <!--
 Before opening:
 - package.json version and a CHANGELOG.md entry, if behaviour or content changed

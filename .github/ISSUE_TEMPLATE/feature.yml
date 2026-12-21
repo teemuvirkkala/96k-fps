@@ -1,0 +1,77 @@
+name: Feature
+description: A new mechanic, asset, map or engine change. Mirrors "Writing issues" in CLAUDE.md.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Follow the [long-term architecture](https://github.com/teemuvirkkala/96k-fps/blob/main/docs/spec/concept.md#long-term-architecture)
+        and the ownership table in [CLAUDE.md](https://github.com/teemuvirkkala/96k-fps/blob/main/CLAUDE.md#architecture-ownership).
+        #150 and #153 are worked examples.
+  - type: dropdown
+    id: status
+    attributes:
+      label: Status
+      description: A proposal is open to change. A decision follows an accepted ADR or an earlier issue.
+      options: [Proposal, Decision]
+    validations: {required: true}
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Player outcome
+      description: What the player can do or see afterwards.
+    validations: {required: true}
+  - type: textarea
+    id: current
+    attributes:
+      label: Current behaviour and source paths
+      description: What happens now, with links to the files involved.
+    validations: {required: true}
+  - type: textarea
+    id: flow
+    attributes:
+      label: Architecture and data flow
+      description: From authoring data through the build step and Wasm to the GPU. Add a worked recipe or diagram when it helps.
+    validations: {required: true}
+  - type: textarea
+    id: ownership
+    attributes:
+      label: Language ownership
+      description: Which layer owns each new rule or output (versioned JSON, host Rust, no_std Rust/Wasm, browser JS, GLSL), and why.
+    validations: {required: true}
+  - type: textarea
+    id: example
+    attributes:
+      label: Input and expected output
+      description: A concrete example, such as a recipe and the mesh, events or numbers it must produce.
+    validations: {required: true}
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: Issues or ADRs this needs, and what it blocks.
+    validations: {required: true}
+  - type: textarea
+    id: boundaries
+    attributes:
+      label: Parallel work boundaries
+      description: The files this may touch, so other work can proceed alongside it.
+    validations: {required: true}
+  - type: textarea
+    id: tests
+    attributes:
+      label: Acceptance tests
+      description: The automated checks that prove it, such as a case in test/replay.test.mjs for actions and gameplay rules.
+    validations: {required: true}
+  - type: textarea
+    id: mobile
+    attributes:
+      label: Mobile impact
+      description: Touch controls, layout and performance on phones (ADR-0001).
+    validations: {required: true}
+  - type: textarea
+    id: size
+    attributes:
+      label: Packed size
+      description: Expected change in bytes against the 98,304-byte budget.
+    validations: {required: true}
