@@ -7,6 +7,8 @@ use std::fmt::Write;
 mod annex;
 #[path = "src/graph.rs"]
 pub mod graph;
+#[path = "src/maps.rs"]
+pub mod maps;
 #[path = "src/structure.rs"]
 pub mod structure;
 use annex::{PORT, Run};
