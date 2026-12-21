@@ -400,7 +400,8 @@ A glowing wave vaporizes the box from the point of impact,
 leaving a small plume of steam. Shooting a lower box also vaporizes its load.
 The rifle shows remaining shots and charge progress. Emptying it starts a
 three-second cooldown. Toggle the flashlight with F or Light and the side
-view with I or Inspect. Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
+view with I or Inspect. Since 0.31.0-alpha the beam uses the room lights'
+metallic-roughness response, so steel and copper catch tinted highlights (#191). Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
 
 Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap LONGRAIL above Fire to switch to the
 Longrail. The rifle reshapes from stock to muzzle into a long-barrelled weapon with a
@@ -449,7 +450,7 @@ Measured alone, AF on the detail map, 16x AF and a mip bias of −0.25 or −0.5
 shimmer ([ADR-0013](../adr/0013-texture-filtering.md)). Frame time on real GPUs is still to be
 checked.
 
-Since 0.31.0-alpha the material arrays are magnified with a cubic B-spline where a level-0
+Since 0.32.0-alpha the material arrays are magnified with a cubic B-spline where a level-0
 texel covers more than one pixel: within about 2.3 m of a wall at 512² on a phone, 3 m on a
 1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
 turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)). Larger maps

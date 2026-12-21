@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.31.0-alpha",
+  "version": "0.32.0-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "bench:simd": "node tools/simd-bench.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
+    "shot:flashlight": "node tools/shot.mjs --flashlight",
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs"
   },

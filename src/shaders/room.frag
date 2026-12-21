@@ -237,8 +237,16 @@ void main() {
     c += vec3(2., .21, .015) * max(1. - smoothstep(.004, .028, rim),
         (1. - smoothstep(.04, .18, crack)) * (1. - smoothstep(.18, 1., reach)));
   }
+  // Flashlight: a point at the eye, so l = h = v, Fresnel is f0 (v.h = 1)
+  // and n.h = n.v. The room lights' GGX and visibility times n.l reduce to
+  // .25 / mix(n.v, 1, alpha). Back-facing normals (n.v <= 0) take no light.
   vec3 delta = P - E.xyz;
-  c += cd * max(dot(n,v),0.) * smoothstep(.945,.989,dot(-v,Y)) * 14. / (1. + .11 * dot(delta,delta));
+  float mu = dot(n, v);
+  if (mu > 0.) {
+    float a1 = max(ar, .02), a2 = a1 * a1, x = mu * mu * (a2 - 1.) + 1.;
+    c += smoothstep(.945, .989, dot(-v, Y)) * 14. / (1. + .11 * dot(delta, delta)) *
+        (cd * mu + f0 * (.25 * a2 / (x * x * mix(mu, 1., a1))));
+  }
   if (any(notEqual(fracture, vec2(0)))) {
     vec2 p = fracture + vec2(.08,-.03);
     float a = atan(p.y,p.x), r = length(p);
