@@ -321,27 +321,55 @@ fn each(xs: &[f32], mut f: impl FnMut(usize, f32, f32)) {
 }
 
 impl Materials {
-    // Reserves the maps for a side of ts texels. A repeated call with the same
-    // side reuses them; false if the memory cannot grow.
+    // Reserves the maps for a side of ts texels: all NMAT layers, as init
+    // needs, or one output slot that every layer shares, as generate_layer
+    // needs (#169). A repeated call with the same side and slots reuses them;
+    // false if the memory cannot grow.
     pub(super) fn allocate(&mut self, ts: usize) -> bool {
-        if self.ts == ts {
+        self.reserve(ts, NMAT)
+    }
+
+    pub(super) fn reserve(&mut self, ts: usize, slots: usize) -> bool {
+        if self.ts == ts && self.slots == slots {
             return true;
         }
         let tp = ts * ts;
-        let height = if cfg!(feature = "diagnostics") { NMAT * 4 } else { 0 };
-        let Some(mut base) = grow(tp * (NMAT * 8 + 8 * 4 + 12 + height)) else {
+        let height = if cfg!(feature = "diagnostics") { slots * 4 } else { 0 };
+        // One slot keeps the wall NOISE planes after its albedo (memo_layer).
+        let albedo = if slots == 1 { 1 + MEMO_SLOTS } else { slots };
+        let Some(mut base) = grow(tp * (albedo * 4 + slots * 4 + 8 * 4 + 12 + height)) else {
             return false;
         };
-        self.albedo = Layers::carve(&mut base, tp, NMAT);
-        self.normals = Layers::carve(&mut base, tp, NMAT);
+        self.memo = [None; MEMO_SLOTS];
+        self.albedo = Layers::carve(&mut base, tp, albedo);
+        self.normals = Layers::carve(&mut base, tp, slots);
         self.reg = Layers::carve(&mut base, tp, 8);
         self.col = Layers::carve(&mut base, tp, 1);
         #[cfg(feature = "diagnostics")]
         {
-            self.height = Layers::carve(&mut base, tp, NMAT);
+            self.height = Layers::carve(&mut base, tp, slots);
         }
         self.ts = ts;
+        self.slots = slots;
         true
+    }
+
+    // Logical layer m alone into the single output slot, as generate() makes
+    // it. run() writes every byte of the slot (each recipe ends with NORMAL)
+    // and every register before reading it, so neither earlier layers nor
+    // register contents reach the result: single_layers_match_generate
+    // checks this over junk. The three wall layers run one program: whichever
+    // comes first at this side computes the NOISE planes, the others copy them.
+    pub(super) fn single(&mut self, m: usize) {
+        self.memo_on = m >= 8 || m == 1;
+        self.run(m, crate::material_program(m));
+        self.memo_on = false;
+    }
+
+    // The albedo layer that holds wall NOISE plane 0: in full maps a layer
+    // generated after the walls, which overwrites it, else its own planes.
+    fn memo_layer(&self) -> usize {
+        if self.slots == 1 { 1 } else { MEMO_LAYER }
     }
 
     // Clears the registers, then runs bytes, so a preview starts from a clean state.
@@ -365,8 +393,10 @@ impl Materials {
         let (ts, tp) = (self.ts, self.ts * self.ts);
         self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
-        let albedo = self.albedo.ptr();
-        let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
+        let (albedo, first) = (self.albedo.ptr(), self.memo_layer());
+        // The layer's output slot: m itself, or 0 with one slot (generate_layer).
+        let o = m % self.slots;
+        let (alb, nrm, mean) = (&mut self.albedo[o], &mut self.normals[o], &mut self.mean[m]);
         for i in 0..tp {
             alb[i][3] = 0;
             nrm[i][2] = 0;
@@ -380,7 +410,7 @@ impl Materials {
         }
         let xs = &xs[..ts];
         let plane = |k: usize| self.reg.p.wrapping_add(k * tp);
-        let memo = |k: usize| albedo.wrapping_add((MEMO_LAYER + k) * tp * 4);
+        let memo = |k: usize| albedo.wrapping_add((first + k) * tp * 4);
         while bytes[pc] != END {
             let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
@@ -488,7 +518,7 @@ impl Materials {
                             #[cfg(feature = "diagnostics")]
                             {
                                 // Later instructions may overwrite this register.
-                                self.height[m][i] = at(d, i);
+                                self.height[o][i] = at(d, i);
                             }
                             // Wrap across the left and right edges without dividing.
                             let right = if px + 1 == ts { 0 } else { px + 1 };
@@ -878,6 +908,7 @@ mod tests {
     fn fresh(ts: usize) -> Box<Materials> {
         let mut m = Box::new(Materials {
             ts: 0,
+            slots: 0,
             #[cfg(feature = "diagnostics")]
             height: Layers::EMPTY,
             albedo: Layers::EMPTY,
@@ -940,6 +971,36 @@ mod tests {
                 assert!(!a.memo_on);
             }
         }
+    }
+
+    // generate_layer (#169): each layer alone in one slot equals that layer
+    // after generate(), in any order, repeated, after a different side and
+    // over registers and an output slot left full of other values.
+    #[test]
+    fn single_layers_match_generate() {
+        let mut full = fresh(256);
+        full.generate();
+        let mut one = fresh(256);
+        assert!(one.reserve(512, 1) && one.reserve(256, 1), "a size change reserves again");
+        let order = [7, 1, 9, 9, 0, 5, 8, 3, 2, 4, 1, 7];
+        for (step, &m) in order.iter().enumerate() {
+            if step % 3 == 2 {
+                for k in 0..8 {
+                    one.reg[k].fill(f32::from_bits(0x7fc0_0000 + step as u32));
+                }
+                one.col[0].fill([-3.0; 3]);
+                one.albedo[0].fill([0xa5; 4]);
+                one.normals[0].fill([0x5a; 4]);
+            }
+            one.single(m);
+            assert!(one.albedo[0] == full.albedo[m] && one.normals[0] == full.normals[m], "layer {m}, step {step}");
+            assert_eq!(one.mean[m].map(f32::to_bits), full.mean[m].map(f32::to_bits), "layer {m} mean");
+        }
+        assert_eq!(one.slots, 1);
+        assert!(!one.memo_on);
+        // The first wall layer at a side fills the shared planes, the others reuse them.
+        assert_eq!(one.memo, full.memo);
+        assert!(one.reserve(512, 1) && one.memo == [None; MEMO_SLOTS], "a new side drops the planes");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-# ADR-0056: Recess the scope glass in bored rims and shade it as coated glass
+# ADR-0057: Recess the scope glass in bored rims and shade it as coated glass
 
 ## Status
 
@@ -49,4 +49,4 @@ the centre is darker than the rim, that grazing view is brighter, that the lamp
 shows and that no glass sample nears white.
 
 Only 208 vertices remain in the shared mesh. Further geometry on any mode needs
-vertices reclaimed elsewhere first. The page grows by 342 packed bytes.
+vertices reclaimed elsewhere first. The page grows by 321 packed bytes.

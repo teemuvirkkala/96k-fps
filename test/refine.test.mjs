@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
-import {LAYERS, createMaterials, produce, savedSide} from '../src/refine.js';
+import {LAYERS, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
 const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
@@ -300,6 +300,151 @@ test('the worker body gives the bytes of direct generation and rejects bad reque
   self.onmessage({data: {job: 4, side: 512, layer: 9}});
   assert.ok(Buffer.from(out[5].albedo).equals(Buffer.from(out[6].albedo)), 'repeated layers match');
   assert.equal(out[5].albedo.byteLength, 4 * 512 * 512);
+});
+
+// The worker body over generate_layer (#169): one private instance takes
+// shuffled, repeated layers across size changes, and every reply equals the
+// layer of a direct init at that side. The live game's instance, memory and
+// views are untouched.
+test('generate_layer replies equal direct generation in any order and size', () => {
+  const live = new WebAssembly.Instance(module).exports;
+  assert.ok(live.init(256));
+  const liveBuffer = live.memory.buffer, frame = new Float32Array(liveBuffer, live.ptr(3), 96),
+      liveAlbedo = new Uint8Array(liveBuffer, live.ptr(PTRS[0]), 10 * 256 * 256 * 4);
+  const before = [Buffer.from(liveAlbedo), Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)];
+  const direct = {};
+  for (const side of [256, 512, 1024]) {
+    const e = new WebAssembly.Instance(module).exports;
+    assert.ok(e.init(side));
+    direct[side] = PTRS.map(p => Buffer.from(e.memory.buffer, e.ptr(p), 10 * side * side * 4));
+  }
+  const out = [], self = {postMessage: (m, transfer) => {
+    assert.deepEqual(transfer, m.error ? undefined : [m.albedo, m.normals], 'exactly the two copies are transferred');
+    out.push(m);
+  }};
+  produce(self);
+  self.onmessage({data: {module, ptrs: PTRS}});
+  const shuffled = [7, 2, 9, 0, 5, 8, 1, 4, 3];
+  const requests = [
+    ...shuffled.map(layer => [512, layer]),
+    [512, 9], [512, 9], [256, 9], // repeated, then a size change on the same layer
+    ...LAYERS.map(layer => [256, layer]),
+    ...[...shuffled].reverse().map(layer => [1024, layer]),
+    [1024, 1], [512, 0],
+  ];
+  let job = 0;
+  for (const [side, layer] of requests) {
+    self.onmessage({data: {job: ++job, side, layer}});
+    const m = out.at(-1), n = 4 * side * side;
+    assert.deepEqual([m.job, m.side, m.layer, m.error], [job, side, layer, undefined]);
+    assert.ok(m.albedo instanceof ArrayBuffer && m.normals instanceof ArrayBuffer);
+    assert.equal(m.albedo.byteLength, n);
+    assert.equal(m.normals.byteLength, n);
+    for (const i of [0, 1])
+      assert.ok(Buffer.from([m.albedo, m.normals][i]).equals(direct[side][i].subarray(layer * n, layer * n + n)),
+          `${['albedo', 'normals'][i]} layer ${layer} at ${side}² (request ${job})`);
+  }
+  for (const side of [256, 512, 1024]) {
+    for (const layer of LAYERS) assert.ok(requests.some(r => r[0] == side && r[1] == layer), `${side}/${layer} covered`);
+  }
+  const bad = [[2048, 0], [128, 0], [0, 0], [300, 1], [512.5, 1], ['512', 1], [NaN, 1], [undefined, 1],
+    [512, 6], [512, 10], [512, -1], [512, 1.5], [512, '1'], [512, null], [2 ** 32 + 512, 1], [512, 2 ** 32 + 1]];
+  for (const [side, layer] of bad) {
+    self.onmessage({data: {job: ++job, side, layer}});
+    assert.deepEqual(out.at(-1), {job, side, layer, error: 'request'}, `side ${side}, layer ${layer}`);
+  }
+  // The live game's memory never grew or detached, and its maps and frame are unchanged.
+  assert.equal(live.memory.buffer, liveBuffer);
+  assert.ok(liveAlbedo.byteLength > 0 && frame.length == 96);
+  assert.ok(Buffer.from(liveAlbedo).equals(before[0]));
+  assert.ok(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength).equals(before[1]));
+});
+
+test('generate_layer reserves one layer of output and scratch, not ten', () => {
+  const bytes = f => {
+    const e = new WebAssembly.Instance(module).exports;
+    f(e);
+    return e.memory.buffer.byteLength;
+  };
+  const empty = bytes(() => {});
+  for (const side of [512, 1024]) {
+    const tp = side * side, layer = bytes(e => assert.equal(e.generate_layer(side, 9), 4 * tp)),
+        full = bytes(e => assert.ok(e.init(side)));
+    // One albedo and one normals slot, three shared wall noise planes, eight
+    // float registers and the RGB colour plane.
+    assert.ok(layer - empty <= tp * (8 + 12 + 32 + 12) + 65536, `${side}²: ${layer - empty} bytes`);
+    // init keeps nine more layers of both maps, less the borrowed noise planes.
+    assert.ok(full - layer >= tp * (9 * 8 - 3 * 4), `${side}²: ${full} bytes after init, ${layer} after generate_layer`);
+  }
+});
+
+test('the worker reports allocation failure, a missing module and a failed instance', () => {
+  // Without the module the request fails as an error reply, never silently.
+  const missing = [], idle = {postMessage: m => missing.push(m)};
+  produce(idle);
+  idle.onmessage({data: {job: 1, side: 512, layer: 0}});
+  assert.match(missing[0].error, /TypeError/);
+  // An instance that cannot grow its memory: generate_layer returns 0.
+  const tiny = {generate_layer: () => 0, memory: {buffer: new ArrayBuffer(0)}, ptr: () => 0};
+  const out = [], self = {postMessage: m => out.push(m)};
+  const Instance = WebAssembly.Instance;
+  WebAssembly.Instance = function () { return {exports: tiny}; };
+  try {
+    produce(self);
+    self.onmessage({data: {module, ptrs: PTRS}});
+    self.onmessage({data: {job: 2, side: 1024, layer: 8}});
+  } finally {
+    WebAssembly.Instance = Instance;
+  }
+  assert.deepEqual(out, [{job: 2, side: 1024, layer: 8, error: 'allocation'}]);
+  // A module that will not instantiate (it imports a memory) throws in the
+  // worker, which the page sees as an error event.
+  const importing = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 2, 8, 1, 1, 97, 1, 98, 2, 0, 1]));
+  const broken = {postMessage() {}};
+  produce(broken);
+  assert.throws(() => broken.onmessage({data: {module: importing, ptrs: PTRS}}), TypeError);
+});
+
+test('the worker producer releases its worker and URL on every path', () => {
+  const saved = {Worker: globalThis.Worker, Blob: globalThis.Blob, URL: globalThis.URL};
+  const made = [], revoked = [], workers = [];
+  let mode;
+  globalThis.Blob = class { constructor(parts) { this.text = parts.join(''); } };
+  globalThis.URL = {createObjectURL: () => made[made.push('blob:' + made.length) - 1], revokeObjectURL: u => revoked.push(u)};
+  globalThis.Worker = class {
+    constructor(url) {
+      if (mode == 'denied') throw new DOMException('denied', 'SecurityError');
+      Object.assign(this, {url, sent: [], terminated: 0});
+      workers.push(this);
+    }
+    postMessage(m) {
+      if (mode == 'clone' && m.module) throw new DOMException('clone', 'DataCloneError');
+      this.sent.push(m);
+    }
+    terminate() { this.terminated++; }
+  };
+  try {
+    for (mode of ['denied', 'clone']) {
+      assert.throws(() => workerProducer(module, PTRS)(() => {}, () => {}), DOMException, mode);
+      assert.deepEqual(revoked, made, mode + ': the object URL is revoked');
+      assert.ok(workers.every(w => w.terminated == 1), mode + ': a started worker is terminated');
+    }
+    mode = 'ok';
+    const failures = [], replies = [];
+    const p = workerProducer(module, PTRS)(m => replies.push(m), why => failures.push(why)), w = workers.at(-1);
+    assert.deepEqual(w.sent, [{module, ptrs: PTRS}], 'the module goes first, alone');
+    p.request({job: 1, side: 512, layer: 0});
+    w.onmessage({data: {job: 1}});
+    w.onerror();
+    w.onmessageerror();
+    assert.deepEqual([replies, failures], [[{job: 1}], ['worker', 'worker']]);
+    assert.equal(w.terminated, 0);
+    p.dispose();
+    assert.equal(w.terminated, 1);
+    assert.deepEqual(revoked, made);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
 });
 
 // The packed page with a fake Worker that runs the real Blob source.
