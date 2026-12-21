@@ -1,6 +1,6 @@
 import {createAudio} from './audio.js';
 import {weapons} from './weapons.js';
-export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512) {
+export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}) {
   const audio = createAudio(e);
   const TAP_MS = 250;
   const keys = {};
@@ -55,6 +55,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     .pad.tap{display:grid;grid-template-columns:repeat(9,44px);max-width:92vw;max-height:45vh;overflow:auto;padding:6px}
     @media(max-width:359px){#d{font-size:11px}.bar{gap:4px}}
     [hidden]{display:none!important}
+    .nohud :is(.pad,.arms,#fire,.status,#d,.door,.cancel,.stick,.boost){visibility:hidden}
+    .nohud .bar{opacity:0}
   `;
   let tap = false, seen = false;
   try {
@@ -73,6 +75,9 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   menu.innerHTML = `<b>96K-FPS / PAUSED</b>
     Drag Fire to aim and release to shoot. The Power switch selects Normal (one unit) or High Power (ten units). Hold Fire for three seconds until Ready for High Power. Tap Cancel or slide onto it and lift to abort. Reload takes three seconds.
     <label><input type=checkbox> Tap controls</label>
+    <label><input type=checkbox id=fps> Show FPS</label>
+    <label><input type=checkbox id=hud> Show HUD</label>
+    Without the HUD, tap the top-left corner or press Esc to pause.
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
     <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy: a Longrail shot costs 3, a Launcher shot 15. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
     <label>Textures (reloads) <select><option>256</option><option>512</option><option>1024</option></select></label>
@@ -81,6 +86,17 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   option.checked = tap;
   const mute = button('Mute sound', () => mute.setAttribute('aria-pressed', audio.toggle()), menu);
   mute.setAttribute('aria-pressed', false);
+  // View options (#fps, #hud), saved as [fps, hud]. Hiding the HUD only makes
+  // the pause button transparent: it still opens this menu on touch screens.
+  const fps = menu.querySelector('#fps'), hud = menu.querySelector('#hud');
+  hud.checked = true;
+  try { [fps.checked, hud.checked = true] = JSON.parse(localStorage.view); } catch {}
+  (fps.onchange = hud.onchange = () => {
+    input.hud = hud.checked;
+    document.body.className = hud.checked ? '' : 'nohud';
+    showStats(fps.checked);
+    try { localStorage.view = JSON.stringify([fps.checked, hud.checked]); } catch {}
+  });
   const maps = menu.querySelector('select');
   maps.value = side;
   maps.onchange = () => {
@@ -137,7 +153,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   const input = {
     startup: add('p', menu),
     audio, touches, count: 30, capacity: 30, cooling: 0, slot: 0,
-    light: false, inspect: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
+    light: false, inspect: false, hud: true, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get movement() { return movement | latched; },
     get paused() { return menu.open || !rotate.hidden; },
     setDoorPrompt(value) {
@@ -294,6 +310,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     latch(0);
   }
   layout();
+  fps.onchange();
   function reset() {
     for (const key in keys) keys[key] = 0;
     held.fill(0);

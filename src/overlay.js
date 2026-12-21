@@ -55,7 +55,7 @@ export function createOverlay(c, e) {
   const narrow = (w, h) => !!navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
   // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
   // count and capacity are the active mode's displayed shots.
-  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0}, recoil, reduced, frame) {
+  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0, hud = true}, recoil, reduced, frame) {
     if (overlay.width != w || overlay.height != h) {
       surface.width = overlay.width = w;
       surface.height = overlay.height = h;
@@ -234,6 +234,8 @@ export function createOverlay(c, e) {
 
       g.restore();
     }
+    // The crosshair and charge ring belong to the HUD.
+    if (!hud) return muzzle;
     g.beginPath();
     g.arc(0, 0, 9, 0, 7);
     g.strokeStyle = black;
