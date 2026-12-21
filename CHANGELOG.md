@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.24.0-alpha
+
+- Dress rooms and corridors with lighting and decoration themes from `assets/maps`: reusable fixtures (strips, floods, pipes, supports, panels, signs), anchors, repeats, seeded scatter and overrides ([ADR-0045](docs/adr/0045-decoration-themes.md)).
+- The build keeps doorways, corridor ends and the walking space clear, gives each light the rooms and corridors it reaches, and checks the phone limits of 6 lights and 4 shadow maps per area. `npm run maps` lists the lights and a top-down view of the probes on each floor.
+- The depot's routes read apart: amber floods on the lower cargo route, blue strips in the upper tunnel. Add the `crossing` map, where an enclosed corridor passes over another without sharing its light. The page does not change.
+
 ## 0.23.0-alpha
 
 - Play starts with 256² textures at every setting. The selected 512² or 1024² textures are generated in a background worker and swap in without a pause ([ADR-0044](docs/adr/0044-progressive-maps.md)). 1024² no longer generates 512² first, and a failure keeps the 256² textures.
