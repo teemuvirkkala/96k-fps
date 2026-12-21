@@ -590,3 +590,7 @@ generation time, and audio that can only start after a tap.
   release size policy are 20–27% faster on x86 for +1,843 bytes, but Chrome on Android
   is unmeasured, and a fallback for engines without SIMD costs +28 KB
   ([ADR-0054](../adr/0054-wasm-simd-materials.md)).*
+- Generate materials on the GPU? *Not yet: a fragment shader reproduces the deck's bytes
+  exactly only with integer-corrected arithmetic. On SwiftShader that is slower than Rust.
+  The lighting means still need Rust, and phones are unmeasured
+  ([ADR-0056](../adr/0056-gpu-material-prototype.md)).*
