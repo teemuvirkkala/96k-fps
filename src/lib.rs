@@ -29,6 +29,8 @@ mod materials;
 mod math;
 mod recipe;
 mod world;
+#[cfg(feature = "preview-api")]
+mod preview;
 
 use geometry::*;
 use layout::*;
@@ -36,6 +38,13 @@ use lighting::*;
 use materials::*;
 use math::*;
 use world::*;
+
+fn material_end(mut pc: usize) -> usize {
+    while MATERIALS[pc] != END {
+        pc += PARAM_COUNT[MATERIALS[pc] as usize] as usize + 1;
+    }
+    pc
+}
 
 // Keep static storage zeroed so the linker can omit the large buffers.
 // An initial value for even one field would put the whole struct in the file.
@@ -219,14 +228,13 @@ pub extern "C" fn init(size: i32) -> i32 {
     for m in [0, 1, 2, 3, 4, 5, 7] {
         if m == 1 {
             // Reuse the wall program for two tall plates and one full plate.
-            s.materials.run(8, p);
-            s.materials.run(9, p);
+            let end = material_end(p);
+            s.materials.run(8, &MATERIALS[p..=end]);
+            s.materials.run(9, &MATERIALS[p..=end]);
         }
-        s.materials.run(m, p);
-        while MATERIALS[p] != END {
-            p += PARAM_COUNT[MATERIALS[p] as usize] as usize + 1;
-        }
-        p += 1;
+        let end = material_end(p);
+        s.materials.run(m, &MATERIALS[p..=end]);
+        p = end + 1;
     }
     s.materials.make_detail();
     unsafe { WEAPON = gameplay::Weapon::new(); }

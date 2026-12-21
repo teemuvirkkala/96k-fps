@@ -256,8 +256,18 @@ impl Materials {
         true
     }
 
-    // Runs the material program that starts at MATERIALS[pc].
-    pub(super) fn run(&mut self, m: usize, mut pc: usize) {
+    // Clears the registers, then runs bytes, so a preview starts from a clean state.
+    #[cfg(feature = "preview-api")]
+    pub(super) fn run_fresh(&mut self, m: usize, bytes: &[u8]) {
+        for k in 0..8 {
+            self.reg[k].fill(0.);
+        }
+        self.run(m, bytes);
+    }
+
+    // Runs the material program in bytes, which ends with END.
+    pub(super) fn run(&mut self, m: usize, bytes: &[u8]) {
+        let mut pc = 0;
         let (ts, tp) = (self.ts, self.ts * self.ts);
         self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
@@ -268,12 +278,12 @@ impl Materials {
             nrm[i][3] = 0;
         }
         let reg = &mut self.reg;
-        while MATERIALS[pc] != END {
-            let op = MATERIALS[pc];
+        while bytes[pc] != END {
+            let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
             let mut a = [0u8; 8];
             for k in 0..8 {
-                a[k] = *MATERIALS.get(pc + 1 + k).unwrap_or(&0);
+                a[k] = *bytes.get(pc + 1 + k).unwrap_or(&0);
             }
             // Only the 2 by 2 panel masks change. Keep the grime gradient,
             // edge widths and slot pitch in the original 2 m texture space.

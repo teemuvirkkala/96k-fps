@@ -6,6 +6,7 @@ publish = false
 [features]
 diagnostics = []
 large-maps = ["diagnostics"]
+preview-api = []
 
 [lib]
 crate-type = ["cdylib"]
