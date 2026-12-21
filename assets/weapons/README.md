@@ -38,7 +38,10 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   order fixes morph ranges. Each mode can retain a subset using its own
   `base` array. Always keep the receiver.
 - Primitive rows start with an operator and material. Use the existing
-  plate, tube, block, bevel and cable rows as templates. A repeat is
+  plate, tube, block, bevel and cable rows as templates. A tube row is
+  `["tube", material, x, y, z, radius, length, axis, segments, rim]`, where
+  the optional `rim` chamfers both ends (less than half the length and the
+  radius). A repeat is
   `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
   bevels or tubes, starting at offset zero. A ring is
   `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.

@@ -433,21 +433,24 @@ impl Materials {
                         brick_row(out, xs, y, p);
                     }
                 }
-                ADD => (0..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
-                MUL => (0..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
-                MIX => (0..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
+                // simd:: kernels (#168, opt-in) do the four-lane blocks and
+                // return how many texels they did; the page build's stubs return 0.
+                ADD => (simd::add(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
+                MUL => (simd::mul(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
+                MIX => (simd::mix(d, r1, r2, r3, tp)..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
                 SB => {
                     let (scale, bias) = (a[2] as i8 as f32, a[3] as i8 as f32 / 32.0);
-                    (0..tp).for_each(|i| set(i, clamp01(at(r1, i) * scale / 8.0 + bias)))
+                    (simd::sb(d, r1, scale, bias, tp)..tp).for_each(|i| set(i, clamp01(at(r1, i) * scale / 8.0 + bias)))
                 }
                 // Towards the constant a[2] / 255 where the mask r1 is 1.
                 TO => {
                     let to = a[2] as f32 / 255.0;
-                    (0..tp).for_each(|i| set(i, lerp(at(d, i), to, clamp01(at(r1, i)))))
+                    (simd::to(d, r1, to, tp)..tp).for_each(|i| set(i, lerp(at(d, i), to, clamp01(at(r1, i)))))
                 }
                 COLOR | PAINT => {
                     let k = if op == PAINT { 2 } else { 1 };
-                    for i in 0..tp {
+                    let mask = if op == PAINT { r1 } else { core::ptr::null_mut() };
+                    for i in simd::paint(col.as_mut_ptr().cast(), d, mask, &a, k, tp)..tp {
                         let c = &mut col[i];
                         let t = clamp01(at(d, i));
                         let mask = if op == PAINT { clamp01(at(r1, i)) } else { 1.0 };
@@ -461,15 +464,15 @@ impl Materials {
                     }
                 }
                 SHADE => {
-                    for i in 0..tp {
+                    for i in simd::shade(col.as_mut_ptr().cast(), d, tp)..tp {
                         for j in 0..3 {
                             col[i][j] *= at(d, i);
                         }
                     }
                 }
-                GLOSS => (0..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
-                EMIT => (0..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
-                METAL => (0..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
+                GLOSS => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                EMIT => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                METAL => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
                 RELIEF => each(xs, |i, x, y| {
                     // SAFETY: as at(); relief changes texel i only.
                     let h = unsafe { &mut *d.add(i) };

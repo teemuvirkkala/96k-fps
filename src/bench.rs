@@ -8,12 +8,14 @@ fn materials() -> &'static mut crate::Materials {
     unsafe { &mut (*(&raw mut STATE)).materials }
 }
 
-// Reserves the maps for a side of 256, 512 or 1024 texels (else the default).
+// Reserves the maps for a side of up to 1024 texels (else the default).
 // Returns 0, or -1 when the memory cannot grow.
 #[unsafe(no_mangle)]
 pub extern "C" fn bench_allocate(size: i32) -> i32 {
+    // Any side up to 1024 (#168 runs 37² for the scalar tails); the page
+    // offers 256, 512 and 1024.
     let side = match size {
-        256 | 512 | 1024 => size as usize,
+        1..=1024 => size as usize,
         _ => DEFAULT_SIZE,
     };
     if materials().allocate(side) { 0 } else { -1 }
@@ -78,4 +80,16 @@ pub extern "C" fn bench_program_ptr(m: i32) -> *const u8 {
 #[unsafe(no_mangle)]
 pub extern "C" fn bench_program_len(m: i32) -> usize {
     material_program(m as usize).len()
+}
+
+// Register plane k (0..8) of the current side, to stage operands (#168).
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_reg_ptr(k: i32) -> *mut f32 {
+    materials().reg.ptr().cast::<f32>().wrapping_add((k as usize & 7) * materials().ts * materials().ts)
+}
+
+// The colour plane: ts² texels of [r, g, b] f32 from the last program (#168).
+#[unsafe(no_mangle)]
+pub extern "C" fn bench_col_ptr() -> *const f32 {
+    materials().col.ptr().cast()
 }

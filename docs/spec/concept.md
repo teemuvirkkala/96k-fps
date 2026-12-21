@@ -268,7 +268,10 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)).
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). Rust smooths
+the normals after the warps by role: flat faces and caps stay flat, tubes and
+cables shade round, and chamfers roll from face to cap
+([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
 Use `npm run shot -- --weapons` to compare aim and inspect views across modes.
 
 **Next steps**
@@ -397,7 +400,7 @@ A glowing wave vaporizes the box from the point of impact,
 leaving a small plume of steam. Shooting a lower box also vaporizes its load.
 The rifle shows remaining shots and charge progress. Emptying it starts a
 three-second cooldown. Toggle the flashlight with F or Light and the side
-view with I or Inspect. Since 0.30.0-alpha the beam uses the room lights'
+view with I or Inspect. Since 0.31.0-alpha the beam uses the room lights'
 metallic-roughness response, so steel and copper catch tinted highlights (#191). Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
 
 Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap LONGRAIL above Fire to switch to the
@@ -577,3 +580,7 @@ generation time, and audio that can only start after a tap.
 - Is the goal a demoscene competition entry (follow that party's rules) or a personal challenge?
 - Generated content must be identical in every browser: settled by
   [ADR-0004](../adr/0004-deterministic-generation.md).
+- Ship a Wasm SIMD module for material generation? *Not yet: explicit kernels at the
+  release size policy are 20–27% faster on x86 for +1,843 bytes, but Chrome on Android
+  is unmeasured, and a fallback for engines without SIMD costs +28 KB
+  ([ADR-0054](../adr/0054-wasm-simd-materials.md)).*

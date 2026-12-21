@@ -26,6 +26,22 @@ const CAP: usize = if VERTICES == 0 || cfg!(feature = "preview-api") {
 static mut OUT: [[f32; 7]; CAP] = [[0.; 7]; CAP];
 static mut COUNT: usize = 0;
 static mut BASE: usize = 0;
+// Each primitive tags its vertices with its id, ring point and role in the
+// normal slots. normals() reads the tags back after deformation.
+static mut PRIM: f32 = 0.;
+const HARD: u8 = 0;
+const SMOOTH: u8 = 1;
+const CHAMFER: u8 = 2;
+// Octagonal BEVEL profiles alternate cut corners and flat sides.
+const CUT: u8 = 3;
+const POINTS: usize = 384;
+const TRIS: usize = 1024;
+static mut FACE: [[f32; 3]; TRIS] = [[0.; 3]; TRIS];
+static mut FIRST: [u16; POINTS + 1] = [0; POINTS + 1];
+static mut INCIDENT: [u16; TRIS * 3] = [0; TRIS * 3];
+static mut POINT: [u16; TRIS * 3] = [0; TRIS * 3];
+static mut ROLE: [u8; TRIS] = [0; TRIS];
+static mut NORMAL: [[f32; 3]; TRIS * 3] = [[0.; 3]; TRIS * 3];
 
 #[derive(Clone, Copy)]
 struct Warp {
@@ -156,22 +172,24 @@ fn unit3(a: [f32; 3]) -> [f32; 3] {
 
 // Normals follow per range: the base after its warps, each part before it
 // may collapse.
-unsafe fn tri(m: f32, a: [f32; 3], b: [f32; 3], c: [f32; 3]) {
-    for p in [a, b, c] {
-        OUT[COUNT] = [p[0], p[1], p[2], 0., 0., 0., m];
+unsafe fn tri(m: f32, role: u8, v: [([f32; 3], usize); 3]) {
+    for (p, k) in v {
+        OUT[COUNT] = [p[0], p[1], p[2], PRIM, k as f32, role as f32, m];
         COUNT += 1;
     }
 }
-unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], b: &[[f32; 3]; 64], n: usize) {
+// Rings a and b start at points pa and pb.
+unsafe fn bridge(m: f32, a: &[[f32; 3]; 64], pa: usize, b: &[[f32; 3]; 64], pb: usize, n: usize, role: u8) {
     for i in 0..n {
         let j = (i + 1) % n;
-        tri(m, a[i], a[j], b[j]);
-        tri(m, a[i], b[j], b[i]);
+        let r = if role == CUT { if i & 1 == 0 { CHAMFER } else { HARD } } else { role };
+        tri(m, r, [(a[i], pa + i), (a[j], pa + j), (b[j], pb + j)]);
+        tri(m, r, [(a[i], pa + i), (b[j], pb + j), (b[i], pb + i)]);
     }
 }
-unsafe fn fan(m: f32, cap: &[[f32; 3]; 64], n: usize) {
+unsafe fn fan(m: f32, cap: &[[f32; 3]; 64], p: usize, n: usize) {
     for i in 2..n {
-        tri(m, cap[0], cap[i - 1], cap[i]);
+        tri(m, HARD, [(cap[0], p), (cap[i - 1], p + i - 1), (cap[i], p + i)]);
     }
 }
 
@@ -191,7 +209,8 @@ fn profile(n: usize, radius: f32) -> [[f32; 2]; 64] {
 }
 
 // A prism along axis: plates and blocks extrude along z, tubes along their axis.
-unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f32, axis: u8, ctx: Ctx) {
+unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f32, axis: u8, walls: u8, ctx: Ctx) {
+    PRIM += 1.;
     let at = |x: f32, y: f32, h: f32| {
         transform_point(
             if axis == 2 {
@@ -210,7 +229,7 @@ unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f3
         a[i] = at(p[i][0], p[i][1], z - d / 2. + e);
         b[i] = at(p[i][0], p[i][1], z + d / 2. - e);
     }
-    bridge(m, &a, &b, n);
+    bridge(m, &a, 0, &b, n, n, walls);
     if e > 0. {
         for sign in [-1., 1.] {
             let mut cap = [[0.; 3]; 64];
@@ -226,16 +245,18 @@ unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], n: usize, z: f32, d: f32, e: f3
                     z + sign * d / 2.,
                 );
             }
-            bridge(m, if sign < 0. { &a } else { &b }, &cap, n);
-            fan(m, &cap, n);
+            let side = if sign < 0. { 0 } else { n };
+            bridge(m, if sign < 0. { &a } else { &b }, side, &cap, side + 2 * n, n, CHAMFER);
+            fan(m, &cap, side + 2 * n, n);
         }
     } else {
-        fan(m, &a, n);
-        fan(m, &b, n);
+        fan(m, &a, 0, n);
+        fan(m, &b, n, n);
     }
 }
 
 unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
+    PRIM += 1.;
     let points = profile(10, radius);
     let mut last = [[0.; 3]; 64];
     let mut have = false;
@@ -254,7 +275,8 @@ unsafe fn emit_cable(m: f32, radius: f32, keys: [[f32; 3]; 4], ctx: Ctx) {
             next[i] = transform_point([p[0], p[1] + points[i][1], p[2] + points[i][0]], ctx);
         }
         if have {
-            bridge(if j % 3 == 0 && m == 3. { 0. } else { m }, &last, &next, 10);
+            let m = if j % 3 == 0 && m == 3. { 0. } else { m };
+            bridge(m, &last, j * 10 - 10, &next, j * 10, 10, SMOOTH);
         }
         last = next;
         have = true;
@@ -318,6 +340,7 @@ unsafe fn walk(
                 let mut n = 4;
                 let mut axis = 2;
                 let mut e = 0.;
+                let mut walls = HARD;
                 let z;
                 let d;
                 if op == PLATE {
@@ -356,6 +379,7 @@ unsafe fn walk(
                         ]);
                         n = 8;
                         e *= 0.38;
+                        walls = CUT;
                     }
                 } else {
                     let mut c = [0.; 3];
@@ -367,6 +391,12 @@ unsafe fn walk(
                     d = r.q();
                     axis = r.raw();
                     n = r.raw() as usize;
+                    // The high bit adds a rim chamfer.
+                    if n > 127 {
+                        n -= 128;
+                        e = r.q();
+                    }
+                    walls = SMOOTH;
                     if r.bad || rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
                         return Err(());
                     }
@@ -384,7 +414,7 @@ unsafe fn walk(
                 add(pass, plate_vertices(n, e > 0.))?;
                 if pass.draw {
                     let m = ctx.material as f32 + ctx.group as f32 * 10.;
-                    emit_plate(m, &xy, n, z, d, e, axis, ctx);
+                    emit_plate(m, &xy, n, z, d, e, axis, walls, ctx);
                 }
             }
             CABLE => {
@@ -486,21 +516,108 @@ unsafe fn apply_warps(base: usize, config: u8, warps: &[Warp; MAX_TRANSFORMS], n
         }
     }
 }
+fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+// Abramowitz and Stegun 4.4.45, within 7e-5 radians.
+fn acos(x: f32) -> f32 {
+    let a = x.abs().min(1.);
+    let y = root(1. - a) * (1.5707288 + a * (-0.2121144 + a * (0.074261 - a * 0.0187293)));
+    if x < 0. { PI - y } else { y }
+}
+// The angle of triangle t at point p.
+unsafe fn corner(s: usize, t: usize, p: usize) -> f32 {
+    let mut k = 0;
+    while POINT[t * 3 + k] as usize != p {
+        k += 1;
+    }
+    let o = OUT[s + t * 3 + k];
+    let a = OUT[s + t * 3 + (k + 1) % 3];
+    let b = OUT[s + t * 3 + (k + 2) % 3];
+    acos(dot(unit3([a[0] - o[0], a[1] - o[1], a[2] - o[2]]), unit3([b[0] - o[0], b[1] - o[1], b[2] - o[2]])))
+}
+// Angle-weighted vertex normals inside each primitive, after deformation.
+// Smooth walls blend with neighbours within 42 degrees, clear of regular
+// polygon steps such as 40 and 45. A chamfer takes the normals of the faces
+// beside it, so the highlight travels across it while planar faces and caps
+// keep their own normal.
 unsafe fn normals(start: usize, end: usize) {
-    for i in (start..end).step_by(3) {
-        let a = OUT[i];
-        let b = OUT[i + 1];
-        let c = OUT[i + 2];
-        let n = unit3([
+    let mut s = start;
+    while s < end {
+        let mut e = s;
+        while e < end && OUT[e][3] == OUT[s][3] {
+            e += 1;
+        }
+        smooth(s, e);
+        s = e;
+    }
+}
+unsafe fn smooth(s: usize, e: usize) {
+    let tris = (e - s) / 3;
+    let point = |i: usize| POINT[i - s] as usize;
+    FIRST = [0; POINTS + 1];
+    for i in s..e {
+        POINT[i - s] = OUT[i][4] as u16;
+        ROLE[(i - s) / 3] = OUT[i][5] as u8;
+    }
+    for t in 0..tris {
+        let a = OUT[s + t * 3];
+        let b = OUT[s + t * 3 + 1];
+        let c = OUT[s + t * 3 + 2];
+        FACE[t] = [
             (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
             (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
             (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
-        ]);
-        for j in 0..3 {
-            OUT[i + j][3] = n[0];
-            OUT[i + j][4] = n[1];
-            OUT[i + j][5] = n[2];
+        ];
+        for k in 0..3 {
+            FIRST[point(s + t * 3 + k) + 1] += 1;
         }
+    }
+    for p in 0..POINTS {
+        FIRST[p + 1] += FIRST[p];
+    }
+    // Fill each point's incident triangles, then restore the offsets.
+    for i in s..e {
+        let p = point(i);
+        INCIDENT[FIRST[p] as usize] = ((i - s) / 3) as u16;
+        FIRST[p] += 1;
+    }
+    for p in (0..POINTS).rev() {
+        FIRST[p + 1] = FIRST[p];
+    }
+    FIRST[0] = 0;
+    for i in s..e {
+        let p = point(i);
+        let role = ROLE[(i - s) / 3];
+        let own = unit3(FACE[(i - s) / 3]);
+        let mut n = [0.; 3];
+        for pass in 0..2 {
+            for &t in &INCIDENT[FIRST[p] as usize..FIRST[p + 1] as usize] {
+                let f = FACE[t as usize];
+                let other = ROLE[t as usize];
+                // Caps and chamfers may wind against the walls: compare
+                // angles only and add each face turned to match this one.
+                let u = unit3(f);
+                let d = dot(u, own);
+                let limit = if role == CHAMFER { 0.45 } else if role == SMOOTH { 0.743 } else { 0.999 };
+                let fits = d.abs() > limit
+                    && if role == CHAMFER { pass == 1 || other != CHAMFER } else { other == role };
+                if fits {
+                    let w = corner(s, t as usize, p) * d.signum();
+                    for k in 0..3 {
+                        n[k] += u[k] * w;
+                    }
+                }
+            }
+            if dot(n, n) > 0. {
+                break;
+            }
+        }
+        let n = unit3(n);
+        NORMAL[i - s] = if dot(n, n) > 0. { n } else { [0., 1., 0.] };
+    }
+    for i in s..e {
+        OUT[i][3..6].copy_from_slice(&NORMAL[i - s]);
     }
 }
 
@@ -547,6 +664,7 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
     }
     COUNT = 0;
     BASE = 0;
+    PRIM = 0.;
     let Ok(pass) = run(bytes, config, true) else {
         return 0;
     };
@@ -572,6 +690,7 @@ unsafe fn generate_with_omit(bytes: &[u8], config: usize, omit: &[(usize, usize,
     }
     COUNT = 0;
     BASE = 0;
+    PRIM = 0.;
     let Ok(pass) = run(bytes, config, true) else {
         return 0;
     };
