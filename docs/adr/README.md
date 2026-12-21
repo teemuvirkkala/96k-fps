@@ -45,6 +45,7 @@
 | [ADR-0042](0042-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 | [ADR-0043](0043-map-sources.md) | Author maps as versioned JSON compiled on the host | Accepted |
 | [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted |
+| [ADR-0045](0045-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

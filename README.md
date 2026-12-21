@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.22.0-alpha** lets you author maps as
+**Version 0.24.0-alpha** dresses map rooms and corridors with
+[lighting and decoration themes](assets/maps/README.md#lighting-and-decoration-themes):
+reusable fixtures placed by anchors, repeats and seeded scatter. The build keeps
+doorways clear, works out which areas each light reaches and checks phone light
+limits ([ADR-0045](docs/adr/0045-decoration-themes.md)). The page is unchanged.
+
+Version 0.22.0-alpha lets you author maps as
 [versioned JSON](assets/maps/README.md): room templates, reusable assemblies,
 connections, doors, pickups and decoration seeds. The build checks them and
 names the file and field of each error ([ADR-0043](docs/adr/0043-map-sources.md)).
