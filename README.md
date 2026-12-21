@@ -5,7 +5,13 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.28.0-alpha** rebuilds the freight terminal from a
+**Version 0.28.1-alpha** generates the same materials about 3.8 times faster
+([ADR-0051](docs/adr/0051-material-interpreter-loops.md)). Each recipe
+instruction runs its own loop, noise is evaluated a row at a time and the wall
+layers share their noise. Run `npm run bench:materials -- --base <rev>` to
+compare revisions.
+
+Version 0.28.0-alpha rebuilds the freight terminal from a
 [map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
 Past the cargo bay, the main route crosses the cargo hall to the vault. The
 maintenance route climbs 20 steps west, runs north through an enclosed tunnel

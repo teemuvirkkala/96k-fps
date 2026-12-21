@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.28.1-alpha
+
+- Generate materials about 3.8 times faster with the same bytes (#167, [ADR-0051](docs/adr/0051-material-interpreter-loops.md)). Each instruction runs its own loop, noise and bricks are evaluated a row at a time, and the three wall layers share their noise. In Node, materials at 512² take 272 ms, down from 1044 ms, and `init` takes 362 ms, down from 1144 ms. Peak memory is unchanged.
+- `npm run bench:materials -- --base <rev>` times each layer, all materials and `init` at 256², 512² and 1024² against another revision.
+- Tests compare the new interpreter with the previous one bit for bit and check content hashes at all three sizes.
+
 ## 0.28.0-alpha
 
 - Rebuild the freight terminal from `assets/maps/terminal.json` (#156, [ADR-0050](docs/adr/0050-freight-terminal-map.md)). The maintenance route leaves the fork west up 20 steps and runs north through an enclosed tunnel 4 m up, 18 m from the cargo hall. It then descends a 12 m ramp east and rejoins before the vault. Both routes walk both ways.

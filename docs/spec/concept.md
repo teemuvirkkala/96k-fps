@@ -426,7 +426,9 @@ starts with 256² maps; 512² or 1024² are generated in a worker after the firs
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
-quadruples the texels processed by the Rust generator. Recipe dimensions
+quadruples the texels processed by the Rust generator. Since 0.28.1-alpha the
+interpreter runs each instruction in its own loop and evaluates noise a row at
+a time ([ADR-0051](../adr/0051-material-interpreter-loops.md)). Recipe dimensions
 stay in units of 1/256 of a tile. The menu shows startup timings including
 generation, uploads and first frame submission. See [ADR-0041](../adr/0041-startup.md).
 
