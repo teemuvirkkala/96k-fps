@@ -397,7 +397,8 @@ A glowing wave vaporizes the box from the point of impact,
 leaving a small plume of steam. Shooting a lower box also vaporizes its load.
 The rifle shows remaining shots and charge progress. Emptying it starts a
 three-second cooldown. Toggle the flashlight with F or Light and the side
-view with I or Inspect. Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
+view with I or Inspect. Since 0.30.0-alpha the beam uses the room lights'
+metallic-roughness response, so steel and copper catch tinted highlights (#191). Firing returns to aim. See [ADR-0017](../adr/0017-splitrail.md).
 
 Since 0.12.0-alpha, press 2, Q, turn the mouse wheel or tap LONGRAIL above Fire to switch to the
 Longrail. The rifle reshapes from stock to muzzle into a long-barrelled weapon with a

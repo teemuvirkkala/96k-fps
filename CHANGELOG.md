@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.30.0-alpha
+
+- Light surfaces with the flashlight using the room lights' metallic-roughness response: GGX highlights with height-correlated Smith visibility, specialized for a point at the eye (#191). Metal now catches a tinted highlight instead of staying dark, gloss tightens the highlight, and dielectrics keep their diffuse light. The cone, strength and falloff are unchanged, and frames with the flashlight off are identical.
+- `npm run shot:flashlight` saves five fixed views with the flashlight off and on.
+
 ## 0.29.1-alpha
 
 - Generate materials about 3.8 times faster with the same bytes (#167, [ADR-0052](docs/adr/0052-material-interpreter-loops.md)). Each instruction runs its own loop, noise and bricks are evaluated a row at a time, and the three wall layers share their noise. In Node, materials at 512² take 272 ms, down from 1044 ms, and `init` takes 362 ms, down from 1144 ms. Peak memory is unchanged.
