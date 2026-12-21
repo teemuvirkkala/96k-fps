@@ -69,6 +69,6 @@ index, world position, world size and a reinforced flag.
 - The JSON is plain data with stable IDs. An editor (#93) can read and write it
   and run `npm run maps` for the same checks.
 - Themes and decoration sets (#154) added optional fields to version 1
-  ([ADR-0045](0045-decoration-themes.md)).
+  ([ADR-0047](0047-decoration-themes.md)).
 - Spawn and exit name room centres. Selecting a map for the page waits on
   generated lights, probes and contact, as before.

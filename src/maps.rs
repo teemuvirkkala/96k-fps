@@ -5,7 +5,9 @@
 // JSON parser, no source names and no editor metadata.
 // The build script uses only part of this API; tests and tools use the rest.
 #![allow(dead_code)]
-use super::graph::{self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, PortDef, RoomDef, Template, MAX_COORD, WALL};
+use super::graph::{
+    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL,
+};
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
 use std::collections::BTreeMap;
@@ -41,6 +43,8 @@ pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
 pub const DECOR_VERSION: i16 = 1;
 /// The default lamp of a room without themed lights.
 pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: [255, 236, 210], intensity: 100, radius: 1200, shadow: true };
+/// A catwalk's deck unless it sets `thickness`: a grating.
+pub const CATWALK_DECK: i32 = 10;
 
 // ----- JSON -----
 
@@ -802,12 +806,21 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
         None => Some(None),
         Some(v) => ports(file, v, e).map(Some),
     };
+    let platform = match o.get("platform") {
+        None => Some(None),
+        Some(v) => Obj::new(file, "platform".into(), v, e).and_then(|mut p| {
+            let thickness = p.int_or("thickness", LENGTH, WALL, e);
+            let railings = p.flag("railings", e);
+            p.finish(e);
+            Some(Some(Platform { thickness: thickness?, railings: railings? }))
+        }),
+    };
     let theme = o.id_opt("theme", e);
     let seed = o.seed_opt(e);
     o.finish(e);
     let extends = extends?;
     let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed? };
-    Some((Template { id: id.into(), extends, size: size?, ports: ports? }, decor))
+    Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform? }, decor))
 }
 
 fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
@@ -1136,10 +1149,23 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
     let op = match name.as_str() {
         "join" => Some(Op::Join),
         "corridor" => o.int("width", LENGTH, e).map(|width| Op::Corridor { width }),
-        "bridge" => {
+        // A catwalk is a narrow bridge preset: railings and a grating deck.
+        "bridge" | "catwalk" => {
+            let catwalk = name == "catwalk";
             let width = o.int("width", LENGTH, e);
-            let railings = o.flag("railings", e);
-            width.zip(railings).map(|(width, railings)| Op::Bridge { width, railings })
+            let railings = if catwalk { Some(true) } else { o.flag("railings", e) };
+            let thickness = o.int_or("thickness", LENGTH, if catwalk { CATWALK_DECK } else { WALL }, e);
+            let width = width.filter(|&w| {
+                let narrow = !catwalk || w <= CATWALK_WIDTH;
+                if !narrow {
+                    e.at(file, &o.field("width"), format!("a catwalk is at most {CATWALK_WIDTH} cm wide; use a bridge"));
+                }
+                narrow
+            });
+            match (width, railings, thickness) {
+                (Some(width), Some(railings), Some(thickness)) => Some(Op::Bridge { width, railings, thickness }),
+                _ => None,
+            }
         }
         "stairs" => {
             let width = o.int("width", LENGTH, e);
@@ -1165,7 +1191,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
             }
         }
         other => {
-            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, corridor, bridge, stairs or ramp"));
+            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, corridor, bridge, catwalk, stairs or ramp"));
             None
         }
     };
@@ -1189,18 +1215,50 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
             let which = a.string("assembly", e);
             let at = a.triple("at", e);
             let turn = a.int_or("turn", (0, 3), 0, e);
+            let repeat = match a.get("repeat") {
+                None => Some(None),
+                Some(v) => repeat(file, &format!("{path}.repeat"), v, e).map(Some),
+            };
             a.finish(e);
-            let (Some(name), Some(which), Some(at), Some(turn)) = (name, which, at, turn) else { continue };
-            if names.contains(&name) {
-                e.at(file, &format!("{path}.id"), format!("duplicate assembly instance `{name}`"));
-                continue;
-            }
-            names.push(name.clone());
+            let (Some(name), Some(which), Some(at), Some(turn), Some(repeat)) = (name, which, at, turn, repeat) else { continue };
             let Some(asm) = assemblies.iter().find(|x| x.id == which) else {
                 e.at(file, &format!("{path}.assembly"), format!("unknown assembly `{which}`"));
                 continue;
             };
-            expand(&name, asm, at, turn as u8, &format!("{file}: {path} → "), &mut body);
+            let Some(Repeat { count, offset, link }) = repeat else {
+                if names.contains(&name) {
+                    e.at(file, &format!("{path}.id"), format!("duplicate assembly instance `{name}`"));
+                    continue;
+                }
+                names.push(name.clone());
+                expand(&name, asm, at, turn as u8, &format!("{file}: {path} → "), &mut body);
+                continue;
+            };
+            // Bound the copies before expanding any of them.
+            if count * asm.body.rooms.len() > MAX_ROOMS {
+                let n = asm.body.rooms.len();
+                e.at(file, &format!("{path}.repeat.count"), format!("{count} copies of {n} rooms exceed {MAX_ROOMS} rooms"));
+                continue;
+            }
+            let copy = |k: usize| format!("{name}-{k}");
+            if let Some(k) = (0..count).find(|&k| names.contains(&copy(k))) {
+                e.at(file, &format!("{path}.id"), format!("duplicate assembly instance `{}`", copy(k)));
+                continue;
+            }
+            // Copies step by `offset` in the instance's own frame.
+            let [dx, dy] = graph::rotate([offset[0], offset[1]], turn as u8);
+            for k in 0..count {
+                let n = k as i32;
+                let at = [at[0] + n * dx, at[1] + n * dy, at[2] + n * offset[2]];
+                names.push(copy(k));
+                expand(&copy(k), asm, at, turn as u8, &format!("{file}: {path} copy {k} → "), &mut body);
+            }
+            if let Some((link, theme)) = link {
+                for k in 1..count {
+                    let edge = Edge { from: format!("{}/{}", copy(k - 1), link.from), to: format!("{}/{}", copy(k), link.to), op: link.op };
+                    body.connections.push((edge, format!("{file}: {path}.repeat.link"), theme.clone()));
+                }
+            }
         }
     }
     o.finish(e);
@@ -1235,6 +1293,41 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         connections_at: body.connections.into_iter().map(|c| c.1).collect(),
         objects_at,
     })
+}
+
+/// Copies of an assembly instance: `count` of them, each `offset` from the
+/// previous in the instance's turned frame, optionally linked copy to copy.
+struct Repeat {
+    count: usize,
+    offset: [i32; 3],
+    /// The link and the theme of its corridors.
+    link: Option<(Edge, Option<String>)>,
+}
+
+fn repeat(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<Repeat> {
+    let mut o = Obj::new(file, path.into(), v, e)?;
+    let count = o.int("count", (1, MAX_ROOMS as i32), e);
+    let offset = o.triple("offset", e);
+    // `[from, to, operator]` joining copy k's `from` to copy k + 1's `to`.
+    let link = match o.get("link") {
+        None => Some(None),
+        Some(Json::Array(items)) if items.len() == 3 => {
+            let at = |i: usize| format!("{path}.link[{i}]");
+            let from = str_of(&items[0], file, &at(0), e);
+            let to = str_of(&items[1], file, &at(1), e);
+            let op = operator(file, &at(2), &items[2], e);
+            match (from, to, op) {
+                (Some(from), Some(to), Some((op, theme))) => Some(Some((Edge { from, to, op }, theme))),
+                _ => None,
+            }
+        }
+        Some(_) => {
+            e.at(file, &o.field("link"), "expected [from, to, operator]");
+            None
+        }
+    };
+    o.finish(e);
+    Some(Repeat { count: count? as usize, offset: offset?, link: link? })
 }
 
 /// Prefix an assembly's room IDs with `instance/`, turn its rooms about its
@@ -1591,8 +1684,9 @@ impl Catalog {
         if !e.0.is_empty() {
             return Err(e.0);
         }
-        // Rooms without a themed light keep the default lamp.
-        for (i, r) in graph.rooms.iter().enumerate().filter(|(i, _)| !lit[*i]) {
+        // Rooms without a themed light keep the default lamp; a platform
+        // has none.
+        for (i, r) in graph.rooms.iter().enumerate().filter(|(i, r)| !lit[*i] && r.platform.is_none()) {
             let [cx, cy, _] = r.origin;
             let l = LAMP;
             lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb, intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
@@ -1949,7 +2043,7 @@ impl Compiled {
 
 #[cfg(test)]
 mod tests {
-    use super::super::graph::{freight, templates, Kind};
+    use super::super::graph::{freight, templates, Budget, Kind};
     use super::*;
     use std::path::PathBuf;
 
@@ -1969,6 +2063,26 @@ mod tests {
     /// Copy assets/maps to a fresh directory, apply text edits, then load
     /// and compile every map. Returns the compiled maps or the diagnostics.
     fn build(edits: &[(&str, &str, &str)]) -> Result<Vec<Compiled>, Vec<String>> {
+        edited_assets(edits, |dir| {
+            load(dir, "maps").and_then(|c| {
+                let (mut out, mut errors) = (vec![], vec![]);
+                for m in &c.maps {
+                    match c.compile(m) {
+                        Ok(g) => out.push(g),
+                        Err(e) => errors.extend(e),
+                    }
+                }
+                if errors.is_empty() { Ok(out) } else { Err(errors) }
+            })
+        })
+    }
+
+    /// Load the edited sources without compiling them.
+    fn loaded(edits: &[(&str, &str, &str)]) -> Result<Catalog, Vec<String>> {
+        edited_assets(edits, |dir| load(dir, "maps"))
+    }
+
+    fn edited_assets<T>(edits: &[(&str, &str, &str)], f: impl FnOnce(&Path) -> Result<T, Vec<Diagnostic>>) -> Result<T, Vec<String>> {
         static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
@@ -1988,16 +2102,7 @@ mod tests {
             assert!(text.contains(from), "`{from}` not in {file}");
             std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
         }
-        let result = load(&dir, "maps").and_then(|c| {
-            let (mut out, mut errors) = (vec![], vec![]);
-            for m in &c.maps {
-                match c.compile(m) {
-                    Ok(g) => out.push(g),
-                    Err(e) => errors.extend(e),
-                }
-            }
-            if errors.is_empty() { Ok(out) } else { Err(errors) }
-        });
+        let result = f(&dir);
         std::fs::remove_dir_all(&dir).unwrap();
         result.map_err(|e| e.iter().map(|d| d.to_string()).collect())
     }
@@ -2037,7 +2142,7 @@ mod tests {
         let c = catalog();
         assert_eq!(c.default, "freight");
         let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-        assert_eq!(ids, ["freight", "depot", "overpass", "crossing"]);
+        assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing"]);
         // The same typed input as the in-memory fixture of #150.
         let g = compiled("freight").graph;
         let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -2093,8 +2198,108 @@ mod tests {
     }
 
     #[test]
+    fn the_gantry_reuses_one_assembly_turned_in_a_second_place() {
+        let gantry = compiled("gantry");
+        let g = &gantry.graph;
+        let room = |id: &str| g.rooms.iter().find(|r| r.id == id).unwrap();
+        // The second instance is the first turned a quarter turn clockwise
+        // and moved: the same rooms, platforms and connectors.
+        for id in ["start", "up", "down", "end"] {
+            let (a, b) = (room(&format!("a/{id}")), room(&format!("b/{id}")));
+            let [x, y] = graph::rotate([a.origin[0], a.origin[1]], 3);
+            assert_eq!(b.origin, [x + 600, y + 5400, a.origin[2]]);
+            assert_eq!((b.turn, b.platform, b.size), (3, a.platform, [a.size[1], a.size[0], a.size[2]]));
+        }
+        assert_eq!(room("a/up").platform, Some(Platform { thickness: 20, railings: true }));
+        let (a, b) = (&g.connectors[3..6], &g.connectors[6..9]);
+        for (a, b) in a.iter().zip(b) {
+            assert_eq!((b.kind, b.width, b.run, b.rise, b.thickness, b.railings), (a.kind, a.width, a.run, a.rise, a.thickness, a.railings));
+            assert_eq!(b.dir, graph::rotate(a.dir, 3));
+        }
+        // Stairs up 400 cm, a catwalk preset, a ramp back down.
+        let shape: Vec<_> = a.iter().map(|c| (c.kind, c.width, c.run, c.rise, c.thickness, c.railings)).collect();
+        assert_eq!(
+            shape,
+            [(Kind::Stairs, 200, 1200, 400, WALL, true), (Kind::Bridge, 200, 1600, 0, 10, true), (Kind::Ramp, 200, 1200, -400, WALL, true)]
+        );
+        // The tunnel to the exit runs under the first catwalk with 100 cm
+        // between its clear height and the catwalk's floor.
+        let (tunnel, catwalk) = (&g.connectors[2], &g.connectors[4]);
+        let (t, c) = (tunnel.volume(), catwalk.volume());
+        assert_eq!(tunnel.kind, Kind::Corridor);
+        assert!(t[0] < c[0] && c[3] < t[3] && c[1] < t[1] && t[4] < c[4], "{t:?} {c:?}");
+        assert_eq!(c[2] - t[5], 100);
+        // Only the tunnel reaches the exit; landings have no lamps.
+        assert!(g.reachable(g.spawn, &[])[g.exit] && !g.reachable(g.spawn, &[2])[g.exit]);
+        assert_eq!(g.budget, Budget { solids: 90, supports: 4, lights: 6, vertices: 4242 });
+        assert!(gantry.listing().contains("BRIDGE  from=3.n  to=4.s  start=(0,1900,400)  dir=(0,1)\n        width=200  run=1600  deck=10  railings=true"));
+    }
+
+    #[test]
+    fn repeated_assemblies_step_by_a_turned_offset_and_link() {
+        let repeat = r#"{"id":"a","assembly":"gantry","at":[0,-6600,0],"repeat":{"count":2,"offset":[0,6600,0],"link":["end.n","start.s",{"op":"corridor","width":200}]}},"#;
+        let edits = [
+            ("gantry.json", r#"{"id":"a","assembly":"gantry","at":[0,0,0]},"#, repeat),
+            ("gantry.json", r#""spawn":"a/start""#, r#""spawn":"a-0/start""#),
+            ("gantry.json", r#"["a/end.e""#, r#"["a-1/end.e""#),
+        ];
+        let c = loaded(&edits).unwrap();
+        let src = c.map("gantry").unwrap();
+        let at = |id: &str| src.map.rooms.iter().find(|r| r.id == id).map(|r| r.at);
+        assert_eq!((at("a-0/start"), at("a-1/start"), at("a/start")), (Some([0, -6600, 0]), Some([0, 0, 0]), None));
+        let links: Vec<_> = src.map.connections.iter().filter(|e| e.from.starts_with("a-0")).map(|e| (e.from.as_str(), e.to.as_str())).collect();
+        assert_eq!(links, [("a-0/start.n", "a-0/up.s"), ("a-0/up.n", "a-0/down.s"), ("a-0/down.n", "a-0/end.s"), ("a-0/end.n", "a-1/start.s")]);
+        // Eight more rooms than the runtime's 96 solids hold, so the build
+        // refuses it; with room to spare the copies connect.
+        let errors: Vec<_> = c.compile(src).unwrap_err().iter().map(|d| d.to_string()).collect();
+        assert_eq!(errors, ["maps/gantry.json: 129 solids exceed the capacity of 96"]);
+        let g = graph::compile_within(&c.templates, &src.map, graph::Budget { solids: 200, ..graph::Budget::CAPACITY }).unwrap();
+        let k = g.connectors.iter().find(|k| k.start == [0, -900, 0]).unwrap();
+        assert_eq!((k.kind, k.run), (Kind::Corridor, 600));
+        // A turned instance steps along its own turned axis.
+        let turned = r#"{"id":"b","assembly":"gantry","at":[600,5400,0],"turn":3,"repeat":{"count":3,"offset":[0,6600,0]}}"#;
+        let c = loaded(&[("gantry.json", r#"{"id":"b","assembly":"gantry","at":[600,5400,0],"turn":3}"#, turned)]).unwrap();
+        let rooms = &c.map("gantry").unwrap().map.rooms;
+        let starts: Vec<_> = rooms.iter().filter(|r| r.id.ends_with("/start") && r.id.starts_with('b')).map(|r| (r.id.as_str(), r.at)).collect();
+        assert_eq!(starts, [("b-0/start", [600, 5400, 0]), ("b-1/start", [7200, 5400, 0]), ("b-2/start", [13800, 5400, 0])]);
+        // Copies are bounded before any is made, and links name their source.
+        let count = |n: &str| [("gantry.json", r#""at":[0,0,0]}"#, format!(r#""at":[0,0,0],"repeat":{{"count":{n},"offset":[0,6600,0]}}}}"#))];
+        let count9 = count("9");
+        let found = loaded(&[(count9[0].0, count9[0].1, count9[0].2.as_str())]).unwrap_err();
+        assert_eq!(found, ["maps/gantry.json: assemblies[0].repeat.count: 9 copies of 4 rooms exceed 32 rooms"]);
+        let count40 = count("40");
+        let found = loaded(&[(count40[0].0, count40[0].1, count40[0].2.as_str())]).unwrap_err();
+        assert_eq!(found, ["maps/gantry.json: assemblies[0].repeat.count: 40 is outside 1..=32"]);
+        let broken = repeat.replace("end.n", "end.x");
+        rejects(
+            &[("gantry.json", edits[0].1, &broken), edits[1], edits[2]],
+            "maps/gantry.json: assemblies[0].repeat.link[0]: unknown port `a-0/end.x`",
+        );
+    }
+
+    #[test]
+    fn catwalks_and_platforms_are_checked_presets() {
+        let catwalk = r#"{"op":"catwalk","width":200}"#;
+        rejects(&[("assemblies/gantry.json", catwalk, r#"{"op":"catwalk","width":300}"#)], "maps/assemblies/gantry.json: connections[1][2].width: a catwalk is at most 200 cm wide; use a bridge");
+        rejects(&[("assemblies/gantry.json", catwalk, r#"{"op":"catwalk","width":200,"railings":false}"#)], "maps/assemblies/gantry.json: connections[1][2].railings: unknown field");
+        rejects(
+            &[("assemblies/gantry.json", catwalk, r#"{"op":"catwalk","width":200,"thickness":150}"#)],
+            "maps/gantry.json: assemblies[0] → maps/assemblies/gantry.json: connections[1][2]: deck 150 cm thick is outside 5..=100 cm",
+        );
+        // A bridge of the same width is the general form of the preset.
+        let maps = build(&[("assemblies/gantry.json", catwalk, r#"{"op":"bridge","width":200,"railings":true,"thickness":10}"#)]).unwrap();
+        assert_eq!(maps[3], compiled("gantry"));
+        rejects(&[("rooms/landing.json", r#""thickness":20"#, r#""thickness":200"#)], "maps/rooms/landing.json: platform.thickness: deck 200 cm thick is outside 5..=100 cm");
+        rejects(&[("rooms/landing.json", r#""railings":true}"#, r#""railings":true,"rails":1}"#)], "maps/rooms/landing.json: platform.rails: unknown field");
+        rejects(
+            &[("rooms/landing.json", r#""n":{"face":"+Y","width":200,"height":300}"#, r#""n":{"face":"+Y","width":200,"height":280,"sill":20}"#)],
+            "maps/rooms/landing.json: ports.n.sill: a platform's openings are at deck level",
+        );
+    }
+
+    #[test]
     fn compilation_is_deterministic() {
-        for id in ["freight", "depot", "overpass", "crossing"] {
+        for id in ["freight", "depot", "overpass", "gantry", "crossing"] {
             let (a, b) = (compiled(id), compiled(id));
             assert_eq!(a, b);
             assert_eq!(a.graph.records(), b.graph.records());

@@ -5,11 +5,17 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.24.0-alpha** dresses map rooms and corridors with
+**Version 0.25.0-alpha** dresses map rooms and corridors with
 [lighting and decoration themes](assets/maps/README.md#lighting-and-decoration-themes):
 reusable fixtures placed by anchors, repeats and seeded scatter. The build keeps
 doorways clear, works out which areas each light reaches and checks phone light
-limits ([ADR-0045](docs/adr/0045-decoration-themes.md)). The page is unchanged.
+limits ([ADR-0047](docs/adr/0047-decoration-themes.md)). The page is unchanged.
+
+Version 0.24.0-alpha adds open landings and platforms, catwalks, deck
+thickness and repeated assemblies to the [map sources](assets/maps/README.md).
+The new `gantry` map climbs stairs and crosses a catwalk over a tunnel. It then
+descends a ramp and repeats the same assembly turned a quarter turn
+([ADR-0046](docs/adr/0046-structural-operators.md)). The page is unchanged.
 
 Version 0.22.0-alpha lets you author maps as
 [versioned JSON](assets/maps/README.md): room templates, reusable assemblies,
@@ -72,6 +78,13 @@ A glowing edge spreads from the hit, vaporizing the box and its load as a small 
 - [Adding an attachment](docs/adr/0033-compiled-weapons.md#add-an-attachment)
 
 ## Size
+
+Run `npm run system-size` to compare each system with the
+[rough budget](docs/spec/concept.md#rough-budget). It rebuilds the release page,
+prints bytes and KiB by system and component, and saves the estimates in
+`target/system-size.json`. The total and remaining bytes are exact. Shared
+compression and inlining make the breakdown approximate. See
+[ADR-0045](docs/adr/0045-system-size.md) for how to interpret it.
 
 [Measure an asset, its variant and another placement](docs/adr/0025-asset-size.md) with `npm run asset-size`.
 

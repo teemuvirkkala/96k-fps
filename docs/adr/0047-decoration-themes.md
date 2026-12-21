@@ -1,4 +1,4 @@
-# ADR-0045 — Compose lights and details from themes and derive light coverage
+# ADR-0047 — Compose lights and details from themes and derive light coverage
 
 Accepted (issue #154). Extends the map sources of
 [ADR-0043](0043-map-sources.md) and lowers into the structural records of
@@ -14,7 +14,7 @@ next to the rooms they dress:
 | `fixtures/<id>.json` | Up to 8 boxes (base centre, size, material), whether they are solid, and an optional light: colour, intensity, radius, emitter, shadows |
 | `themes/<id>.json` | Items: `light` and `prefab` place a fixture; `repeat` and `scatter` copy an item |
 | `rooms/<id>.json` | Optional `theme` and `seed`, inherited along `extends` |
-| Maps and assemblies | Optional `theme` on a room instance and on a `corridor` operator |
+| Maps and assemblies | Optional `theme` on a room instance and on a `corridor` operator, including an assembly `repeat` link |
 
 The new fields are optional, so every earlier file still reads as version 1.
 
@@ -118,7 +118,8 @@ spare vertices.
   direct light only, with no bounce or occlusion inside a host.
 - Coverage follows the graph, not geometry. A light never reaches past a
   neighbour, even through two open doorways in a line.
-- Stairs, ramps and bridges take no theme yet; their frames slope or are
-  open.
+- Stairs, ramps, bridges and catwalks take no theme yet; their frames slope
+  or are open. Platforms ([ADR-0046](0046-structural-operators.md)) have no
+  default lamp, so they get a light only from a theme.
 - An editor (#93) can list fixtures and themes from the catalog and run
   `npm run maps` for the same checks and views.

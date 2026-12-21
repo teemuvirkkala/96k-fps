@@ -23,7 +23,15 @@ pub const MAX_PORTS: usize = 8;
 pub const MAX_CONNECTORS: usize = 32;
 /// Every coordinate fits an i16 record word with margin.
 pub const MAX_COORD: i32 = 30000;
-pub const RECORD_VERSION: i16 = 1;
+pub const RECORD_VERSION: i16 = 2;
+/// Deck slabs of platforms and bridges: 5 cm grating to a 1 m girder.
+pub const DECK: (i32, i32) = (5, 100);
+/// Railings on platforms and bridges: solid bars outside the clear width,
+/// too tall to step over.
+pub const RAILING: i32 = 5;
+pub const RAILING_HEIGHT: i32 = 100;
+/// The widest catwalk: a narrow bridge preset (src/maps.rs).
+pub const CATWALK_WIDTH: i32 = 200;
 
 /// Room faces in counterclockwise order, so a quarter turn adds one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -91,6 +99,16 @@ impl PortDef {
     }
 }
 
+/// An open floor without walls or ceiling: a landing or an elevated
+/// platform. Its deck slab hangs `thickness` below the floor, so a path
+/// below keeps that much more distance. Railings stand outside the clear
+/// area, broken only by connected openings.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Platform {
+    pub thickness: i32,
+    pub railings: bool,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Template {
     pub id: String,
@@ -100,6 +118,8 @@ pub struct Template {
     /// Replaced as a unit. Inherited when None. Face centres are recomputed
     /// from the resolved size.
     pub ports: Option<Vec<PortDef>>,
+    /// Makes the room an open platform. Inherited when None.
+    pub platform: Option<Platform>,
 }
 
 #[derive(Clone, Debug)]
@@ -129,9 +149,10 @@ pub enum Op {
     Stairs { width: i32, steps: i32, step_height: i32, step_depth: i32, railings: bool },
     /// Signed rise relative to the written direction.
     Ramp { width: i32, length: i32, rise: i32, railings: bool },
-    /// Level open deck: a slab without walls or ceiling, so whatever
-    /// passes below sees its underside. Railings are solid blockers.
-    Bridge { width: i32, railings: bool },
+    /// Level open deck: a slab `thickness` deep without walls or ceiling,
+    /// so whatever passes below sees its underside. Railings are solid
+    /// blockers outside the clear width. A catwalk is a narrow preset.
+    Bridge { width: i32, railings: bool, thickness: i32 },
 }
 
 impl Op {
@@ -217,6 +238,8 @@ pub struct Room {
     /// World-space [X extent, Y extent, clear height] after the turn.
     pub size: [i32; 3],
     pub openings: Vec<usize>,
+    /// An open platform instead of an enclosed room.
+    pub platform: Option<Platform>,
 }
 
 impl Room {
@@ -225,6 +248,11 @@ impl Room {
         let [x, y, z] = self.origin;
         let [sx, sy, sz] = self.size;
         [x - sx / 2, y - sy / 2, z, x + sx / 2, y + sy / 2, z + sz]
+    }
+
+    /// Floor slab depth: a platform's deck, or the standard wall thickness.
+    pub fn deck(&self) -> i32 {
+        self.platform.map_or(WALL, |p| p.thickness)
     }
 }
 
@@ -261,6 +289,8 @@ pub struct Connector {
     pub tread: i32,
     pub step_rise: i32,
     pub railings: bool,
+    /// Floor slab depth of a corridor or bridge.
+    pub thickness: i32,
 }
 
 impl Connector {
@@ -321,6 +351,7 @@ pub struct Graph {
 struct Resolved {
     size: [i32; 3],
     ports: Vec<PortDef>,
+    platform: Option<Platform>,
 }
 
 fn resolve_templates(
@@ -366,6 +397,7 @@ fn resolve_templates(
         }
         let size = chain.iter().find_map(|&c| templates[c].size);
         let ports = chain.iter().find_map(|&c| templates[c].ports.clone());
+        let platform = chain.iter().find_map(|&c| templates[c].platform);
         let Some(size) = size else {
             report.error(format!("{path}.size"), "no size in the template or its parents");
             continue;
@@ -379,7 +411,17 @@ fn resolve_templates(
                 report.error(format!("{path}.ports.{}", p.name), "duplicate port name");
             }
         }
-        out.insert(t.id.clone(), (i, Resolved { size, ports }));
+        if let Some(p) = platform {
+            if !(DECK.0..=DECK.1).contains(&p.thickness) {
+                report.error(format!("{path}.platform.thickness"), format!("deck {} cm thick is outside {}..={} cm", p.thickness, DECK.0, DECK.1));
+            }
+            for q in &ports {
+                if q.sill != 0 {
+                    report.error(format!("{path}.ports.{}.sill", q.name), "a platform's openings are at deck level");
+                }
+            }
+        }
+        out.insert(t.id.clone(), (i, Resolved { size, ports, platform }));
     }
     out
 }
@@ -473,6 +515,7 @@ pub fn compile_within(
             turn,
             size: if turn % 2 == 1 { [size[1], size[0], size[2]] } else { size },
             openings: vec![],
+            platform: t.platform,
         };
         for p in &t.ports {
             let n = p.face.normal();
@@ -561,6 +604,7 @@ pub fn compile_within(
             tread: 0,
             step_rise: 0,
             railings: false,
+            thickness: WALL,
         };
         if lateral != 0 {
             bad(format!("openings are offset {lateral} cm sideways; use an explicit bend room"));
@@ -581,8 +625,11 @@ pub fn compile_within(
                 }
             }
             Op::Corridor { .. } | Op::Bridge { .. } => {
-                if let Op::Bridge { railings, .. } = e.op {
-                    (c.kind, c.railings) = (Kind::Bridge, railings);
+                if let Op::Bridge { railings, thickness, .. } = e.op {
+                    (c.kind, c.railings, c.thickness) = (Kind::Bridge, railings, thickness);
+                    if !(DECK.0..=DECK.1).contains(&thickness) {
+                        bad(format!("deck {thickness} cm thick is outside {}..={} cm", DECK.0, DECK.1));
+                    }
                 } else {
                     c.kind = Kind::Corridor;
                 }
@@ -595,6 +642,8 @@ pub fn compile_within(
                 (c.steps, c.tread, c.step_rise, c.railings) = (steps, step_depth, rise.signum() * step_height, railings);
                 if steps <= 0 || step_height <= 0 || step_depth <= 0 || step_height > step_limit {
                     bad(format!("{steps} steps of {step_height} × {step_depth} cm exceed the {step_limit} cm step limit or are empty"));
+                } else if step_height as f32 > limits::SLOPE_LIMIT * step_depth as f32 {
+                    bad(format!("{step_height} cm steps on {step_depth} cm treads are steeper than the walkable limit"));
                 } else if steps * step_depth != run || steps * step_height != rise.abs() {
                     bad(format!(
                         "{steps} steps cover {} × {} cm, but the openings are {run} cm apart with a {rise} cm rise",
@@ -622,10 +671,16 @@ pub fn compile_within(
     // Volumes: nothing touches unless a connection joins it.
     let mut report = Report::default();
     // Each volume lists the earlier volumes it may touch.
+    // A deck thicker than a wall hangs lower: what passes below keeps
+    // WALL from its slab instead of from the floor.
+    let slab = |mut v: [i32; 6], deck: i32| {
+        v[2] -= (deck - WALL).max(0);
+        v
+    };
     let mut volumes: Vec<([i32; 6], String, Vec<usize>)> = rooms
         .iter()
         .enumerate()
-        .map(|(i, r)| (r.volume(), format!("{m}.rooms[{i}]"), vec![]))
+        .map(|(i, r)| (slab(r.volume(), r.deck()), format!("{m}.rooms[{i}]"), vec![]))
         .collect();
     for (i, c) in connectors.iter().enumerate() {
         let (a, b) = (openings[c.from].room, openings[c.to].room);
@@ -633,7 +688,7 @@ pub fn compile_within(
             // Rooms that share a doorway touch.
             volumes[a.max(b)].2.push(a.min(b));
         } else {
-            volumes.push((c.volume(), format!("{m}.connections[{i}]"), vec![a, b]));
+            volumes.push((slab(c.volume(), c.thickness), format!("{m}.connections[{i}]"), vec![a, b]));
         }
     }
     for (i, (a, pa, touches)) in volumes.iter().enumerate() {
@@ -720,9 +775,10 @@ impl Graph {
     /// Lower the resolved graph to structural records (src/structure.rs).
     /// Each room has a solid deck and ceiling slab, a lamp and four walls
     /// outside its clear volume, cut by its connected openings; sealed ones
-    /// stay wall. Each connector adds its walking surface and, unless it is
-    /// a bridge, side walls and a ceiling over the higher floor's clearance:
-    /// the conservative volume the compiler checked.
+    /// stay wall. A platform has only its deck and optional railings. Each
+    /// connector adds its walking surface and, unless it is a bridge, side
+    /// walls and a ceiling over the higher floor's clearance: the
+    /// conservative volume the compiler checked.
     pub fn parts(&self) -> Vec<Part> {
         self.parts_lit(|_| true)
     }
@@ -733,6 +789,14 @@ impl Graph {
         let mut out = vec![];
         for (i, r) in self.rooms.iter().enumerate() {
             let [x0, y0, z0, x1, y1, z1] = r.volume();
+            if let Some(deck) = r.platform {
+                let t = deck.thickness;
+                out.push(Part::new(BOX, [x0, y0, z0 - t], [x1 - x0, y1 - y0, t], [1, 2, 0], SOLID));
+                if deck.railings {
+                    self.railings(i, &mut out);
+                }
+                continue;
+            }
             out.push(Part::new(BOX, [x0, y0, z0 - WALL], [x1 - x0, y1 - y0, WALL], [1, 2, 0], SOLID));
             out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
             if lamp(i) {
@@ -796,6 +860,43 @@ impl Graph {
         }
     }
 
+    // A platform's railings, just outside its clear area and broken by each
+    // connected opening, where a connector's own railings or walls continue.
+    // East and west railings run over the corners.
+    fn railings(&self, room: usize, out: &mut Vec<Part>) {
+        let r = &self.rooms[room];
+        let v = r.volume();
+        for face in Face::ALL {
+            let n = face.normal();
+            // The axis the railing runs along, and the one it faces.
+            let (along, across) = if n[0] != 0 { (1, 0) } else { (0, 1) };
+            let over = if along == 1 { RAILING } else { 0 };
+            let (start, end) = (v[along] - over, v[along + 3] + over);
+            // An opening that reaches a corner takes the overrun with it.
+            let mut cuts: Vec<(i32, i32)> = r
+                .openings
+                .iter()
+                .map(|&o| &self.openings[o])
+                .filter(|o| o.face == face && o.connector.is_some())
+                .map(|o| (o.center[along] - o.width / 2, o.center[along] + o.width / 2))
+                .map(|(a, b)| (if a <= v[along] { start } else { a }, if b >= v[along + 3] { end } else { b }))
+                .collect();
+            cuts.sort();
+            cuts.push((end, end));
+            let edge = if n[across] > 0 { v[across + 3] } else { v[across] - RAILING };
+            let mut from = start;
+            for (a, b) in cuts {
+                if a > from {
+                    let (mut lo, mut size) = ([0, 0, v[2]], [0, 0, RAILING_HEIGHT]);
+                    (lo[along], size[along]) = (from, a - from);
+                    (lo[across], size[across]) = (edge, RAILING);
+                    out.push(Part::new(BOX, lo, size, [2; 3], SOLID));
+                }
+                from = from.max(b);
+            }
+        }
+    }
+
     // A connector in its own frame: local X climbs (stairs and ramps are
     // written from their low end), local Y spans the clear width.
     fn lower(&self, c: &Connector, out: &mut Vec<Part>) {
@@ -817,12 +918,12 @@ impl Graph {
         out.push(match c.kind {
             Kind::Stairs => part(STAIRS, [0; 3], [run, w, rise], [2, -1, 0], WALK, [c.steps as i16, 0, 0, 0]),
             Kind::Ramp => part(RAMP, [0; 3], [run, w, rise], [2, 2, 0], WALK, none),
-            _ => part(BOX, [0, 0, -WALL], [run, w, WALL], [1, 2, 0], SOLID, none),
+            _ => part(BOX, [0, 0, -c.thickness], [run, w, c.thickness], [1, 2, 0], SOLID, none),
         });
         if c.kind == Kind::Bridge {
             if c.railings {
-                for y in [-5, w] {
-                    out.push(part(BOX, [0, y, 0], [run, 5, 100], [2; 3], SOLID, none));
+                for y in [-RAILING, w] {
+                    out.push(part(BOX, [0, y, 0], [run, RAILING, RAILING_HEIGHT], [2; 3], SOLID, none));
                 }
             }
             return;
@@ -863,10 +964,11 @@ impl Graph {
     /// Dense i16 records with no source names. Header, then one record per
     /// room, opening and connector in source order:
     /// - header: version, rooms, openings, connectors, spawn, exit
-    /// - room: template, turn, x, y, z, X extent, Y extent, clear height
+    /// - room: template, turn, x, y, z, X extent, Y extent, clear height,
+    ///   platform deck thickness or 0 for an enclosed room, railings
     /// - opening: room, face, x, y, z, width, height, connector or -1
     /// - connector: kind, from, to, x, y, z, dx, dy, width, run, rise,
-    ///   clearance, steps, tread, step rise, railings
+    ///   clearance, steps, tread, step rise, railings, floor thickness
     pub fn records(&self) -> Vec<i16> {
         let mut out: Vec<i32> = vec![
             RECORD_VERSION as i32,
@@ -880,6 +982,7 @@ impl Graph {
             out.extend([r.template as i32, r.turn as i32]);
             out.extend(r.origin);
             out.extend(r.size);
+            out.extend(r.platform.map_or([0, 0], |p| [p.thickness, p.railings as i32]));
         }
         for o in &self.openings {
             out.extend([o.room as i32, o.face as i32]);
@@ -890,7 +993,7 @@ impl Graph {
             out.extend([c.kind as i32, c.from as i32, c.to as i32]);
             out.extend(c.start);
             out.extend(c.dir);
-            out.extend([c.width, c.run, c.rise, c.clearance, c.steps, c.tread, c.step_rise, c.railings as i32]);
+            out.extend([c.width, c.run, c.rise, c.clearance, c.steps, c.tread, c.step_rise, c.railings as i32, c.thickness]);
         }
         out.into_iter().map(|w| i16::try_from(w).expect("record word range")).collect()
     }
@@ -900,7 +1003,8 @@ impl Graph {
         let mut s = String::new();
         let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
         for (i, r) in self.rooms.iter().enumerate() {
-            writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
+            let deck = r.platform.map_or(String::new(), |p| format!("  platform deck={} railings={}", p.thickness, p.railings));
+            writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}{deck}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
         }
         let port = |o: usize| format!("{}.{}", self.openings[o].room, self.openings[o].name);
         for o in &self.openings {
@@ -922,7 +1026,7 @@ impl Graph {
                     c.steps, c.tread, c.step_rise, v(c.end())
                 ),
                 Kind::Ramp => writeln!(s, "RAMP    {head}  run={}  rise={}\n        end={}", c.run, c.rise, v(c.end())),
-                Kind::Bridge => writeln!(s, "BRIDGE  {head}  run={}  railings={}", c.run, c.railings),
+                Kind::Bridge => writeln!(s, "BRIDGE  {head}  run={}  deck={}  railings={}", c.run, c.thickness, c.railings),
             }
             .unwrap();
         }
@@ -941,6 +1045,7 @@ pub fn templates() -> Vec<Template> {
             id: "junction".into(),
             extends: None,
             size: Some([600, 600, 450]),
+            platform: None,
             ports: Some(vec![
                 port("n", Face::North),
                 port("s", Face::South),
@@ -948,12 +1053,12 @@ pub fn templates() -> Vec<Template> {
                 port("w", Face::West),
             ]),
         },
-        Template { id: "hall".into(), extends: Some("junction".into()), size: Some([1000, 1200, 600]), ports: None },
+        Template { id: "hall".into(), extends: Some("junction".into()), size: Some([1000, 1200, 600]), ports: None, platform: None },
     ]
 }
 
 pub const CORRIDOR: Op = Op::Corridor { width: 300 };
-pub const BRIDGE: Op = Op::Bridge { width: 300, railings: true };
+pub const BRIDGE: Op = Op::Bridge { width: 300, railings: true, thickness: WALL };
 
 /// The five-room freight loop of #153: a main route through the cargo hall
 /// and an enclosed service tunnel 4 m up, climbed by stairs and left by a
@@ -1101,8 +1206,8 @@ mod tests {
         let (a, b) = (freight_graph(), freight_graph());
         assert_eq!(a, b);
         assert_eq!(a.records(), b.records());
-        assert_eq!(a.records()[..6], [1, 5, 20, 5, 0, 4]);
-        assert_eq!(a.records().len(), 6 + 5 * 8 + 20 * 8 + 5 * 16);
+        assert_eq!(a.records()[..6], [2, 5, 20, 5, 0, 4]);
+        assert_eq!(a.records().len(), 6 + 5 * 10 + 20 * 8 + 5 * 17);
     }
 
     #[test]
@@ -1195,6 +1300,101 @@ mod tests {
         // Counts come from the generated parts, so one solid too many fails the build.
         let errors = compile_within(&templates(), &freight(), Budget { solids: 67, ..Budget::CAPACITY }).unwrap_err();
         assert_eq!(errors[0].to_string(), "freight: 68 solids exceed the capacity of 67");
+    }
+
+    #[test]
+    fn decks_keep_their_slab_clear_of_paths_below() {
+        // At 360 cm the deck clears the 300 cm passage by 60 cm: room for a
+        // 50 cm girder but not a 70 cm one.
+        let with = |thickness| {
+            let mut map = overpass(360);
+            map.connections[1].op = Op::Bridge { width: 300, railings: true, thickness };
+            compile(&templates(), &map)
+        };
+        assert!(with(WALL).is_ok() && with(50).is_ok());
+        let errors: Vec<_> = with(70).unwrap_err().iter().map(|d| d.to_string()).collect();
+        assert_eq!(errors, ["overpass.connections[1]: intersects overpass.connections[0] with less than 20 cm between them: an unintended connection"]);
+        let errors = with(0).unwrap_err();
+        assert!(errors[0].to_string().contains("deck 0 cm thick is outside 5..=100 cm"), "{errors:?}");
+        // The deck hangs from the walking surface, so the listing and the
+        // part both carry the depth.
+        let g = with(50).unwrap();
+        assert!(g.listing().contains("BRIDGE  from=2.n  to=3.s  start=(0,-1200,360)  dir=(0,1)\n        width=300  run=2400  deck=50  railings=true"));
+        assert!(g.parts().iter().any(|p| p.at[2] == 310 && p.size[2] == 50));
+    }
+
+    #[test]
+    fn platforms_are_open_decks_with_railings_around_their_openings() {
+        let mut t = templates();
+        let port = |name, face| PortDef::new(name, face, 300, 300);
+        t.push(Template {
+            id: "landing".into(),
+            size: Some([600, 600, 300]),
+            ports: Some(vec![port("n", Face::North), port("s", Face::South), port("e", Face::East)]),
+            platform: Some(Platform { thickness: 30, railings: true }),
+            ..Template::default()
+        });
+        // Bend B of the freight loop as an open landing: the tunnel arrives
+        // from the south, the ramp leaves east, and the north stays railed.
+        let mut map = freight();
+        map.rooms[3].template = "landing".into();
+        let g = compile(&t, &map).unwrap();
+        let b = &g.rooms[3];
+        assert_eq!(b.platform, Some(Platform { thickness: 30, railings: true }));
+        assert!(g.listing().contains("size=(600,600,300)  platform deck=30 railings=true"));
+        let [x0, y0, z0, x1, y1, _] = b.volume();
+        let inside = |p: &Part| (x0 - 5..=x1 + 5).contains(&(p.at[0] as i32)) && (y0 - 5..=y1 + 5).contains(&(p.at[1] as i32)) && p.at[2] as i32 >= z0 - 30 && (p.at[2] as i32) <= z0;
+        let mine: Vec<_> = g.parts().into_iter().filter(|p| inside(p) && p.kind == BOX && p.turn == 0).collect();
+        // A deck 30 cm deep and five railings: the full west side, the
+        // north side, the east side either side of the ramp and the south
+        // side either side of the tunnel. No walls, ceiling or lamp.
+        let sizes: Vec<_> = mine.iter().map(|p| (p.at.map(i32::from), p.size.map(i32::from))).collect();
+        assert_eq!(
+            sizes,
+            [
+                ([-2100, 2100, 370], [600, 600, 30]),
+                ([-1500, 2095, 400], [5, 155, 100]),
+                ([-1500, 2550, 400], [5, 155, 100]),
+                ([-2100, 2700, 400], [600, 5, 100]),
+                ([-2105, 2095, 400], [5, 610, 100]),
+                ([-2100, 2095, 400], [150, 5, 100]),
+                ([-1650, 2095, 400], [150, 5, 100]),
+            ]
+        );
+        assert!(mine.iter().all(|p| p.flags & SOLID != 0 && p.flags & LIGHT == 0));
+        assert_eq!(g.budget.lights, 4);
+        // A platform's openings are at deck level, and its deck is bounded.
+        let n = &mut t[2].ports.as_mut().unwrap()[0];
+        (n.sill, n.height) = (20, 280);
+        t[2].platform = Some(Platform { thickness: 120, railings: false });
+        let errors: Vec<_> = compile(&t, &map).unwrap_err().iter().map(|d| d.to_string()).collect();
+        assert_eq!(
+            errors,
+            [
+                "templates.landing.platform.thickness: deck 120 cm thick is outside 5..=100 cm",
+                "templates.landing.ports.n.sill: a platform's openings are at deck level",
+            ]
+        );
+    }
+
+    #[test]
+    fn stairs_stay_within_the_walkable_slope() {
+        rejects(
+            |_, m| {
+                m.rooms[2].at[0] = -600;
+                m.rooms[3].at[0] = -600;
+                m.connections[2].op = Op::Stairs { width: 300, steps: 20, step_height: 20, step_depth: 0, railings: false };
+            },
+            "20 steps of 20 × 0 cm exceed the 30 cm step limit or are empty",
+        );
+        // 15 cm treads under 20 cm risers climb at 53 degrees.
+        let mut map = freight();
+        for r in &mut map.rooms[2..4] {
+            r.at[0] = -600;
+        }
+        map.connections[2].op = Op::Stairs { width: 300, steps: 20, step_height: 20, step_depth: 15, railings: false };
+        let found = errors(&templates(), &map);
+        assert!(found.contains(&"freight.connections[2][2]: 20 cm steps on 15 cm treads are steeper than the walkable limit".into()), "{found:#?}");
     }
 
     #[test]
