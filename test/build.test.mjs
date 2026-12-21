@@ -128,6 +128,20 @@ test('diagnostic hooks and diagnostic wasm exports stay out of the packed game',
   assert.equal(e.ptr(-1), e.ptr(6), 'unknown selector falls back to contact');
 });
 
+test('256 maps use compact layers and reuse memory', () => {
+  const e = load();
+  const vertices = e.init(256);
+  assert.ok(vertices > 0);
+  assert.equal(e.ptr(1) - e.ptr(0), 10 * 256 ** 2 * 4);
+  const bytes = e.memory.buffer.byteLength;
+  const deck = () => new Uint8Array(e.memory.buffer, e.ptr(0), 256 ** 2 * 4);
+  const first = deck().slice();
+  assert.ok(first.some(Boolean));
+  assert.equal(e.init(256), vertices);
+  assert.equal(e.memory.buffer.byteLength, bytes);
+  assert.deepEqual(deck(), first);
+});
+
 test('1024 maps are opt-in and a new game reuses their memory', () => {
   const small = load(), large = load();
   small.init();
