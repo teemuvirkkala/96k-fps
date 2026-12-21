@@ -753,4 +753,69 @@ mod structures {
         assert_eq!(rails, 4);
         assert!(g.parts().iter().filter(|p| p.kind == host::RAIL).all(|p| p.flags & host::SOLID == 0));
     }
+
+    // Themed maps (#154): the details and lights compiled on the host from
+    // assets/maps, expanded into the runtime's own buffers in every
+    // orientation. The routes stay walkable around solid details, which
+    // block and take shots, and the runtime bakes the same probes.
+    #[test]
+    fn themed_maps_stay_walkable_and_bake_the_same_probes() {
+        use crate::rooms::{lights as host_lights, maps};
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps");
+        let catalog = maps::load(&dir, "assets/maps").unwrap();
+        let routes: [(&str, &[&[&str]]); 2] = [
+            ("depot", &[&["fork", "fork.n", "cargo.s", "cargo", "cargo.n", "join.s", "join"], &["fork", "fork.w", "service/a.e", "service/a", "service/a.n", "service/b.s", "service/b", "service/b.e", "join.w", "join"]]),
+            ("crossing", &[&["w", "w.e", "e.w", "e", "e.n", "ne.s", "ne", "ne.w", "n.e", "n"], &["n", "n.s", "s.n", "s"]]),
+        ];
+        for (id, stops) in routes {
+            for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
+                let mut src = catalog.map(id).unwrap().clone();
+                src.map = transformed(&src.map, turn, offset);
+                let m = catalog.compile(&src).unwrap();
+                let s = world(&m.parts, 0);
+                let c = &s.collision;
+                assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "{id} turn {turn}");
+                for stops in stops {
+                    let mut stops = route(&m.graph, stops);
+                    follow(&s, &stops);
+                    stops.reverse();
+                    follow(&s, &stops);
+                }
+                // Walk at a support: the body stops at its face and a shot
+                // from there meets it.
+                let support = m.placements.iter().find(|p| p.fixture == "support" && p.solid).unwrap();
+                let b = support.boxes[0];
+                let host = m.hosts[support.host].volume;
+                let centre = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2];
+                // It stands against the nearest wall: approach from the
+                // other side, starting 1 m out from its face.
+                let gap = |k: usize| [b[k] - host[k], host[k + 3] - b[k + 3]];
+                let axis = (0..2).min_by_key(|&k| gap(k)[0].min(gap(k)[1])).unwrap();
+                let sign = if gap(axis)[1] < gap(axis)[0] { -1 } else { 1 };
+                let face = if sign > 0 { b[axis + 3] } else { b[axis] };
+                let mut from = [centre[0], centre[1], b[2]];
+                from[axis] = face + sign * 100;
+                let mut p = player(cm(from));
+                let target = cm([centre[0], centre[1], b[2]]);
+                assert!(!walk(&s, &mut p, [target[0], target[1]]), "{id} turn {turn}: walked through {b:?}");
+                let face = face as f32 / 100.;
+                assert!(near(ab(p.pos[axis] - face), PLAYER_RADIUS), "{id} turn {turn}: {:?} {face}", p.pos);
+                let mut dir = [0.; 3];
+                dir[axis] = -sign as f32;
+                let eye = [cm(from)[0], cm(from)[1], b[2] as f32 / 100. + 1.];
+                assert!(near(aim(&s, eye, dir), 1.), "{id} turn {turn}");
+                // The runtime's lights module bakes the host's probes.
+                let hosts: Vec<_> = m.hosts.iter().map(|h| crate::lights::Host { volume: h.volume, level: h.level }).collect();
+                let lights: Vec<_> = m
+                    .lights
+                    .iter()
+                    .map(|l| crate::lights::Light { at: l.at, rgb: l.rgb, intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: l.host, cover: l.cover })
+                    .collect();
+                let (mut ours, mut theirs) = (vec![], vec![]);
+                crate::lights::bake(&hosts, &lights, m.levels.len(), |level, x, y, h, p, rgb| ours.push((level, x, y, h, p, rgb)));
+                host_lights::bake(&m.hosts, &m.lights, m.levels.len(), |level, x, y, h, p, rgb| theirs.push((level, x, y, h, p, rgb)));
+                assert!(!ours.is_empty() && ours == theirs, "{id} turn {turn}");
+            }
+        }
+    }
 }

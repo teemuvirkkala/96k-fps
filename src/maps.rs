@@ -5,7 +5,9 @@
 // JSON parser, no source names and no editor metadata.
 // The build script uses only part of this API; tests and tools use the rest.
 #![allow(dead_code)]
-use super::graph::{self, Diagnostic, Edge, Face, Graph, Map, Op, PortDef, RoomDef, Template, MAX_COORD, WALL};
+use super::graph::{self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, PortDef, RoomDef, Template, MAX_COORD, WALL};
+use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
+use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -16,6 +18,29 @@ pub const OBJECT_VERSION: i16 = 1;
 pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
 pub const MAX_OBJECTS: usize = 32;
+pub const MAX_FIXTURES: usize = 16;
+pub const MAX_THEMES: usize = 16;
+pub const MAX_BOXES: usize = 8;
+pub const MAX_ITEMS: usize = 16;
+/// Details one theme may expand to, checked before anything is placed.
+pub const MAX_DETAILS: usize = 48;
+pub const MAX_REPEAT: i32 = 32;
+/// Nesting of repeat and scatter.
+pub const MAX_DEPTH: usize = 4;
+/// Tries per scatter copy before the compiler gives up.
+pub const SCATTER_TRIES: usize = 8;
+/// Depth kept clear in front of every doorway, and at both ends of a
+/// themed corridor.
+pub const KEEP: i32 = 100;
+/// A solid detail stands within this distance of a wall, or entirely above
+/// HEADROOM, so the middle of every room and corridor stays walkable.
+pub const BAND: i32 = 60;
+pub const HEADROOM: i32 = 200;
+/// A boost's reserved space: the body standing on it.
+pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
+pub const DECOR_VERSION: i16 = 1;
+/// The default lamp of a room without themed lights.
+pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: [255, 236, 210], intensity: 100, radius: 1200, shadow: true };
 
 // ----- JSON -----
 
@@ -334,6 +359,18 @@ impl<'a> Obj<'a> {
         Some(s)
     }
 
+    /// An optional ID: absent gives Some(None), invalid gives None.
+    fn id_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
+        if self.fields.iter().any(|(k, _)| k == key) { self.id(key, e).map(Some) } else { Some(None) }
+    }
+
+    fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>> {
+        match self.get("seed") {
+            None => Some(None),
+            Some(v) => int_of(v, SEED, self.file, &self.field("seed"), e).map(|s| Some(s as u16)),
+        }
+    }
+
     fn triple(&mut self, key: &'static str, e: &mut Errors) -> Option<[i32; 3]> {
         let v = self.need(key, e)?;
         triple_of(v, self.file, &self.field(key), e)
@@ -433,12 +470,109 @@ pub enum ObjectDef {
     Cargo { room: String, at: [i32; 3], size: [i32; 3] },
 }
 
+/// One box of a fixture: centre of its base and its size, in the fixture's
+/// own frame, and its render layers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FixtureBox {
+    pub at: [i32; 3],
+    pub size: [i32; 3],
+    pub mat: [i8; 3],
+}
+
+/// What a light fixture emits, from `at` in the fixture's frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Emitter {
+    pub at: [i32; 3],
+    pub rgb: [u8; 3],
+    pub intensity: u16,
+    pub radius: u16,
+    pub shadow: bool,
+}
+
+/// A reusable detail: a few boxes, whether they block, and an optional light.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Fixture {
+    pub id: String,
+    pub boxes: Vec<FixtureBox>,
+    pub solid: bool,
+    pub light: Option<Emitter>,
+}
+
+/// Render layers by name: [side, bottom, top].
+pub const MATERIALS: [(&str, [i8; 3]); 4] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("steel", [8, 8, 8])];
+
+/// One theme operation. Leaves place a fixture at a point relative to an
+/// anchor of the host's clear volume; `repeat` and `scatter` copy an item.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Item {
+    Place {
+        fixture: String,
+        /// Placed as a light (`light`) or as a detail (`prefab`).
+        light: bool,
+        at: [i32; 3],
+        /// −1, 0 or 1 per local axis: the low side, the centre or the high
+        /// side of the host's clear volume. Z −1 is the floor, 1 the ceiling.
+        anchor: [i32; 3],
+        turn: u8,
+        rgb: Option<[u8; 3]>,
+        intensity: Option<u16>,
+        solid: Option<bool>,
+    },
+    Repeat { count: i32, offset: [i32; 3], item: Box<Node> },
+    /// `count` copies, each moved by a seeded offset within ±`spread` in
+    /// 10 cm steps, redrawn while it would block a doorway or overlap.
+    Scatter { count: i32, spread: [i32; 3], item: Box<Node> },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub item: Item,
+    /// Field path in the theme file, for diagnostics.
+    pub path: String,
+}
+
+impl Node {
+    /// Details this item places, before any is.
+    fn count(&self) -> usize {
+        match &self.item {
+            Item::Place { .. } => 1,
+            Item::Repeat { count, item, .. } | Item::Scatter { count, item, .. } => *count as usize * item.count(),
+        }
+    }
+}
+
+/// A named set of lights and details for rooms and corridors.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    pub id: String,
+    pub file: String,
+    pub items: Vec<Node>,
+}
+
+/// The decoration fields of a template, resolved along `extends` like its
+/// size: the nearest definition wins.
+#[derive(Clone, Debug, Default)]
+struct TemplateDecor {
+    extends: Option<String>,
+    theme: Option<String>,
+    seed: Option<u16>,
+}
+
+/// A room as written: definition, optional seed and theme, source location.
+#[derive(Clone, Debug)]
+struct RoomSrc {
+    def: RoomDef,
+    seed: Option<u16>,
+    theme: Option<String>,
+    at: String,
+}
+
 /// Rooms, connections and objects as written in a map or an assembly, each
 /// with the source location that diagnostics point to.
 #[derive(Clone, Debug, Default)]
 struct Body {
-    rooms: Vec<(RoomDef, Option<u16>, String)>,
-    connections: Vec<(Edge, String)>,
+    rooms: Vec<RoomSrc>,
+    connections: Vec<(Edge, String, Option<String>)>,
     objects: Vec<(String, ObjectDef, String)>,
 }
 
@@ -459,6 +593,9 @@ pub struct MapSource {
     /// Optional decoration seed of the map (default 0) and of each room.
     pub seed: u16,
     pub seeds: Vec<Option<u16>>,
+    /// Theme named by each room instance, and by each connection.
+    pub themes: Vec<Option<String>>,
+    pub connection_themes: Vec<Option<String>>,
     pub objects: Vec<(String, ObjectDef)>,
     rooms_at: Vec<String>,
     connections_at: Vec<String>,
@@ -472,13 +609,43 @@ pub struct Catalog {
     pub templates: Vec<Template>,
     pub assemblies: Vec<Assembly>,
     pub maps: Vec<MapSource>,
+    pub fixtures: Vec<Fixture>,
+    pub themes: Vec<Theme>,
     file: String,
     template_files: BTreeMap<String, String>,
+    template_decor: BTreeMap<String, TemplateDecor>,
 }
 
 impl Catalog {
     pub fn map(&self, id: &str) -> Option<&MapSource> {
         self.maps.iter().find(|m| m.map.id == id)
+    }
+
+    pub fn fixture(&self, id: &str) -> Option<&Fixture> {
+        self.fixtures.iter().find(|f| f.id == id)
+    }
+
+    pub fn theme(&self, id: &str) -> Option<&Theme> {
+        self.themes.iter().find(|t| t.id == id)
+    }
+
+    /// A template's theme and seed: the nearest along `extends`, with the
+    /// file that set the theme.
+    fn template_decor(&self, id: &str) -> (Option<(String, String)>, Option<u16>) {
+        let (mut theme, mut seed, mut cur, mut seen) = (None, None, Some(id.to_string()), vec![]);
+        while let Some(t) = cur {
+            if seen.contains(&t) {
+                break;
+            }
+            let Some(d) = self.template_decor.get(&t) else { break };
+            if theme.is_none() {
+                theme = d.theme.clone().map(|th| (th, format!("{}: theme", self.template_files[&t])));
+            }
+            seed = seed.or(d.seed);
+            seen.push(t);
+            cur = d.extends.clone();
+        }
+        (theme, seed)
     }
 }
 
@@ -534,10 +701,20 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     let maps = o.ids("maps", true, &mut e);
     let templates = o.ids("templates", true, &mut e);
     let assemblies = o.ids("assemblies", false, &mut e);
+    let fixtures = o.ids("fixtures", false, &mut e);
+    let themes = o.ids("themes", false, &mut e);
     o.finish(&mut e);
-    let (Some(default), Some(map_ids), Some(template_ids), Some(assembly_ids)) = (default, maps, templates, assemblies) else {
+    let (Some(default), Some(map_ids), Some(template_ids), Some(assembly_ids), Some(fixture_ids), Some(theme_ids)) =
+        (default, maps, templates, assemblies, fixtures, themes)
+    else {
         return fail(e);
     };
+    if fixture_ids.len() > MAX_FIXTURES {
+        e.at(&file, "fixtures", format!("{} fixtures exceed {MAX_FIXTURES}", fixture_ids.len()));
+    }
+    if theme_ids.len() > MAX_THEMES {
+        e.at(&file, "themes", format!("{} themes exceed {MAX_THEMES}", theme_ids.len()));
+    }
     if !map_ids.contains(&default) {
         e.at(&file, "default", format!("`{default}` is not listed in maps"));
     }
@@ -553,14 +730,36 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         templates: vec![],
         assemblies: vec![],
         maps: vec![],
+        fixtures: vec![],
+        themes: vec![],
         file: file.clone(),
         template_files: BTreeMap::new(),
+        template_decor: BTreeMap::new(),
     };
+    for id in &fixture_ids {
+        if let Some((file, v)) = read(dir, label, &format!("fixtures/{id}.json"), &mut e) {
+            if let Some(f) = fixture(&file, &v, id, &mut e) {
+                catalog.fixtures.push(f);
+            }
+        }
+    }
+    for id in &theme_ids {
+        if let Some((file, v)) = read(dir, label, &format!("themes/{id}.json"), &mut e) {
+            if let Some(t) = theme(&file, &v, id, &catalog.fixtures, &mut e) {
+                catalog.themes.push(t);
+            }
+        }
+    }
+    let known_theme = |id: &str| theme_ids.iter().any(|t| t == id);
     for id in &template_ids {
         let rel = format!("rooms/{id}.json");
         if let Some((file, v)) = read(dir, label, &rel, &mut e) {
-            if let Some(t) = template(&file, &v, id, &mut e) {
+            if let Some((t, decor)) = template(&file, &v, id, &mut e) {
+                if let Some(th) = decor.theme.as_deref().filter(|th| !known_theme(th)) {
+                    e.at(&file, "theme", format!("unknown theme `{th}`"));
+                }
                 catalog.template_files.insert(id.clone(), file);
+                catalog.template_decor.insert(id.clone(), decor);
                 catalog.templates.push(t);
             }
         }
@@ -578,6 +777,13 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     for id in &map_ids {
         if let Some((file, v)) = read(dir, label, &format!("{id}.json"), &mut e) {
             if let Some(m) = map(&file, &v, id, &catalog.assemblies, &mut e) {
+                let named = m.themes.iter().zip(&m.rooms_at).map(|(t, at)| (t, format!("{at}.theme")));
+                let routes = m.connection_themes.iter().zip(&m.connections_at).map(|(t, at)| (t, format!("{at}[2].theme")));
+                for (th, at) in named.chain(routes) {
+                    if let Some(th) = th.as_deref().filter(|th| !known_theme(th)) {
+                        e.at(&at, "", format!("unknown theme `{th}`"));
+                    }
+                }
                 catalog.maps.push(m);
             }
         }
@@ -585,7 +791,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     if e.0.is_empty() { Ok(catalog) } else { fail(e) }
 }
 
-fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Template> {
+fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template, TemplateDecor)> {
     let mut o = header(file, v, Some(id), e)?;
     let extends = match o.get("extends") {
         None => Some(None),
@@ -596,8 +802,195 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Template> 
         None => Some(None),
         Some(v) => ports(file, v, e).map(Some),
     };
+    let theme = o.id_opt("theme", e);
+    let seed = o.seed_opt(e);
     o.finish(e);
-    Some(Template { id: id.into(), extends: extends?, size: size?, ports: ports? })
+    let extends = extends?;
+    let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed? };
+    Some((Template { id: id.into(), extends, size: size?, ports: ports? }, decor))
+}
+
+fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
+    let mut o = header(file, v, Some(id), e)?;
+    let mut boxes = vec![];
+    let mut ok = true;
+    if let Some(v) = o.need("boxes", e) {
+        let items = array(file, "boxes", v, e);
+        if items.is_empty() || items.len() > MAX_BOXES {
+            e.at(file, "boxes", format!("list 1–{MAX_BOXES} boxes"));
+            ok = false;
+        }
+        for (i, bv) in items.iter().enumerate() {
+            let Some(mut b) = Obj::new(file, format!("boxes[{i}]"), bv, e) else {
+                ok = false;
+                continue;
+            };
+            let at = b.triple("at", e);
+            let size = b.triple("size", e);
+            let mat = b.string("material", e).and_then(|m| {
+                let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
+                if found.is_none() {
+                    let names: Vec<_> = MATERIALS.iter().map(|(n, _)| *n).collect();
+                    e.at(file, &b.field("material"), format!("unknown material `{m}`: {}", names.join(", ")));
+                }
+                found
+            });
+            if let Some(size) = size.filter(|s| s.iter().any(|&n| n <= 0) || s[0] % 2 != 0 || s[1] % 2 != 0) {
+                e.at(file, &b.field("size"), format!("{size:?}: positive, with even X and Y extents"));
+                ok = false;
+            }
+            b.finish(e);
+            match (at, size, mat) {
+                (Some(at), Some(size), Some(mat)) => boxes.push(FixtureBox { at, size, mat }),
+                _ => ok = false,
+            }
+        }
+    }
+    let solid = o.flag("solid", e);
+    let light = match o.get("light") {
+        None => Some(None),
+        Some(lv) => Obj::new(file, "light".into(), lv, e).and_then(|mut l| {
+            let at = l.triple_opt("at", e);
+            let rgb = l.need("rgb", e).and_then(|v| rgb_of(v, file, &l.field("rgb"), e));
+            let intensity = l.int("intensity", (1, 400), e);
+            let radius = l.int("radius", (100, 3000), e);
+            let shadow = l.flag("shadows", e);
+            l.finish(e);
+            Some(Emitter { at: at?.unwrap_or([0; 3]), rgb: rgb?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow? })
+        }).map(Some),
+    };
+    o.finish(e);
+    (ok).then_some(())?;
+    Some(Fixture { id: id.into(), boxes, solid: solid?, light: light? })
+}
+
+fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
+    match v {
+        Json::Array(items) if items.len() == 3 => {
+            let mut out = [0; 3];
+            for (i, item) in items.iter().enumerate() {
+                out[i] = int_of(item, (0, 255), file, &format!("{path}[{i}]"), e)? as u8;
+            }
+            Some(out)
+        }
+        _ => {
+            e.at(file, path, "expected [red, green, blue] in 0–255");
+            None
+        }
+    }
+}
+
+fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -> Option<Theme> {
+    let mut o = header(file, v, Some(id), e)?;
+    let mut items = vec![];
+    let mut ok = true;
+    if let Some(v) = o.need("items", e) {
+        let list = array(file, "items", v, e);
+        if list.is_empty() || list.len() > MAX_ITEMS {
+            e.at(file, "items", format!("list 1–{MAX_ITEMS} items"));
+            ok = false;
+        }
+        for (i, iv) in list.iter().enumerate() {
+            match item(file, &format!("items[{i}]"), iv, 1, fixtures, e) {
+                Some(n) => items.push(n),
+                None => ok = false,
+            }
+        }
+    }
+    o.finish(e);
+    let total: usize = items.iter().map(Node::count).sum();
+    if ok && total > MAX_DETAILS {
+        e.at(file, "items", format!("expands to {total} details; at most {MAX_DETAILS}"));
+        ok = false;
+    }
+    ok.then(|| Theme { id: id.into(), file: file.into(), items })
+}
+
+fn item(file: &str, path: &str, v: &Json, depth: usize, fixtures: &[Fixture], e: &mut Errors) -> Option<Node> {
+    let mut o = Obj::new(file, path.into(), v, e)?;
+    let op = o.string("op", e)?;
+    let item = match op.as_str() {
+        "light" | "prefab" => {
+            let light = op == "light";
+            let fixture = if light { o.id("fixture", e) } else { o.id("id", e) };
+            let at = o.triple("at", e);
+            let anchor = match o.get("anchor") {
+                None => Some([0, 0, -1]),
+                Some(v) => match v {
+                    Json::Array(a) if a.len() == 3 && a.iter().all(|n| matches!(n, Json::Int(-1..=1))) => {
+                        Some([0, 1, 2].map(|k| if let Json::Int(n) = a[k] { n as i32 } else { 0 }))
+                    }
+                    _ => {
+                        e.at(file, &o.field("anchor"), "expected [x, y, z], each −1, 0 or 1");
+                        None
+                    }
+                },
+            };
+            let turn = o.int_or("turn", (0, 3), 0, e);
+            let (rgb, intensity, solid) = if light {
+                let rgb = match o.get("rgb") {
+                    None => Some(None),
+                    Some(v) => rgb_of(v, file, &o.field("rgb"), e).map(Some),
+                };
+                let intensity = match o.get("intensity") {
+                    None => Some(None),
+                    Some(v) => int_of(v, (1, 400), file, &o.field("intensity"), e).map(|n| Some(n as u16)),
+                };
+                (rgb, intensity, Some(None))
+            } else {
+                let solid = match o.get("solid") {
+                    None => Some(None),
+                    Some(_) => o.flag("solid", e).map(Some),
+                };
+                (Some(None), Some(None), solid)
+            };
+            let key = if light { "fixture" } else { "id" };
+            if let Some(f) = &fixture {
+                match fixtures.iter().find(|x| x.id == *f) {
+                    None => e.at(file, &o.field(key), format!("unknown fixture `{f}`")),
+                    Some(x) if x.light.is_some() != light => {
+                        let what = if light { "has no light: place it with `prefab`" } else { "is a light: place it with `light`" };
+                        e.at(file, &o.field(key), format!("fixture `{f}` {what}"));
+                    }
+                    _ => {}
+                }
+            }
+            match (fixture, at, anchor, turn, rgb, intensity, solid) {
+                (Some(fixture), Some(at), Some(anchor), Some(turn), Some(rgb), Some(intensity), Some(solid)) => {
+                    Some(Item::Place { fixture, light, at, anchor, turn: turn as u8, rgb, intensity, solid })
+                }
+                _ => None,
+            }
+        }
+        "repeat" | "scatter" => {
+            let count = o.int("count", (1, MAX_REPEAT), e);
+            let vector = if op == "repeat" { o.triple("offset", e) } else { o.triple("spread", e) };
+            if op == "scatter" {
+                if let Some(s) = vector.filter(|s| s.iter().any(|&n| n < 0 || n % 10 != 0)) {
+                    e.at(file, &o.field("spread"), format!("{s:?}: whole multiples of 10 cm, not negative"));
+                }
+            }
+            let child = match o.need("item", e) {
+                Some(_) if depth >= MAX_DEPTH => {
+                    e.at(file, &o.field("item"), format!("nested deeper than {MAX_DEPTH}"));
+                    None
+                }
+                Some(v) => item(file, &o.field("item"), v, depth + 1, fixtures, e),
+                None => None,
+            };
+            match (count, vector, child) {
+                (Some(count), Some(v), Some(child)) if op == "repeat" => Some(Item::Repeat { count, offset: v, item: Box::new(child) }),
+                (Some(count), Some(v), Some(child)) => Some(Item::Scatter { count, spread: v, item: Box::new(child) }),
+                _ => None,
+            }
+        }
+        other => {
+            e.at(file, &o.field("op"), format!("unknown operation `{other}`: light, prefab, repeat or scatter"));
+            None
+        }
+    };
+    o.finish(e);
+    Some(Node { item: item?, path: path.into() })
 }
 
 fn ports(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<PortDef>> {
@@ -652,14 +1045,12 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
             let at = r.triple("at", e);
             let turn = r.int_or("turn", (0, 3), 0, e);
             let size = r.triple_opt("size", e);
-            let seed = match r.get("seed") {
-                None => Some(None),
-                Some(v) => int_of(v, SEED, file, &r.field("seed"), e).map(|s| Some(s as u16)),
-            };
+            let seed = r.seed_opt(e);
+            let theme = r.id_opt("theme", e);
             r.finish(e);
-            if let (Some(id), Some(template), Some(at), Some(turn), Some(size), Some(seed)) = (id, template, at, turn, size, seed) {
-                let room = RoomDef { id, template, at, turn: turn as u8, size };
-                b.rooms.push((room, seed, format!("{file}: {path}")));
+            if let (Some(id), Some(template), Some(at), Some(turn), Some(size), Some(seed), Some(theme)) = (id, template, at, turn, size, seed, theme) {
+                let def = RoomDef { id, template, at, turn: turn as u8, size };
+                b.rooms.push(RoomSrc { def, seed, theme, at: format!("{file}: {path}") });
             }
         }
     }
@@ -671,8 +1062,8 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                     let from = str_of(&items[0], file, &format!("{path}[0]"), e);
                     let to = str_of(&items[1], file, &format!("{path}[1]"), e);
                     let op = operator(file, &format!("{path}[2]"), &items[2], e);
-                    if let (Some(from), Some(to), Some(op)) = (from, to, op) {
-                        b.connections.push((Edge { from, to, op }, format!("{file}: {path}")));
+                    if let (Some(from), Some(to), Some((op, theme))) = (from, to, op) {
+                        b.connections.push((Edge { from, to, op }, format!("{file}: {path}"), theme));
                     }
                 }
                 _ => e.at(file, &path, "expected [from, to, operator]"),
@@ -730,9 +1121,18 @@ fn array<'a>(file: &str, path: &str, v: &'a Json, e: &mut Errors) -> &'a [Json] 
     }
 }
 
-fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<Op> {
+/// An operator and the theme of a corridor.
+fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Option<String>)> {
     let mut o = Obj::new(file, path.into(), v, e)?;
     let name = o.string("op", e)?;
+    let theme = if name == "corridor" {
+        o.id_opt("theme", e)?
+    } else {
+        if o.get("theme").is_some() {
+            e.at(file, &o.field("theme"), "themes apply to rooms and corridors");
+        }
+        None
+    };
     let op = match name.as_str() {
         "join" => Some(Op::Join),
         "corridor" => o.int("width", LENGTH, e).map(|width| Op::Corridor { width }),
@@ -770,7 +1170,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<Op> {
         }
     };
     o.finish(e);
-    op
+    op.map(|op| (op, theme))
 }
 
 fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) -> Option<MapSource> {
@@ -822,14 +1222,16 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
             id: id.into(),
             spawn,
             exit,
-            rooms: body.rooms.iter().map(|r| r.0.clone()).collect(),
+            rooms: body.rooms.iter().map(|r| r.def.clone()).collect(),
             connections: body.connections.iter().map(|c| c.0.clone()).collect(),
         },
         file: file.into(),
         seed: seed as u16,
-        seeds: body.rooms.iter().map(|r| r.1).collect(),
+        seeds: body.rooms.iter().map(|r| r.seed).collect(),
+        themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
+        connection_themes: body.connections.iter().map(|c| c.2.clone()).collect(),
         objects,
-        rooms_at: body.rooms.into_iter().map(|r| r.2).collect(),
+        rooms_at: body.rooms.into_iter().map(|r| r.at).collect(),
         connections_at: body.connections.into_iter().map(|c| c.1).collect(),
         objects_at,
     })
@@ -843,20 +1245,21 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
         Some((room, port)) => format!("{}.{port}", name(room)),
         None => name(p),
     };
-    for (r, seed, src) in &asm.body.rooms {
+    for src in &asm.body.rooms {
+        let r = &src.def;
         let [x, y] = graph::rotate([r.at[0], r.at[1]], turn);
-        let room = RoomDef {
+        let def = RoomDef {
             id: name(&r.id),
             template: r.template.clone(),
             at: [at[0] + x, at[1] + y, at[2] + r.at[2]],
             turn: (r.turn + turn) % 4,
             size: r.size,
         };
-        out.rooms.push((room, *seed, format!("{via}{src}")));
+        out.rooms.push(RoomSrc { def, seed: src.seed, theme: src.theme.clone(), at: format!("{via}{}", src.at) });
     }
-    for (c, src) in &asm.body.connections {
+    for (c, src, theme) in &asm.body.connections {
         let edge = Edge { from: port(&c.from), to: port(&c.to), op: c.op };
-        out.connections.push((edge, format!("{via}{src}")));
+        out.connections.push((edge, format!("{via}{src}"), theme.clone()));
     }
     for (id, o, src) in &asm.body.objects {
         let o = match o {
@@ -898,6 +1301,82 @@ pub struct Compiled {
     pub graph: Graph,
     pub seeds: Vec<u16>,
     pub objects: Vec<Object>,
+    /// Rooms, then connectors: their clear volumes and probe levels.
+    pub hosts: Vec<Host>,
+    /// Floor elevation of each probe level, low to high.
+    pub levels: Vec<i32>,
+    /// Theme, seed and theme file of each themed host.
+    pub themed: Vec<(usize, String, u16)>,
+    pub lights: Vec<Light>,
+    pub placements: Vec<Placement>,
+    /// The graph's parts without the lamps of rooms that bring their own
+    /// lights, then every placed detail.
+    pub parts: Vec<Part>,
+    pub budget: Budget,
+}
+
+/// A fixture placed by a theme, in world space.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Placement {
+    pub host: usize,
+    pub fixture: String,
+    /// World bounds of each of its boxes as [x0, y0, z0, x1, y1, z1].
+    pub boxes: Vec<[i32; 6]>,
+    pub solid: bool,
+    /// Index into `Compiled::lights`.
+    pub light: Option<usize>,
+    /// Theme file and item that placed it.
+    pub source: String,
+}
+
+/// A host's local frame: floor centre, quarter turn, local [X, Y, Z]
+/// extents, and the spaces its details must leave free.
+struct Frame {
+    name: String,
+    origin: [i32; 3],
+    turn: u8,
+    size: [i32; 3],
+    volume: [i32; 6],
+    /// Local axes that end at walls a solid detail may stand against.
+    band: [bool; 2],
+    keep: Vec<([i32; 6], String)>,
+}
+
+impl Frame {
+    fn world(&self, p: [i32; 3]) -> [i32; 3] {
+        let [x, y] = graph::rotate([p[0], p[1]], self.turn);
+        [self.origin[0] + x, self.origin[1] + y, self.origin[2] + p[2]]
+    }
+}
+
+fn overlaps(a: &[i32; 6], b: &[i32; 6]) -> bool {
+    (0..3).all(|k| a[k] < b[k + 3] && b[k] < a[k + 3])
+}
+
+/// Seeded draws for `scatter`: one stream per host.
+struct Rng(u32);
+
+impl Rng {
+    fn new(seed: u16) -> Rng {
+        Rng((seed as u32).wrapping_mul(0x9e37_79b9) ^ 0x5eed)
+    }
+
+    /// A multiple of 10 in ±spread.
+    fn offset(&mut self, spread: i32) -> i32 {
+        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let steps = spread / 10;
+        ((self.0 >> 8) % (2 * steps as u32 + 1)) as i32 * 10 - spread
+    }
+}
+
+/// A fixture placed while a theme expands: its boxes and emitter in world
+/// space and where it came from.
+struct Placed<'a> {
+    fixture: &'a Fixture,
+    node: &'a Node,
+    boxes: Vec<[i32; 6]>,
+    emitter: Option<[i32; 3]>,
+    solid: bool,
 }
 
 /// A room's own seed, or one mixed from the map seed and the room ID, so
@@ -1010,10 +1489,313 @@ impl Catalog {
         if !e.0.is_empty() {
             return Err(e.0);
         }
-        let seeds = graph.rooms.iter().zip(&src.seeds).map(|(r, s)| s.unwrap_or_else(|| room_seed(src.seed, &r.id))).collect();
-        Ok(Compiled { graph, seeds, objects })
+        let seeds: Vec<u16> = graph
+            .rooms
+            .iter()
+            .zip(&src.seeds)
+            .map(|(r, s)| s.or_else(|| self.template_decor(&graph.templates[r.template]).1).unwrap_or_else(|| room_seed(src.seed, &r.id)))
+            .collect();
+        self.decorate(src, graph, seeds, objects)
+    }
+
+    /// Place each themed host's details and lights, keep the default lamp
+    /// where a room brings no light, derive light coverage and check the
+    /// clearances, the phone limits and the runtime budget.
+    fn decorate(&self, src: &MapSource, graph: Graph, seeds: Vec<u16>, objects: Vec<Object>) -> Result<Compiled, Vec<Diagnostic>> {
+        let mut e = Errors::default();
+        let rooms = graph.rooms.len();
+        // Hosts and their probe levels.
+        let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.volume(), true)).collect();
+        volumes.extend(graph.connectors.iter().map(|c| (c.volume(), c.kind != Kind::Join)));
+        let mut levels: Vec<i32> = volumes.iter().filter(|v| v.1).map(|v| v.0[2]).collect();
+        levels.sort();
+        levels.dedup();
+        let hosts: Vec<Host> = volumes
+            .iter()
+            .map(|&(volume, probed)| Host { volume, level: if probed { levels.binary_search(&volume[2]).unwrap() as u8 } else { NO_LEVEL } })
+            .collect();
+        let name = |h: usize| match h.checked_sub(rooms) {
+            None => format!("room `{}`", graph.rooms[h].id),
+            Some(c) => {
+                let e = &src.map.connections[c];
+                format!("corridor `{}` → `{}`", e.from, e.to)
+            }
+        };
+
+        // Which theme each host takes, from where, and its seed.
+        let mut jobs: Vec<(usize, &Theme, String, u16)> = vec![];
+        for (i, r) in graph.rooms.iter().enumerate() {
+            let chosen = match &src.themes[i] {
+                Some(t) => Some((t.clone(), format!("{}.theme", src.rooms_at[i]))),
+                None => self.template_decor(&graph.templates[r.template]).0,
+            };
+            if let Some((t, at)) = chosen {
+                jobs.push((i, self.theme(&t).expect("checked at load"), at, seeds[i]));
+            }
+        }
+        for (c, t) in src.connection_themes.iter().enumerate() {
+            if let Some(t) = t {
+                let edge = &src.map.connections[c];
+                let seed = room_seed(src.seed, &format!("{}>{}", edge.from, edge.to));
+                jobs.push((rooms + c, self.theme(t).expect("checked at load"), format!("{}[2].theme", src.connections_at[c]), seed));
+            }
+        }
+
+        let mut lights: Vec<Light> = vec![];
+        let mut placements: Vec<Placement> = vec![];
+        let mut details: Vec<Part> = vec![];
+        let mut lit = vec![false; rooms];
+        let mut themed = vec![];
+        for (h, theme, at, seed) in jobs {
+            let frame = self.frame(&graph, &objects, h);
+            let mut rng = Rng::new(seed);
+            let mut placed: Vec<Placed> = vec![];
+            for node in &theme.items {
+                if let Err((path, message)) = self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed) {
+                    e.at(&format!("{}: {path}", theme.file), "", format!("{message} in {} ({at})", frame.name));
+                    break;
+                }
+            }
+            themed.push((h, theme.id.clone(), seed));
+            for p in placed {
+                let light = p.fixture.light.map(|l| {
+                    let Item::Place { rgb, intensity, .. } = &p.node.item else { unreachable!() };
+                    lights.push(Light {
+                        at: p.emitter.unwrap(),
+                        rgb: rgb.unwrap_or(l.rgb),
+                        intensity: intensity.unwrap_or(l.intensity),
+                        radius: l.radius,
+                        shadow: l.shadow,
+                        host: h as u8,
+                        cover: 0,
+                    });
+                    if h < rooms {
+                        lit[h] = true;
+                    }
+                    lights.len() - 1
+                });
+                for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate() {
+                    let flags = FIT | if p.solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
+                    details.push(Part::new(BOX, [b[0], b[1], b[2]], [b[3] - b[0], b[4] - b[1], b[5] - b[2]], fb.mat, flags));
+                }
+                placements.push(Placement {
+                    host: h,
+                    fixture: p.fixture.id.clone(),
+                    boxes: p.boxes,
+                    solid: p.solid,
+                    light,
+                    source: format!("{}: {}", theme.file, p.node.path),
+                });
+            }
+        }
+        if !e.0.is_empty() {
+            return Err(e.0);
+        }
+        // Rooms without a themed light keep the default lamp.
+        for (i, r) in graph.rooms.iter().enumerate().filter(|(i, _)| !lit[*i]) {
+            let [cx, cy, _] = r.origin;
+            let l = LAMP;
+            lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb, intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
+        }
+        // Coverage: a light reaches its own host and the neighbours it opens
+        // onto within its radius, never a host behind a floor or a wall.
+        for l in &mut lights {
+            l.cover = 1 << l.host;
+            let r2 = l.radius as i64 * l.radius as i64;
+            for n in neighbours(&graph, l.host as usize) {
+                if distance2(l.at, &hosts[n].volume) < r2 {
+                    l.cover |= 1 << n;
+                }
+            }
+        }
+        for h in 0..hosts.len() {
+            let reach: Vec<&Light> = lights.iter().filter(|l| l.cover >> h & 1 != 0).collect();
+            let shadows = reach.iter().filter(|l| l.shadow).count();
+            if reach.len() > HOST_LIGHTS {
+                e.at(&src.file, "", format!("{} is reached by {} lights; phones shade at most {HOST_LIGHTS}", name(h), reach.len()));
+            }
+            if shadows > HOST_SHADOWS {
+                e.at(&src.file, "", format!("{} is reached by {shadows} shadow-casting lights; phones keep at most {HOST_SHADOWS} shadow maps", name(h)));
+            }
+        }
+        let mut parts = graph.parts_lit(|i| !lit[i]);
+        parts.extend(details);
+        let n = Count::of(&parts);
+        let budget = Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices };
+        let cap = Budget::CAPACITY;
+        for (what, used, limit) in [
+            ("solids", budget.solids, cap.solids),
+            ("supports", budget.supports, cap.supports),
+            ("lights", budget.lights, cap.lights),
+            ("vertices", budget.vertices, cap.vertices),
+        ] {
+            if used > limit {
+                e.at(&src.file, "", format!("decorated map needs {used} {what}; the runtime has {limit}"));
+            }
+        }
+        if !e.0.is_empty() {
+            return Err(e.0);
+        }
+        Ok(Compiled { graph, seeds, objects, hosts, levels, themed, lights, placements, parts, budget })
+    }
+
+    /// The frame of host `h`: a room's floor centre and turn, or for a
+    /// corridor the midpoint of its floor with local +Y along the written
+    /// direction, local X across its width and Z up to its clearance.
+    fn frame(&self, graph: &Graph, objects: &[Object], h: usize) -> Frame {
+        let rooms = graph.rooms.len();
+        let mut keep = vec![];
+        if h < rooms {
+            let r = &graph.rooms[h];
+            let v = r.volume();
+            for &o in &r.openings {
+                let o = &graph.openings[o];
+                if o.connector.is_none() {
+                    continue;
+                }
+                let n = o.face.normal();
+                let (c, w) = (o.center, o.width / 2);
+                let span = |k: usize| match n[k] {
+                    1 => [v[k + 3] - KEEP, v[k + 3]],
+                    -1 => [v[k], v[k] + KEEP],
+                    _ => [c[k] - w, c[k] + w],
+                };
+                let ([x0, x1], [y0, y1]) = (span(0), span(1));
+                keep.push(([x0, y0, c[2], x1, y1, c[2] + o.height], format!("blocks the doorway `{}`", o.name)));
+            }
+            for o in objects.iter().filter(|o| o.kind != ObjectKind::Door && o.index == h) {
+                let size = if o.kind == ObjectKind::Boost { BOOST_SPACE } else { o.size };
+                let lo = [o.at[0] - size[0] / 2, o.at[1] - size[1] / 2, o.at[2]];
+                keep.push(([lo[0], lo[1], lo[2], lo[0] + size[0], lo[1] + size[1], lo[2] + size[2]], format!("overlaps object `{}`", o.id)));
+            }
+            let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
+            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], keep }
+        } else {
+            let c = &graph.connectors[h - rooms];
+            let v = c.volume();
+            let turn = (0..4).find(|&t| graph::rotate([0, 1], t) == c.dir).unwrap();
+            let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, c.start[2]];
+            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], keep: vec![] };
+            for end in [-1, 1] {
+                let a = frame.world([-c.width / 2, end * c.run / 2, 0]);
+                let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), c.clearance]);
+                let lo = [0, 1, 2].map(|k| a[k].min(b[k]));
+                let hi = [0, 1, 2].map(|k| a[k].max(b[k]));
+                keep.push(([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], "blocks the corridor's end".to_string()));
+            }
+            let (from, to) = (&graph.openings[c.from], &graph.openings[c.to]);
+            let name = format!("corridor `{}.{}` → `{}.{}`", graph.rooms[from.room].id, from.name, graph.rooms[to.room].id, to.name);
+            Frame { name, keep, ..frame }
+        }
+    }
+
+    /// Expand one item into `out`, checking each placement against what is
+    /// already there. A scatter copy that does not fit is drawn again.
+    fn expand_node<'a>(&'a self, f: &Frame, node: &'a Node, off: [i32; 3], rng: &mut Rng, out: &mut Vec<Placed<'a>>) -> Result<(), (String, String)> {
+        match &node.item {
+            Item::Place { fixture, at, anchor, turn, solid, .. } => {
+                let fx = self.fixture(fixture).expect("checked at load");
+                let p = [0, 1, 2].map(|k| {
+                    let half = if k == 2 { (anchor[2] + 1) * f.size[2] / 2 } else { anchor[k] * f.size[k] / 2 };
+                    half + at[k] + off[k]
+                });
+                let mut boxes = vec![];
+                for b in &fx.boxes {
+                    let [cx, cy] = graph::rotate([b.at[0], b.at[1]], *turn);
+                    let s = if turn % 2 == 1 { [b.size[1], b.size[0]] } else { [b.size[0], b.size[1]] };
+                    let lo = f.world([p[0] + cx - s[0] / 2, p[1] + cy - s[1] / 2, p[2] + b.at[2]]);
+                    let hi = f.world([p[0] + cx + s[0] / 2, p[1] + cy + s[1] / 2, p[2] + b.at[2] + b.size[2]]);
+                    boxes.push([lo[0].min(hi[0]), lo[1].min(hi[1]), lo[2], lo[0].max(hi[0]), lo[1].max(hi[1]), hi[2]]);
+                }
+                let emitter = fx.light.map(|l| {
+                    let [x, y] = graph::rotate([l.at[0], l.at[1]], *turn);
+                    f.world([p[0] + x, p[1] + y, p[2] + l.at[2]])
+                });
+                let solid = solid.unwrap_or(fx.solid);
+                let fail = |m: String| Err((node.path.clone(), format!("`{fixture}` at {p:?} {m}")));
+                let v = &f.volume;
+                for b in &boxes {
+                    if (0..3).any(|k| b[k] < v[k] || b[k + 3] > v[k + 3]) {
+                        return fail("leaves the clear volume".into());
+                    }
+                    if let Some((_, why)) = f.keep.iter().find(|(k, _)| overlaps(k, b)) {
+                        return fail(why.clone());
+                    }
+                    let near = |k: usize| b[k + 3] <= v[k] + BAND || b[k] >= v[k + 3] - BAND;
+                    // Local X and Y bands, turned into world axes.
+                    let axis = |local: usize| if f.turn % 2 == 1 { 1 - local } else { local };
+                    let banded = (0..2).any(|l| f.band[l] && near(axis(l)));
+                    if solid && !banded && b[2] < v[2] + HEADROOM {
+                        return fail(format!("is solid in the walking space: keep it within {BAND} cm of a wall or {HEADROOM} cm above the floor"));
+                    }
+                    if let Some(q) = out.iter().find(|q| q.boxes.iter().any(|c| overlaps(c, b))) {
+                        return fail(format!("overlaps `{}` from {}", q.fixture.id, q.node.path));
+                    }
+                }
+                if let Some(at) = emitter {
+                    if (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
+                        return fail("emits light outside the clear volume".into());
+                    }
+                }
+                out.push(Placed { fixture: fx, node, boxes, emitter, solid });
+                Ok(())
+            }
+            Item::Repeat { count, offset, item } => {
+                for k in 0..*count {
+                    self.expand_node(f, item, [0, 1, 2].map(|i| off[i] + k * offset[i]), rng, out)?;
+                }
+                Ok(())
+            }
+            Item::Scatter { count, spread, item } => {
+                for k in 0..*count {
+                    let mut last = None;
+                    for _ in 0..SCATTER_TRIES {
+                        let d = [0, 1, 2].map(|i| off[i] + rng.offset(spread[i]));
+                        let mark = out.len();
+                        match self.expand_node(f, item, d, rng, out) {
+                            Ok(()) => {
+                                last = None;
+                                break;
+                            }
+                            Err(err) => {
+                                out.truncate(mark);
+                                last = Some(err.1);
+                            }
+                        }
+                    }
+                    if let Some(m) = last {
+                        return Err((node.path.clone(), format!("copy {k} found no free place in {SCATTER_TRIES} tries; the last: {m}")));
+                    }
+                }
+                Ok(())
+            }
+        }
     }
 }
+
+/// Hosts that host `h` opens onto: a room's connectors and the rooms it
+/// shares a doorway with; a connector's two rooms.
+pub fn neighbours(graph: &Graph, h: usize) -> Vec<usize> {
+    let rooms = graph.rooms.len();
+    let mut out = vec![];
+    if h < rooms {
+        for &o in &graph.rooms[h].openings {
+            let Some(c) = graph.openings[o].connector else { continue };
+            out.push(rooms + c);
+            let k = &graph.connectors[c];
+            if k.kind == Kind::Join {
+                let other = [k.from, k.to].map(|o| graph.openings[o].room);
+                out.extend(other.into_iter().filter(|&r| r != h));
+            }
+        }
+    } else {
+        let c = &graph.connectors[h - rooms];
+        out.extend([c.from, c.to].map(|o| graph.openings[o].room));
+    }
+    out
+}
+
+pub use lights::distance2;
 
 impl Compiled {
     /// Dense i16 records next to the graph's, with no names:
@@ -1040,6 +1822,126 @@ impl Compiled {
             let kind = ["DOOR", "BOOST", "CARGO"][o.kind as usize];
             let index = if o.kind == ObjectKind::Door { "opening" } else { "room" };
             writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}  reinforced={}", o.id, o.index, v(o.at), v(o.size), o.reinforced).unwrap();
+        }
+        s.push_str(&self.decor_listing());
+        s
+    }
+
+    /// Readable name of host `h`: a room ID or a connector's endpoints.
+    pub fn host_name(&self, h: usize) -> String {
+        let g = &self.graph;
+        match h.checked_sub(g.rooms.len()) {
+            None => g.rooms[h].id.clone(),
+            Some(c) => {
+                let k = &g.connectors[c];
+                let end = |o: usize| format!("{}.{}", g.rooms[g.openings[o].room].id, g.openings[o].name);
+                format!("{}>{}", end(k.from), end(k.to))
+            }
+        }
+    }
+
+    /// Hosts within a light's radius that it does not reach: behind a floor,
+    /// a ceiling or a wall.
+    pub fn blocked(&self, light: usize) -> Vec<usize> {
+        let l = &self.lights[light];
+        let r2 = l.radius as i64 * l.radius as i64;
+        (0..self.hosts.len())
+            .filter(|&h| self.hosts[h].level != NO_LEVEL && l.cover >> h & 1 == 0 && distance2(l.at, &self.hosts[h].volume) < r2)
+            .collect()
+    }
+
+    /// Decoration records next to the graph's, with no names:
+    /// - header: version, levels, hosts, lights
+    /// - one floor elevation per level
+    /// - one probe level per host, −1 for none
+    /// - light: host, x, y, z, red, green, blue, intensity, radius, shadow,
+    ///   then the coverage mask in four 16-bit words, low first
+    /// Details are boxes in `parts`, like the rest of the structure.
+    pub fn decor_records(&self) -> Vec<i16> {
+        let mut out = vec![DECOR_VERSION, self.levels.len() as i16, self.hosts.len() as i16, self.lights.len() as i16];
+        out.extend(self.levels.iter().map(|&z| z as i16));
+        out.extend(self.hosts.iter().map(|h| if h.level == NO_LEVEL { -1 } else { h.level as i16 }));
+        for l in &self.lights {
+            out.extend([l.host as i16, l.at[0] as i16, l.at[1] as i16, l.at[2] as i16]);
+            out.extend(l.rgb.map(i16::from));
+            out.extend([l.intensity as i16, l.radius as i16, l.shadow as i16]);
+            out.extend((0..4).map(|k| (l.cover >> (16 * k)) as u16 as i16));
+        }
+        out
+    }
+
+    /// Themes, lights with what they reach and what they cannot, details,
+    /// per-host light counts against the phone limits, and a top-down view
+    /// of the probes on each level.
+    pub fn decor_listing(&self) -> String {
+        let mut s = String::new();
+        let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
+        let names = |hs: Vec<usize>| if hs.is_empty() { "-".to_string() } else { hs.iter().map(|&h| self.host_name(h)).collect::<Vec<_>>().join(" ") };
+        for (h, theme, seed) in &self.themed {
+            let details = self.placements.iter().filter(|p| p.host == *h).count();
+            let lit = self.lights.iter().filter(|l| l.host as usize == *h).count();
+            writeln!(s, "THEME   {}  theme={theme}  seed={seed}  details={details}  lights={lit}", self.host_name(*h)).unwrap();
+        }
+        for (i, l) in self.lights.iter().enumerate() {
+            let reach = (0..self.hosts.len()).filter(|&h| l.cover >> h & 1 != 0).collect();
+            writeln!(
+                s,
+                "LIGHT   {i}  host={}  at={}  rgb=({},{},{})  intensity={}  radius={}  shadow={}\n        reaches={}  blocked={}",
+                self.host_name(l.host as usize), v(l.at), l.rgb[0], l.rgb[1], l.rgb[2], l.intensity, l.radius, l.shadow as u8,
+                names(reach), names(self.blocked(i))
+            )
+            .unwrap();
+        }
+        for p in &self.placements {
+            let b = p.boxes[0];
+            writeln!(s, "DETAIL  {}  fixture={}  at={}  solid={}  boxes={}", self.host_name(p.host), p.fixture, v([b[0], b[1], b[2]]), p.solid as u8, p.boxes.len()).unwrap();
+        }
+        let mut busiest = (0, 0, String::new());
+        for h in 0..self.hosts.len() {
+            let reach = self.lights.iter().filter(|l| l.cover >> h & 1 != 0);
+            let (n, shadows) = reach.fold((0, 0), |(n, s), l| (n + 1, s + l.shadow as usize));
+            if (n, shadows) > (busiest.0, busiest.1) {
+                busiest = (n, shadows, self.host_name(h));
+            }
+        }
+        writeln!(
+            s,
+            "LIGHTS  {} in all  busiest={} with {} lights and {} shadow maps (phones: {HOST_LIGHTS} and {HOST_SHADOWS})",
+            self.lights.len(), busiest.2, busiest.0, busiest.1
+        )
+        .unwrap();
+        s.push_str(&self.view());
+        s
+    }
+
+    /// One character per probe, north up: ` ` outside every host, `.` dark,
+    /// `b`/`B` blue, `a`/`A` amber, `w`/`W` white light, capitals bright.
+    pub fn view(&self) -> String {
+        let mut rows: Vec<Vec<Vec<u8>>> = vec![];
+        let mut s = String::new();
+        for level in 0..self.levels.len() {
+            let e = lights::extent(&self.hosts, level as u8).unwrap();
+            let (cols, n) = lights::grid(e);
+            rows.push(vec![vec![b' '; cols]; n]);
+        }
+        lights::bake(&self.hosts, &self.lights, self.levels.len(), |level, col, row, _, _, c| {
+            let lum = (c[0] + c[1] + c[2]) / 3.;
+            let ch = if lum < 0.05 {
+                b'.'
+            } else if c[2] > c[0] * 1.3 {
+                b'b'
+            } else if c[0] > c[2] * 1.3 {
+                b'a'
+            } else {
+                b'w'
+            };
+            rows[level][row][col] = if lum > 0.5 && ch != b'.' { ch.to_ascii_uppercase() } else { ch };
+        });
+        for (level, grid) in rows.iter().enumerate() {
+            writeln!(s, "LEVEL   {level}  z={}  probes every {} cm, north up", self.levels[level], lights::PROBE_STEP).unwrap();
+            for row in grid.iter().rev() {
+                writeln!(s, "        |{}|", String::from_utf8_lossy(row)).unwrap();
+            }
         }
         s
     }
@@ -1071,7 +1973,7 @@ mod tests {
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for sub in ["", "rooms", "assemblies"] {
+        for sub in ["", "rooms", "assemblies", "fixtures", "themes"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
             for f in std::fs::read_dir(assets().join(sub)).unwrap() {
                 let f = f.unwrap();
@@ -1135,7 +2037,7 @@ mod tests {
         let c = catalog();
         assert_eq!(c.default, "freight");
         let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-        assert_eq!(ids, ["freight", "depot", "overpass"]);
+        assert_eq!(ids, ["freight", "depot", "overpass", "crossing"]);
         // The same typed input as the in-memory fixture of #150.
         let g = compiled("freight").graph;
         let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -1192,11 +2094,13 @@ mod tests {
 
     #[test]
     fn compilation_is_deterministic() {
-        for id in ["freight", "depot", "overpass"] {
+        for id in ["freight", "depot", "overpass", "crossing"] {
             let (a, b) = (compiled(id), compiled(id));
             assert_eq!(a, b);
             assert_eq!(a.graph.records(), b.graph.records());
             assert_eq!(a.records(), b.records());
+            assert_eq!(a.decor_records(), b.decor_records());
+            assert_eq!(a.parts, b.parts);
         }
         assert!(edited(&[]).is_empty());
     }
@@ -1259,6 +2163,225 @@ mod tests {
         rejects(
             &[("freight.json", "\"template\":\"hall\",\"at\":[0,1200,0]", "\"template\":\"hall\",\"at\":[0,1200,0],\"size\":[3400,1200,600]")],
             "maps/freight.json: connections[3]: intersects maps/freight.json: rooms[1] with less than 20 cm",
+        );
+    }
+
+    fn host(c: &Compiled, name: &str) -> usize {
+        (0..c.hosts.len()).find(|&h| c.host_name(h) == name).unwrap_or_else(|| panic!("no host {name}"))
+    }
+
+    #[test]
+    fn themes_place_details_and_lights_from_data() {
+        let c = catalog();
+        let ids = |v: Vec<&str>| v.join(" ");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo");
+        let depot = compiled("depot");
+        let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
+        assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
+        // The cargo hall: two amber floods (the theme overrides the fixture's
+        // colour), four solid supports against the walls, two panels.
+        let in_host = |h: usize, f: &str| depot.placements.iter().filter(|p| p.host == h && p.fixture == f).collect::<Vec<_>>();
+        assert_eq!(in_host(cargo, "flood").len(), 2);
+        assert!(in_host(cargo, "support").iter().all(|p| p.solid));
+        assert!(in_host(cargo, "panel").iter().all(|p| !p.solid));
+        assert_eq!(in_host(cargo, "support").len(), 4);
+        assert_eq!(in_host(cargo, "panel").len(), 2);
+        let amber: Vec<_> = depot.lights.iter().filter(|l| l.host as usize == cargo).collect();
+        assert!(amber.iter().all(|l| l.rgb == [255, 170, 80] && l.shadow && l.radius == 900));
+        // The issue's layout, anchored to the ceiling: strips every 4 m along
+        // the tunnel, 10 cm under its 700 cm ceiling.
+        let strips: Vec<[i32; 3]> = depot.lights.iter().filter(|l| l.host as usize == tunnel).map(|l| l.at).collect();
+        assert_eq!(strips, [[-1800, 800, 690], [-1800, 1200, 690], [-1800, 1600, 690]]);
+        // A room with its own lights loses the default lamp; the others keep it.
+        let lamps = |c: &Compiled| c.parts.iter().filter(|p| p.size == [140, 70, 20]).count();
+        assert_eq!((lamps(&depot), lamps(&compiled("freight"))), (4, 5));
+        assert_eq!(depot.lights.len(), 2 + 3 + 4);
+        // The budget counts the decorated parts with the runtime's expansion.
+        let n = Count::of(&depot.parts);
+        assert_eq!((depot.budget.solids, depot.budget.vertices, depot.budget.lights), (n.solids, n.vertices, 9));
+        // Two solid boxes per support, three for the pipe and its collars.
+        assert_eq!(depot.budget.solids, depot.graph.budget.solids + 4 * 2 + 3);
+        // Records: header, levels, one level per host, 14 words per light.
+        let r = depot.decor_records();
+        assert_eq!(r[..4], [DECOR_VERSION, 2, 10, 9]);
+        assert_eq!(r[4..6], [0, 400]);
+        assert_eq!(r.len(), 4 + 2 + 10 + 9 * 14);
+        // The undecorated maps keep their graph parts and budget.
+        let freight = compiled("freight");
+        assert_eq!((freight.parts.clone(), freight.budget), (freight.graph.parts(), freight.graph.budget));
+    }
+
+    #[test]
+    fn two_themes_on_one_hall_keep_its_connectivity() {
+        // The issue's service hall and a warm cargo variant with the same
+        // structure, in place of the depot's themed bay.
+        let room = "{\"id\":\"cargo\",\"template\":\"bay\",\"at\":[0,1200,0],\"seed\":11,\"theme\":\"cargo\"}";
+        let with = |template: &str, seed: &str| {
+            let r = format!("{{\"id\":\"cargo\",\"template\":\"{template}\",\"at\":[0,1200,0]{seed}}}");
+            build(&[("depot.json", room, &r)]).unwrap().remove(1)
+        };
+        let (service, cargo) = (with("service-hall", ""), with("cargo-hall", ""));
+        // Only the template index differs: the same rooms, openings and connectors.
+        let depot = compiled("depot");
+        for c in [&service, &cargo] {
+            let volumes = |c: &Compiled| c.graph.rooms.iter().map(|r| r.volume()).collect::<Vec<_>>();
+            assert_eq!((volumes(c), &c.graph.openings, &c.graph.connectors), (volumes(&depot), &depot.graph.openings, &depot.graph.connectors));
+        }
+        let h = host(&service, "cargo");
+        // cargo-hall inherits size and seed and overrides the theme.
+        assert_eq!((service.seeds[h], cargo.seeds[h]), (42, 42));
+        let themes = |c: &Compiled| c.themed.iter().filter(|t| t.0 == h).map(|t| t.1.clone()).collect::<Vec<_>>();
+        assert_eq!((themes(&service), themes(&cargo)), (vec!["maintenance".to_string()], vec!["cargo".to_string()]));
+        let colours = |c: &Compiled| c.lights.iter().filter(|l| l.host as usize == h).map(|l| l.rgb).collect::<Vec<_>>();
+        assert_eq!(colours(&service), [[100, 180, 255]; 3]);
+        assert_eq!(colours(&cargo), [[255, 170, 80]; 2]);
+        // Both routes still connect fork and join with either theme.
+        for c in [&service, &cargo] {
+            assert!(c.graph.reachable(c.graph.spawn, &[2, 3])[c.graph.exit]);
+            assert!(c.graph.reachable(c.graph.spawn, &[0, 1])[c.graph.exit]);
+        }
+        // The same seed rebuilds the same placements; another seed moves only
+        // the scattered panels.
+        assert_eq!(with("cargo-hall", "").placements, cargo.placements);
+        let other = with("cargo-hall", ",\"seed\":5");
+        let moved: Vec<_> = other.placements.iter().zip(&cargo.placements).filter(|(a, b)| a != b).map(|(a, _)| a.fixture.as_str()).collect();
+        assert!(!moved.is_empty() && moved.iter().all(|f| *f == "panel"), "{moved:?}");
+    }
+
+    #[test]
+    fn placements_turn_and_move_with_their_host() {
+        let c = catalog();
+        let src = c.map("crossing").unwrap();
+        let base = c.compile(src).unwrap();
+        for turn in 0..4 {
+            let offset = [700, -300, 100];
+            let mut moved = src.clone();
+            moved.map = graph::transformed(&src.map, turn, offset);
+            let m = c.compile(&moved).unwrap();
+            let place = |p: [i32; 3]| {
+                let [x, y] = graph::rotate([p[0], p[1]], turn);
+                [x + offset[0], y + offset[1], p[2] + offset[2]]
+            };
+            assert_eq!(m.placements.len(), base.placements.len());
+            for (a, b) in base.placements.iter().zip(&m.placements) {
+                assert_eq!((&a.fixture, a.solid), (&b.fixture, b.solid));
+                for (ba, bb) in a.boxes.iter().zip(&b.boxes) {
+                    let (p, q) = (place([ba[0], ba[1], ba[2]]), place([ba[3], ba[4], ba[5]]));
+                    let expect = [p[0].min(q[0]), p[1].min(q[1]), p[2], p[0].max(q[0]), p[1].max(q[1]), q[2]];
+                    assert_eq!(*bb, expect, "turn {turn}: {}", a.fixture);
+                }
+            }
+            for (a, b) in base.lights.iter().zip(&m.lights) {
+                assert_eq!((place(a.at), a.cover), (b.at, b.cover));
+            }
+        }
+    }
+
+    #[test]
+    fn stacked_corridors_do_not_share_light() {
+        let c = compiled("crossing");
+        let (low, high) = (host(&c, "w.e>e.w"), host(&c, "s.n>n.s"));
+        assert_eq!((c.hosts[low].level, c.hosts[high].level), (0, 1));
+        // Each corridor's lights are within reach of the other through its
+        // floor or ceiling, and reach only their own corridor.
+        for (i, l) in c.lights.iter().enumerate() {
+            let other = match l.host as usize {
+                h if h == low => high,
+                h if h == high => low,
+                _ => continue,
+            };
+            assert_eq!(c.blocked(i), [other], "light {i}");
+            assert_eq!(l.cover, 1 << l.host);
+        }
+        // Probes under the crossing take amber light and none of the blue
+        // strips 5.7 m above; those above take blue and no amber.
+        let mut seen = [false; 2];
+        lights::bake(&c.hosts, &c.lights, c.levels.len(), |level, _, _, h, p, rgb| {
+            if p[0].abs() <= 150 && p[1].abs() <= 150 {
+                assert_eq!(h, [low, high][level]);
+                let ratio = rgb[2] / rgb[0];
+                assert!(if level == 0 { ratio < 0.4 } else { ratio > 1.5 }, "level {level}: {rgb:?}");
+                seen[level] = true;
+            }
+        });
+        assert_eq!(seen, [true, true]);
+        // Without the coverage mask the floods 2.4 m below would light the
+        // upper corridor's floor through the slab.
+        let amber: Vec<_> = c.lights.iter().filter(|l| l.host as usize == low).copied().collect();
+        let mut leaky = amber.clone();
+        leaky.iter_mut().for_each(|l| l.cover = !0);
+        let probe = [0, 0, 400 + lights::PROBE_HEIGHT];
+        assert!(lights::direct(&leaky, high, probe)[0] > 0.5);
+        assert_eq!(lights::direct(&amber, high, probe), [0.; 3]);
+        // The phone limits hold everywhere.
+        for h in 0..c.hosts.len() {
+            let reach: Vec<_> = c.lights.iter().filter(|l| l.cover >> h & 1 != 0).collect();
+            assert!(reach.len() <= HOST_LIGHTS && reach.iter().filter(|l| l.shadow).count() <= HOST_SHADOWS);
+        }
+        assert!(c.listing().contains("LEVEL   1  z=400"));
+    }
+
+    #[test]
+    fn diagnose_themes_and_fixtures() {
+        let theme = |from: &str, to: &str| ("themes/cargo.json", from.to_string(), to.to_string());
+        let check = |edits: &[(&str, String, String)], expected: &str| {
+            let e: Vec<(&str, &str, &str)> = edits.iter().map(|(f, a, b)| (*f, a.as_str(), b.as_str())).collect();
+            rejects(&e, expected);
+        };
+        rejects(&[("depot.json", "\"theme\":\"cargo\"", "\"theme\":\"cargoes\"")], "maps/depot.json: rooms[1].theme: unknown theme `cargoes`");
+        rejects(&[("rooms/service-hall.json", "\"theme\":\"maintenance\"", "\"theme\":\"blue\"")], "maps/rooms/service-hall.json: theme: unknown theme `blue`");
+        rejects(
+            &[("freight.json", "\"railings\":true}],\n    [\"a.n\"", "\"railings\":true,\"theme\":\"cargo\"}],\n    [\"a.n\"")],
+            "maps/freight.json: connections[2][2].theme: themes apply to rooms and corridors",
+        );
+        rejects(&[("catalog.json", "\"themes\":[\"maintenance\",", "\"themes\":[\"maintenance\",\"tunnel\",")], "maps/themes/tunnel.json: cannot read");
+        rejects(&[("themes/maintenance.json", "\"version\":1", "\"version\":2")], "maps/themes/maintenance.json: version: unsupported version 2");
+        check(&[theme("\"id\":\"panel\"", "\"id\":\"crate\"")], "maps/themes/cargo.json: items[3].item.id: unknown fixture `crate`");
+        check(&[theme("\"fixture\":\"flood\"", "\"fixture\":\"panel\"")], "items[0].item.fixture: fixture `panel` has no light: place it with `prefab`");
+        check(&[theme("\"id\":\"panel\"", "\"id\":\"flood\"")], "items[3].item.id: fixture `flood` is a light: place it with `light`");
+        check(&[theme("\"op\":\"scatter\"", "\"op\":\"sprinkle\"")], "items[3].op: unknown operation `sprinkle`");
+        check(&[theme("\"spread\":[0,400,0]", "\"spread\":[0,405,0]")], "items[3].spread: [0, 405, 0]: whole multiples of 10 cm");
+        check(&[theme("\"anchor\":[0,0,1]", "\"anchor\":[0,0,2]")], "items[0].item.anchor: expected [x, y, z], each −1, 0 or 1");
+        check(&[theme("\"turn\":2", "\"turn\":2,\"tilt\":1")], "items[2].item.tilt: unknown field");
+        let supports = "\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"prefab\",\"id\":\"support\",\"anchor\":[";
+        let more = supports.replace("\"count\":2", "\"count\":32");
+        check(&[theme(&format!("{supports}-1"), &format!("{more}-1")), theme(&format!("{supports}1"), &format!("{more}1"))], "maps/themes/cargo.json: items: expands to 68 details; at most 48");
+        rejects(&[("fixtures/panel.json", "\"material\":\"wall\"", "\"material\":\"glass\"")], "maps/fixtures/panel.json: boxes[0].material: unknown material `glass`");
+        rejects(&[("fixtures/panel.json", "[10,80,60]", "[10,81,60]")], "maps/fixtures/panel.json: boxes[0].size: [10, 81, 60]: positive, with even X and Y extents");
+        rejects(&[("fixtures/strip.json", "\"radius\":700", "\"radius\":7000")], "maps/fixtures/strip.json: light.radius: 7000 is outside 100..=3000");
+        // Placement rules, each naming the theme item and where it was applied.
+        check(
+            &[theme("\"anchor\":[-1,0,-1],\"at\":[20,-300,0]", "\"anchor\":[0,0,-1],\"at\":[0,-300,0]")],
+            "maps/themes/cargo.json: items[1].item: `support` at [0, -300, 0] is solid in the walking space: keep it within 60 cm of a wall or 200 cm above the floor in room `cargo` (maps/depot.json: rooms[1].theme)",
+        );
+        check(
+            &[theme("\"anchor\":[-1,0,-1],\"at\":[20,-300,0]", "\"anchor\":[-1,0,-1],\"at\":[0,-300,0]")],
+            "items[1].item: `support` at [-600, -300, 0] leaves the clear volume in room `cargo`",
+        );
+        check(
+            &[theme("\"anchor\":[-1,0,-1],\"at\":[20,-300,0]", "\"anchor\":[0,-1,-1],\"at\":[0,100,0]")],
+            "items[1].item: `support` at [0, -500, 0] blocks the doorway `s` in room `cargo`",
+        );
+        check(
+            &[theme("\"anchor\":[1,0,-1],\"at\":[-20,-300,0]", "\"anchor\":[1,0,-1],\"at\":[-300,0,0]")],
+            "items[2].item: `support` at [300, 0, 0] overlaps object `crate` in room `cargo`",
+        );
+        check(
+            &[theme("\"offset\":[0,600,0],\n     \"item\":{\"op\":\"prefab\",\"id\":\"support\",\"anchor\":[-1", "\"offset\":[0,20,0],\n     \"item\":{\"op\":\"prefab\",\"id\":\"support\",\"anchor\":[-1")],
+            "items[1].item: `support` at [-580, -280, 0] overlaps `support` from items[1].item",
+        );
+        // A themed corridor keeps both ends clear.
+        rejects(
+            &[("themes/maintenance.json", "\"at\":[0,-400,-10]", "\"at\":[0,-1050,-10]")],
+            "maps/themes/maintenance.json: items[0].item: `strip` at [0, -1050, 290] blocks the corridor's end in corridor `s.n` → `n.s` (maps/crossing.json: connections[1][2].theme)",
+        );
+        check(&[theme("{\"op\":\"scatter\",\"count\":2", "{\"op\":\"scatter\",\"count\":12")], "items[3]: copy");
+        // Phone limits: seven floods would reach the hall.
+        check(&[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":7,\"offset\":[0,100,0],\n     \"item\":{\"op\":\"light\"")], "maps/depot.json: room `cargo` is reached by 7 lights; phones shade at most 6");
+        check(
+            &[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":5,\"offset\":[0,150,0],\n     \"item\":{\"op\":\"light\"")],
+            "room `cargo` is reached by 5 shadow-casting lights; phones keep at most 4 shadow maps",
         );
     }
 }

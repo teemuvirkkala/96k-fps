@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"maintenance",
+  "items":[
+    {"op":"repeat","count":3,"offset":[0,400,0],
+     "item":{"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,-400,-10]}},
+    {"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230],"solid":false},
+    {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}
+  ]
+}

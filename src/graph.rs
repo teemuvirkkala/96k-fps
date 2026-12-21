@@ -724,13 +724,20 @@ impl Graph {
     /// a bridge, side walls and a ceiling over the higher floor's clearance:
     /// the conservative volume the compiler checked.
     pub fn parts(&self) -> Vec<Part> {
+        self.parts_lit(|_| true)
+    }
+
+    /// The parts with the default lamp only in the rooms `lamp` selects: a
+    /// themed room brings its own light fixtures (#154).
+    pub fn parts_lit(&self, lamp: impl Fn(usize) -> bool) -> Vec<Part> {
         let mut out = vec![];
         for (i, r) in self.rooms.iter().enumerate() {
             let [x0, y0, z0, x1, y1, z1] = r.volume();
-            let [cx, cy, _] = r.origin;
             out.push(Part::new(BOX, [x0, y0, z0 - WALL], [x1 - x0, y1 - y0, WALL], [1, 2, 0], SOLID));
             out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
-            out.push(Part::new(BOX, [cx - 70, cy - 35, z1 - 20], [140, 70, 20], [2, 4, 2], FIT | LIGHT));
+            if lamp(i) {
+                out.push(self.lamp(i));
+            }
             for face in Face::ALL {
                 self.wall(i, face, &mut out);
             }
@@ -831,6 +838,13 @@ impl Graph {
                 out.push(part(RAIL, [0, y, 0], [run, 0, rise], [2, -1, -1], 0, [90, 5, 0, 0]));
             }
         }
+    }
+
+    /// A room's default lamp: trim under the ceiling's centre.
+    pub fn lamp(&self, room: usize) -> Part {
+        let r = &self.rooms[room];
+        let [cx, cy, _] = r.origin;
+        Part::new(BOX, [cx - 70, cy - 35, r.volume()[5] - 20], [140, 70, 20], [2, 4, 2], FIT | LIGHT)
     }
 
     /// A closed destructible door filling `opening`'s doorway in the wall

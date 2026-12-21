@@ -1,0 +1,5 @@
+{
+  "version":1,"id":"strip",
+  "boxes":[{"at":[0,0,0],"size":[30,180,10],"material":"lamp"}],
+  "light":{"rgb":[100,180,255],"intensity":60,"radius":700}
+}

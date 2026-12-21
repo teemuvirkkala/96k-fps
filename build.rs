@@ -17,6 +17,7 @@ fn main() {
         "graph",
         "maps",
         "structure",
+        "lights",
         "limits",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
@@ -55,7 +56,8 @@ fn main() {
     // build. Their budgets are counted by expanding the lowered parts with
     // src/structure.rs, so a map that overflows the runtime's buffers fails
     // here (#151). Errors name the source file and field. The records are not
-    // part of the page until a map selects them.
+    // part of the page until a map selects them. Themes (#154) add details,
+    // lights and their coverage, written as <id>.decor.
     let fail = |errors: Vec<rooms::graph::Diagnostic>| -> ! {
         let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
         panic!("map sources:\n{}", lines.join("\n"))
@@ -67,8 +69,9 @@ fn main() {
         let bytes = |words: Vec<i16>| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
         std::fs::write(out.join(format!("{name}.graph")), bytes(map.graph.records())).unwrap();
         std::fs::write(out.join(format!("{name}.objects")), bytes(map.records())).unwrap();
-        let parts: Vec<_> = map.graph.parts().iter().map(|p| format!("{p:?}")).collect();
-        let listing = format!("{}{:?}\n{}\n", map.listing(), map.graph.budget, parts.join("\n"));
+        std::fs::write(out.join(format!("{name}.decor")), bytes(map.decor_records())).unwrap();
+        let parts: Vec<_> = map.parts.iter().map(|p| format!("{p:?}")).collect();
+        let listing = format!("{}{:?}\n{}\n", map.listing(), map.budget, parts.join("\n"));
         std::fs::write(out.join(format!("{name}.txt")), listing).unwrap();
     }
     println!("cargo:rerun-if-env-changed=CONNECTED");
