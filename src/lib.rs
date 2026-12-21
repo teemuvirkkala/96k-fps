@@ -31,6 +31,7 @@ mod materials;
 mod math;
 mod movement;
 mod recipe;
+mod simd;
 mod structure;
 mod world;
 #[cfg(feature = "preview-api")]
