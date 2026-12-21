@@ -6,6 +6,10 @@ pub(super) const DEFAULT_SIZE: usize = if cfg!(feature = "large-maps") { 1024 } 
 pub(super) const RECIPE_SIZE: f32 = 256.0; // Mortar, bevel and height units per tile.
 pub(super) const NMAT: usize = 10;
 pub(super) type Texel = [u8; 4];
+// Albedo layers of the materials generated after the walls hold the wall
+// NOISE planes meanwhile: their run overwrites every byte (#167).
+pub(super) const MEMO_SLOTS: usize = 3;
+const MEMO_LAYER: usize = 2;
 
 pub(super) const END: u8 = 0;
 pub(super) const NOISE: u8 = 1;
@@ -40,6 +44,8 @@ pub(super) const fn G(r: f64) -> u8 {
 }
 
 // Tileable fractal value noise: base period f lattice cells, o octaves.
+// The scalar form; run() uses noise_row, which gives the same bits.
+#[cfg(test)]
 pub(super) fn noise(x: f32, y: f32, mut f: i32, o: i32, seed: u32) -> f32 {
     let (mut sum, mut amp, mut tot) = (0.0, 1.0, 0.0);
     for i in 0..o {
@@ -59,6 +65,41 @@ pub(super) fn noise(x: f32, y: f32, mut f: i32, o: i32, seed: u32) -> f32 {
         amp *= 0.5;
     }
     sum / tot
+}
+
+// noise() for every texel of one row, whose centres are xs at height y,
+// written to out. Octave by octave, each lattice cell's four corners are
+// hashed once for all the texels it covers, and its row once for the row.
+// Every texel still sums the same octave values in the same order.
+fn noise_row(out: &mut [f32], xs: &[f32], y: f32, mut f: i32, o: i32, seed: u32) {
+    let (mut amp, mut tot) = (1.0, 0.0);
+    out.fill(0.0);
+    for i in 0..o {
+        let v = y * f as f32;
+        let yi = flo(v) as i32;
+        let fy = smooth(v - yi as f32);
+        let s = seed.wrapping_add(i as u32);
+        let (row0, row1) = (rnd_row(wrap(yi, f), s), rnd_row(wrap(yi + 1, f), s));
+        let (mut cell, mut corner) = (None, [0.0; 4]);
+        for (sum, &x) in out.iter_mut().zip(xs) {
+            let u = x * f as f32;
+            let xi = flo(u) as i32;
+            let fx = smooth(u - xi as f32);
+            if cell != Some(xi) {
+                let (x0, x1) = (wrap(xi, f), wrap(xi + 1, f));
+                corner = [rnd_at(x0, row0), rnd_at(x1, row0), rnd_at(x0, row1), rnd_at(x1, row1)];
+                cell = Some(xi);
+            }
+            let [a, b, c, d] = corner;
+            *sum += amp * lerp(lerp(a, b, fx), lerp(c, d, fx), fy);
+        }
+        tot += amp;
+        f *= 2;
+        amp *= 0.5;
+    }
+    for sum in out {
+        *sum /= tot;
+    }
 }
 
 // Tileable Worley noise on an n x n grid.
@@ -93,7 +134,9 @@ pub(super) fn cells(x: f32, y: f32, n: i32, mode: i32, seed: u32) -> f32 {
 
 // Bricks/tiles: c columns, r rows, mortar and bevel in recipe units,
 // odd rows shifted by shift/256 of a brick. mode 0: shape, 1: brick id.
-// p: the BRICK op's bytes after the destination register.
+// p: the BRICK op's bytes after the destination register. The scalar form;
+// run() uses brick_row, which gives the same bits.
+#[cfg(test)]
 pub(super) fn brick(x: f32, y: f32, p: &[u8; 7]) -> f32 {
     let (c, r) = (p[0] as i32, p[1] as i32);
     let (mut u, v) = (x * c as f32, y * r as f32);
@@ -108,6 +151,39 @@ pub(super) fn brick(x: f32, y: f32, p: &[u8; 7]) -> f32 {
         mn(fy, 1.0 - fy) * RECIPE_SIZE / r as f32,
     );
     sat((e - p[2] as f32) / (p[3] as i32 + 1) as f32)
+}
+
+// brick() for every texel of one row at height y, written to out. The row's
+// lattice row, offset and vertical edge distance are worked out once.
+fn brick_row(out: &mut [f32], xs: &[f32], y: f32, p: &[u8; 7]) {
+    let (c, r) = (p[0] as i32, p[1] as i32);
+    let v = y * r as f32;
+    let row = flo(v);
+    let shift = row * p[4] as f32 / 256.0;
+    if p[5] != 0 {
+        let hashed = rnd_row(row as i32, 77);
+        for (out, &x) in out.iter_mut().zip(xs) {
+            *out = rnd_at(wrap(flo(x * c as f32 + shift) as i32, c), hashed);
+        }
+        return;
+    }
+    let fy = fra(v);
+    let ey = mn(fy, 1.0 - fy) * RECIPE_SIZE / r as f32;
+    let (inset, bevel) = (p[2] as f32, (p[3] as i32 + 1) as f32);
+    for (out, &x) in out.iter_mut().zip(xs) {
+        let fx = fra(x * c as f32 + shift);
+        *out = clamp01((mn2(mn2(fx, 1.0 - fx) * RECIPE_SIZE / c as f32, ey) - inset) / bevel);
+    }
+}
+
+// sat and mn inlined into the hot loops, with the same results.
+#[inline(always)]
+fn clamp01(x: f32) -> f32 {
+    if x < 0.0 { 0.0 } else if x > 1.0 { 1.0 } else { x }
+}
+#[inline(always)]
+fn mn2(a: f32, b: f32) -> f32 {
+    if a < b { a } else { b }
 }
 
 pub(super) const PARAM_COUNT: [u8; 19] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2];
@@ -232,6 +308,18 @@ fn grow(bytes: usize) -> Option<usize> {
     Some(Box::leak(vec![0u64; bytes.div_ceil(8)].into_boxed_slice()).as_mut_ptr() as usize)
 }
 
+// Calls f(i, x, y) for every texel in memory order, where xs holds the
+// texel centres of a row.
+fn each(xs: &[f32], mut f: impl FnMut(usize, f32, f32)) {
+    let ts = xs.len();
+    for py in 0..ts {
+        let y = (py as f32 + 0.5) / ts as f32;
+        for (px, &x) in xs.iter().enumerate() {
+            f(py * ts + px, x, y);
+        }
+    }
+}
+
 impl Materials {
     // Reserves the maps for a side of ts texels. A repeated call with the same
     // side reuses them; false if the memory cannot grow.
@@ -266,18 +354,33 @@ impl Materials {
     }
 
     // Runs the material program in bytes, which ends with END.
+    //
+    // Each instruction decodes its operands once and runs its own loop over
+    // the texels (#167). Coordinate operations walk rows; register operations
+    // walk the planes in order. Registers may alias (ADD,3,3,4 or MUL,2,2,2):
+    // every loop reads a texel's operands before it writes that texel, through
+    // raw pointers rather than overlapping slices.
     pub(super) fn run(&mut self, m: usize, bytes: &[u8]) {
         let mut pc = 0;
         let (ts, tp) = (self.ts, self.ts * self.ts);
         self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
+        let albedo = self.albedo.ptr();
         let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
         for i in 0..tp {
             alb[i][3] = 0;
             nrm[i][2] = 0;
             nrm[i][3] = 0;
         }
-        let reg = &mut self.reg;
+        let col = &mut self.col[0];
+        // Texel centres along a row, the same for every row and instruction.
+        let mut xs = [0f32; 1024];
+        for px in 0..ts {
+            xs[px] = (px as f32 + 0.5) / ts as f32;
+        }
+        let xs = &xs[..ts];
+        let plane = |k: usize| self.reg.p.wrapping_add(k * tp);
+        let memo = |k: usize| albedo.wrapping_add((MEMO_LAYER + k) * tp * 4);
         while bytes[pc] != END {
             let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
@@ -291,32 +394,63 @@ impl Materials {
                 a[1] = if m == 8 { 2 } else { 1 };
                 a[2] = 1;
             }
-            let r = |k: usize| a[k] as usize & 7; // register operand
+            let r = |k: usize| plane(a[k] as usize & 7); // register operand
             let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
+            // SAFETY: allocate() reserved 8 planes of tp texels; r() masks the
+            // register to 0..8 and every index below is under tp. Each loop
+            // reads texel i of its sources before writing texel i of d.
+            let at = |q: *mut f32, i: usize| unsafe { *q.add(i) };
+            let set = |i: usize, v: f32| unsafe { *d.add(i) = v };
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
-            for i in 0..tp {
-                let (px, py) = (i % ts, i / ts);
-                let (x, y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
-                let c = &mut self.col[0][i];
-                match op {
-                    NOISE => reg[d][i] = noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
-                    CELLS => reg[d][i] = cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
-                    // Keep the vent mask on square plates only.
-                    BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => reg[d][i] = 0.,
-                    BRICK => reg[d][i] = brick(x, y, p),
-                    ADD => reg[d][i] = reg[r1][i] + reg[r2][i],
-                    MUL => reg[d][i] = reg[r1][i] * reg[r2][i],
-                    MIX => reg[d][i] = lerp(reg[r1][i], reg[r2][i], reg[r3][i]),
-                    SB => {
-                        reg[d][i] =
-                            sat(reg[r1][i] * a[2] as i8 as f32 / 8.0 + a[3] as i8 as f32 / 32.0)
+            match op {
+                // A wall NOISE plane computed for an earlier wall layer.
+                NOISE if self.memo_on && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
+                    let k = self.memo.iter().position(|&key| key == Some([a[1], a[2], a[3]])).unwrap();
+                    // SAFETY: the memo layer holds tp texels of 4 bytes; d is a distinct register plane.
+                    unsafe { core::ptr::copy_nonoverlapping(memo(k), d.cast(), tp * 4) }
+                }
+                NOISE => {
+                    for py in 0..ts {
+                        let y = (py as f32 + 0.5) / ts as f32;
+                        // SAFETY: as at(); row py of d, which no other reference holds.
+                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
+                        noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32);
                     }
-                    // Towards the constant a[2] / 255 where the mask r1 is 1.
-                    TO => reg[d][i] = lerp(reg[d][i], a[2] as f32 / 255.0, sat(reg[r1][i])),
-                    COLOR | PAINT => {
-                        let k = if op == PAINT { 2 } else { 1 };
-                        let t = sat(reg[d][i]);
-                        let mask = if op == PAINT { sat(reg[r1][i]) } else { 1.0 };
+                    if let Some(k) = self.memo.iter().position(Option::is_none).filter(|_| self.memo_on) {
+                        self.memo[k] = Some([a[1], a[2], a[3]]);
+                        // SAFETY: as above, before any later instruction scales d.
+                        unsafe { core::ptr::copy_nonoverlapping(d.cast(), memo(k), tp * 4) }
+                    }
+                }
+                CELLS => each(xs, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
+                // Keep the vent mask on square plates only.
+                BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
+                BRICK => {
+                    for py in 0..ts {
+                        let y = (py as f32 + 0.5) / ts as f32;
+                        // SAFETY: as at(); row py of d, which no other reference holds.
+                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
+                        brick_row(out, xs, y, p);
+                    }
+                }
+                ADD => (0..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
+                MUL => (0..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
+                MIX => (0..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
+                SB => {
+                    let (scale, bias) = (a[2] as i8 as f32, a[3] as i8 as f32 / 32.0);
+                    (0..tp).for_each(|i| set(i, clamp01(at(r1, i) * scale / 8.0 + bias)))
+                }
+                // Towards the constant a[2] / 255 where the mask r1 is 1.
+                TO => {
+                    let to = a[2] as f32 / 255.0;
+                    (0..tp).for_each(|i| set(i, lerp(at(d, i), to, clamp01(at(r1, i)))))
+                }
+                COLOR | PAINT => {
+                    let k = if op == PAINT { 2 } else { 1 };
+                    for i in 0..tp {
+                        let c = &mut col[i];
+                        let t = clamp01(at(d, i));
+                        let mask = if op == PAINT { clamp01(at(r1, i)) } else { 1.0 };
                         for j in 0..3 {
                             c[j] = lerp(
                                 c[j],
@@ -325,56 +459,78 @@ impl Materials {
                             );
                         }
                     }
-                    SHADE => {
-                        for j in 0..3 {
-                            c[j] *= reg[d][i];
-                        }
-                    }
-                    GLOSS => alb[i][3] = (sat(reg[d][i]) * 255.0) as u8,
-                    EMIT => nrm[i][3] = (sat(reg[d][i]) * 255.0) as u8,
-                    METAL => nrm[i][2] = (sat(reg[d][i]) * 255.0) as u8,
-                    RELIEF => {
-                        relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, &mut reg[d][i], c)
-                    }
-                    NORMAL => {
-                        // A texel step shrinks as resolution rises. Keep the same slope per tile.
-                        let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
-                        let h = &reg[d];
-                        #[cfg(feature = "diagnostics")]
-                        {
-                            // Later instructions may overwrite this register.
-                            self.height[m][i] = h[i];
-                        }
-                        let dx = h[py * ts + (px + 1) % ts] - h[py * ts + (px + ts - 1) % ts];
-                        let dy = h[(py + 1) % ts * ts + px] - h[(py + ts - 1) % ts * ts + px];
-                        let (nx, ny) = (-dx * k, -dy * k);
-                        let l = 1.0 / sqr(nx * nx + ny * ny + 1.0);
-                        nrm[i][0] = ((nx * l * 0.5 + 0.5) * 255.0) as u8;
-                        nrm[i][1] = ((ny * l * 0.5 + 0.5) * 255.0) as u8;
-                    }
-                    // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
-                    STRIPE => {
-                        let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
-                        reg[d][i] = 2.0 * mn(t, 1.0 - t);
-                    }
-                    // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
-                    DOTS => {
-                        let u = fra(x * a[1] as f32) - 0.5;
-                        let v = fra(y * a[1] as f32) - 0.5;
-                        reg[d][i] = 2.0 * sqr(u * u + v * v);
-                    }
-                    _ => {}
                 }
+                SHADE => {
+                    for i in 0..tp {
+                        for j in 0..3 {
+                            col[i][j] *= at(d, i);
+                        }
+                    }
+                }
+                GLOSS => (0..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                EMIT => (0..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                METAL => (0..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
+                RELIEF => each(xs, |i, x, y| {
+                    // SAFETY: as at(); relief changes texel i only.
+                    let h = unsafe { &mut *d.add(i) };
+                    relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, h, &mut col[i])
+                }),
+                NORMAL => {
+                    // A texel step shrinks as resolution rises. Keep the same slope per tile.
+                    let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
+                    for py in 0..ts {
+                        let (up, down) = ((py + 1) % ts * ts, (py + ts - 1) % ts * ts);
+                        for px in 0..ts {
+                            let i = py * ts + px;
+                            #[cfg(feature = "diagnostics")]
+                            {
+                                // Later instructions may overwrite this register.
+                                self.height[m][i] = at(d, i);
+                            }
+                            // Wrap across the left and right edges without dividing.
+                            let right = if px + 1 == ts { 0 } else { px + 1 };
+                            let left = if px == 0 { ts - 1 } else { px - 1 };
+                            let dx = at(d, py * ts + right) - at(d, py * ts + left);
+                            let dy = at(d, up + px) - at(d, down + px);
+                            let (nx, ny) = (-dx * k, -dy * k);
+                            let l = 1.0 / sqr(nx * nx + ny * ny + 1.0);
+                            nrm[i][0] = ((nx * l * 0.5 + 0.5) * 255.0) as u8;
+                            nrm[i][1] = ((ny * l * 0.5 + 0.5) * 255.0) as u8;
+                        }
+                    }
+                }
+                // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
+                STRIPE => each(xs, |i, x, y| {
+                    let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
+                    set(i, 2.0 * mn(t, 1.0 - t))
+                }),
+                // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
+                DOTS => each(xs, |i, x, y| {
+                    let u = fra(x * a[1] as f32) - 0.5;
+                    let v = fra(y * a[1] as f32) - 0.5;
+                    set(i, 2.0 * sqr(u * u + v * v))
+                }),
+                _ => {}
             }
             pc += PARAM_COUNT[op as usize] as usize + 1;
         }
+        // Dividing by a power of two and multiplying by its reciprocal round
+        // alike, so the maps of the game multiply. Other sizes divide.
+        let (n, inv) = (tp as f32, 1.0 / tp as f32);
+        let share = |x: f32| if tp.is_power_of_two() { x * inv } else { x / n };
+        // The diffuse share of each metal byte, as 1 - metal / 510 for every texel.
+        let mut diffuse = [0f32; 256];
+        for (k, f) in diffuse.iter_mut().enumerate() {
+            *f = 1.0 - k as f32 / 510.0;
+        }
         for i in 0..tp {
+            let (metal, emit) = (diffuse[nrm[i][2] as usize], nrm[i][3] as f32);
             for j in 0..3 {
-                let v = sat(self.col[0][i][j]);
-                let l = v * v / tp as f32; // v squared: close enough to sRGB decoding
+                let v = clamp01(col[i][j]);
+                let l = share(v * v); // v squared: close enough to sRGB decoding
                 alb[i][j] = (v * 255.0) as u8;
-                mean[j] += l * (1.0 - nrm[i][2] as f32 / 510.0); // metal reflects half of it diffusely here
-                mean[3 + j] += l * nrm[i][3] as f32 * (4.0 / 255.0); // as room.frag: colour x emission x 4
+                mean[j] += l * metal; // metal reflects half of it diffusely here
+                mean[3 + j] += l * emit * (4.0 / 255.0); // as room.frag: colour x emission x 4
             }
         }
     }
@@ -565,6 +721,124 @@ impl Materials {
 }
 
 #[cfg(test)]
+impl Materials {
+    // The interpreter before #167, kept to check the specialised loops
+    // against: one dispatch per texel and instruction.
+    pub(super) fn run_reference(&mut self, m: usize, bytes: &[u8]) {
+        let mut pc = 0;
+        let (ts, tp) = (self.ts, self.ts * self.ts);
+        self.col[0].fill([0.5; 3]);
+        self.mean[m] = [0.; 6];
+        let (alb, nrm, mean) = (&mut self.albedo[m], &mut self.normals[m], &mut self.mean[m]);
+        for i in 0..tp {
+            alb[i][3] = 0;
+            nrm[i][2] = 0;
+            nrm[i][3] = 0;
+        }
+        let reg = &mut self.reg;
+        while bytes[pc] != END {
+            let op = bytes[pc];
+            // The op's bytes, read past its end as zeros.
+            let mut a = [0u8; 8];
+            for k in 0..8 {
+                a[k] = *bytes.get(pc + 1 + k).unwrap_or(&0);
+            }
+            // Only the 2 by 2 panel masks change. Keep the grime gradient,
+            // edge widths and slot pitch in the original 2 m texture space.
+            if m >= 8 && op == BRICK && a[1] == 2 && a[2] == 2 {
+                a[1] = if m == 8 { 2 } else { 1 };
+                a[2] = 1;
+            }
+            let r = |k: usize| a[k] as usize & 7; // register operand
+            let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
+            let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+            for i in 0..tp {
+                let (px, py) = (i % ts, i / ts);
+                let (x, y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
+                let c = &mut self.col[0][i];
+                match op {
+                    NOISE => reg[d][i] = noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
+                    CELLS => reg[d][i] = cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
+                    // Keep the vent mask on square plates only.
+                    BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => reg[d][i] = 0.,
+                    BRICK => reg[d][i] = brick(x, y, p),
+                    ADD => reg[d][i] = reg[r1][i] + reg[r2][i],
+                    MUL => reg[d][i] = reg[r1][i] * reg[r2][i],
+                    MIX => reg[d][i] = lerp(reg[r1][i], reg[r2][i], reg[r3][i]),
+                    SB => {
+                        reg[d][i] =
+                            sat(reg[r1][i] * a[2] as i8 as f32 / 8.0 + a[3] as i8 as f32 / 32.0)
+                    }
+                    // Towards the constant a[2] / 255 where the mask r1 is 1.
+                    TO => reg[d][i] = lerp(reg[d][i], a[2] as f32 / 255.0, sat(reg[r1][i])),
+                    COLOR | PAINT => {
+                        let k = if op == PAINT { 2 } else { 1 };
+                        let t = sat(reg[d][i]);
+                        let mask = if op == PAINT { sat(reg[r1][i]) } else { 1.0 };
+                        for j in 0..3 {
+                            c[j] = lerp(
+                                c[j],
+                                lerp(a[k + j] as f32, a[k + j + 3] as f32, t) / 255.0,
+                                mask,
+                            );
+                        }
+                    }
+                    SHADE => {
+                        for j in 0..3 {
+                            c[j] *= reg[d][i];
+                        }
+                    }
+                    GLOSS => alb[i][3] = (sat(reg[d][i]) * 255.0) as u8,
+                    EMIT => nrm[i][3] = (sat(reg[d][i]) * 255.0) as u8,
+                    METAL => nrm[i][2] = (sat(reg[d][i]) * 255.0) as u8,
+                    RELIEF => {
+                        relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, &mut reg[d][i], c)
+                    }
+                    NORMAL => {
+                        // A texel step shrinks as resolution rises. Keep the same slope per tile.
+                        let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
+                        let h = &reg[d];
+                        #[cfg(feature = "diagnostics")]
+                        {
+                            // Later instructions may overwrite this register.
+                            self.height[m][i] = h[i];
+                        }
+                        let dx = h[py * ts + (px + 1) % ts] - h[py * ts + (px + ts - 1) % ts];
+                        let dy = h[(py + 1) % ts * ts + px] - h[(py + ts - 1) % ts * ts + px];
+                        let (nx, ny) = (-dx * k, -dy * k);
+                        let l = 1.0 / sqr(nx * nx + ny * ny + 1.0);
+                        nrm[i][0] = ((nx * l * 0.5 + 0.5) * 255.0) as u8;
+                        nrm[i][1] = ((ny * l * 0.5 + 0.5) * 255.0) as u8;
+                    }
+                    // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
+                    STRIPE => {
+                        let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
+                        reg[d][i] = 2.0 * mn(t, 1.0 - t);
+                    }
+                    // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
+                    DOTS => {
+                        let u = fra(x * a[1] as f32) - 0.5;
+                        let v = fra(y * a[1] as f32) - 0.5;
+                        reg[d][i] = 2.0 * sqr(u * u + v * v);
+                    }
+                    _ => {}
+                }
+            }
+            pc += PARAM_COUNT[op as usize] as usize + 1;
+        }
+        for i in 0..tp {
+            for j in 0..3 {
+                let v = sat(self.col[0][i][j]);
+                let l = v * v / tp as f32; // v squared: close enough to sRGB decoding
+                alb[i][j] = (v * 255.0) as u8;
+                mean[j] += l * (1.0 - nrm[i][2] as f32 / 510.0); // metal reflects half of it diffusely here
+                mean[3 + j] += l * nrm[i][3] as f32 * (4.0 / 255.0); // as room.frag: colour x emission x 4
+            }
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -595,6 +869,158 @@ mod tests {
                 return None;
             }
             bytes = tail;
+        }
+    }
+
+    fn fresh(ts: usize) -> Box<Materials> {
+        let mut m = Box::new(Materials {
+            ts: 0,
+            #[cfg(feature = "diagnostics")]
+            height: Layers::EMPTY,
+            albedo: Layers::EMPTY,
+            normals: Layers::EMPTY,
+            reg: Layers::EMPTY,
+            col: Layers::EMPTY,
+            mean: [[0.0; 6]; NMAT],
+            memo: [None; MEMO_SLOTS],
+            memo_on: false,
+            detail: [[0; 4]; 256 * 256],
+        });
+        assert!(m.allocate(ts));
+        m
+    }
+
+    // Everything a layer leaves behind: packed maps, means, scratch registers
+    // and colour, and diagnostic heights, as bits.
+    fn outputs(s: &Materials, m: usize) -> Vec<u32> {
+        let mut v: Vec<u32> = s.albedo[m].iter().chain(&s.normals[m]).map(|t| u32::from_le_bytes(*t)).collect();
+        v.extend(s.mean[m].iter().map(|x| x.to_bits()));
+        for k in 0..8 {
+            v.extend(s.reg[k].iter().map(|x| x.to_bits()));
+        }
+        v.extend(s.col[0].iter().flatten().map(|x| x.to_bits()));
+        #[cfg(feature = "diagnostics")]
+        v.extend(s.height[m].iter().map(|x| x.to_bits()));
+        v
+    }
+
+    // Runs programs through run and run_reference on separate maps from the
+    // same state, repeating the sequence as a new game does.
+    fn differ(ts: usize, programs: &[(usize, &[u8])]) {
+        let (mut a, mut b) = (fresh(ts), fresh(ts));
+        for pass in 0..2 {
+            for &(m, bytes) in programs {
+                a.run(m, bytes);
+                b.run_reference(m, bytes);
+                assert!(outputs(&a, m) == outputs(&b, m), "layer {m} at {ts}, pass {pass}: {bytes:?}");
+            }
+        }
+    }
+
+    // Every layer as init generates it, with the wall NOISE planes shared,
+    // against the reference, then all maps once the sequence is done: the
+    // shared planes borrow the albedo of later layers.
+    #[test]
+    fn specialised_loops_match_reference() {
+        for ts in [256, 512] {
+            let (mut a, mut b) = (fresh(ts), fresh(ts));
+            for pass in 0..2 {
+                for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+                    a.layer(m);
+                    b.run_reference(m, crate::material_program(m));
+                    assert!(outputs(&a, m) == outputs(&b, m), "layer {m} at {ts}, pass {pass}");
+                }
+                for m in 0..NMAT {
+                    assert!(a.albedo[m] == b.albedo[m] && a.normals[m] == b.normals[m], "layer {m} at {ts}, pass {pass}");
+                }
+                assert_eq!(a.memo, [Some([16, 5, 73]), Some([4, 3, 71]), Some([32, 2, 72])]);
+                assert!(!a.memo_on);
+            }
+        }
+    }
+
+    #[test]
+    fn row_noise_matches_scalar_noise() {
+        let xs: Vec<f32> = (0..96).map(|px| (px as f32 + 0.5) / 96.0).collect();
+        let mut out = [0.0; 96];
+        for (f, o, seed) in [(1, 1, 0), (3, 4, 71), (4, 3, 72), (16, 5, 73), (32, 2, 62), (128, 8, 255), (255, 1, 9)] {
+            for py in [0, 1, 47, 95] {
+                let y = (py as f32 + 0.5) / 96.0;
+                noise_row(&mut out, &xs, y, f, o, seed);
+                for (px, &x) in xs.iter().enumerate() {
+                    assert_eq!(out[px].to_bits(), noise(x, y, f, o, seed).to_bits(), "f {f} o {o} seed {seed} at {px}, {py}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn row_bricks_match_scalar_bricks() {
+        let xs: Vec<f32> = (0..96).map(|px| (px as f32 + 0.5) / 96.0).collect();
+        let mut out = [0.0; 96];
+        for p in [[2, 2, 3, 2, 0, 0, 0], [2, 2, 2, 5, 0, 1, 0], [1, 2, 14, 1, 0, 0, 0], [3, 5, 0, 255, 128, 0, 0],
+                  [4, 1, 9, 0, 200, 1, 0], [1, 1, 26, 2, 0, 0, 0], [7, 3, 255, 4, 77, 0, 0]] {
+            for py in [0, 1, 47, 95] {
+                let y = (py as f32 + 0.5) / 96.0;
+                brick_row(&mut out, &xs, y, &p);
+                for (px, &x) in xs.iter().enumerate() {
+                    assert_eq!(out[px].to_bits(), brick(x, y, &p).to_bits(), "{p:?} at {px}, {py}");
+                }
+            }
+        }
+    }
+
+    // In-place and repeated operands, normals that wrap across both edges of
+    // odd sizes, and random programs of every instruction.
+    #[test]
+    fn aliased_operands_match_reference() {
+        let fixed: &[&[u8]] = &[
+            &[NOISE, 3, 5, 3, 1, NOISE, 4, 7, 2, 2, ADD, 3, 3, 4, MUL, 2, 3, 3, MUL, 2, 2, 2,
+              MIX, 4, 4, 4, 2, SB, 4, 4, S(-2.0), B(1.5), TO, 3, 3, G(0.3), NORMAL, 3, 40, END],
+            &[STRIPE, 0, 3, 250, DOTS, 1, 5, PAINT, 1, 1, 9, 8, 7, 200, 100, 0, SHADE, 0,
+              COLOR, 0, 1, 2, 3, 4, 5, 6, GLOSS, 0, EMIT, 1, METAL, 0, NORMAL, 0, 255, END],
+            // Chains of SB into the same register after NOISE, BRICK and SB.
+            &[NOISE, 3, 4, 3, 71, SB, 3, 3, S(2.0), B(-0.5), SB, 3, 3, S(-1.0), B(1.0), SB, 3, 3, S(3.0), B(0.25),
+              BRICK, 4, 2, 2, 2, 10, 0, 0, SB, 4, 4, S(-0.75), B(0.75), SB, 5, 4, S(2.0), B(0.0), SB, 5, 5, S(1.0), B(0.5),
+              BRICK, 6, 2, 1, 0, 0, 0, 1, SB, 6, 6, S(-2.625), B(2.28125), SB, 7, 3, S(1.0), B(0.0), SB, 3, 7, S(1.0), B(0.0),
+              NOISE, 2, 8, 2, 5, SB, 2, 10, S(4.0), B(0.0), MUL, 2, 2, 3, NORMAL, 2, 30, END],
+            &[BRICK, 0, 2, 2, 3, 2, 0, 0, BRICK, 1, 2, 2, 2, 5, 0, 1, CELLS, 2, 5, 1, 4,
+              CELLS, 2, 3, 2, 5, RELIEF, 0, 12, NORMAL, 0, 20, END],
+        ];
+        let mut rng = 0x2545_f491u32;
+        let mut next = move || {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng
+        };
+        let mut random = Vec::new();
+        for _ in 0..24 {
+            let mut p = Vec::new();
+            for _ in 0..12 {
+                let op = 1 + next() % 18;
+                let mut a: Vec<u8> = (0..PARAM_COUNT[op as usize]).map(|_| next() as u8).collect();
+                // Parameters the authored-data scan accepts and the runtime can run.
+                match op as u8 {
+                    NOISE => (a[1], a[2]) = (1 + a[1] % 64, 1 + a[2] % 6),
+                    CELLS => (a[1], a[2]) = (1 + a[1] % 16, a[2] % 3),
+                    BRICK => (a[1], a[2], a[6]) = (1 + a[1] % 4, 1 + a[2] % 4, a[6] % 2),
+                    DOTS => a[1] = 1 + a[1] % 32,
+                    STRIPE if a[1] == 0 && a[2] == 0 => a[1] = 1,
+                    RELIEF => a[1] = 7 + a[1] % 48,
+                    _ => {}
+                }
+                p.push(op as u8);
+                p.extend(a);
+            }
+            p.push(END);
+            random.push(p);
+        }
+        for ts in [37, 64] {
+            for m in [0, 1, 8, 9] {
+                let programs: Vec<_> = fixed.iter().copied().chain(random.iter().map(|p| &p[..])).map(|p| (m, p)).collect();
+                differ(ts, &programs);
+            }
         }
     }
 

@@ -57,11 +57,14 @@ pub(super) fn hash(mut x: u32) -> u32 {
 }
 // Random value in [0, 1) for integer lattice point (x, y) and seed s.
 pub(super) fn rnd(x: i32, y: i32, s: u32) -> f32 {
-    let h = hash(
-        (x as u32).wrapping_mul(0x9e3779b1)
-            ^ hash((y as u32).wrapping_add(s.wrapping_mul(0x85ebca6b))),
-    );
-    h as f32 * (1.0 / 4294967296.0)
+    rnd_at(x, rnd_row(y, s))
+}
+// rnd in two steps, so a row of lattice points hashes its y and seed once.
+pub(super) fn rnd_row(y: i32, s: u32) -> u32 {
+    hash((y as u32).wrapping_add(s.wrapping_mul(0x85ebca6b)))
+}
+pub(super) fn rnd_at(x: i32, row: u32) -> f32 {
+    hash((x as u32).wrapping_mul(0x9e3779b1) ^ row) as f32 * (1.0 / 4294967296.0)
 }
 pub(super) fn wrap(i: i32, n: i32) -> i32 {
     // SAFETY: n is a lattice size from a material program (1 to 255), doubled

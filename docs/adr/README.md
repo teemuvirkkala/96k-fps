@@ -53,6 +53,7 @@
 | [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Accepted |
 | [ADR-0050](0050-freight-terminal-map.md) | Build the freight terminal from a map recipe | Accepted |
 | [ADR-0051](0051-weapon-pbr-finishes.md) | Separate weapon finishes with metallic-roughness shading | Accepted |
+| [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

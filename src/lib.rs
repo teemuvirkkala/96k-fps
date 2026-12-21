@@ -35,6 +35,8 @@ mod structure;
 mod world;
 #[cfg(feature = "preview-api")]
 mod preview;
+#[cfg(feature = "bench")]
+mod bench;
 
 use geometry::*;
 use layout::*;
@@ -49,6 +51,43 @@ fn material_end(mut pc: usize) -> usize {
         pc += PARAM_COUNT[MATERIALS[pc] as usize] as usize + 1;
     }
     pc
+}
+
+// The program of logical layer m in MATERIALS, END included. Layers 8 and 9
+// reuse the wall program (layer 1); layer 6 has none.
+fn material_program(m: usize) -> &'static [u8] {
+    let mut p = 0;
+    for k in [0, 1, 2, 3, 4, 5, 7] {
+        let end = material_end(p);
+        if k == m || (k == 1 && m >= 8) {
+            return &MATERIALS[p..=end];
+        }
+        p = end + 1;
+    }
+    &[END]
+}
+
+impl Materials {
+    // Runs layer m's program. The three wall layers share their NOISE
+    // planes, from the first (8) to the last (1).
+    fn layer(&mut self, m: usize) {
+        self.memo_on = m >= 8 || m == 1;
+        if m == 8 {
+            self.memo = [None; MEMO_SLOTS];
+        }
+        self.run(m, material_program(m));
+        self.memo_on = false;
+    }
+
+    // Every populated layer, then the detail tile. The wall program runs for
+    // two tall plates (8) and one full plate (9) before the panels (1).
+    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
+    fn generate(&mut self) {
+        for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+            self.layer(m);
+        }
+        self.make_detail();
+    }
 }
 
 // Keep static storage zeroed so the linker can omit the large buffers.
@@ -103,6 +142,10 @@ struct Materials {
     col: Layers<[f32; 3]>,
     // Per material, linear: average diffuse colour, average emitted light.
     mean: [[f32; 6]; NMAT],
+    // NOISE planes kept for the next wall layer, by parameters, while
+    // generate() runs the wall program three times (#167). Empty otherwise.
+    memo: [Option<[u8; 3]>; MEMO_SLOTS],
+    memo_on: bool,
     detail: [Texel; 256 * 256],
 }
 
@@ -185,6 +228,8 @@ static mut STATE: State = State {
         reg: Layers::EMPTY,
         col: Layers::EMPTY,
         mean: [[0.0; 6]; NMAT],
+        memo: [None; MEMO_SLOTS],
+        memo_on: false,
         detail: [[0; 4]; 256 * 256],
     },
     frame: FrameOutput {
@@ -261,20 +306,7 @@ pub extern "C" fn init(size: i32) -> i32 {
     if !s.materials.allocate(side) {
         return 0;
     }
-    let mut p = 0;
-    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
-    for m in [0, 1, 2, 3, 4, 5, 7] {
-        if m == 1 {
-            // Reuse the wall program for two tall plates and one full plate.
-            let end = material_end(p);
-            s.materials.run(8, &MATERIALS[p..=end]);
-            s.materials.run(9, &MATERIALS[p..=end]);
-        }
-        let end = material_end(p);
-        s.materials.run(m, &MATERIALS[p..=end]);
-        p = end + 1;
-    }
-    s.materials.make_detail();
+    s.materials.generate();
     unsafe { WEAPON = gameplay::Weapon::new(); }
     unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
     // Spawn at render (0, 0, 10): gameplay Y points away from render Z.
