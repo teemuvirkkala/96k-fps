@@ -17,7 +17,8 @@ visible changes or startup stalls.
 
 ## Decision
 
-1. **The page is unchanged.** `dist/index.html` stays 50,975 bytes, byte for byte. Nothing
+1. **The page is unchanged.** `dist/index.html` is byte for byte the page built from
+   main (51,519 bytes at 0.33.0-alpha). Nothing
    under `tools/gpu-materials/` is bundled, and a test checks the packed script for it.
 2. **`tools/gpu-materials/compile.mjs` compiles recipe bytes into GLSL ES 3.00.** It reads
    the program from the Rust build (`bench_program_ptr`), so the shaders cannot drift from
@@ -150,7 +151,7 @@ layer 0 with bytes identical to the reference at every level.
 
 ## Size
 
-The runtime plus one variant's minified shaders would add 5,711 to 5,771 bytes to the page
+Measured against the 50,975-byte page of 83c00ad, the runtime plus one variant's minified shaders would add 5,711 to 5,771 bytes to the page
 (recompute is smallest, exact-uint largest). GPU means add about 300 more. Shaders are 9.6 to
 11.8 KB before packing. Every variant's source carries the exact helpers behind preprocessor
 switches: 2,024 bytes minified, 865 deflated alone. A native-only build would drop most of
