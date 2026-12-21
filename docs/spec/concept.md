@@ -265,8 +265,10 @@ reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
 owns trigger acceptance, timing and energy.
 
-The [weapon shader](../../src/shaders/gun.frag) keeps broad surfaces free of
-random grain and wear. Seams, grip patterns and cable braid remain visible.
+The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
+polymer and rubber fixed metallic-roughness responses while keeping broad
+surfaces free of random grain and wear. Seams, grip patterns and cable braid
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)).
 Use `npm run shot -- --weapons` to compare aim and inspect views across modes.
 
 **Next steps**

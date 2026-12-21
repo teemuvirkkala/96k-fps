@@ -2,6 +2,10 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.29.0-alpha
+
+- Separate anodized gunmetal, steel, copper, polymer and rubber with linear metallic-roughness shading. Preserve emission and glass as distinct finishes (#180).
+
 ## 0.28.0-alpha
 
 - Rebuild the freight terminal from `assets/maps/terminal.json` (#156, [ADR-0050](docs/adr/0050-freight-terminal-map.md)). The maintenance route leaves the fork west up 20 steps and runs north through an enclosed tunnel 4 m up, 18 m from the cargo hall. It then descends a 12 m ramp east and rejoins before the vault. Both routes walk both ways.
