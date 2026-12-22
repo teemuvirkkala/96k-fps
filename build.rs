@@ -19,6 +19,7 @@ fn main() {
         "graph",
         "maps",
         "structure",
+        "entity",
         "lights",
         "lamps",
         "limits",

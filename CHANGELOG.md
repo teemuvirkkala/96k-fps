@@ -2,11 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.40.0-alpha
+
+- Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0073](docs/adr/0073-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.
+- The generated content is byte for byte the same.
+- The page grows by 477 bytes to 60,720.
+
 ## 0.39.0-alpha
 
-- Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0072](docs/adr/0072-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.
-- The generated content is byte for byte the same.
-- The page grows by 476 bytes to 60,410.
+- Maps can hold several speed boosts and breakable cargo with its own hit points and armor (#232, [ADR-0072](docs/adr/0072-entity-table.md)). Cargo takes `"breakable": true` with optional `hp` and `armor`, and doors take `armor` in place of `reinforced`. Bad values, and crates that no weapon in reach can break, fail the build with file and field.
+- Crates, lamps, doors and boosts share one table in Rust, which is their only state. No rule reads the frame output back any more.
+- The shipped level plays the same.
+- The page grows by 309 bytes to 60,243.
 
 ## 0.38.5-alpha
 

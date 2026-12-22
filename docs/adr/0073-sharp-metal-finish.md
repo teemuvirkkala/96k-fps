@@ -1,4 +1,4 @@
-# ADR-0072: Work out the metal finish per pixel in the shader
+# ADR-0073: Work out the metal finish per pixel in the shader
 
 **Status:** Accepted for the prototype. Frame time on a real phone is still open.
 
@@ -38,7 +38,7 @@ Frame time did not change beyond the noise of the software renderer.
 
 ## Consequences
 
-- The page grows by 476 bytes to 60,410.
+- The page grows by 477 bytes to 60,720.
 - Pixels of steel and pipe evaluate four value noises and two scratches more. Check the frame
   time on a phone close to a wall before extending this to the painted walls and the deck.
 - The finish is cosmetic. The bounce light still uses the mean colour of the maps.

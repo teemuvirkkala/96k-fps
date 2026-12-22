@@ -4,7 +4,8 @@ Accepted for [#149](https://github.com/teemuvirkkala/96k-fps/issues/149).
 Supersedes the impact grades of [ADR-0034](0034-heavy-launcher.md) and the
 browser-supplied muzzle of [ADR-0035](0035-wasm-projectiles.md).
 [ADR-0069](0069-shots-leave-at-the-press.md) moves the commit and launch from
-`weapon_update` to `weapon_event`.
+`weapon_update` to `weapon_event`. [ADR-0072](0072-entity-table.md) moves hit
+points and armor into the entity table.
 
 ## Decision
 

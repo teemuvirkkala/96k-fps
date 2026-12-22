@@ -243,10 +243,12 @@ Start at 30. Fire Longrail: 27 energy, 9 shown. Fire the launcher: 12 energy,
 Power charge: 2 shown. Another charge is refused; two standard shots empty the
 pool and start cooling.
 
-Targets have hit points and an armor rating. A shot whose piercing is below the
-armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
+Crates, lamps, doors and pickups are entities in one fixed table in Rust
+([ADR-0072](../adr/0072-entity-table.md)). The host states the hit points and armor
+of each. A shot whose piercing is below the armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
 High Power hits or two launcher hits break a normal door. Only the launcher pierces a
-reinforced one. Cargo and light fixtures have 100 HP and armor 2.
+reinforced one. Cargo and light fixtures have 100 HP and armor 2,
+and a map can give each breakable crate its own.
 
 **Composition**
 
@@ -480,9 +482,9 @@ texel covers more than one pixel: within about 2.3 m of a wall at 512² on a pho
 1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
 turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)).
 
-Since 0.39.0-alpha `room.frag` adds brushed streaks, scratches and worn patches to the dark
+Since 0.40.0-alpha `room.frag` adds brushed streaks, scratches and worn patches to the dark
 steel and the pipes. They are worked out per pixel, so they stay sharp at every map size
-([ADR-0072](../adr/0072-sharp-metal-finish.md)).
+([ADR-0073](../adr/0073-sharp-metal-finish.md)).
 
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.
