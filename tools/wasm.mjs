@@ -1,4 +1,4 @@
-// The page's wasm-opt settings and its short export names (ADR-0069). The build
+// The page's wasm-opt settings and its short export names (ADR-0071). The build
 // and every tool that measures the page's Wasm share them.
 
 export const STRIP = ['--strip-debug', '--strip-producers', '--strip-target-features'];

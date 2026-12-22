@@ -524,7 +524,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
-  // Rust launches every bolt; record the shots weapon_update commits.
+  // Rust launches every bolt; record the shots weapon_update reports.
   const launches = [];
   let browserCollisionCalls = 0, within;
   const page = {...e,
@@ -737,11 +737,13 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   assert.ok(Math.abs(frame[72] + 12.1) < .001);
 });
 
-// Fire the active mode through Rust's own weapon rules, as the page does.
+// Fire the active mode through Rust's own weapon rules, then draw the page's
+// next frame: the new bolt waits at the muzzle while the others advance.
 function fire(e, at, kind = 1) {
   assert.equal(e.weapon_event(kind, at), 1);
   e.weapon_event(kind & 2, at);
-  assert.ok(e.weapon_update(at) & 1 << 21, 'shot committed at ' + at);
+  e.projectile_advance(0);
+  assert.ok(e.weapon_update(at) & 1 << 21, 'shot reported at ' + at);
 }
 
 test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impacts once', () => {
@@ -838,8 +840,19 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
   }
 
   // Put a 2 cm triangle in the bolt's path, clear of the eye ray.
-  const mesh = new Float32Array(e.memory.buffer,e.ptr(2),27);
   const target = [0,1,2].map(j => ray[16+j] + .02 * ray[4*j+3]);
+  // Rays skip groups of 64 triangles by bounds taken at the last rebuild
+  // (src/ray.rs), so replace one in a group that already spans the target.
+  const verts = new Float32Array(e.memory.buffer,e.ptr(2),e.mesh_count()*9);
+  let at = 0;
+  const spans = (j) => {
+    const line = [];
+    for (let i = at; i < Math.min(at + 192*9, verts.length); i += 9) line.push(verts[i+j]);
+    return Math.min(...line) < target[j] - .02 && Math.max(...line) > target[j] + .02;
+  };
+  while (at < verts.length && ![0,1,2].every(spans)) at += 192*9;
+  assert.ok(at < verts.length, 'a group spans the target');
+  const mesh = verts.subarray(at, at+27);
   for (const [i,x,y] of [[0,-.01,-.01],[9,.01,-.01],[18,0,.01]]) {
     mesh.set([target[0]+x,target[1]+y,target[2]],i);
     mesh[i+8] = 0;

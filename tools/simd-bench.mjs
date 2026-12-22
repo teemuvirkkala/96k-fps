@@ -204,7 +204,7 @@ const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength);
 const head = htmlText.slice(0, html.length - payloadLength);
 const z = (b) => deflateRawSync(b, {level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY}).length;
-// The page's short export names (ADR-0069), which js uses.
+// The page's short export names (ADR-0071), which js uses.
 const exportMap = JSON.parse(readFileSync(join(root, 'target/exports.json')));
 function pageBytes(wasm, script = js) {
   const body = Buffer.concat([Buffer.from([script.length & 255, script.length >> 8 & 255, script.length >> 16]), script, wasm]);

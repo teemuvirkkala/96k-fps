@@ -148,9 +148,9 @@ compression and inlining make the breakdown approximate. See
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
 | JS + shaders | 52,224 | 21,997 |
-| wasm | 67,662 | 34,633 |
-| Payload (JS + wasm together) | 119,889 | 58,546 |
-| **dist/index.html** | | **59,310 (60.3% of the budget)** |
+| wasm | 68,787 | 35,266 |
+| Payload (JS + wasm together) | 121,014 | 59,170 |
+| **dist/index.html** | | **59,934 (61.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -343,6 +343,7 @@ src/world.rs        corridor construction and contact map
 src/lamps.rs        host light table: every lamp, the rooms it reaches and its bounds
 src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
+src/ray.rs          shots against the drawn triangles, and sight against the collision
 src/game.js         game entry point and frame loop
 src/refine.js       larger material maps from a worker, uploaded and swapped in
 src/input.js        keyboard, pointer, touch, pause and firing controls

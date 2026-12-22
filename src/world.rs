@@ -62,6 +62,7 @@ impl State {
         self.lighting.npl = 0;
         self.collision.moving = SOLIDS;
         self.build();
+        self.mesh.bound();
         if self.collision.bake_contact(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
     }
 
@@ -90,6 +91,7 @@ impl State {
             };
             structure::expand(&p, self);
         }
+        self.mesh.bound();
     }
 
     fn target(&mut self, id: usize, mat: i32, bottom: i32, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, flags: i32) {
@@ -818,6 +820,33 @@ mod structures {
         let rails = g.parts().iter().filter(|p| p.kind == host::RAIL).count();
         assert_eq!(rails, 4);
         assert!(g.parts().iter().filter(|p| p.kind == host::RAIL).all(|p| p.flags & host::SOLID == 0));
+    }
+
+    // Sight (src/ray.rs) follows the same solids and supports as walking.
+    #[test]
+    fn sight_passes_trim_and_railings_but_no_deck_or_slope() {
+        let g = compile(&graph::overpass(400));
+        let s = world(&g.parts(), 0);
+        let eye = 4. + EYE_HEIGHT;
+        assert!(!s.collision.clear([0., 0., eye], [0., 0., EYE_HEIGHT]), "through the bridge's deck");
+        // The bridge is 3 m wide. Its railings are solid bars 1 m tall.
+        assert!(s.collision.clear([0., 0., eye], [2.5, 0., eye]), "over the railing");
+        assert!(!s.collision.clear([0., 0., 4.5], [2.5, 0., 4.5]), "through the bar");
+        let g = compile(&graph::freight());
+        let mut parts = g.parts();
+        // A pipe across the fork at eye height: a shot hits it, sight does not.
+        parts.push(host::Part::new(host::BOX, [-300, -10, 155], [600, 20, 20], [3; 3], 0));
+        let s = world(&parts, 0);
+        assert!(near(aim(&s, [0., -1., EYE_HEIGHT], [0., 1., 0.]), 0.9));
+        assert!(s.collision.clear([0., -1., EYE_HEIGHT], [0., 1., EYE_HEIGHT]), "past the pipe");
+        // Halfway up a flight, across its handrail (5 cm off the wall, 90 to
+        // 95 cm up) and through its smooth slope.
+        let stairs = g.parts().into_iter().find(|p| p.kind == host::STAIRS).unwrap();
+        let [run, width, rise] = stairs.size.map(i32::from);
+        let at = |y: i32, z: i32| cm(stairs.point([run / 2, y, rise / 2 + z]));
+        assert!(s.collision.clear(at(2, 92), at(width / 2, 92)), "across the handrail");
+        assert!(!s.collision.clear(at(width / 2, 100), at(width / 2, -100)), "through the stairs");
+        assert!(s.collision.clear(at(width / 2, 100), at(width / 2 + 50, 10)), "above the stairs");
     }
 
     // Themed maps (#154): the details and lights compiled on the host from

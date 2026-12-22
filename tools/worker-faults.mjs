@@ -13,7 +13,7 @@ import {server} from './serve.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const jsonArg = process.argv.indexOf('--json');
-// The page's short names for the Wasm exports (ADR-0069).
+// The page's short names for the Wasm exports (ADR-0071).
 const names = JSON.parse(readFileSync(new URL('../target/exports.json', import.meta.url)));
 
 // Runs in the page before its scripts. Workers built from the page's Blob get

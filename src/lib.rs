@@ -31,6 +31,7 @@ mod lights;
 mod materials;
 mod math;
 mod movement;
+mod ray;
 mod recipe;
 mod simd;
 mod structure;
@@ -46,6 +47,7 @@ use lighting::*;
 use materials::*;
 use math::*;
 use movement::*;
+use ray::*;
 use world::*;
 
 fn material_end(mut pc: usize) -> usize {
@@ -110,6 +112,7 @@ struct Mesh {
     verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
     targets: [(usize, usize); TARGETS], // triangle ranges for destructible objects
     nv: usize,
+    bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/ray.rs
     pr: [Pt; PROFILE_POINTS],
     np: usize,
     mark: usize, // first vertex of the target a structural part is emitting
@@ -201,6 +204,7 @@ static mut STATE: State = State {
         verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
         targets: [(0, 0); TARGETS],
         nv: 0,
+        bounds: [[0.; 6]; GROUPS],
         pr: [Pt {
             x: 0.,
             y: 0.,
@@ -292,9 +296,10 @@ struct Projectile {
     power: f32,
     hit: gameplay::Hit,
     caliber: f32,
+    held: bool, // at the muzzle until the frame that first draws it
 }
 static mut PROJECTILES: [Projectile; PROJECTILE_CAPACITY] = [const { Projectile {
-    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., hit: gameplay::Hit::NONE, caliber: 0.,
+    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., hit: gameplay::Hit::NONE, caliber: 0., held: false,
 } }; PROJECTILE_CAPACITY];
 static mut PROJECTILE_COUNT: usize = 0;
 static mut PROJECTILE_RENDER: [[f32; 6]; PROJECTILE_CAPACITY] = [[0.; 6]; PROJECTILE_CAPACITY];
@@ -429,9 +434,6 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     }
 }
 
-// Intersect the crosshair with the same triangles the player sees. In clip
-// space the aim ray has x=y=0, so signed edge areas give barycentric weights
-// without dividing by depth (even for triangles crossing the eye plane).
 // Host fixtures hit the crosshair target with a given damage and piercing.
 #[unsafe(no_mangle)]
 pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
@@ -467,20 +469,48 @@ pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f32) {
     s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch / zoom));
 }
 
-/// Launch a committed shot from the current camera and the equipped muzzle
-/// at rest. The launch ray and all flight parameters are snapshotted here.
+/// View-projection rows for a pose, as four vec4 columns.
+fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_VIEW_LEN] {
+    let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
+    let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
+    let (rx, rz) = (cy, sy);
+    let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
+    let (f, n, far) = (1.43, 0.05, 60.);
+    let (fa, fb) = if aspect < 1. {
+        (f, f * aspect)
+    } else {
+        (f / aspect, f)
+    };
+    let A = (far + n) / (n - far);
+    let Bz = 2. * far * n / (n - far);
+    let dot = fx * ex + fy * ey + fz * ez;
+    [
+        rx * fa, ux * fb, -fx * A, fx,
+        0., uy * fb, -fy * A, fy,
+        rz * fa, uz * fb, -fz * A, fz,
+        -(rx * ex + rz * ez) * fa, -(ux * ex + uy * ey + uz * ez) * fb, dot * A + Bz, -dot,
+    ]
+}
+
+/// Launch an accepted shot from the current aim and the equipped muzzle at
+/// rest. Look moves the aim between frames; the eye, aspect and layout are the
+/// last frame's. The ray and all flight parameters are snapshotted here.
 /// At capacity the bolt is dropped; its energy is already spent.
 fn launch(shot: &gameplay::Shot) {
     unsafe {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
         let s = &*(&raw const STATE);
         if *count == PROJECTILE_CAPACITY || s.mesh.nv == 0 { return; }
-        let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, s.aspect, s.narrow, shot.scope);
+        // No aspect is known before the first frame.
+        let aspect = if s.aspect > 0. { s.aspect } else { 1. };
+        let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, aspect, s.narrow, shot.scope);
+        let eye = s.player.eye();
         let mut ray = [0.; FRAME_EYE_START + 3];
-        ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
+        ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.player.yaw, s.player.pitch, eye, aspect));
+        ray[FRAME_EYE_START..].copy_from_slice(&eye);
         let right = muzzle_x / (300. * 1.43 * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
         let up = -muzzle_y / (300. * 1.43 * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
-        let range = intersect(s, &s.frame.values, 0., 60.).0;
+        let range = intersect(s, &ray, 0., 60.).0;
         let depth = (range * 0.5).min(0.4);
         let mut d = [0.; 3];
         for j in 0..3 {
@@ -500,11 +530,13 @@ fn launch(shot: &gameplay::Shot) {
             ray[12+i] = -(ray[i]*ray[FRAME_EYE_START] + ray[i+4]*ray[FRAME_EYE_START+1] + ray[i+8]*ray[FRAME_EYE_START+2]);
         }
         let b = &mut *(&raw mut PROJECTILES);
-        b[*count] = Projectile { ray, distance: 0., speed: shot.speed, power: shot.power, hit: shot.hit, caliber: shot.caliber };
+        b[*count] = Projectile { ray, distance: 0., speed: shot.speed, power: shot.power, hit: shot.hit, caliber: shot.caliber, held: true };
         *count += 1;
     }
 }
 
+/// Move the bolts by `dt` seconds. A bolt launched since the last frame stays
+/// at the muzzle for its first call, so it never starts a frame ahead.
 #[unsafe(no_mangle)]
 pub extern "C" fn projectile_advance(dt: f32) {
     unsafe {
@@ -517,7 +549,9 @@ pub extern "C" fn projectile_advance(dt: f32) {
         while i < *count {
             let b = &mut bolts[i];
             let start = b.distance;
-            b.distance = (b.distance + dt.max(0.) * b.speed).min(60.);
+            if !core::mem::take(&mut b.held) {
+                b.distance = (b.distance + dt.max(0.) * b.speed).min(60.);
+            }
             let result = if b.distance > start { trace(&b.ray, &b.hit, start, b.distance) } else { -1 };
             if result >= 0 {
                 let s = &*(&raw const STATE);
@@ -548,36 +582,6 @@ pub extern "C" fn projectile_advance(dt: f32) {
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
     intersect(s, &s.frame.values, 0., 60.).0
-}
-
-fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
-    let mut nearest = end;
-    let mut hit = s.mesh.nv;
-    for i in (0..s.mesh.nv).step_by(3) {
-        let project = |j: usize| {
-            let v = &s.mesh.verts[i + j];
-            let y = v[1] + if v[8] == 6. { s.frame.values[DOOR_HEIGHT] } else { 0. };
-            let row = |r: usize| {
-                let k = FRAME_VIEW_START + r;
-                f[k] * v[0]
-                    + f[k + FRAME_ROW_STRIDE] * y
-                    + f[k + 2 * FRAME_ROW_STRIDE] * v[2]
-                    + f[k + 3 * FRAME_ROW_STRIDE]
-            };
-            [row(0), row(1), row(3)]
-        };
-        let (a, b, c) = (project(0), project(1), project(2));
-        let edge = |p: Vec3, q: Vec3| p[0] * q[1] - p[1] * q[0];
-        let (u, v, w) = (edge(b, c), edge(c, a), edge(a, b));
-        if u >= 0. && v >= 0. && w >= 0. && u + v + w > 0. {
-            let depth = (u * a[2] + v * b[2] + w * c[2]) / (u + v + w);
-            if depth > start && depth <= nearest {
-                nearest = depth;
-                hit = i;
-            }
-        }
-    }
-    (nearest, hit)
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
@@ -724,16 +728,11 @@ pub extern "C" fn frame(
         s.player.yaw += dyaw;
         s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch));
     }
-    let (sy, cy, sp, cp) = (
-        sn(s.player.yaw),
-        cs(s.player.yaw),
-        sn(s.player.pitch),
-        cs(s.player.pitch),
-    );
     if !cfg!(feature = "diagnostics") {
         let held = |bit: u32| ((keys >> bit) & 1) as f32;
         let (strafe, fwd) = (held(0) - held(1) + stick_x, held(2) - held(3) + stick_z);
         let l = strafe * strafe + fwd * fwd;
+        let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
         s.boost_time = mx(0., s.boost_time - dt);
         let speed = if s.boost_time > 0. { 6.75 } else { 4.5 };
         let k = speed * dt / if l > 1. { sqr(l) } else { 1. };
@@ -743,7 +742,7 @@ pub extern "C" fn frame(
         }
         // The slab's solid rises with it before the move, so the body passes
         // once the underside clears its head.
-        let lift = smooth(s.door.lift) * 3.94;
+        let lift = smooth(s.door.lift) * LIFT_HEIGHT;
         let c = &mut s.collision;
         if c.moving < c.nsolid {
             let r = c.lift;
@@ -757,31 +756,11 @@ pub extern "C" fn frame(
         }
     }
     let [ex, ey, ez] = s.player.eye();
-    let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
-    let (rx, rz) = (cy, sy);
-    let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
-    let (f, n, far) = (1.43, 0.05, 60.);
-    let (fa, fb) = if aspect < 1. {
-        (f, f * aspect)
-    } else {
-        (f / aspect, f)
-    };
-    let A = (far + n) / (n - far);
-    let Bz = 2. * far * n / (n - far);
-    s.frame
-        .row(0, rx * fa, 0., rz * fa, -(rx * ex + rz * ez) * fa);
-    s.frame.row(
-        1,
-        ux * fb,
-        uy * fb,
-        uz * fb,
-        -(ux * ex + uy * ey + uz * ez) * fb,
-    );
-    let dot = fx * ex + fy * ey + fz * ez;
-    s.frame.row(2, -fx * A, -fy * A, -fz * A, dot * A + Bz);
-    s.frame.row(3, fx, fy, fz, -dot);
+    let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
+    s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
+    let forward = [view[3], view[7], view[11]];
     let t = s.frame.time;
-    s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * 3.94;
+    s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * LIFT_HEIGHT;
     if old_lift != s.frame.values[DOOR_HEIGHT] {
         s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
     }
@@ -794,7 +773,7 @@ pub extern "C" fn frame(
     };
     // A new game starts with its lights up, and captures jump between poses.
     let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
-    s.lighting.select(s.player.pos, [ex, ey, ez], [fx, fy, fz], dt, cut);
+    s.lighting.select(s.player.pos, [ex, ey, ez], forward, dt, cut);
     let mut on = [1.; BAKE_PARTS - 1];
     let fr = &mut s.frame.values;
     fr[FRAME_EYE_START] = ex;

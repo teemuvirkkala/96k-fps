@@ -1,5 +1,5 @@
 // The Wasm inside dist/index.html, for tests that exercise the page itself.
-// Its exports have short names there (ADR-0069).
+// Its exports have short names there (ADR-0071).
 import {readFileSync} from 'node:fs';
 import {renameExports} from '../tools/wasm.mjs';
 

@@ -50,7 +50,7 @@ single short level?
   of JavaScript and saves roughly 10–20% of the payload. That pays for itself once the payload is
   over about 20 KB, so at 96 KB it is worth it.
 - **Toolchains add bloat.** Emscripten's runtime and Rust's standard library are too heavy.
-  Use `no_std` Rust, then `wasm-opt` ([ADR-0069](../adr/0069-smaller-wasm.md)). Prefer small
+  Use `no_std` Rust, then `wasm-opt` ([ADR-0071](../adr/0071-smaller-wasm.md)). Prefer small
   shared functions to inlining and keep data in tables, because that compresses better.
 
 ## Rough budget
@@ -129,6 +129,10 @@ Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
 solids and sloped support surfaces with a step limit, headroom checks and falling
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
 `src/movement.rs` holds the one conversion between the two.
+
+Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
+Line of sight, for later enemies, tests the solids and supports instead
+([ADR-0070](../adr/0070-ray-groups.md)).
 
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
@@ -230,7 +234,7 @@ states its shot ([ADR-0038](../adr/0038-shot-damage.md)):
 Rust refuses a shot the pool cannot pay for and keeps the leftover energy for a
 cheaper mode. High Power costs ten on a successful release; a cancelled charge
 costs nothing. The HUD shows energy divided by the active mode's shot cost,
-so the base shows energy directly. Switching cancels charge and pending fire and
+so the base shows energy directly. Switching cancels a charge and
 starts the equip delay. Only a completed reload (manual or automatic on empty)
 refills the gun. Switching during reload leaves its deadline unchanged.
 
@@ -329,7 +333,7 @@ candidate with the same toolchain and production settings. Report both byte coun
 
 The [packer](../../tools/build.mjs) minifies the shaders
 ([ADR-0065](../adr/0065-glsl-minifier.md)), optimises the Wasm and shortens its export names
-([ADR-0069](../adr/0069-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
+([ADR-0071](../adr/0071-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
 together. Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of
 new exports and JavaScript glue in the comparison. If both versions meet the requirements,
@@ -398,7 +402,9 @@ materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 Press Esc or P or tap Pause to freeze the game. About shows how the page size
 is counted against the 96 KiB budget. Resume returns to play.
-Pausing or losing focus clears held controls and cancels pending shots.
+Pausing or losing focus clears held controls and cancels a charge. A shot leaves the gun when
+Rust accepts it, from the aim at that moment, so nothing cancels it afterwards
+([ADR-0069](../adr/0069-shots-leave-at-the-press.md)).
 Press or touch again to move or fire.
 
 Splitrail Overdrive carries 30 shots. Click Fire or use the touch Power switch to

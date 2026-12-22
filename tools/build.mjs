@@ -113,7 +113,7 @@ const shaders = debug || diagnostics ? plainShaders : smallShaders;
 writeFileSync(at('target/shaders.json'), JSON.stringify({plain: plainShaders, small: smallShaders}, null, 1) + '\n');
 
 // 3. Bundle the game modules into the single inline script, with shaders inlined.
-// The page renames the Wasm exports (ADR-0069): esbuild shortens every property
+// The page renames the Wasm exports (ADR-0071): esbuild shortens every property
 // with an export's name, so no export may share its name with a browser API that
 // the game uses. Debug and diagnostics builds and dist/game.wasm keep the names.
 const rename = !debug && !diagnostics;

@@ -1,4 +1,4 @@
-# ADR-0069: Flatten the Wasm before optimising it and shorten its export names
+# ADR-0071: Flatten the Wasm before optimising it and shorten its export names
 
 **Status:** Accepted, without a check on a real phone.
 
@@ -25,20 +25,21 @@ again wherever the JS uses them.
 
 ## Results
 
-Whole page at 0.38.2-alpha.
+Whole page on top of 0.38.4-alpha.
 
 | Change | Page | Change |
 |---|---:|---:|
-| Before | 60,012 | – |
-| Flatten | 59,510 | −502 |
-| **Flatten and short names** | **59,310** | **−702** |
+| Before | 60,690 | – |
+| Flatten | 60,137 | −553 |
+| **Flatten and short names** | **59,934** | **−756** |
 
-`init(256)` took 514 ms instead of 495 ms (median of 15 in Node on x86). The runs overlap, so that
-may be noise.
+`init(256)` took 314 ms instead of 303 ms (median of 30 in Node on x86). The runs overlap widely, so
+that may be noise.
 
-Tried and left out:
+Tried at 0.38.2-alpha and left out:
 
-- **Rust `opt-level = "s"`** saves 429 bytes more on top of flattening, but `init` took 574 ms, 16% longer.
+- **Rust `opt-level = "s"`** saves 429 bytes more on top of flattening, but `init`
+  took about 16% longer than before either change.
 - **Rebuilding `core` for size** saves under 100 bytes and needs unstable compiler options.
 - **`-O3`, `-O4`** and more inlining make the page larger. `--converge`, `--gufa` and merging
   similar functions change it by 2 bytes or less.
