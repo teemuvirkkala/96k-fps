@@ -360,8 +360,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    reading itself ([ADR-0003](../adr/0003-self-reading-page.md)), any browser API
    allowed. Target: current Chrome, Firefox and Safari on a mid-range laptop. Load in under 10 s.
 2. **Prototype the floor first.** Loader + WebGL2 + a wasm module that generates one textured,
-   lit room. Measure the bytes of each part before planning content. *Done in Phase 0: see the
-   size table in the [README](../../README.md#size).*
+   lit room. Measure the bytes of each part before planning content. *Done in Phase 0: see
+   [page size](../size.md).*
 3. **Operator-graph format.** Byte-coded operator ids, parameters quantised to 8–16 bits,
    references to earlier nodes by index. Separate streams for opcodes and parameters compress
    better.
@@ -449,7 +449,8 @@ In 0.4.0-alpha the corridor connects to an 8 m wide service bay. The lift door
 responds to E or a contextual touch button within 2.5 m of the doorway on either
 side. The button leaves both drag controls available. The door reverses if the
 player enters while it closes. The bay has a fifth, warm light and uses constant
-ambient light outside the corridor's baked probe grid.
+ambient light outside the corridor's baked probe grid. Since then it blends from the lift to the
+corridor's central probes.
 
 A Normal hit shatters the diffuser and drops glass. High Power removes the
 whole fixture. The lift retracts into a slot in the lintel. Its lights turn
@@ -599,17 +600,10 @@ Next, roughly in order of effect:
 
 ## Testing on an Android phone
 
-Run `npm run serve` (see the [README](../../README.md#try-it-on-an-android-phone)).
+See [Try it on an Android phone](../development.md#try-it-on-an-android-phone) for the steps.
 Chrome on Android runs WebAssembly and WebGL2, and WebGPU on recent devices (to check on the
 target phone). Some APIs (WebGPU, `AudioWorklet`) need a secure context: HTTPS or `localhost`.
 A plain `http://<PC's IP address>` address is not secure.
-
-- **USB from a PC:** serve the folder on the PC, run `adb reverse tcp:8000 tcp:8000`, and open
-  `http://localhost:8000` on the phone. `chrome://inspect` on the PC shows the phone's console
-  and profiler.
-- **On the phone alone:** run a static server in Termux and open `localhost`.
-- **Over HTTPS:** GitHub Pages or a similar static host.
-- Opening the HTML file directly (`file://`) is unreliable on Android, so don't depend on it.
 
 Mobile-specific concerns: a touch control scheme (virtual sticks cost bytes, and pointer lock
 does not exist), slower GPUs and thermal throttling, a lower memory limit per tab, longer

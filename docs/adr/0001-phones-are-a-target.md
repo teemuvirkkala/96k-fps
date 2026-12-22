@@ -21,4 +21,5 @@ Every build must be playable in current Chrome on Android as well as on desktop 
 - Touch controls cost bytes in every build.
 - Lighting and post-processing must stay cheap enough for mid-range phone GPUs. New
   effects need a phone frame-rate check on a real device before they are kept.
-- Testing needs a secure origin for later APIs: see the README for `adb reverse`.
+- Testing needs a secure origin for later APIs: see
+  [Try it on an Android phone](../development.md#try-it-on-an-android-phone) for `adb reverse`.

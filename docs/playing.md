@@ -1,0 +1,79 @@
+# Playing
+
+Click or tap to start. Phones play in landscape: where the browser cannot lock the
+orientation, turn the phone to resume. Touching the playfield goes full screen where supported.
+
+## Controls
+
+| | Desktop | Touch screen |
+|---|---|---|
+| Pause | Esc or P | Tap Pause |
+| Move | W A S D or arrow keys | Drag on the left half of the screen |
+| Look | Mouse (click to lock the pointer) | Drag on the right half |
+| Fire | Left click | Tap or drag Fire, then release |
+| High Power bolt | Hold right mouse until Ready, then release | Select High Power, hold Fire until Ready, then release |
+| Scope (Longrail, Launcher) | Hold right mouse | Select Scope |
+| Switch weapon | 1, 2, 3, Q or the mouse wheel | Tap a mode above Fire |
+| Reload | R | Tap Reload |
+| Open or close a nearby door | E | Tap Open or Close above Fire |
+| Flashlight | F | Tap Light |
+| Inspect the weapon, or return to aim | I | — |
+
+On a touch screen:
+
+- Drag Fire to aim while you move with your other thumb. A drag that starts elsewhere on the
+  right only aims, even if it crosses Fire.
+- Tap Cancel, or slide onto it and lift, to abort a shot.
+- The Power switch sits between Light and Reload.
+
+**Tap controls**, in the pause menu, replace dragging with buttons and also work with Tab and
+Enter or Space. Toggle directions, press Stop to clear them and use the arrows to aim. Through a
+scope each arrow step turns less. Normal fires on one press of Fire. For High Power, press Fire
+once to charge and again at Ready. Resume saves the choice when storage is available. See the
+[mobile control checks](mobile-controls.md) for coverage and limitations.
+
+## Weapon
+
+You carry one gun, the Splitrail, which reshapes into its other modes. All modes share 30 energy.
+Reloading by hand or running empty takes three seconds and refills it. The readout counts the
+shots left in the active mode.
+
+| Mode | Energy | Notes |
+|---|---:|---|
+| Splitrail, Normal | 1 | One fast bolt per click |
+| Splitrail, High Power | 10 | Three-second charge, slower and larger bolt |
+| Longrail | 3 | Twice the speed of a Normal bolt, 10x scope |
+| Launcher | 15 | Slow, heavy bolts, 2x scope |
+
+While High Power charges, the rails spread, a red-orange ball grows between them and the reticle
+turns from amber to red-orange. Releasing early cancels the charge at no cost, and so do pausing
+and losing focus. Damage, piercing and armor are in the
+[concept](spec/concept.md#one-gun-and-its-attachments).
+
+## World
+
+- **Cargo:** High Power vaporizes an orange box and the load on top of it.
+- **Lights:** a Normal hit breaks a ceiling light. High Power removes it.
+- **Doors:** three High Power bolts break a fresh door, and so do two from the Launcher. Only the
+  Launcher gets through a reinforced one.
+- **Freight terminal:** past the cargo bay, the main route crosses the cargo hall to the vault.
+  The maintenance route climbs to a tunnel above it and comes back down before the vault.
+- **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
+
+## Pause menu
+
+Pausing, leaving the page or turning a phone to portrait stops the whole game, reloads included.
+
+- **Mute sound** silences the music and all effects.
+- **Show FPS** shows frames per second, the average and worst frame time, and the GPU's time per
+  frame where the browser can measure it.
+- **Show HUD** hides the on-screen controls, byte counter and crosshair. Without the HUD, tap the
+  top-left corner or press Esc to pause.
+- **Textures (reloads)** picks the sharpness: 256 starts fastest, 512 is the default and 1024 is
+  sharper. 2048 is listed on devices with 8 GB of memory and ETC2 or BC textures; elsewhere
+  **About** says what is missing. Play starts with 256² textures, and the sharper ones replace them
+  when they are ready.
+- **About** shows the page size and how long the start took. Compare **Ready** across reloads.
+  **Generation** covers materials, geometry and lighting, and **Wait** the time spent in the first
+  menu or waiting for landscape. Pause again after playing to see when the first frame was
+  submitted; the GPU may finish it later. See [startup measurements](adr/0041-startup.md).
