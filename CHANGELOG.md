@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.3-alpha
+
+- Shots in flight and the scope's range readout cost less (#233, [ADR-0069](docs/adr/0069-ray-groups.md)). Rust bounds every 64 triangles at each rebuild, and a ray skips the groups it cannot hit. A fixed set of rays tests 9.5% of the triangles, and one ray takes about 0.02 ms instead of 0.25 ms in Node on x86. Phones are not measured. Every ray hits what it hit before.
+- Add a sight check against solids and supports for later enemies. Nothing calls it yet, so it adds no bytes.
+- The page grows by 374 bytes to 60,386.
+
 ## 0.38.2-alpha
 
 - Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0068](docs/adr/0068-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.
