@@ -1,0 +1,4 @@
+{
+  "version":1,"id":"bay-rib","solid":true,
+  "boxes":[{"at":[13,0,0],"size":[26,36,"span"],"material":"trim","tile":true,"hide":["bottom","top"]}]
+}

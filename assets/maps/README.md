@@ -25,12 +25,11 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | File | Fields |
 |---|---|
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
-| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes` |
+| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes`, `baked` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
+| `<id>.json` | `id`, `spawn`, `exit`, optional `spawnAt`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
-| [lights/start.json](lights/start.json) | `id`, `lights`: the [starting corridor's and service bay's](#lights-of-the-first-rooms) |
 
 Each other file must be listed in the catalog. Unknown fields are errors.
 
@@ -51,8 +50,10 @@ Each other file must be listed in the catalog. Unknown fields are errors.
 A port has a `face` (`+X`, `+Y`, `-X` or `-Y`), clear `width` and `height`, and optional
 `offset` along the face (toward its counterclockwise side) and `sill` above the floor.
 Openings default to the wall centre at floor level. An optional `wall` picks the material
-around a connected doorway: `wall` (panels, the default) or `trim` (dark steel). Joined
-ports must use the same one, because they share the wall.
+around a connected doorway: `wall` (panels, the default) or `trim` (dark steel). An
+optional `lintel` picks the part above the opening (default: as `wall`). Joined ports must
+use the same ones, because they share the wall. `wall` may differ if one of the rooms is no
+wider than the doorway, since it has no wall beside it.
 
 `extends` inherits from another template. The nearest `size` or `ports` wins and lists
 are replaced as a unit. Face centres are recomputed after resizing, so
@@ -95,6 +96,7 @@ has the corridor's own proportions:
 | `spring` | Height where the arch starts. More than 112 and less than the room's clear height, which is the arch's peak |
 | `flare` | How far the lower walls slope out over the first 100 cm, from 0 |
 | `strip` | Light strips above the slopes and along the crown (default false) |
+| `ribs` | Optional steel bands around the upright walls and the arch: `first` is the centre of the first one along Y, `count` and `every` place the rest, `width` (even) is along Y and `depth`, at most the flare, is how far they stand out |
 
 The vault runs along the room's Y and turns with it. `size` gives the deck, where the body
 walks, so the walls stand `flare` further out on each side, and other rooms keep clear of
@@ -102,13 +104,21 @@ them. Only the two ends, `+Y` and `-Y`, can have connected ports, and a doorway'
 corners must fit under the arch. `shell` is inherited as a unit. A platform cannot have
 one.
 
-Details keep to the box over the deck. Each must also end below the arch at its inner
-face, the one nearest the centre line. Further out it may run into the arch. A `"span"` in
+Each detail must end below the arch at its inner
+face, the one nearest the centre line, unless it is an `embed`. Further out it may run into the arch. A `"span"` in
 Z ends where the inner face meets the arch.
 
 `probes` (default true, inherited along `extends`) says whether the template's rooms take
-bounce-light probes of their own. In the page, rooms without them keep the corridor's
-bounce light. They must lie between the service bay and the first room with probes.
+bounce-light probes of their own. In the page, rooms without them keep the
+[baked room's](#the-baked-room) bounce light. They must lie before the first room with probes.
+
+#### The baked room
+
+`"baked":true` (inherited along `extends`) gives the template's room the page's contact map and
+its grid of directional probes, which follow the lamps as they flicker and break. A map has one
+such room: a vault without a turn, with `"probes":false`. In the page it holds exactly four
+breakable lamps, lies south of every other room and has the lift in its north wall. The build
+places both grids from the room's size.
 
 ### Rooms
 
@@ -126,11 +136,20 @@ openings. Clearance is the smaller opening height.
 | Operator | Fields |
 |---|---|
 | `{"op":"join"}` | none: the rooms share one doorway |
+| `{"op":"door","kind":"lift"}` | none: a [lift](#lifts) in a doorway the rooms share |
 | `{"op":"corridor"}` | `width`, optional `theme`. The length is the gap |
 | `{"op":"bridge"}` | `width`, optional `railings` and `thickness` (5–100, default 20). An open deck; railings sit outside the clear width |
 | `{"op":"catwalk"}` | `width` up to 200, optional `thickness` (default 10). A bridge preset with railings |
 | `{"op":"stairs"}` | `width`, `steps`, `stepHeight` (at most 30, and at most `stepDepth`), `stepDepth`, optional `railings` |
 | `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` |
+
+#### Lifts
+
+A lift is a door that the player raises and lowers. Its slab, jambs with guide lights and
+bulkhead are one frame around the plane the two rooms share, as wide and tall as the larger
+room. The rooms draw no wall of their own there, so a lift is alone on its face, stands on the
+floor and takes no `door` object. The checks on foot treat it as open, because anyone can
+raise it.
 
 ### Assemblies
 
@@ -195,9 +214,19 @@ same rooms, openings and connectors compile with any theme or none.
 
 A fixture is up to 8 boxes in its own frame: `at` is the centre of a box's base and
 `size` its extents (even X and Y, or `"span"`, [below](#filling-walls-and-ceilings)). `material` is `trim` (dark steel), `lamp` (glowing
-underside), `wall`, `strip` (a light strip, glowing all round) or `pipe`. `bevel` cuts the
-vertical edges by 2 or 4 cm (default 0). `solid` (default false) says whether the fixture
-blocks the body.
+underside), `wall`, `strip` (a light strip, glowing all round), `pipe`, `alarm` (always red)
+or `none` (not drawn). `bevel` cuts the vertical edges by 2 or 4 cm (default 0). `solid`
+(default false) says whether the fixture blocks the body.
+
+A box may also have these fields ([ADR-0085](../../docs/adr/0085-level-from-map-recipes.md)):
+
+| Field | Meaning |
+|---|---|
+| `solid` | Whether this box blocks the body, in place of the fixture's `solid` |
+| `rest` | Leaves a contact shadow, in a [baked](#the-baked-room) room only (default false) |
+| `tile` | Its texture tiles in world space instead of fitting each face (default false) |
+| `hide` | Faces nobody sees, left out of the mesh: `sides`, `bottom`, `top` |
+| `repeat` | `{"count":79,"offset":[0,30,0]}`: that many copies in all (2–100), each moved by `offset` in the fixture's frame. Pipes take it too |
 
 `pipes` adds up to 8 round pipes along the fixture's Y
 ([ADR-0079](../../docs/adr/0079-fixture-parts.md)). `at` is the centre of the pipe,
@@ -233,21 +262,6 @@ centimetres (100–3000), optional `at` the emitter in the fixture's frame (defa
 base centre), optional `shadows` (default false) whether it casts shadows and optional
 `breakable` (default false) whether a shot can break the lamp.
 
-### Lights of the first rooms
-
-The starting corridor and the service bay are not in a map file yet, so
-[lights/start.json](lights/start.json) lists their lamps:
-
-```json
-{"id":"tube","host":"corridor","at":[300,-400,438],
- "light":{"tint":[0.01875,0.36,0.3075],"intensity":55,"radius":1200,"shadows":true,"flicker":true}}
-```
-
-`light` has a fixture's fields without `at` and `breakable`: a shot can break each of these
-lamps. `flicker` (default false) makes a failing tube, in the corridor only. `at` is in the level's
-coordinates and the fixture follows it, but Z must be 438. List the `corridor`'s four lamps,
-then the `bay`'s one. Other rooms get their lamps from fixtures and themes.
-
 ### Themes
 
 ```json
@@ -264,8 +278,8 @@ then the `bay`'s one. Other rooms get their lamps from fixtures and themes.
 
 | Operation | Fields |
 |---|---|
-| `light` | `fixture` (one with `light`), `at`, optional `anchor`, `turn`, `rgb`, `intensity` |
-| `prefab` | `id` (a fixture without `light`), `at`, optional `anchor`, `turn`, `solid` |
+| `light` | `fixture` (one with `light`), `at`, optional `anchor`, `turn`, `rgb` or `tint`, `intensity`, `flicker`, `embed` |
+| `prefab` | `id` (a fixture without `light`), `at`, optional `anchor`, `turn`, `solid`, `embed` |
 | `repeat` | `count` (1–32), `offset`: copies at 0, `offset`, 2 × `offset`, … |
 | `scatter` | `count` (1–32), `spread`: each copy moves by a seeded offset within ±`spread` in 10 cm steps |
 | `fill` | `along`, optional `every` or `between`, optional `skip`: copies along walls or the ceiling, to fit the host |
@@ -281,7 +295,12 @@ so the same strip fits a 600 cm hall and a 300 cm corridor. A room's frame turns
 room. A corridor's frame is centred on its floor with +Y in the written direction (from
 `from` to `to`) and −X on the left. `turn` turns the fixture in that frame.
 
-**Rules.** Every box must stay inside the host's clear volume and out of each connected
+`flicker` makes a failing tube, in the [baked room](#the-baked-room) only. `embed` lets a
+fixture overlap earlier details and run into a vault's arch, for a pipe through its
+brackets or a lamp hung from the vault.
+
+**Rules.** Every box must stay inside the host's clear volume, which in a vault reaches out to
+the flared walls, and out of each connected
 doorway's opening, extended 100 cm into the host, and out of a themed corridor's last
 100 cm at either end. It must not overlap a door, cargo, boost (100 × 100 × 180 cm) or an
 earlier detail. A solid box must stand within 60 cm of a wall (a corridor's side walls)
@@ -455,21 +474,35 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
 
 ## The shipped level
 
-[level.json](level.json) is everything the page plays past the service bay
-([ADR-0078](../../docs/adr/0078-level-map-file.md)): two passages, the damaged bay door, the
-first bay with its crates, and the freight terminal. Its origin is the starting
-corridor's, so its coordinates are the page's. The corridor, the lift and the service bay
-are still built in Rust. The map's `entry` names the port that stays open to them:
+[level.json](level.json) is everything the page plays
+([ADR-0085](../../docs/adr/0085-level-from-map-recipes.md)). It places two assemblies and the
+damaged bay door:
 
 ```json
-{"version":1, "id":"level", "spawn":"passage-a", "exit":"terminal/vault", "entry":"passage-a.s", ...}
+"spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"terminal/vault",
+"assemblies":[
+  {"id":"start","assembly":"start","at":[0,0,0]},
+  {"id":"terminal","assembly":"terminal","at":[0,3050,0]}
+]
 ```
 
-The entry must be an unconnected floor-level opening alone on its face, and
-the room emits no wall there. The build turns and moves the map so the entry
-meets the service bay's far doorway and checks that the two match (300 × 370 cm).
-`spawn` is only where the on-foot checks start. The page needs exactly one door, on a
-north or south face, and takes cargo and any number of boosts. It has no weapon pickups yet.
+The [start assembly](assemblies/start.json) is the corridor, the lift, the service bay, two
+passages and the first bay, with their crates. `spawnAt` is where the player's feet start, in the
+spawn room's frame (default its centre). The page needs exactly one lift, written from south to
+north, one [baked room](#the-baked-room) and one door on a north or south face. It takes cargo and
+any number of boosts, and has no weapon pickups yet.
+
+To move the service bay 50 cm north, lengthen the corridor and shorten the passage behind the bay
+in `start.json`. Its walls, crates, lamp and lift follow:
+
+```diff
+-    {"id":"corridor","template":"start-corridor","at":[0,10,0]},
+-    {"id":"service-bay","template":"service-bay","at":[0,1660,0]},
+-    {"id":"passage-a","template":"passage","at":[0,2225,0]},
++    {"id":"corridor","template":"start-corridor","at":[0,35,0],"size":[1000,2470,620]},
++    {"id":"service-bay","template":"service-bay","at":[0,1710,0]},
++    {"id":"passage-a","template":"passage","at":[0,2250,0],"size":[300,200,460]},
+```
 
 The [terminal assembly](assemblies/terminal.json) is the freight loop
 ([ADR-0050](../../docs/adr/0050-freight-terminal-map.md)). It adds a

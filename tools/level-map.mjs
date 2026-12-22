@@ -22,15 +22,16 @@ export function measureMesh(vertices, stride) {
     else doors.push({z: (near + far) / 2, half, kind: material === 6 ? 'lift' : 'damaged'});
   }
   floors.sort((a, b) => b.near - a.near);
-  const [rear, hall, service] = floors;
+  const [hall, service] = floors;
   const lift = doors.find(d => d.kind === 'lift');
   if (!lift || !service || hall.far >= 0 || hall.near <= 0) throw Error('Expected the connected spawn hall and lift');
-  // The reinforced slab uses ordinary steel. It seals the rear floor join.
-  doors.push({z: rear.far - .125, half: rear.half, kind: 'reinforced'});
-  const length = rear.near - Math.min(...floors.map(f => f.far));
+  // The reinforced slab uses ordinary steel. It stands 30 cm deep against the
+  // hall's rear wall.
+  doors.push({z: hall.near - .15, half: 1.5, kind: 'reinforced'});
+  const length = hall.near - Math.min(...floors.map(f => f.far));
   const width = Math.round(length * 50) + 300;
   const height = Math.max(1000, Math.ceil(Math.max(...floors.flatMap(f => [Math.abs(f.left), Math.abs(f.right)])) * 100 + 300));
-  const centre = rear.near - length / 2;
+  const centre = hall.near - length / 2;
   const matrix = [0, -100 / height, 0, 0, 0, 0, -.2, 0,
     -100 / width, 0, 0, 0, centre * 100 / width, 0, 0, 1];
   // Diagnostics overrides the player with the capture pose. The connected
@@ -82,13 +83,14 @@ export async function annotate({src, floors, doors, length, width, height, spawn
   const rooms = [];
   for (const [i, floor] of floors.entries()) {
     const {near, far, half, left, right} = floor;
-    const name = ['Rear corridor', 'Spawn hall', 'Service bay'][i] ?? (left >= 0 ? 'Hidden store' : half > 4 ? 'Freight terminal' : half <= 1.5 ? 'Passage' : near < -40 ? 'Cargo vault' : 'Cargo bay');
+    const name = ['Spawn hall', 'Service bay'][i] ?? (left >= 0 ? 'Hidden store' : half > 4 ? 'Freight terminal' : half <= 1.5 ? 'Passage' : near < -40 ? 'Cargo vault' : 'Cargo bay');
     const previous = rooms.at(-1);
     if (previous?.name === name && previous.half === half) previous.far = far;
-    else rooms.push({near, far, half: i === 1 ? half + 1 : half, left: i === 1 ? left - 1 : left, right: i === 1 ? right + 1 : right, name});
+    else rooms.push({near, far, half: i ? half : half + 1, left: i ? left : left - 1, right: i ? right : right + 1, name});
   }
-  rooms[2].near = lift.z - .2;
-  rooms.splice(2, 0, {near: rooms[1].far, far: rooms[2].near, half: lift.half, left: -lift.half, right: lift.half});
+  rooms[0].far = lift.z + .2;
+  rooms[1].near = lift.z - .2;
+  rooms.splice(1, 0, {near: rooms[0].far, far: rooms[1].near, half: lift.half, left: -lift.half, right: lift.half});
   const path = new Path2D();
   for (const r of rooms) path.rect(px(r.near), mid + r.left * 50, (r.near - r.far) * 50, (r.right - r.left) * 50);
   g.strokeStyle = '#4b677b';
@@ -105,10 +107,10 @@ export async function annotate({src, floors, doors, length, width, height, spawn
 
   for (const {near, far, half, left, name} of rooms) {
     if (!name) continue;
-    const x = px((near + far) / 2) - (near > 0 && far > 0 ? 22 : 0);
+    const x = px((near + far) / 2);
     const top = mid + left * 50;
-    const y = near > 0 ? 145 : top - 78;
-    text(name, x, y, 35, white, 'center', false, (near - far) * 50 + (near > 0 ? 45 : -10));
+    const y = Math.max(145, top - 78);
+    text(name, x, y, 35, white, 'center', false, (near - far) * 50 - 10);
     line(x, y + 21, x, top - 24, muted);
   }
   const styles = {
@@ -119,12 +121,10 @@ export async function annotate({src, floors, doors, length, width, height, spawn
   for (const {z, half, kind} of doors) {
     const [color, label] = styles[kind];
     const x = px(z), h = half * 50;
-    const tx = kind === 'reinforced' ? x - 90 : x;
     line(x, mid - h, x, mid + h, '#060d14', 22);
     line(x, mid - h + 1, x, mid + h - 1, color, 10);
     line(x, mid + h + 12, x, height - 174, color);
-    line(x, height - 174, tx, height - 174, color);
-    text(label, tx, height - 126, 29, color, 'center', true);
+    text(label, x, height - 126, 29, color, 'center', true);
   }
   g.save();
   g.translate(px(spawn), mid);

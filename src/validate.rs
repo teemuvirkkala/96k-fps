@@ -154,7 +154,7 @@ impl Sink for Collect<'_> {
     fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, _: i8) {}
 
     // Its upright boxes arrive as blocks.
-    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: [i8; 3]) {}
+    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: i32, _: [i8; 3]) {}
 
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
         self.g.supports.push(Support { lo, hi, z, axis });
@@ -885,7 +885,7 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     let mut e = Errors::default();
 
     // 2. Gates.
-    let spawn_at = g.rooms[g.spawn].origin;
+    let spawn_at = c.start;
     let world = World::new(c, world, bounds(g), [spawn_at[0], spawn_at[1]]);
     let initial_ms = begin.elapsed().as_millis();
     let doors = doors(c);
@@ -903,14 +903,15 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         let start = nav.column([spawn_at[0], spawn_at[1]]).map(|col| (col, nav.probe(col, spawn_at[2] + STEP)));
         let Some((col, (floor, _))) = start.filter(|(_, (f, c))| (spawn_at[2]..=spawn_at[2] + STEP).contains(f) && c - f >= BODY) else {
             let clear = start.map_or(0, |(_, (f, c))| (c - f.max(spawn_at[2])).max(0));
-            e.at(format!("{m}.spawn"), format!("the spawn at the centre of `{}` {} is obstructed: clearance {clear} cm, needs {BODY} cm", g.rooms[g.spawn].id, v3(spawn_at)));
+            e.at(format!("{m}.spawn"), format!("the spawn in `{}` at {} is obstructed: clearance {clear} cm, needs {BODY} cm", g.rooms[g.spawn].id, v3(spawn_at)));
             return Err(e.0);
         };
         let reach = nav.search_with_edges((col, floor));
         let rooms = nav.rooms(g, &reach);
         states.push(GateState { opened: std::mem::take(&mut opened), weapons: std::mem::take(&mut gained), rooms: rooms.clone() });
         for o in &c.objects {
-            if let (Some(w), true) = (o.weapon, rooms[o.index]) {
+            // A door's index is an opening, not a room.
+            if let Some(w) = o.weapon.filter(|_| rooms[o.index]) {
                 if !held[w] {
                     held[w] = true;
                     gained.push(w);
@@ -1425,7 +1426,7 @@ mod tests {
         // A crate on the spawn.
         let mut src = source("freight");
         src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None, bevel: false });
-        rejects(&src, &[], &["assets/maps/freight.json: spawn: the spawn at the centre of `fork` (0,0,0) is obstructed: clearance 0 cm, needs 180 cm"]);
+        rejects(&src, &[], &["assets/maps/freight.json: spawn: the spawn in `fork` at (0,0,0) is obstructed: clearance 0 cm, needs 180 cm"]);
         // Branches must be independent and connected.
         let mut src = source("freight");
         src.routes[0].branches[1] = vec!["fork".into(), "cargo".into(), "join".into()];

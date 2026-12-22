@@ -171,11 +171,11 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. Everything past the service bay is one map file,
-`assets/maps/level.json`: two passages, the first bay and the freight terminal
-([ADR-0050](../adr/0050-freight-terminal-map.md)). The starting corridor and
-service bay are still hand-written and move into it in later steps
-([ADR-0078](../adr/0078-level-map-file.md)). Its lights and their probes
+budgets with it. The whole level is one map file, `assets/maps/level.json`: the first
+rooms, from the starting corridor to the first bay, and the freight terminal
+([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
+grid and contact map lie, so neither Rust nor GLSL holds a room's place
+([ADR-0085](../adr/0085-level-from-map-recipes.md)). Its lights and their probes
 light the page ([ADR-0064](../adr/0064-one-light-table.md)), packed as one stream per
 level ([ADR-0083](../adr/0083-lights-as-recipes.md)). Contact is not in
 the page yet.
@@ -416,7 +416,7 @@ pipes and light strips. Realism comes from shapes that are not boxes, from
 materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 - **Sweeps:** a cross-section swept along z gives the vaulted corridor, its ribs and the pipes
-  (`sweep()` in `src/lib.rs`). Textures run a whole number of tiles across each strip of the
+  (`sweep()` in `src/world.rs`). Textures run a whole number of tiles across each strip of the
   cross-section, so panel seams meet the edges.
 - **Sci-fi materials:** deck plates with a tread, wall panels with vents, riveted dark metal,
   pipes, cargo containers and light strips (hazard stripes on the deck edges and door frames
@@ -466,7 +466,7 @@ whole fixture. The lift retracts into a slot in the lintel. Its lights turn
 green while opening. The first High Power hit jams it at its current height,
 turns its indicators red and removes the interaction prompt. The second hit
 spreads the fractures. The third hit clears the lift passage.
-Removing the sealed panel behind spawn exposes the end wall.
+The sealed door behind the spawn is static steel.
 
 Use the [fixed-camera diagnostics](../material-diagnostics.md) to compare generated maps,
 sampling and lighting on the same pixels.
@@ -557,7 +557,7 @@ once per pixel and scales the bounce light from 0.3 at the contact to 1 at 20 cm
 ([ADR-0068](../adr/0068-partial-contact-bake.md)).
 
 Since 0.3.13-alpha `cuboid` can chamfer a box's four vertical edges at 45 degrees (flags
-`BV`, 2 cm, and `BV2`, 4 cm, at most a quarter of the narrower side). The sides are trimmed,
+2 cm or 4 cm, at most a quarter of the narrower side). The sides are trimmed,
 each cap becomes three quads with cut corners, and a narrow face per edge takes the side
 material and the UV of the sides it joins, so outer bounds, texture scale, collision
 rectangles and contact footprints are unchanged. Crates use 2 cm, the buttresses 4 cm;
@@ -568,10 +568,9 @@ In 0.3.18-alpha, two 96 × 68 cm service panels bring the corridor to 4,878 vert
 The frames project 18 cm at (x, z) = (6, 4) and (−6, −4). Three or five steel fins
 sit between the frame and a recessed plate. These cuboids cast shadows and use the
 usual 2 m texture scale. They sit above the strip, outside the deck, so they add
-no collision rectangles or floor contacts. The frames share a 31-byte
-[mesh recipe](../adr/0018-mesh-recipes.md) while the fin count varies by placement.
-The [prefab placements](../adr/0019-mesh-prefabs.md) expand during every rebuild,
-including after cargo destruction.
+no collision rectangles or floor contacts. Like the corridor's
+pipes, trays, buttresses and lamps, they are fixtures of its theme
+([ADR-0085](../adr/0085-level-from-map-recipes.md)).
 
 In 0.3.19-alpha a ladder cable tray runs above each row of lights at x = ±3 m, from end
 wall to end wall, bringing the corridor to 10,626 vertices. Each is 80 cm wide between
@@ -588,7 +587,7 @@ teal one in the bay. Since 0.44.0-alpha every terminal room repeats the corridor
 pipes and strips, and its dark teal light, with orange-red accents along the main route and
 blue ones along the upper one
 ([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in
-`assets/maps/lights/start.json` and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
+the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
 The shader squares each tint on the white diffuser to preserve saturation
 after tone mapping. Teal haze builds with distance at 0.012 per metre.
 Mint strips outline the route past dark steel panels and weathered orange cargo.

@@ -1,13 +1,13 @@
 # ADR-0019: Expand flat mesh prefabs during world construction
 
-**Status** Accepted
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
 
 [ADR-0027](0027-nested-prefabs.md) extends authoring with nested groups compiled to these flat placements.
 
 ## Decision
 
 Keep the [ADR-0018 box format](0018-mesh-recipes.md) and move placement and fins
-into [recipe.rs](../../src/recipe.rs). A prefab ID indexes a flat table of box
+into `src/recipe.rs`. A prefab ID indexes a flat table of box
 streams. Boxes cannot reference other prefabs, so cycles are impossible.
 Rust evaluates placement arguments at compile time. Specializing on the quarter
 turn removes unused rotations from the current game. Each rebuild emits ordinary

@@ -15,8 +15,9 @@ When the issue was written the three rooms after the bay copied the bay's lamp t
 
 ## Decision: recipes
 
-[lights/start.json](../../assets/maps/lights/start.json) lists the five.
-[assets/maps/README.md](../../assets/maps/README.md#lights-of-the-first-rooms) documents the fields.
+`assets/maps/lights/start.json` lists the five. Since
+[ADR-0085](0085-level-from-map-recipes.md) the file is gone and the themes of the two rooms hold
+them, with the same `tint` and `flicker`.
 
 - **One parser** reads the `light` object here and in fixtures.
 - **Order is fixed:** the corridor's four, then the bay's. The corridor's mesh and bounce bake
@@ -29,8 +30,6 @@ When the issue was written the three rooms after the bay copied the bay's lamp t
   corridor, because no other bounce light follows live power.
 - `.decor` records carry the new unit and are version 3. Listings print `rgb` or `tint`, whichever
   states the colour in whole steps.
-
-The file goes away when the corridor and the bay move into the map (ADR-0078, steps 2 and 3).
 
 ## Decision: one packed stream per level
 

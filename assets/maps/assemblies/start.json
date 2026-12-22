@@ -1,0 +1,27 @@
+{
+  "version":1,"id":"start",
+  "rooms":[
+    {"id":"corridor","template":"start-corridor","at":[0,10,0]},
+    {"id":"service-bay","template":"service-bay","at":[0,1660,0]},
+    {"id":"passage-a","template":"passage","at":[0,2225,0]},
+    {"id":"passage-b","template":"passage","at":[0,2475,0]},
+    {"id":"first-bay","template":"first-bay","at":[0,2825,0]}
+  ],
+  "connections":[
+    ["corridor.n","service-bay.s",{"op":"door","kind":"lift"}],
+    ["service-bay.n","passage-a.s",{"op":"join"}],
+    ["passage-a.n","passage-b.s",{"op":"join"}],
+    ["passage-b.n","first-bay.s",{"op":"join"}]
+  ],
+  "objects":[
+    {"id":"service-crate","kind":"cargo","room":"service-bay","at":[-265,275,0],"size":[130,130,130],"breakable":true,"bevel":2},
+    {"id":"service-crate-top","kind":"cargo","room":"service-bay","at":[-265,275,130],"size":[110,110,110],"breakable":true,"bevel":2},
+    {"id":"service-crate-east","kind":"cargo","room":"service-bay","at":[230,-30,0],"size":[140,140,140],"breakable":true,"bevel":2},
+    {"id":"hall-crate","kind":"cargo","room":"corridor","at":[260,630,0],"size":[120,120,120],"breakable":true,"bevel":2},
+    {"id":"hall-crate-back","kind":"cargo","room":"corridor","at":[-340,-670,0],"size":[120,120,120],"breakable":true,"bevel":2},
+    {"id":"hall-crate-back-top","kind":"cargo","room":"corridor","at":[-340,-670,120],"size":[90,90,90],"breakable":true,"bevel":2},
+    {"id":"hall-crate-spawn","kind":"cargo","room":"corridor","at":[380,-920,0],"size":[100,100,100],"breakable":true,"bevel":2},
+    {"id":"bay-crate","kind":"cargo","room":"first-bay","at":[-265,20,0],"size":[130,150,110],"breakable":true,"bevel":2},
+    {"id":"bay-crate-top","kind":"cargo","room":"first-bay","at":[-265,30,110],"size":[100,100,100],"breakable":true,"bevel":2}
+  ]
+}

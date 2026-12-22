@@ -311,13 +311,15 @@ mod level {
         let c = &s.collision;
         assert!(c.support[..c.nsupport].iter().all(walkable));
         assert!(tests::FIXTURES.iter().all(walkable));
-        // The flat level plays as before: no box is low enough to step onto,
-        // and lintels and the shell's headers stay above the body. The
+        // The first rooms play as before: over their decks no box is low enough
+        // to step onto, and lintels stay above the body. The
         // map's decks, stairs and stacked cargo are checked on foot by the map
         // validator (#155, #156).
-        let level = |b: &&Solid| b[4] <= -SERVICE_START + 1e-3;
+        let level = |b: &&Solid| b[4] <= -TERMINAL_START + 1e-3 && b[5] > 0.;
         for b in c.solid[..c.nsolid].iter().filter(level) {
-            assert!((b[2] == 0. && b[5] > STEP_HEIGHT) || b[2] >= BODY_HEIGHT, "{b:?}");
+            // A crate on another one leaves no gap to stand in.
+            let stacked = c.solid[..c.nsolid].iter().any(|a| a[5] == b[2] && (0..2).all(|k| a[k] <= b[k] && b[k + 3] <= a[k + 3]));
+            assert!((b[2] <= 0. && b[5] > STEP_HEIGHT) || b[2] >= BODY_HEIGHT || stacked, "{b:?}");
         }
         assert!(c.nsolid <= SOLIDS);
     }
@@ -333,7 +335,7 @@ mod level {
             return p[0] >= x0 + r && p[0] <= x1 - r && p[1] >= y0 && p[1] <= y1 - r && (0. ..=4.).contains(&p[2]);
         }
         let z = -p[1];
-        p[0].abs() <= FW - r && z >= BAY_END + r && z <= RZ + REAR_LENGTH - r && p[2] == 0.
+        p[0].abs() <= BAKED_ROOM[2] - r && z <= BAKED_ROOM[3] - r && p[2] == 0.
     }
 
     #[test]
@@ -362,7 +364,7 @@ mod level {
                 far = mn(far, -p.pos[1]);
             }
             if raised == 0. {
-                assert!(far > DOOR_FRONT, "the closed lift stops the walk: {far}");
+                assert!(far > -12.1, "the closed lift stops the walk: {far}");
             }
         }
         // It reaches the terminal.

@@ -248,8 +248,8 @@ mod tests {
         assert!(!c.clear(SPAWN, [0., -10., -1.]), "the deck");
         assert!(!c.clear(SPAWN, [8., -10., EYE_HEIGHT]), "the wall");
         // An end that only touches the wall or the deck still sees along it.
-        assert!(c.clear(SPAWN, [FW, -9., EYE_HEIGHT]) && c.clear(SPAWN, [0., -9., 0.]));
-        assert!(c.clear([FW, -10., 1.], [FW, -9., 1.]));
+        assert!(c.clear(SPAWN, [5., -9., EYE_HEIGHT]) && c.clear(SPAWN, [0., -9., 0.]));
+        assert!(c.clear([5., -10., 1.], [5., -9., 1.]));
         let (near, far) = ([0., 11., EYE_HEIGHT], [0., 13., EYE_HEIGHT]);
         assert!(!c.clear(near, far) && !c.clear(far, near), "the closed lift");
         // Raised as frame() does it.
@@ -280,12 +280,12 @@ mod tests {
             let from = hosts[i as usize % hosts.len()].volume;
             let a: Vec3 = core::array::from_fn(|k| lerp(from[k] as f32, from[k + 3] as f32, rnd(i, k as i32, 1)) / 100.);
             let b: Vec3 = core::array::from_fn(|k| a[k] + (rnd(i, k as i32, 2) - 0.5) * [16., 16., 4.][k]);
-            // Whether a point is inside a solid grown by `m`, or under the deck.
+            // Whether a point is inside a solid grown by `m`.
             let inside = |m: f32| (0..=240).any(|j| {
                 let p: Vec3 = core::array::from_fn(|k| lerp(a[k], b[k], j as f32 / 240.));
-                p[2] < -m || c.solid[..c.nsolid].iter().any(|s| (0..3).all(|k| p[k] > s[k] - m && p[k] < s[k + 3] + m))
+                c.solid[..c.nsolid].iter().any(|s| (0..3).all(|k| p[k] > s[k] - m && p[k] < s[k + 3] + m))
             });
-            let stairs = c.support[1..c.nsupport].iter().any(|s| (0..2).all(|k| mx(a[k], b[k]) > s[k] && mn(a[k], b[k]) < s[k + 2]));
+            let stairs = c.support[..c.nsupport].iter().any(|s| (0..2).all(|k| mx(a[k], b[k]) > s[k] && mn(a[k], b[k]) < s[k + 2]));
             if inside(-1e-3) {
                 assert!(!c.clear(a, b), "{a:?} to {b:?}");
                 shut += 1;

@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"service-bay","size":[800,880,460],"theme":"service-bay","probes":false,
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":370,"lintel":"trim"},
+    "s":{"face":"-Y","width":300,"height":370}
+  }
+}

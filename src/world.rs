@@ -7,16 +7,6 @@ pub(super) fn mx(a: f32, b: f32) -> f32 {
 pub(super) const FIT: i32 = structure::FIT as i32;
 pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
-// Chamfer the four vertical edges at 45 degrees, 2 cm (BV) or 4 cm (BV2) in.
-pub(super) const BV: i32 = structure::BEVEL as i32;
-pub(super) const BV2: i32 = structure::BEVEL2 as i32;
-pub(super) const FW: f32 = 5.;
-pub(super) const RW: f32 = 6.;
-pub(super) const WH: f32 = 3.2;
-pub(super) const VH: f32 = 3.;
-pub(super) const RZ: f32 = 12.;
-pub(super) const DOOR_FRONT: f32 = -12.1;
-pub(super) const DOOR_BACK: f32 = -12.3;
 
 use entity::Kind::*;
 use entity::Spawn;
@@ -25,27 +15,17 @@ include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
 use structure::Part;
 
-use recipe::Extrusion;
-
-const PIPES: Extrusion<3, 6> = Extrusion::new([
-    [535, 295, 20], [535, 245, 12], [535, 350, 14],
-    [-535, 280, 16], [-535, 330, 16], [-520, 55, 18],
-], [-1200, 1200], 10, 3);
-const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11], 10, 3);
-
-// Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10536 + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
+const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over capacity");
 
 // Entities: the cargo, the lamps from LIGHT on, the lift, the map's door, and
 // then its boosts.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
-// Layer of light i's diffuser: room.vert draws layer 4 and adds the lamp's glow.
-const LAMP: i32 = 16;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
 pub(super) const TARGETS: usize = ENTITIES.len();
 
 impl State {
-    // Draw objects first so depth testing skips hidden shell fragments.
+    // Expand the level's records (src/structure.rs). The host lists objects
+    // before the shells, so depth testing skips hidden fragments.
     // Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map
     // when its bytes were baked again (ADR-0068).
     pub(super) fn rebuild(&mut self) -> usize {
@@ -53,12 +33,20 @@ impl State {
         self.mesh.nv = 0;
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
-        // The decks of the current level are all at Z=0.
-        self.collision.support[0] = [-1e3, -1e3, 1e3, 1e3, 0., 0., 0.];
-        self.collision.nsupport = 1;
-        self.lighting.npl = 0;
+        self.collision.nsupport = 0;
         self.collision.moving = SOLIDS;
-        self.build();
+        for p in &PARTS {
+            structure::expand(p, self);
+        }
+        // The map's boosts (#156), drawn where frame() collects them.
+        for id in 0..TARGETS {
+            let e = self.entities[id];
+            if e.kind == Kind::Boost && e.state == 0 {
+                let [x, y, z] = e.at;
+                self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
+            }
+        }
+        self.bake_planes(&PARTS[BAKED]);
         self.mesh.bound();
         if self.collision.bake_contact(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
     }
@@ -91,267 +79,16 @@ impl State {
         self.mesh.bound();
     }
 
-    fn target(&mut self, id: usize, mat: i32, bottom: i32, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, flags: i32) {
-        let start = self.mesh.nv;
-        if self.entities[id].hp > 0 {
-            self.cuboid(x, y, z, X, Y, Z, mat, bottom, mat, flags);
-        }
-        self.mesh.targets[id] = (start, self.mesh.nv);
-    }
-
-    fn rear_corridor(&mut self) {
-        let end = RZ + REAR_LENGTH;
-        for (x, right) in [(-RW, -1.5), (1.5, RW)] {
-            self.cuboid(x, 0., RZ, right, 6.3, end, 1, -1, -1, SOLID);
-        }
-        self.cuboid(-1.5, 3.7, RZ, 1.5, 6.3, end, 1, 2, -1, 0);
-        self.cuboid(-1.5, -0.1, RZ, 1.5, 0., end, -1, -1, 0, 0);
-        self.cuboid(-1.5, 0., end, 1.5, 3.7, end + 0.2, 1, -1, -1, SOLID);
-        // Static steel has no damage target. Material 11 is always red.
-        self.cuboid(-1.5, 0., 11.75, 1.5, 3.7, RZ, 2, -1, 2, FIT | REST | SOLID);
-        self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 11, 11, 11, FIT);
-    }
-
-    fn service_bay(&mut self) {
-        // Bulkhead, jambs and guide lights, visible from both sides.
-        for side in [-1., 1.] {
-            let span = |a: f32, b: f32| if side > 0. { (a, b) } else { (-b, -a) };
-            let (x, X) = span(1.9, RW);
-            self.cuboid(x, 0., -12.4, X, 6.3, -RZ, 1, -1, -1, SOLID);
-            let (x, X) = span(1.5, 1.9);
-            self.cuboid(x, 0., -12.55, X, 4.1, -11.85, 2, -1, 2, SOLID | REST);
-            let (x, X) = span(1.62, 1.78);
-            self.cuboid(x, 0.4, -12.57, X, 3.3, -11.83, 9, 9, 9, FIT);
-            let (x, X) = span(4., 4.2);
-            self.cuboid(x, 0., SERVICE_START, X, 4.6, -12.4, 1, -1, -1, SOLID);
-            let (x, X) = span(3.75, 4.);
-            bay_ribs!(self, x, X);
-        }
-        self.cuboid(-1.9, 4.1, -12.4, 1.9, 6.3, -RZ, 1, 2, -1, 0);
-        // Leave clearance on both sides of the slab inside the lintel.
-        for (z, Z) in [(-12.55, DOOR_BACK - 0.06), (DOOR_FRONT + 0.06, -11.85)] {
-            self.cuboid(-1.5, 3.7, z, 1.5, 4.1, Z, 2, 2, -1, 0);
-        }
-        // Layer 6 tags the moving slab for both vertex shaders. Its solid
-        // follows the slab: frame() raises it with the door before movement.
-        let i = self.collision.nsolid;
-        let (x, y, z, X, Y, Z) = (-1.5, 0., DOOR_BACK, 1.5, 3.7, DOOR_FRONT);
-        self.target(LIFT, 6, 6, x, y, z, X, Y, Z, FIT | SOLID);
-        self.collision.lift = movement::solid(x, y, z, X, Y, Z);
-        if self.collision.nsolid > i {
-            self.collision.moving = i;
-        }
-        self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
-        self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        let [x, _, z] = lpos(&self.lighting.level.lights[4]);
-        self.target(LIGHT + 4, 2, LAMP + 4, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.6, z + 0.35, FIT);
-        // The map's boosts (#156), drawn where frame() collects them.
-        for id in 0..TARGETS {
-            let e = self.entities[id];
-            if e.kind == Kind::Boost && e.state == 0 {
-                let [x, y, z] = e.at;
-                self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
-            }
-        }
-        // The map attached at the bay's far doorway, its door first: each
-        // record expanded once into mesh, solids, supports and target ranges.
-        for p in &PARTS {
-            structure::expand(p, self);
-        }
-        bay_cargo!(self);
-    }
-
-    pub(super) fn wall_prefabs(&mut self) {
-        // Above the strip and outside the walkable deck. No floor contacts.
-        use recipe::panel;
-        wall_panels!(self);
-    }
-
-    #[inline(always)]
-    fn pipe_support(&mut self, z: f32, detailed: bool) {
-        self.cuboid(5.08, 2.2, z - 0.05, RW, 3.75, z + 0.05, 2, 2, 2, 0);
-        if detailed {
-            // Selected supports for the large positive-X pipe. The collar
-            // sits just beyond the bracket edge, where it stays visible.
-            COLLAR.emit(self, z);
-            // Paired bolt heads sit on the bracket's exposed x=5.08 face.
-            for y in [2.3, 3.65] {
-                self.cuboid(
-                    5.03,
-                    y - 0.04,
-                    z - 0.04,
-                    5.12,
-                    y + 0.04,
-                    z + 0.04,
-                    2,
-                    2,
-                    2,
-                    0,
-                );
-            }
-        }
-        self.cuboid(-RW, 2.1, z - 0.05, -5.08, 3.55, z + 0.05, 2, 2, 2, 0);
-    }
-
-    fn build(&mut self) {
-        for i in -1..=1 {
-            // ribs on buttresses
-            let z = i as f32 * 8.;
-            self.mesh.np = 0;
-            self.upper([RW, WH, VH], 2, -1);
-            self.sweep(z - 0.3, z + 0.3, 0.35);
-            self.cuboid(
-                FW - 0.4,
-                0.,
-                z - 0.3,
-                RW,
-                1.2,
-                z + 0.3,
-                2,
-                -1,
-                2,
-                SOLID | REST | BV2,
-            );
-            // Leave a 44 cm square passage around the 36 cm return.
-            // Movement and contact shading still use the full buttress footprint.
-            let edge = -FW + 0.4;
-            let (lo, hi) = (z - 0.3, z + 0.3);
-            self.cuboid(-RW, 0., lo, edge, 0.33, hi, 2, -1, 2, SOLID | BV2);
-            self.cuboid(-RW, 0.77, lo, edge, 1.2, hi, 2, 2, 2, BV2);
-            for (x, end) in [(-RW, -5.42), (-4.98, edge)] {
-                self.cuboid(x, 0.33, lo, end, 0.77, hi, 2, -1, -1, BV2);
-            }
-            self.collision.foot(-RW, 0., lo, edge, 1.2, hi);
-            self.collision
-                .foot(RW - 0.35, 1.2, z - 0.3, RW, 1.2, z + 0.3); // the rib, on the buttress
-            self.collision
-                .foot(-RW, 1.2, z - 0.3, -RW + 0.35, 1.2, z + 0.3);
-        }
-        for i in 0..4 {
-            // light fixtures, hung from the vault
-            let [x, _, z] = lpos(&self.lighting.level.lights[i]);
-            self.target(LIGHT + i, 2, LAMP + i as i32, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.5, z + 0.35, FIT);
-            self.cuboid(
-                x - 0.6,
-                4.5,
-                z - 0.03,
-                x - 0.54,
-                6.3,
-                z + 0.03,
-                2,
-                -1,
-                -1,
-                0,
-            );
-            self.cuboid(
-                x + 0.54,
-                4.5,
-                z - 0.03,
-                x + 0.6,
-                6.3,
-                z + 0.03,
-                2,
-                -1,
-                -1,
-                0,
-            );
-        }
-        for c in [-3., 3.] {
-            // Ladder cable trays above each row of lights: two side rails,
-            // rungs every 30 cm, three cables, and trapezes every 4 m that
-            // share the fixtures' hangers or hang from the vault and ribs.
-            for s in [-1., 1.] {
-                let r = c + s * 0.4;
-                self.cuboid(
-                    mn(r, r + s * 0.03),
-                    4.95,
-                    -11.85,
-                    mx(r, r + s * 0.03),
-                    5.07,
-                    11.85,
-                    3,
-                    3,
-                    3,
-                    0,
-                );
-            }
-            for i in 0..79 {
-                let z = i as f32 * 0.3 - 11.7;
-                self.cuboid(
-                    c - 0.4,
-                    4.95,
-                    z - 0.015,
-                    c + 0.4,
-                    4.98,
-                    z + 0.015,
-                    3,
-                    3,
-                    -1,
-                    0,
-                );
-            }
-            for i in 0..3 {
-                let r = 0.022 + 0.008 * i as f32;
-                self.mesh.np = 0;
-                self.arc(
-                    c - 0.2 + 0.17 * i as f32,
-                    4.98 + r,
-                    r,
-                    r,
-                    PI / 2.,
-                    PI * 2.5,
-                    6,
-                    2,
-                    -1.,
-                );
-                self.sweep(-11.85, 11.85, 0.);
-            }
-            for i in 0..5 {
-                let z = i as f32 * 4. - 8.;
-                self.cuboid(c - 0.6, 4.9, z - 0.03, c + 0.6, 4.95, z + 0.03, 2, 2, 2, 0);
-                if i & 1 == 0 {
-                    for s in [-1., 1.] {
-                        let r = c + s * 0.57;
-                        self.cuboid(
-                            r - 0.012,
-                            4.95,
-                            z - 0.012,
-                            r + 0.012,
-                            6.3,
-                            z + 0.012,
-                            2,
-                            -1,
-                            -1,
-                            0,
-                        );
-                    }
-                }
-            }
-        }
-        self.wall_prefabs();
-        // Five rack pipes clear the ribs. The return passes through the buttresses.
-        PIPES.emit(self, 0.);
-        pipe_supports!(self);
-        // Sealed door behind spawn.
-        for x in [-1.9, 1.5] {
-            self.cuboid(x, 0., 11.85, x + 0.4, 3.7, RZ, 2, -1, -1, REST);
-        }
-        self.cuboid(-1.9, 3.7, 11.85, 1.9, 4.1, RZ, 2, 2, 2, 0);
-        self.rear_corridor();
-        self.service_bay();
-        hall_cargo!(self);
-
-        // The corridor shell.
+    /// The baked room's cross-section for the bounce bake: its deck, then the
+    /// profile its record `p` draws.
+    fn bake_planes(&mut self, p: &Part) {
+        let m = |cm: i16| cm as f32 / 100.;
+        let foot = m(p.size[0]) / 2.;
+        let [spring, flare] = [m(p.arg[0]), m(p.arg[1])];
         self.mesh.np = 0;
-        self.line(-FW, 0., FW, 0., 0);
-        self.vault_profile(FW, [RW, WH, VH], [1, 2, 7]);
-        self.sweep(-RZ, RZ, 0.);
-        // The shell's collision: the lower wall slopes out from FW to RW, and
-        // the body stops at its foot. These solids are not drawn.
-        for x in [-RW, FW] {
-            self.cuboid(x, 0., -RZ, x + RW - FW, 6.3, RZ, -1, -1, -1, SOLID);
-        }
-
+        self.line(-foot, 0., foot, 0., 0);
+        self.vault_profile(foot, [foot + flare, spring, m(p.size[2]) - spring], p.mat.map(i32::from));
+        self.lighting.npl = 0;
         for i in 1..self.mesh.np {
             let (a, b) = (self.mesh.pr[i - 1], self.mesh.pr[i]);
             if b.start {
@@ -434,14 +171,20 @@ impl structure::Sink for State {
 
     // The corridor's shell around its own centre line, moved over the deck and
     // then turned like a pipe.
-    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, mat: [i8; 3]) {
+    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]) {
         let m = |cm: i32| cm as f32 / 100.;
         let start = self.mesh.nv;
         let (x, foot) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
         let (z0, z1) = if across { (m(lo[0]), m(hi[0])) } else { (m(-hi[1]), m(-lo[1])) };
         self.mesh.np = 0;
-        self.vault_profile(foot, [foot + m(flare), m(spring), m(hi[2] - lo[2] - spring)], mat.map(i32::from));
-        self.sweep(z0, z1, 0.);
+        let arch = [foot + m(flare), m(spring), m(hi[2] - lo[2] - spring)];
+        let mat = mat.map(i32::from);
+        if rib > 0 {
+            self.upper(arch, mat[0], -1);
+        } else {
+            self.vault_profile(foot, arch, mat);
+        }
+        self.sweep(z0, z1, m(rib));
         for v in &mut self.mesh.verts[start..self.mesh.nv] {
             v[0] += x;
             v[1] += m(lo[2]);
@@ -460,11 +203,20 @@ impl structure::Sink for State {
 
     fn begin(&mut self, target: i8) -> bool {
         self.mesh.mark = self.mesh.nv;
-        self.entities[target as usize].hp > 0
+        let intact = self.entities[target as usize].hp > 0;
+        // The lift's solid follows its slab: frame() raises it with the door
+        // before movement.
+        if target as usize == LIFT && intact {
+            self.collision.moving = self.collision.nsolid;
+        }
+        intact
     }
 
     fn end(&mut self, target: i8) {
         self.mesh.targets[target as usize] = (self.mesh.mark, self.mesh.nv);
+        if self.collision.moving < self.collision.nsolid {
+            self.collision.lift = self.collision.solid[self.collision.moving];
+        }
     }
 }
 
@@ -480,7 +232,7 @@ impl Collision {
     fn bake_contact(&mut self, old: &[[f32; 6]]) -> bool {
         let feet = &self.feet[..self.nfeet];
         // Low x and z, high x and z in render metres.
-        let mut r = if old.is_empty() { [-9., -99., 9., 99.] } else { [9., 99., -9., -99.] };
+        let mut r = if old.is_empty() { [-999., -999., 999., 999.] } else { [999., 999., -999., -999.] };
         for f in old.iter().chain(feet) {
             if !old.contains(f) || !feet.contains(f) {
                 r = [mn(r[0], f[0]), mn(r[1], f[2]), mx(r[2], f[3]), mx(r[3], f[5])];
@@ -488,15 +240,16 @@ impl Collision {
         }
         // Negative values convert to 0, so a rectangle beside the map is empty.
         let texel = |v: f32, n: usize| ((v * 20.) as usize).min(n);
-        let (x0, x1) = (texel(r[0] - 0.32 + 6.4, CW), texel(r[2] + 0.37 + 6.4, CW));
-        let (z0, z1) = (texel(r[1] - 0.32 + 12.8, CH), texel(r[3] + 0.37 + 12.8, CH));
+        let (x0, x1) = (texel(r[0] - 0.32 - CONTACT_AT[0], CW), texel(r[2] + 0.37 - CONTACT_AT[0], CW));
+        let (z0, z1) = (texel(r[1] - 0.32 - CONTACT_AT[1], CH), texel(r[3] + 0.37 - CONTACT_AT[1], CH));
         for i in z0 * CW..z1 * CW {
             if i % CW < x0 || i % CW >= x1 {
                 continue;
             }
-            let x = ((i % CW) as f32 + 0.5) * 0.05 - 6.4;
-            let z = ((i / CW) as f32 + 0.5) * 0.05 - 12.8;
-            let mut d = [mn(FW - ab(x), RZ - ab(z)), 9.];
+            let x = ((i % CW) as f32 + 0.5) * 0.05 + CONTACT_AT[0];
+            let z = ((i / CW) as f32 + 0.5) * 0.05 + CONTACT_AT[1];
+            let [x0, z0, x1, z1] = BAKED_ROOM;
+            let mut d = [mn(mn(x - x0, x1 - x), mn(z - z0, z1 - z)), 9.];
             let mut top = 0.;
             for f in &self.feet[..self.nfeet] {
                 let dx = mx(f[0] - x, x - f[3]);
@@ -744,9 +497,8 @@ mod structures {
 
     #[test]
     fn a_vault_has_the_corridors_cross_section() {
-        // The corridor's shell is built last: its deck, then the same quads.
         let mut corridor = State::fresh();
-        corridor.rebuild();
+        structure::expand(&PARTS[BAKED], &mut *corridor);
         let end = corridor.mesh.nv;
         let g = vaulted(0, [0; 3]).graph;
         let vault = *g.parts().iter().find(|p| p.kind == host::VAULT).unwrap();
@@ -1120,15 +872,12 @@ mod terminal {
     use super::*;
     use crate::rooms::maps;
 
-    // Floor centres of the terminal's rooms in gameplay metres: the map's own
-    // frame moved to the service bay's far doorway, which is its entry.
+    // Floor centres of the terminal's rooms in gameplay metres.
     fn room(id: &str) -> [f32; 3] {
         let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
         let c = catalog.resolve(catalog.map("level").unwrap()).unwrap();
-        let entry = c.graph.openings[c.graph.entry.unwrap()].center;
         let r = c.graph.rooms.iter().find(|r| r.id.strip_prefix("terminal/") == Some(id)).unwrap();
-        let o = r.origin;
-        [(o[0] - entry[0]) as f32 / 100., (o[1] - entry[1]) as f32 / 100. - SERVICE_START, o[2] as f32 / 100.]
+        r.origin.map(|v| v as f32 / 100.)
     }
 
     // The level with the bay door breached, plus an optional blocker.

@@ -5,7 +5,7 @@
 // bounded records that carry no source names.
 // The build script uses only part of this API; tests and #153 use the rest.
 #![allow(dead_code)]
-use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
+use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, REST, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
 use std::collections::BTreeMap;
 use std::fmt::{self, Write};
 
@@ -17,7 +17,7 @@ mod limits {
 /// Wall, floor and ceiling thickness kept between unrelated volumes, such as
 /// an overpass deck (380–400 cm) above a 300 cm lower passage.
 pub const WALL: i32 = 20;
-pub const MAX_TEMPLATES: usize = 16;
+pub const MAX_TEMPLATES: usize = 32;
 pub const MAX_ROOMS: usize = 32;
 pub const MAX_PORTS: usize = 8;
 pub const MAX_CONNECTORS: usize = 32;
@@ -30,6 +30,11 @@ pub const DECK: (i32, i32) = (5, 100);
 /// too tall to step over.
 pub const RAILING: i32 = 5;
 pub const RAILING_HEIGHT: i32 = 100;
+/// A lift's jambs and the lintel over it are this wide, stand this far out of
+/// the plane, and leave a slot this far from it for the slab.
+pub const LIFT_JAMB: i32 = 40;
+pub const LIFT_DEPTH: i32 = 35;
+pub const LIFT_SLOT: i32 = 16;
 /// The widest catwalk: a narrow bridge preset (src/maps.rs).
 pub const CATWALK_WIDTH: i32 = 200;
 
@@ -94,6 +99,8 @@ pub struct PortDef {
     /// Render layer of the wall this opening is cut through while it is
     /// connected: wall panels (default) or steel trim.
     pub wall: i8,
+    /// Render layer of the part above the opening. Default `wall`.
+    pub lintel: i8,
 }
 
 /// The wall layers a port can name.
@@ -101,7 +108,7 @@ pub const WALLS: [(&str, i8); 2] = [("wall", 1), ("trim", 2)];
 
 impl PortDef {
     pub fn new(name: &str, face: Face, width: i32, height: i32) -> Self {
-        PortDef { name: name.into(), face, width, height, offset: 0, sill: 0, wall: WALLS[0].1 }
+        PortDef { name: name.into(), face, width, height, offset: 0, sill: 0, wall: WALLS[0].1, lintel: WALLS[0].1 }
     }
 }
 
@@ -125,6 +132,19 @@ pub struct Shell {
     pub flare: i32,
     /// Light strips above the slopes and along the crown.
     pub strip: bool,
+    pub ribs: Option<Ribs>,
+}
+
+/// Bands that follow the vault's upright walls and arch: `count` of them,
+/// `every` cm apart along the room's Y from the centre of the first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ribs {
+    pub first: i32,
+    pub count: i32,
+    pub every: i32,
+    pub width: i32,
+    /// How far they stand out of the wall.
+    pub depth: i32,
 }
 
 /// Clear height `x` cm from the centre line of a room of local `size`, rounded
@@ -175,6 +195,9 @@ impl RoomDef {
 pub enum Op {
     /// Two openings in the same plane: rooms that share a doorway.
     Join,
+    /// A join closed by a lift: a door that the player raises and lowers, in
+    /// its own frame. Anyone can raise it, so it never blocks a route.
+    Lift,
     /// Level enclosed corridor. Its length is inferred from the gap.
     Corridor { width: i32 },
     Stairs { width: i32, steps: i32, step_height: i32, step_depth: i32, railings: bool },
@@ -189,7 +212,7 @@ pub enum Op {
 impl Op {
     fn width(&self) -> Option<i32> {
         match *self {
-            Op::Join => None,
+            Op::Join | Op::Lift => None,
             Op::Corridor { width } | Op::Stairs { width, .. } | Op::Ramp { width, .. } | Op::Bridge { width, .. } => {
                 Some(width)
             }
@@ -217,10 +240,6 @@ pub struct Map {
     pub id: String,
     pub spawn: String,
     pub exit: String,
-    /// A `room.port` left open to the level the map attaches to (#156). The
-    /// host level supplies that face's doorway wall, so the room emits none
-    /// there. None for a standalone map.
-    pub entry: Option<String>,
     pub rooms: Vec<RoomDef>,
     pub connections: Vec<Edge>,
 }
@@ -262,6 +281,7 @@ pub enum Kind {
     Stairs,
     Ramp,
     Bridge,
+    Lift,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -332,8 +352,9 @@ pub struct Opening {
     pub height: i32,
     /// The connector through this opening; None is sealed.
     pub connector: Option<usize>,
-    /// Render layer of the wall around it.
+    /// Render layers of the wall beside and above it.
     pub wall: i8,
+    pub lintel: i8,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -360,6 +381,11 @@ pub struct Connector {
 }
 
 impl Connector {
+    /// Whether its rooms share a doorway in one plane.
+    pub fn joined(&self) -> bool {
+        matches!(self.kind, Kind::Join | Kind::Lift)
+    }
+
     pub fn end(&self) -> [i32; 3] {
         let [x, y, z] = self.start;
         [x + self.dir[0] * self.run, y + self.dir[1] * self.run, z + self.rise]
@@ -397,7 +423,7 @@ pub struct Budget {
 impl Budget {
     /// The runtime's collision capacity in src/lib.rs and the vertices left
     /// free in its buffer by the connected level.
-    pub const CAPACITY: Budget = Budget { solids: 256, supports: 8, lights: 24, vertices: 19000 };
+    pub const CAPACITY: Budget = Budget { solids: 256, supports: 8, lights: 32, vertices: 32000 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -409,8 +435,6 @@ pub struct Graph {
     pub connectors: Vec<Connector>,
     pub spawn: usize,
     pub exit: usize,
-    /// The opening left open to the attaching level, if any.
-    pub entry: Option<usize>,
     pub budget: Budget,
 }
 
@@ -491,6 +515,8 @@ fn resolve_templates(
                 }
                 if q.wall != WALLS[0].1 {
                     report.error(format!("{path}.ports.{}.wall", q.name), "a platform has no walls");
+                } else if q.lintel != q.wall {
+                    report.error(format!("{path}.ports.{}.lintel", q.name), "a platform has no walls");
                 }
             }
         }
@@ -541,6 +567,18 @@ fn check_shell(s: Shell, size: [i32; 3], ports: &[PortDef], at: impl Fn(&str) ->
     let (edge, body) = (clear_height(Some(s), size, size[0] / 2), (limits::BODY_HEIGHT * 100.) as i32);
     if edge < body {
         report.error(at("spring"), format!("the arch is {edge} cm high at the deck's edge, below the {body} cm body height"));
+    }
+    if let Some(r) = s.ribs {
+        let ends = [r.first, r.first + (r.count - 1) * r.every];
+        if ends.iter().any(|y| y.abs() + r.width / 2 > size[1] / 2) {
+            report.error(at("ribs"), format!("ribs centred at {} to {} cm do not fit a {} cm long room", ends[0], ends[1], size[1]));
+        }
+        if r.count > 1 && r.every < r.width {
+            report.error(at("ribs.every"), format!("{} cm apart, but each rib is {} cm wide", r.every, r.width));
+        }
+        if r.depth > s.flare {
+            report.error(at("ribs.depth"), format!("{} cm deep ribs stand over the deck: at most the {} cm flare", r.depth, s.flare));
+        }
     }
     for p in ports.iter().filter(|p| p.face.normal()[0] == 0) {
         let (corner, top) = (p.offset.abs() + p.width / 2, p.sill + p.height);
@@ -645,6 +683,7 @@ pub fn compile_within(
                 height: p.height,
                 connector: None,
                 wall: p.wall,
+                lintel: p.lintel,
             });
         }
         rooms.push(room);
@@ -734,15 +773,33 @@ pub fn compile_within(
         }
         let step_limit = (limits::STEP_HEIGHT * 100.) as i32;
         match e.op {
-            Op::Join => {
+            Op::Join | Op::Lift => {
                 if run != 0 || rise != 0 {
                     bad(format!("a join needs coincident openings, found a {run} cm gap and {rise} cm rise"));
                 } else if oa.height != ob.height {
                     bad(format!("a shared doorway needs one height, found {} and {}", oa.height, ob.height));
-                } else if oa.wall != ob.wall {
-                    // Both rooms draw the wall in the same place.
+                } else if e.op == Op::Lift {
+                    c.kind = Kind::Lift;
+                    for (name, o) in [(&e.from, oa), (&e.to, ob)] {
+                        let r = &rooms[o.room];
+                        if o.center[2] != r.origin[2] {
+                            bad(format!("`{name}` has a sill; a lift stands on the floor"));
+                        }
+                        if r.platform.is_some() {
+                            bad(format!("`{name}` is on a platform; a lift needs a wall"));
+                        }
+                    }
+                } else {
+                    // Both rooms draw the wall in the same place. One no wider
+                    // than the doorway has none beside it.
                     let name = |w| WALLS.iter().find(|x| x.1 == w).unwrap().0;
-                    bad(format!("a shared doorway needs one wall, found `{}` and `{}`", name(oa.wall), name(ob.wall)));
+                    let beside = |o: &Opening| rooms[o.room].size[(n[0] != 0) as usize] > o.width;
+                    if oa.wall != ob.wall && beside(oa) && beside(ob) {
+                        bad(format!("a shared doorway needs one wall, found `{}` and `{}`", name(oa.wall), name(ob.wall)));
+                    }
+                    if oa.lintel != ob.lintel {
+                        bad(format!("a shared doorway needs one lintel, found `{}` and `{}`", name(oa.lintel), name(ob.lintel)));
+                    }
                 }
             }
             Op::Corridor { .. } | Op::Bridge { .. } => {
@@ -800,29 +857,13 @@ pub fn compile_within(
         }
         connectors.push(Some(c));
     }
-    // The entry is an unconnected floor-level doorway, alone on its face: the
-    // attaching level's wall closes the rest of that face.
-    let mut entry = None;
-    if let Some(name) = &map.entry {
-        let path = format!("{m}.entry");
-        match name.split_once('.') {
-            None => report.error(&path, format!("`{name}` is not `room.port`")),
-            Some((room, port)) => {
-                if let Some(r) = room_of(room, &path, &mut report) {
-                    match rooms[r].openings.iter().copied().find(|&o| openings[o].name == port) {
-                        None => report.error(&path, format!("unknown port `{name}`")),
-                        Some(o) if openings[o].connector.is_some() => report.error(&path, format!("`{name}` is connected; the entry must stay open to the level")),
-                        Some(o) if openings[o].center[2] != rooms[r].origin[2] => report.error(&path, format!("`{name}` has a sill; the entry must be at floor level")),
-                        Some(o) if rooms[r].curved(openings[o].face) => report.error(&path, format!("`{name}` is in a curved side of the vault: the entry must be in one of its two ends, +Y or -Y")),
-                        Some(o) => {
-                            let face = openings[o].face;
-                            if rooms[r].openings.iter().any(|&k| k != o && openings[k].face == face && openings[k].connector.is_some()) {
-                                report.error(&path, format!("`{name}` shares its face with a connected opening"));
-                            }
-                            entry = Some(o);
-                        }
-                    }
-                }
+    // The wall around a lift is part of its frame, so it is alone on its face.
+    for (i, c) in connectors.iter().enumerate() {
+        let Some(c) = c.as_ref().filter(|c| c.kind == Kind::Lift) else { continue };
+        for o in [c.from, c.to] {
+            let (r, face) = (openings[o].room, openings[o].face);
+            if rooms[r].openings.iter().any(|&k| k != o && openings[k].face == face && openings[k].connector.is_some()) {
+                report.error(format!("{m}.connections[{i}]"), format!("the lift shares a face of `{}` with a connected opening", rooms[r].id));
             }
         }
     }
@@ -846,7 +887,7 @@ pub fn compile_within(
         .collect();
     for (i, c) in connectors.iter().enumerate() {
         let (a, b) = (openings[c.from].room, openings[c.to].room);
-        if c.kind == Kind::Join {
+        if c.joined() {
             // Rooms that share a doorway touch.
             volumes[a.max(b)].2.push(a.min(b));
         } else {
@@ -873,7 +914,6 @@ pub fn compile_within(
         connectors,
         spawn,
         exit,
-        entry,
         budget: Budget::default(),
     };
     let reach = graph.reachable(spawn, &[]);
@@ -971,6 +1011,16 @@ impl Graph {
                 p.turn = r.turn;
                 p.arg = [s.spring as i16, s.flare as i16, WALL as i16, 0];
                 out.push(p);
+                if let Some(b) = s.ribs {
+                    for i in 0..b.count {
+                        let along = b.first + i * b.every - b.width / 2;
+                        let [dx, dy] = rotate([-size[0] / 2, along], r.turn);
+                        let mut p = Part::new(VAULT, [r.origin[0] + dx, r.origin[1] + dy, z0], [size[0], b.width, size[2]], [2, -1, -1], REST);
+                        p.turn = r.turn;
+                        p.arg = [s.spring as i16, s.flare as i16, 0, b.depth as i16];
+                        out.push(p);
+                    }
+                }
             } else {
                 out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
             }
@@ -988,8 +1038,7 @@ impl Graph {
     }
 
     // One face's wall, split between its connected openings so each piece
-    // cuts one. East and west walls run over the corners, except beside the
-    // entry, where they stop flush with the attaching level, and beside a
+    // cuts one. East and west walls run over the corners, except beside a
     // join, whose room begins there. A wall shared by a join straddles the
     // plane, half into each room, and both rooms emit it. A vault has walls
     // only at its ends, as wide as its flared sides and up to its crown.
@@ -998,21 +1047,16 @@ impl Graph {
         if r.curved(face) {
             return;
         }
-        // The attaching level's doorway wall closes the entry's face.
-        let entry = self.entry.map(|o| &self.openings[o]).filter(|o| o.room == room).map(|o| o.face);
-        if entry == Some(face) {
-            return;
-        }
         let [x0, y0, z0, x1, y1, z1] = r.volume();
         let n = face.normal();
         let t = rotate(n, 1);
-        let joins = |o: &Opening| o.connector.is_some_and(|c| self.connectors[c].kind == Kind::Join);
+        let joins = |o: &Opening| o.connector.is_some_and(|c| self.connectors[c].joined());
         // How far the wall runs from its centre against and along `t`.
         let flared = r.shell.map(|s| r.size[r.across()] / 2 + s.flare);
         let reach = |dir: [i32; 2]| match n[0] {
             _ if flared.is_some() => flared.unwrap(),
             0 => (x1 - x0) / 2,
-            _ if r.openings.iter().map(|&o| &self.openings[o]).any(|o| o.face.normal() == dir && (joins(o) || entry == Some(o.face))) => (y1 - y0) / 2,
+            _ if r.openings.iter().map(|&o| &self.openings[o]).any(|o| o.face.normal() == dir && joins(o)) => (y1 - y0) / 2,
             _ => (y1 - y0) / 2 + WALL,
         };
         let (back, length) = (reach(t.map(|v| -v)), reach(t.map(|v| -v)) + reach(t));
@@ -1022,6 +1066,10 @@ impl Graph {
             .map(|&o| &self.openings[o])
             .filter(|o| o.face == face && o.connector.is_some())
             .collect();
+        // A lift's frame is the whole wall.
+        if open.iter().any(|o| self.connectors[o.connector.unwrap()].kind == Kind::Lift) {
+            return;
+        }
         let joined = open.iter().any(|o| joins(o));
         let out_by = if joined { WALL / 2 } else { WALL };
         let [cx, cy, _] = r.origin;
@@ -1029,23 +1077,31 @@ impl Graph {
         let start = [centre[0] - t[0] * back + n[0] * out_by, centre[1] - t[1] * back + n[1] * out_by];
         let along = |c: [i32; 3]| (c[0] - start[0]) * t[0] + (c[1] - start[1]) * t[1];
         // The wall's layer follows the cut, so sorting by offset keeps them together.
-        let mut cuts: Vec<([i32; 4], i8)> = open
+        let mut cuts: Vec<([i32; 4], [i8; 2])> = open
             .iter()
             .map(|o| {
                 // A doorway at floor level is cut through the wall's base too:
                 // the connector's own floor or support fills it.
                 let sill = if o.center[2] == z0 { 0 } else { o.center[2] - z0 + WALL };
-                ([along(o.center) - o.width / 2, o.width, sill, o.center[2] + o.height - (z0 - WALL) - sill], o.wall)
+                ([along(o.center) - o.width / 2, o.width, sill, o.center[2] + o.height - (z0 - WALL) - sill], [o.wall, o.lintel])
             })
             .collect();
         cuts.sort();
         let turn = (face as u8 + 1) % 4;
         let mut from = 0;
-        for (k, (cut, layer)) in cuts.iter().enumerate() {
+        for (k, (cut, [layer, lintel])) in cuts.iter().enumerate() {
             let to = cuts.get(k + 1).map_or(length, |(next, _)| (cut[0] + cut[1] + next[0]) / 2);
             let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, WALL, z1 - z0 + 2 * WALL], [*layer, 2, -1], SOLID);
             p.turn = turn;
             p.arg = [(cut[0] - from) as i16, cut[1] as i16, cut[2] as i16, cut[3] as i16];
+            if lintel != layer {
+                // Of its own material: cut the wall to the top and put it there.
+                let (low, high) = (cut[2] + cut[3], z1 - z0 + 2 * WALL);
+                p.arg[3] = (high - cut[2]) as i16;
+                let mut l = Part::new(BOX, [start[0] + t[0] * cut[0], start[1] + t[1] * cut[0], z0 - WALL + low], [cut[1], WALL, high - low], [*lintel, 2, -1], SOLID);
+                l.turn = turn;
+                out.push(l);
+            }
             out.push(p);
             from = to;
         }
@@ -1096,6 +1152,9 @@ impl Graph {
     // A connector in its own frame: local X climbs (stairs and ramps are
     // written from their low end), local Y spans the clear width.
     fn lower(&self, c: &Connector, out: &mut Vec<Part>) {
+        if c.kind == Kind::Lift {
+            return self.lift_frame(c, out);
+        }
         if c.kind == Kind::Join {
             return;
         }
@@ -1148,6 +1207,46 @@ impl Graph {
         }
     }
 
+    // The wall and frame of a lift, centred on the plane its rooms share: a
+    // bulkhead as wide and tall as the larger room, jambs with a guide light
+    // through each, and a strip of trim on each side of the slab's slot.
+    fn lift_frame(&self, c: &Connector, out: &mut Vec<Part>) {
+        let rooms = [c.from, c.to].map(|o| &self.rooms[self.openings[o].room]);
+        let across = (c.dir[0] != 0) as usize;
+        let [a, b] = rooms.map(|r| r.outer());
+        let wall = [a[across].min(b[across]), a[across + 3].max(b[across + 3])];
+        let (floor, top) = (c.start[2], a[5].max(b[5]) + WALL);
+        let (centre, half) = (c.start[across], c.width / 2);
+        let (jamb, frame, height) = (half + LIFT_JAMB, c.clearance + LIFT_JAMB, c.clearance);
+        // `span` runs across the way and `depth` along it, from the plane.
+        let mut part = |span: [i32; 2], depth: [i32; 2], z: [i32; 2], mat, flags| {
+            let (mut at, mut size) = ([0, 0, floor + z[0]], [0, 0, z[1] - z[0]]);
+            (at[across], size[across]) = (span[0], span[1] - span[0]);
+            (at[1 - across], size[1 - across]) = (c.start[1 - across] + depth[0], depth[1] - depth[0]);
+            out.push(Part::new(BOX, at, size, mat, flags));
+        };
+        for span in [[wall[0], centre - jamb], [centre + jamb, wall[1]]] {
+            part(span, [-WALL, WALL], [0, top - floor], [1, -1, -1], SOLID);
+        }
+        part([centre - jamb, centre + jamb], [-WALL, WALL], [frame, top - floor], [1, 2, -1], 0);
+        for side in [-1, 1] {
+            let beside = |from: i32, to: i32| if side > 0 { [centre + from, centre + to] } else { [centre - to, centre - from] };
+            part(beside(half, jamb), [-LIFT_DEPTH, LIFT_DEPTH], [0, frame], [2, -1, 2], SOLID | REST);
+            // The light shows on both faces of its jamb.
+            part(beside(half + 12, half + 28), [-LIFT_DEPTH - 2, LIFT_DEPTH + 2], [40, height - 40], [9; 3], FIT);
+            let strip = if side > 0 { [LIFT_SLOT, LIFT_DEPTH] } else { [-LIFT_DEPTH, -LIFT_SLOT] };
+            part([centre - half, centre + half], strip, [height, frame], [2, 2, -1], 0);
+        }
+    }
+
+    /// The closed slab of the lift through connector `c`, which rises out of
+    /// its doorway. Layer 6 tells the vertex shaders to move it.
+    pub fn lift(&self, c: usize, target: i8) -> Part {
+        let mut p = self.door(self.connectors[c].from, target);
+        p.mat = [6; 3];
+        p
+    }
+
     /// A room's default lamp: trim under the ceiling's centre.
     pub fn lamp(&self, room: usize) -> Part {
         let r = &self.rooms[room];
@@ -1162,7 +1261,7 @@ impl Graph {
         let o = &self.openings[opening];
         let n = o.face.normal();
         let t = rotate(n, 1);
-        let joined = o.connector.is_some_and(|c| self.connectors[c].kind == Kind::Join);
+        let joined = o.connector.is_some_and(|c| self.connectors[c].joined());
         let out_by = if joined { WALL / 2 } else { WALL };
         let at = [o.center[0] - t[0] * o.width / 2 + n[0] * out_by, o.center[1] - t[1] * o.width / 2 + n[1] * out_by, o.center[2]];
         let mut p = Part::new(BOX, at, [o.width, WALL, o.height], [8, -1, 8], FIT | SOLID);
@@ -1219,12 +1318,8 @@ impl Graph {
             writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}{deck}{shell}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
         }
         let port = |o: usize| format!("{}.{}", self.openings[o].room, self.openings[o].name);
-        for (i, o) in self.openings.iter().enumerate() {
-            if self.entry == Some(i) {
-                writeln!(s, "ENTRY   {}.{}  face={}  center={}  width={}  height={}", o.room, o.name, o.face.label(), v(o.center), o.width, o.height).unwrap();
-            } else if o.connector.is_none() {
-                writeln!(s, "SEALED  {}.{}  face={}  center={}", o.room, o.name, o.face.label(), v(o.center)).unwrap();
-            }
+        for o in self.openings.iter().filter(|o| o.connector.is_none()) {
+            writeln!(s, "SEALED  {}.{}  face={}  center={}", o.room, o.name, o.face.label(), v(o.center)).unwrap();
         }
         for c in &self.connectors {
             let head = format!(
@@ -1233,6 +1328,7 @@ impl Graph {
             );
             match c.kind {
                 Kind::Join => writeln!(s, "JOIN    from={}  to={}  at={}", port(c.from), port(c.to), v(c.start)),
+                Kind::Lift => writeln!(s, "LIFT    from={}  to={}  at={}", port(c.from), port(c.to), v(c.start)),
                 Kind::Corridor => writeln!(s, "CORRIDOR {head}  run={}  clearance={}", c.run, c.clearance),
                 Kind::Stairs => writeln!(
                     s,
@@ -1282,7 +1378,6 @@ pub fn freight() -> Map {
         id: "freight".into(),
         spawn: "fork".into(),
         exit: "join".into(),
-        entry: None,
         rooms: vec![
             room("fork", "junction", [0, 0, 0]),
             room("cargo", "hall", [0, 1200, 0]),
@@ -1315,7 +1410,6 @@ pub fn overpass(deck: i32) -> Map {
         id: "overpass".into(),
         spawn: "w".into(),
         exit: "n".into(),
-        entry: None,
         rooms: vec![
             room("w", "junction", [-1500, 0, 0]),
             room("e", "junction", [1500, 0, 0]),
@@ -1639,14 +1733,14 @@ mod tests {
     fn vaulted() -> (Vec<Template>, Map) {
         let (mut t, m) = (templates(), freight());
         t[1].size = Some([1000, 1200, 620]);
-        t[1].shell = Some(Shell { spring: 320, flare: 100, strip: true });
+        t[1].shell = Some(Shell { spring: 320, flare: 100, strip: true, ribs: None });
         (t, m)
     }
 
     #[test]
     fn a_vault_lowers_to_a_deck_a_shell_and_two_wide_end_walls() {
         let (t, m) = vaulted();
-        let box_hall = Shell { spring: 320, flare: 0, strip: false };
+        let box_hall = Shell { spring: 320, flare: 0, strip: false, ribs: None };
         assert_eq!([0, 300, 500, 600, 601, -500].map(|x| clear_height(t[1].shell, [1000, 1200, 620], x)), [620, 579, 485, 320, 0, 485]);
         assert_eq!(clear_height(None, [1000, 1200, 620], 700), 620);
         for turn in 0..4 {
@@ -1712,7 +1806,7 @@ mod tests {
             let found = errors(&t, &m);
             assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
         };
-        let shell = |spring, flare| Some(Shell { spring, flare, strip: true });
+        let shell = |spring, flare| Some(Shell { spring, flare, strip: true, ribs: None });
         fails(&|t, _| t[1].shell = shell(620, 100), "templates.hall.shell.spring: the arch starts at 620 cm, not below its 620 cm peak");
         fails(&|t, _| t[1].shell = shell(112, 100), "templates.hall.shell.spring: the arch starts at 112 cm, not above the 112 cm");
         fails(&|t, _| (t[1].size, t[1].shell) = (Some([1000, 1200, 200]), shell(120, 0)), "templates.hall.shell.spring: the arch is 120 cm high at the deck's edge, below the 180 cm body height");
@@ -1722,16 +1816,13 @@ mod tests {
         let tall = |t: &mut Vec<Template>, width, height| t[1].ports = Some(vec![PortDef::new("n", Face::North, width, height), PortDef::new("s", Face::South, 300, 300)]);
         fails(&|t, _| tall(t, 1000, 490), "templates.hall.ports.n.height: opening up to 490 cm passes the arch, 485 cm high at its corner 500 cm");
         fails(&|t, m| (t[1].shell, m.rooms[1].size) = (shell(200, 100), Some([400, 1200, 310])), "freight.rooms[1].size (port n.height): opening up to 300 cm passes the arch, 295 cm high at its corner 150 cm");
-        // The curved sides take no connection and no entry, also in a turned room.
+        // The curved sides take no connection, also in a turned room.
         for turn in 0..4 {
             let (t, mut m) = vaulted();
             m.rooms.push(RoomDef::new("store", "junction", [1300, 1200, 0]));
             m.connections.push(Edge::new("cargo.e", "store.w", Op::Corridor { width: 300 }));
             let found = errors(&t, &transformed(&m, turn, [0; 3]));
             assert_eq!(found, ["freight.connections[5][0]: `cargo.e` is in a curved side of the vault: only its two ends, +Y and -Y, can have connected ports"]);
-            let (t, mut m) = vaulted();
-            m.entry = Some("cargo.w".into());
-            assert!(errors(&t, &transformed(&m, turn, [0; 3])).iter().any(|e| e.contains("freight.entry: `cargo.w` is in a curved side of the vault")));
         }
     }
 }

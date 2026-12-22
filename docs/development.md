@@ -94,16 +94,13 @@ serve it over HTTP. It does not run when opened as a file.
 - [Adding an attachment](adr/0033-compiled-weapons.md#add-an-attachment)
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
-- [Authoring a wall mesh recipe](adr/0018-mesh-recipes.md#authoring-a-wall-asset)
-- [Placing a mesh prefab](adr/0019-mesh-prefabs.md#place-a-prefab-twice)
-- [Authoring a room section](adr/0020-room-sections.md#move-a-section)
-- [Moving bay ribs and corridor pipe supports](world-placements.md)
+- [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
 - [Previewing materials and weapons](wasm-preview.md), with Claude or in Wasm
 
 ## Layout
 
 ```
-build.rs, rooms.rs     host build: compiles and checks the map, emits placement calls
+build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 assets/maps/           map recipes
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 src/lib.rs             Wasm exports and static storage
@@ -116,7 +113,7 @@ src/ray.rs             shots against the drawn triangles, and sight against the 
 src/materials.rs       texture programs and material generation
 src/encode.rs          2048² material layers as ETC2 or BC blocks
 src/geometry.rs        mesh primitives
-src/world.rs           corridor construction and contact map
+src/world.rs           expands the level's records, doors and the contact map
 src/lighting.rs        baked probe lighting and the choice of lights per frame
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           music and sound effects

@@ -34,27 +34,27 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const map = measureMesh(mesh, layout.VERTEX_STRIDE);
   step(0);
   near(map.spawn, f[layout.FRAME_EYE_START + 2]);
-  near(map.length, 15.5 - Math.min(...map.floors.map(floor => floor.far)));
-  for (const [kind, z] of [['reinforced', 11.875], ['lift', -12.2], ['damaged', -26]]) {
+  near(map.length, 12 - Math.min(...map.floors.map(floor => floor.far)));
+  for (const [kind, z] of [['reinforced', 11.85], ['lift', -12.2], ['damaged', -26]]) {
     near(map.doors.find(d => d.kind === kind).z, z);
   }
   // The orthographic projection leaves a three-metre margin at either end.
   const pixel = z => (1 + map.matrix[8] * z + map.matrix[12]) * map.width / 2;
-  near(pixel(15.5), 150);
+  near(pixel(12), 150);
   near(pixel(Math.min(...map.floors.map(floor => floor.far))), map.width - 150);
   const vertices = Array.from({length: count}, (_, i) => mesh.subarray(i * layout.VERTEX_STRIDE, (i + 1) * layout.VERTEX_STRIDE));
-  assert.ok(vertices.some(v => v[2] === 15.5 && v[1] === 0));
+  assert.ok(vertices.some(v => v[2] === 12 && v[1] === 0));
   assert.ok(vertices.some(v => v[2] > 11 && v[8] === 11));
   assert.ok(!vertices.some(v => v[2] > 11 && v[8] === 8));
   for (let i = 0; i < 20; i++) step(-1);
-  near(f[18], 11.4);
+  near(f[18], 11.35);
   e.step(0, 0, 0, 0, Math.PI, 0, 1);
   e.interact();
   near(f[layout.DOOR_ACTION], 0);
   // Static steel: neither charged nor heavy hits damage the reinforced exit.
   for (let i = 0; i < 5; i++) {
     assert.equal(e.shoot(...(i % 2 ? HEAVY : CHARGED)), 0);
-    near(f[layout.HIT_Z], 11.75);
+    near(f[layout.HIT_Z], 11.7);
     near(f[damage], 1);
   }
   e.step(0, 0, 0, 0, -Math.PI, 0, 1);
