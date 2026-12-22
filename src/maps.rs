@@ -9,6 +9,7 @@ use super::graph::{
     self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
+use super::entity::{self, Durability};
 use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
@@ -17,7 +18,7 @@ use std::path::Path;
 
 /// The only source version this build reads.
 pub const VERSION: i64 = 1;
-pub const OBJECT_VERSION: i16 = 1;
+pub const OBJECT_VERSION: i16 = 2;
 pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
 pub const MAX_OBJECTS: usize = 32;
@@ -461,6 +462,8 @@ fn triple_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[i32; 3
 const LENGTH: (i32, i32) = (1, MAX_COORD);
 const SIGNED: (i32, i32) = (-MAX_COORD, MAX_COORD);
 const SEED: (i32, i32) = (0, 65535);
+const HP: (i32, i32) = (1, 1000);
+const ARMOR: (i32, i32) = (0, 15);
 
 // ----- Source definitions -----
 
@@ -469,11 +472,12 @@ const SEED: (i32, i32) = (0, 65535);
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObjectDef {
     /// A destructible door filling a connected opening `room.port`.
-    Door { port: String, reinforced: bool },
+    Door { port: String, armor: u8 },
     /// A speed boost pickup.
     Boost { room: String, at: [i32; 3] },
-    /// A breakable cargo box standing on `at` with its [X, Y, Z] size.
-    Cargo { room: String, at: [i32; 3], size: [i32; 3] },
+    /// A cargo box standing on `at` with its [X, Y, Z] size. Without a
+    /// durability it is static.
+    Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability> },
     /// A weapon mode pickup, by its ID in assets/weapons.
     Weapon { weapon: String, room: String, at: [i32; 3] },
 }
@@ -1140,7 +1144,15 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                 Some("door") => {
                     let port = p.string("port", e);
                     let reinforced = p.flag("reinforced", e);
-                    port.zip(reinforced).map(|(port, reinforced)| ObjectDef::Door { port, reinforced })
+                    let default = if reinforced == Some(true) { entity::REINFORCED } else { entity::DOOR.armor };
+                    let armor = p.int_or("armor", ARMOR, default as i32, e);
+                    if p.get("armor").is_some() && p.get("reinforced").is_some() {
+                        e.at(file, &p.field("armor"), "give `armor` or `reinforced`, not both");
+                    }
+                    match (port, reinforced, armor) {
+                        (Some(port), Some(_), Some(armor)) => Some(ObjectDef::Door { port, armor: armor as u8 }),
+                        _ => None,
+                    }
                 }
                 Some("boost") => {
                     let room = p.string("room", e);
@@ -1151,8 +1163,21 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                     let room = p.string("room", e);
                     let at = p.triple("at", e);
                     let size = p.triple("size", e);
-                    match (room, at, size) {
-                        (Some(room), Some(at), Some(size)) => Some(ObjectDef::Cargo { room, at, size }),
+                    let breakable = p.flag("breakable", e);
+                    let hp = p.int_or("hp", HP, entity::CARGO.hp as i32, e);
+                    let armor = p.int_or("armor", ARMOR, entity::CARGO.armor as i32, e);
+                    if breakable == Some(false) {
+                        for key in ["hp", "armor"] {
+                            if p.get(key).is_some() {
+                                e.at(file, &p.field(key), "only breakable cargo has it: add `\"breakable\": true`");
+                            }
+                        }
+                    }
+                    match (room, at, size, breakable, hp, armor) {
+                        (Some(room), Some(at), Some(size), Some(breakable), Some(hp), Some(armor)) => {
+                            let breakable = breakable.then_some(Durability { hp: hp as u16, armor: armor as u8 });
+                            Some(ObjectDef::Cargo { room, at, size, breakable })
+                        }
                         _ => None,
                     }
                 }
@@ -1464,9 +1489,9 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
     }
     for (id, o, src) in &asm.body.objects {
         let o = match o {
-            ObjectDef::Door { port: p, reinforced } => ObjectDef::Door { port: port(p), reinforced: *reinforced },
+            ObjectDef::Door { port: p, armor } => ObjectDef::Door { port: port(p), armor: *armor },
             ObjectDef::Boost { room, at } => ObjectDef::Boost { room: name(room), at: *at },
-            ObjectDef::Cargo { room, at, size } => ObjectDef::Cargo { room: name(room), at: *at, size: *size },
+            ObjectDef::Cargo { room, at, size, breakable } => ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable },
             ObjectDef::Weapon { weapon, room, at } => ObjectDef::Weapon { weapon: weapon.clone(), room: name(room), at: *at },
         };
         out.objects.push((name(id).replace('/', "-"), o, format!("{via}{src}")));
@@ -1494,7 +1519,10 @@ pub struct Object {
     pub at: [i32; 3],
     /// World-space [X, Y, Z] size; a door is [width, wall, height].
     pub size: [i32; 3],
-    pub reinforced: bool,
+    /// Hit points and armor of a door or breakable cargo.
+    pub durability: Option<Durability>,
+    /// The breakable cargo this breakable cargo stands on, in `objects`.
+    pub on: Option<usize>,
     /// A weapon pickup's mode index in `Compiled::weapons`.
     pub weapon: Option<usize>,
 }
@@ -1651,7 +1679,7 @@ impl Catalog {
             .map_err(|ds| ds.into_iter().map(|d| self.relocate(src, d)).collect::<Vec<_>>())?;
         let mut e = Errors::default();
         let room_of = |id: &str| graph.rooms.iter().position(|r| r.id == id);
-        let mut objects = vec![];
+        let (mut objects, mut fields) = (vec![], vec![]);
         for ((id, def), at) in src.objects.iter().zip(&src.objects_at) {
             let field = |f: &str| format!("{at}.{f}");
             let placed = |room: usize, local: [i32; 3], size: [i32; 3]| {
@@ -1670,7 +1698,7 @@ impl Catalog {
             };
             let weapon_of = |id: &str| self.weapons.iter().position(|w| w.id == id);
             let object = match def {
-                ObjectDef::Door { port, reinforced } => {
+                ObjectDef::Door { port, armor } => {
                     let found = port.split_once('.').and_then(|(room, name)| {
                         let r = room_of(room)?;
                         graph.rooms[r].openings.iter().copied().find(|&o| graph.openings[o].name == name)
@@ -1687,7 +1715,7 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, reinforced: *reinforced, weapon: None }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(Durability { armor: *armor, ..entity::DOOR }), on: None, weapon: None }
                         }
                     }
                 }
@@ -1696,16 +1724,16 @@ impl Catalog {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
                     };
-                    let (kind, size, weapon) = match def {
-                        ObjectDef::Cargo { size, .. } => (ObjectKind::Cargo, *size, None),
+                    let (kind, size, durability, weapon) = match def {
+                        ObjectDef::Cargo { size, breakable, .. } => (ObjectKind::Cargo, *size, *breakable, None),
                         ObjectDef::Weapon { weapon, .. } => match weapon_of(weapon) {
-                            Some(w) => (ObjectKind::Weapon, [0; 3], Some(w)),
+                            Some(w) => (ObjectKind::Weapon, [0; 3], None, Some(w)),
                             None => {
                                 e.at(&field("weapon"), "", format!("unknown weapon `{weapon}` (modes: {})", self.weapon_names()));
                                 continue;
                             }
                         },
-                        _ => (ObjectKind::Boost, [0; 3], None),
+                        _ => (ObjectKind::Boost, [0; 3], None, None),
                     };
                     if size.iter().any(|&n| n < 0) || (kind == ObjectKind::Cargo && size.iter().any(|&n| n <= 0)) {
                         e.at(&field("size"), "", format!("{size:?} must be positive"));
@@ -1716,10 +1744,21 @@ impl Catalog {
                         e.at(&field("at"), "", format!("{local:?} is outside room `{room}`"));
                         continue;
                     }
-                    Object { id: id.clone(), kind, index: r, at: world, size, reinforced: false, weapon }
+                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon }
                 }
             };
             objects.push(object);
+            fields.push(field("at"));
+        }
+        // Cargo on breakable cargo breaks with it, so none is left in the air.
+        for i in 0..objects.len() {
+            let Some(j) = (0..objects.len()).find(|&j| stands_on(&objects[i], &objects[j])) else { continue };
+            let (o, base): (&Object, &Object) = (&objects[i], &objects[j]);
+            let inside = (0..2).all(|k| 2 * (o.at[k] - base.at[k]).abs() + o.size[k] <= base.size[k]);
+            if o.durability.is_none() || !inside {
+                e.at(&fields[i], "", format!("`{}` stands on breakable `{}`: it must be breakable too and fit on its top", o.id, base.id));
+            }
+            objects[i].on = Some(j);
         }
         let loadout = match &src.loadout {
             None => (0..self.weapons.len()).filter(|&w| self.weapons[w].equipped).collect(),
@@ -2070,19 +2109,43 @@ pub fn neighbours(graph: &Graph, h: usize) -> Vec<usize> {
 
 pub use lights::distance2;
 
+/// Whether cargo `o` rests on top of breakable cargo `base`.
+fn stands_on(o: &Object, base: &Object) -> bool {
+    let cargo = o.kind == ObjectKind::Cargo && base.kind == ObjectKind::Cargo && base.durability.is_some();
+    let over = (0..2).all(|k| 2 * (o.at[k] - base.at[k]).abs() < o.size[k] + base.size[k]);
+    cargo && over && o.at[2] == base.at[2] + base.size[2]
+}
+
 impl Compiled {
+    /// Breakable cargo that stands on no other breakable cargo.
+    pub fn roots(&self) -> Vec<usize> {
+        self.crates(None)
+    }
+
+    /// Breakable cargo standing directly on object `base`.
+    pub fn carried(&self, base: usize) -> Vec<usize> {
+        self.crates(Some(base))
+    }
+
+    fn crates(&self, on: Option<usize>) -> Vec<usize> {
+        let breakable = |o: &Object| o.kind == ObjectKind::Cargo && o.durability.is_some() && o.on == on;
+        (0..self.objects.len()).filter(|&i| breakable(&self.objects[i])).collect()
+    }
+
     /// Dense i16 records next to the graph's, with no names:
     /// - header: version, rooms, objects
     /// - one decoration seed per room, as its 16 bits
     /// - object: kind, opening or room, x, y, z, X size, Y size, Z size, then
-    ///   reinforced for a door or the catalog mode index for a weapon
+    ///   hit points and armor (-1 for what takes no damage) and the catalog
+    ///   mode index of a weapon (else -1)
     pub fn records(&self) -> Vec<i16> {
         let mut out = vec![OBJECT_VERSION, self.seeds.len() as i16, self.objects.len() as i16];
         out.extend(self.seeds.iter().map(|&s| s as i16));
         for o in &self.objects {
             out.extend([o.kind as i16, o.index as i16]);
             out.extend(o.at.iter().chain(&o.size).map(|&n| n as i16));
-            out.push(o.weapon.map_or(o.reinforced as i16, |w| w as i16));
+            out.extend(o.durability.map_or([-1; 2], |d| [d.hp as i16, d.armor as i16]));
+            out.push(o.weapon.map_or(-1, |w| w as i16));
         }
         out
     }
@@ -2097,7 +2160,10 @@ impl Compiled {
             let index = if o.kind == ObjectKind::Door { "opening" } else { "room" };
             match o.weapon {
                 Some(w) => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  mode={}", o.id, o.index, v(o.at), self.weapons[w].id),
-                None => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}  reinforced={}", o.id, o.index, v(o.at), v(o.size), o.reinforced),
+                None => {
+                    let durability = o.durability.map_or(String::new(), |d| format!("  hp={}  armor={}", d.hp, d.armor));
+                    writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}{durability}", o.id, o.index, v(o.at), v(o.size))
+                }
             }
             .unwrap();
         }
@@ -2382,15 +2448,17 @@ mod tests {
         );
         let door = &depot.objects[0];
         let opening = &depot.graph.openings[door.index];
-        assert_eq!((opening.name.as_str(), door.at, door.size, door.reinforced), ("n", [0, 1800, 0], [300, WALL, 300], true));
+        assert_eq!((opening.name.as_str(), door.at, door.size, door.durability), ("n", [0, 1800, 0], [300, WALL, 300], Some(Durability { hp: 300, armor: 3 })));
         // The boost sits at the centre of the assembly's second bend.
         let b = depot.graph.rooms.iter().position(|r| r.id == "service/b").unwrap();
         assert_eq!((depot.objects[3].index, depot.objects[3].at), (b, [-1800, 2400, 400]));
         let records = depot.records();
-        assert_eq!(records[..3], [1, 5, 4]);
-        assert_eq!(records.len(), 3 + 5 + 4 * 9);
+        assert_eq!(records[..3], [2, 5, 4]);
+        assert_eq!(records.len(), 3 + 5 + 4 * 11);
+        // The door: hit points, armor and no mode.
+        assert_eq!(records[3 + 5 + 8..][..3], [300, 3, -1]);
         // The launcher pickup records its mode index in the last word.
-        assert_eq!(records[3 + 5 + 2 * 9..][..9], [3, b as i16, -1800, 2600, 400, 0, 0, 0, 2]);
+        assert_eq!(records[3 + 5 + 2 * 11..][..11], [3, b as i16, -1800, 2600, 400, 0, 0, 0, -1, -1, 2]);
         // It starts with two modes, picks up the launcher in the upper bend
         // and then breaches the reinforced vault door.
         let listing = depot.listing();
@@ -2398,6 +2466,76 @@ mod tests {
         assert!(listing.contains("STATE   1  opened=vault  weapons=launcher  rooms=fork,cargo,join,service/a,service/b"), "{listing}");
         assert!(listing.contains("ROUTE   loop  branches=2"), "{listing}");
         assert!(depot.listing().contains("DOOR    id=vault  opening="), "{}", depot.listing());
+    }
+
+    /// The depot after edits to its file, not walked on foot.
+    fn depot(from: &str, to: &str) -> Result<Compiled, Vec<String>> {
+        edited_assets(&[("depot.json", from, to)], |dir| {
+            let mut c = load(dir, "maps")?;
+            c.weapons = weapons();
+            c.resolve(c.map("depot").unwrap())
+        })
+    }
+
+    // Hit points and armor in the map JSON (#232).
+    #[test]
+    fn cargo_and_doors_state_their_durability() {
+        const DOOR: &str = "\"reinforced\":true";
+        const CRATE: &str = "\"size\":[140,140,140]";
+        let of = |from: &str, to: &str| depot(from, to).unwrap().objects.iter().map(|o| o.durability.map(|d| (d.hp, d.armor))).collect::<Vec<_>>();
+        assert_eq!(of("", ""), [Some((300, 3)), None, None, None], "door, static cargo, weapon and boost");
+        for (fields, expected) in [
+            ("\"breakable\":true", (100, 2)),
+            ("\"breakable\":true,\"hp\":60,\"armor\":1", (60, 1)),
+            ("\"breakable\":true,\"hp\":1000,\"armor\":0", (1000, 0)),
+        ] {
+            assert_eq!(of(CRATE, &format!("{CRATE},{fields}"))[1], Some(expected), "{fields}");
+        }
+        for (field, armor) in [("\"armor\":0", 0), ("\"armor\":3", 3), ("\"reinforced\":false", 2)] {
+            assert_eq!(of(DOOR, field)[0], Some((300, armor)), "{field}");
+        }
+        let fails = |from: &str, to: &str, expected: &str| {
+            let errors = depot(from, to).unwrap_err();
+            assert!(errors.iter().any(|e| e.starts_with(&format!("maps/depot.json: {expected}"))), "expected `{expected}` in {errors:?}");
+        };
+        for (fields, expected) in [
+            ("\"breakable\":true,\"hp\":0", "objects[1].hp: 0 is outside 1..=1000"),
+            ("\"breakable\":true,\"hp\":1001", "objects[1].hp: 1001 is outside 1..=1000"),
+            ("\"breakable\":true,\"hp\":\"60\"", "objects[1].hp: expected an integer"),
+            ("\"breakable\":true,\"armor\":-1", "objects[1].armor: -1 is outside 0..=15"),
+            ("\"breakable\":true,\"armor\":16", "objects[1].armor: 16 is outside 0..=15"),
+            ("\"breakable\":1", "objects[1].breakable: expected true or false"),
+            ("\"hp\":60", "objects[1].hp: only breakable cargo has it"),
+            ("\"breakable\":false,\"armor\":1", "objects[1].armor: only breakable cargo has it"),
+        ] {
+            fails(CRATE, &format!("{CRATE},{fields}"), expected);
+        }
+        fails(DOOR, "\"reinforced\":true,\"armor\":3", "objects[0].armor: give `armor` or `reinforced`, not both");
+        fails(DOOR, "\"reinforced\":false,\"armor\":3", "objects[0].armor: give `armor` or `reinforced`, not both");
+        fails(DOOR, "\"armor\":16", "objects[0].armor: 16 is outside 0..=15");
+        fails(DOOR, "\"hp\":100", "objects[0].hp: unknown field");
+        fails("\"id\":\"vault\"", "\"id\":\"vault\",\"breakable\":true", "objects[0].breakable: unknown field");
+    }
+
+    #[test]
+    fn cargo_on_breakable_cargo_breaks_with_it() {
+        const CRATE: &str = "\"size\":[140,140,140]}";
+        let stack = |base: &str, fields: &str| {
+            let to = format!("\"size\":[140,140,140]{base}}},\n    {{\"id\":\"top\",\"kind\":\"cargo\",\"room\":\"cargo\",{fields}}}");
+            depot(CRATE, &to)
+        };
+        let breakable = ",\"breakable\":true";
+        let on = |c: Compiled| c.objects[2].on;
+        assert_eq!(on(stack(breakable, "\"at\":[320,0,140],\"size\":[100,100,100],\"breakable\":true").unwrap()), Some(1));
+        assert_eq!(on(stack("", "\"at\":[320,0,140],\"size\":[100,100,100]").unwrap()), None, "on static cargo");
+        assert_eq!(on(stack(breakable, "\"at\":[100,0,0],\"size\":[100,100,100]").unwrap()), None, "beside it");
+        for fields in [
+            "\"at\":[320,0,140],\"size\":[100,100,100]",
+            "\"at\":[330,0,140],\"size\":[100,100,100],\"breakable\":true",
+        ] {
+            let errors = stack(breakable, fields).unwrap_err();
+            assert_eq!(errors, ["maps/depot.json: objects[2].at: `top` stands on breakable `crate`: it must be breakable too and fit on its top"]);
+        }
     }
 
     #[test]

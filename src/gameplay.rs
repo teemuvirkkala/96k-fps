@@ -375,15 +375,19 @@ impl Player {
         self.within([d[0] - 0.4, d[1] - 2.4, d[2]], [d[3] + 0.4, d[4] + 2.4, d[5]]) && !self.under_door(d)
     }
 
-    /// The feet within 80 cm of the map's boost and the body overlapping it
+    /// The feet within 80 cm of a boost's base and the body overlapping it
     /// in height (#156): a body on another floor never collects it.
-    pub(super) fn touches_boost(&self) -> bool {
-        let [x, y, z] = BOOST;
+    pub(super) fn touches_boost(&self, [x, y, z]: Vec3) -> bool {
         self.within([x - 0.8, y - 0.8, z + 0.3], [x + 0.8, y + 0.8, z + 1.])
     }
 }
 
 impl Door {
+    /// How far the slab is raised, in metres.
+    pub(super) fn height(&self) -> f32 {
+        smooth(self.lift) * LIFT_HEIGHT
+    }
+
     pub(super) fn interact(&mut self, player: &Player, door: &Solid) {
         if player.in_reach(door) {
             self.opening = !self.opening;
@@ -408,13 +412,14 @@ mod tests {
         if !TERMINAL {
             return;
         }
-        let at = |dx: f32, dz: f32| Player { pos: [BOOST[0] + dx, BOOST[1], BOOST[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. };
-        assert!(BOOST[2] >= 4., "the boost stands in the upper store");
-        assert!(at(0., 0.).touches_boost() && at(0.7, 0.).touches_boost());
-        assert!(!at(0.9, 0.).touches_boost());
+        let boost = ENTITIES.iter().find(|s| s.kind == Kind::Boost).map(|s| Entity::new(s).at).unwrap();
+        assert!(boost[2] >= 4., "the boost stands in the upper store");
+        let touches = |dx: f32, dz: f32| Player { pos: [boost[0] + dx, boost[1], boost[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. }.touches_boost(boost);
+        assert!(touches(0., 0.) && touches(0.7, 0.));
+        assert!(!touches(0.9, 0.));
         // Directly below on the lower floor, or above with feet past its top.
-        assert!(!at(0., -BOOST[2]).touches_boost() && !at(0., -2.).touches_boost());
-        assert!(!at(0., 1.).touches_boost());
+        assert!(!touches(0., -boost[2]) && !touches(0., -2.));
+        assert!(!touches(0., 1.));
     }
 
     #[test]
@@ -438,18 +443,67 @@ mod tests {
         assert_eq!(normal.against(0, true), 3, "a mode without a head value keeps its damage");
     }
 
+    /// Body hits that use up `hp` behind `armor`, if they ever do.
+    fn hits_to_break(hit: Hit, mut hp: u32, armor: u32) -> Option<u32> {
+        for n in 1..=20 {
+            hp = hp.saturating_sub(hit.against(armor, false));
+            if hp == 0 {
+                return Some(n);
+            }
+        }
+        None
+    }
+
+    // The two tables of #232.
+    #[test]
+    fn every_damageable_entity_has_its_hit_points_and_armor() {
+        for (i, s) in ENTITIES.iter().enumerate() {
+            let expected = match s.kind {
+                Kind::Cargo | Kind::Lamp => (100, 2),
+                Kind::Lift => (300, 2),
+                // The page's bay door starts damaged; BREACH=1 reinforces a
+                // fresh one, and the original level's sealed door is plain.
+                Kind::Slab if s.armor == 3 || !TERMINAL => (300, s.armor),
+                Kind::Slab => (200, 2),
+                Kind::Boost => (0, entity::IMMUNE),
+            };
+            assert_eq!((s.hp, s.armor), expected, "entity {i}: {s:?}");
+            // The table's order: a crate directly follows what carries it.
+            assert!(s.on < i as i8 && (s.on < 0 || ENTITIES[i - 1].on >= s.on || i as i8 == s.on + 1), "entity {i}: {s:?}");
+        }
+        let count = |k: Kind| ENTITIES.iter().filter(|s| s.kind == k).count();
+        assert_eq!((count(Kind::Lamp), count(Kind::Lift), count(Kind::Slab)), (BREAKABLE, 1, 1));
+        assert_eq!((ENTITIES[LIGHT].kind, ENTITIES[LIFT].kind, ENTITIES[FIXED_DOOR].kind), (Kind::Lamp, Kind::Lift, Kind::Slab));
+        for shot in RULES.iter().flat_map(|r| [r.hit, r.charged]) {
+            assert_eq!(hits_to_break(shot, 1, entity::IMMUNE as u32), None);
+        }
+    }
+
+    #[test]
+    fn hits_to_break_a_crate() {
+        let shots = [RULES[0].hit, RULES[1].hit, RULES[0].charged, RULES[2].hit];
+        let hits = |hp, armor| shots.map(|s| hits_to_break(s, hp, armor));
+        assert_eq!(hits(60, 1), [None, Some(6), Some(1), Some(1)], "crate-a");
+        assert_eq!(hits(100, 2), [None, None, Some(1), Some(1)], "a default crate");
+        assert_eq!(hits(60, 0)[0], Some(20), "crate-a without armor");
+    }
+
+    #[test]
+    fn destroying_an_entity_takes_what_stands_on_it() {
+        // 0 carries 1, which carries 2; 0 also carries 3. 4 stands alone.
+        let table = [-1, 0, 1, 0, -1].map(|on| Entity { hp: 9, on, ..Entity::NONE });
+        for (id, last) in [(0, 3), (1, 2), (2, 2), (3, 3), (4, 4)] {
+            let mut e = table;
+            assert_eq!(entity::destroy(&mut e, id), last);
+            for (i, e) in e.iter().enumerate() {
+                assert_eq!(e.hp == 0, (id..=last).contains(&i), "{id}: {i}");
+            }
+        }
+    }
+
     #[test]
     fn fresh_doors_take_three_charged_or_two_heavy_hits() {
-        let hits = |hit: Hit, armor: u32| {
-            let mut hp = 300u32;
-            for n in 1..=20 {
-                hp = hp.saturating_sub(hit.against(armor, false));
-                if hp == 0 {
-                    return Some(n);
-                }
-            }
-            None
-        };
+        let hits = |hit: Hit, armor: u32| hits_to_break(hit, 300, armor);
         assert_eq!(hits(RULES[0].charged, 2), Some(3));
         assert_eq!(hits(RULES[0].charged, 3), None);
         assert_eq!(hits(RULES[2].hit, 2), Some(2));

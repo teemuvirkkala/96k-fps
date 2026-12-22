@@ -243,10 +243,12 @@ Start at 30. Fire Longrail: 27 energy, 9 shown. Fire the launcher: 12 energy,
 Power charge: 2 shown. Another charge is refused; two standard shots empty the
 pool and start cooling.
 
-Targets have hit points and an armor rating. A shot whose piercing is below the
-armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
+Crates, lamps, doors and pickups are entities in one fixed table in Rust
+([ADR-0072](../adr/0072-entity-table.md)). The host states the hit points and armor
+of each. A shot whose piercing is below the armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
 High Power hits or two launcher hits break a normal door. Only the launcher pierces a
-reinforced one. Cargo and light fixtures have 100 HP and armor 2.
+reinforced one. Cargo and light fixtures have 100 HP and armor 2,
+and a map can give each breakable crate its own.
 
 **Composition**
 

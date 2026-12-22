@@ -1,0 +1,95 @@
+//! Entities (#232, ADR-0072): crates, lamps, doors and pickups in one table.
+//! The host includes this file to write the level's `ENTITIES`, and Wasm
+//! copies them into the only game state they have. Only `core` is used.
+//!
+//! An entity's index is also the target ID of its triangles, if it has any.
+#![allow(dead_code)]
+
+/// Entities a level may hold: the size of the runtime's table.
+pub const MAX: usize = 64;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u8)]
+pub enum Kind {
+    Cargo,
+    /// `state` is 1 once any shot has darkened it.
+    Lamp,
+    /// The lift door, which opens and closes.
+    Lift,
+    /// The bay door, which only breaks.
+    Slab,
+    /// A speed boost. `state` is 1 once it is collected.
+    Boost,
+}
+
+/// How much damage something takes, and the piercing a shot needs to do any.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Durability {
+    pub hp: u16,
+    pub armor: u8,
+}
+
+// Defaults the host fills in. A kind added later, such as an enemy, must state
+// its own.
+pub const CARGO: Durability = Durability { hp: 100, armor: 2 };
+pub const LAMP: Durability = CARGO;
+/// A fresh door. Its cracks show the difference from these hit points.
+pub const DOOR: Durability = Durability { hp: 300, armor: 2 };
+/// Armor of a reinforced door.
+pub const REINFORCED: u8 = 3;
+/// Armor of what takes no damage: more than any shot pierces.
+pub const IMMUNE: u8 = 255;
+
+/// An entity as the host writes it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spawn {
+    pub kind: Kind,
+    pub hp: u16,
+    pub armor: u8,
+    /// Gameplay centimetres: the centre of its base, or a lamp's light.
+    pub at: [i16; 3],
+    /// The entity it stands on, or -1. Whatever stands on an entity follows it
+    /// directly, so an entity and all it carries are one run of the table.
+    pub on: i8,
+}
+
+impl Spawn {
+    pub fn new(kind: Kind, durability: Option<Durability>, at: [i32; 3], on: i8) -> Spawn {
+        let d = durability.unwrap_or(Durability { hp: 0, armor: IMMUNE });
+        Spawn { kind, hp: d.hp, armor: d.armor, at: at.map(|v| v as i16), on }
+    }
+}
+
+/// An entity in play. The runtime's table starts zeroed, so every field must
+/// be valid as zeros.
+#[derive(Clone, Copy)]
+pub struct Entity {
+    pub kind: Kind,
+    /// Hit points left. Cargo, lamps and doors are gone at 0.
+    pub hp: u16,
+    pub armor: u8,
+    pub on: i8,
+    /// A small value whose meaning depends on the kind.
+    pub state: u8,
+    /// Gameplay metres.
+    pub at: [f32; 3],
+}
+
+impl Entity {
+    pub const NONE: Entity = Entity { kind: Kind::Cargo, hp: 0, armor: 0, on: 0, state: 0, at: [0.; 3] };
+
+    pub fn new(s: &Spawn) -> Entity {
+        Entity { kind: s.kind, hp: s.hp, armor: s.armor, on: s.on, state: 0, at: s.at.map(|cm| cm as f32 / 100.) }
+    }
+}
+
+/// Destroy entity `id` and whatever stands on it. Returns the last one.
+pub fn destroy(entities: &mut [Entity], id: usize) -> usize {
+    let mut last = id;
+    entities[id].hp = 0;
+    while last + 1 < entities.len() && entities[last + 1].on >= id as i8 {
+        last += 1;
+        entities[last].hp = 0;
+    }
+    last
+}

@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.39.0-alpha
+
+- Maps can hold several speed boosts and breakable cargo with its own hit points and armor (#232, [ADR-0072](docs/adr/0072-entity-table.md)). Cargo takes `"breakable": true` with optional `hp` and `armor`, and doors take `armor` in place of `reinforced`. Bad values, and crates that no weapon in reach can break, fail the build with file and field.
+- Crates, lamps, doors and boosts share one table in Rust, which is their only state. No rule reads the frame output back any more.
+- The shipped level plays the same.
+- The page grows by 309 bytes to 60,243.
+
 ## 0.38.5-alpha
 
 - Shrink the Wasm ([ADR-0071](docs/adr/0071-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.

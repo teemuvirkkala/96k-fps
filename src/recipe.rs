@@ -352,9 +352,8 @@ mod tests {
     }
 
     fn blank() -> Box<crate::State> {
-        // State contains only numeric fields, booleans, map pointers (null when
-        // zeroed) and arrays of those. Allocate on the heap: it exceeds the test stack.
-        unsafe { Box::<crate::State>::new_zeroed().assume_init() }
+        // On the heap: State exceeds the test stack.
+        crate::State::fresh()
     }
 
     #[test]
@@ -554,9 +553,9 @@ mod tests {
         s.rebuild();
         assert_eq!(s.mesh.nv, crate::world::OTHER_VERTICES + placed);
         let original = snapshot(s);
-        s.destroyed = (1 << crate::world::TARGETS) - 1;
+        s.raze((1 << crate::world::TARGETS) - 1);
         s.rebuild();
-        s.destroyed = 0;
+        s.spawn();
         s.rebuild();
         assert_eq!(snapshot(s), original);
     }
