@@ -915,14 +915,15 @@ impl State {
         let mut live = [1.; LIGHTS.len()];
         for i in 0..LIGHTS.len() {
             // A failing tube goes dark in bursts, panel and light together.
-            if dark(&s.entities, i) || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
+            if dark(&s.entities, i) || LIGHTS[i].flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
                 live[i] = 0.;
             }
             if i < BAKE_PARTS - 1 {
                 on[i] = live[i];
             }
+            let tint = LIGHTS[i].tint();
             for j in 0..3 {
-                s.lighting.lamps[i][j] = TINTS[i][j] * TINTS[i][j] * steady(i) * live[i] / lights::OUTPUT;
+                s.lighting.lamps[i][j] = tint[j] * tint[j] * steady(i) * live[i] / lights::OUTPUT;
             }
         }
         // Two equal banks of vec4s: position/radius, then color/intensity. Then
@@ -940,10 +941,10 @@ impl State {
                 fr[clips + 11] = -1.;
                 continue;
             }
-            let p = lpos(i);
+            let (p, tint) = (lpos(i), LIGHTS[i].tint());
             for j in 0..3 {
                 fr[pos + j] = p[j];
-                fr[color + j] = TINTS[i][j];
+                fr[color + j] = tint[j];
             }
             fr[pos + 3] = radius(i);
             fr[color + 3] = steady(i) * live[i] * slot.fade;
