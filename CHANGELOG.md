@@ -2,15 +2,24 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.43.0-alpha
+## 0.44.0-alpha
 
-- Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0080](docs/adr/0080-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
+- Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0081](docs/adr/0081-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
 - The terminal is lit like the starting corridor: its bounce light returns the same dark teal, measured from the corridor's bake, and its lamps are dimmer. Cyan lamps light every main room, with the route's colour as an accent.
 - A map can name a default `theme` for the rooms and corridors that have none.
-- Themes can extend a base, replace or remove its named items and set its two colours (#220, [ADR-0079](docs/adr/0079-theme-inheritance.md)).
-- Fixtures can have round pipes, with open or closed ends, light strips and bevelled boxes (#218, [ADR-0078](docs/adr/0078-fixture-parts.md)). The `steel` material is now `trim`, so the supports and pipe collars no longer use the breach door's texture layer.
-- The runtime holds 256 solids and a map 24 lights. The scene grows from 17,424 to 29,880 vertices. Phones are not measured.
-- The page grows by 2,606 bytes to 64,005.
+- Themes can extend a base, replace or remove its named items and set its two colours (#220, [ADR-0080](docs/adr/0080-theme-inheritance.md)).
+- Fixtures can have round pipes, with open or closed ends, light strips and bevelled boxes (#218, [ADR-0079](docs/adr/0079-fixture-parts.md)). The `steel` material is now `trim`, so the supports and pipe collars no longer use the breach door's texture layer.
+- The runtime holds 256 solids and a map 24 lights. The scene grows from 17,748 to 30,204 vertices. Phones are not measured.
+- The page grows by 2,593 bytes to 64,081.
+
+## 0.43.0-alpha
+
+- The two passages, the bay door, the first bay and the terminal are now one map file, `assets/maps/level.json` (#234 step 1, [ADR-0078](docs/adr/0078-level-map-file.md)). The build walks all of it on foot. The starting corridor and service bay are still built in Rust.
+- Maps gain a doorway `wall` material, template `probes`, `breakable` lights, door `hp` and cargo `bevel`.
+- The level plays the same. The first bay is 10 cm longer inside at each end, its door sits flush in its frame, and the tint of three lamps is rounded to 8 bits.
+- Side walls no longer stick out 10 cm beside a doorway into a wider room.
+- `CONNECTED=0` is gone. `BREACH=1` builds the small test map `breach.json`.
+- The page grows by 89 bytes to 61,488.
 
 ## 0.42.0-alpha
 

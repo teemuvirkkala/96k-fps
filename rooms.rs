@@ -3,8 +3,6 @@ pub(crate) mod prefabs;
 // Host-only authoring. Centimetres from the section's centre line and low Z end.
 use std::fmt::Write;
 
-#[path = "src/annex.rs"]
-mod annex;
 #[path = "src/graph.rs"]
 pub mod graph;
 #[path = "src/maps.rs"]
@@ -19,16 +17,7 @@ pub mod lights;
 pub mod lamps;
 #[path = "src/validate.rs"]
 pub mod validate;
-use annex::{PORT, Run};
 use entity::{Kind, Spawn};
-
-struct ReinforcedExit {
-    corridor_cm: i32,
-}
-
-#[path = "src/connected.rs"]
-mod connected;
-pub use connected::{breaching, example};
 
 #[derive(Clone)]
 pub struct Section {
@@ -179,33 +168,43 @@ pub fn level() -> Vec<Section> {
 
 #[cfg(test)]
 fn compile(sections: &[Section]) -> String {
-    generate(sections, &[]).0
+    generate(sections).0
 }
 
 /// The runtime's collision capacity (`SOLIDS` and the support array in
-/// src/lib.rs): the static level, the chain and the attached terminal.
+/// src/lib.rs): the handwritten corridor and service bay, then the map.
 const SOLIDS: usize = 256;
 const SUPPORTS: usize = 8;
+/// Solids of the corridor, the exit behind the spawn, the lift and the
+/// service bay in src/world.rs, floor cargo included.
+const FIXED_SOLIDS: usize = 29;
+/// Length of the reinforced exit behind the spawn.
+const REAR: i32 = 350;
+/// Half width and height of the lift's opening and of the service bay's far
+/// doorway, where the map attaches.
+const DOORWAY: (i32, i32) = (150, 370);
 
-/// A compiled map attached at the chain's far doorway (#156): its parts,
-/// cargo, boosts and lights turned and moved so its entry meets the doorway.
+/// A compiled map attached at the service bay's far doorway: its parts,
+/// entities and lights turned and moved so its entry meets the doorway.
 struct Attached {
-    /// Breakable cargo's parts target `entities`, by index.
+    /// The bay door first, which takes its target once the lamps are counted.
+    /// Breakable cargo's parts target its entities.
     parts: Vec<structure::Part>,
-    /// Breakable cargo, each crate followed by those on it, then the boosts.
-    entities: Vec<Spawn>,
-    lamps: lamps::Terminal,
-    /// The plan's bounds in gameplay centimetres.
-    bounds: [i32; 4],
+    slab: Spawn,
+    /// Breakable cargo, each crate followed by those on it.
+    cargo: Vec<Spawn>,
+    boosts: Vec<Spawn>,
+    lamps: lamps::Map,
 }
 
-fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_half: i32) -> Attached {
+/// `first` is the entity of the map's first crate.
+fn attach(map: &maps::Compiled, exit: [i32; 3], first: usize) -> Attached {
     use graph::Face;
     use maps::ObjectKind;
-    use structure::{Part, BOX, FIT, SOLID};
+    use structure::{Part, BEVEL, BOX, FIT, SOLID};
     let g = &map.graph;
-    let entry = &g.openings[g.entry.expect("the terminal map needs an `entry` port")];
-    // Turn the entry to face -Y, back toward the chain, then move its centre
+    let entry = &g.openings[g.entry.expect("the level's map needs an `entry` port")];
+    // Turn the entry to face -Y, back toward the lift, then move its centre
     // onto the doorway's floor centre.
     let turn = (0..4u8).find(|&t| entry.face.turned(t) == Face::South).unwrap();
     let c = graph::rotate([entry.center[0], entry.center[1]], turn);
@@ -214,38 +213,53 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_hal
         let [x, y] = graph::rotate([p[0], p[1]], turn);
         [x + offset[0], y + offset[1], p[2] + offset[2]]
     };
-    assert_eq!((entry.width, entry.height), (2 * doorway.half, doorway.height), "entry `{}` does not match the chain's doorway", entry.name);
+    let (half, height) = DOORWAY;
     let room = &g.rooms[entry.room];
+    assert!((entry.width, entry.height) == (2 * half, height), "entry `{}.{}` does not match the service bay's doorway", room.id, entry.name);
     let across = if turn % 2 == 0 { room.size[0] } else { room.size[1] };
-    assert!(across + 2 * graph::WALL <= 2 * bay_half, "the entry room is wider than the bay's doorway wall");
-    for o in &map.objects {
-        assert!(matches!(o.kind, ObjectKind::Cargo | ObjectKind::Boost), "the page supports cargo and boosts in the terminal, not `{}`", o.id);
+    assert!(across + 2 * graph::WALL <= 800, "the entry room is wider than the service bay");
+    let kinds = |kind| map.objects.iter().filter(move |o| o.kind == kind);
+    if let Some(o) = kinds(ObjectKind::Weapon).next() {
+        panic!("the page has no weapon pickups: `{}`", o.id);
     }
-    let mut parts = map.parts.clone();
+    let doors: Vec<_> = kinds(ObjectKind::Door).collect();
+    let [door] = doors[..] else { panic!("the page needs exactly one door, found {}", doors.len()) };
+    assert!(g.openings[door.index].face.normal()[turn as usize % 2] == 0, "the page draws damage only on doors across Y: `{}`", door.id);
+    let mut parts = vec![g.door(door.index, -1)];
+    // The door's status lamp over its frame, red once the door is damaged.
+    let depth = [door.size[0].min(door.size[1]) + 4, 140];
+    let [w, d] = if door.size[0] > door.size[1] { [depth[1], depth[0]] } else { depth };
+    parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
+    parts.extend(&map.parts);
     let crate_part = |o: &maps::Object| {
         let lo = [o.at[0] - o.size[0] / 2, o.at[1] - o.size[1] / 2, o.at[2]];
-        Part::new(BOX, lo, o.size, [5, -1, 5], FIT | SOLID)
+        Part::new(BOX, lo, o.size, [5, -1, 5], FIT | SOLID | if o.bevel { BEVEL } else { 0 })
     };
     // Cargo is static, solid but no entity, unless the map makes it breakable.
-    let fixed = map.objects.iter().filter(|o| o.kind == ObjectKind::Cargo && o.durability.is_none());
-    parts.extend(fixed.map(crate_part));
-    let mut entities = vec![];
+    parts.extend(kinds(ObjectKind::Cargo).filter(|o| o.durability.is_none()).map(crate_part));
+    let mut cargo = vec![];
     // The table's order (src/entity.rs): each crate, then whatever stands on it.
     let mut next: Vec<_> = map.roots().into_iter().rev().map(|o| (o, -1)).collect();
     while let Some((i, on)) = next.pop() {
         let o = &map.objects[i];
-        let id = i8::try_from(entities.len()).expect("entity capacity");
-        entities.push(Spawn::new(Kind::Cargo, o.durability, place(o.at), on));
+        let id = i8::try_from(first + cargo.len()).expect("entity capacity");
+        cargo.push(Spawn::new(Kind::Cargo, o.durability, place(o.at), on));
         parts.push(Part { target: id, ..crate_part(o) });
         next.extend(map.carried(i).into_iter().rev().map(|o| (o, id)));
     }
-    let boosts = map.objects.iter().filter(|o| o.kind == ObjectKind::Boost);
-    entities.extend(boosts.map(|o| Spawn::new(Kind::Boost, None, place(o.at), -1)));
+    let boosts = kinds(ObjectKind::Boost).map(|o| Spawn::new(Kind::Boost, None, place(o.at), -1)).collect();
     for p in &mut parts {
         let at = place(p.at.map(i32::from));
-        p.at = at.map(|v| i16::try_from(v).expect("terminal out of range"));
+        p.at = at.map(|v| i16::try_from(v).expect("the map is out of range"));
         p.turn = (p.turn + turn) % 4;
     }
+    // The doorway's wall, flush with the end of the service bay: panels
+    // beside the opening and a steel lintel.
+    let [x, y, z] = exit;
+    for side in [-420, half] {
+        parts.push(Part::new(BOX, [x + side, y, z], [420 - half, 20, 460], [1, -1, -1], SOLID));
+    }
+    parts.push(Part::new(BOX, [x - half, y, z + height], [2 * half, 20, 460 - height], [2, 2, -1], SOLID));
     // The hosts and lights of the map's records (#154), moved the same way.
     let hosts: Vec<_> = map
         .hosts
@@ -257,67 +271,65 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_hal
             lights::Host { volume: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], level: h.level }
         })
         .collect();
-    let mut bounds = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
-    for v in hosts.iter().map(|h| h.volume) {
-        bounds = [bounds[0].min(v[0]), bounds[1].min(v[1]), bounds[2].max(v[3]), bounds[3].max(v[4])];
-    }
-    let lamps = lamps::Terminal {
+    let lamps = lamps::Map {
         doors: (0..hosts.len()).map(|h| maps::neighbours(g, h)).collect(),
         lights: map.lights.iter().map(|l| lights::Light { at: place(l.at), ..*l }).collect(),
+        breakable: map.breakable.clone(),
         entry: entry.room,
         levels: map.levels.iter().map(|z| z + offset[2]).collect(),
         hosts,
     };
-    Attached { parts, entities, lamps, bounds }
+    // light.glsl changes from the corridor's bounce light to the map's probes
+    // across one plane.
+    if let Some(start) = lamps.hosts.iter().filter(|h| h.level != lights::NO_LEVEL).map(|h| h.volume[1]).min() {
+        for (r, h) in g.rooms.iter().zip(&lamps.hosts) {
+            assert!(h.level != lights::NO_LEVEL || h.volume[4] <= start, "room `{}` has no probes: it must lie before every room that has them", r.id);
+        }
+    }
+    let slab = Spawn::new(Kind::Slab, door.durability, place(door.at), -1);
+    Attached { parts, slab, cargo, boosts, lamps }
 }
 
-/// The level as build.rs generates it, with the catalog's terminal map.
+/// The level as build.rs generates it, from the catalog's map.
 #[cfg(test)]
-pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
-    static TERMINAL: std::sync::OnceLock<maps::Compiled> = std::sync::OnceLock::new();
-    let terminal = TERMINAL.get_or_init(|| {
+pub fn generate(sections: &[Section]) -> (String, usize, i32) {
+    static LEVEL: std::sync::OnceLock<maps::Compiled> = std::sync::OnceLock::new();
+    generate_with(sections, LEVEL.get_or_init(|| {
         let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
-        catalog.resolve(catalog.map("terminal").unwrap()).unwrap()
-    });
-    generate_with(sections, runs, Some(terminal))
+        catalog.resolve(catalog.map("level").unwrap()).unwrap()
+    }))
 }
 
-/// The level source; with a chain, `terminal` is attached at its far doorway.
+/// The level source, with `map` attached at the service bay's far doorway.
 /// Also returns the clip boxes per light, which size the frame buffer, and
 /// the level's far end.
-pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps::Compiled>) -> (String, usize, i32) {
+pub fn generate_with(sections: &[Section], map: &maps::Compiled) -> (String, usize, i32) {
     let service = &sections[0];
     let [x, start] = service.origin;
     assert!(service.bay && x == 0 && (-3000..=-1900).contains(&start));
     assert_eq!(service.length, -1200 - start);
-    assert_eq!(service.opening, [PORT.half, PORT.height, 60]);
+    assert_eq!(service.opening, [DOORWAY.0, DOORWAY.1, 60]);
     let hall = &sections[1];
     assert!(!hall.bay && hall.origin == [x, start + service.length]);
     assert_eq!(hall.opening, service.opening, "mismatched lift opening");
-    let plan = annex::expand(runs, service.origin[1]);
-    let count = 7 + plan.sections.iter().map(|s| s.cargo.len()).sum::<usize>();
+    let count = 7;
     let (ribs, supports) = PLACEMENTS.compile(sections);
     let mut groups = [String::new(), String::new()];
     let mut panels = Vec::new();
     let mut cargo = vec![None; count];
-    for (i, s) in sections.iter().chain(&plan.sections).enumerate() {
+    for s in sections {
         let [ox, oz] = s.origin;
         let [width, height, depth] = s.opening;
-        // Original cargo subsections may move inside the authored shell.
-        // Generated sections already own their bounds and move with their shell.
-        if i < sections.len() {
-            let (wall, start, end, ceiling) = if s.bay {
-                (400, service.origin[1], -1200, 460)
-            } else {
-                (500, -1200, 1200, 630)
-            };
-            assert!(
-                (150..=wall).contains(&s.half_width) && (120..=end - start).contains(&s.length)
-            );
-            assert!(s.height <= ceiling);
-            assert!(ox >= -wall + s.half_width && ox <= wall - s.half_width);
-            assert!(oz >= start && oz <= end - s.length);
-        }
+        // Cargo subsections may move inside the authored shell.
+        let (wall, start, end, ceiling) = if s.bay {
+            (400, service.origin[1], -1200, 460)
+        } else {
+            (500, -1200, 1200, 630)
+        };
+        assert!((150..=wall).contains(&s.half_width) && (120..=end - start).contains(&s.length));
+        assert!(s.height <= ceiling);
+        assert!(ox >= -wall + s.half_width && ox <= wall - s.half_width);
+        assert!(oz >= start && oz <= end - s.length);
         assert!((150..=s.half_width).contains(&width) && (370..=s.height).contains(&height));
         assert!((60..=s.length / 2).contains(&depth));
         assert!(panels.len() + s.panels.len() <= 32, "too many panels");
@@ -410,78 +422,56 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         }
     }
     let mut entities: Vec<Spawn> = cargo.into_iter().map(|c| c.expect("missing cargo ID")).collect();
-    // The terminal map (#156) meets the last bay's far doorway at gameplay
-    // Y = -plan.end. Its records follow the chain's.
-    let terminal = terminal.filter(|_| !runs.is_empty()).map(|t| {
-        let last = runs.last().unwrap();
-        attach(t, [0, -plan.end, 0], last.far, last.half)
-    });
-    let mut parts = plan.parts.clone();
-    let mut vertices = plan.vertices;
-    let rear = if runs.is_empty() { 0 } else {
-        let length = connected::REAR.corridor_cm;
-        assert!((200..=900).contains(&length));
-        length
-    };
+    // The map meets the service bay's far doorway at gameplay Y = -start.
+    let attached = attach(map, [0, -start, 0], entities.len());
+    entities.extend(&attached.cargo);
+    let lamp = entities.len();
     // Every light of the page in one table. The shells are fixed: render z
     // is gameplay -Y.
-    let table = lamps::table(
-        [-600, -1200 - rear, 0, 600, 1220, 630],
-        [-400, 1220, 0, 400, -start, 460],
-        &plan.sections.iter().map(|s| [-s.half_width, -s.origin[1] - s.length, 0, s.half_width, -s.origin[1], s.height]).collect::<Vec<_>>(),
-        &plan.lights.iter().map(|z| -z).collect::<Vec<_>>(),
-        terminal.as_ref().map(|t| &t.lamps),
-    );
-    // Entities after the cargo: the breakable lamps, the lift, the bay door (or
-    // the sealed one behind the spawn) and the terminal's own.
+    let table = lamps::table([-600, -1200 - REAR, 0, 600, 1220, 630], [-400, 1220, 0, 400, -start, 460], &attached.lamps);
+    // Entities after the cargo: the breakable lamps, the lift, the map's door
+    // and its boosts.
     entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
     entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), [0, 1220, 0], -1));
-    let (slab, z) = plan.slab.unwrap_or((entity::DOOR, 1188));
-    entities.push(Spawn::new(Kind::Slab, Some(slab), [0, -z, 0], -1));
-    if let Some(t) = &terminal {
-        let first = entities.len();
-        let on = |on: i8| if on < 0 { on } else { on + first as i8 };
-        assert!(first + t.entities.len() <= entity::MAX, "entity capacity: {first} + {} entities", t.entities.len());
-        entities.extend(t.entities.iter().map(|e| Spawn { on: on(e.on), ..*e }));
-        // A boost is a box without its bottom.
-        vertices += 30 * t.entities.iter().filter(|e| e.kind == Kind::Boost).count();
-        let count = structure::Count::of(&t.parts);
-        assert!(plan.solids + count.solids <= SOLIDS, "collision capacity: {} + {} solids", plan.solids, count.solids);
-        assert!(1 + plan.count.supports + count.supports <= SUPPORTS, "support capacity");
-        vertices += count.vertices;
-        parts.extend(t.parts.iter().map(|p| structure::Part { target: on(p.target), ..*p }));
-    }
-    let (start_cm, end_cm) = match &terminal {
-        Some(t) => (plan.end, -t.bounds[3]),
-        None => (plan.end, plan.end),
-    };
-    let end = end_cm;
-    table.number(&mut parts);
-    let bounds = terminal.as_ref().map_or([0.; 4], |t| t.bounds.map(|cm| cm as f32 / 100.));
+    let mut parts = attached.parts;
+    parts[0].target = entities.len() as i8;
+    entities.push(attached.slab);
+    entities.extend(&attached.boosts);
+    assert!(entities.len() <= entity::MAX, "entity capacity: {} entities", entities.len());
+    table.number(&mut parts, lamp);
+    let budget = structure::Count::of(&parts);
+    assert!(FIXED_SOLIDS + budget.solids <= SOLIDS, "collision capacity: {FIXED_SOLIDS} + {} solids", budget.solids);
+    assert!(1 + budget.supports <= SUPPORTS, "support capacity");
+    // A boost is a box without its bottom.
+    let vertices = budget.vertices + 30 * attached.boosts.len();
+    let end = -table.hosts.iter().map(|h| h.volume[4]).max().unwrap();
+    // Where the map's own probes light it. Without any, past its end.
+    let probed = table.probed().unwrap_or([0, -end, 0, -end]);
+    let bounds = probed.map(|cm| cm as f32 / 100.);
     let mut out = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
-        /// The entity of lamp 0; the chain's cargo comes before it.
-        pub(super) const LIGHT: usize = {count};
+        /// The entity of lamp 0; the cargo comes before it.
+        pub(super) const LIGHT: usize = {lamp};
         pub(super) const REAR_LENGTH: f32 = {:.2};
         pub(super) const SERVICE_START: f32 = {:.2};
+        #[allow(dead_code)]
         pub(super) const BAY_END: f32 = {:.2};
-        pub(super) const TERMINAL: bool = {};
+        /// Where the map's own probes take over from the corridor's.
         #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:.2};
-        /// Gameplay metres: the terminal's [x0, y0, x1, y1] from its rooms and
-        /// connectors.
+        /// Gameplay metres: [x0, y0, x1, y1] of the rooms and connectors with
+        /// probes.
         #[allow(dead_code)]
         pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
         {}        pub(super) const EXTRA_VERTICES: usize = {};
         pub(super) const PARTS: [Part; {}] = {:?};
         ",
         entities.len(),
-        rear as f64 / 100.,
+        REAR as f64 / 100.,
         start as f64 / 100.,
         end as f64 / 100.,
-        terminal.is_some(),
-        start_cm as f64 / 100.,
+        -probed[1] as f64 / 100.,
         table.source(),
         vertices,
         parts.len(),
@@ -526,21 +516,32 @@ mod tests {
         entities(source).split("on: ").skip(1).take(n).map(|s| s.split_once(' ').unwrap().0.parse().unwrap()).collect()
     }
 
-    fn terminal() -> maps::Compiled {
-        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
-        catalog.resolve(catalog.map("terminal").unwrap()).unwrap()
+    fn map(id: &str) -> maps::Compiled {
+        let mut catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        catalog.weapons = maps::weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")));
+        catalog.resolve(catalog.map(id).unwrap()).unwrap()
+    }
+
+    fn find(map: &maps::Compiled, id: &str) -> usize {
+        map.objects.iter().position(|o| o.id == id).unwrap()
+    }
+
+    // What `attach` says when it refuses a map.
+    fn refusal(map: &maps::Compiled) -> String {
+        let error = std::panic::catch_unwind(|| attach(map, [0, 2100, 0], 7).parts).unwrap_err();
+        error.downcast_ref::<String>().cloned().unwrap_or_else(|| error.downcast_ref::<&str>().unwrap().to_string())
     }
 
     #[test]
-    fn a_terminal_map_adds_breakable_cargo_and_boosts_to_the_table() {
-        let mut map = terminal();
-        let shipped = attach(&map, [0, 3050, 0], PORT, 400);
-        assert_eq!(shipped.entities, [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1)]);
-        assert!(shipped.parts.iter().all(|p| p.target < 0), "its cargo is static");
+    fn the_map_adds_breakable_cargo_a_door_and_boosts_to_the_table() {
+        let mut map = map("level");
+        let shipped = attach(&map, [0, 2100, 0], 7);
+        assert_eq!(shipped.cargo, [Spawn::new(Kind::Cargo, Some(entity::CARGO), [-265, 2845, 0], -1), Spawn::new(Kind::Cargo, Some(entity::CARGO), [-265, 2855, 110], 7)]);
+        assert_eq!(shipped.slab, Spawn { kind: Kind::Slab, hp: 200, armor: 2, at: [0, 2600, 0], on: -1 });
+        assert_eq!(shipped.boosts, [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1)]);
         // crate-a as in #232, crate-b with two crates on it and one on those,
         // and a second boost.
-        let find = |map: &maps::Compiled, id: &str| map.objects.iter().position(|o| o.id == id).unwrap();
-        let (a, b) = (find(&map, "crate-a"), find(&map, "crate-b"));
+        let (a, b) = (find(&map, "terminal-crate-a"), find(&map, "terminal-crate-b"));
         map.objects[a].durability = Some(entity::Durability { hp: 60, armor: 1 });
         map.objects[b].durability = Some(entity::CARGO);
         let first = map.objects.len();
@@ -550,211 +551,117 @@ mod tests {
             (o.at[0], o.at[2]) = (o.at[0] + dx, z);
             map.objects.push(o);
         }
-        let mut boost = map.objects[find(&map, "boost")].clone();
-        (boost.id, boost.at) = ("second".into(), [0, 300, 0]);
+        let mut boost = map.objects[find(&map, "terminal-boost")].clone();
+        (boost.id, boost.at) = ("second".into(), [0, 3350, 0]);
         map.objects.push(boost);
-        let t = attach(&map, [0, 3050, 0], PORT, 400);
+        let t = attach(&map, [0, 2100, 0], 7);
         let crate_at = |x, z| [x, 4650, z];
-        assert_eq!(t.entities, [
+        assert_eq!(t.cargo[2..], [
             Spawn { kind: Kind::Cargo, hp: 60, armor: 1, at: [-320, 4490, 0], on: -1 },
             Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-320, 0), on: -1 },
-            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 120), on: 1 },
-            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 2 },
-            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 1 },
-            Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
-            Spawn::new(Kind::Boost, None, [0, 3350, 0], -1),
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 120), on: 10 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 11 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 10 },
         ]);
+        assert_eq!(t.boosts, [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
         // Their triangles come in the same order, so a stack is one range.
         let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|&t| t >= 0).collect();
-        assert_eq!(targets, [0, 1, 2, 3, 4]);
-        // In the page they follow the doors.
-        let source = generate_with(&level(), &example(), Some(&map)).0;
+        assert_eq!(targets, [7, 8, 9, 10, 11, 12, 13]);
+        // In the page the lamps, the lift, the bay door and the boosts follow.
+        let source = generate_with(&level(), &map).0;
         assert!(source.contains("ENTITIES: [Spawn; 26]"), "{}", entities(&source));
-        assert_eq!(supports(&source, 26)[19..], [-1, -1, 20, 21, 20, -1, -1]);
-        assert!(source.contains("target: 19 }") && source.contains("target: 23 }"));
-        // Doors and pickups of weapons still have no place in the page.
-        for kind in [maps::ObjectKind::Door, maps::ObjectKind::Weapon] {
-            let mut other = map.clone();
-            other.objects[a].kind = kind;
-            let error = std::panic::catch_unwind(|| attach(&other, [0, 3050, 0], PORT, 400).entities).unwrap_err();
-            assert_eq!(error.downcast_ref::<String>().unwrap(), "the page supports cargo and boosts in the terminal, not `crate-a`");
-        }
+        assert_eq!(supports(&source, 26)[..14], [-1, 0, -1, -1, -1, 4, -1, -1, 7, -1, -1, 10, 11, 10]);
+        assert!(supports(&source, 26)[14..].iter().all(|&on| on < 0));
+        assert!(source.contains("const LIGHT: usize = 14;") && source.contains("flags: 6, target: 23 }"));
         // The table holds 64.
         for _ in 0..39 {
             map.objects.push(map.objects[a].clone());
         }
-        assert!(std::panic::catch_unwind(|| generate_with(&level(), &example(), Some(&map)).0).is_err());
+        assert!(std::panic::catch_unwind(|| generate_with(&level(), &map).0).is_err());
     }
 
     #[test]
-    fn repeat_stores_with_local_stack_ids() {
-        let mut runs = example();
-        runs[1].count = 3;
-        let (source, _, end) = generate(&level(), &runs);
-        // The terminal map reaches 37 m past the chain's far doorway.
-        assert_eq!(end, -7650);
-        assert!(source.contains("BREAKABLE: usize = 10;"));
-        assert_eq!(supports(&source, 14), [-1, 0, -1, -1, -1, 4, -1, -1, 7, -1, 9, -1, 11, -1]);
-        assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
+    fn maps_the_page_cannot_draw_are_refused() {
+        let shipped = map("level");
+        let edited = |edit: fn(&mut maps::Compiled)| {
+            let mut m = shipped.clone();
+            edit(&mut m);
+            refusal(&m)
+        };
+        assert_eq!(edited(|m| m.objects.retain(|o| o.kind != maps::ObjectKind::Door)), "the page needs exactly one door, found 0");
+        assert_eq!(edited(|m| m.objects.push(m.objects[0].clone())), "the page needs exactly one door, found 2");
+        assert_eq!(edited(|m| {
+            let i = find(m, "terminal-crate-a");
+            m.objects[i].kind = maps::ObjectKind::Weapon;
+        }), "the page has no weapon pickups: `terminal-crate-a`");
+        assert_eq!(edited(|m| {
+            let i = m.graph.openings.iter().position(|o| m.graph.rooms[o.room].id == "terminal/fork" && o.name == "w").unwrap();
+            m.objects[0].index = i;
+        }), "the page draws damage only on doors across Y: `bay-door`");
+        assert_eq!(edited(|m| m.graph.openings[m.graph.entry.unwrap()].height = 371), "entry `passage-a.s` does not match the service bay's doorway");
+        assert_eq!(edited(|m| m.graph.rooms[0].size[0] = 780), "the entry room is wider than the service bay");
+        assert_eq!(edited(|m| m.graph.entry = None), "the level's map needs an `entry` port");
+        // The shader changes ambient light once, at the first room with probes.
+        assert_eq!(edited(|m| m.hosts[6].level = lights::NO_LEVEL), "room `terminal/vault` has no probes: it must lie before every room that has them");
     }
 
-    /// The terminal's lights keep their records through the attachment,
-    /// whichever way the map file faces (#217).
+    /// The map's lights keep their records through the attachment, whichever
+    /// way the map file faces (#217).
     #[test]
-    fn terminal_lights_follow_the_map_in_every_turn() {
+    fn lights_follow_the_map_in_every_turn() {
         let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
-        let src = catalog.map("terminal").unwrap();
+        let src = catalog.map("level").unwrap();
         // Everything the page knows of its lights; the parts keep their turns.
         let table = |source: String| source[source.find("const LIGHTS").unwrap()..source.find("const EXTRA_VERTICES").unwrap()].to_string();
-        let page = table(generate(&level(), &example()).0);
+        let page = table(generate(&level()).0);
         for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
             let mut turned = src.clone();
             turned.map = graph::transformed(&src.map, turn, offset);
             let c = catalog.resolve(&turned).unwrap();
-            let a = attach(&c, [0, 3050, 0], PORT, 400);
-            assert_eq!(a.lamps.lights.len(), 20);
+            let a = attach(&c, [0, 2100, 0], 7);
+            assert_eq!(a.lamps.lights.len(), 23);
             let entry = &c.graph.openings[c.graph.entry.unwrap()];
             for (l, r) in a.lamps.lights.iter().zip(&c.lights) {
-                // Undo the map's turn: the page's entry faces -Y at (0, 3050).
+                // Undo the map's turn: the page's entry faces -Y at (0, 2100).
                 let d = [r.at[0] - entry.center[0], r.at[1] - entry.center[1]];
                 let [x, y] = graph::rotate(d, 4 - turn);
-                assert_eq!(l.at, [x, y + 3050, r.at[2] - entry.center[2]], "turn {turn}");
+                assert_eq!(l.at, [x, y + 2100, r.at[2] - entry.center[2]], "turn {turn}");
                 assert_eq!((l.rgb, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.rgb, r.intensity, r.radius, r.shadow, r.host, r.cover));
             }
-            // The first record of `npm run maps`: (0, 300, 430) in the map.
-            assert_eq!((a.lamps.lights[0].at, a.lamps.lights[0].intensity), ([0, 3350, 430], 60));
-            assert!(table(generate_with(&level(), &example(), Some(&c)).0) == page, "turn {turn}");
+            // The passages' and first bay's lamps, then the fork's lamp.
+            let at: Vec<_> = a.lamps.lights[..4].iter().map(|l| (l.at, l.intensity)).collect();
+            assert_eq!(at, [([0, 2225, 438], 100), ([0, 2475, 438], 100), ([0, 2825, 438], 100), ([0, 3350, 430], 60)]);
+            assert_eq!(a.lamps.breakable.iter().position(|b| !b), Some(3));
+            assert!(table(generate_with(&level(), &c).0) == page, "turn {turn}");
         }
     }
 
     #[test]
-    fn breaching_fixture_reinforces_only_the_bay_door() {
-        let (standard, ..) = generate(&level(), &example());
-        let (reinforced, ..) = generate(&level(), &breaching());
+    fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
+        let (standard, _, far) = generate(&level());
+        let (breach, _, end) = generate_with(&level(), &map("breach"));
+        // The terminal reaches 37 m past the first bay's far doorway.
+        assert_eq!((far, end), (-6750, -3050));
         let (damaged, fresh) = ("kind: Slab, hp: 200, armor: 2,", "kind: Slab, hp: 300, armor: 3,");
-        assert!(standard.contains(damaged) && reinforced.contains(fresh));
-        assert_eq!(standard.replace(damaged, fresh), reinforced);
+        assert!(standard.contains(damaged) && breach.contains(fresh));
+        // Otherwise the same entities, up to the terminal's boost.
+        let list = |source: &str| {
+            let all = entities(source).split_once("= [").unwrap().1.trim_end_matches(']').to_string();
+            all.split(", Spawn { kind: Boost").next().unwrap().to_string()
+        };
+        assert_eq!(list(&standard).replace(damaged, fresh), list(&breach));
+        assert!(breach.contains("const TERMINAL_START: f32 = -30.50;"), "nowhere has probes");
     }
 
     #[test]
-    fn moving_service_anchor_translates_the_chain() {
+    fn moving_service_anchor_translates_the_map() {
         let mut sections = level();
         sections[0].origin[1] -= 50;
         sections[0].length += 50;
-        let mut runs = example();
-        runs[1].count = 2;
-        let (source, _, end) = generate(&sections, &runs);
-        assert_eq!(end, -7250);
+        let (source, _, end) = generate(&sections);
+        assert_eq!(end, -6800);
         // The first passage's deck spans render z -24.00..-21.50.
-        assert!(source.contains("at: [-150, 2150, -10], size: [300, 250, 10]"));
-    }
-
-    #[test]
-    fn check_both_faces_of_each_join() {
-        let mut modules = vec![];
-        let mut ids = ["a", "b", "c", "d", "e", "f"].into_iter();
-        for mut run in example() {
-            let count = run.count;
-            run.count = 1;
-            for _ in 0..count {
-                run.id = ids.next().unwrap();
-                modules.push(run.clone());
-                run.breach_damage = None;
-            }
-        }
-        generate(&level(), &modules);
-        for i in 0..modules.len() {
-            let mut changed = modules.clone();
-            changed[i].near.height += 1;
-            assert!(std::panic::catch_unwind(|| generate(&level(), &changed)).is_err());
-            if i > 0 {
-                changed = modules.clone();
-                changed[i - 1].far.height += 1;
-                assert!(std::panic::catch_unwind(|| generate(&level(), &changed)).is_err());
-                changed[i].near.height += 1;
-                generate(&level(), &changed);
-            }
-        }
-    }
-
-    #[test]
-    fn reject_invalid_runs() {
-        let reject = |edit: fn(&mut [Run])| {
-            let mut runs = example();
-            edit(&mut runs);
-            assert!(std::panic::catch_unwind(|| generate(&level(), &runs)).is_err());
-        };
-        reject(|r| r[1].id = r[0].id);
-        reject(|r| r[1].count = 6);
-        reject(|r| r[0].count = 0);
-        reject(|r| r[0].breach_damage = Some(100));
-        reject(|r| r[1].breach_damage = Some(300));
-        reject(|r| {
-            r[1].breach_damage = None;
-            r[1].reinforced = true;
-        });
-        reject(|r| r[1].far.half = 149);
-        reject(|r| r[1].cargo[0].low[0] = 0);
-        reject(|r| r[1].cargo[0].low[2] = 19);
-        reject(|r| r[1].cargo[1].id = 0);
-        reject(|r| r[1].cargo[1].support = Some(2));
-        reject(|r| r[1].cargo[1].support = Some(1));
-        reject(|r| {
-            let c = r[1].cargo[0].clone();
-            r[1].cargo.resize(15, c);
-        });
-    }
-
-    // The chain as a compatibility input to the room graph: each copy is a
-    // room, consecutive copies share a doorway. Render Z maps to gameplay -Y.
-    fn chain_graph(runs: &[Run]) -> (Vec<graph::Template>, graph::Map) {
-        use graph::{Edge, Face, Op, PortDef, RoomDef, Template};
-        let (mut templates, mut rooms, mut connections) = (vec![], vec![], vec![]);
-        let mut y = -level()[0].origin[1];
-        for run in runs {
-            let port = |name, face, p: annex::Opening| PortDef::new(name, face, 2 * p.half, p.height);
-            templates.push(Template {
-                id: run.id.into(),
-                size: Some([2 * run.half, run.length, 460]),
-                ports: Some(vec![port("s", Face::South, run.near), port("n", Face::North, run.far)]),
-                ..Template::default()
-            });
-            for k in 0..run.count {
-                let id = format!("{}{k}", run.id);
-                if let Some(prev) = rooms.last().map(|r: &RoomDef| r.id.clone()) {
-                    connections.push(Edge::new(&format!("{prev}.n"), &format!("{id}.s"), Op::Join));
-                }
-                rooms.push(RoomDef::new(&id, run.id, [0, y + run.length / 2, 0]));
-                y += run.length;
-            }
-        }
-        let map = graph::Map {
-            id: "chain".into(),
-            spawn: rooms[0].id.clone(),
-            exit: rooms.last().unwrap().id.clone(),
-            entry: None,
-            rooms,
-            connections,
-        };
-        (templates, map)
-    }
-
-    #[test]
-    fn chain_compiles_as_a_room_graph() {
-        let runs = example();
-        let plan = annex::expand(&runs, level()[0].origin[1]);
-        let (templates, map) = chain_graph(&runs);
-        let g = graph::compile(&templates, &map).unwrap();
-        let centres: Vec<_> = g.rooms.iter().map(|r| r.origin[1]).collect();
-        let expected: Vec<_> = plan.sections.iter().map(|s| -(s.origin[1] + s.length / 2)).collect();
-        assert_eq!(centres, expected);
-        assert_eq!((g.loops(), g.exit), (0, 2));
-        // The chain's mismatched-opening check holds in the graph as well.
-        let mut changed = runs.clone();
-        changed[1].near.height += 1;
-        let (templates, map) = chain_graph(&changed);
-        let errors = graph::compile(&templates, &map).unwrap_err();
-        assert_eq!(errors[0].to_string(), "chain.connections[1][2]: a shared doorway needs one height, found 370 and 371");
+        assert!(source.contains("at: [-150, 2150, -20], size: [300, 250, 20]"));
     }
 
     #[test]

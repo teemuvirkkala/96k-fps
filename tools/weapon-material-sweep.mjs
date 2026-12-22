@@ -14,7 +14,7 @@ const shader = Object.entries(finishConstants()).reduce((text, [name, value]) =>
   .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
   .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
   .replaceAll('FILL_LEVEL(P.y)', '0.').replaceAll('FILL_AT', 'vec2(0)').replaceAll('FILL_SIZE', 'vec3(1)')
-  .replaceAll('TERMINAL_START_Z', '0.').replaceAll('TERMINAL', 'false');
+  .replaceAll('TERMINAL_START_Z', '-1e9');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {

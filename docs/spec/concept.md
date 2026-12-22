@@ -159,10 +159,10 @@ passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
 A theme can also fill walls and ceilings with parts that fit the room's size
 ([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
 corridor's round pipes, light strips and bevels
-([ADR-0078](../adr/0078-fixture-parts.md)). Themes can extend a shared base and set
-their own two colours ([ADR-0079](../adr/0079-theme-inheritance.md)). A map's default
+([ADR-0079](../adr/0079-fixture-parts.md)). Themes can extend a shared base and set
+their own two colours ([ADR-0080](../adr/0080-theme-inheritance.md)). A map's default
 theme dresses every room and corridor that names none
-([ADR-0080](../adr/0080-dress-the-terminal.md)).
+([ADR-0081](../adr/0081-dress-the-terminal.md)).
 The build then walks each map on foot with the player's limits: spawn, gates
 and weapons, leaks and obstructions with each connection closed, and declared
 independent routes ([ADR-0048](../adr/0048-map-validation.md)).
@@ -170,16 +170,19 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. The connected chain ships as records, and the freight
-terminal past it is a map recipe attached at the chain's last doorway
-([ADR-0050](../adr/0050-freight-terminal-map.md)). Its lights and their probes
+budgets with it. Everything past the service bay is one map file,
+`assets/maps/level.json`: two passages, the first bay and the freight terminal
+([ADR-0050](../adr/0050-freight-terminal-map.md)). The starting corridor and
+service bay are still hand-written and move into it in later steps
+([ADR-0078](../adr/0078-level-map-file.md)). Its lights and their probes
 light the page ([ADR-0064](../adr/0064-one-light-table.md)). Contact is not in
 the page yet.
 
 ### Procedural asset target
 
-[Connected rooms](../adr/0030-connected-rooms.md) demonstrates the room benchmark
+[Connected rooms](../adr/0030-connected-rooms.md) demonstrated the room benchmark
 with two corridor segments, two storage bays and a third bay added by changing one count.
+[Map recipes](../../assets/maps/README.md) have since replaced its Rust records.
 
 **Benchmark. Can you create a new weapon, machine, architectural structure or entire room
 using only new recipe data, without modifying the engine?**
@@ -576,10 +579,10 @@ collision rectangles or contacts. The rungs are most of the vertices: a 60 cm pi
 would halve them if vertex count matters on phones.
 
 Hadal Echo uses three cool lamps and one rust-red lamp in the corridor, and a
-teal one in the bay. Since 0.43.0-alpha every terminal room repeats the corridor's ribs,
+teal one in the bay. Since 0.44.0-alpha every terminal room repeats the corridor's ribs,
 pipes and strips, and its dark teal light, with orange-red accents along the main route and
 blue ones along the upper one
-([ADR-0080](../adr/0080-dress-the-terminal.md)). The lamp colours in `src/lamps.rs`
+([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in `src/lamps.rs`
 and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
 The shader squares each tint on the white diffuser to preserve saturation
 after tone mapping. Teal haze builds with distance at 0.012 per metre.

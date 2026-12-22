@@ -47,7 +47,7 @@ test('a map with two boosts and breakable cargo plays through frame and trace', 
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
   for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
-  const file = join(cwd, 'assets/maps/terminal.json');
+  const file = join(cwd, 'assets/maps/assemblies/terminal.json');
   const map = JSON.parse(readFileSync(file, 'utf8'));
   const object = id => map.objects.find(o => o.id === id);
   Object.assign(object('crate-a'), {breakable: true, hp: 60, armor: 1});

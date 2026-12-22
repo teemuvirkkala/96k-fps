@@ -1,6 +1,7 @@
 # ADR 0030 – Snap repeated modules to the service bay
 
-Accepted. Extends [ADR 0020](0020-room-sections.md).
+Accepted. Extends [ADR 0020](0020-room-sections.md). [ADR-0078](0078-level-map-file.md) replaced the runs of
+`src/connected.rs` and `src/annex.rs` described here with [level.json](../../assets/maps/level.json).
 
 ## Play the example
 
@@ -26,7 +27,7 @@ to drop the stack. The route back stays open.
 
 See [ADR 0032](0032-freight-terminal.md) for the terminal and its hidden store.
 
-The [recipe](../../src/connected.rs) sets the reinforced exit length in
+The recipe in `src/connected.rs` sets the reinforced exit length in
 centimetres (200 through 900). Set `breach_hits` to `Some(1)` or `Some(2)`
 on one run to place a damaged door at its first entrance. Use `None` for
 a clear opening. The fixed door damage slot is shared between the original
@@ -38,7 +39,7 @@ opening. The two passage segments meet under a pair of headers.
 
 ## Authoring and validation
 
-The data-only addition to an empty chain is [src/connected.rs](../../src/connected.rs).
+The data-only addition to an empty chain is `src/connected.rs`.
 The compiler expands each run from the lift toward negative Z. Local X starts
 at the centre, Y at the floor and Z at the far end. The near anchor is at
 local Z equal to the segment length. All dimensions are centimetres.
@@ -90,7 +91,7 @@ With the generator frozen and `CONNECTED=1`, start from an empty array in
 ```
 
 In the original example, for a third bay edit
-only [src/connected.rs](../../src/connected.rs) and rebuild with the same flag.
+only `src/connected.rs` and rebuild with the same flag.
 
 ```diff
 -        id: "stores", count: 2, half: 400, length: 450,

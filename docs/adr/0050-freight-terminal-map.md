@@ -5,11 +5,13 @@ Accepted (issue #156). Supersedes the fixed partition of
 [ADR-0043](0043-map-sources.md), the structural records of
 [ADR-0042](0042-structural-records.md), the themes of
 [ADR-0047](0047-decoration-themes.md) and the validation of
-[ADR-0048](0048-map-validation.md).
+[ADR-0048](0048-map-validation.md). Since [ADR-0078](0078-level-map-file.md) the terminal is an
+assembly of the level's map, `attach` joins that map to the service bay instead, and
+`CONNECTED=0` and `TERMINAL` are gone. The runtime holds 208 solids.
 
 ## Decision
 
-The terminal past the cargo bay is [assets/maps/terminal.json](../../assets/maps/terminal.json),
+The terminal past the cargo bay is [assets/maps/assemblies/terminal.json](../../assets/maps/assemblies/terminal.json),
 the five-room loop of #153 with a tunnel node, a secret store and a vault.
 `build.rs` compiles and validates it like every catalog map, then
 `rooms::generate_with` attaches it to the chain and appends its parts to

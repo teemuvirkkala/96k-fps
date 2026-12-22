@@ -1,4 +1,4 @@
-# ADR-0078 — Give map fixtures round pipes, light strips and bevels
+# ADR-0079 — Give map fixtures round pipes, light strips and bevels
 
 Accepted (issue #218). Extends the fixtures of [ADR-0047](0047-decoration-themes.md)
 and the structural records of [ADR-0042](0042-structural-records.md).

@@ -26,7 +26,7 @@ const load = () => drive(new WebAssembly.Instance(new WebAssembly.Module(readabl
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '8057859765ddfa656b21332ab6f7c49a420706aec73281b98f0ce761f08c62c9';
+const GOLDEN = '3b96483da060117a6ad35e82ef0110086aca23e6fd56beeb7df4499ceb2dae51';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -181,9 +181,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '87f159f9b3c292af9af09313868998bfa2d789cd3f3443e9643af1014a5cd9ff',
+  256: '25182c56b1f73add4c8b08ad71dab0ab88f7c8ba0ebb1e7c929f850147a47cb5',
   512: GOLDEN,
-  1024: '68f45f29fc540912d6936eae0d43084cd21ae6cb471d6d027936c6ffd2ac819b',
+  1024: 'd86826716b6f6a342d61f9cfe368b89b6d28047f2187339bc25c0240bdf93b55',
 };
 
 const contentHash = (e, nv, side) => {
@@ -649,7 +649,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(e.shoot(...CHARGED), 0);
   changes('the broken bay door', () => assert.ok(e.shoot(...CHARGED) > 0));
   // Up the terminal's west route to the store, past its rooms' centres.
-  const terminal = JSON.parse(readFileSync(new URL('../assets/maps/terminal.json', import.meta.url)));
+  const terminal = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));
   const go = (x, y) => {
     for (let i = 0; i < 800; i++) {
       const d = [x - eye[0], y + eye[2]], l = Math.hypot(...d);

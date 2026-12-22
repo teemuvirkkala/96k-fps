@@ -40,7 +40,7 @@ vec3 bounce(vec3 P, vec3 n, vec3 v, vec3 a, float m, float r) {
   pg = mix(pg, vec3(clamp(P.x + .5 * PROBE_X., .5, PROBE_X. - .5), pg.y, .5 * PROBE_Z.), smoothstep(12., 17., -P.z));
   mat3x4 sh;
   for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * PROBE_X, 0, 0)) / vec3(3 * PROBE_X, PROBE_Y, PROBE_Z));
-  if (TERMINAL && P.z < TERMINAL_START_Z) {
+  if (P.z < TERMINAL_START_Z) {
     // Past the bay, the probes of the map's own lamps, even in every direction.
     // Sample inside the room rather than on its wall.
     vec3 lit = texture(probes, vec3((vec2(P.x, -P.z) + vec2(n.x, -n.z) * .7 - FILL_AT) / 1.5 + .5, .5 + FILL_LEVEL(P.y)) / FILL_SIZE).rgb;

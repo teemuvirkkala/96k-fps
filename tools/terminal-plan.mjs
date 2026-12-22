@@ -1,12 +1,12 @@
-// Annotated plans of the freight terminal map (#156), drawn from the
-// compiled listing that build.rs writes for assets/maps/terminal.json.
+// Annotated plans of the freight terminal (#156), drawn from its part of the
+// compiled listing that build.rs writes for assets/maps/level.json (#234).
 //
 //   npm run plan                 write docs/adr/0050-freight-terminal-plan.svg
 //   npm run plan -- <file.svg>   write it elsewhere
 //
 // Floor plans at Z=0 and Z=400 cm and a developed section along the
-// maintenance route, all in the map's own frame: the entry doorway is the
-// origin and the level moves it to the cargo bay's far doorway.
+// maintenance route, all in the assembly's own frame: the entry doorway is the
+// origin and the level places it at the first bay's far doorway.
 // Development only: nothing here reaches the page.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve, dirname} from 'node:path';
@@ -35,6 +35,19 @@ export function parseListing(text) {
   for (const [, kind, id, room, at] of text.matchAll(/^(BOOST|CARGO) +id=(\S+) +room=(\d+) +at=(\(\S+\))/gm))
     objects.push({kind, id, room: rooms[+room].id, at: point(at), size: point(text.match(new RegExp(`id=${id} .*?size=(\\(\\S+\\))`))[1])});
   return {rooms, links, objects, entry: entry && {at: point(entry[1]), width: +entry[2], height: +entry[3]}};
+}
+
+/** The part of a map one assembly instance places, back in its own frame. */
+export function instance(map, name, [x, y, z]) {
+  const own = s => s.startsWith(name + '/'), local = s => s.slice(name.length + 1);
+  const move = p => [p[0] - x, p[1] - y, p[2] - z];
+  return {
+    rooms: map.rooms.filter(r => own(r.id)).map(r => ({...r, id: local(r.id), at: move(r.at)})),
+    links: map.links.filter(l => own(l.from) && own(l.to))
+        .map(l => ({...l, from: local(l.from), to: local(l.to), start: move(l.start), end: move(l.end)})),
+    objects: map.objects.filter(o => own(o.room)).map(o => ({...o, id: o.id.replace(name + '-', ''), room: local(o.room), at: move(o.at)})),
+    entry: {at: [0, 0, 0], width: 300, height: 370},
+  };
 }
 
 const box = r => [r.at[0] - r.size[0] / 2, r.at[1] - r.size[1] / 2, r.at[0] + r.size[0] / 2, r.at[1] + r.size[1] / 2];
@@ -70,7 +83,7 @@ export function plan(map) {
   out.push(`<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="context-stroke"/></marker>`,
     `<pattern id="steps" width="6" height="6" patternUnits="userSpaceOnUse"><path d="M0 3H6" stroke="${MUTED}" stroke-width="1"/></pattern></defs>`);
   out.push(`<rect width="${width}" height="${height}" fill="${BG}"/>`);
-  text(20, 30, 'Freight terminal: assets/maps/terminal.json', {size: 18, anchor: 'start', weight: 700});
+  text(20, 30, 'Freight terminal: assets/maps/assemblies/terminal.json', {size: 18, anchor: 'start', weight: 700});
   text(20, 50, 'Map frame in metres; +Y north, Z up. The entry doorway is the origin and meets the cargo bay at Y = 30.5 m in the level.', {size: 12, color: MUTED, anchor: 'start'});
 
   const routeOf = id => ['a', 'node', 'b', 'store'].includes(id) ? SERVICE : MAIN;
@@ -205,6 +218,7 @@ export function plan(map) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dest = process.argv[2] ?? join(root, 'docs/adr/0050-freight-terminal-plan.svg');
   const {out_dir} = compileMaps();
-  writeFileSync(dest, plan(parseListing(readFileSync(join(out_dir, 'terminal.txt'), 'utf8'))));
+  const {at} = JSON.parse(readFileSync(join(root, 'assets/maps/level.json'), 'utf8')).assemblies.find(a => a.id === 'terminal');
+  writeFileSync(dest, plan(instance(parseListing(readFileSync(join(out_dir, 'level.txt'), 'utf8')), 'terminal', at)));
   console.log(dest);
 }

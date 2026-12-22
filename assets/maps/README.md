@@ -25,7 +25,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | File | Fields |
 |---|---|
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
-| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed` |
+| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed`, `probes` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
@@ -49,7 +49,9 @@ Each file must be listed in the catalog. Unknown fields are errors.
 
 A port has a `face` (`+X`, `+Y`, `-X` or `-Y`), clear `width` and `height`, and optional
 `offset` along the face (toward its counterclockwise side) and `sill` above the floor.
-Openings default to the wall centre at floor level.
+Openings default to the wall centre at floor level. An optional `wall` picks the material
+around a connected doorway: `wall` (panels, the default) or `trim` (dark steel). Joined
+ports must use the same one, because they share the wall.
 
 `extends` inherits from another template. The nearest `size` or `ports` wins and lists
 are replaced as a unit. Face centres are recomputed after resizing, so
@@ -67,7 +69,11 @@ a deck slab, no walls, ceiling or lamp, and optional railings.
 `thickness` is 5–100 cm (default 20) and hangs below the floor. `railings` (default
 false) are solid bars, 5 cm thick and 100 cm tall, just outside the clear area. They break only at
 connected openings. The clear height still counts in the volume checks. Platform ports
-have no `sill`.
+have no `sill` or `wall`.
+
+`probes` (default true, inherited along `extends`) says whether the template's rooms take
+bounce-light probes of their own. In the page, rooms without them keep the corridor's
+bounce light. They must lie between the service bay and the first room with probes.
 
 ### Rooms
 
@@ -121,9 +127,9 @@ Turn and move an assembly in place of a mirrored copy. `mirror` is not supported
 
 | Kind | Fields |
 |---|---|
-| `door` | `port` (a connected `room.port`), optional `armor` (0–15, default 2) or `reinforced` (armor 3) |
+| `door` | `port` (a connected `room.port`), optional `hp` (1–300, default 300) and `armor` (0–15, default 2) or `reinforced` (armor 3) |
 | `boost` | `room`, `at` |
-| `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2) |
+| `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2), optional `bevel` (0 or 2 cm off its vertical edges, default 0) |
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
 Cargo is static unless it is breakable. A hit does full damage if its piercing is at least
@@ -159,7 +165,7 @@ vertical edges by 2 or 4 cm (default 0). `solid` (default false) says whether th
 blocks the body.
 
 `pipes` adds up to 8 round pipes along the fixture's Y
-([ADR-0078](../../docs/adr/0078-fixture-parts.md)). `at` is the centre of the pipe,
+([ADR-0079](../../docs/adr/0079-fixture-parts.md)). `at` is the centre of the pipe,
 `radius` 1–100 and `length` even or `"span"`. The ends are open unless `"caps":true`
 closes them, for pipes that stop in the room. The placement rules, and
 `solid`, take a pipe as the box around it:
@@ -187,7 +193,8 @@ A light fixture adds `light`. Its first box carries the diffuser:
 
 `rgb` is a colour or a [name](#extending-a-theme), `intensity` is a percentage of the standard panel (1–400), `radius` the reach in
 centimetres (100–3000), optional `at` the emitter in the fixture's frame (default its
-base centre), optional `shadows` (default false) whether it casts shadows.
+base centre), optional `shadows` (default false) whether it casts shadows and optional
+`breakable` (default false) whether a shot can break the lamp.
 
 ### Themes
 
@@ -276,7 +283,7 @@ listing has a `SKIPPED` line for every copy or stretch left out, with the reason
 #### Extending a theme
 
 `extends` starts a theme from another one's items and adds its own after them
-([ADR-0079](../../docs/adr/0079-theme-inheritance.md)). `key` and `accent` are two colours
+([ADR-0080](../../docs/adr/0080-theme-inheritance.md)). `key` and `accent` are two colours
 that lights use by name, `"rgb":"key"`:
 
 ```json
@@ -306,13 +313,13 @@ A light reaches its own host and, within its radius, the connectors and joined r
 opens onto. Hosts behind a floor, ceiling or wall get none of it, so a corridor stacked
 over another does not light it. Each host may be reached by at most 6 lights and 4
 shadow-casting lights, for phones, and the whole map stays within the runtime's budget.
-In the terminal these are the lights the page draws
+In the level these are the lights the page draws
 ([ADR-0064](../../docs/adr/0064-one-light-table.md)).
 
 **Applying themes.** A template's `theme` and `seed` are inherited along `extends`. A
 room's `theme` overrides its template's, and a corridor takes `theme` in its operator,
 also in an assembly's `repeat` link. A map's own `theme` dresses the enclosed rooms and
-corridors that have none from these ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)).
+corridors that have none from these ([ADR-0081](../../docs/adr/0081-dress-the-terminal.md)).
 Stairs, ramps, bridges and catwalks take none yet. A platform has no default lamp and
 ignores the map's theme.
 
@@ -394,30 +401,39 @@ STAIRS  from=0.w  to=2.e  start=(-300,0,0)  dir=(-1,0)
         end=(-1500,0,400)
 ```
 
-## The shipped terminal
+## The shipped level
 
-[terminal.json](terminal.json) is the freight loop the page plays past the
-cargo bay ([ADR-0050](../../docs/adr/0050-freight-terminal-map.md)). It adds a
-tunnel `node` halfway along the upper tunnel, a `secret` store off the node with
-the boost, and a vault joined to the join. Its `entry` names the port that stays
-open to the level:
+[level.json](level.json) is everything the page plays past the service bay
+([ADR-0078](../../docs/adr/0078-level-map-file.md)): two passages, the damaged bay door, the
+first bay with its crates, and the freight terminal. Its origin is the starting
+corridor's, so its coordinates are the page's. The corridor, the lift and the service bay
+are still built in Rust. The map's `entry` names the port that stays open to them:
 
 ```json
-{"version":1, "id":"terminal", "spawn":"fork", "exit":"vault", "entry":"fork.s", ...}
+{"version":1, "id":"level", "spawn":"passage-a", "exit":"terminal/vault", "entry":"passage-a.s", ...}
 ```
 
 The entry must be an unconnected floor-level opening alone on its face, and
 the room emits no wall there. The build turns and moves the map so the entry
-meets the cargo bay's far doorway and checks that the two match (300 × 370 cm).
-The page takes cargo and any number of boosts from it, but no doors or weapons yet. `npm run plan` draws its plans at
+meets the service bay's far doorway and checks that the two match (300 × 370 cm).
+`spawn` is only where the on-foot checks start. The page needs exactly one door, on a
+north or south face, and takes cargo and any number of boosts. It has no weapon pickups yet.
+
+The [terminal assembly](assemblies/terminal.json) is the freight loop
+([ADR-0050](../../docs/adr/0050-freight-terminal-map.md)). It adds a
+tunnel `node` halfway along the upper tunnel, a `secret` store off the node with
+the boost, and a vault joined to the join. `npm run plan` draws its plans at
 Z=0 and Z=400 cm and a section of both routes.
 
 Its themes repeat the starting corridor's ribs, beams, strips and pipes in every room and
-colour the two routes ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)). Cyan and
+colour the two routes ([ADR-0081](../../docs/adr/0081-dress-the-terminal.md)). Cyan and
 teal light every room, as in the corridor, with the route's colour as an accent.
-`echo-cargo`, the map's `theme`, has the orange-red lamp of the main corridors, and
+`echo-cargo`, the level's `theme`, has the orange-red lamp of the main corridors, and
 `echo-hall` and `echo-vault` pair it with a cyan one. `echo-service` lights the upper route
 blue-teal. `echo-junction` puts a small lamp over each doorway in the colour of its route.
+
+[breach.json](breach.json) is a small test map: the same first rooms behind a fresh
+reinforced door. `BREACH=1 npm run build` builds the page with it.
 
 ## A second layout from data alone
 

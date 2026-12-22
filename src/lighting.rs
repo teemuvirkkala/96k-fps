@@ -22,7 +22,7 @@ const ORG: Vec3 = [PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z];
 const STP: Vec3 = [PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z];
 
 // Every light of the page is a row of LIGHTS (src/lamps.rs): the corridor's
-// four panels, the bay's and the chain's, then the terminal map's.
+// four panels, the bay's, then the map's, breakable ones first.
 
 // Bake the steady output. Only the live light and diffuser flicker.
 pub(super) fn steady(i: usize) -> f32 {
@@ -311,7 +311,7 @@ pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
 // Share of the light arriving at a probe that the room's surfaces return, and
 // the glow of its light strips, which reaches every corner. Both are fitted to
 // the corridor's baked probes, so the terminal's shadows are as dark and teal
-// (ADR-0080): the paint returns little red.
+// (ADR-0081): the paint returns little red.
 const RETURNED: Vec3 = [0.0116, 0.0493, 0.0402];
 const REST_LIGHT: Vec3 = [0.0016, 0.0161, 0.0114];
 
@@ -428,9 +428,9 @@ mod tests {
                 }
             }
         }
-        // The cargo hall, host 6, and the tunnels 4 m up beside it, 17 and 18:
+        // The cargo hall, host 6, and the tunnels 4 m up beside it, 20 and 21:
         // the hall's lamps are lights 12 and 13, the tunnels' 26 and 27.
-        for (i, h) in [(13, 17), (12, 18), (26, 6), (27, 6)] {
+        for (i, h) in [(13, 20), (12, 21), (26, 6), (27, 6)] {
             assert!(points(&HOSTS[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
         }
     }
@@ -462,7 +462,7 @@ mod tests {
                 assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
                 // A light is up when the player steps into its reach, or, in a
                 // room that needs every slot, once the lamp left behind has
-                // faded out and it has faded in (ADR-0080).
+                // faded out and it has faded in (ADR-0081).
                 let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
                 late[i] = if light.cover >> host(at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
                 assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
@@ -470,7 +470,7 @@ mod tests {
         }
     }
 
-    // The terminal's shadows match the corridor's (ADR-0080): dark teal under
+    // The terminal's shadows match the corridor's (ADR-0081): dark teal under
     // lamps of any colour.
     #[test]
     fn bounce_light_matches_the_corridor() {

@@ -262,9 +262,6 @@ mod tests {
     // The table's tunnel, in the shipped terminal (4 m up, 18 m west of the hall).
     #[test]
     fn sight_stops_at_the_floor_of_the_upper_tunnel() {
-        if !TERMINAL {
-            return;
-        }
         let c = &level(0).collision;
         let tunnel = [-18., 40., 4. + EYE_HEIGHT];
         assert!(c.clear(tunnel, [-18., 38., 4.5]), "along the tunnel");
@@ -278,7 +275,7 @@ mod tests {
         let s = level(0);
         let c = &s.collision;
         let (mut free, mut shut) = (0, 0);
-        for i in 0..400 {
+        for i in 0..600 {
             let from = HOSTS[i as usize % HOSTS.len()].volume;
             let a: Vec3 = core::array::from_fn(|k| lerp(from[k] as f32, from[k + 3] as f32, rnd(i, k as i32, 1)) / 100.);
             let b: Vec3 = core::array::from_fn(|k| a[k] + (rnd(i, k as i32, 2) - 0.5) * [16., 16., 4.][k]);

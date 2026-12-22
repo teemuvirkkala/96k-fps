@@ -6,7 +6,7 @@
 // The build script uses only part of this API; tests and tools use the rest.
 #![allow(dead_code)]
 use super::graph::{
-    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL,
+    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability};
@@ -47,9 +47,9 @@ pub const HEADROOM: i32 = 200;
 pub const MIN_STRETCH: i32 = 20;
 /// A boost's reserved space: the body standing on it.
 pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
-pub const DECOR_VERSION: i16 = 1;
+pub const DECOR_VERSION: i16 = 2;
 /// The default lamp of a room without themed lights.
-pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: Colour::Rgb([255, 236, 210]), intensity: 100, radius: 1200, shadow: true };
+pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: Colour::Rgb([255, 236, 210]), intensity: 100, radius: 1200, shadow: true, breakable: false };
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
@@ -467,6 +467,8 @@ const LENGTH: (i32, i32) = (1, MAX_COORD);
 const SIGNED: (i32, i32) = (-MAX_COORD, MAX_COORD);
 const SEED: (i32, i32) = (0, 65535);
 const HP: (i32, i32) = (1, 1000);
+/// A door's cracks show what it lacks of a fresh door's hit points.
+const DOOR_HP: (i32, i32) = (1, entity::DOOR.hp as i32);
 const ARMOR: (i32, i32) = (0, 15);
 
 // ----- Source definitions -----
@@ -476,12 +478,12 @@ const ARMOR: (i32, i32) = (0, 15);
 #[derive(Clone, Debug, PartialEq)]
 pub enum ObjectDef {
     /// A destructible door filling a connected opening `room.port`.
-    Door { port: String, armor: u8 },
+    Door { port: String, durability: Durability },
     /// A speed boost pickup.
     Boost { room: String, at: [i32; 3] },
     /// A cargo box standing on `at` with its [X, Y, Z] size. Without a
-    /// durability it is static.
-    Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability> },
+    /// durability it is static. `bevel` chamfers its vertical edges.
+    Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability>, bevel: bool },
     /// A weapon mode pickup, by its ID in assets/weapons.
     Weapon { weapon: String, room: String, at: [i32; 3] },
 }
@@ -531,6 +533,8 @@ pub struct Emitter {
     pub intensity: u16,
     pub radius: u16,
     pub shadow: bool,
+    /// A shot can break the fixture's first box, and the light goes out.
+    pub breakable: bool,
 }
 
 /// A reusable detail: a few boxes and then pipes, whether they block, and an
@@ -675,6 +679,7 @@ struct TemplateDecor {
     extends: Option<String>,
     theme: Option<String>,
     seed: Option<u16>,
+    probes: Option<bool>,
 }
 
 /// A room as written: definition, optional seed and theme, source location.
@@ -807,6 +812,12 @@ impl Catalog {
             cur = d.extends.clone();
         }
         (theme, seed)
+    }
+
+    /// Whether a template's rooms take bounce probes of their own: the
+    /// nearest `probes` along `extends`, or true. The graph has rejected cycles.
+    fn probed(&self, id: &str) -> bool {
+        self.template_decor.get(id).is_none_or(|d| d.probes.unwrap_or_else(|| d.extends.as_ref().is_none_or(|parent| self.probed(parent))))
     }
 }
 
@@ -975,9 +986,13 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
     };
     let theme = o.id_opt("theme", e);
     let seed = o.seed_opt(e);
+    let probes = match o.get("probes") {
+        None => Some(None),
+        Some(_) => o.flag("probes", e).map(Some),
+    };
     o.finish(e);
     let extends = extends?;
-    let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed? };
+    let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed?, probes: probes? };
     Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform? }, decor))
 }
 
@@ -1074,8 +1089,9 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             let intensity = l.int("intensity", (1, 400), e);
             let radius = l.int("radius", (100, 3000), e);
             let shadow = l.flag("shadows", e);
+            let breakable = l.flag("breakable", e);
             l.finish(e);
-            Some(Emitter { at: at?.unwrap_or([0; 3]), rgb: rgb?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow? })
+            Some(Emitter { at: at?.unwrap_or([0; 3]), rgb: rgb?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow?, breakable: breakable? })
         }).map(Some),
     };
     o.finish(e);
@@ -1448,10 +1464,20 @@ fn ports(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<PortDef>> {
         let height = p.int("height", LENGTH, e);
         let offset = p.int_or("offset", SIGNED, 0, e);
         let sill = p.int_or("sill", (0, MAX_COORD), 0, e);
+        let wall = match p.get("wall") {
+            None => Some(WALLS[0].1),
+            Some(_) => p.string("wall", e).and_then(|w| {
+                let found = WALLS.iter().find(|(name, _)| *name == w).map(|(_, layer)| *layer);
+                if found.is_none() {
+                    e.at(file, &p.field("wall"), format!("`{w}` is not one of {}", WALLS.map(|(name, _)| name).join(", ")));
+                }
+                found
+            }),
+        };
         p.finish(e);
-        match (face, width, height, offset, sill) {
-            (Some(face), Some(width), Some(height), Some(offset), Some(sill)) => {
-                out.push(PortDef { name: name.clone(), face, width, height, offset, sill })
+        match (face, width, height, offset, sill, wall) {
+            (Some(face), Some(width), Some(height), Some(offset), Some(sill), Some(wall)) => {
+                out.push(PortDef { name: name.clone(), face, width, height, offset, sill, wall })
             }
             _ => ok = false,
         }
@@ -1514,8 +1540,11 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                     if p.get("armor").is_some() && p.get("reinforced").is_some() {
                         e.at(file, &p.field("armor"), "give `armor` or `reinforced`, not both");
                     }
-                    match (port, reinforced, armor) {
-                        (Some(port), Some(_), Some(armor)) => Some(ObjectDef::Door { port, armor: armor as u8 }),
+                    let hp = p.int_or("hp", DOOR_HP, entity::DOOR.hp as i32, e);
+                    match (port, reinforced, armor, hp) {
+                        (Some(port), Some(_), Some(armor), Some(hp)) => {
+                            Some(ObjectDef::Door { port, durability: Durability { hp: hp as u16, armor: armor as u8 } })
+                        }
                         _ => None,
                     }
                 }
@@ -1538,10 +1567,15 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                             }
                         }
                     }
-                    match (room, at, size, breakable, hp, armor) {
-                        (Some(room), Some(at), Some(size), Some(breakable), Some(hp), Some(armor)) => {
+                    // Centimetres, as the runtime's one chamfer cuts them.
+                    let bevel = p.int_or("bevel", (0, 2), 0, e);
+                    if bevel == Some(1) {
+                        e.at(file, &p.field("bevel"), "0 or 2 cm");
+                    }
+                    match (room, at, size, breakable, hp, armor, bevel) {
+                        (Some(room), Some(at), Some(size), Some(breakable), Some(hp), Some(armor), Some(bevel)) => {
                             let breakable = breakable.then_some(Durability { hp: hp as u16, armor: armor as u8 });
-                            Some(ObjectDef::Cargo { room, at, size, breakable })
+                            Some(ObjectDef::Cargo { room, at, size, breakable, bevel: bevel > 0 })
                         }
                         _ => None,
                     }
@@ -1856,9 +1890,11 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
     }
     for (id, o, src) in &asm.body.objects {
         let o = match o {
-            ObjectDef::Door { port: p, armor } => ObjectDef::Door { port: port(p), armor: *armor },
+            ObjectDef::Door { port: p, durability } => ObjectDef::Door { port: port(p), durability: *durability },
             ObjectDef::Boost { room, at } => ObjectDef::Boost { room: name(room), at: *at },
-            ObjectDef::Cargo { room, at, size, breakable } => ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable },
+            ObjectDef::Cargo { room, at, size, breakable, bevel } => {
+                ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable, bevel: *bevel }
+            }
             ObjectDef::Weapon { weapon, room, at } => ObjectDef::Weapon { weapon: weapon.clone(), room: name(room), at: *at },
         };
         out.objects.push((name(id).replace('/', "-"), o, format!("{via}{src}")));
@@ -1892,6 +1928,8 @@ pub struct Object {
     pub on: Option<usize>,
     /// A weapon pickup's mode index in `Compiled::weapons`.
     pub weapon: Option<usize>,
+    /// Whether cargo has 2 cm chamfers on its vertical edges.
+    pub bevel: bool,
 }
 
 /// A compiled map: the graph of src/graph.rs, one decoration seed per room
@@ -1908,6 +1946,8 @@ pub struct Compiled {
     /// Each themed host with its theme's chain and its seed.
     pub themed: Vec<(usize, String, u16)>,
     pub lights: Vec<Light>,
+    /// Whether a shot can break each light's lamp.
+    pub breakable: Vec<bool>,
     pub placements: Vec<Placement>,
     /// What a `fill` left out.
     pub skipped: Vec<Skipped>,
@@ -2168,7 +2208,7 @@ impl Catalog {
             };
             let weapon_of = |id: &str| self.weapons.iter().position(|w| w.id == id);
             let object = match def {
-                ObjectDef::Door { port, armor } => {
+                ObjectDef::Door { port, durability } => {
                     let found = port.split_once('.').and_then(|(room, name)| {
                         let r = room_of(room)?;
                         graph.rooms[r].openings.iter().copied().find(|&o| graph.openings[o].name == name)
@@ -2185,7 +2225,7 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(Durability { armor: *armor, ..entity::DOOR }), on: None, weapon: None }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, bevel: false }
                         }
                     }
                 }
@@ -2214,7 +2254,8 @@ impl Catalog {
                         e.at(&field("at"), "", format!("{local:?} is outside room `{room}`"));
                         continue;
                     }
-                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon }
+                    let bevel = matches!(def, ObjectDef::Cargo { bevel: true, .. });
+                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, bevel }
                 }
             };
             objects.push(object);
@@ -2269,9 +2310,13 @@ impl Catalog {
     fn decorate(&self, src: &MapSource, graph: Graph, seeds: Vec<u16>, objects: Vec<Object>) -> Result<Compiled, Vec<Diagnostic>> {
         let mut e = Errors::default();
         let rooms = graph.rooms.len();
-        // Hosts and their probe levels.
-        let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.volume(), true)).collect();
-        volumes.extend(graph.connectors.iter().map(|c| (c.volume(), c.kind != Kind::Join)));
+        // Hosts and their probe levels. A connector has probes if either of
+        // its rooms does.
+        let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.volume(), self.probed(&graph.templates[r.template]))).collect();
+        for c in &graph.connectors {
+            let probed = [c.from, c.to].iter().any(|&o| volumes[graph.openings[o].room].1);
+            volumes.push((c.volume(), c.kind != Kind::Join && probed));
+        }
         let mut levels: Vec<i32> = volumes.iter().filter(|v| v.1).map(|v| v.0[2]).collect();
         levels.sort();
         levels.dedup();
@@ -2312,6 +2357,7 @@ impl Catalog {
         }
 
         let mut lights: Vec<Light> = vec![];
+        let mut breakable = vec![];
         let mut placements: Vec<Placement> = vec![];
         let mut skipped: Vec<Skipped> = vec![];
         let mut details: Vec<Part> = vec![];
@@ -2346,6 +2392,7 @@ impl Catalog {
                         host: h as u8,
                         cover: 0,
                     });
+                    breakable.push(l.breakable);
                     if h < rooms {
                         lit[h] = true;
                     }
@@ -2380,6 +2427,7 @@ impl Catalog {
             let [cx, cy, _] = r.origin;
             let l = LAMP;
             lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb.bytes(), intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
+            breakable.push(l.breakable);
         }
         // Coverage: a light reaches its own host and the neighbours it opens
         // onto within its radius, never a host behind a floor or a wall.
@@ -2428,6 +2476,7 @@ impl Catalog {
             levels,
             themed,
             lights,
+            breakable,
             placements,
             skipped,
             parts,
@@ -2799,7 +2848,7 @@ impl Compiled {
                 Some(w) => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  mode={}", o.id, o.index, v(o.at), self.weapons[w].id),
                 None => {
                     let durability = o.durability.map_or(String::new(), |d| format!("  hp={}  armor={}", d.hp, d.armor));
-                    writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}{durability}", o.id, o.index, v(o.at), v(o.size))
+                    writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}{durability}{}", o.id, o.index, v(o.at), v(o.size), if o.bevel { "  bevel=2" } else { "" })
                 }
             }
             .unwrap();
@@ -2836,17 +2885,18 @@ impl Compiled {
     /// - header: version, levels, hosts, lights
     /// - one floor elevation per level
     /// - one probe level per host, −1 for none
-    /// - light: host, x, y, z, red, green, blue, intensity, radius, shadow,
-    ///   then the coverage mask in four 16-bit words, low first
+    /// - light: host, x, y, z, red, green, blue, intensity, radius, flags
+    ///   (1 casts shadows, 2 breakable), then the coverage mask in four
+    ///   16-bit words, low first
     /// Details are boxes in `parts`, like the rest of the structure.
     pub fn decor_records(&self) -> Vec<i16> {
         let mut out = vec![DECOR_VERSION, self.levels.len() as i16, self.hosts.len() as i16, self.lights.len() as i16];
         out.extend(self.levels.iter().map(|&z| z as i16));
         out.extend(self.hosts.iter().map(|h| if h.level == NO_LEVEL { -1 } else { h.level as i16 }));
-        for l in &self.lights {
+        for (l, &breakable) in self.lights.iter().zip(&self.breakable) {
             out.extend([l.host as i16, l.at[0] as i16, l.at[1] as i16, l.at[2] as i16]);
             out.extend(l.rgb.map(i16::from));
-            out.extend([l.intensity as i16, l.radius as i16, l.shadow as i16]);
+            out.extend([l.intensity as i16, l.radius as i16, l.shadow as i16 | (breakable as i16) << 1]);
             out.extend((0..4).map(|k| (l.cover >> (16 * k)) as u16 as i16));
         }
         out
@@ -2868,8 +2918,9 @@ impl Compiled {
             let reach = (0..self.hosts.len()).filter(|&h| l.cover >> h & 1 != 0).collect();
             writeln!(
                 s,
-                "LIGHT   {i}  host={}  at={}  rgb=({},{},{})  intensity={}  radius={}  shadow={}\n        reaches={}  blocked={}",
+                "LIGHT   {i}  host={}  at={}  rgb=({},{},{})  intensity={}  radius={}  shadow={}{}\n        reaches={}  blocked={}",
                 self.host_name(l.host as usize), v(l.at), l.rgb[0], l.rgb[1], l.rgb[2], l.intensity, l.radius, l.shadow as u8,
+                if self.breakable[i] { "  breakable=1" } else { "" },
                 names(reach), names(self.blocked(i))
             )
             .unwrap();
@@ -3040,7 +3091,7 @@ pub(crate) mod tests {
         let c = catalog();
         assert_eq!(c.default, "freight");
         let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-        assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "terminal"]);
+        assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "level", "breach"]);
         // The same typed input as the in-memory fixture of #150.
         let g = compiled("freight").graph;
         let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -3131,8 +3182,14 @@ pub(crate) mod tests {
         ] {
             assert_eq!(of(CRATE, &format!("{CRATE},{fields}"))[1], Some(expected), "{fields}");
         }
-        for (field, armor) in [("\"armor\":0", 0), ("\"armor\":3", 3), ("\"reinforced\":false", 2)] {
-            assert_eq!(of(DOOR, field)[0], Some((300, armor)), "{field}");
+        for (fields, expected) in [
+            ("\"armor\":0", (300, 0)),
+            ("\"armor\":3", (300, 3)),
+            ("\"reinforced\":false", (300, 2)),
+            ("\"hp\":200", (200, 2)),
+            ("\"reinforced\":true,\"hp\":1", (1, 3)),
+        ] {
+            assert_eq!(of(DOOR, fields)[0], Some(expected), "{fields}");
         }
         let fails = |from: &str, to: &str, expected: &str| {
             let errors = depot(from, to).unwrap_err();
@@ -3145,6 +3202,8 @@ pub(crate) mod tests {
             ("\"breakable\":true,\"armor\":-1", "objects[1].armor: -1 is outside 0..=15"),
             ("\"breakable\":true,\"armor\":16", "objects[1].armor: 16 is outside 0..=15"),
             ("\"breakable\":1", "objects[1].breakable: expected true or false"),
+            ("\"bevel\":1", "objects[1].bevel: 0 or 2 cm"),
+            ("\"bevel\":3", "objects[1].bevel: 3 is outside 0..=2"),
             ("\"hp\":60", "objects[1].hp: only breakable cargo has it"),
             ("\"breakable\":false,\"armor\":1", "objects[1].armor: only breakable cargo has it"),
         ] {
@@ -3153,7 +3212,8 @@ pub(crate) mod tests {
         fails(DOOR, "\"reinforced\":true,\"armor\":3", "objects[0].armor: give `armor` or `reinforced`, not both");
         fails(DOOR, "\"reinforced\":false,\"armor\":3", "objects[0].armor: give `armor` or `reinforced`, not both");
         fails(DOOR, "\"armor\":16", "objects[0].armor: 16 is outside 0..=15");
-        fails(DOOR, "\"hp\":100", "objects[0].hp: unknown field");
+        fails(DOOR, "\"hp\":0", "objects[0].hp: 0 is outside 1..=300");
+        fails(DOOR, "\"hp\":301", "objects[0].hp: 301 is outside 1..=300");
         fails("\"id\":\"vault\"", "\"id\":\"vault\",\"breakable\":true", "objects[0].breakable: unknown field");
     }
 
@@ -3395,8 +3455,8 @@ pub(crate) mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip pipe-run door-lamp spot");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct echo-base echo-cargo echo-hall echo-service echo-junction echo-vault");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -3468,16 +3528,20 @@ pub(crate) mod tests {
 
     #[test]
     fn the_terminal_is_dressed_throughout() {
-        let c = compiled("terminal");
+        let c = compiled("level");
         let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
-        assert_eq!(themes_of(&c), [
+        // The level's default theme stays out of the rooms that have their own.
+        let themes = themes_of(&c);
+        assert_eq!(themes[..3], ["passage-a", "passage-b", "first-bay"].map(|h| format!("{h}=service-lamp")));
+        let inside = |h: &str| h.split('>').map(|h| format!("terminal/{h}")).collect::<Vec<_>>().join(">");
+        assert_eq!(themes[3..], [
             ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
             ("a", service), ("node", service), ("store", service), ("b", service),
             ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
-        ].map(|(h, t)| format!("{h}={t}")));
-        let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == h && p.fixture == f).count();
+        ].map(|(h, t)| format!("{}={t}", inside(h))));
+        let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == inside(h) && p.fixture == f).count();
         assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
-        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == h).map(|l| l.rgb).collect::<Vec<_>>();
+        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.rgb).collect::<Vec<_>>();
         let (cyan, orange) = ([9, 124, 126], [180, 31, 11]);
         assert_eq!(colours("cargo"), [cyan, orange]);
         // The lamp, then the lamps over the doorways west, north and south.
@@ -3589,6 +3653,18 @@ pub(crate) mod tests {
             {"at":[30,0,60],"size":[20,40,20],"material":"trim","bevel":4}],
         "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim","caps":true}]}"#;
 
+    /// The terminal assembly as a map of its own, at its own origin.
+    fn terminal(c: &Catalog) -> MapSource {
+        let text = std::fs::read_to_string(assets().join("assemblies/terminal.json")).unwrap();
+        let head = r#""id":"terminal","spawn":"fork","exit":"vault","entry":"fork.s","seed":156,
+            "routes":[{"id":"terminal","branches":[["fork","cargo","join"],["fork","a","node","b","join"]]}],"#;
+        let v = parse(&text.replacen("\"id\":\"terminal\",", head, 1)).unwrap();
+        let mut e = Errors::default();
+        let src = map("assets/maps/assemblies/terminal.json", &v, "terminal", &c.assemblies, &mut e);
+        assert!(e.0.is_empty(), "{:#?}", e.0);
+        src.unwrap()
+    }
+
     /// The catalog with a theme `test` of these items, and the terminal with
     /// that theme on every room and corridor.
     pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
@@ -3601,7 +3677,7 @@ pub(crate) mod tests {
         let t = theme("test.json", &v, "test", &c.fixtures, &mut e).and_then(|t| resolve_theme(&t, &[], &[], &c.fixtures, &mut e));
         assert!(e.0.is_empty(), "{:#?}", e.0);
         c.themes.push(t.unwrap());
-        let mut src = c.map("terminal").unwrap().clone();
+        let mut src = terminal(&c);
         src.themes.iter_mut().for_each(|t| *t = Some("test".into()));
         for (t, edge) in src.connection_themes.iter_mut().zip(&src.map.connections) {
             *t = matches!(edge.op, Op::Corridor { .. }).then(|| "test".into());
@@ -3745,7 +3821,7 @@ pub(crate) mod tests {
             assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
         };
         let fill = |rest: &str, item: &str| format!("[{{\"op\":\"fill\",{rest},\"item\":{{\"op\":\"prefab\",{item}}}}}]");
-        let hall = "in room `cargo` (assets/maps/terminal.json: rooms[1].theme)";
+        let hall = "in room `cargo` (assets/maps/assemblies/terminal.json: rooms[1].theme)";
         fails(&fill("\"along\":\"walls\",\"between\":\"rib\"", "\"id\":\"wall-strip\""), &format!("test.json: items[0]: no earlier fill places `rib` along the walls {hall}"));
         // Ribs on the sides leave no gaps on the ceiling.
         let ceiling = FRAMES.replace("\"along\":\"walls\"", "\"along\":\"ceiling\"");
@@ -3770,8 +3846,8 @@ pub(crate) mod tests {
             {"op":"repeat","count":30,"offset":[20,0,0],"item":{"op":"prefab","id":"panel","at":[-290,0,200]}}]"#;
         fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
         // A span that its own offset uses up.
-        rejects(&[("terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
-            "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `a.n` → `node.s` (maps/terminal.json: connections[4][2].theme)");
+        rejects(&[("assemblies/terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
+            "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[0] → maps/assemblies/terminal.json: connections[4][2].theme)");
 
         // Mistakes in the sources, found before any host is known.
         let duct = |to: &str, expected: &str| rejects(&[("themes/duct.json", "{\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", to)], &format!("maps/themes/duct.json: items[1]{expected}"));
@@ -3850,7 +3926,7 @@ pub(crate) mod tests {
 
     /// The terminal with one theme, on its cargo hall alone.
     fn hall_with(c: &Catalog, theme: &str) -> Result<Compiled, Vec<Diagnostic>> {
-        let mut src = c.map("terminal").unwrap().clone();
+        let mut src = terminal(c);
         src.themes.iter_mut().for_each(|t| *t = Some(theme.into()));
         c.compile(&only(src, "cargo"))
     }
@@ -3923,7 +3999,7 @@ pub(crate) mod tests {
         let far = (BASE.0, BASE.1.replace("[20,0,230]", "[0,0,230]"));
         let c = with_themes(&[(far.0, &far.1), SERVICE]).unwrap();
         let e = hall_with(&c, "service").unwrap_err();
-        assert_eq!(e[0].to_string(), "base.json: items[1]: `service-sign` at [-500, 0, 230] leaves the clear volume in room `cargo` (assets/maps/terminal.json: rooms[1].theme)");
+        assert_eq!(e[0].to_string(), "base.json: items[1]: `service-sign` at [-500, 0, 230] leaves the clear volume in room `cargo` (assets/maps/assemblies/terminal.json: rooms[1].theme)");
     }
 
     #[test]
@@ -3968,6 +4044,48 @@ pub(crate) mod tests {
             assert!(reach.len() <= HOST_LIGHTS && reach.iter().filter(|l| l.shadow).count() <= HOST_SHADOWS);
         }
         assert!(c.listing().contains("LEVEL   1  z=400"));
+    }
+
+    // The page's start past the lift as data (#234).
+    #[test]
+    fn the_level_joins_the_first_bay_to_the_terminal() {
+        let c = compiled("level");
+        let names = |i: std::ops::Range<usize>| i.map(|h| c.host_name(h)).collect::<Vec<_>>();
+        assert_eq!(names(0..4), ["passage-a", "passage-b", "first-bay", "terminal/fork"]);
+        assert_eq!((c.graph.rooms.len(), c.graph.loops()), (11, 1));
+        // Three joins between plain rooms cut each wall once, in steel.
+        let frames: Vec<_> = c.parts.iter().filter(|p| p.kind == crate::rooms::structure::WALL && p.arg[1] == 300 && p.arg[3] == 390).map(|p| (p.mat, p.size[1])).collect();
+        assert_eq!(frames, [([2, 2, -1], WALL as i16); 6]);
+        // The passage's side walls end at the doorway's plane, inside the
+        // bay's wall, so nothing stands in the wider room.
+        assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
+        // Only the passages' and the bay's lamps break, and those rooms take
+        // no probes; the doorway into the fork does.
+        assert_eq!(c.breakable, [&[true; 3][..], &[false; 20]].concat());
+        assert!(c.hosts[..3].iter().all(|h| h.level == lights::NO_LEVEL));
+        assert!(c.hosts[3..c.graph.rooms.len()].iter().all(|h| h.level < 2));
+        assert_eq!(c.levels, [0, 400]);
+        let listing = c.listing();
+        assert_eq!(listing.matches("  breakable=1").count(), 3, "{listing}");
+        assert!(listing.contains("ROUTE   terminal  branches=2"), "{listing}");
+        // The bay door opens with High Power; then every room is in reach.
+        assert!(listing.contains("opened=bay-door"), "{listing}");
+        assert_eq!(c.validation.states[0].rooms.iter().filter(|r| **r).count(), 2);
+        // The same first rooms, closed by a door only the launcher pierces.
+        let b = compiled("breach");
+        assert_eq!(b.hosts[..3], c.hosts[..3]);
+        assert_eq!(b.objects[0].durability, Some(Durability { hp: 300, armor: 3 }));
+        assert!(b.levels.is_empty());
+    }
+
+    #[test]
+    fn diagnose_the_fields_of_the_first_rooms() {
+        let passage = |from: &'static str, to: &'static str, expected: &str| rejects(&[("rooms/passage.json", from, to)], expected);
+        passage("\"wall\":\"trim\"", "\"wall\":\"glass\"", "maps/rooms/passage.json: ports.n.wall: ");
+        passage(",\"wall\":\"trim\"", "", "a shared doorway needs one wall, found `wall` and `trim`");
+        passage("\"probes\":false", "\"probes\":0", "maps/rooms/passage.json: probes: expected true or false");
+        rejects(&[("fixtures/lamp.json", "\"breakable\":true", "\"breakable\":1")], "maps/fixtures/lamp.json: light.breakable: expected true or false");
+        rejects(&[("fixtures/panel.json", "\"boxes\"", "\"breakable\":true,\"boxes\"")], "maps/fixtures/panel.json: breakable: unknown field");
     }
 
     #[test]

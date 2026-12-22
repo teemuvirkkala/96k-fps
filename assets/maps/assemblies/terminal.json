@@ -1,5 +1,5 @@
 {
-  "version":1, "id":"terminal", "spawn":"fork", "exit":"vault", "entry":"fork.s", "seed":156, "theme":"echo-cargo",
+  "version":1, "id":"terminal",
   "rooms":[
     {"id":"fork","template":"fork","at":[0,300,0],"theme":"echo-junction"},
     {"id":"cargo","template":"hall","at":[0,1500,0],"theme":"echo-hall"},
@@ -26,8 +26,5 @@
     {"id":"crate-b","kind":"cargo","room":"cargo","at":[-320,100,0],"size":[120,120,120]},
     {"id":"crate-c","kind":"cargo","room":"vault","at":[-250,150,0],"size":[150,150,120]},
     {"id":"crate-d","kind":"cargo","room":"vault","at":[250,150,0],"size":[150,150,120]}
-  ],
-  "routes":[
-    {"id":"terminal","branches":[["fork","cargo","join"],["fork","a","node","b","join"]]}
   ]
 }
