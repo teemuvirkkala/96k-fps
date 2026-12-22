@@ -22,7 +22,6 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
         "assets/weapons",
-        "assets/maps",
         "tools/compile-weapons.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
@@ -53,7 +52,14 @@ fn main() {
     // Each map is then walked on foot with the player's limits and the
     // weapon modes' piercing (#155): unreachable rooms, leaks, obstructions,
     // gates and declared routes fail the build with their source fields.
-    let mut catalog = rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap_or_else(|e| fail(e));
+    // MAPS_DIR names another folder to read, for sources that are not saved
+    // (#262). Errors still say assets/maps. The cache's keys cover only the
+    // files in assets/maps, so such a run neither reads nor fills it.
+    println!("cargo:rerun-if-env-changed=MAPS_DIR");
+    let draft = std::env::var_os("MAPS_DIR").map(std::path::PathBuf::from);
+    let dir = draft.clone().unwrap_or_else(|| "assets/maps".into());
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut catalog = rooms::maps::load(&dir, "assets/maps").unwrap_or_else(|e| fail(e));
     let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
     let cache = build_cache::MapCache::new(&out, &weapons);
@@ -67,7 +73,7 @@ fn main() {
         let started = std::time::Instant::now();
         let name = &source.map.id;
         let key = cache.key(&source.file);
-        if cache.restore(name, &key, &out) {
+        if draft.is_none() && cache.restore(name, &key, &out) {
             // The runtime generator needs the level's lowered parts even
             // when its successful validation and outputs come from cache.
             if name == chosen {
@@ -85,8 +91,13 @@ fn main() {
         std::fs::write(out.join(format!("{name}.objects")), bytes(map.records())).unwrap();
         std::fs::write(out.join(format!("{name}.decor")), bytes(map.decor_records())).unwrap();
         let parts: Vec<_> = map.parts.iter().map(|p| format!("{p:?}")).collect();
-        let listing = format!("{}{:?}\n{}\n", map.listing(), map.budget, parts.join("\n"));
-        std::fs::write(out.join(format!("{name}.txt")), listing).unwrap();
+        let limits = format!("{:?}", rooms::graph::Budget::CAPACITY).replacen("Budget", "Limits", 1);
+        let listing = format!("{}{:?}\n{limits}\n{}\n", map.listing(), map.budget, parts.join("\n"));
+        std::fs::write(out.join(format!("{name}.txt")), &listing).unwrap();
+        // The next run may replace OUT_DIR before the caller has read it.
+        if let Some(draft) = &draft {
+            std::fs::write(draft.join(format!("{name}.txt")), &listing).unwrap();
+        }
         // The lowered parts for the development wasm (feature `map-walk`).
         let records: Vec<i16> = map
             .parts
@@ -100,7 +111,7 @@ fn main() {
             })
             .collect();
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
-        cache.save(name, &key, &out);
+        if draft.is_none() { cache.save(name, &key, &out); }
         if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
     let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include_bytes!({:?})", out.join(format!("{}.parts", m.map.id)))).collect();

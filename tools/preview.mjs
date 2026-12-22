@@ -3,10 +3,10 @@
 // and never prints. See docs/wasm-preview.md.
 import {execFileSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {compileMaps} from './maps.mjs';
+import {budget, compileMaps, section} from './maps.mjs';
 import {LAYERS, decode, encode, explain} from './operators.mjs';
 import {materialPicture, weaponPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
@@ -114,13 +114,41 @@ export async function previewWeapon({weapon, view, source}) {
   return {mesh, weapons, bytes: bytes.length, picture: weaponPicture(mesh, finishes, view)};
 }
 
-// Each map's budget line from the compiler.
-export function checkMaps() {
-  let built;
-  try {
-    built = compileMaps(root, 'pipe');
-  } catch (error) {
-    throw cargoError(error);
+// The folder of each list in assets/maps/catalog.json.
+const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
+
+// Compiles every map and returns the budget of each, or of `map` alone with the
+// `sections` of its listing. source: whole documents by path without .json that
+// stand in for those in assets/maps. A new one must be in the source's catalog.
+export function checkMaps({map, sections = [], source = {}} = {}) {
+  if (sections.length && map === undefined) throw new Error('sections: needs map');
+  const from = join(root, 'assets/maps'), ids = Object.keys(source);
+  const known = readdirSync(from, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+  for (const [list, folder] of Object.entries(MAP_FOLDERS)) {
+    const names = source.catalog?.[list];
+    if (Array.isArray(names)) known.push(...names.filter(name => /^[\w-]+$/.test(name)).map(name => folder + name).filter(id => !known.includes(id)));
   }
-  return built.maps.map(id => ({id, budget: /^Budget \{ (.*) \}$/m.exec(readFileSync(join(built.out_dir, id + '.txt'), 'utf8'))[1]}));
+  const stray = ids.find(id => !known.includes(id));
+  if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${known.join(', ')}`);
+  let draft, built;
+  try {
+    if (ids.length) {
+      mkdirSync(join(root, 'target'), {recursive: true});
+      draft = mkdtempSync(join(root, 'target/map-source-'));
+      cpSync(from, draft, {recursive: true});
+      for (const id of ids) writeFileSync(join(draft, id + '.json'), JSON.stringify(source[id]));
+    }
+    try {
+      built = compileMaps(root, 'pipe', draft);
+    } catch (error) {
+      throw cargoError(error);
+    }
+    if (map !== undefined && !built.maps.includes(map)) throw new Error(`map: unknown ${JSON.stringify(map)}, must be one of ${built.maps.join(', ')}`);
+    return built.maps.filter(id => map === undefined || id === map).map(id => {
+      const listing = readFileSync(join(built.out_dir, id + '.txt'), 'utf8');
+      return {id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))};
+    });
+  } finally {
+    if (draft) rmSync(draft, {recursive: true, force: true});
+  }
 }

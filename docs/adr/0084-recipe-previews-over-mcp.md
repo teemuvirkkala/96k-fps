@@ -1,7 +1,7 @@
 # ADR-0084 — Let Claude preview recipes through a local MCP server
 
-Accepted (issue #93). Replaces the visual node editor that #93 first asked for. Builds on the
-preview API of #143.
+Accepted (issue #93, unsaved maps in #262). Replaces the visual node editor that #93 first asked
+for. Builds on the preview API of #143.
 
 ## Context
 
@@ -29,6 +29,14 @@ raw texels and vertices, and reported a mistake as a status number.
   the values at and just past every limit, so the two cannot drift apart.
 - **Pictures come from a small renderer in Node**, `tools/picture.mjs`, with one fixed light. They
   show shape, colour and relief. `npm run shot` remains the check of the real shading.
+- **Unsaved maps compile from a copy** (#262). `check_maps` writes the given documents over a copy
+  of `assets/maps` in `target/` and names it to `build.rs` in `MAPS_DIR`. The same compiler checks
+  it, and errors still say `assets/maps/`. The copy is removed afterwards.
+- **Such a run has its own target folder**, `target/map-draft`, and skips the map cache, so no
+  other build can pick up a tried map. The listings go into the copy, so calls made in parallel
+  read their own.
+- **The limits come from Rust**, in a `Limits` line after each listing's `Budget`. Node only picks
+  records out of the listing. A reply stays under 10 KB: the longest section is cut and says so.
 - **Pictures and programs are modules of their own**, so a command or #213 can use them.
 
 Two things go beyond the issue. `preview_material` without a program shows the one the game ships
@@ -39,6 +47,7 @@ A program without `NORMAL` is drawn flat, where it used to keep the slopes of th
 
 - The page is byte for byte the same.
 - A new operator needs a row in `tools/operators.mjs`: a test fails without it.
+- The first unsaved map compiles the build script once more, for its own target folder.
 - Weapon pictures leave out what `gun.frag` adds: carvings, the display's image and wear.
 - More equipped weapons than `assets/weapons/catalog.json` has cannot be tried without editing that
   file, since the generator is compiled for its number of slots.
