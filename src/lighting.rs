@@ -12,14 +12,14 @@ use crate::*;
 // sends back is its material's mean colour times the light arriving there:
 // direct light from the panels, and (after the first pass) the bounce light
 // of the previous pass. Small objects are left out of the bake.
-pub(super) const GX: usize = 9;
-pub(super) const GY: usize = 6;
-pub(super) const GZ: usize = 13;
+pub(super) const GX: usize = PROBE_X;
+pub(super) const GY: usize = PROBE_Y;
+pub(super) const GZ: usize = PROBE_Z;
 const RAYS: usize = 128;
 pub(super) type Grid = [[[[f32; 4]; 3 * GX]; GY]; GZ];
 pub(super) type Vec3 = [f32; 3];
-const ORG: Vec3 = [-6., 0.3, -12.];
-const STP: Vec3 = [1.5, 1.18, 2.];
+const ORG: Vec3 = [PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z];
+const STP: Vec3 = [PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z];
 
 // Every light of the page is a row of LIGHTS (src/lamps.rs): the corridor's
 // four panels, the bay's and the chain's, then the terminal map's.

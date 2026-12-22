@@ -147,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,224 | 21,997 |
-| wasm | 68,787 | 35,266 |
-| Payload (JS + wasm together) | 121,014 | 59,170 |
-| **dist/index.html** | | **59,934 (61.0% of the budget)** |
+| JS + shaders | 53,270 | 22,464 |
+| wasm | 69,556 | 35,573 |
+| Payload (JS + wasm together) | 122,829 | 59,959 |
+| **dist/index.html** | | **60,723 (61.8% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -344,6 +344,7 @@ src/lamps.rs        host light table: every lamp, the rooms it reaches and its b
 src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
 src/ray.rs          shots against the drawn triangles, and sight against the collision
+src/layout.rs       memory layout and constants shared by Rust, JS, GLSL and tests
 src/game.js         game entry point and frame loop
 src/refine.js       larger material maps from a worker, uploaded and swapped in
 src/input.js        keyboard, pointer, touch, pause and firing controls

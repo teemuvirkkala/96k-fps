@@ -39,23 +39,16 @@ pub struct Rule {
 
 include!(concat!(env!("OUT_DIR"), "/rules.rs"));
 const SLOTS: usize = RULES.len();
-// weapon_update packs the slot into 3 bits and the energy into 7.
+// The slot and energy must fit their bits in weapon_update.
 const _: () = {
     // Base gun plus up to three carried attachments.
-    assert!(SLOTS > 0 && SLOTS <= 4 && CAPACITY <= 127);
+    assert!(SLOTS > 0 && SLOTS <= 4 && CAPACITY < 1 << (STATE_SLOT - STATE_ENERGY));
     let mut i = 0;
     while i < SLOTS {
         assert!(RULES[i].cost <= CAPACITY && RULES[i].shot > 0 && RULES[i].shot <= CAPACITY);
         i += 1;
     }
 };
-
-/// weapon_event results. Input presents them; it never predicts them.
-pub const IGNORED: u32 = 0;
-pub const ACCEPTED: u32 = 1;
-pub const CHARGING: u32 = 2;
-pub const CANCELLED: u32 = 3;
-pub const INSUFFICIENT: u32 = 4;
 
 /// An accepted shot: everything its bolt needs besides the camera, fixed at
 /// the timestamp of the press or release that fired it.
@@ -152,7 +145,7 @@ impl Weapon {
 
     /// Spend the energy and start the cooldowns at `at`. The caller launches
     /// the bolt, so nothing that happens later can cancel it.
-    fn fire(&mut self, charged: bool, at: f32) -> (u32, Option<Shot>) {
+    fn fire(&mut self, charged: bool, at: f32) -> (usize, Option<Shot>) {
         let rule = &RULES[self.slot];
         // Checked on the press; nothing else can spend during a charge.
         self.energy -= if charged { rule.cost } else { rule.shot };
@@ -160,7 +153,7 @@ impl Weapon {
         self.next = at + rule.cycle;
         let power = charged as u32 as f32;
         self.fired = Some(power);
-        (ACCEPTED, Some(Shot {
+        (ANSWER_ACCEPTED, Some(Shot {
             slot: self.slot,
             power,
             hit: if charged { rule.charged } else { rule.hit },
@@ -171,53 +164,53 @@ impl Weapon {
         }))
     }
 
-    /// The answer to an input edge, and the shot it fired.
-    pub fn event(&mut self, kind: u32, at: f32) -> (u32, Option<Shot>) {
+    /// The answer (ANSWER_*) to an input edge (EVENT_*), and the shot it fired.
+    /// Input presents the answer; it never predicts it.
+    pub fn event(&mut self, kind: usize, at: f32) -> (usize, Option<Shot>) {
         let rule = &RULES[self.slot];
-        if kind >= 128 {
-            // 128 toggles the Scope switch, 256 and 512 start and end inspect.
+        if kind >= EVENT_SCOPE {
             self.rebase(at);
-            if kind == 128 { self.latched = !self.latched } else { self.inspect = kind == 256 }
-            return (IGNORED, None);
+            if kind == EVENT_SCOPE { self.latched = !self.latched } else { self.inspect = kind == EVENT_INSPECT }
+            return (ANSWER_IGNORED, None);
         }
-        if kind == 16 {
+        if kind == EVENT_RELOAD {
             self.charging = false;
             if self.energy > 0 && self.energy < CAPACITY {
                 self.energy = 0;
                 self.ready = at + RELOAD;
             }
-        } else if kind & 8 != 0 {
+        } else if kind & EVENT_RESET != 0 {
             self.charging = false;
             self.rebase(at);
             self.held = false;
-        } else if kind & 2 != 0 && rule.charge == 0. {
+        } else if kind & EVENT_SECONDARY != 0 && rule.charge == 0. {
             // Without a charge the secondary trigger holds the scope.
             self.rebase(at);
-            self.held = kind & 1 != 0;
-        } else if kind & 1 != 0 {
+            self.held = kind & EVENT_PRESS != 0;
+        } else if kind & EVENT_PRESS != 0 {
             if self.charging || at < self.next {
-                return (IGNORED, None);
+                return (ANSWER_IGNORED, None);
             }
             self.refill(at);
-            let secondary = kind & 2 != 0;
+            let secondary = kind & EVENT_SECONDARY != 0;
             // Leftover energy stays for a cheaper mode or shot.
             if self.energy < if secondary { rule.cost } else { rule.shot } {
-                return (INSUFFICIENT, None);
+                return (ANSWER_INSUFFICIENT, None);
             }
             if secondary {
                 self.charging = true;
                 self.charge_start = at;
-                return (CHARGING, None);
+                return (ANSWER_CHARGING, None);
             }
             return self.fire(false, at);
-        } else if kind & 2 != 0 && self.charging {
+        } else if kind & EVENT_SECONDARY != 0 && self.charging {
             self.charging = false;
-            if kind & 4 == 0 && at - self.charge_start >= rule.charge {
+            if kind & EVENT_CANCEL == 0 && at - self.charge_start >= rule.charge {
                 return self.fire(true, at);
             }
-            return (CANCELLED, None);
+            return (ANSWER_CANCELLED, None);
         }
-        (IGNORED, None)
+        (ANSWER_IGNORED, None)
     }
 
     /// Change attachment mode. The next shot waits until the new weapon is in
@@ -247,8 +240,7 @@ impl Weapon {
         self.energy / shot | (CAPACITY / shot) << 8
     }
 
-    // Bits 29..31 slot, 22..28 energy, 21 shot, 11..20 power, 10 reloading,
-    // 0..9 charge or remaining cooldown. Shots since the last call are reported
+    // Packed as STATE_* in src/layout.rs. Shots since the last call are reported
     // once, as one shot with the last one's power.
     pub fn update(&mut self, now: f32) -> u32 {
         self.refill(now);
@@ -262,10 +254,12 @@ impl Weapon {
         } else {
             0.
         };
-        (self.slot as u32) << 29 | self.energy << 22 | (fired.is_some() as u32) << 21
-            | ((fired.unwrap_or(0.) * 1000.) as u32) << 11
-            | (reloading as u32) << 10
-            | (charge * 1000.) as u32
+        const ONE: f32 = STATE_FRACTION_ONE as f32;
+        (self.slot as u32) << STATE_SLOT | self.energy << STATE_ENERGY
+            | (fired.is_some() as u32) << STATE_SHOT
+            | ((fired.unwrap_or(0.) * ONE) as u32) << STATE_POWER
+            | (reloading as u32) << STATE_RELOADING
+            | (charge * ONE) as u32
     }
 }
 
@@ -277,23 +271,22 @@ pub fn muzzle(slot: usize, aspect: f32, narrow: bool, scope: f32) -> (f32, f32) 
     if scope >= 1. {
         return (0., 0.);
     }
-    const A: f32 = -0.983;
-    let b = sqrtf(1. - A * A);
+    let b = sqrtf(1. - GUN_TURN * GUN_TURN);
     let [x, y, z] = MUZZLES[slot];
-    let d = A * x + b * z;
-    let k = 435. / (4.7 - d);
+    let d = GUN_TURN * x + b * z;
+    let k = GUN_FOCAL / (GUN_DEPTH - d);
     let mut dy = if aspect < 1. { 300. / aspect - 300. } else { 0. };
     if narrow {
-        dy -= (41. / aspect).min(72.);
+        dy -= (GUN_LIFT / aspect).min(GUN_LIFT_MAX);
     }
-    let across = if narrow { 0.84 } else { 1.72 };
-    ((across - b * x + A * z) * k, dy - (y - 2.18 - scope * 3. - 0.29 * d) * k)
+    let across = if narrow { GUN_RIGHT_NARROW } else { GUN_RIGHT };
+    ((across - b * x + GUN_TURN * z) * k, dy - (y - GUN_DOWN - scope * GUN_SCOPE_DROP - GUN_TILT * d) * k)
 }
 
-/// Returns IGNORED, ACCEPTED, CHARGING, CANCELLED or INSUFFICIENT. An accepted
+/// Takes an EVENT_* kind and returns an ANSWER_* (src/layout.rs). An accepted
 /// shot has launched its bolt from the aim of this moment when this returns.
 #[unsafe(no_mangle)]
-pub extern "C" fn weapon_event(kind: u32, at: f32) -> u32 {
+pub extern "C" fn weapon_event(kind: usize, at: f32) -> usize {
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
     let (answer, shot) = unsafe { (&mut *(&raw mut WEAPON)).event(kind, at) };
     if let Some(shot) = shot {
@@ -575,7 +568,7 @@ mod tests {
         w.event(8, 800.);
         assert_eq!(w.scope(1000.), 0., "focus loss releases a held scope");
         let (answer, shot) = w.event(3, 1000.);
-        assert!(answer == IGNORED && shot.is_none(), "the scope never fires");
+        assert!(answer == ANSWER_IGNORED && shot.is_none(), "the scope never fires");
         assert_eq!(w.update(1000.) & 1 << 21, 0);
     }
 

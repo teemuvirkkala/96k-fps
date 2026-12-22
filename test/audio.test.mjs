@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createAudio} from '../src/audio.js';
+import './frame.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 const instance = () => new WebAssembly.Instance(wasm).exports;

@@ -1,29 +1,48 @@
-const REQUIRED = [
-  'FRAME_LEN', 'FRAME_VIEW_START', 'FRAME_VIEW_LEN', 'FRAME_EYE_START',
-  'FRAME_EYE_LEN', 'FRAME_LIGHTS_START', 'FRAME_LIGHTS_LEN', 'FRAME_ROW_STRIDE',
-  'DOOR_HEIGHT', 'DOOR_ACTION', 'HIT_X', 'HIT_Y', 'HIT_Z',
-  'WORLD_CHANGES', 'DOOR_DAMAGE', 'DOOR_ORIGINS', 'FRAME_CLIP_START', 'FRAME_CLIP_LEN', 'LIFT_MOVED', 'WORLD_REBUILT', 'PROBES_CHANGED', 'CONTACT_CHANGED',
-  'PTR_ALBEDO', 'PTR_NORMALS', 'PTR_VERTICES', 'PTR_FRAME', 'PTR_PROBES',
-  'PTR_DETAIL', 'PTR_CONTACT', 'PTR_HEIGHT', 'PTR_LAMPS', 'PTR_FILL', 'PTR_BLOCKS', 'VERTEX_STRIDE',
-];
+// The definitions src/layout.rs must hold, by Rust type.
+const TYPES = {
+  usize: ['FRAME_LEN', 'FRAME_VIEW_START', 'FRAME_VIEW_LEN', 'FRAME_EYE_START',
+    'FRAME_EYE_LEN', 'FRAME_LIGHTS_START', 'FRAME_LIGHTS_LEN', 'FRAME_ROW_STRIDE',
+    'DOOR_HEIGHT', 'DOOR_ACTION', 'HIT_X', 'HIT_Y', 'HIT_Z',
+    'WORLD_CHANGES', 'DOOR_DAMAGE', 'DOOR_ORIGINS', 'FRAME_CLIP_START', 'FRAME_CLIP_LEN', 'LIFT_MOVED', 'WORLD_REBUILT', 'PROBES_CHANGED', 'CONTACT_CHANGED',
+    'PTR_ALBEDO', 'PTR_NORMALS', 'PTR_VERTICES', 'PTR_FRAME', 'PTR_PROBES',
+    'PTR_DETAIL', 'PTR_CONTACT', 'PTR_HEIGHT', 'PTR_LAMPS', 'PTR_FILL', 'PTR_BLOCKS', 'VERTEX_STRIDE', 'MAX_VERTICES',
+    'PROBE_X', 'PROBE_Y', 'PROBE_Z', 'CONTACT_W', 'CONTACT_H',
+    'EVENT_PRESS', 'EVENT_SECONDARY', 'EVENT_CANCEL', 'EVENT_RESET', 'EVENT_RELOAD', 'EVENT_SCOPE', 'EVENT_INSPECT', 'EVENT_AIM',
+    'ANSWER_IGNORED', 'ANSWER_ACCEPTED', 'ANSWER_CHARGING', 'ANSWER_CANCELLED', 'ANSWER_INSUFFICIENT',
+    'STATE_RELOADING', 'STATE_POWER', 'STATE_SHOT', 'STATE_ENERGY', 'STATE_SLOT', 'STATE_FRACTION_MASK', 'STATE_FRACTION_ONE'],
+  f32: ['PROBE_AT_X', 'PROBE_AT_Y', 'PROBE_AT_Z', 'PROBE_STEP_X', 'PROBE_STEP_Y', 'PROBE_STEP_Z', 'FOCAL',
+    'GUN_TURN', 'GUN_TILT', 'GUN_DEPTH', 'GUN_FOCAL', 'GUN_RIGHT', 'GUN_RIGHT_NARROW', 'GUN_DOWN',
+    'GUN_SCOPE_DROP', 'GUN_LIFT', 'GUN_LIFT_MAX'],
+};
+const REQUIRED = Object.values(TYPES).flat();
 
 // Keep this intentionally narrower than a Rust parser: the source of truth is
-// a list of simple decimal usize declarations that cargo can compile directly.
+// a list of simple decimal usize and f32 declarations that cargo can compile
+// directly.
 export function readLayout(source) {
   const found = Object.create(null);
   for (const [index, raw] of source.split(/\r?\n/).entries()) {
     const line = raw.replace(/\/\/.*$/, '').trim();
     if (!line) continue;
-    const match = /^pub const ([A-Z][A-Z0-9_]*): usize = ([0-9]+);$/.exec(line);
+    const match = /^pub const ([A-Z][A-Z0-9_]*): (?:usize = ([0-9]+)|f32 = (-?[0-9]+\.[0-9]+));$/.exec(line);
     if (!match) throw Error(`Malformed layout definition on line ${index + 1}: ${raw.trim()}`);
-    const [, name, digits] = match;
+    const [, name, integer, float] = match;
     if (!REQUIRED.includes(name)) throw Error(`Unknown layout definition: ${name}`);
     if (Object.hasOwn(found, name)) throw Error(`Duplicate layout definition: ${name}`);
-    const value = Number(digits);
-    if (!Number.isSafeInteger(value)) throw Error(`Layout value is not a safe integer: ${name}`);
+    const type = float ? 'f32' : 'usize';
+    if (!TYPES[type].includes(name)) throw Error(`Layout definition has the wrong type, ${type}: ${name}`);
+    const value = Number(float ?? integer);
+    if (!float && !Number.isSafeInteger(value)) throw Error(`Layout value is not a safe integer: ${name}`);
+    if (float && !Number.isFinite(Math.fround(value))) throw Error(`Layout value does not fit an f32: ${name}`);
     found[name] = value;
   }
   const missing = REQUIRED.filter((name) => !Object.hasOwn(found, name));
   if (missing.length) throw Error(`Missing layout definitions: ${missing.join(', ')}`);
   return found;
 }
+
+export const glslFloat = (v) => Number.isInteger(v) ? v + '.' : String(v);
+
+// Replaces the names in GLSL: a usize becomes an int literal, an f32 a float.
+export const fillLayout = (text, layout) => text.replace(/\b[A-Z][A-Z0-9_]*\b/g, (name) =>
+  !Object.hasOwn(layout, name) ? name : TYPES.f32.includes(name) ? glslFloat(layout[name]) : String(layout[name]));

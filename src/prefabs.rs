@@ -7,6 +7,10 @@ use parameters::{Bundle, Fields, Overrides};
 
 #[path = "details.rs"]
 mod details;
+#[allow(dead_code)]
+mod layout {
+    include!("layout.rs");
+}
 
 pub enum Part {
     Clamps(details::Rail),
@@ -214,7 +218,7 @@ pub fn compile(parts: Library, roots: &[Child]) -> Vec<String> {
     }
     let size = graph.measure(roots, &mut path, Overrides::default());
     // Absolute mesh ceiling. place! checks the tighter combined world budget.
-    assert!(size.vertices <= 32768, "prefab exceeds mesh capacity");
+    assert!(size.vertices as usize <= layout::MAX_VERTICES, "prefab exceeds mesh capacity");
     let mut out = Vec::new();
     graph.emit(roots, Pose::default(), Overrides::default(), &mut out);
     out

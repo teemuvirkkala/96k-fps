@@ -507,8 +507,8 @@ impl Collision {
         x0 < x1 && z0 < z1
     }
 }
-pub(super) const CW: usize = 256;
-pub(super) const CH: usize = 512;
+pub(super) const CW: usize = CONTACT_W;
+pub(super) const CH: usize = CONTACT_H;
 
 // Room graphs lowered on the host (src/graph.rs) and expanded into the
 // runtime's own buffers: walking, aiming and drawing all read what the

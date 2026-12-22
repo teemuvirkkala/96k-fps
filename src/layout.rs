@@ -1,5 +1,7 @@
-// Shared Rust and JavaScript memory layout. tools/build.mjs reads these
-// literal constants; keep each definition on one line.
+// Values shared by Rust, JavaScript, GLSL and the tests. tools/layout.mjs reads
+// these literals; keep each definition on one line.
+
+// Memory layout.
 pub const FRAME_LEN: usize = 152;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
@@ -34,3 +36,62 @@ pub const PTR_LAMPS: usize = 8;
 pub const PTR_FILL: usize = 9;
 pub const PTR_BLOCKS: usize = 10;
 pub const VERTEX_STRIDE: usize = 9;
+pub const MAX_VERTICES: usize = 32768;
+
+// Bounce light: probes along each axis, the first one's place and their spacing in render metres.
+pub const PROBE_X: usize = 9;
+pub const PROBE_Y: usize = 6;
+pub const PROBE_Z: usize = 13;
+pub const PROBE_AT_X: f32 = -6.0;
+pub const PROBE_AT_Y: f32 = 0.3;
+pub const PROBE_AT_Z: f32 = -12.0;
+pub const PROBE_STEP_X: f32 = 1.5;
+pub const PROBE_STEP_Y: f32 = 1.18;
+pub const PROBE_STEP_Z: f32 = 2.0;
+
+// Contact map in texels.
+pub const CONTACT_W: usize = 256;
+pub const CONTACT_H: usize = 512;
+
+// The camera's focal length over half the screen's short edge.
+pub const FOCAL: f32 = 1.43;
+
+// The gun at rest, in model units of 10 cm, and its own projection in overlay units (600 on the short edge).
+pub const GUN_TURN: f32 = -0.983; // sine of its heading
+pub const GUN_TILT: f32 = 0.29; // rise per unit of depth
+pub const GUN_DEPTH: f32 = 4.7;
+pub const GUN_FOCAL: f32 = 435.0;
+pub const GUN_RIGHT: f32 = 1.72;
+pub const GUN_RIGHT_NARROW: f32 = 0.84;
+pub const GUN_DOWN: f32 = 2.18;
+pub const GUN_SCOPE_DROP: f32 = 3.0; // further down at full scope
+pub const GUN_LIFT: f32 = 41.0; // narrow screens raise it by this over the aspect ratio
+pub const GUN_LIFT_MAX: f32 = 72.0;
+
+// weapon_event kinds. The first three are bits: a press or release (without PRESS) of the
+// primary or secondary trigger, and a release that cancels the charge.
+pub const EVENT_PRESS: usize = 1;
+pub const EVENT_SECONDARY: usize = 2;
+pub const EVENT_CANCEL: usize = 4;
+pub const EVENT_RESET: usize = 8; // focus lost, paused or inspecting
+pub const EVENT_RELOAD: usize = 16;
+pub const EVENT_SCOPE: usize = 128; // toggles the Scope switch
+pub const EVENT_INSPECT: usize = 256;
+pub const EVENT_AIM: usize = 512; // ends inspect
+
+// weapon_event answers.
+pub const ANSWER_IGNORED: usize = 0;
+pub const ANSWER_ACCEPTED: usize = 1;
+pub const ANSWER_CHARGING: usize = 2;
+pub const ANSWER_CANCELLED: usize = 3;
+pub const ANSWER_INSUFFICIENT: usize = 4;
+
+// weapon_update packs, from bit 0: charge or remaining cooldown, then from these bits: reloading,
+// the last shot's power, a shot since the last call, energy and slot. Fractions are 10-bit thousandths.
+pub const STATE_RELOADING: usize = 10;
+pub const STATE_POWER: usize = 11;
+pub const STATE_SHOT: usize = 21;
+pub const STATE_ENERGY: usize = 22;
+pub const STATE_SLOT: usize = 29;
+pub const STATE_FRACTION_MASK: usize = 1023;
+pub const STATE_FRACTION_ONE: usize = 1000;

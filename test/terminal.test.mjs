@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+import {frameOf} from './frame.mjs';
 import {readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing] (#149).
 const CHARGED = [100, 2];
@@ -21,7 +22,7 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   const js = payload[0] | payload[1] << 8 | payload[2] << 16;
   const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
   e.init();
-  const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
+  const f = frameOf(e);
   // Gameplay feet (x, y, z): render z is -y and the eye is 1.65 m up.
   const feet = () => [f[16], -f[18], Math.round((f[17] - EYE) * 1e3) / 1e3 + 0];
   const step = (x, y) => e.frame(.05, 0, x, y, 0, 0, 1);

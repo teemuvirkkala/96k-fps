@@ -1,5 +1,8 @@
 import {createAudio} from './audio.js';
 import {weapons} from './weapons.js';
+// The EVENT_* kinds sent to Rust and its ANSWER_* are in src/layout.rs.
+/* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD, EVENT_SCOPE, EVENT_INSPECT, EVENT_AIM */
+/* global ANSWER_CHARGING, ANSWER_CANCELLED, ANSWER_INSUFFICIENT */
 export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}, large) {
   const audio = createAudio(e);
   const TAP_MS = 250;
@@ -117,7 +120,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   const stick = add('div'), knob = add('div', stick);
   stick.className = 'stick';
   stick.hidden = true;
-  // owner is a mouse button number or the draggable trigger.
+  // owner is a mouse button number or the draggable trigger. Button 2 is also
+  // EVENT_SECONDARY, and button 0 no bit at all.
   // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
   // scopeHeld pairs a forwarded secondary press with its release.
   let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
@@ -175,18 +179,17 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       return charge;
     },
   };
-  // Rust accepts (1), starts charging (2), cancels (3) or refuses for want
-  // of energy (4). Input only presents the answer.
+  // Input only presents Rust's answer.
   const send = kind => {
     input.dirty = true;
     const result = e.weapon_event(kind, performance.now());
-    if (result == 4) announce('Need ' + rule(kind & 2 ? 1 : 6));
-    if (result == 3 && kind == 2) announce('Charge cancelled');
-    audio.trigger(kind, result == 2);
+    if (result == ANSWER_INSUFFICIENT) announce('Need ' + rule(kind & EVENT_SECONDARY ? 1 : 6));
+    if (result == ANSWER_CANCELLED && kind == EVENT_SECONDARY) announce('Charge cancelled');
+    audio.trigger(kind, result == ANSWER_CHARGING);
     return result;
   };
   function abort() {
-    if (tapCharging || owner === fire && powerAtStart) send(6);
+    if (tapCharging || owner === fire && powerAtStart) send(EVENT_SECONDARY | EVENT_CANCEL);
     tapCharging = false;
     powerAtStart = false;
     if (owner === fire) delete touches[triggerId];
@@ -209,14 +212,14 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (highPower && charges()) {
       if (!tapCharging) {
         start = performance.now();
-        tapCharging = send(3) == 2;
+        tapCharging = send(EVENT_SECONDARY | EVENT_PRESS) == ANSWER_CHARGING;
         cancel.hidden = !tapCharging;
       } else {
-        send(2);
+        send(EVENT_SECONDARY);
         tapCharging = false;
         cancel.hidden = true;
       }
-    } else if (!tapCharging) send(1);
+    } else if (!tapCharging) send(EVENT_PRESS);
     fire.textContent = fireLabel();
   }
   const light = button('Light', () => e.weapon_accessory(0) && toggle('light'), pad);
@@ -225,7 +228,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (tapCharging) abort();
     highPower = !highPower;
     // Rust owns the scope; Power on a charged weapon stays a fire mode here.
-    if (!charges()) send(128);
+    if (!charges()) send(EVENT_SCOPE);
     labels();
     announce(charges() ? highPower ? 'High Power selected' : 'Normal selected' : highPower ? 'Scope on' : 'Scope off');
   }, pad);
@@ -282,7 +285,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   function reload() {
     abort();
     returnToAim();
-    send(16);
+    send(EVENT_RELOAD);
   }
   const tools = [light, power, button('Reload', reload, pad), swap];
   // Secondary touches may never synthesize a click. Keep keyboard activation.
@@ -325,7 +328,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     noticeUntil = input.charge = 0;
     input.firedAt = -Infinity;
     if (tap) fire.textContent = fireLabel();
-    send(8);
+    send(EVENT_RESET);
   }
   window.onblur = window.onpagehide = reset;
   document.onvisibilitychange = () => { if (document.hidden) reset(); };
@@ -357,7 +360,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   button('Resume', resume, menu);
   menu.oncancel = resume;
   function returnToAim() {
-    if (input.inspect) send(512);
+    if (input.inspect) send(EVENT_AIM);
     input.inspect = false;
     input.dirty = true;
   }
@@ -365,26 +368,26 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     input[key] = !input[key];
     input.dirty = true;
     // Inspect lowers the scope, so Rust hears when it starts and ends.
-    if (key == 'inspect') send(input.inspect ? 256 : 512);
+    if (key == 'inspect') send(input.inspect ? EVENT_INSPECT : EVENT_AIM);
     if (input.inspect) {
       abort();
       owner = null;
-      send(8);
+      send(EVENT_RESET);
     }
     light.setAttribute('aria-pressed', input.light);
   }
   c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
   c.onmousedown = ev => {
     // A scope is held on the secondary button and leaves the trigger free.
-    if (ev.button == 2 && scopes()) scopeHeld = true, send(3);
+    if (ev.button == 2 && scopes()) scopeHeld = true, send(EVENT_SECONDARY | EVENT_PRESS);
     else if (document.pointerLockElement == c && owner == null && (ev.button == 0 || ev.button == 2)) {
       owner = ev.button;
       returnToAim();
-      send(1 | owner);
+      send(EVENT_PRESS | owner);
     }
   };
   window.onmouseup = ev => {
-    if (ev.button == 2 && scopeHeld) scopeHeld = false, send(2);
+    if (ev.button == 2 && scopeHeld) scopeHeld = false, send(EVENT_SECONDARY);
     if (typeof owner == 'number' && owner === ev.button) {
       send(owner);
       owner = null;
@@ -449,7 +452,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       start = performance.now();
       returnToAim();
       cancel.hidden = false;
-      if (powerAtStart) send(3);
+      if (powerAtStart) send(EVENT_SECONDARY | EVENT_PRESS);
     } else if (!document.fullscreenElement) landscape();
     // The screenshot tool dispatches synthetic events with no active pointer.
     if (ev.isTrusted !== false) surface.setPointerCapture(id);
@@ -486,7 +489,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (t[4]) stick.hidden = true;
     if (owner !== fire || id !== triggerId) return;
     if (!up || cancel.className.includes('armed')) return abort();
-    send(powerAtStart ? 2 : 1);
+    send(powerAtStart ? EVENT_SECONDARY : EVENT_PRESS);
     owner = null;
     powerAtStart = false;
     cancel.hidden = true;

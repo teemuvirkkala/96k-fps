@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {readable} from './page.mjs';
 import {readLayout} from '../tools/layout.mjs';
+import {frameOf} from './frame.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
@@ -96,7 +97,7 @@ test('the default bay door starts at 200 HP: one heavy or two charged hits break
   const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
   for (const [shot, hits] of [[HEAVY, 1], [CHARGED, 2]]) {
     const count = e.init();
-    const f = new Float32Array(e.memory.buffer, e.ptr(3), 96);
+    const f = frameOf(e);
     const step = z => e.frame(.05, 0, 0, z, 0, 0, 1);
     for (let i = 0; i < 120; i++) step(1);
     e.interact();

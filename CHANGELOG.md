@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.40.1-alpha
+
+- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0074](docs/adr/0074-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
+- A test compares the muzzle Rust fires from with the one the overlay draws, for every weapon on wide and narrow screens.
+- Nothing changes on screen or in play, and the Wasm is byte for byte the same.
+- The page grows by 3 bytes to 60,723.
 ## 0.40.0-alpha
 
 - Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0073](docs/adr/0073-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.

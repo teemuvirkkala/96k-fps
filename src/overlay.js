@@ -1,6 +1,7 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 /* global GV, GF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
+/* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
 import {compileProgram} from './render.js';
 
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
@@ -158,13 +159,13 @@ export function createOverlay(c, e, gl) {
       g.fillText(range.toFixed(1) + ' M', 36, -140);
       return [0, 0];
     }
-    const a = inspect ? 0.32 : -0.983,
+    const a = inspect ? 0.32 : GUN_TURN,
       b = Math.sqrt(1 - a * a),
-      D = inspect ? 10 : 4.7 - recoil * 0.12,
-      F = inspect ? 1030 : 435;
-    const X = inspect ? 0.08 : near ? 0.84 : 1.72,
-      Y = inspect ? 0.18 : -2.18 + recoil * 0.12 - scope * 3;
-    const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(72, (41 * h) / w) : 0);
+      D = inspect ? 10 : GUN_DEPTH - recoil * 0.12,
+      F = inspect ? 1030 : GUN_FOCAL;
+    const X = inspect ? 0.08 : near ? GUN_RIGHT_NARROW : GUN_RIGHT,
+      Y = inspect ? 0.18 : -GUN_DOWN + recoil * 0.12 - scope * GUN_SCOPE_DROP;
+    const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(GUN_LIFT_MAX, (GUN_LIFT * h) / w) : 0);
     const q = cooling ? 0 : charge;
     pose = [a, b, -dy / F, D];
     place = [X, Y, (2 * scale * F) / w, (2 * scale * F) / h];
@@ -184,7 +185,7 @@ export function createOverlay(c, e, gl) {
       const [x, y, z] = start.map((v, i) => v + (points[to][i] - v) * s);
       const d = a * x + b * z,
         k = F / (D - d);
-      return [(X - b * x + a * z) * k, dy - (Y + y - 0.29 * d) * k];
+      return [(X - b * x + a * z) * k, dy - (Y + y - GUN_TILT * d) * k];
     }
     const black = '#101C1E';
     if (inspect) {
