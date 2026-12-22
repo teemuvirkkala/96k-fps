@@ -14,9 +14,10 @@ import {fileURLToPath} from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [dest] = process.argv.slice(2);
 
-export function compileMaps(cwd = root) {
+// stderr 'pipe' keeps the compiler's messages for the error's `stderr`.
+export function compileMaps(cwd = root, stderr = 'inherit') {
   const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked',
-    '--target-dir', join(cwd, 'target')], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit']});
+    '--target-dir', join(cwd, 'target')], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', stderr]});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason === 'build-script-executed');
   const catalog = JSON.parse(readFileSync(join(cwd, 'assets/maps/catalog.json'), 'utf8'));

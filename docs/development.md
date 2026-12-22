@@ -98,7 +98,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Placing a mesh prefab](adr/0019-mesh-prefabs.md#place-a-prefab-twice)
 - [Authoring a room section](adr/0020-room-sections.md#move-a-section)
 - [Moving bay ribs and corridor pipe supports](world-placements.md)
-- [Previewing materials and weapons in Wasm](wasm-preview.md)
+- [Previewing materials and weapons](wasm-preview.md), with Claude or in Wasm
 
 ## Layout
 

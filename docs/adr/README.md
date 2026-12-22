@@ -85,6 +85,7 @@
 | [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
 | [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
+| [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

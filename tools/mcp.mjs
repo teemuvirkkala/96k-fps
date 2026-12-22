@@ -1,0 +1,156 @@
+// An MCP server that shows Claude what a recipe makes: node tools/mcp.mjs, started
+// by .mcp.json. It speaks JSON-RPC over stdio, one message a line, uses no npm
+// packages and changes no source file. See docs/adr/0084-recipe-previews-over-mcp.md.
+//
+// Each call runs in a Worker of its own. That reads every source and module
+// afresh, keeps the server answering during a build, and leaves stdout to it.
+import {createInterface} from 'node:readline';
+import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
+import {LAYERS, listOperators} from './operators.mjs';
+import {CHANNELS, VIEWS} from './picture.mjs';
+
+const text = value => ({type: 'text', text: value});
+const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
+const number = value => value.toLocaleString('en-US');
+
+const TOOLS = {
+  list_operators: {
+    description: 'The material operators with their registers, parameters and limits, how a program is written, and the layers. Read it before writing a program.',
+    properties: {},
+    run: () => [text(listOperators())],
+  },
+  preview_material: {
+    description: 'Runs a material program in the game\'s generator and returns a lit picture of one tile and the program\'s size. ' +
+      'Without a program it shows the one the game ships and lists its instructions, a starting point for changes. ' +
+      'The picture shows colour, gloss and relief, not the game\'s exact shading. Changes no file: src/materials.rs holds the shipped programs.',
+    properties: {
+      layer: {type: 'integer', minimum: 0, maximum: 9, description: 'What the material covers: ' + LAYERS.map((name, i) => `${i} ${name}`).join(', ')},
+      program: {type: 'array', items: {type: 'array'}, description: 'Instructions by name, such as [["BRICK",0,2,2,3,2,0,0],["COLOR",0,84,98,116,132,148,166],["NORMAL",0,12]]'},
+      channels: {type: 'array', items: {type: 'string', enum: Object.keys(CHANNELS)}, description: 'Channels to show as separate pictures too'},
+    },
+    required: ['layer'],
+    async run(args) {
+      const {previewMaterial} = await import('./preview.mjs');
+      const {program, bytes, picture, channels} = previewMaterial(args);
+      const notes = [`${number(bytes)} bytes, ${program.length} instructions`];
+      if (!program.some(([name]) => name === 'NORMAL')) notes.push('No NORMAL: drawn flat here, but the game needs one in every program.');
+      if (!args.program) notes.push(`The shipped program of layer ${args.layer}, ${LAYERS[args.layer]}:\n${program.map(op => JSON.stringify(op)).join(',\n')}`);
+      return [text(notes.join('\n')), image(picture), ...channels.flatMap(({name, picture}) => [text(name), image(picture)])];
+    },
+  },
+  preview_weapon: {
+    description: 'Compiles the weapon recipes in assets/weapons, generates one weapon\'s mesh and returns a shaded picture, its vertex count and the recipe\'s size. ' +
+      'Shows shape and finishes, but not carvings, the display\'s image or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
+    properties: {
+      weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
+      source: {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'},
+    },
+    required: ['weapon'],
+    async run(args) {
+      const {previewWeapon} = await import('./preview.mjs');
+      const {mesh, weapons, bytes, picture} = await previewWeapon(args);
+      return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes for the recipe of ${weapons.join(', ')} together`), image(picture)];
+    },
+  },
+  check_maps: {
+    description: 'Compiles and validates every map in assets/maps. Returns each map\'s budget, or the compiler\'s errors with file and field.',
+    properties: {},
+    async run() {
+      const {checkMaps} = await import('./preview.mjs');
+      return [text(checkMaps().map(({id, budget}) => `${id}: ${budget}`).join('\n'))];
+    },
+  },
+};
+
+// The part of JSON Schema that the tools above use. Returns the first mistake.
+function mistake(value, schema, path) {
+  const is = {integer: Number.isInteger, string: v => typeof v === 'string', array: Array.isArray,
+    object: v => v !== null && typeof v === 'object' && !Array.isArray(v)};
+  if (!is[schema.type](value)) return `${path}: must be ${/^[aeiou]/.test(schema.type) ? 'an' : 'a'} ${schema.type}`;
+  if (schema.enum && !schema.enum.includes(value)) return `${path}: is ${JSON.stringify(value)}, must be one of ${schema.enum.join(', ')}`;
+  if (value < schema.minimum || value > schema.maximum) return `${path}: is ${value}, must be ${schema.minimum} to ${schema.maximum}`;
+  // The program names its own mistakes.
+  if (schema.items?.enum) return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
+}
+
+function badArguments(args, {properties, required = []}) {
+  const wrong = mistake(args, {type: 'object'}, 'arguments');
+  if (wrong) return wrong;
+  const unknown = Object.keys(args).find(key => !Object.hasOwn(properties, key));
+  if (unknown !== undefined) return `${unknown}: unknown argument, must be one of ${Object.keys(properties).join(', ') || 'none'}`;
+  const missing = required.find(key => !Object.hasOwn(args, key));
+  if (missing) return `${missing}: missing`;
+  return Object.keys(args).map(key => mistake(args[key], properties[key], key)).find(Boolean);
+}
+
+const failed = message => ({content: [text(message)], isError: true});
+
+function call(name, args) {
+  const wrong = badArguments(args, TOOLS[name]);
+  if (wrong) return failed(wrong);
+  return new Promise(done => {
+    const worker = new Worker(new URL(import.meta.url), {workerData: {name, args}, stdout: true});
+    worker.stdout.on('data', data => process.stderr.write(data));
+    worker.on('message', done);
+    worker.on('error', error => done(failed(String(error?.message ?? error))));
+    worker.on('exit', () => done(failed(`${name} stopped without an answer`)));
+  });
+}
+
+// Newest first. A client that asks for another version gets the newest.
+const VERSIONS = ['2025-11-25', '2025-06-18', '2024-11-05'];
+const {version} = isMainThread ? (await import('../package.json', {with: {type: 'json'}})).default : {};
+
+class RpcError extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+const METHODS = {
+  initialize: ({protocolVersion}) => ({
+    protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
+    capabilities: {tools: {}},
+    serverInfo: {name: '96k-fps-recipes', version},
+    instructions: 'Try changes to materials and weapons here and show the pictures before editing a source file. The first preview builds the generators and can take half a minute.',
+  }),
+  ping: () => ({}),
+  'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>
+    ({name, description, inputSchema: {type: 'object', properties, required, additionalProperties: false}, annotations: {readOnlyHint: true}}))}),
+  'tools/call': ({name, arguments: args = {}}) => {
+    if (!Object.hasOwn(TOOLS, name)) throw new RpcError(-32602, `Unknown tool: ${name}`);
+    return call(name, args);
+  },
+};
+
+const send = message => process.stdout.write(JSON.stringify({jsonrpc: '2.0', ...message}) + '\n');
+
+async function receive(line) {
+  if (!line.trim()) return;
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch {
+    return send({id: null, error: {code: -32700, message: 'Parse error'}});
+  }
+  const {id, method, params} = message ?? {};
+  if (typeof method !== 'string') return send({id: id ?? null, error: {code: -32600, message: 'Invalid request'}});
+  if (id === undefined) return; // A notification takes no answer.
+  try {
+    if (!Object.hasOwn(METHODS, method)) throw new RpcError(-32601, `Method not found: ${method}`);
+    send({id, result: await METHODS[method](params ?? {})});
+  } catch (error) {
+    send({id, error: {code: error.code ?? -32603, message: error.message}});
+  }
+}
+
+if (isMainThread) {
+  process.stdout.on('error', () => process.exit()); // The client is gone.
+  // Calls in progress still get their answer when stdin closes.
+  createInterface({input: process.stdin}).on('line', receive);
+} else {
+  try {
+    parentPort.postMessage({content: await TOOLS[workerData.name].run(workerData.args)});
+  } catch (error) {
+    parentPort.postMessage(failed(error.message));
+  }
+}
