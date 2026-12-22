@@ -698,7 +698,7 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
     COUNT
 }
 
-#[cfg(feature = "preview-api")]
+#[cfg(any(test, feature = "preview-api"))]
 unsafe fn generate_with_omit(bytes: &[u8], config: usize, omit: &[(usize, usize, usize)]) -> usize {
     if config >= SLOTS || CHECK && validate(bytes).is_err() {
         return 0;

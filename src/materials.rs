@@ -381,7 +381,7 @@ impl Materials {
     }
 
     // Clears the registers, then runs bytes, so a preview starts from a clean state.
-    #[cfg(feature = "preview-api")]
+    #[cfg(any(test, feature = "preview-api"))]
     pub(super) fn run_fresh(&mut self, m: usize, bytes: &[u8]) {
         for k in 0..8 {
             self.reg[k].fill(0.);

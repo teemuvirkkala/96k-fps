@@ -14,7 +14,7 @@ pub extern "C" fn weapon_generate(slot: usize) -> usize {
     unsafe { generate(RECIPE, slot) }
 }
 
-#[cfg(feature = "preview-api")]
+#[cfg(any(test, feature = "preview-api"))]
 pub(super) unsafe fn preview_generate(bytes: &[u8], slot: usize, omit: &[(usize, usize, usize)]) -> usize {
     generate_with_omit(bytes, slot, omit)
 }
