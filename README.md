@@ -147,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 53,270 | 22,464 |
-| wasm | 69,556 | 35,573 |
-| Payload (JS + wasm together) | 122,829 | 59,959 |
-| **dist/index.html** | | **60,723 (61.8% of the budget)** |
+| JS + shaders | 53,486 | 22,478 |
+| wasm | 69,556 | 35,572 |
+| Payload (JS + wasm together) | 123,045 | 59,967 |
+| **dist/index.html** | | **60,731 (61.8% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -345,7 +345,9 @@ src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
 src/ray.rs          shots against the drawn triangles, and sight against the collision
 src/layout.rs       memory layout and constants shared by Rust, JS, GLSL and tests
-src/game.js         game entry point and frame loop
+src/game.js         start-up, frame loop and calls into Wasm
+src/renderer.js     WebGL programs, textures, targets and passes
+src/effects.js      state of glass, hit flash, steam and vaporization
 src/refine.js       larger material maps from a worker, uploaded and swapped in
 src/input.js        keyboard, pointer, touch, pause and firing controls
 assets/weapons/        versioned JSON recipes, assemblies, finishes and shared gun settings

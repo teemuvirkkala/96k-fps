@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.40.2-alpha
+
+- Split `src/game.js` (#235, [ADR-0075](docs/adr/0075-split-page-module.md)): `src/renderer.js` draws and `src/effects.js` holds the state of the short effects. Nothing changes on screen or in play, and the Wasm is byte for byte the same.
+- The page grows by 8 bytes to 60,731.
+
 ## 0.40.1-alpha
 
 - Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0074](docs/adr/0074-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
