@@ -90,4 +90,5 @@
 | [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
-decision with a new one instead of rewriting it.
+decision with a new one instead of rewriting it. A new ADR has at most 300 words: the
+decision and what follows from it. Details and measurements go in the issue or the PR.
