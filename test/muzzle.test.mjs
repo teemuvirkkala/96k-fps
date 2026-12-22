@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {createOverlay} from '../src/overlay.js';
 import {weapons} from '../src/weapons.js';
 import {anchors} from '../tools/compile-weapons.mjs';
-import {layout, rayOf} from './frame.mjs';
+import {drive, layout, rayOf} from './frame.mjs';
 
 // Rust launches a bolt from muzzle() in src/gameplay.rs, and src/overlay.js
 // projects the drawn gun. Both use GUN_* from src/layout.rs and must agree on
@@ -13,7 +13,7 @@ const TOLERANCE = .01;
 // [width, height, touch]: wide, wide on a phone, narrow phones and portraits.
 const SCREENS = [[1280, 720, 0], [915, 412, 1], [640, 360, 1], [600, 600, 1], [412, 915, 1], [720, 1280, 0]];
 
-const e = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)))).exports;
+const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)))).exports);
 e.init(256);
 
 function overlay(t) {
@@ -32,20 +32,17 @@ function overlay(t) {
 
 // The muzzle Rust fired from, read back from the new bolt's place: launch()
 // puts it 40 cm along the ray from the eye through the muzzle.
-let clock = 0;
 function fired(slot, aspect, narrow, scoping) {
-  e.projectile_advance(9);
-  e.weapon_event(layout.EVENT_RELOAD, clock);
-  e.weapon_select(slot, clock);
-  e.frame(0, 0, 0, 0, 0, 0, aspect);
+  e.weapon_event(layout.EVENT_RELOAD);
+  e.weapon_select(slot);
   e.aim_pose(narrow);
-  clock += 5000;
-  if (scoping) e.weapon_event(layout.EVENT_SCOPE, clock), clock += scoping;
-  const scope = e.weapon_scope(clock, 0);
-  assert.equal(e.weapon_event(layout.EVENT_PRESS, clock), layout.ANSWER_ACCEPTED);
-  if (scoping) e.weapon_event(layout.EVENT_SCOPE, clock);
+  e.draw(e.now + 5000, aspect);
+  if (scoping) e.weapon_event(layout.EVENT_SCOPE), e.draw(e.now + scoping, aspect);
+  const scope = e.weapon_scope(0);
+  assert.equal(e.weapon_event(layout.EVENT_PRESS), layout.ANSWER_ACCEPTED);
+  if (scoping) e.weapon_event(layout.EVENT_SCOPE);
   assert.ok(e.aim_distance() > .8);
-  e.projectile_advance(0);
+  e.draw(e.now, aspect);
   assert.equal(e.projectile_count(), 1);
   const f = rayOf(e), bolt = new Float32Array(e.memory.buffer, e.projectile_ptr(), 3);
   const [x, y] = [0, 1].map(row => {

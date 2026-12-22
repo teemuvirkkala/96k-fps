@@ -5,7 +5,11 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.38.0-alpha** offers 2048² material maps on devices with 8 GB of
+**Version 0.41.0-alpha** plays the same at every frame rate. Rust runs the game on
+one clock in ticks of 1/120 s, and pausing or leaving the page stops everything,
+reloads included ([ADR-0076](docs/adr/0076-game-clock.md)).
+
+Version 0.38.0-alpha offers 2048² material maps on devices with 8 GB of
 memory and ETC2 or BC textures ([ADR-0066](docs/adr/0066-compressed-maps.md)).
 Choose **2048** under **Pause → Textures (reloads)**. The sharper maps arrive
 later than at 1024²; until then you play with the 256² maps. If 2048 is not
@@ -147,10 +151,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 53,486 | 22,478 |
-| wasm | 69,556 | 35,572 |
-| Payload (JS + wasm together) | 123,045 | 59,967 |
-| **dist/index.html** | | **60,731 (61.8% of the budget)** |
+| JS + shaders | 53,750 | 22,639 |
+| wasm | 70,230 | 36,069 |
+| Payload (JS + wasm together) | 123,983 | 60,635 |
+| **dist/index.html** | | **61,399 (62.5% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -342,6 +346,7 @@ src/geometry.rs     mesh primitives
 src/world.rs        corridor construction and contact map
 src/lamps.rs        host light table: every lamp, the rooms it reaches and its bounds
 src/lighting.rs     baked probe lighting and the choice of lights per frame
+src/clock.rs        the game's clock: pauses, hitches and ticks
 src/gameplay.rs    collision and player state
 src/ray.rs          shots against the drawn triangles, and sight against the collision
 src/layout.rs       memory layout and constants shared by Rust, JS, GLSL and tests

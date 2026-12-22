@@ -77,6 +77,7 @@
 | [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; real-phone cost is open |
 | [ADR-0074](0074-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
+| [ADR-0076](0076-game-clock.md) | Run the game on one pausable clock with fixed ticks | Accepted; not checked on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

@@ -52,8 +52,9 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
 
   // Device input and weapon feedback are independent modules bundled into this page.
   const gun = createOverlay(c, e, gl), {overlay, drawGun, select, narrow, accent, hot} = gun;
-  // The weapon on screen, the time its switch began and Rust's bits of broken lamps.
-  let slot = 0, switched = -Infinity, broken = 0;
+  // The weapon on screen, the milliseconds since its switch began, pauses left
+  // out, and Rust's bits of broken lamps.
+  let slot = 0, equipping = Infinity, broken = 0;
   let last = 0, frames = 0, second = 0, worst = 0, gpu = 0, gpuFrames = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
@@ -87,20 +88,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       frames = worst = gpu = gpuFrames = 0;
       second = now;
     }
-    let sx = 0, sz = 0;
-    for (const id in input.touches) {
-      const t = input.touches[id];
-      if (t[4]) sx += (t[0] - t[2]) / 50, sz -= (t[1] - t[3]) / 50;
-    }
     const r = Math.min(devicePixelRatio, 2);
     const w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
     if (c.width != w || c.height != h) c.width = w, c.height = h;
-    if (DIAGNOSTICS) globalThis.capture.camera(e, F, w / h);
-    else e.frame(dt, input.movement, sx, sz, 0, 0, w / h);
+    // Rust brings the game to this moment; dt below only drives drawing.
+    const weapon = DIAGNOSTICS ? globalThis.capture.camera(e, F, w / h) : e.frame(now, w / h);
     effects.advance(dt);
     let shotCount = 0;
-    // Rust advances snapshotted trajectories before a newly accepted shot.
-    e.projectile_advance(dt);
+    // Everything hit since the last frame.
     const boltEvents = new Float32Array(M, e.projectile_event_ptr(), e.projectile_event_count() * 5);
     for (let i = 0; i < boltEvents.length; i += 5) {
       const result = boltEvents[i + 4];
@@ -121,17 +116,18 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     // The layout and Rust's scope place the muzzle; Rust commits and launches
     // the shot itself, so drawing can never fire or move a bolt.
     e.aim_pose(narrow(w, h));
-    const weapon = e.weapon_update(now), cooling = weapon >>> STATE_RELOADING & 1, hud = e.weapon_hud();
+    const cooling = weapon >>> STATE_RELOADING & 1, hud = e.weapon_hud();
+    equipping += dt * 1000;
     if (weapon >>> STATE_SLOT != slot) {
       select(slot, weapon >>> STATE_SLOT);
       slot = weapon >>> STATE_SLOT;
-      switched = now;
+      equipping = 0;
     }
-    const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
+    const recipe = weapons[slot], equip = Math.min(1, equipping / e.weapon_rule(slot, 5));
     input.morph = reduced.matches ? +(equip == 1) : equip;
     // Rust's scope sets the zoom, aim and range. Reduced motion only skips
     // drawing the gun between rest and the lens; it never reaches Rust.
-    const scope = e.weapon_scope(now, 0), zoom = e.weapon_scope(now, 1);
+    const scope = e.weapon_scope(0), zoom = e.weapon_scope(1);
     input.scope = reduced.matches ? +(scope == 1) : scope;
     if (scope == 1) input.range = e.aim_distance();
     // Displayed shots of the active mode, its capacity and the reload state.
@@ -163,10 +159,11 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     const boostTime = e.boost_time();
     boost.textContent = boostTime > 0 ? 'SPEED BOOST ' + Math.ceil(boostTime) + 's' : '';
 
-    // A rebuild without a shot leaves no removed objects behind the mesh.
+    // Only a rebuild by a shot, and by no pickup after it, leaves the removed
+    // objects behind the mesh.
     if (F[WORLD_CHANGES] & WORLD_REBUILT) {
-      if (!shotCount) effects.removed = 0;
       n = e.mesh_count();
+      if (shotCount != n) effects.removed = 0;
     }
     renderer.upload(n);
     materials.frame();

@@ -86,8 +86,8 @@ pub const ANSWER_CHARGING: usize = 2;
 pub const ANSWER_CANCELLED: usize = 3;
 pub const ANSWER_INSUFFICIENT: usize = 4;
 
-// weapon_update packs, from bit 0: charge or remaining cooldown, then from these bits: reloading,
-// the last shot's power, a shot since the last call, energy and slot. Fractions are 10-bit thousandths.
+// frame returns the weapon's state, from bit 0: charge or remaining cooldown, then from these bits: reloading,
+// the last shot's power, a shot since the last frame, energy and slot. Fractions are 10-bit thousandths.
 pub const STATE_RELOADING: usize = 10;
 pub const STATE_POWER: usize = 11;
 pub const STATE_SHOT: usize = 21;

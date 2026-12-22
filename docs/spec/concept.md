@@ -114,6 +114,11 @@ when the world changes. Keep browser handles in JavaScript and reuse buffers acr
 ([ADR-0075](../adr/0075-split-page-module.md)). Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
 
+Rust keeps the one game clock ([ADR-0076](../adr/0076-game-clock.md)). Every input carries its
+timestamp and advances the game to it in ticks of 1/120 s, so play does not depend on the
+frame rate. Frames draw between the last two ticks. JavaScript tells Rust when the game pauses
+and resumes, and its own clock only drives cosmetic effects.
+
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
 
