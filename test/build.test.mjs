@@ -512,7 +512,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
-  // Rust launches every bolt; record the shots weapon_update commits.
+  // Rust launches every bolt; record the shots weapon_update reports.
   const launches = [];
   let browserCollisionCalls = 0, within;
   const page = {...e,
@@ -725,11 +725,13 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   assert.ok(Math.abs(frame[72] + 12.1) < .001);
 });
 
-// Fire the active mode through Rust's own weapon rules, as the page does.
+// Fire the active mode through Rust's own weapon rules, then draw the page's
+// next frame: the new bolt waits at the muzzle while the others advance.
 function fire(e, at, kind = 1) {
   assert.equal(e.weapon_event(kind, at), 1);
   e.weapon_event(kind & 2, at);
-  assert.ok(e.weapon_update(at) & 1 << 21, 'shot committed at ' + at);
+  e.projectile_advance(0);
+  assert.ok(e.weapon_update(at) & 1 << 21, 'shot reported at ' + at);
 }
 
 test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impacts once', () => {
