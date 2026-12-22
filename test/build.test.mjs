@@ -426,59 +426,58 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
-  const gl = new Proxy({
-    getProgramParameter: () => true,
-    getInternalformatParameter: () => [4],
-    getUniformLocation: (_, name) => name,
-    drawArrays(_, first, count) {
-      if (first > 0 && count > 3) dissolves++;
-    },
-    uniform1f(name, value) {
-      if (name === 'W' && value < 0) steam++;
-    },
-    bufferData: (_, data) => { if (data?.length) meshUploads++; },
-    texSubImage2D: () => contactUploads++,
-    texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
-    vertexAttribPointer: (_, size, type, normalized, stride, offset) => strides.push([size, stride, offset]),
-    uniform3fv(name, data, offset, length) {
-      assert.equal(name, 'Q');
-      uploads.push(Array.from(data.subarray(offset, offset + length)));
-    },
-  }, {get: (target, key) => target[key] ?? noop});
+  // Room and weapon share this context. The weapon has its own vertex array.
+  let vertexArray = null;
   const gunStrides = [];
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
   let gunUploads = 0, gunDraws = 0;
   let morph, range, orb;
   const gunShaders = [];
-  const gun = new Proxy({
-    shaderSource(_, source) { gunShaders.push(source); },
-    getUniformLocation: (_, name) => name,
-    uniform1f(name, value) { if (name === 'T') morph = value; },
-    fillText(text) { if (String(text).endsWith(' M')) range = text; },
-    translate(x, y) { orb = [x, y]; },
+  const gl = new Proxy({
     getProgramParameter: () => true,
+    getInternalformatParameter: () => [4],
+    getUniformLocation: (_, name) => name,
+    shaderSource(_, source) { gunShaders.push(source); },
+    createVertexArray: () => 'gun',
+    bindVertexArray(v) { vertexArray = v; },
+    drawArrays(_, first, count) {
+      if (vertexArray) {
+        assert.equal(first, 0);
+        assert.equal(count * 7, rifle.length);
+        gunDraws++;
+      } else if (first > 0 && count > 3) dissolves++;
+    },
+    uniform1f(name, value) {
+      if (name === 'W' && value < 0) steam++;
+      if (name === 'T') morph = value;
+    },
     bufferData(_, data) {
+      if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
       assert.equal(data.buffer, e.memory.buffer);
-      assert.equal(data.byteOffset, e.weapon_ptr());
       initial = fingerprint();
       assert.ok(data.length > 0 && data.length % 21 === 0);
       assert.ok(data.every(Number.isFinite));
     },
-    vertexAttribPointer(_, size, type, normalized, stride, offset) {
-      gunStrides.push([size, stride, offset]);
+    texSubImage2D: () => contactUploads++,
+    texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
+    vertexAttribPointer: (_, size, type, normalized, stride, offset) =>
+      (vertexArray ? gunStrides : strides).push([size, stride, offset]),
+    uniform3fv(name, data, offset, length) {
+      if (name === 'E') return; // the weapon's eye position
+      assert.equal(name, 'Q');
+      uploads.push(Array.from(data.subarray(offset, offset + length)));
     },
-    drawArrays(_, first, count) { if (count > 3) {
-      assert.equal(first, 0);
-      assert.equal(count * 7, rifle.length);
-      gunDraws++;
-    } },
+  }, {get: (target, key) => target[key] ?? noop});
+  const pen = new Proxy({
+    fillText(text) { if (String(text).endsWith(' M')) range = text; },
+    translate(x, y) { orb = [x, y]; },
     createRadialGradient: () => ({addColorStop: noop}),
   }, {get: (target, key) => target[key] ?? noop});
   const element = () => ({
-    style: {}, children: [], append: noop, setAttribute: noop, after: noop, querySelector: element, getContext: () => gun,
+    style: {}, children: [], append: noop, setAttribute: noop, after: noop, querySelector: element, getContext: () => pen,
     clientWidth: 640, clientHeight: 360,
   });
   // Run the real packed loop synchronously with the production Wasm instance.
@@ -516,8 +515,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 1);
-  // Check the production overlay without restricting procedural room textures.
-  const finish = gunShaders.find(source => source.includes('flat in float M;'));
+  // Check the production weapon shader without restricting procedural room textures.
+  const finish = gunShaders.find(source => source.includes('flat in mat3 B;'));
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   assert.deepEqual(uploads.splice(0), expected);
@@ -625,7 +624,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   tick(61100);
   assert.equal(morph, 1, 'back to the Longrail');
   assert.equal(gunUploads, weapons.length, 'all poses reuse one mesh per weapon');
-  assert.ok(gunDraws > 1, 'the gun redraws for firing');
+  assert.ok(gunDraws > 1, 'the gun is drawn every frame');
 });
 
 test('a bolt retains its launch direction and only hits in the segment it crosses', () => {

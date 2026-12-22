@@ -20,7 +20,9 @@ const map = process.argv.includes('--map');
 const connected = map || process.argv.includes('--connected');
 // --flashlight: each view with the beam off and on, <view>-off.png and <view>-on.png.
 const flashlight = process.argv.includes('--flashlight');
-if (connected || flashlight || process.argv.includes('--pipe-support-x')) {
+// --weapon-light: the weapon under a panel, in a crate's shadow and against a wall.
+const weaponLight = process.argv.includes('--weapon-light');
+if (connected || flashlight || weaponLight || process.argv.includes('--pipe-support-x')) {
   if (connected) process.env.CONNECTED = '1';
   // The diagnostics build treats frame() inputs as an absolute camera pose.
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {stdio: 'inherit'});
@@ -42,6 +44,32 @@ if (connected || flashlight || process.argv.includes('--pipe-support-x')) {
     if (status != 'loading') throw Error(status);
     return !!capture.draw;
   });
+  if (weaponLight) {
+    const shots = {};
+    // Panel 2 hangs at (-3, 4). The first two poses are as far from it, but
+    // the crate stack at z 6 to 7.2 stands between it and the second. Each is
+    // drawn again with empty shadow maps, so only the shadow differs.
+    const lit = [-3.7, .4, Math.PI / 2, 0], shadow = [-3.7, 7.6, Math.PI / 2, 0];
+    for (const [name, view, unshadowed] of [
+      ['lit', lit], ['shadow', shadow], ['wall', [3.6, 0, Math.PI / 2, 0]],
+      ['lit-unshadowed', lit, true], ['shadow-unshadowed', shadow, true],
+    ]) {
+      // The crop is the top of the stock, which has no lights of its own.
+      const shot = shots[name] = await page.evaluate(v => capture.weaponLight(v), {view, unshadowed, crop: [850, 530, 115, 50]});
+      writeFileSync(out + 'weapon-light-' + name + '.png', Buffer.from(shot.image, 'base64'));
+      console.log(name, `${shot.pixels} weapon pixels, stock luminance ${shot.luminance.toFixed(4)},`,
+        `tone off by ${shot.tone.map(t => t.toFixed(2)).join(' (weapon) and ')} (world) / 255`);
+      if (shot.tone.some(t => t > 2)) { failed = true; console.error(name, 'weapon and world differ in tone mapping'); }
+      if (shot.pixels != shots.lit.pixels) { failed = true; console.error(name, 'the world covers the weapon'); }
+    }
+    const kept = name => shots[name].luminance / shots[name + '-unshadowed'].luminance;
+    console.log(`light kept: lit ${kept('lit').toFixed(2)}, shadow ${kept('shadow').toFixed(2)}`);
+    if (!(kept('lit') > .98)) { failed = true; console.error('a shadow falls on the lit weapon'); }
+    if (!(kept('shadow') < .85)) { failed = true; console.error('the crate does not shade the weapon'); }
+    await browser.close();
+    server.close();
+    process.exit(failed ? 1 : 0);
+  }
   // Eye at (4.15, 1.65, 2.4), looking obliquely at the +X support centered
   // at z=2 and its collar just beyond the support's +z edge.
   const views = map ? [['overhead', [0, 0, 0, 0]]] : connected ? [
