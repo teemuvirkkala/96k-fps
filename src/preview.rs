@@ -26,57 +26,59 @@ pub extern "C" fn preview_omit_capacity() -> usize {
     OMIT_CAPACITY
 }
 
-// Returns 0 on success; negative status codes identify input, slot, and
-// generation errors. The material interpreter only sees a fully checked slice.
-fn material_program(bytes: &[u8]) -> Result<(), i32> {
+// Why a program was refused: the status, the instruction and the operand in it,
+// registers included, both from 0.
+type Fault = (i32, usize, usize);
+static mut FAULT: (usize, usize) = (0, 0);
+
+// The material interpreter only sees a fully checked slice.
+fn check_program(bytes: &[u8]) -> Result<(), Fault> {
     if bytes.is_empty() || bytes.len() > STAGE_CAPACITY || *bytes.last().unwrap() != 0 {
-        return Err(-1);
+        return Err((-1, 0, 0));
     }
     let mut at = 0;
-    let mut instructions = 0usize;
+    let mut instruction = 0usize;
     while at < bytes.len() - 1 {
-        instructions += 1;
-        if instructions > 256 {
-            return Err(-7);
+        if instruction == 256 {
+            return Err((-7, instruction, 0));
         }
-        let op = bytes[at] as usize;
-        if op == 0 || op >= PARAM_COUNT.len() {
-            return Err(-2);
+        let op = bytes[at];
+        if op == 0 || op as usize >= PARAM_COUNT.len() {
+            return Err((-2, instruction, 0));
         }
-        let params = PARAM_COUNT[op] as usize;
-        let end = at.checked_add(params + 1).ok_or(-1)?;
+        let end = at + PARAM_COUNT[op as usize] as usize + 1;
         if end >= bytes.len() {
-            return Err(-1);
+            return Err((-1, instruction, 0));
         }
-        let a = &bytes[at + 1..end];
         // Register operands come first, the destination before the sources, so
         // an operator's own parameters start after them.
-        let registers = match op as u8 {
+        let registers = match op {
             materials::MIX => 4,
             materials::ADD | materials::MUL => 3,
             materials::SB | materials::PAINT | materials::TO => 2,
             _ => 1,
         };
-        let count = |n: u8| (1..=128).contains(&n);
-        let valid = match op as u8 {
-            materials::NOISE => count(a[1]) && (1..=8).contains(&a[2]),
-            materials::CELLS => count(a[1]) && a[2] <= 2,
-            materials::BRICK => count(a[1]) && count(a[2]) && a[6] <= 1,
-            materials::DOTS => count(a[1]),
-            _ => true,
+        // tools/operators.mjs names these limits for authors.
+        let limit = |k: usize| match (op, k) {
+            // run() would wrap a register past the last one without a word.
+            _ if k < registers => 0..=7,
+            (materials::NOISE | materials::CELLS | materials::DOTS, 1) | (materials::BRICK, 1 | 2) => 1..=128,
+            (materials::NOISE, 2) => 1..=8,
+            (materials::CELLS, 2) => 0..=2,
+            (materials::BRICK, 6) => 0..=1,
+            _ => 0..=255,
         };
-        // run() would wrap a register past the last one without a word.
-        if !valid || a[..registers].iter().any(|&r| r >= 8) {
-            return Err(-3);
+        if let Some(k) = bytes[at + 1..end].iter().enumerate().position(|(k, v)| !limit(k).contains(v)) {
+            return Err((-3, instruction, k));
         }
         at = end;
-    }
-    if at != bytes.len() - 1 {
-        return Err(-1);
+        instruction += 1;
     }
     Ok(())
 }
 
+// Returns 0 on success; negative status codes identify input, slot, and
+// generation errors.
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_material(slot: usize, length: usize) -> i32 {
     if slot >= NMAT {
@@ -88,7 +90,9 @@ pub extern "C" fn preview_material(slot: usize, length: usize) -> i32 {
     // SAFETY: single-threaded module; the host stages bytes before calling.
     let bytes = unsafe { &*(&raw const STAGE) };
     let program = &bytes[..length];
-    if let Err(status) = material_program(program) {
+    if let Err((status, instruction, operand)) = check_program(program) {
+        // SAFETY: single-threaded, non-reentrant wasm instance.
+        unsafe { FAULT = (instruction, operand) };
         return status;
     }
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -97,8 +101,37 @@ pub extern "C" fn preview_material(slot: usize, length: usize) -> i32 {
     if !materials.allocate(if materials.ts == 0 { DEFAULT_SIZE } else { materials.ts }) {
         return -1;
     }
+    // A program without NORMAL would keep the slopes of the one before it.
+    materials.normals[slot].fill([127, 127, 0, 0]);
     materials.run_fresh(slot, program);
     0
+}
+
+// Where preview_material() last refused a program: the instruction and the operand.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_fault_instruction() -> usize {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { FAULT.0 }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_fault_operand() -> usize {
+    // SAFETY: as above.
+    unsafe { FAULT.1 }
+}
+
+// Stages the program that the game ships for a slot and returns its length,
+// END included, or 0 for a slot without one.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_shipped_material(slot: usize) -> usize {
+    let program = crate::material_program(slot);
+    if slot >= NMAT || program.len() < 2 {
+        return 0;
+    }
+    // SAFETY: single-threaded, non-reentrant wasm instance; no shipped program
+    // comes near the capacity.
+    unsafe { (&mut *(&raw mut STAGE))[..program.len()].copy_from_slice(program) };
+    program.len()
 }
 
 #[unsafe(no_mangle)]
@@ -165,25 +198,27 @@ mod tests {
     fn accepts_every_shipped_material() {
         for m in 0..NMAT {
             let program = crate::material_program(m);
-            assert_eq!(material_program(program), Ok(()), "layer {m}");
+            assert_eq!(check_program(program), Ok(()), "layer {m}");
         }
     }
 
     #[test]
     fn checks_parameters_after_the_registers() {
-        let check = |op: &[u8]| material_program(&[op, &[NORMAL, 0, 12, END]].concat());
+        let check = |op: &[u8]| check_program(&[&[SHADE, 0], op, &[NORMAL, 0, 12, END]].concat());
         for good in [&[NOISE, 0, 4, 3, 61][..], &[CELLS, 0, 5, 2, 9], &[BRICK, 0, 1, 2, 3, 2, 0, 1], &[DOTS, 7, 128], &[MIX, 7, 7, 7, 7]] {
             assert_eq!(check(good), Ok(()), "{good:?}");
         }
-        for bad in [
-            &[NOISE, 1, 0, 3, 61][..], &[NOISE, 1, 129, 3, 61], &[NOISE, 1, 4, 0, 61], &[NOISE, 1, 4, 9, 61],
-            &[CELLS, 1, 0, 2, 9], &[CELLS, 1, 5, 3, 9],
-            &[BRICK, 1, 0, 2, 3, 2, 0, 0], &[BRICK, 1, 2, 0, 3, 2, 0, 0], &[BRICK, 1, 2, 2, 3, 2, 0, 2],
-            &[DOTS, 1, 0], &[DOTS, 8, 16], &[ADD, 0, 0, 8], &[MIX, 0, 0, 0, 8], &[TO, 0, 8, 20], &[SHADE, 8],
+        for (operand, bad) in [
+            (1, &[NOISE, 1, 0, 3, 61][..]), (1, &[NOISE, 1, 129, 3, 61]), (2, &[NOISE, 1, 4, 0, 61]), (2, &[NOISE, 1, 4, 9, 61]),
+            (1, &[CELLS, 1, 0, 2, 9]), (2, &[CELLS, 1, 5, 3, 9]),
+            (1, &[BRICK, 1, 0, 2, 3, 2, 0, 0]), (2, &[BRICK, 1, 2, 0, 3, 2, 0, 0]), (6, &[BRICK, 1, 2, 2, 3, 2, 0, 2]),
+            (1, &[DOTS, 1, 0]), (0, &[DOTS, 8, 16]), (2, &[ADD, 0, 0, 8]), (3, &[MIX, 0, 0, 0, 8]), (1, &[TO, 0, 8, 20]), (0, &[SHADE, 8]),
         ] {
-            assert_eq!(check(bad), Err(-3), "{bad:?}");
+            assert_eq!(check(bad), Err((-3, 1, operand)), "{bad:?}");
         }
-        assert_eq!(check(&[19]), Err(-2));
-        assert_eq!(material_program(&[NOISE, 0, 4, END]), Err(-1));
+        assert_eq!(check(&[19]), Err((-2, 1, 0)));
+        assert_eq!(check_program(&[NOISE, 0, 4, END]), Err((-1, 0, 0)));
+        assert_eq!(check_program(&[[SHADE, 0].repeat(256), vec![END]].concat()), Ok(()));
+        assert_eq!(check_program(&[[SHADE, 0].repeat(257), vec![END]].concat()), Err((-7, 256, 0)));
     }
 }

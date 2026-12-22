@@ -1,0 +1,55 @@
+const exportsOf = instance => instance.exports ?? instance;
+
+// The preview exports of src/preview.rs: raw bytes in, texels and vertices out.
+export function createPreviewWasm(instance) {
+  const wasm = exportsOf(instance);
+  const stageCapacity = wasm.preview_stage_capacity();
+  const stagePointer = wasm.preview_stage_ptr();
+  const omitCapacity = wasm.preview_omit_capacity();
+  const omitPointer = wasm.preview_omit_ptr();
+
+  function stage(bytes) {
+    const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    if (input.byteLength > stageCapacity) throw new RangeError(`preview input is ${input.byteLength} bytes; capacity is ${stageCapacity}`);
+    // Refresh the view after any call that could have grown Wasm memory.
+    new Uint8Array(wasm.memory.buffer, stagePointer, input.byteLength).set(input);
+    return input.byteLength;
+  }
+
+  function previewMaterial(bytes, slot = 0) {
+    const length = stage(bytes);
+    const status = wasm.preview_material(slot, length);
+    if (status !== 0) throw Object.assign(new Error(`material preview failed with status ${status}`),
+      {status, instruction: wasm.preview_fault_instruction(), operand: wasm.preview_fault_operand()});
+    const width = wasm.preview_material_width();
+    const height = wasm.preview_material_height();
+    const copyChannel = channel => {
+      const pointer = wasm.preview_material_output_for(slot, channel);
+      return new Uint8Array(wasm.memory.buffer, pointer, width * height * 4).slice();
+    };
+    return {width, height, albedo: copyChannel(0), normalMetalEmission: copyChannel(1), compiledBytes: length};
+  }
+
+  // The bytes of the program the game ships for a slot, none for an empty one.
+  function shippedMaterial(slot) {
+    return new Uint8Array(wasm.memory.buffer, stagePointer, wasm.preview_shipped_material(slot)).slice();
+  }
+
+  function previewWeapon(bytes, slot = 0, omitted = []) {
+    const length = stage(bytes);
+    if (omitted.length > omitCapacity) throw new RangeError(`too many omitted ranges: ${omitted.length}`);
+    const ranges = new Uint32Array(wasm.memory.buffer, omitPointer, omitCapacity * 3);
+    for (let i = 0; i < omitted.length; i++) {
+      const [owner, start, end] = omitted[i];
+      ranges.set([owner, start, end], i * 3);
+    }
+    const count = wasm.preview_weapon(slot, length, omitted.length);
+    if (count < 0) throw Object.assign(new Error(`weapon preview failed with status ${count}`), {status: count});
+    const pointer = wasm.preview_weapon_output();
+    const stride = wasm.preview_weapon_stride();
+    const vertices = new Float32Array(wasm.memory.buffer, pointer, count * stride).slice();
+    return {vertices, count, stride, compiledBytes: length};
+  }
+
+  return {previewMaterial, shippedMaterial, previewWeapon};
+}
