@@ -153,7 +153,7 @@ same rooms, openings and connectors compile with any theme or none.
 ### Fixtures
 
 A fixture is up to 8 boxes in its own frame: `at` is the centre of a box's base and
-`size` its extents (even X and Y). `material` is `trim`, `lamp` (glowing underside),
+`size` its extents (even X and Y, or `"span"`, [below](#filling-walls-and-ceilings)). `material` is `trim`, `lamp` (glowing underside),
 `wall` or `steel`. `solid` (default false) says whether its boxes block the body. A light
 fixture adds `light`:
 
@@ -189,9 +189,10 @@ base centre), optional `shadows` (default false) whether it casts shadows.
 | `prefab` | `id` (a fixture without `light`), `at`, optional `anchor`, `turn`, `solid` |
 | `repeat` | `count` (1–32), `offset`: copies at 0, `offset`, 2 × `offset`, … |
 | `scatter` | `count` (1–32), `spread`: each copy moves by a seeded offset within ±`spread` in 10 cm steps |
+| `fill` | `along`, optional `every` or `between`, optional `skip`: copies along walls or the ceiling, to fit the host |
 
-`repeat` and `scatter` take one `item` and nest up to 4 deep. A theme expands to at most
-48 details, checked before anything is placed.
+`repeat` and `scatter` take one `item` and nest up to 4 deep. `fill` takes one `light` or
+`prefab` and stands on its own in `items`. A theme expands to at most 48 details in a host.
 
 **Frames.** `at` is in centimetres in the host's frame, measured from an `anchor` of its
 clear volume: −1, 0 or 1 per axis for the low side, the centre or the high side. The
@@ -211,6 +212,44 @@ is an error:
 ```text
 assets/maps/themes/cargo.json: items[1].item: `support` at [0, -300, 0] is solid in the walking space: keep it within 60 cm of a wall or 200 cm above the floor in room `cargo` (assets/maps/depot.json: rooms[1].theme)
 ```
+
+#### Filling walls and ceilings
+
+`fill` works out positions and lengths from the host, so one theme fits every size
+([ADR-0076](../../docs/adr/0076-fill-walls-by-room-size.md)):
+
+```json
+[
+  {"op":"fill","along":"sides","every":400,"skip":"blocked","item":{"op":"prefab","id":"rib"}},
+  {"op":"fill","along":"ceiling","every":400,"skip":"blocked","item":{"op":"prefab","id":"beam","at":[0,0,-40]}},
+  {"op":"fill","along":"walls","between":"rib","item":{"op":"prefab","id":"wall-strip","at":[0,0,112]}}
+]
+```
+
+| Field | Values |
+|---|---|
+| `along` | `sides` (the two walls along local Y), `ends` (the two along local X), `walls` (both) or `ceiling`. A corridor has no ends, so `walls` means its sides and `ends` is an error |
+| `every` | Copies this many cm apart, centred, as many as fit completely |
+| `between` | One copy in each gap left by an earlier `fill` of that fixture on the same surface, and by corners and doorways |
+| neither | One copy over each stretch free of doorways |
+| `skip` | `"blocked"` drops a copy that hits a doorway, an object or an earlier detail, or is longer than its stretch. Without it that is an error |
+
+On a wall, X = 0 is its face and +X points into the host, Y runs along it and Z starts at
+the floor. On the ceiling, X = 0 is the centre line, Y runs along the host and Z = 0 is the
+ceiling, so parts hang at negative Z. The item takes no `anchor`, its `at` is optional and
+the fill sets its Y.
+
+A fixture box may use `"span"` for a size, or `{"span":-92}` to subtract 92 cm:
+
+| Size | Spans |
+|---|---|
+| Y | The stretch being filled, with `between` or neither |
+| Z | The host's clear height, also outside a `fill` |
+| X | The host's clear width, on the ceiling only |
+
+`sides` run into the corners and `ends` stop short of them by the item's depth. A corridor's
+fill leaves out the 100 cm kept clear at each end. A stretch under 20 cm stays empty. The
+listing has a `SKIPPED` line for every copy or stretch left out, with the reason.
 
 **Lights.** A room whose theme places a light loses its default lamp; other rooms keep it.
 A light reaches its own host and, within its radius, the connectors and joined rooms it

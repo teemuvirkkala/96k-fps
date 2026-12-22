@@ -27,7 +27,8 @@ pub const MAX_FIXTURES: usize = 16;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
 pub const MAX_ITEMS: usize = 16;
-/// Details one theme may expand to, checked before anything is placed.
+/// Details one theme may place in a host. Those that do not depend on the
+/// host's size are counted before anything is placed.
 pub const MAX_DETAILS: usize = 48;
 pub const MAX_REPEAT: i32 = 32;
 /// Nesting of repeat and scatter.
@@ -41,6 +42,8 @@ pub const KEEP: i32 = 100;
 /// HEADROOM, so the middle of every room and corridor stays walkable.
 pub const BAND: i32 = 60;
 pub const HEADROOM: i32 = 200;
+/// A `fill` leaves a free stretch shorter than this empty.
+pub const MIN_STRETCH: i32 = 20;
 /// A boost's reserved space: the body standing on it.
 pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
 pub const DECOR_VERSION: i16 = 1;
@@ -482,12 +485,20 @@ pub enum ObjectDef {
     Weapon { weapon: String, room: String, at: [i32; 3] },
 }
 
+/// One extent of a fixture box: written in centimetres, or `"span"`, which
+/// takes the length its placement offers and adds `Span`'s own.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Extent {
+    Cm(i32),
+    Span(i32),
+}
+
 /// One box of a fixture: centre of its base and its size, in the fixture's
 /// own frame, and its render layers.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FixtureBox {
     pub at: [i32; 3],
-    pub size: [i32; 3],
+    pub size: [Extent; 3],
     pub mat: [i8; 3],
 }
 
@@ -534,6 +545,49 @@ pub enum Item {
     /// `count` copies, each moved by a seeded offset within ±`spread` in
     /// 10 cm steps, redrawn while it would block a doorway or overlap.
     Scatter { count: i32, spread: [i32; 3], item: Box<Node> },
+    /// Copies of a `Place` along walls or the ceiling, as many as the host's
+    /// size takes. Only at the top of a theme.
+    Fill { along: Along, mode: Mode, skip: bool, item: Box<Node> },
+}
+
+/// The surfaces a `fill` runs along.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Along {
+    Sides,
+    Ends,
+    Walls,
+    Ceiling,
+}
+
+impl Along {
+    const NAMES: [(&'static str, Along); 4] =
+        [("sides", Along::Sides), ("ends", Along::Ends), ("walls", Along::Walls), ("ceiling", Along::Ceiling)];
+
+    fn name(self) -> &'static str {
+        Along::NAMES.iter().find(|(_, a)| *a == self).unwrap().0
+    }
+
+    /// Indices into `Frame::surface`. A corridor has no end walls.
+    fn surfaces(self, corridor: bool) -> &'static [usize] {
+        match self {
+            Along::Walls if !corridor => &[0, 1, 2, 3],
+            Along::Sides | Along::Walls => &[0, 1],
+            Along::Ends if corridor => &[],
+            Along::Ends => &[2, 3],
+            Along::Ceiling => &[4],
+        }
+    }
+}
+
+/// How a `fill` divides a surface.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Mode {
+    /// Copies this many centimetres apart, centred, as many as fit.
+    Every(i32),
+    /// One copy in each gap an earlier fill of this fixture left.
+    Between(String),
+    /// One copy over each stretch free of doorways.
+    Stretch,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -544,10 +598,12 @@ pub struct Node {
 }
 
 impl Node {
-    /// Details this item places, before any is.
+    /// Details this item places, before any is. What a `fill` places depends
+    /// on the host, so it is counted there.
     fn count(&self) -> usize {
         match &self.item {
             Item::Place { .. } => 1,
+            Item::Fill { .. } => 0,
             Item::Repeat { count, item, .. } | Item::Scatter { count, item, .. } => *count as usize * item.count(),
         }
     }
@@ -887,7 +943,7 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 continue;
             };
             let at = b.triple("at", e);
-            let size = b.triple("size", e);
+            let size = b.need("size", e).and_then(|v| extents_of(v, file, &b.field("size"), e));
             let mat = b.string("material", e).and_then(|m| {
                 let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
                 if found.is_none() {
@@ -896,8 +952,14 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 }
                 found
             });
-            if let Some(size) = size.filter(|s| s.iter().any(|&n| n <= 0) || s[0] % 2 != 0 || s[1] % 2 != 0) {
-                e.at(file, &b.field("size"), format!("{size:?}: positive, with even X and Y extents"));
+            let cm = |x: Extent| match x { Extent::Cm(n) | Extent::Span(n) => n };
+            let bad = |s: &[Extent; 3]| s.iter().any(|x| matches!(x, Extent::Cm(..=0))) || cm(s[0]) % 2 != 0 || cm(s[1]) % 2 != 0;
+            if let Some(size) = size.filter(bad) {
+                let text = size.map(|x| match x {
+                    Extent::Cm(n) => n.to_string(),
+                    Extent::Span(n) => format!("span{n:+}"),
+                });
+                e.at(file, &b.field("size"), format!("[{}]: positive, with even X and Y extents", text.join(", ")));
                 ok = false;
             }
             b.finish(e);
@@ -923,6 +985,37 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
     o.finish(e);
     (ok).then_some(())?;
     Some(Fixture { id: id.into(), boxes, solid: solid?, light: light? })
+}
+
+/// A box's [X, Y, Z] size: centimetres, `"span"` or `{"span":n}`.
+fn extents_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[Extent; 3]> {
+    let Json::Array(items) = v else {
+        e.at(file, path, "expected [x, y, z] in centimetres");
+        return None;
+    };
+    if items.len() != 3 {
+        e.at(file, path, "expected [x, y, z] in centimetres");
+        return None;
+    }
+    let mut out = [Extent::Cm(0); 3];
+    for (i, item) in items.iter().enumerate() {
+        let path = format!("{path}[{i}]");
+        out[i] = match item {
+            Json::Str(s) if s == "span" => Extent::Span(0),
+            Json::Object(_) => {
+                let mut o = Obj::new(file, path, item, e)?;
+                let n = o.int("span", SIGNED, e);
+                o.finish(e);
+                Extent::Span(n?)
+            }
+            Json::Int(_) => Extent::Cm(int_of(item, SIGNED, file, &path, e)?),
+            _ => {
+                e.at(file, &path, "expected centimetres, \"span\" or {\"span\":n}");
+                return None;
+            }
+        };
+    }
+    Some(out)
 }
 
 fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
@@ -952,7 +1045,7 @@ fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -
             ok = false;
         }
         for (i, iv) in list.iter().enumerate() {
-            match item(file, &format!("items[{i}]"), iv, 1, fixtures, e) {
+            match item(file, &format!("items[{i}]"), iv, 1, false, fixtures, e) {
                 Some(n) => items.push(n),
                 None => ok = false,
             }
@@ -967,16 +1060,25 @@ fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -
     ok.then(|| Theme { id: id.into(), file: file.into(), items })
 }
 
-fn item(file: &str, path: &str, v: &Json, depth: usize, fixtures: &[Fixture], e: &mut Errors) -> Option<Node> {
+/// `filled` items are placed by a `fill`: it owns the frame and the position
+/// along the surface.
+fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: &[Fixture], e: &mut Errors) -> Option<Node> {
     let mut o = Obj::new(file, path.into(), v, e)?;
     let op = o.string("op", e)?;
     let item = match op.as_str() {
         "light" | "prefab" => {
             let light = op == "light";
             let fixture = if light { o.id("fixture", e) } else { o.id("id", e) };
-            let at = o.triple("at", e);
+            let at = if filled { o.triple_opt("at", e).map(|at| at.unwrap_or([0; 3])) } else { o.triple("at", e) };
+            if filled && at.is_some_and(|at| at[1] != 0) {
+                e.at(file, &o.field("at"), "the fill sets the position along the surface: Y must be 0");
+            }
             let anchor = match o.get("anchor") {
                 None => Some([0, 0, -1]),
+                Some(_) if filled => {
+                    e.at(file, &o.field("anchor"), "a fill places its item on the surface: use `at`");
+                    None
+                }
                 Some(v) => match v {
                     Json::Array(a) if a.len() == 3 && a.iter().all(|n| matches!(n, Json::Int(-1..=1))) => {
                         Some([0, 1, 2].map(|k| if let Json::Int(n) = a[k] { n as i32 } else { 0 }))
@@ -1036,7 +1138,7 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, fixtures: &[Fixture], e:
                     e.at(file, &o.field("item"), format!("nested deeper than {MAX_DEPTH}"));
                     None
                 }
-                Some(v) => item(file, &o.field("item"), v, depth + 1, fixtures, e),
+                Some(v) => item(file, &o.field("item"), v, depth + 1, false, fixtures, e),
                 None => None,
             };
             match (count, vector, child) {
@@ -1045,8 +1147,55 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, fixtures: &[Fixture], e:
                 _ => None,
             }
         }
+        "fill" if depth > 1 => {
+            e.at(file, &o.field("op"), "`fill` stands on its own in `items`, not inside another item");
+            return None;
+        }
+        "fill" => {
+            let along = o.string("along", e).and_then(|a| {
+                let found = Along::NAMES.iter().find(|(name, _)| *name == a).map(|(_, along)| *along);
+                if found.is_none() {
+                    e.at(file, &o.field("along"), format!("unknown surface `{a}`: sides, ends, walls or ceiling"));
+                }
+                found
+            });
+            let every = match o.get("every") {
+                None => Some(None),
+                Some(_) => o.int("every", LENGTH, e).map(Some),
+            };
+            let mode = match (every, o.id_opt("between", e)) {
+                (Some(Some(_)), Some(Some(_))) => {
+                    e.at(file, &o.field("between"), "use `every` or `between`, not both");
+                    None
+                }
+                (Some(Some(n)), Some(None)) => Some(Mode::Every(n)),
+                (Some(None), Some(Some(id))) => Some(Mode::Between(id)),
+                (Some(None), Some(None)) => Some(Mode::Stretch),
+                _ => None,
+            };
+            let skip = match o.get("skip") {
+                None => Some(false),
+                Some(Json::Str(s)) if s == "blocked" => Some(true),
+                Some(_) => {
+                    e.at(file, &o.field("skip"), "expected \"blocked\"");
+                    None
+                }
+            };
+            let child = o.need("item", e).and_then(|v| item(file, &o.field("item"), v, depth + 1, true, fixtures, e));
+            let child = child.filter(|c| {
+                let leaf = matches!(c.item, Item::Place { .. });
+                if !leaf {
+                    e.at(file, &o.field("item"), "a fill copies one `light` or `prefab`");
+                }
+                leaf
+            });
+            match (along, mode, skip, child) {
+                (Some(along), Some(mode), Some(skip), Some(child)) => Some(Item::Fill { along, mode, skip, item: Box::new(child) }),
+                _ => None,
+            }
+        }
         other => {
-            e.at(file, &o.field("op"), format!("unknown operation `{other}`: light, prefab, repeat or scatter"));
+            e.at(file, &o.field("op"), format!("unknown operation `{other}`: light, prefab, repeat, scatter or fill"));
             None
         }
     };
@@ -1542,6 +1691,8 @@ pub struct Compiled {
     pub themed: Vec<(usize, String, u16)>,
     pub lights: Vec<Light>,
     pub placements: Vec<Placement>,
+    /// What a `fill` left out.
+    pub skipped: Vec<Skipped>,
     /// The graph's parts without the lamps of rooms that bring their own
     /// lights, then every placed detail.
     pub parts: Vec<Part>,
@@ -1570,6 +1721,44 @@ pub struct Placement {
     pub source: String,
 }
 
+/// A copy a `fill` left out, or a stretch it left empty.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Skipped {
+    pub host: usize,
+    /// Theme file and item that asked for it.
+    pub source: String,
+    pub why: String,
+}
+
+/// A space of a host that details must leave free.
+struct Keep {
+    space: [i32; 6],
+    why: String,
+    /// A doorway's, which also shortens the stretches of a `fill`.
+    doorway: bool,
+}
+
+/// A wall or the ceiling as a `fill` sees it. On a wall X = 0 is its face
+/// and +X points into the host, Y runs along it and Z starts at the floor.
+/// On the ceiling X = 0 is the centre line, Y the host's own and Z = 0 the
+/// ceiling.
+struct Surface {
+    /// Origin and quarter turn in the host's frame.
+    origin: [i32; 3],
+    turn: u8,
+    /// The part of Y a fill may use.
+    run: [i32; 2],
+}
+
+/// Why an item could not be placed. A `blocked` one hit a doorway, an object
+/// or another detail, or found too little room; `fill` may skip it and
+/// `scatter` draws again.
+struct Miss {
+    path: String,
+    message: String,
+    blocked: bool,
+}
+
 /// A host's local frame: floor centre, quarter turn, local [X, Y, Z]
 /// extents, and the spaces its details must leave free.
 struct Frame {
@@ -1580,7 +1769,8 @@ struct Frame {
     volume: [i32; 6],
     /// Local axes that end at walls a solid detail may stand against.
     band: [bool; 2],
-    keep: Vec<([i32; 6], String)>,
+    keep: Vec<Keep>,
+    corridor: bool,
 }
 
 impl Frame {
@@ -1588,6 +1778,63 @@ impl Frame {
         let [x, y] = graph::rotate([p[0], p[1]], self.turn);
         [self.origin[0] + x, self.origin[1] + y, self.origin[2] + p[2]]
     }
+
+    /// Surface `i`: the walls at low X, high X, low Y and high Y, then the
+    /// ceiling. A corridor's runs leave out the space kept at both ends.
+    fn surface(&self, i: usize) -> Surface {
+        let [w, l, h] = self.size;
+        let (origin, turn) = [([-w / 2, 0, 0], 0), ([w / 2, 0, 0], 2), ([0, -l / 2, 0], 1), ([0, l / 2, 0], 3), ([0, 0, h], 0)][i];
+        let half = if i == 2 || i == 3 { w / 2 } else { l / 2 - if self.corridor { KEEP } else { 0 } };
+        Surface { origin, turn, run: [-half, half] }
+    }
+
+    /// World bounds in a surface's frame.
+    fn on_surface(&self, s: &Surface, b: &[i32; 6]) -> [i32; 6] {
+        let local = |p: [i32; 3]| {
+            let [x, y] = graph::rotate([p[0] - self.origin[0], p[1] - self.origin[1]], (4 - self.turn) % 4);
+            let [x, y] = graph::rotate([x - s.origin[0], y - s.origin[1]], (4 - s.turn) % 4);
+            [x, y, p[2] - self.origin[2] - s.origin[2]]
+        };
+        bounds(local([b[0], b[1], b[2]]), local([b[3], b[4], b[5]]))
+    }
+}
+
+/// The box with corners `p` and `q`.
+fn bounds(p: [i32; 3], q: [i32; 3]) -> [i32; 6] {
+    [p[0].min(q[0]), p[1].min(q[1]), p[2].min(q[2]), p[0].max(q[0]), p[1].max(q[1]), p[2].max(q[2])]
+}
+
+/// A fixture box in its own frame with its spans worked out.
+struct Solved {
+    at: [i32; 3],
+    size: [i32; 3],
+}
+
+impl Solved {
+    /// Bounds after a quarter turn about the fixture's origin and a move.
+    fn bounds(&self, turn: u8, to: [i32; 3]) -> [i32; 6] {
+        let [cx, cy] = graph::rotate([self.at[0], self.at[1]], turn);
+        let [x, y] = if turn % 2 == 1 { [self.size[1], self.size[0]] } else { [self.size[0], self.size[1]] };
+        let lo = [to[0] + cx - x / 2, to[1] + cy - y / 2, to[2] + self.at[2]];
+        [lo[0], lo[1], lo[2], lo[0] + x, lo[1] + y, lo[2] + self.size[2]]
+    }
+}
+
+/// `run` without `cuts`, in order. Empty stretches are left out.
+fn stretches(run: [i32; 2], cuts: &[[i32; 2]]) -> Vec<[i32; 2]> {
+    let mut cuts = cuts.to_vec();
+    cuts.sort();
+    let (mut out, mut from) = (vec![], run[0]);
+    for [lo, hi] in cuts {
+        if lo.min(run[1]) > from {
+            out.push([from, lo.min(run[1])]);
+        }
+        from = from.max(hi);
+    }
+    if run[1] > from {
+        out.push([from, run[1]]);
+    }
+    out
 }
 
 fn overlaps(a: &[i32; 6], b: &[i32; 6]) -> bool {
@@ -1618,6 +1865,8 @@ struct Placed<'a> {
     boxes: Vec<[i32; 6]>,
     emitter: Option<[i32; 3]>,
     solid: bool,
+    /// The surface a `fill` put it on and the stretch of it that it takes.
+    along: Option<(usize, [i32; 2])>,
 }
 
 /// A room's own seed, or one mixed from the map seed and the room ID, so
@@ -1838,6 +2087,7 @@ impl Catalog {
 
         let mut lights: Vec<Light> = vec![];
         let mut placements: Vec<Placement> = vec![];
+        let mut skipped: Vec<Skipped> = vec![];
         let mut details: Vec<Part> = vec![];
         let mut lit = vec![false; rooms];
         let mut themed = vec![];
@@ -1845,8 +2095,14 @@ impl Catalog {
             let frame = self.frame(&graph, &objects, h);
             let mut rng = Rng::new(seed);
             let mut placed: Vec<Placed> = vec![];
-            for node in &theme.items {
-                if let Err((path, message)) = self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed) {
+            for (i, node) in theme.items.iter().enumerate() {
+                let mut left = vec![];
+                let result = match &node.item {
+                    Item::Fill { .. } => self.fill(&frame, node, &theme.items[..i], &mut placed, &mut left),
+                    _ => self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed),
+                };
+                skipped.extend(left.into_iter().map(|why| Skipped { host: h, source: format!("{}: {}", theme.file, node.path), why }));
+                if let Err(Miss { path, message, .. }) = result {
                     e.at(&format!("{}: {path}", theme.file), "", format!("{message} in {} ({at})", frame.name));
                     break;
                 }
@@ -1941,6 +2197,7 @@ impl Catalog {
             themed,
             lights,
             placements,
+            skipped,
             parts,
             budget,
             secret: vec![],
@@ -1973,27 +2230,26 @@ impl Catalog {
                     _ => [c[k] - w, c[k] + w],
                 };
                 let ([x0, x1], [y0, y1]) = (span(0), span(1));
-                keep.push(([x0, y0, c[2], x1, y1, c[2] + o.height], format!("blocks the doorway `{}`", o.name)));
+                keep.push(Keep { space: [x0, y0, c[2], x1, y1, c[2] + o.height], why: format!("blocks the doorway `{}`", o.name), doorway: true });
             }
             for o in objects.iter().filter(|o| o.kind != ObjectKind::Door && o.index == h) {
                 let size = if o.kind == ObjectKind::Boost { BOOST_SPACE } else { o.size };
                 let lo = [o.at[0] - size[0] / 2, o.at[1] - size[1] / 2, o.at[2]];
-                keep.push(([lo[0], lo[1], lo[2], lo[0] + size[0], lo[1] + size[1], lo[2] + size[2]], format!("overlaps object `{}`", o.id)));
+                let space = [lo[0], lo[1], lo[2], lo[0] + size[0], lo[1] + size[1], lo[2] + size[2]];
+                keep.push(Keep { space, why: format!("overlaps object `{}`", o.id), doorway: false });
             }
             let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
-            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], keep }
+            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], keep, corridor: false }
         } else {
             let c = &graph.connectors[h - rooms];
             let v = c.volume();
             let turn = (0..4).find(|&t| graph::rotate([0, 1], t) == c.dir).unwrap();
             let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, c.start[2]];
-            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], keep: vec![] };
+            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], keep: vec![], corridor: true };
             for end in [-1, 1] {
                 let a = frame.world([-c.width / 2, end * c.run / 2, 0]);
                 let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), c.clearance]);
-                let lo = [0, 1, 2].map(|k| a[k].min(b[k]));
-                let hi = [0, 1, 2].map(|k| a[k].max(b[k]));
-                keep.push(([lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], "blocks the corridor's end".to_string()));
+                keep.push(Keep { space: bounds(a, b), why: "blocks the corridor's end".to_string(), doorway: false });
             }
             let (from, to) = (&graph.openings[c.from], &graph.openings[c.to]);
             let name = format!("corridor `{}.{}` → `{}.{}`", graph.rooms[from.room].id, from.name, graph.rooms[to.room].id, to.name);
@@ -2001,56 +2257,87 @@ impl Catalog {
         }
     }
 
-    /// Expand one item into `out`, checking each placement against what is
-    /// already there. A scatter copy that does not fit is drawn again.
-    fn expand_node<'a>(&'a self, f: &Frame, node: &'a Node, off: [i32; 3], rng: &mut Rng, out: &mut Vec<Placed<'a>>) -> Result<(), (String, String)> {
+    /// A fixture's boxes with each span replaced by what `span` offers on
+    /// that axis, if anything.
+    fn solve(node: &Node, fx: &Fixture, span: [Option<i32>; 3]) -> Result<Vec<Solved>, Miss> {
+        let fail = |message: String| Err(Miss { path: node.path.clone(), message, blocked: false });
+        let mut out = vec![];
+        for (i, b) in fx.boxes.iter().enumerate() {
+            let mut size = [0; 3];
+            for k in 0..3 {
+                size[k] = match (b.size[k], span[k]) {
+                    (Extent::Cm(n), _) => n,
+                    (Extent::Span(_), None) => return fail(format!("`{}`: nothing defines the {} span of boxes[{i}]", fx.id, ["X", "Y", "Z"][k])),
+                    (Extent::Span(d), Some(n)) if n + d <= 0 => {
+                        return fail(format!("`{}`: the {} span of boxes[{i}] is {} cm, {n}{d:+}", fx.id, ["X", "Y", "Z"][k], n + d));
+                    }
+                    (Extent::Span(d), Some(n)) => n + d,
+                };
+            }
+            out.push(Solved { at: b.at, size });
+        }
+        Ok(out)
+    }
+
+    /// Place a fixture at `p` in the host's frame, checking it against the
+    /// host and what is already there.
+    fn place<'a>(&self, f: &Frame, node: &'a Node, fx: &'a Fixture, solved: &[Solved], p: [i32; 3], turn: u8, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
+        let Item::Place { solid, .. } = &node.item else { unreachable!() };
+        let boxes: Vec<[i32; 6]> = solved
+            .iter()
+            .map(|b| {
+                let b = b.bounds(turn, p);
+                bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]))
+            })
+            .collect();
+        let emitter = fx.light.map(|l| {
+            let [x, y] = graph::rotate([l.at[0], l.at[1]], turn);
+            f.world([p[0] + x, p[1] + y, p[2] + l.at[2]])
+        });
+        let solid = solid.unwrap_or(fx.solid);
+        let miss = |m: String, blocked: bool| Err(Miss { path: node.path.clone(), message: format!("`{}` at {p:?} {m}", fx.id), blocked });
+        if out.len() == MAX_DETAILS {
+            return miss(format!("is one too many: a theme places at most {MAX_DETAILS} details in a host"), false);
+        }
+        let v = &f.volume;
+        for b in &boxes {
+            if (0..3).any(|k| b[k] < v[k] || b[k + 3] > v[k + 3]) {
+                return miss("leaves the clear volume".into(), false);
+            }
+            if let Some(k) = f.keep.iter().find(|k| overlaps(&k.space, b)) {
+                return miss(k.why.clone(), true);
+            }
+            let near = |k: usize| b[k + 3] <= v[k] + BAND || b[k] >= v[k + 3] - BAND;
+            // Local X and Y bands, turned into world axes.
+            let axis = |local: usize| if f.turn % 2 == 1 { 1 - local } else { local };
+            let banded = (0..2).any(|l| f.band[l] && near(axis(l)));
+            if solid && !banded && b[2] < v[2] + HEADROOM {
+                return miss(format!("is solid in the walking space: keep it within {BAND} cm of a wall or {HEADROOM} cm above the floor"), false);
+            }
+            if let Some(q) = out.iter().find(|q| q.boxes.iter().any(|c| overlaps(c, b))) {
+                return miss(format!("overlaps `{}` from {}", q.fixture.id, q.node.path), true);
+            }
+        }
+        if let Some(at) = emitter {
+            if (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
+                return miss("emits light outside the clear volume".into(), false);
+            }
+        }
+        out.push(Placed { fixture: fx, node, boxes, emitter, solid, along: None });
+        Ok(())
+    }
+
+    /// Expand one item into `out`. A scatter copy that does not fit is drawn
+    /// again.
+    fn expand_node<'a>(&'a self, f: &Frame, node: &'a Node, off: [i32; 3], rng: &mut Rng, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
         match &node.item {
-            Item::Place { fixture, at, anchor, turn, solid, .. } => {
+            Item::Place { fixture, at, anchor, turn, .. } => {
                 let fx = self.fixture(fixture).expect("checked at load");
                 let p = [0, 1, 2].map(|k| {
                     let half = if k == 2 { (anchor[2] + 1) * f.size[2] / 2 } else { anchor[k] * f.size[k] / 2 };
                     half + at[k] + off[k]
                 });
-                let mut boxes = vec![];
-                for b in &fx.boxes {
-                    let [cx, cy] = graph::rotate([b.at[0], b.at[1]], *turn);
-                    let s = if turn % 2 == 1 { [b.size[1], b.size[0]] } else { [b.size[0], b.size[1]] };
-                    let lo = f.world([p[0] + cx - s[0] / 2, p[1] + cy - s[1] / 2, p[2] + b.at[2]]);
-                    let hi = f.world([p[0] + cx + s[0] / 2, p[1] + cy + s[1] / 2, p[2] + b.at[2] + b.size[2]]);
-                    boxes.push([lo[0].min(hi[0]), lo[1].min(hi[1]), lo[2], lo[0].max(hi[0]), lo[1].max(hi[1]), hi[2]]);
-                }
-                let emitter = fx.light.map(|l| {
-                    let [x, y] = graph::rotate([l.at[0], l.at[1]], *turn);
-                    f.world([p[0] + x, p[1] + y, p[2] + l.at[2]])
-                });
-                let solid = solid.unwrap_or(fx.solid);
-                let fail = |m: String| Err((node.path.clone(), format!("`{fixture}` at {p:?} {m}")));
-                let v = &f.volume;
-                for b in &boxes {
-                    if (0..3).any(|k| b[k] < v[k] || b[k + 3] > v[k + 3]) {
-                        return fail("leaves the clear volume".into());
-                    }
-                    if let Some((_, why)) = f.keep.iter().find(|(k, _)| overlaps(k, b)) {
-                        return fail(why.clone());
-                    }
-                    let near = |k: usize| b[k + 3] <= v[k] + BAND || b[k] >= v[k + 3] - BAND;
-                    // Local X and Y bands, turned into world axes.
-                    let axis = |local: usize| if f.turn % 2 == 1 { 1 - local } else { local };
-                    let banded = (0..2).any(|l| f.band[l] && near(axis(l)));
-                    if solid && !banded && b[2] < v[2] + HEADROOM {
-                        return fail(format!("is solid in the walking space: keep it within {BAND} cm of a wall or {HEADROOM} cm above the floor"));
-                    }
-                    if let Some(q) = out.iter().find(|q| q.boxes.iter().any(|c| overlaps(c, b))) {
-                        return fail(format!("overlaps `{}` from {}", q.fixture.id, q.node.path));
-                    }
-                }
-                if let Some(at) = emitter {
-                    if (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
-                        return fail("emits light outside the clear volume".into());
-                    }
-                }
-                out.push(Placed { fixture: fx, node, boxes, emitter, solid });
-                Ok(())
+                self.place(f, node, fx, &Self::solve(node, fx, [None, None, Some(f.size[2])])?, p, *turn, out)
             }
             Item::Repeat { count, offset, item } => {
                 for k in 0..*count {
@@ -2069,19 +2356,137 @@ impl Catalog {
                                 last = None;
                                 break;
                             }
-                            Err(err) => {
+                            Err(miss) => {
                                 out.truncate(mark);
-                                last = Some(err.1);
+                                last = Some(miss.message);
                             }
                         }
                     }
                     if let Some(m) = last {
-                        return Err((node.path.clone(), format!("copy {k} found no free place in {SCATTER_TRIES} tries; the last: {m}")));
+                        let message = format!("copy {k} found no free place in {SCATTER_TRIES} tries; the last: {m}");
+                        return Err(Miss { path: node.path.clone(), message, blocked: false });
                     }
                 }
                 Ok(())
             }
+            Item::Fill { .. } => unreachable!("only at the top of a theme"),
         }
+    }
+
+    /// Expand a `fill` into `out`: work out where its copies go on each
+    /// surface, then place them like any other item. `earlier` holds the
+    /// theme's items before it. `left` takes what is left out and why.
+    fn fill<'a>(&'a self, f: &Frame, node: &'a Node, earlier: &[Node], out: &mut Vec<Placed<'a>>, left: &mut Vec<String>) -> Result<(), Miss> {
+        let Item::Fill { along, mode, skip, item } = &node.item else { unreachable!() };
+        let Item::Place { fixture, at, turn, .. } = &item.item else { unreachable!() };
+        let fx = self.fixture(fixture).expect("checked at load");
+        let fail = |message: String, blocked: bool| Err(Miss { path: node.path.clone(), message, blocked });
+        let surfaces = along.surfaces(f.corridor);
+        if surfaces.is_empty() {
+            return fail("a corridor has no end walls: use `sides` or `walls`".into(), false);
+        }
+        if let Mode::Between(id) = mode {
+            let matches = |n: &Node| match &n.item {
+                Item::Fill { along, item, .. } => {
+                    matches!(&item.item, Item::Place { fixture, .. } if fixture == id)
+                        && along.surfaces(f.corridor).iter().any(|s| surfaces.contains(s))
+                }
+                _ => false,
+            };
+            if !earlier.iter().any(matches) {
+                return fail(format!("no earlier fill places `{id}` along the {}", along.name()), false);
+            }
+        }
+        for &i in surfaces {
+            let s = f.surface(i);
+            // Spans follow the fixture's own axes. After a quarter turn its Y
+            // no longer runs along the surface.
+            let straight = turn % 2 == 0;
+            let solve = |y: Option<i32>| {
+                Self::solve(item, fx, [(i == 4 && straight).then_some(f.size[0]), y.filter(|_| straight), Some(f.size[2])])
+            };
+            let sides = |solved: &[Solved]| solved.iter().map(|b| b.bounds(*turn, *at)).collect::<Vec<_>>();
+            let reach = |b: &[[i32; 6]]| [b.iter().map(|b| b[1]).min().unwrap(), b.iter().map(|b| b[4]).max().unwrap()];
+            // The cross-section does not depend on the length along Y, so
+            // any positive one gives it.
+            let across = match mode {
+                Mode::Every(_) => sides(&solve(None)?),
+                _ => {
+                    let longest = fx.boxes.iter().map(|b| if let Extent::Span(d) = b.size[1] { 2 - d } else { 2 }).max().unwrap();
+                    sides(&solve(Some(longest.max(2)))?)
+                }
+            };
+            let mut run = s.run;
+            if i == 2 || i == 3 {
+                // The sides run into the corner; an end stops short of it by
+                // the item's own depth.
+                let depth = across.iter().map(|b| b[3]).max().unwrap().max(0);
+                run = [run[0] + depth, run[1] - depth];
+            }
+            let at_y = |y: i32| {
+                let [x, y] = graph::rotate([at[0], y], s.turn);
+                [s.origin[0] + x, s.origin[1] + y, s.origin[2] + at[2]]
+            };
+            // Each copy's boxes and the position of its origin along Y.
+            let mut copies: Vec<(Vec<Solved>, i32)> = vec![];
+            if let Mode::Every(every) = mode {
+                let [lo, hi] = reach(&across);
+                let (length, free) = (hi - lo, run[1] - run[0]);
+                if *every < length {
+                    return fail(format!("`{}` is {length} cm long: `every` {every} is less", fx.id), false);
+                }
+                if length > free {
+                    left.push(format!("`{}` at {:?} is {length} cm long, in {} cm", fx.id, at_y(0), free.max(0)));
+                    continue;
+                }
+                let n = (free - length) / every;
+                let first = run[0] + (free - length - n * every) / 2 - lo;
+                for k in 0..=n {
+                    copies.push((solve(None)?, first + k * every));
+                }
+            } else {
+                let mut cuts: Vec<[i32; 2]> = vec![];
+                for k in f.keep.iter().filter(|k| k.doorway) {
+                    let d = f.on_surface(&s, &k.space);
+                    if across.iter().any(|b| b[0] < d[3] && d[0] < b[3] && b[2] < d[5] && d[2] < b[5]) {
+                        cuts.push([d[1], d[4]]);
+                    }
+                }
+                if let Mode::Between(id) = mode {
+                    cuts.extend(out.iter().filter(|p| p.fixture.id == *id).filter_map(|p| p.along).filter(|a| a.0 == i).map(|a| a.1));
+                }
+                for [lo, hi] in stretches(run, &cuts) {
+                    let free = hi - lo;
+                    if free < MIN_STRETCH {
+                        left.push(format!("`{}` at {:?} has {free} cm, under {MIN_STRETCH} cm", fx.id, at_y((lo + hi) / 2)));
+                        continue;
+                    }
+                    // X and Y extents are even, so an odd centimetre is left over.
+                    let solved = solve(Some(free & !1))?;
+                    let [a, b] = reach(&sides(&solved));
+                    if b - a > free {
+                        let why = format!("`{}` at {:?} is {} cm long, in {free} cm", fx.id, at_y((lo + hi) / 2), b - a);
+                        if !skip {
+                            return fail(why, true);
+                        }
+                        left.push(why);
+                        continue;
+                    }
+                    copies.push((solved, lo + (free - (b - a)) / 2 - a));
+                }
+            }
+            for (solved, y) in copies {
+                match self.place(f, item, fx, &solved, at_y(y), (s.turn + turn) % 4, out) {
+                    Ok(()) => {
+                        let [a, b] = reach(&sides(&solved));
+                        out.last_mut().unwrap().along = Some((i, [y + a, y + b]));
+                    }
+                    Err(miss) if *skip && miss.blocked => left.push(miss.message),
+                    Err(miss) => return Err(miss),
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -2240,6 +2645,9 @@ impl Compiled {
         for p in &self.placements {
             let b = p.boxes[0];
             writeln!(s, "DETAIL  {}  fixture={}  at={}  solid={}  boxes={}", self.host_name(p.host), p.fixture, v([b[0], b[1], b[2]]), p.solid as u8, p.boxes.len()).unwrap();
+        }
+        for k in &self.skipped {
+            writeln!(s, "SKIPPED {}  {}: {}", self.host_name(k.host), k.source, k.why).unwrap();
         }
         let mut busiest = (0, 0, String::new());
         for h in 0..self.hosts.len() {
@@ -2755,7 +3163,7 @@ mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip");
         assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
@@ -2833,7 +3241,12 @@ mod tests {
     #[test]
     fn placements_turn_and_move_with_their_host() {
         let c = catalog();
-        let src = c.map("crossing").unwrap();
+        turns_with_its_host(&c, c.map("crossing").unwrap());
+        let (c, src) = dressed(FRAMES);
+        turns_with_its_host(&c, &src);
+    }
+
+    fn turns_with_its_host(c: &Catalog, src: &MapSource) {
         let base = c.compile(src).unwrap();
         for turn in 0..4 {
             let offset = [700, -300, 100];
@@ -2857,6 +3270,202 @@ mod tests {
                 assert_eq!((place(a.at), a.cover), (b.at, b.cover));
             }
         }
+    }
+
+    /// The theme of #219: rib and beam frames with strips between them.
+    const FRAMES: &str = r#"[
+        {"op":"fill","along":"sides","every":400,"skip":"blocked","item":{"op":"prefab","id":"rib"}},
+        {"op":"fill","along":"ceiling","every":400,"skip":"blocked","item":{"op":"prefab","id":"beam","at":[0,0,-40]}},
+        {"op":"fill","along":"walls","between":"rib","item":{"op":"prefab","id":"wall-strip","at":[0,0,112]}}
+    ]"#;
+
+    /// Pipes 60 cm off a wall, 12 cm in radius, as #221 plans them.
+    const RUN: &str = r#"{"version":1,"id":"run","boxes":[{"at":[60,0,252],"size":[24,"span",24],"material":"steel"}]}"#;
+
+    /// The catalog with a theme `test` of these items, and the terminal with
+    /// that theme on every room and corridor.
+    fn dressed(items: &str) -> (Catalog, MapSource) {
+        let mut c = catalog();
+        let mut e = Errors::default();
+        c.fixtures.push(fixture("run.json", &parse(RUN).unwrap(), "run", &mut e).unwrap());
+        let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
+        let t = theme("test.json", &v, "test", &c.fixtures, &mut e);
+        assert!(e.0.is_empty(), "{:#?}", e.0);
+        c.themes.push(t.unwrap());
+        let mut src = c.map("terminal").unwrap().clone();
+        src.themes.iter_mut().for_each(|t| *t = Some("test".into()));
+        for (t, edge) in src.connection_themes.iter_mut().zip(&src.map.connections) {
+            *t = matches!(edge.op, Op::Corridor { .. }).then(|| "test".into());
+        }
+        (c, src)
+    }
+
+    /// The stretches of a wall that a fixture's copies take, in order and
+    /// from the wall's centre. `wall` is the index of the bound it lies on:
+    /// 0 west, 1 south, 3 east, 4 north.
+    fn along(c: &Compiled, h: usize, fixture: &str, wall: usize) -> Vec<[i32; 2]> {
+        let (v, y) = (c.hosts[h].volume, 1 - wall % 3);
+        let mid = (v[y] + v[y + 3]) / 2;
+        let mut out: Vec<[i32; 2]> = c
+            .placements
+            .iter()
+            // A strip on another wall may end at this one: it reaches further out.
+            .filter(|p| p.host == h && p.fixture == fixture && p.boxes[0][wall] == v[wall] && p.boxes.iter().all(|b| b[wall % 3 + 3] - b[wall % 3] <= BAND))
+            .map(|p| [p.boxes.iter().map(|b| b[y]).min().unwrap() - mid, p.boxes.iter().map(|b| b[y + 3]).max().unwrap() - mid])
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_fill_fits_every_room_size() {
+        let (c, src) = dressed(FRAMES);
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let ribs = |h: &str, wall| along(&m, host(&m, h), "rib", wall).iter().map(|r| (r[0] + r[1]) / 2).collect::<Vec<_>>();
+        let strips = |h: &str, wall| along(&m, host(&m, h), "wall-strip", wall).iter().map(|r| r[1] - r[0]).collect::<Vec<_>>();
+        let (west, south, east, north) = (0, 1, 3, 4);
+        for wall in [west, east] {
+            assert_eq!((ribs("cargo", wall), strips("cargo", wall)), (vec![-400, 0, 400], vec![160, 320, 320, 160]));
+            // A 600 cm corridor keeps 100 cm clear at each end.
+            assert_eq!((ribs("a.n>node.s", wall), strips("a.n>node.s", wall)), (vec![0], vec![160, 160]));
+        }
+        for wall in [south, north] {
+            assert_eq!((ribs("cargo", wall), strips("cargo", wall)), (vec![], vec![344, 344]));
+        }
+        assert_eq!((ribs("fork", east), strips("fork", east)), (vec![-200, 200], vec![60, 320, 60]));
+        // The 10 cm gaps beside the doorway stay empty.
+        assert_eq!((ribs("fork", west), strips("fork", west)), (vec![-200, 200], vec![60, 60]));
+        assert_eq!((ribs("store", east), strips("store", east)), (vec![], vec![100, 100]));
+        // The hall's 21 details, with beams that span between the ribs.
+        let hall = host(&m, "cargo");
+        assert_eq!(m.placements.iter().filter(|p| p.host == hall).count(), 21);
+        let beams: Vec<_> = m.placements.iter().filter(|p| p.host == hall && p.fixture == "beam").map(|p| p.boxes[0]).collect();
+        assert_eq!(beams.iter().map(|b| (b[1] + b[4]) / 2 - 1500).collect::<Vec<_>>(), [-400, 0, 400]);
+        assert!(beams.iter().all(|b| b[3] - b[0] == 908 && b[5] == 600));
+    }
+
+    #[test]
+    fn filled_frames_line_up_and_leave_doorways_clear() {
+        let (c, src) = dressed(FRAMES);
+        // Compiling also walks every dressed room and both routes.
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let grid = |h: &str| match h {
+            "cargo" => vec![-400, 0, 400],
+            "store" | "fork.n>cargo.s" | "cargo.n>join.s" | "a.n>node.s" | "node.n>b.s" => vec![0],
+            _ => vec![-200, 200],
+        };
+        let mut framed = 0;
+        for &(h, _, _) in &m.themed {
+            let name = m.host_name(h);
+            let v = m.hosts[h].volume;
+            let mid = (v[1] + v[4]) / 2;
+            let y = |b: &[i32; 6]| (b[1] + b[4]) / 2 - mid;
+            let of = |f: &str| m.placements.iter().filter(|p| p.host == h && p.fixture == f).map(|p| p.boxes[0]).collect::<Vec<_>>();
+            let (ribs, beams) = (of("rib"), of("beam"));
+            assert!(ribs.iter().chain(&beams).all(|b| grid(&name).contains(&y(b))), "{name}");
+            // Where a rib meets a beam, it reaches the ceiling and the
+            // beam ends at its inner face.
+            for r in &ribs {
+                assert_eq!((r[2], r[5]), (v[2], v[5]), "{name}");
+                for b in beams.iter().filter(|b| y(b) == y(r)) {
+                    assert!(r[3] == b[0] || r[0] == b[3], "{name}: {r:?} {b:?}");
+                    framed += 1;
+                }
+            }
+            for p in m.placements.iter().filter(|p| p.host == h) {
+                for k in &c.frame(&m.graph, &m.objects, h).keep {
+                    assert!(!p.boxes.iter().any(|b| overlaps(&k.space, b)), "{name}: {} {}", p.fixture, k.why);
+                }
+            }
+        }
+        assert_eq!(m.themed.len(), 12);
+        assert!(framed > 20, "{framed}");
+        // Nothing disappears silently.
+        let listing = m.listing();
+        for line in [
+            "SKIPPED store  test.json: items[0]: `rib` at [200, 0, 0] blocks the doorway `e`",
+            "SKIPPED fork  test.json: items[2]: `wall-strip` at [-300, -155, 112] has 10 cm, under 20 cm",
+        ] {
+            assert!(listing.contains(line), "`{line}` not in {listing}");
+        }
+    }
+
+    #[test]
+    fn a_fill_without_spacing_covers_each_free_stretch() {
+        let pipes = r#"[{"op":"fill","along":"sides","item":{"op":"prefab","id":"run"}}]"#;
+        let (c, src) = dressed(pipes);
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let runs = |h: &str| {
+            let h = host(&m, h);
+            let v = m.hosts[h].volume;
+            let mut out: Vec<_> = m.placements.iter().filter(|p| p.host == h).map(|p| p.boxes[0]).map(|b| [b[0] - v[0], b[1] - v[1], b[4] - v[1]]).collect();
+            out.sort();
+            out
+        };
+        // The west doorway of the fork cuts the run in two.
+        assert_eq!(runs("fork"), [[48, 0, 150], [48, 450, 600], [528, 0, 600]]);
+        // The node is so narrow that its end doorways' clear space reaches
+        // the pipes, so they stop 100 cm short.
+        assert_eq!(runs("node"), [[48, 100, 200], [48, 400, 500], [328, 100, 500]]);
+        assert_eq!(runs("cargo"), [[48, 0, 1200], [928, 0, 1200]]);
+        // Ends stop short of the corner by the pipe's reach.
+        let (c, mut src) = dressed(&pipes.replace("sides", "walls"));
+        src.connection_themes.iter_mut().for_each(|t| *t = None);
+        src.themes.iter_mut().enumerate().filter(|(i, _)| src.map.rooms[*i].id != "vault").for_each(|(_, t)| *t = None);
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let north = m.placements.last().unwrap().boxes[0];
+        assert_eq!(north[3] - north[0], 800 - 2 * 72);
+        assert_eq!(stretches([0, 100], &[[40, 60], [50, 70], [-10, 5], [90, 200]]), [[5, 40], [70, 90]]);
+        assert_eq!(stretches([0, 100], &[[-10, 200]]), [[0; 2]; 0]);
+    }
+
+    #[test]
+    fn diagnose_fills_and_spans() {
+        let fails = |items: &str, expected: &str| {
+            let (c, src) = dressed(items);
+            let found: Vec<_> = c.compile(&src).unwrap_err().iter().map(|d| d.to_string()).collect();
+            assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+        };
+        let fill = |rest: &str, item: &str| format!("[{{\"op\":\"fill\",{rest},\"item\":{{\"op\":\"prefab\",{item}}}}}]");
+        let hall = "in room `cargo` (assets/maps/terminal.json: rooms[1].theme)";
+        fails(&fill("\"along\":\"walls\",\"between\":\"rib\"", "\"id\":\"wall-strip\""), &format!("test.json: items[0]: no earlier fill places `rib` along the walls {hall}"));
+        // Ribs on the sides leave no gaps on the ceiling.
+        let ceiling = FRAMES.replace("\"along\":\"walls\"", "\"along\":\"ceiling\"");
+        fails(&ceiling, &format!("test.json: items[2]: no earlier fill places `rib` along the ceiling {hall}"));
+        // Spans with nothing to define them: X on a wall, Y between evenly
+        // spaced copies, and Y outside a fill.
+        fails(&fill("\"along\":\"sides\",\"every\":400", "\"id\":\"beam\""), &format!("test.json: items[0].item: `beam`: nothing defines the X span of boxes[0] {hall}"));
+        fails(&fill("\"along\":\"sides\",\"every\":400", "\"id\":\"wall-strip\""), "`wall-strip`: nothing defines the Y span of boxes[0]");
+        fails("[{\"op\":\"prefab\",\"id\":\"wall-strip\",\"at\":[0,0,0]}]", &format!("test.json: items[0]: `wall-strip`: nothing defines the Y span of boxes[0] {hall}"));
+        fails(&fill("\"along\":\"sides\",\"every\":70", "\"id\":\"rib\""), &format!("test.json: items[0]: `rib` is 80 cm long: `every` 70 is less {hall}"));
+        // Without `skip` a blocked copy is an error, as for any other item.
+        fails(&fill("\"along\":\"sides\",\"every\":400", "\"id\":\"rib\""), "test.json: items[0].item: `rib` at [200, 0, 0] blocks the doorway `e` in room `store`");
+        fails(&fill("\"along\":\"ends\"", "\"id\":\"wall-strip\""), "test.json: items[0]: a corridor has no end walls: use `sides` or `walls` in corridor `fork.n` → `cargo.s`");
+        fails(&fill("\"along\":\"sides\",\"every\":20", "\"id\":\"service-sign\",\"at\":[5,0,0]"), "`service-sign` is 120 cm long");
+        fails(&fill("\"along\":\"sides\"", "\"id\":\"service-sign\",\"at\":[5,0,0]"), "test.json: items[0]: `service-sign` at [195, 150, 0] is 120 cm long, in 100 cm in room `store`");
+        // `skip` never hides a mistake in the theme itself.
+        fails(&fill("\"along\":\"sides\",\"every\":400,\"skip\":\"blocked\"", "\"id\":\"rib\",\"at\":[-10,0,0]"), "leaves the clear volume");
+        fails(&fill("\"along\":\"ceiling\",\"every\":20", "\"id\":\"panel\",\"turn\":1,\"at\":[0,0,-60]"), "is one too many: a theme places at most 48 details in a host");
+        // Other items count together with what a fill placed: 30 panels under
+        // the hall's ceiling leave room for 18 of these 30.
+        let mixed = r#"[{"op":"fill","along":"ceiling","every":40,"item":{"op":"prefab","id":"panel","turn":1,"at":[0,0,-60]}},
+            {"op":"repeat","count":30,"offset":[20,0,0],"item":{"op":"prefab","id":"panel","at":[-290,0,200]}}]"#;
+        fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
+        // A span that its own offset uses up.
+        rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
+            "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `a.n` → `node.s` (maps/terminal.json: connections[4][2].theme)");
+
+        // Mistakes in the sources, found before any host is known.
+        let duct = |to: &str, expected: &str| rejects(&[("themes/duct.json", "{\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", to)], &format!("maps/themes/duct.json: items[1]{expected}"));
+        duct("{\"op\":\"fill\",\"along\":\"floor\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}", ".along: unknown surface `floor`");
+        duct("{\"op\":\"fill\",\"along\":\"sides\",\"every\":400,\"between\":\"rib\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}", ".between: use `every` or `between`, not both");
+        duct("{\"op\":\"fill\",\"along\":\"sides\",\"skip\":true,\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}", ".skip: expected \"blocked\"");
+        duct("{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\",\"at\":[0,10,0]}}", ".item.at: the fill sets the position along the surface");
+        duct("{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\",\"anchor\":[0,0,1]}}", ".item.anchor: a fill places its item on the surface");
+        duct("{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,100],\"item\":{\"op\":\"prefab\",\"id\":\"rib\",\"at\":[0,0,0]}}}", ".item: a fill copies one `light` or `prefab`");
+        duct("{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,100],\"item\":{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}}", ".item.op: `fill` stands on its own");
+        rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-41}")], "maps/fixtures/wall-strip.json: boxes[0].size: [6, span-41, 12]: positive, with even X and Y extents");
+        rejects(&[("fixtures/wall-strip.json", "\"span\"", "\"full\"")], "maps/fixtures/wall-strip.json: boxes[0].size[1]: expected centimetres, \"span\" or {\"span\":n}");
     }
 
     #[test]
