@@ -2,12 +2,14 @@
 // Optional browser dependency: npm install --no-save --package-lock=false playwright
 import {createRequire} from 'node:module';
 import {mkdirSync, writeFileSync} from 'node:fs';
+import {layout} from './capture.mjs';
 import {shaderSource} from './glsl.mjs';
+import {fillLayout} from './layout.mjs';
 import {finishConstants} from './weapon-finishes.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = Object.entries(finishConstants()).reduce((text, [name, value]) => text.replaceAll(name, value), shaderSource('gun.frag'))
+const shader = Object.entries(finishConstants()).reduce((text, [name, value]) => text.replaceAll(name, value), fillLayout(shaderSource('gun.frag'), layout))
   .replaceAll('GLASS_AXIS', 'vec2(0)')
   .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
   .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
@@ -17,7 +19,7 @@ const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {
   const page = await browser.newPage();
-  const result = await page.evaluate(shader => {
+  const result = await page.evaluate(({shader, depth}) => {
     const gl = document.createElement('canvas').getContext('webgl2');
     if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw Error('float WebGL2 target unavailable');
     const vertex = `#version 300 es
@@ -60,7 +62,7 @@ try {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 198, 107, 255]));
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(gl.getUniformLocation(program, 'D'), 1);
-    gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, 4.7);
+    gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, depth);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
     // One white panel in the direction of the fixed key light gun.frag used
@@ -127,7 +129,7 @@ try {
     return {angles, ids, glass, screen, sweep: Object.fromEntries(ids.map(id =>
       [id, angles.map(angle => sample(id, normal(angle)))])),
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
-  }, shader);
+  }, {shader, depth: layout.GUN_DEPTH});
   // As on screen: exposure, ACES and gamma from tone.glsl.
   const rgb = p => p.slice(0, 3).map(x => (x *= 1.8, Math.min(1, x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14)) ** (1 / 2.2)));
   for (const [id, row] of Object.entries(result.sweep)) {

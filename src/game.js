@@ -100,14 +100,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.generateMipmap(D);
   if (DIAGNOSTICS) globalThis.capture.filter(gl, af, D);
-  image(5, 'C', PTR_CONTACT, 256, 512);
+  image(5, 'C', PTR_CONTACT, CONTACT_W, CONTACT_H);
   gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
 
   // Bounce light: a grid of probes (see lib.rs), blended by the hardware.
   const T3 = gl.TEXTURE_3D;
   gl.activeTexture(gl.TEXTURE3);
   gl.bindTexture(T3, gl.createTexture());
-  gl.texImage3D(T3, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+  gl.texImage3D(T3, 0, gl.RGBA16F, 3 * PROBE_X, PROBE_Y, PROBE_Z, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 3 * PROBE_X * PROBE_Y * PROBE_Z * 4));
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.uniform1i(u('I'), 3);
 
@@ -263,10 +263,10 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     // The layout and Rust's scope place the muzzle; Rust commits and launches
     // the shot itself, so drawing can never fire or move a bolt.
     e.aim_pose(narrow(w, h));
-    const weapon = e.weapon_update(now), cooling = weapon >>> 10 & 1, hud = e.weapon_hud();
-    if (weapon >>> 29 != slot) {
-      select(slot, weapon >>> 29);
-      slot = weapon >>> 29;
+    const weapon = e.weapon_update(now), cooling = weapon >>> STATE_RELOADING & 1, hud = e.weapon_hud();
+    if (weapon >>> STATE_SLOT != slot) {
+      select(slot, weapon >>> STATE_SLOT);
+      slot = weapon >>> STATE_SLOT;
       switched = now;
     }
     const recipe = weapons[slot], equip = Math.min(1, (now - switched) / e.weapon_rule(slot, 5));
@@ -280,14 +280,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
     // Displayed shots of the active mode, its capacity and the reload state.
     const count = hud & 255, capacity = hud >> 8;
-    const charge = input.feedback(now, count, capacity, cooling, (weapon & 1023) / 1000);
+    const charge = input.feedback(now, count, capacity, cooling, (weapon & STATE_FRACTION_MASK) / STATE_FRACTION_ONE);
     if (charge != input.charge || count != input.count || cooling != input.cooling) input.dirty = true;
     input.charge = charge;
     input.count = count;
     input.capacity = capacity;
     input.cooling = cooling;
-    const fired = weapon & 1 << 21;
-    const power = (weapon >>> 11 & 1023) / 1000;
+    const fired = weapon & 1 << STATE_SHOT;
+    const power = (weapon >>> STATE_POWER & STATE_FRACTION_MASK) / STATE_FRACTION_ONE;
     if (fired) {
       input.audio.shot(power ? 2 : recipe.cue);
       input.kickPower = power;
@@ -308,7 +308,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     boost.textContent = boostTime > 0 ? 'SPEED BOOST ' + Math.ceil(boostTime) + 's' : '';
 
     // Keep the Wasm world's changes independent of the action that caused them.
-    // Rust currently has a fixed 32,768-vertex backing array. Reallocate only
+    // Rust currently has a fixed backing array of MAX_VERTICES. Reallocate only
     // when the mesh changes so the GPU store follows its current vertex count.
     const changes = F[WORLD_CHANGES];
     let changed = changes & LIFT_MOVED ? SHADOW : 0;
@@ -318,20 +318,20 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       changed |= MESH | SHADOW;
     }
     if (changed & MESH) {
-      if (n > 32768) throw new RangeError('mesh exceeds Wasm vertex capacity');
+      if (n > MAX_VERTICES) throw new RangeError('mesh exceeds Wasm vertex capacity');
       gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, e.ptr(PTR_VERTICES), (n + removed) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
     }
     // A panel went dark or came back: Rust summed the bounce light again.
     if (changes & PROBES_CHANGED) {
       gl.activeTexture(gl.TEXTURE3);
-      gl.texSubImage3D(T3, 0, 0, 0, 0, 27, 6, 13, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
+      gl.texSubImage3D(T3, 0, 0, 0, 0, 3 * PROBE_X, PROBE_Y, PROBE_Z, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 3 * PROBE_X * PROBE_Y * PROBE_Z * 4));
     }
     // Footprints moved or vanished: Rust baked their part of the map again.
     if (changes & CONTACT_CHANGED) {
       gl.activeTexture(gl.TEXTURE5);
-      gl.texSubImage2D(D, 0, 0, 0, 256, 512, gl.RGBA, gl.UNSIGNED_BYTE,
-          new Uint8Array(M, e.ptr(PTR_CONTACT), 256 * 512 * 4));
+      gl.texSubImage2D(D, 0, 0, 0, CONTACT_W, CONTACT_H, gl.RGBA, gl.UNSIGNED_BYTE,
+          new Uint8Array(M, e.ptr(PTR_CONTACT), CONTACT_W * CONTACT_H * 4));
     }
     if (changed & SHADOW || everyFrame) drawn.fill();
 
@@ -388,7 +388,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     if (e.projectile_count() || age < 1 || glass.length) {
       gl.useProgram(plasma);
       gl.uniformMatrix4fv(pv, false, view);
-      const scale = 1.43 * Math.min(w, h) * zoom;
+      const scale = FOCAL * Math.min(w, h) * zoom;
       gl.uniform2f(pr, scale / w, scale / h);
       gl.enable(gl.BLEND);
       // Leave alpha alone: post.frag reads the weapon's depth there.

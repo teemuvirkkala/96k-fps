@@ -104,7 +104,6 @@ struct Door {
 // The static level, up to six chain rooms with solid lintels and jambs, the
 // terminal map and the remaining cargo targets. rooms.rs checks the total.
 const SOLIDS: usize = 192;
-const MAX_VERTICES: usize = 32768;
 
 const PROFILE_POINTS: usize = 64;
 
@@ -475,7 +474,7 @@ fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_
     let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
     let (rx, rz) = (cy, sy);
     let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
-    let (f, n, far) = (1.43, 0.05, 60.);
+    let (f, n, far) = (FOCAL, 0.05, 60.);
     let (fa, fb) = if aspect < 1. {
         (f, f * aspect)
     } else {
@@ -508,8 +507,8 @@ fn launch(shot: &gameplay::Shot) {
         let mut ray = [0.; FRAME_EYE_START + 3];
         ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.player.yaw, s.player.pitch, eye, aspect));
         ray[FRAME_EYE_START..].copy_from_slice(&eye);
-        let right = muzzle_x / (300. * 1.43 * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
-        let up = -muzzle_y / (300. * 1.43 * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
+        let right = muzzle_x / (300. * FOCAL * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
+        let up = -muzzle_y / (300. * FOCAL * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
         let range = intersect(s, &ray, 0., 60.).0;
         let depth = (range * 0.5).min(0.4);
         let mut d = [0.; 3];

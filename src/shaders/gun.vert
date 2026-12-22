@@ -31,7 +31,7 @@ void main(){
  // The weapon keeps its own projection J, so the world's field of view and
  // the scope never distort it. K.z lowers it on tall screens.
  float d=dot(P.xz,K.xy),z=K.w-d;
- vec3 c=vec3(vec2(dot(P.xz,vec2(-K.y,K.x)),P.y-.29*d)+J.xy,z);
+ vec3 c=vec3(vec2(dot(P.xz,vec2(-K.y,K.x)),P.y-GUN_TILT*d)+J.xy,z);
  c.y+=K.z*z;
  gl_Position=vec4(c.xy*J.zw,-d,z);
  // The camera's axes are the rows of V. The weapon lies in the world where it

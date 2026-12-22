@@ -6,7 +6,7 @@
 precision highp sampler2DArrayShadow;
 precision highp sampler3D;
 uniform sampler2DArrayShadow S;  // depth from each light (shadow.vert)
-uniform sampler3D I;       // bounce light: 9 x 6 x 13 probes, red, green and blue side by side along x
+uniform sampler3D I;       // bounce light: PROBE_X x PROBE_Y x PROBE_Z probes, red, green and blue side by side along x
 uniform sampler3D probes;  // the terminal's bounce light: columns, rows and floor levels (lighting.rs)
 uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, live power)
 // Per light, CLIP_BOXES boxes it may shine in: scale and offset of the weight
@@ -32,12 +32,14 @@ vec3 bounce(vec3 P, vec3 n, vec3 v, vec3 a, float m, float r) {
   vec2 g = vec2(-1.04, 1.04) * (min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y) + e.zw;
   // The light arriving from direction n is a + b.n per channel: probes baked
   // in lib.rs, blended by the hardware between the eight around P.
-  vec3 pg = clamp((P - vec3(-6, .3, -12)) / vec3(1.5, 1.18, 2), vec3(0), vec3(8, 5, 12)) + .5;
+  vec3 pg = clamp((P - vec3(PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z)) / vec3(PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z),
+      vec3(0), vec3(PROBE_X - 1, PROBE_Y - 1, PROBE_Z - 1)) + .5;
   // Extend the hall's cool bounce into the narrower service rooms.
   // Blend from the lift edge to the central probe slice over the first 5 m.
-  pg = mix(pg, vec3(clamp(P.x + 4.5, .5, 8.5), pg.y, 6.5), smoothstep(12., 17., -P.z));
+  // The dot after PROBE_X and PROBE_Z makes the count a float.
+  pg = mix(pg, vec3(clamp(P.x + .5 * PROBE_X., .5, PROBE_X. - .5), pg.y, .5 * PROBE_Z.), smoothstep(12., 17., -P.z));
   mat3x4 sh;
-  for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * 9, 0, 0)) / vec3(27, 6, 13));
+  for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * PROBE_X, 0, 0)) / vec3(3 * PROBE_X, PROBE_Y, PROBE_Z));
   if (TERMINAL && P.z < TERMINAL_START_Z) {
     // Past the bay, the probes of the map's own lamps, even in every direction.
     // Sample inside the room rather than on its wall.

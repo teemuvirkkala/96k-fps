@@ -8,6 +8,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
 import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
+import {frameOf, layout} from './frame.mjs';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
 const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
@@ -468,7 +469,7 @@ test('encode_layer needs less memory at 2048 than generate_layer at 1024', () =>
 test('generate_layer replies equal direct generation in any order and size', () => {
   const live = new WebAssembly.Instance(module).exports;
   assert.ok(live.init(256));
-  const liveBuffer = live.memory.buffer, frame = new Float32Array(liveBuffer, live.ptr(3), 96),
+  const liveBuffer = live.memory.buffer, frame = frameOf(live),
       liveAlbedo = new Uint8Array(liveBuffer, live.ptr(PTRS[0]), 10 * 256 * 256 * 4);
   const before = [Buffer.from(liveAlbedo), Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)];
   const direct = {};
@@ -514,7 +515,7 @@ test('generate_layer replies equal direct generation in any order and size', () 
   }
   // The live game's memory never grew or detached, and its maps and frame are unchanged.
   assert.equal(live.memory.buffer, liveBuffer);
-  assert.ok(liveAlbedo.byteLength > 0 && frame.length == 96);
+  assert.ok(liveAlbedo.byteLength > 0 && frame.length == layout.FRAME_LEN);
   assert.ok(Buffer.from(liveAlbedo).equals(before[0]));
   assert.ok(Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength).equals(before[1]));
 });
@@ -662,7 +663,7 @@ function page(maps, script = [], {memory, extensions} = {}) {
     requestAnimationFrame: callback => { tick = now => callback(clock = now); },
     W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module, instance: {exports: e}})})},
   });
-  const F = () => new Float32Array(live0.memory.buffer, live0.ptr(3), 96).slice();
+  const F = () => frameOf(live0).slice();
   const log = [];
   let swapped = -1;
   for (const [at, act] of script) {

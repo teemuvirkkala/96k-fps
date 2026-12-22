@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createInput} from '../src/input.js';
+import {frameOf} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
 // or WebGL: a script of timestamped actions goes straight to the Rust exports,
@@ -186,7 +187,7 @@ test('browser boundary: mixed modes through mouse input replay identically', t =
 const WALK = [...Array(2).fill([.1, 1 << 2]), ...Array(8).fill([.1, 1 << 0])];
 function walk(script, w = instance()) {
   w.init(0);
-  const f = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const f = frameOf(w);
   return script.map(([dt, keys]) => (w.frame(dt, keys, 0, 0, 0, 0, 1), [...f.subarray(16, 19)]));
 }
 
@@ -204,7 +205,7 @@ test('replay: walking keeps the eye 1.65 m over the deck and stops at cargo', ()
 test('replay: the rising lift door blocks until its underside clears the head', () => {
   const w = instance();
   w.init(0);
-  const f = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const f = frameOf(w);
   const step = () => (w.frame(.05, 1 << 2, 0, 0, 0, 0, 1), f[18]);
   for (let i = 0; i < 120; i++) step();
   assert.ok(Math.abs(f[18] + 11.75) < .001, 'stopped at the closed slab');
@@ -250,7 +251,7 @@ const STEPS = [5, 7, 16, 33, 50];
 function aim(script, frameTimes, legacy = false) {
   const w = instance();
   w.init(256);
-  const F = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const F = frameOf(w);
   const actions = [...script], rows = {}, hits = [], answers = [], launches = [];
   let last = 0, yaw = 0, pitch = 0, energy, reports = 0, from;
   const advance = dt => {
@@ -416,7 +417,7 @@ function scopedSession(t, {reduced, step, touch}) {
   const page = instance();
   page.init(256);
   const {canvas, record, at, w} = browser(t, page);
-  const F = new Float32Array(w.memory.buffer, w.ptr(3), 96);
+  const F = frameOf(w);
   const shown = [], launches = [];
   let last = 0;
   const frame = now => {
