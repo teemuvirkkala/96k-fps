@@ -372,8 +372,7 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 3. **Operator-graph format.** Byte-coded operator ids, parameters quantised to 8–16 bits,
    references to earlier nodes by index. Separate streams for opcodes and parameters compress
    better.
-   *Proposed in steps: [ADR-0087](../adr/0087-one-asset-graph.md) shares the source format and
-   keeps one evaluator per type.*
+   *Proposed: [ADR-0087](../adr/0087-one-asset-graph.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*
