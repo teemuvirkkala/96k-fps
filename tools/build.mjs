@@ -67,7 +67,6 @@ const lights = layout.FRAME_LIGHTS_LEN / 8;
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
-const terminal = /const TERMINAL: bool = (true|false);/.exec(rooms)[1];
 // The light table and the terminal's probe grid (src/lamps.rs).
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
 const lamps = Number(/const LIGHTS: \[Light; (\d+)\]/.exec(rooms)[1]);
@@ -93,7 +92,7 @@ const glsl = (f) => {
       .replace(/FILL_LEVEL\(([^)]+)\)/g, (_, y) => fillLevel(y))
       .replaceAll('FILL_SIZE', `vec3(${fillSize})`).replaceAll('FILL_AT', `vec2(${constant('FILL_AT').map((v) => float(v / 100))})`)
       .replaceAll('BAY_DEPTH', float(depth))
-      .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL', terminal)
+      .replaceAll('TERMINAL_START_Z', terminalStart)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

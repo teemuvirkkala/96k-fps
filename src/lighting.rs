@@ -22,7 +22,7 @@ const ORG: Vec3 = [PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z];
 const STP: Vec3 = [PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z];
 
 // Every light of the page is a row of LIGHTS (src/lamps.rs): the corridor's
-// four panels, the bay's and the chain's, then the terminal map's.
+// four panels, the bay's, then the map's, breakable ones first.
 
 // Bake the steady output. Only the live light and diffuser flicker.
 pub(super) fn steady(i: usize) -> f32 {
@@ -426,8 +426,8 @@ mod tests {
                 }
             }
         }
-        // Hosts 6 and 17 are the cargo hall and the tunnel 4 m up beside it.
-        for (i, h) in [(8, 17), (9, 18), (10, 6), (11, 6)] {
+        // Hosts 6 and 20 are the cargo hall and the tunnel 4 m up beside it.
+        for (i, h) in [(8, 20), (9, 21), (10, 6), (11, 6)] {
             assert!(points(&HOSTS[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
         }
     }

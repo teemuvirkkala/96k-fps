@@ -165,16 +165,19 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. The connected chain ships as records, and the freight
-terminal past it is a map recipe attached at the chain's last doorway
-([ADR-0050](../adr/0050-freight-terminal-map.md)). Its lights and their probes
+budgets with it. Everything past the service bay is one map file,
+`assets/maps/level.json`: two passages, the first bay and the freight terminal
+([ADR-0050](../adr/0050-freight-terminal-map.md)). The starting corridor and
+service bay are still hand-written and move into it in later steps
+([ADR-0078](../adr/0078-level-map-file.md)). Its lights and their probes
 light the page ([ADR-0064](../adr/0064-one-light-table.md)). Contact is not in
 the page yet.
 
 ### Procedural asset target
 
-[Connected rooms](../adr/0030-connected-rooms.md) demonstrates the room benchmark
+[Connected rooms](../adr/0030-connected-rooms.md) demonstrated the room benchmark
 with two corridor segments, two storage bays and a third bay added by changing one count.
+[Map recipes](../../assets/maps/README.md) have since replaced its Rust records.
 
 **Benchmark. Can you create a new weapon, machine, architectural structure or entire room
 using only new recipe data, without modifying the engine?**

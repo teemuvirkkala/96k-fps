@@ -79,6 +79,7 @@
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
 | [ADR-0077](0077-game-clock.md) | Run the game on one pausable clock with fixed ticks | Accepted; not checked on a real phone |
+| [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Step 1 accepted; steps 2 to 5 are a proposal |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

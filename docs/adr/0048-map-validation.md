@@ -125,7 +125,7 @@ then breaches its reinforced vault door. Its listing shows both states.
 - No operator declares an intentional drop yet; the operators of ADR-0046 add
   none. A drop is reported as one-way until one can declare it.
 - The connected terminal is now loaded from `assets/maps/terminal.json`
-  (#156). Its breach door stays covered by `test/breach.test.mjs` and
+  (#156), since [ADR-0078](0078-level-map-file.md) from `assets/maps/level.json`. Its breach door stays covered by `test/breach.test.mjs` and
   `test/connected.test.mjs`, before and after it breaks.
 
 ## Build performance (#190)

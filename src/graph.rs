@@ -91,11 +91,17 @@ pub struct PortDef {
     pub offset: i32,
     /// Opening floor above the room floor. Default 0.
     pub sill: i32,
+    /// Render layer of the wall this opening is cut through while it is
+    /// connected: wall panels (default) or steel trim.
+    pub wall: i8,
 }
+
+/// The wall layers a port can name.
+pub const WALLS: [(&str, i8); 2] = [("wall", 1), ("trim", 2)];
 
 impl PortDef {
     pub fn new(name: &str, face: Face, width: i32, height: i32) -> Self {
-        PortDef { name: name.into(), face, width, height, offset: 0, sill: 0 }
+        PortDef { name: name.into(), face, width, height, offset: 0, sill: 0, wall: WALLS[0].1 }
     }
 }
 
@@ -272,6 +278,8 @@ pub struct Opening {
     pub height: i32,
     /// The connector through this opening; None is sealed.
     pub connector: Option<usize>,
+    /// Render layer of the wall around it.
+    pub wall: i8,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -335,7 +343,7 @@ pub struct Budget {
 impl Budget {
     /// The runtime's collision capacity in src/lib.rs and the vertices left
     /// free in its buffer by the connected level.
-    pub const CAPACITY: Budget = Budget { solids: 192, supports: 8, lights: 16, vertices: 19000 };
+    pub const CAPACITY: Budget = Budget { solids: 208, supports: 8, lights: 16, vertices: 19000 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -424,6 +432,9 @@ fn resolve_templates(
             for q in &ports {
                 if q.sill != 0 {
                     report.error(format!("{path}.ports.{}.sill", q.name), "a platform's openings are at deck level");
+                }
+                if q.wall != WALLS[0].1 {
+                    report.error(format!("{path}.ports.{}.wall", q.name), "a platform has no walls");
                 }
             }
         }
@@ -540,6 +551,7 @@ pub fn compile_within(
                 width: p.width,
                 height: p.height,
                 connector: None,
+                wall: p.wall,
             });
         }
         rooms.push(room);
@@ -630,6 +642,10 @@ pub fn compile_within(
                     bad(format!("a join needs coincident openings, found a {run} cm gap and {rise} cm rise"));
                 } else if oa.height != ob.height {
                     bad(format!("a shared doorway needs one height, found {} and {}", oa.height, ob.height));
+                } else if oa.wall != ob.wall {
+                    // Both rooms draw the wall in the same place.
+                    let name = |w| WALLS.iter().find(|x| x.1 == w).unwrap().0;
+                    bad(format!("a shared doorway needs one wall, found `{}` and `{}`", name(oa.wall), name(ob.wall)));
                 }
             }
             Op::Corridor { .. } | Op::Bridge { .. } => {
@@ -862,52 +878,63 @@ impl Graph {
     }
 
     // One face's wall, split between its connected openings so each piece
-    // cuts one. East and west walls run over the corners. A wall shared by a
-    // join straddles the plane, half into each room, and both rooms emit it.
+    // cuts one. East and west walls run over the corners, except beside the
+    // entry, where they stop flush with the attaching level, and beside a
+    // join, whose room begins there. A wall shared by a join straddles the
+    // plane, half into each room, and both rooms emit it.
     fn wall(&self, room: usize, face: Face, out: &mut Vec<Part>) {
         let r = &self.rooms[room];
         // The attaching level's doorway wall closes the entry's face.
-        if self.entry.is_some_and(|o| self.openings[o].room == room && self.openings[o].face == face) {
+        let entry = self.entry.map(|o| &self.openings[o]).filter(|o| o.room == room).map(|o| o.face);
+        if entry == Some(face) {
             return;
         }
         let [x0, y0, z0, x1, y1, z1] = r.volume();
         let n = face.normal();
         let t = rotate(n, 1);
-        let half = if n[0] != 0 { (y1 - y0) / 2 + WALL } else { (x1 - x0) / 2 };
+        let joins = |o: &Opening| o.connector.is_some_and(|c| self.connectors[c].kind == Kind::Join);
+        // How far the wall runs from its centre against and along `t`.
+        let reach = |dir: [i32; 2]| match n[0] {
+            0 => (x1 - x0) / 2,
+            _ if r.openings.iter().map(|&o| &self.openings[o]).any(|o| o.face.normal() == dir && (joins(o) || entry == Some(o.face))) => (y1 - y0) / 2,
+            _ => (y1 - y0) / 2 + WALL,
+        };
+        let (back, length) = (reach(t.map(|v| -v)), reach(t.map(|v| -v)) + reach(t));
         let open: Vec<&Opening> = r
             .openings
             .iter()
             .map(|&o| &self.openings[o])
             .filter(|o| o.face == face && o.connector.is_some())
             .collect();
-        let joined = open.iter().any(|o| self.connectors[o.connector.unwrap()].kind == Kind::Join);
+        let joined = open.iter().any(|o| joins(o));
         let out_by = if joined { WALL / 2 } else { WALL };
         let [cx, cy, _] = r.origin;
         let centre = [cx + n[0] * (x1 - x0) / 2, cy + n[1] * (y1 - y0) / 2];
-        let start = [centre[0] - t[0] * half + n[0] * out_by, centre[1] - t[1] * half + n[1] * out_by];
+        let start = [centre[0] - t[0] * back + n[0] * out_by, centre[1] - t[1] * back + n[1] * out_by];
         let along = |c: [i32; 3]| (c[0] - start[0]) * t[0] + (c[1] - start[1]) * t[1];
-        let mut cuts: Vec<[i32; 4]> = open
+        // The wall's layer follows the cut, so sorting by offset keeps them together.
+        let mut cuts: Vec<([i32; 4], i8)> = open
             .iter()
             .map(|o| {
                 // A doorway at floor level is cut through the wall's base too:
                 // the connector's own floor or support fills it.
                 let sill = if o.center[2] == z0 { 0 } else { o.center[2] - z0 + WALL };
-                [along(o.center) - o.width / 2, o.width, sill, o.center[2] + o.height - (z0 - WALL) - sill]
+                ([along(o.center) - o.width / 2, o.width, sill, o.center[2] + o.height - (z0 - WALL) - sill], o.wall)
             })
             .collect();
         cuts.sort();
         let turn = (face as u8 + 1) % 4;
         let mut from = 0;
-        for (k, cut) in cuts.iter().enumerate() {
-            let to = cuts.get(k + 1).map_or(2 * half, |next| (cut[0] + cut[1] + next[0]) / 2);
-            let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, WALL, z1 - z0 + 2 * WALL], [1, 2, -1], SOLID);
+        for (k, (cut, layer)) in cuts.iter().enumerate() {
+            let to = cuts.get(k + 1).map_or(length, |(next, _)| (cut[0] + cut[1] + next[0]) / 2);
+            let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, WALL, z1 - z0 + 2 * WALL], [*layer, 2, -1], SOLID);
             p.turn = turn;
             p.arg = [(cut[0] - from) as i16, cut[1] as i16, cut[2] as i16, cut[3] as i16];
             out.push(p);
             from = to;
         }
         if cuts.is_empty() {
-            let mut p = Part::new(BOX, [start[0], start[1], z0 - WALL], [2 * half, WALL, z1 - z0 + 2 * WALL], [1, 2, -1], SOLID);
+            let mut p = Part::new(BOX, [start[0], start[1], z0 - WALL], [length, WALL, z1 - z0 + 2 * WALL], [1, 2, -1], SOLID);
             p.turn = turn;
             out.push(p);
         }
@@ -1013,12 +1040,15 @@ impl Graph {
     }
 
     /// A closed destructible door filling `opening`'s doorway in the wall
-    /// plane: drawn, hit and solid until target `target` is destroyed.
+    /// plane: drawn, hit and solid until target `target` is destroyed. Like
+    /// the wall, it straddles the plane where two rooms share the doorway.
     pub fn door(&self, opening: usize, target: i8) -> Part {
         let o = &self.openings[opening];
         let n = o.face.normal();
         let t = rotate(n, 1);
-        let at = [o.center[0] - t[0] * o.width / 2 + n[0] * WALL, o.center[1] - t[1] * o.width / 2 + n[1] * WALL, o.center[2]];
+        let joined = o.connector.is_some_and(|c| self.connectors[c].kind == Kind::Join);
+        let out_by = if joined { WALL / 2 } else { WALL };
+        let at = [o.center[0] - t[0] * o.width / 2 + n[0] * out_by, o.center[1] - t[1] * o.width / 2 + n[1] * out_by, o.center[2]];
         let mut p = Part::new(BOX, at, [o.width, WALL, o.height], [8, -1, 8], FIT | SOLID);
         p.turn = (o.face as u8 + 1) % 4;
         p.target = target;

@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.43.0-alpha
+
+- The two passages, the bay door, the first bay and the terminal are now one map file, `assets/maps/level.json` (#234 step 1, [ADR-0078](docs/adr/0078-level-map-file.md)). The build walks all of it on foot. The starting corridor and service bay are still built in Rust.
+- Maps gain a doorway `wall` material, template `probes`, `breakable` lights, door `hp` and cargo `bevel`.
+- The level plays the same. The first bay is 10 cm longer inside at each end, its door sits flush in its frame, and the tint of three lamps is rounded to 8 bits.
+- Side walls no longer stick out 10 cm beside a doorway into a wider room.
+- `CONNECTED=0` is gone. `BREACH=1` builds the small test map `breach.json`.
+- The page grows by 89 bytes to 61,488.
+
 ## 0.42.0-alpha
 
 - The game plays the same at every frame rate (#231, [ADR-0077](docs/adr/0077-game-clock.md)). Rust keeps one clock and moves the player, the lift, bolts and the speed boost in ticks of 1/120 s. Walks end in the same place, bit for bit.

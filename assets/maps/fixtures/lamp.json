@@ -1,0 +1,5 @@
+{
+  "version":1,"id":"lamp",
+  "boxes":[{"at":[0,0,0],"size":[140,70,20],"material":"lamp"}],
+  "light":{"at":[0,0,-2],"rgb":[11,101,111],"intensity":100,"radius":1200,"shadows":true,"breakable":true}
+}

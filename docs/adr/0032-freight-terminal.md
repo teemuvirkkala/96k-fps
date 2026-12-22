@@ -1,7 +1,8 @@
 # ADR 0032 – Freight terminal
 
 The layout below is superseded by [ADR-0050](0050-freight-terminal-map.md): the
-terminal is now a map recipe with a separate tunnel 4 m up.
+terminal is now a map recipe with a separate tunnel 4 m up. `src/connected.rs` and
+`CONNECTED=0` are gone since [ADR-0078](0078-level-map-file.md).
 
 The default connected level continues beyond the first cargo bay into an 18 m
 long, 20 m wide freight hall. A partition creates a maintenance route that

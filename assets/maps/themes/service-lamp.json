@@ -1,0 +1,4 @@
+{
+  "version":1,"id":"service-lamp",
+  "items":[{"op":"light","fixture":"lamp","anchor":[0,0,1],"at":[0,0,-20]}]
+}

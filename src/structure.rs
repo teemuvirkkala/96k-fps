@@ -9,7 +9,7 @@
 //! turns. Local boxes span `[0, size]` unless a kind says otherwise.
 #![allow(dead_code)]
 
-/// Collision policy and emission flags. Bits 1–3 match `cuboid` in
+/// Collision policy and emission flags. Bits 1–4 match `cuboid` in
 /// src/world.rs, which receives `flags & CUBOID` unchanged.
 /// Emit a smooth walkable support (stairs and ramps).
 pub const WALK: u8 = 1;
@@ -20,9 +20,11 @@ pub const FIT: u8 = 2;
 pub const SOLID: u8 = 4;
 /// Add a contact footprint for the contact map.
 pub const REST: u8 = 8;
+/// Chamfer the four vertical edges 2 cm in.
+pub const BEVEL: u8 = 16;
 /// Count the box as a light fixture in host budgets.
 pub const LIGHT: u8 = 64;
-pub const CUBOID: u8 = FIT | SOLID | REST;
+pub const CUBOID: u8 = FIT | SOLID | REST | BEVEL;
 /// `Sink::KINDS` bit for records with a quarter turn.
 pub const TURNED: u32 = 1 << 31;
 
@@ -212,7 +214,8 @@ pub const fn kinds(parts: &[Part]) -> u32 {
 }
 
 /// What a list of parts generates, counted by the same expansion that
-/// builds them. Matches `cuboid` without chamfers: six vertices per face.
+/// builds them. Matches `cuboid`: six vertices per face, and with BEVEL a
+/// strip along each vertical edge and three strips to a cap.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Count {
     pub vertices: usize,
@@ -224,7 +227,8 @@ pub struct Count {
 
 impl Sink for Count {
     fn block(&mut self, _: [i32; 3], _: [i32; 3], mat: [i8; 3], flags: u8) {
-        let faces = 4 * (mat[0] >= 0) as usize + (mat[1] >= 0) as usize + (mat[2] >= 0) as usize;
+        let (sides, cap) = if flags & BEVEL != 0 { (8, 3) } else { (4, 1) };
+        let faces = sides * (mat[0] >= 0) as usize + cap * ((mat[1] >= 0) as usize + (mat[2] >= 0) as usize);
         self.vertices += 6 * faces;
         self.solids += (flags & SOLID != 0) as usize;
         self.feet += (flags & REST != 0) as usize;
