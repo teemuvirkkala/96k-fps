@@ -23,6 +23,30 @@ uniform float X;           // 1: write linear colour for bloom (post.frag)
 out vec4 o;
 #include light.glsl
 
+// Metal finish for the dark steel and the pipes, worked out per pixel so that
+// it stays sharp at every map size.
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Brushed streaks: value noise with cells of 1/f, about -.5 to .5. x runs
+// along the streaks. They fade out as a cell gets near the pixel size px.
+float streaks(vec2 p, vec2 f, vec2 px) {
+  p *= f;
+  vec2 i = floor(p), s = smoothstep(0., 1., p - i), e = vec2(1, 0);
+  float n = mix(mix(hash(i), hash(i + e), s.x), mix(hash(i + e.yx), hash(i + 1.), s.x), s.y);
+  return (n - .5) * (1. - smoothstep(.3, 1., px.y * f.y));
+}
+// One straight scratch in most cells of 1/f: its slope in xy, its cover in z.
+// Thinner than a pixel, it keeps a pixel's width and loses strength instead.
+vec3 scratch(vec2 p, float f, float px) {
+  p = p * f + vec2(.3, .7) * f;
+  vec2 i = floor(p), c = p - i - .5;
+  float r = hash(i), a = 6.283 * hash(i + 17.), w = .006, d = max(px * f, w);
+  vec2 t = vec2(cos(a), sin(a) * .5);
+  t /= length(t);
+  float x = dot(c, vec2(-t.y, t.x)) - (r - .5) * .4, y = abs(dot(c, t));
+  float on = (1. - smoothstep(d * .5, d * 1.5, abs(x))) * w / d * (1. - smoothstep(.1, .15 + .3 * r, y)) * step(.35, r);
+  return vec3(vec2(-t.y, t.x) * clamp(x / d, -1., 1.) * on, on);
+}
+
 void main() {
   // Deck and wall panels (layers 0 and 1) break the 2 m repeat: each 1 m panel
   // shows one of its tile's four panels, maybe mirrored, picked by a hash of
@@ -108,6 +132,7 @@ void main() {
   // Compressed normals hold x and y only (ADR-0066).
   if (textureSize(surface, 0) != textureSize(B, 0)) b.zw = textureGrad(surface, Q, t1 * w, t2 * w).xy;
   a.rgb *= K;
+  float gw = fwidth(a.a);
 
   // Tangent frame from screen-space derivatives: no tangents in the vertices.
   vec3 n = normalize(N), d1 = dFdx(P), d2 = dFdy(P);
@@ -124,6 +149,20 @@ void main() {
   if (M == 4. || M >= 7.) micro = vec3(0);
   a.rgb *= 1. + micro.z * .85;
   a.a = clamp(a.a + micro.z * .45, 0., 1.);
+  if (layer == 2. || layer == 3.) {
+    vec2 px = max(abs(t1), abs(t2));
+    // The map's gloss is soft noise. Keep a hint of it, and cut worn patches
+    // out of it at a level, which gives them an edge as sharp as the screen.
+    float g = a.a + .16 * streaks(U, vec2(24, 90), px) + .14 * streaks(U, vec2(90, 260), px), e = max(gw, .01);
+    float worn = smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
+    float fine = streaks(U, vec2(5, 500), px), broad = streaks(U + 3., vec2(2, 170), px);
+    vec3 cuts = scratch(U, 7., max(px.x, px.y)) + scratch(U.yx, 19., max(px.x, px.y)).yxz;
+    a.a = mix(a.a, .56, .75) + .26 * fine + .1 * broad + .13 * worn + .3 * cuts.z;
+    a.a = clamp(a.a, 0., .9);
+    a.rgb *= 1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z;
+    micro.xy += cuts.xy * .9;
+    micro.y += .28 * fine + .05 * broad;
+  }
   if (side) {
     vec2 stretch = vec2(1.73, .19);
     float dirt = textureGrad(D, U * stretch + vec2(.13, .37),

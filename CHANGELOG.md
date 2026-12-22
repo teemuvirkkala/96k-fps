@@ -2,12 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.39.1-alpha
+## 0.40.1-alpha
 
-- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0073](docs/adr/0073-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
+- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0074](docs/adr/0074-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
 - A test compares the muzzle Rust fires from with the one the overlay draws, for every weapon on wide and narrow screens.
 - Nothing changes on screen or in play, and the Wasm is byte for byte the same.
-- The page grows by 9 bytes to 60,252.
+- The page grows by 3 bytes to 60,723.
+## 0.40.0-alpha
+
+- Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0073](docs/adr/0073-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.
+- The generated content is byte for byte the same.
+- The page grows by 477 bytes to 60,720.
+
 ## 0.39.0-alpha
 
 - Maps can hold several speed boosts and breakable cargo with its own hit points and armor (#232, [ADR-0072](docs/adr/0072-entity-table.md)). Cargo takes `"breakable": true` with optional `hp` and `armor`, and doors take `armor` in place of `reinforced`. Bad values, and crates that no weapon in reach can break, fail the build with file and field.
