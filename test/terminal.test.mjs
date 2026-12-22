@@ -93,7 +93,7 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   assert.ok(e.boost_time() > 19.9, `speed boost not collected at ${where()}`);
   floor(4, 'store');
   assert.equal(e.mesh_count(), before - 30, 'pickup disappears from mesh');
-  assert.ok(f[89] & 2, 'mesh rebuild is reported to renderer');
+  assert.ok(f[73] & 2, 'mesh rebuild is reported to renderer');
   go(at('node'));
   const y = feet()[1];
   step(0, -1);

@@ -133,6 +133,9 @@ struct Lighting {
     parts: [Grid; BAKE_PARTS],
     prev: [Grid; BAKE_PARTS],
     on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
+    slots: [Slot; SLOTS],
+    lamps: [Vec3; LIGHTS.len()], // each diffuser's glow (PTR_LAMPS)
+    fill: Fill, // the terminal's bounce light (PTR_FILL)
 }
 
 struct Materials {
@@ -224,6 +227,9 @@ static mut STATE: State = State {
         parts: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         on: [0.; BAKE_PARTS - 1],
+        slots: [NO_LIGHT; SLOTS],
+        lamps: [[0.; 3]; LIGHTS.len()],
+        fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
     },
     materials: Materials {
         ts: 0,
@@ -347,6 +353,8 @@ pub extern "C" fn init(size: i32) -> i32 {
         s.lighting.gather(b != 0, &s.materials.mean);
     }
     s.lighting.combine([1.; BAKE_PARTS - 1]);
+    bake_fill(&mut s.lighting.fill);
+    s.lighting.slots = [NO_LIGHT; SLOTS];
     s.mesh.nv as i32
 }
 
@@ -384,6 +392,8 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_FRAME => (&raw mut (*s).frame.values).cast(),
             PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
+            PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
+            PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
             PTR_HEIGHT => (*s).materials.height.ptr(),
             // Unknown selectors historically alias contact, including height in production.
@@ -558,7 +568,11 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             if (LIGHT..LIFT).contains(&id) {
                 let i = id - LIGHT;
                 s.broken |= 1 << i;
-                s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + i * FRAME_ROW_STRIDE + 3] = 0.;
+                for (k, slot) in s.lighting.slots.iter().enumerate() {
+                    if slot.light == i {
+                        s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + k * FRAME_ROW_STRIDE + 3] = 0.;
+                    }
+                }
             }
             // Piercing below the target's armor deals nothing. No current
             // target has a head zone, so every hit counts as a body hit.
@@ -610,6 +624,12 @@ pub extern "C" fn broken_lights() -> u32 {
     unsafe { (*(&raw const STATE)).broken }
 }
 
+/// Coordinate `axis` of light `i` in render metres, for the glass it sheds.
+#[unsafe(no_mangle)]
+pub extern "C" fn light_at(i: usize, axis: usize) -> f32 {
+    lpos(i)[axis]
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost_time }
@@ -649,7 +669,7 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     s.collision.nsolid as i32
 }
 
-// View-projection, eye and time, five lights, door height and action.
+// View-projection, eye and time, the light slots, door height and action.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(
     dt: f32,
@@ -748,33 +768,57 @@ pub extern "C" fn frame(
     } else {
         1.
     };
+    // A new game starts with its lights up, and captures jump between poses.
+    let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
+    s.lighting.select(s.player.pos, [ex, ey, ez], [fx, fy, fz], dt, cut);
     let mut on = [1.; BAKE_PARTS - 1];
     let fr = &mut s.frame.values;
     fr[FRAME_EYE_START] = ex;
     fr[FRAME_EYE_START + 1] = ey;
     fr[FRAME_EYE_START + 2] = ez;
     fr[FRAME_EYE_START + 3] = t;
-    // Two equal banks of vec4s: position/radius, then color/intensity.
-    const BANK: usize = FRAME_LIGHTS_LEN / 2;
-    for i in 0..BANK / FRAME_ROW_STRIDE {
-        let pos = FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE;
-        let color = pos + BANK;
-        let p = lpos(i);
-        fr[pos + 3] = RADIUS;
+    // Each lamp's diffuser glows with its own tint, squared to keep its hue
+    // through ACES, at its live power.
+    let mut live = [1.; LIGHTS.len()];
+    for i in 0..LIGHTS.len() {
         // A failing tube goes dark in bursts, panel and light together.
-        let b = if s.broken & (1 << i) != 0 || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5
-        {
-            0.
-        } else {
-            1.
-        };
+        if s.broken & (1 << i) != 0 || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
+            live[i] = 0.;
+        }
+        if i < BAKE_PARTS - 1 {
+            on[i] = live[i];
+        }
+        for j in 0..3 {
+            s.lighting.lamps[i][j] = TINTS[i][j] * TINTS[i][j] * steady(i) * live[i] / lights::OUTPUT;
+        }
+    }
+    // Two equal banks of vec4s: position/radius, then color/intensity. Then
+    // each slot's clip boxes: scale, offset, (floor, shadow, broken, light).
+    const BANK: usize = FRAME_LIGHTS_LEN / 2;
+    for (k, slot) in s.lighting.slots.iter().enumerate() {
+        let pos = FRAME_LIGHTS_START + k * FRAME_ROW_STRIDE;
+        let color = pos + BANK;
+        let clips = FRAME_CLIP_START + k * CLIP_BOXES * 12;
+        let i = slot.light;
+        if i >= LIGHTS.len() {
+            // An empty slot: dark, with a radius to divide by.
+            fr[pos + 3] = 1.;
+            fr[color + 3] = 0.;
+            fr[clips + 11] = -1.;
+            continue;
+        }
+        let p = lpos(i);
         for j in 0..3 {
             fr[pos + j] = p[j];
-            fr[color + j] = lcol(i)[j];
+            fr[color + j] = TINTS[i][j];
         }
-        fr[color + 3] = steady(i) * b;
-        if i < BAKE_PARTS - 1 {
-            on[i] = b;
+        fr[pos + 3] = radius(i);
+        fr[color + 3] = steady(i) * live[i] * slot.fade;
+        for (b, (rows, floor)) in CLIPS[i].iter().enumerate() {
+            for (r, row) in rows.iter().enumerate() {
+                fr[clips + b * 12 + r * 4..][..4].copy_from_slice(row);
+            }
+            fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, (s.broken >> i & 1) as f32, i as f32]);
         }
     }
     // Bounce light follows the panels that light it: sum the bake's parts

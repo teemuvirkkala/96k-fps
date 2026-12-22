@@ -6,6 +6,7 @@ precision highp sampler2DArray;
 in vec3 P, N;
 in vec2 U;
 flat in float M;
+flat in vec3 glow;  // glow of the lamp or strip this pixel belongs to
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
@@ -15,7 +16,6 @@ uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
 uniform vec4 J;            // impact position and intensity
 uniform vec4 E;            // eye position, time
 uniform float H;
-uniform int brokenMask; // permanently broken fixtures
 uniform vec4 T; // first impacts in slab coordinates
 uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
@@ -155,14 +155,9 @@ void main() {
 
   c += panels(P, n, v);
   vec2 fracture = vec2(0);
-  vec3 em = vec3(1);  // colour and brightness of the panel this pixel belongs to
-  if (panel >= 0) {
-    // Square only the tint to preserve colour through ACES. Scale the
-    // diffuser linearly with live power relative to LI in lib.rs.
-    vec4 light = L[panel + LIGHT_COUNT];
-    em = light.rgb * light.rgb * (light.w / 12.);
-    if (M == 4. && (brokenMask & (1 << panel)) != 0) fracture = P.xz - L[panel].xz;
-  }
+  // glow is the lamp this pixel belongs to. A broken one shows its fracture.
+  vec3 em = glow;
+  if (M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
     if (M == 12.) em = vec3(.01, 2., .08);

@@ -12,7 +12,7 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
   const js = raw.toString('utf8', 3, 3 + raw.readUIntLE(0, 3));
   // Every shader's text runs from its #version line to the next one.
   const shaders = js.split('#version 300 es').slice(1);
-  const lighting = s => /vec3 cd,f0,R;.*?return c;\}vec3 panels\(.*?return c;\}/.exec(s)?.[0];
+  const lighting = s => /vec3 cd,f0,R;.*?\}vec3 panels\(.*?return c;\}/.exec(s)?.[0];
   const lit = shaders.filter(lighting);
   assert.equal(lit.length, 2, 'room.frag and gun.frag');
   assert.equal(lighting(lit[0]), lighting(lit[1]));
@@ -21,6 +21,7 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
   for (const s of lit) {
     assert.match(s, /texture\(S,vec4\(/, 'samples the shadow maps');
     assert.match(s, /texture\(I,\(pg/, 'samples the bounce probes');
+    assert.match(s, /texture\(probes,/, 'samples the terminal probes');
     assert.match(s, /=bounce\(/);
     assert.match(s, /=panels\(/);
   }

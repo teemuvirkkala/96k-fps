@@ -210,7 +210,9 @@ X-braced 2 × 2 m plates. The scene has 13,422 vertices, including the
 corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, framed
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
 chamfered vertical edges. The 32,768-vertex buffer has 19,346 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
-The service bay and terminal use teal lighting.
+The service bay is lit teal. Each terminal room takes the lights its map gives it:
+amber floods in the cargo hall, blue strips in the tunnel. The six lights nearest the player's
+room are shaded at a time ([ADR-0064](docs/adr/0064-one-light-table.md)).
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls
 meet the surface below them, a contact map baked from their footprints darkens the bounce
@@ -330,7 +332,8 @@ src/math.rs         shared numeric helpers
 src/materials.rs    texture programs and material generation
 src/geometry.rs     mesh primitives
 src/world.rs        corridor construction and contact map
-src/lighting.rs     baked probe lighting
+src/lamps.rs        host light table: every lamp, the rooms it reaches and its bounds
+src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
 src/game.js         game entry point and frame loop
 src/input.js        keyboard, pointer, touch, pause and firing controls

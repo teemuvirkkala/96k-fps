@@ -8,6 +8,8 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
 const shader = shaderSource('gun.frag').replaceAll('GLASS_AXIS', 'vec2(0)')
   .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
+  .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
+  .replaceAll('FILL_LEVEL(P.y)', '0.').replaceAll('FILL_AT', 'vec2(0)').replaceAll('FILL_SIZE', 'vec3(1)')
   .replaceAll('TERMINAL_START_Z', '0.').replaceAll('TERMINAL', 'false');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
@@ -77,6 +79,8 @@ try {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform1i(gl.getUniformLocation(program, 'S'), 3);
+    // The panel shines everywhere.
+    gl.uniform4fv(gl.getUniformLocation(program, 'O'), [0, 0, 0, 0, 1, 1, 1, 1, -9, 1, 0, 0]);
     // Linear output: a point's peak on steel would saturate the display curve.
     gl.uniform1f(gl.getUniformLocation(program, 'X'), 1);
     // Uniform white bounce light: probe a + b.n with a = .24 / 9 and

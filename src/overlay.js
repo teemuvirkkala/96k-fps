@@ -1,6 +1,6 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-/* global GV, GF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN */
+/* global GV, GF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
 import {compileProgram} from './render.js';
 
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
@@ -19,6 +19,7 @@ export function createOverlay(c, e, gl) {
   gl.uniform1i(u('S'), 2);
   gl.uniform1i(u('I'), 3);
   gl.uniform1i(u('D'), 10);
+  gl.uniform1i(u('probes'), 11);
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {
@@ -46,7 +47,7 @@ export function createOverlay(c, e, gl) {
   }
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
-  const [view, projection, camera, energy, lamp, morph, roomLights, eye, linear] = [...'KJVqlTLEX'].map(u);
+  const [view, projection, camera, energy, lamp, morph, roomLights, eye, linear, clips] = [...'KJVqlTLEXO'].map(u);
   // The pose drawGun left for render; visible is false behind the scope.
   let visible, pose, place, spread, light, change;
   // The gun's two screens (material 9) share this texture. It has mipmaps, and
@@ -108,6 +109,7 @@ export function createOverlay(c, e, gl) {
     gl.uniform1f(linear, hdr);
     gl.uniformMatrix4fv(camera, false, frame, FRAME_VIEW_START, FRAME_VIEW_LEN);
     gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
+    gl.uniform4fv(clips, frame, FRAME_CLIP_START, FRAME_CLIP_LEN);
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
     // Mirrored parts and the switch's blend do not keep one winding.
     gl.disable(gl.CULL_FACE);
