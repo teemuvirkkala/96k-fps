@@ -1,7 +1,7 @@
 {
   "version":1,"id":"echo-hall","extends":"echo-cargo",
   "items":[
-    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,300,-20],"rgb":"key"},
-    {"op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,-300,-20],"rgb":"accent"}
+    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[220,200,-20],"rgb":"key","intensity":170},
+    {"op":"light","fixture":"flood","anchor":[0,0,1],"at":[-220,-200,-20],"rgb":"accent","intensity":120}
   ]
 }

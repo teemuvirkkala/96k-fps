@@ -3395,8 +3395,8 @@ pub(crate) mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip pipe-run door-lamp");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct echo-base echo-cargo echo-hall echo-service echo-junction");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip pipe-run door-lamp spot");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct echo-base echo-cargo echo-hall echo-service echo-junction echo-vault");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -3471,21 +3471,21 @@ pub(crate) mod tests {
         let c = compiled("terminal");
         let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
         assert_eq!(themes_of(&c), [
-            ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", cargo),
+            ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
             ("a", service), ("node", service), ("store", service), ("b", service),
             ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
         ].map(|(h, t)| format!("{h}={t}")));
         let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == h && p.fixture == f).count();
         assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
         let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == h).map(|l| l.rgb).collect::<Vec<_>>();
-        let (cyan, orange, blue) = ([9, 124, 126], [180, 31, 11], [20, 60, 200]);
+        let (cyan, orange) = ([9, 124, 126], [180, 31, 11]);
         assert_eq!(colours("cargo"), [cyan, orange]);
         // The lamp, then the lamps over the doorways west, north and south.
         for h in ["fork", "join"] {
-            assert_eq!(colours(h), [cyan, blue, orange, orange], "{h}");
+            assert_eq!(colours(h), [cyan, [12, 72, 180], orange, orange], "{h}");
         }
-        assert_eq!(colours("vault"), [orange]);
-        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [blue]));
+        assert_eq!(colours("vault"), [orange, cyan]);
+        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [[8, 84, 150]]));
         // What a phone shades in any one room.
         for h in 0..c.hosts.len() {
             let reach = || c.lights.iter().filter(move |l| l.cover >> h & 1 != 0);

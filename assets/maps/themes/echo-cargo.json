@@ -1,6 +1,6 @@
 {
   "version":1,"id":"echo-cargo","extends":"echo-base",
   "items":[
-    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"accent"}
+    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"accent","intensity":50}
   ]
 }

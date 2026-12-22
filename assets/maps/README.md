@@ -413,10 +413,11 @@ The page takes cargo and any number of boosts from it, but no doors or weapons y
 Z=0 and Z=400 cm and a section of both routes.
 
 Its themes repeat the starting corridor's ribs, beams, strips and pipes in every room and
-colour the two routes ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)). `echo-cargo`,
-the map's `theme`, lights the main route orange-red, `echo-hall` adds a cyan lamp in the
-hall, and `echo-service` lights the upper route blue. `echo-junction` keeps the fork and
-the join cyan and puts a small lamp over each doorway in the colour of its route.
+colour the two routes ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)). Cyan and
+teal light every room, as in the corridor, with the route's colour as an accent.
+`echo-cargo`, the map's `theme`, has the orange-red lamp of the main corridors, and
+`echo-hall` and `echo-vault` pair it with a cyan one. `echo-service` lights the upper route
+blue-teal. `echo-junction` puts a small lamp over each doorway in the colour of its route.
 
 ## A second layout from data alone
 

@@ -4,7 +4,7 @@
     {"id":"fork","template":"fork","at":[0,300,0],"theme":"echo-junction"},
     {"id":"cargo","template":"hall","at":[0,1500,0],"theme":"echo-hall"},
     {"id":"join","template":"junction","at":[0,2700,0],"theme":"echo-junction"},
-    {"id":"vault","template":"vault","at":[0,3350,0]},
+    {"id":"vault","template":"vault","at":[0,3350,0],"theme":"echo-vault"},
     {"id":"a","template":"junction","at":[-1800,300,400],"theme":"echo-service"},
     {"id":"node","template":"node","at":[-1800,1500,400],"theme":"echo-service"},
     {"id":"store","template":"store","at":[-2200,1500,400],"theme":"echo-service","secret":true},

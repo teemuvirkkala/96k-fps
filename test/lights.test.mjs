@@ -23,10 +23,12 @@ const LENGTH = Number(new RegExp(`new Float32Array\\([\\w$]+,[\\w$]+\\.${exporte
 const CLIPS = (LENGTH - layout.FRAME_CLIP_START) / SLOTS;
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'fork', 'fork west', 'fork north', 'fork south', 'cargo north', 'cargo south',
-  'join', 'join west', 'join north', 'join south', 'vault', 'a', 'node', 'store', 'b',
+  'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
   'corridor 1', 'corridor 2', 'strip a', 'strip b'];
-// Floods carry 14.4, the chain's lamps 12, and strips and doorway lamps 7.2.
-const full = name => /^(a|node|store|b|strip .)$| (west|north|south)$/.test(name) && !name.startsWith('cargo') ? 7.2 : name == 'stores' ? 12 : 14.4;
+// Live power of each lamp at full: 12 times the intensity its theme gives it.
+const full = name => 12 * (/^(fork|join) /.test(name) ? .3 : {fork: .6, join: .6, 'cargo north': 1.7, 'cargo south': 1.2,
+  vault: .8, 'vault back': 1.4, stores: 1}[name] ?? .5);
+const BRIGHTEST = full('cargo north');
 
 function game() {
   const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
@@ -51,7 +53,7 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
     last?.forEach(([light, power], i) => {
       // The failing tube (3) really does switch.
       const [next, live] = now[i];
-      const limit = 14.4 * .126;
+      const limit = BRIGHTEST * .126;
       if (light == next && light != 3) worst = Math.max(worst, Math.abs(power - live));
       if (light != next && light != 3) assert.ok(power < limit, `${names[light]} cut at ${power}`);
       if (light != next && next != 3) assert.ok(live < limit, `${names[next]} popped to ${live}`);
@@ -82,7 +84,7 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
   const reach = {
     fork: ['fork', 'fork west', 'fork north', 'fork south', 'stores', 'corridor 1'],
     cargo: ['cargo north', 'cargo south', 'corridor 1', 'corridor 2'],
-    join: ['join', 'join west', 'join north', 'join south', 'vault', 'corridor 2'], vault: ['join', 'join north', 'vault'],
+    join: ['join', 'join west', 'join north', 'join south', 'vault', 'corridor 2'], vault: ['join', 'join north', 'vault', 'vault back'],
     a: ['a', 'strip a'], node: ['node', 'store', 'strip a', 'strip b'], store: ['node', 'store'], b: ['b', 'strip b'],
   };
   const upper = ['a', 'b', 'node', 'store', 'strip a', 'strip b'];
@@ -102,7 +104,7 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
   assert.ok(!seen.cargo.some(name => upper.includes(name)), 'no tunnel light in the hall');
   assert.ok(!seen.node.some(name => !upper.includes(name)), 'no light from below in the tunnel');
   // 50 ms of a 0.4 s fade is an eighth of the brightest light.
-  assert.ok(worst <= 14.4 * .126, `largest step ${worst}`);
+  assert.ok(worst <= BRIGHTEST * .126, `largest step ${worst}`);
   wait();
   // The hall's floods cast shadows; the tunnel's strips do not.
   const shadows = prefix => slots().filter(s => names[s[0]]?.startsWith(prefix)).map(s => s[2]);

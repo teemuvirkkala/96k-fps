@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"echo-vault","extends":"echo-cargo",
+  "items":[
+    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,-60,-20],"rgb":"accent","intensity":80},
+    {"op":"light","fixture":"spot","anchor":[0,0,1],"at":[0,120,-20],"rgb":"key","intensity":140}
+  ]
+}

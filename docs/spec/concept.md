@@ -577,8 +577,8 @@ would halve them if vertex count matters on phones.
 
 Hadal Echo uses three cool lamps and one rust-red lamp in the corridor, and a
 teal one in the bay. Since 0.43.0-alpha every terminal room repeats the corridor's ribs,
-pipes and strips, and its lamps mark the routes: orange-red along the main route, blue
-along the upper one and cyan where they meet
+pipes and strips, and its dark teal light, with orange-red accents along the main route and
+blue ones along the upper one
 ([ADR-0080](../adr/0080-dress-the-terminal.md)). The lamp colours in `src/lamps.rs`
 and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
 The shader squares each tint on the white diffuser to preserve saturation

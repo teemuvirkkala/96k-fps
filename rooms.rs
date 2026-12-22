@@ -612,7 +612,7 @@ mod tests {
             turned.map = graph::transformed(&src.map, turn, offset);
             let c = catalog.resolve(&turned).unwrap();
             let a = attach(&c, [0, 3050, 0], PORT, 400);
-            assert_eq!(a.lamps.lights.len(), 19);
+            assert_eq!(a.lamps.lights.len(), 20);
             let entry = &c.graph.openings[c.graph.entry.unwrap()];
             for (l, r) in a.lamps.lights.iter().zip(&c.lights) {
                 // Undo the map's turn: the page's entry faces -Y at (0, 3050).
@@ -622,7 +622,7 @@ mod tests {
                 assert_eq!((l.rgb, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.rgb, r.intensity, r.radius, r.shadow, r.host, r.cover));
             }
             // The first record of `npm run maps`: (0, 300, 430) in the map.
-            assert_eq!((a.lamps.lights[0].at, a.lamps.lights[0].intensity), ([0, 3350, 430], 120));
+            assert_eq!((a.lamps.lights[0].at, a.lamps.lights[0].intensity), ([0, 3350, 430], 60));
             assert!(table(generate_with(&level(), &example(), Some(&c)).0) == page, "turn {turn}");
         }
     }
