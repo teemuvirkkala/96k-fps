@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.37.1-alpha
+
+- Minify the shaders in the build with the in-repo `tools/glsl-min.mjs` (#210, [ADR-0065](docs/adr/0065-glsl-minifier.md)). It renames everything the page does not look up, respells numbers, folds exact constants, removes unused code and merges declarations. It never regroups arithmetic. This replaces part 1 of #208.
+- `npm run shader-compare` draws the same frames with the readable and the minified shaders in headless Chromium and fails on any different pixel.
+- The page shrinks by 586 bytes to 55,426.
 ## 0.37.0-alpha
 
 - Light the terminal with the lamps its map authors (#217, [ADR-0064](docs/adr/0064-one-light-table.md)): amber floods in the cargo hall, blue strips in the tunnel, neutral lamps elsewhere. The build joins them with the corridor's, bay's and chain's lamps in one table of 19.

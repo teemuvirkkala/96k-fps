@@ -66,6 +66,7 @@
 | [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
 | [ADR-0063](0063-weapon-in-the-room-pass.md) | Draw the weapon in the room's pass with the room's lighting | Accepted; real-phone cost is open |
 | [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted |
+| [ADR-0065](0065-glsl-minifier.md) | Minify shaders with our own parser, without touching the arithmetic | Accepted; not checked on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

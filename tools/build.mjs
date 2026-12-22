@@ -1,6 +1,7 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
 //   src/lib.rs  --cargo-->  wasm  --wasm-opt -Oz-->  wasm
+//   src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
 //   dist/index.html = small HTML + boot script + <plaintext> + payload
@@ -19,6 +20,7 @@ import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
+import {minify} from './glsl-min.mjs';
 import {shaderSource} from './glsl.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -77,8 +79,9 @@ execFileSync(at('node_modules/.bin/wasm-opt'), [
 ], {stdio: 'inherit'});
 const wasm = readFileSync(at(output + 'game.wasm'));
 
-// 2. Shaders: insert #include files, drop comments and spaces that GLSL does not need.
-// Preprocessor lines (#version) keep their own line.
+// 2. Shaders: insert #include files, fill in the constants, then minify (glsl-min.mjs, ADR-0065).
+// Debug and diagnostics builds only drop comments and spaces: capture.mjs
+// patches those shaders by their text.
 const glsl = (f) => {
   const lines = shaderSource(f)
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
@@ -96,6 +99,16 @@ const glsl = (f) => {
   return lines.filter((l) => l[0] == '#').join('\n') + '\n' + body;
 };
 
+const shaderNames = {
+  GV: 'gun.vert', GF: 'gun.frag', BV: 'bolt.vert', BF: 'bolt.frag',
+  VS: 'room.vert', FS: 'room.frag', SV: 'shadow.vert', SF: 'shadow.frag', PV: 'post.vert', PF: 'post.frag',
+};
+const plainShaders = Object.fromEntries(Object.values(shaderNames).map((f) => [f, glsl(f)]));
+const smallShaders = minify(plainShaders);
+const shaders = debug || diagnostics ? plainShaders : smallShaders;
+// Both versions, for tools/shader-compare.mjs and the tests.
+writeFileSync(at('target/shaders.json'), JSON.stringify({plain: plainShaders, small: smallShaders}, null, 1) + '\n');
+
 // 3. Bundle the game modules into the single inline script, with shaders inlined.
 const options = {
   entryPoints: [at('src/game.js')],
@@ -109,11 +122,7 @@ const options = {
     RECOIL_TRACKS: weaponFiles['tracks.json'],
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],
-    GV: JSON.stringify(glsl('gun.vert')), GF: JSON.stringify(glsl('gun.frag')),
-    BV: JSON.stringify(glsl('bolt.vert')), BF: JSON.stringify(glsl('bolt.frag')),
-    VS: JSON.stringify(glsl('room.vert')), FS: JSON.stringify(glsl('room.frag')),
-    SV: JSON.stringify(glsl('shadow.vert')), SF: JSON.stringify(glsl('shadow.frag')),
-    PV: JSON.stringify(glsl('post.vert')), PF: JSON.stringify(glsl('post.frag')),
+    ...Object.fromEntries(Object.entries(shaderNames).map(([name, file]) => [name, JSON.stringify(shaders[file])])),
     LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
     CLIP_STRIDE: String(layout.FRAME_CLIP_LEN / lights),
