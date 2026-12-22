@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.41.0-alpha
+
+- Themes can fill walls and ceilings with repeated parts that fit any room size (#219, [ADR-0076](docs/adr/0076-fill-walls-by-room-size.md)). `fill` spaces copies evenly, fills the gaps between them or covers each stretch free of doorways, and fixture boxes can `"span"` the space they are given. `npm run maps` lists every copy left out and why.
+- Add the `rib`, `beam` and `wall-strip` fixtures. No shipped room uses them yet.
+- The generated content is byte for byte the same, and the page stays at 60,720 bytes.
+
 ## 0.40.0-alpha
 
 - Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0073](docs/adr/0073-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.
