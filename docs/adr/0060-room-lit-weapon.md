@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted. Supersedes the fixed key light and constant ambient of
+Superseded in part by [ADR-0063](0063-weapon-in-the-room-pass.md), which draws the
+weapon in the room's context with its shadows. Supersedes the fixed key light and constant ambient of
 [ADR-0051](0051-weapon-pbr-finishes.md); its finishes and BRDF stay.
 
 ## Context

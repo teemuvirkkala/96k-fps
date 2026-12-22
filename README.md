@@ -212,7 +212,7 @@ vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresse
 chamfered vertical edges. The 32,768-vertex buffer has 19,346 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
 The service bay is lit teal. Each terminal room takes the lights its map gives it:
 amber floods in the cargo hall, blue strips in the tunnel. The six lights nearest the player's
-room are shaded at a time ([ADR-0063](docs/adr/0063-one-light-table.md)).
+room are shaded at a time ([ADR-0064](docs/adr/0064-one-light-table.md)).
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls
 meet the surface below them, a contact map baked from their footprints darkens the bounce
@@ -239,6 +239,7 @@ npm run map     # top-down connected level, with and without annotations
 npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Playwright
 npm run shot:pipe-support-x  # fixed oblique view of the +X pipe bracket near z=2
 npm run shot:flashlight  # five fixed views, each with the flashlight off and on
+npm run shot:weapon-light  # the weapon in light, in a crate's shadow and at a wall
 ```
 
 The isolated weapon benchmark has a separate setup and troubleshooting guide:
@@ -339,10 +340,10 @@ src/input.js        keyboard, pointer, touch, pause and firing controls
 assets/weapons/        versioned JSON recipes, assemblies and shared gun settings
 src/weapon-catalog.js  host recipe resolution and validation
 src/wrc1.rs         Rust weapon mesh decoder and generator
-src/overlay.js      weapon buffer uploads and overlay drawing
+src/overlay.js      weapon drawing in the room's pass and the 2D overlay
 src/hud.js          page size, download link and error display
 src/render.js       WebGL shader and post-process helpers
-src/shaders/        vertex and fragment shaders
+src/shaders/        vertex and fragment shaders, and the lighting they share
 tools/build.mjs     compile, minify, compress, pack into dist/index.html
 tools/serve.mjs     local server
 tools/shot.mjs      headless browser screenshots

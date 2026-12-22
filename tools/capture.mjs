@@ -85,8 +85,8 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
           change('.012*length(E.xyz-P)', '.035');
           change('vec3 delta=', 'if(P.z>12.)c+=cd*.42;vec3 delta=');
         }
-        if (mode == 'unlit') change('o=vec4(c,1);', 'o=vec4(a.rgb,1);');
-        if (mode == 'roughness') change('o=vec4(c,1);', 'o=vec4(vec3(1.-a.a*.92),1);');
+        if (mode == 'unlit') change('o=vec4(c,1.-X);', 'o=vec4(a.rgb,1.-X);');
+        if (mode == 'roughness') change('o=vec4(c,1.-X);', 'o=vec4(vec3(1.-a.a*.92),1.-X);');
         if (mode == 'fine-only' || mode == 'large-fine-only') change('micro.xy+=mid*', 'micro.xy+=0.*mid*');
         if (mode == 'no-detail') change('if(M==4.||M>=7.)micro=vec3(0);', 'micro=vec3(0);');
         const bias = sampling.bias;
@@ -158,6 +158,54 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         const error = gl.getError();
         check(!error && !gl.isContextLost(), 'WebGL error ' + error);
         return {images, renderer, anisotropy, hdr: hdr(), lights, resolution: [gl.drawingBufferWidth, gl.drawingBufferHeight]};
+      };
+      // Draw the weapon too and read the resolved linear scene (unit 6) back.
+      // Its alpha is the weapon's view depth and 0 on the world (gun.frag).
+      // Returns the weapon's pixel count, its mean linear luminance in `crop`
+      // and, for the weapon and the world, the median difference in 1/255
+      // between the canvas and exposure, ACES and gamma of the scene.
+      // `unshadowed` empties the cached shadow maps first, for good: the page
+      // redraws them only when the door moves or the mesh changes.
+      this.weaponLight = ({view, crop: [cx, cy, cw, ch], unshadowed}) => {
+        if (unshadowed) {
+          gl.activeTexture(gl.TEXTURE2);
+          const t = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY), f = gl.createFramebuffer();
+          gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+          for (let i = 0; i < layout.FRAME_LIGHTS_LEN / 8; i++) {
+            gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i);
+            gl.clear(gl.DEPTH_BUFFER_BIT);
+          }
+          gl.deleteFramebuffer(f);
+        }
+        this.weapon = true;
+        const {images} = this.draw({view, crop: [0, 0, 1280, 720]});
+        this.weapon = false;
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, scene = new Float32Array(w * h * 4);
+        const shown = new Uint8Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, shown);
+        gl.activeTexture(gl.TEXTURE6);
+        const f = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, scene);
+        gl.deleteFramebuffer(f);
+        let pixels = 0, sum = 0, n = 0;
+        const tone = [[], []];
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4, weapon = scene[i + 3] > .036, top = h - 1 - y;
+          const c = scene[i + 1] * 1.8;
+          tone[+!weapon].push(Math.abs(shown[i + 1] -
+              255 * Math.min(1, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14)) ** (1 / 2.2)));
+          if (!weapon) continue;
+          pixels++;
+          if (x < cx || x >= cx + cw || top < cy || top >= cy + ch) continue;
+          sum += .2126 * scene[i] + .7152 * scene[i + 1] + .0722 * scene[i + 2];
+          n++;
+        }
+        check(n, 'No weapon in the crop');
+        return {pixels, luminance: sum / n, image: images.full,
+          tone: tone.map(t => t.sort((a, b) => a - b)[t.length >> 1])};
       };
       // Temporal instability over a slow camera path. Smooth motion changes a
       // pixel almost linearly from frame to frame, so the second difference of

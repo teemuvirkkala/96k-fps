@@ -1,6 +1,6 @@
 // Shared Rust and JavaScript memory layout. tools/build.mjs reads these
 // literal constants; keep each definition on one line.
-pub const FRAME_LEN: usize = 156;
+pub const FRAME_LEN: usize = 152;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -16,8 +16,7 @@ pub const HIT_Z: usize = 72;
 pub const WORLD_CHANGES: usize = 73;
 pub const DOOR_DAMAGE: usize = 74;
 pub const DOOR_ORIGINS: usize = 76;
-pub const FRAME_FILL: usize = 80; // bounce light at the eye past the bay, and its share
-pub const FRAME_CLIP_START: usize = 84; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
+pub const FRAME_CLIP_START: usize = 80; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
 pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when a light needs more boxes
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;

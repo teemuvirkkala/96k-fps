@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {readLayout} from '../tools/layout.mjs';
 
-// The light slots of the packed page (#217, ADR-0063), walked with the real
+// The light slots of the packed page (#217, ADR-0064), walked with the real
 // movement: which lights each room shades, and that none switches on or off.
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 const map = JSON.parse(readFileSync(new URL('../assets/maps/terminal.json', import.meta.url)));

@@ -1,4 +1,4 @@
-# ADR-0063: Light every room from one table of authored lights
+# ADR-0064: Light every room from one table of authored lights
 
 ## Status
 
@@ -70,10 +70,12 @@ casts agree, also when it flickers or breaks.
 The terminal's bounce comes from the probe planes of ADR-0047, one per floor,
 baked at load from the map's own lights: 20 x 25 probes on 2 floors, times 0.13
 for what the surfaces return, plus a small constant for the light left after
-many bounces. Probes in walls take the value beside them. `room.frag` blends
+many bounces. Probes in walls take the value beside them. `light.glsl` blends
 the floors over the last metre below the upper one, and blends from the
-corridor's probes over 4 m past the terminal's entry. The weapon takes the
-value at the eye from the frame (`FRAME_FILL`).
+corridor's probes over 4 m past the terminal's entry.
+
+The boxes and these probes sit in `light.glsl`, so the weapon takes them too
+([ADR-0063](0063-weapon-in-the-room-pass.md)).
 
 These probes ignore walls inside a host and do not follow a broken lamp. No
 terminal lamp can break yet.
@@ -91,7 +93,7 @@ terminal lamp can break yet.
   in a frame. The fragment loop runs six times instead of eight but tests up to
   two boxes per light. In software rendering, which is noisy, a corridor
   frame took about 10% longer; frame time on a phone is not measured yet.
-- The page grows by 3,575 bytes to 57,313 (58.3% of the budget).
+- The page grows by 3,233 bytes to 56,012 (57.0% of the budget).
 - A theme or a map file is now enough to relight a room. The remaining rooms
   can follow the starting room's look without code (#218 to #224).
 

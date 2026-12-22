@@ -61,7 +61,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   e.interact();
   for (let i = 0; i < 16; i++) step(0);
   assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
-  // Slots show the light they hold at the end of their clip rows (ADR-0063).
+  // Slots show the light they hold at the end of their clip rows (ADR-0064).
   const SLOTS = layout.FRAME_LIGHTS_LEN / 8, clips = layout.FRAME_CLIP_LEN / SLOTS;
   const slot = light => Array.from({length: SLOTS}, (_, i) => i).find(i => f[layout.FRAME_CLIP_START + i * clips + 11] === light);
   const power = i => f[layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * i + 3];

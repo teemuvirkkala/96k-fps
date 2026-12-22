@@ -1,4 +1,4 @@
-//! The page's one light table (#217, ADR-0063), built on the host: the
+//! The page's one light table (#217, ADR-0064), built on the host: the
 //! corridor, bay and chain lamps and then the attached terminal's, each with
 //! the hosts it reaches and the bounds that keep it from shining through
 //! walls. Hosts are rooms and connectors, as in src/lights.rs, indexed the
@@ -55,7 +55,7 @@ pub struct Clip {
 }
 
 impl Clip {
-    /// Rows for room.frag, in render metres: `clamp(vec4(P.xz, -P.xz) * r[0]
+    /// Rows for light.glsl, in render metres: `clamp(vec4(P.xz, -P.xz) * r[0]
     /// + r[1], 0, 1)` is 1 inside each bound and 0 past its margin.
     fn rows(&self) -> [[f32; 4]; 2] {
         let [x0, y0, x1, y1] = self.bounds.map(|v| v as f32 / 100.);

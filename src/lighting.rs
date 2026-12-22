@@ -204,7 +204,7 @@ impl Lighting {
 
 // ---------------------------------------------------------------- light slots
 //
-// The page shades SLOTS lights a frame (#217, ADR-0063). Rust picks them for
+// The page shades SLOTS lights a frame (#217, ADR-0064). Rust picks them for
 // the host, a room or connector, the player stands in: every light that
 // reaches it, then lights that reach a host within two doorways, ranked by
 // what they add to the view. A light fades in and out as it takes and leaves
@@ -305,7 +305,7 @@ impl Lighting {
 //
 // Past the bay, bounce light comes from the map's own lamps: the probes of
 // src/lights.rs, one plane per floor level over the terminal's footprint.
-// Between floors room.frag blends the two planes over the last metre below
+// Between floors light.glsl blends the two planes over the last metre below
 // the upper one, so a plane also holds values where it has no host.
 pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
 // Share of the light arriving at a probe that the room's surfaces return, and
@@ -357,33 +357,6 @@ pub(super) fn bake_fill(fill: &mut Fill) {
     }
 }
 
-/// The terminal's bounce light at gameplay point `p` as room.frag blends it,
-/// and its share against the corridor's probes, for the weapon.
-pub(super) fn fill_at(fill: &Fill, p: [f32; 3]) -> [f32; 4] {
-    if !TERMINAL {
-        return [0.; 4];
-    }
-    let step = lights::PROBE_STEP as f32 / 100.;
-    let cell = |v: f32, at: i32, n: usize| {
-        let g = mx(0., mn((v - at as f32 / 100.) / step, n as f32 - 1.));
-        let i = (g as usize).min(n.saturating_sub(2));
-        (i, g - i as f32)
-    };
-    let ((x, u), (y, v)) = (cell(p[0], FILL_AT[0], FILL_COLS), cell(p[1], FILL_AT[1], FILL_ROWS));
-    let mut out = [0.; 4];
-    for (l, plane) in fill.iter().enumerate() {
-        // Each floor takes over from those below it.
-        let t = if l == 0 { 1. } else { smooth(sat(p[2] - FILL_LEVELS[l] + 1.)) };
-        for k in 0..3 {
-            let row = |y: usize| plane[y][x][k] * (1. - u) + plane[y][(x + 1).min(FILL_COLS - 1)][k] * u;
-            let c = row(y) * (1. - v) + row((y + 1).min(FILL_ROWS - 1)) * v;
-            out[k] += (c - out[k]) * t;
-        }
-    }
-    out[3] = smooth(sat((p[1] + TERMINAL_START) / 4.));
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -394,7 +367,7 @@ mod tests {
         l
     }
 
-    // The clip test of room.frag at gameplay point `p`.
+    // The clip test of light.glsl at gameplay point `p`.
     fn inside(i: usize, p: [f32; 3]) -> f32 {
         let q = to_render(p);
         CLIPS[i].iter().fold(0., |best, (rows, floor)| {
@@ -511,5 +484,29 @@ mod tests {
             assert!((0..3).all(|j| (c[j] - last[j]).abs() < 0.01), "jump at step {k}");
             last = c;
         }
+    }
+
+    // The terminal's bounce light at gameplay point `p` as light.glsl blends it,
+    // and its share against the corridor's probes.
+    fn fill_at(fill: &Fill, p: [f32; 3]) -> [f32; 4] {
+        let step = lights::PROBE_STEP as f32 / 100.;
+        let cell = |v: f32, at: i32, n: usize| {
+            let g = mx(0., mn((v - at as f32 / 100.) / step, n as f32 - 1.));
+            let i = (g as usize).min(n.saturating_sub(2));
+            (i, g - i as f32)
+        };
+        let ((x, u), (y, v)) = (cell(p[0], FILL_AT[0], FILL_COLS), cell(p[1], FILL_AT[1], FILL_ROWS));
+        let mut out = [0.; 4];
+        for (l, plane) in fill.iter().enumerate() {
+            // Each floor takes over from those below it.
+            let t = if l == 0 { 1. } else { smooth(sat(p[2] - FILL_LEVELS[l] + 1.)) };
+            for k in 0..3 {
+                let row = |y: usize| plane[y][x][k] * (1. - u) + plane[y][(x + 1).min(FILL_COLS - 1)][k] * u;
+                let c = row(y) * (1. - v) + row((y + 1).min(FILL_ROWS - 1)) * v;
+                out[k] += (c - out[k]) * t;
+            }
+        }
+        out[3] = smooth(sat((p[1] + TERMINAL_START) / 4.));
+        out
     }
 }

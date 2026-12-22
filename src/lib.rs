@@ -777,7 +777,6 @@ pub extern "C" fn frame(
     fr[FRAME_EYE_START + 1] = ey;
     fr[FRAME_EYE_START + 2] = ez;
     fr[FRAME_EYE_START + 3] = t;
-    fr[FRAME_FILL..FRAME_FILL + 4].copy_from_slice(&fill_at(&s.lighting.fill, [ex, -ez, ey]));
     // Each lamp's diffuser glows with its own tint, squared to keep its hue
     // through ACES, at its live power.
     let mut live = [1.; LIGHTS.len()];

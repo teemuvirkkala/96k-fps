@@ -73,7 +73,7 @@ is not solid. Every map with stairs or ramps gains 48 vertices per connector.
 
 - Packed page: 46,487 → 48,162 B (+1,675 B, version string included). The expansion now compiles the
   stair, ramp, rail and turn generators that the chain alone did not use.
-- Until [ADR-0063](0063-one-light-table.md), the terminal kept ADR-0032's lighting: emissive lamps and strips, the
+- Until [ADR-0064](0064-one-light-table.md), the terminal kept ADR-0032's lighting: emissive lamps and strips, the
   corridor probes and an ambient fill. Contact darkening is off in the terminal.
 - The `CONNECTED=0` build is unchanged in behaviour: no terminal, the bay's end
   wall and sign.

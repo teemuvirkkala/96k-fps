@@ -1,33 +1,25 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-import {corridorForward} from './weapon-reflection.js';
-/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_FILL, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, PTR_PROBES */
+/* global GV, GF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
 import {compileProgram} from './render.js';
 
-export function createOverlay(c, e) {
+// drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
+// render draws the posed weapon with gl, the room's own context (ADR-0063).
+export function createOverlay(c, e, gl) {
   const overlay = document.createElement('canvas'),
     g = overlay.getContext('2d');
   overlay.style.cssText = 'inset:0;pointer-events:none';
   c.after(overlay);
   const accent = '#FFC66B',
-    hot = '#FF5433',
-    surface = document.createElement('canvas'),
-    gl = surface.getContext('webgl2', {alpha: true, antialias: true});
+    hot = '#FF5433';
   const program = compileProgram(gl, GV, GF);
   gl.useProgram(program);
-  // The room's bounce-light probes on unit 2 (the screen image is on 1), as game.js uploads them for
-  // room.frag: now, before the weapon meshes reuse Wasm scratch, and again
-  // whenever Rust sums them for the panels' live power.
-  gl.activeTexture(gl.TEXTURE2);
-  gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
-  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.uniform1i(gl.getUniformLocation(program, 'I'), 2);
-  const probes = () => {
-    gl.activeTexture(gl.TEXTURE2);
-    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA16F, 27, 6, 13, 0, gl.RGBA, gl.FLOAT, new Float32Array(e.memory.buffer, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
-    gl.activeTexture(gl.TEXTURE0);
-  };
-  probes();
+  const u = (k) => gl.getUniformLocation(program, k);
+  // The shadow maps and probes game.js binds for room.frag, and the display.
+  gl.uniform1i(u('S'), 2);
+  gl.uniform1i(u('I'), 3);
+  gl.uniform1i(u('D'), 10);
+  gl.uniform1i(u('probes'), 11);
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {
@@ -41,47 +33,34 @@ export function createOverlay(c, e) {
   });
   // Attributes 0-2 come from the weapon being put away, 3-4 from the next.
   let from = 0, to = 0;
+  const vertices = gl.createVertexArray();
   function select(a, b) {
     from = a;
     to = b;
+    gl.bindVertexArray(vertices);
     for (let i = 0; i < 5; i++) {
       gl.bindBuffer(gl.ARRAY_BUFFER, buffers[i < 3 ? a : b]);
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, i == 2 ? 1 : 3, gl.FLOAT, false, 28, (i % 3) * 12);
     }
+    gl.bindVertexArray(null);
   }
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
-  gl.enable(gl.DEPTH_TEST);
-  const [view, projection, corridor, energy, lamp, morph, roomLights, eye, fill] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E', 'A'].map((k) => gl.getUniformLocation(program, k));
-  // gun.frag lights the weapon from the room's panels at the eye. lit holds
-  // the eye and the live powers it was last drawn with, so relit(frame)
-  // reports a flicker, a broken light or 10 cm of movement.
-  const power = FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + 3, lit = new Float32Array(3 + FRAME_LIGHTS_LEN / 8);
-  const relit = (frame) => {
-    let changed = Math.hypot(frame[FRAME_EYE_START] - lit[0], frame[FRAME_EYE_START + 1] - lit[1], frame[FRAME_EYE_START + 2] - lit[2]) > .1;
-    for (let i = 3; i < lit.length; i++) changed ||= frame[power + (i - 3) * 4] != lit[i];
-    return changed;
-  };
-  const camera = new Float32Array(2);
-  const tex = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const [view, projection, camera, energy, lamp, morph, roomLights, eye, linear, clips] = [...'KJVqlTLEXO'].map(u);
+  // The pose drawGun left for render; visible is false behind the scope.
+  let visible, pose, place, spread, light, change;
   // The gun's two screens (material 9) share this texture. It has mipmaps, and
   // is redrawn only when its content changes.
   const panel = document.createElement('canvas'), p = panel.getContext('2d');
   panel.width = 448;
   panel.height = 192;
   let drawn;
-  gl.activeTexture(gl.TEXTURE1);
+  gl.activeTexture(gl.TEXTURE10);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.uniform1i(gl.getUniformLocation(program, 'S'), 1);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  gl.activeTexture(gl.TEXTURE0);
   // value is the big number, note the small one and level fills the bar.
   function drawPanel(value, note, level, ink, noteInk, barInk) {
     const key = [value, note, level, ink, noteInk, barInk].join();
@@ -108,32 +87,50 @@ export function createOverlay(c, e) {
       p.fillStyle = i < level ? barInk : '#264447';
       p.fillRect(5 + i * 6.4, 37, 5, 7);
     }
-    gl.activeTexture(gl.TEXTURE1);
+    gl.activeTexture(gl.TEXTURE10);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, panel);
     gl.generateMipmap(gl.TEXTURE_2D);
-    gl.activeTexture(gl.TEXTURE0);
   }
-  const post = compileProgram(gl, PV, GP);
-
-  const blur = gl.getUniformLocation(post, 'B');
   // Phones and narrow windows move the gun in. src/gameplay.rs places the
   // launch muzzle with the same layout.
   const narrow = (w, h) => !!navigator.maxTouchPoints && (w < h * 1.53 || innerWidth < 710);
+  const contact = [0, 0];
+  // Draws the posed weapon into the bound scene buffer, lit by this frame's
+  // camera and panels. hdr is 1 to write linear colour, as room.frag's X.
+  function render(frame, hdr) {
+    if (!visible) return;
+    gl.useProgram(program);
+    gl.bindVertexArray(vertices);
+    gl.uniform1f(morph, change);
+    gl.uniform4fv(view, pose);
+    gl.uniform4fv(projection, place);
+    gl.uniform1f(energy, spread);
+    gl.uniform1f(lamp, light);
+    gl.uniform1f(linear, hdr);
+    gl.uniformMatrix4fv(camera, false, frame, FRAME_VIEW_START, FRAME_VIEW_LEN);
+    gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
+    gl.uniform4fv(clips, frame, FRAME_CLIP_START, FRAME_CLIP_LEN);
+    gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
+    // Mirrored parts and the switch's blend do not keep one winding.
+    gl.disable(gl.CULL_FACE);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
+    gl.enable(gl.CULL_FACE);
+    gl.bindVertexArray(null);
+  }
   // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
   // count and capacity are the active mode's displayed shots.
-  function drawGun(w, h, {inspect, light, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0, hud = true}, recoil, reduced, frame) {
+  function drawGun(w, h, {inspect, light: lit, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0, hud = true}, recoil, reduced) {
     if (overlay.width != w || overlay.height != h) {
-      surface.width = overlay.width = w;
-      surface.height = overlay.height = h;
-      gl.viewport(0, 0, w, h);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      overlay.width = w;
+      overlay.height = h;
     }
     g.resetTransform();
     g.clearRect(0, 0, w, h);
     const scale = Math.min(w, h) / 600;
     g.setTransform(scale, 0, 0, scale, w / 2, h / 2);
     const near = narrow(w, h), charges = e.weapon_rule(to, 3) > 0, shown = String(shots).padStart(2, '0');
-    if (scope >= 1) {
+    visible = scope < 1;
+    if (!visible) {
       // Through the scope: a lens edge, a duplex reticle and the count.
       const R = 270, W = w / scale, H = h / scale;
       g.fillStyle = '#000';
@@ -167,35 +164,20 @@ export function createOverlay(c, e) {
       F = inspect ? 1030 : 435;
     const X = inspect ? 0.08 : near ? 0.84 : 1.72,
       Y = inspect ? 0.18 : -2.18 + recoil * 0.12 - scope * 3;
-    gl.uniform1f(morph, T);
-    gl.uniform4f(view, a, b, 0, D);
-    gl.uniform2fv(corridor, corridorForward(frame, camera));
-    gl.uniform4f(projection, X, Y, (2 * scale * F) / w, (2 * scale * F) / h);
+    const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(72, (41 * h) / w) : 0);
     const q = cooling ? 0 : charge;
-    gl.uniform1f(energy, spreadAt(q));
-    gl.uniform1f(lamp, +light);
-    gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
-    gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
-    gl.uniform4fv(fill, frame, FRAME_FILL, 4);
-    lit.set(frame.subarray(FRAME_EYE_START, FRAME_EYE_START + 3));
-    for (let i = 3; i < lit.length; i++) lit[i] = frame[power + (i - 3) * 4];
+    pose = [a, b, -dy / F, D];
+    place = [X, Y, (2 * scale * F) / w, (2 * scale * F) / h];
+    spread = spreadAt(q);
+    light = +lit;
+    change = T;
+    // post.frag's contact radius, in fractions of the screen.
+    contact[0] = (inspect ? 23 : 18) * scale / w;
+    contact[1] = (inspect ? 23 : 18) * scale / h;
     // Without a charge the bar shows the shots left.
     const colour = charge ? hot : accent, left = !charges && !cooling;
     drawPanel(shown, cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%',
       Math.ceil((left ? shots / capacity : charge) * 16), cooling || shots * 5 <= capacity ? hot : accent, colour, left ? accent : hot);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
-    gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(post);
-    const radius = (inspect ? 23 : 18) * scale;
-    gl.uniform2f(blur, radius / w, radius / h);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.useProgram(program);
-    gl.enable(gl.DEPTH_TEST);
-
-    const dy = inspect ? 0 : (h / scale - 600) / 2 - (near ? Math.min(72, (41 * h) / w) : 0);
-    g.drawImage(surface, -w / scale / 2, -h / scale / 2 + dy, w / scale, h / scale);
     // Match gun.vert when positioning the label and plasma.
     function project(points) {
       const start = points[from], s = sweep(T, start[0]);
@@ -314,5 +296,5 @@ export function createOverlay(c, e) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, relit, probes, select, narrow, accent, hot};
+  return {overlay, drawGun, render, contact, select, narrow, accent, hot};
 }

@@ -206,7 +206,7 @@ opens onto. Hosts behind a floor, ceiling or wall get none of it, so a corridor 
 over another does not light it. Each host may be reached by at most 6 lights and 4
 shadow-casting lights, for phones, and the whole map stays within the runtime's budget.
 In the terminal these are the lights the page draws
-([ADR-0063](../../docs/adr/0063-one-light-table.md)).
+([ADR-0064](../../docs/adr/0064-one-light-table.md)).
 
 **Applying themes.** A template's `theme` and `seed` are inherited along `extends`. A
 room's `theme` overrides its template's, and a corridor takes `theme` in its operator,

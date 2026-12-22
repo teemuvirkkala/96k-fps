@@ -154,7 +154,7 @@ supports and target ranges. Wasm builds the world with it, and the host counts
 budgets with it. The connected chain ships as records, and the freight
 terminal past it is a map recipe attached at the chain's last doorway
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). Its lights and their probes
-light the page ([ADR-0063](../adr/0063-one-light-table.md)). Contact is not in
+light the page ([ADR-0064](../adr/0064-one-light-table.md)). Contact is not in
 the page yet.
 
 ### Procedural asset target
@@ -269,9 +269,11 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The room's
-panels light it, live power included, so it dims and flickers with the light
-above it ([ADR-0060](../adr/0060-room-lit-weapon.md)). Rust smooths
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). It is drawn in
+the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
+uses: panels at live power, their shadows, bounce light, bloom and tone mapping
+([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Its cost on a real phone
+is still open. Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap
 ([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
@@ -354,17 +356,17 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 2. **Direct light, real time:** shadow maps ([ADR-0006](../adr/0006-shadow-maps.md)). Each
    panel faces down, so one 2D map per light, not a cube map. *Done in 0.2.0-alpha for the
    four lights; since 0.2.2-alpha drawn only when the scene changes
-   ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).* Since 0.36.0-alpha every light of the
+   ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).* Since 0.37.0-alpha every light of the
    level is in one table, and Rust picks the six near the player, each with its own shadow map
-   ([ADR-0063](../adr/0063-one-light-table.md)). Still to do: once objects move, cache the static depth and redraw
+   ([ADR-0064](../adr/0064-one-light-table.md)). Still to do: once objects move, cache the static depth and redraw
    only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls
    meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). Since 0.35.0-alpha
    it is baked per panel and follows flicker and broken panels
-   ([ADR-0061](../adr/0061-live-bounce-light.md)). Since 0.36.0-alpha the terminal's
-   bounce light comes from its own lamps ([ADR-0063](../adr/0063-one-light-table.md)). Still to do: objects
+   ([ADR-0061](../adr/0061-live-bounce-light.md)). Since 0.37.0-alpha the terminal's
+   bounce light comes from its own lamps ([ADR-0064](../adr/0064-one-light-table.md)). Still to do: objects
    inside the corridor neither block the probes nor reflect bounce light.
 4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
