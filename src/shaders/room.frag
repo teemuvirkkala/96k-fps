@@ -46,6 +46,36 @@ vec3 scratch(vec2 p, float f, float px) {
   float on = (1. - smoothstep(d * .5, d * 1.5, abs(x))) * w / d * (1. - smoothstep(.1, .15 + .3 * r, y)) * step(.35, r);
   return vec3(vec2(-t.y, t.x) * clamp(x / d, -1., 1.) * on, on);
 }
+// The share of a pixel w wide, centred on x, that lies between a and b.
+float cover(float x, float a, float b, float w) {
+  return clamp((min(x + w * .5, b) - max(x - w * .5, a)) / w, 0., 1.);
+}
+// Seams and rivets of the dark steel's 2 m x 1 m plates (ADR-0085): their slope
+// in xy, their shade in z and the share of flat plate, which takes the finish,
+// in w. Seams and heads have a gloss of their own. Lengths are in recipe units,
+// 1/256 of U. t1 and t2 are the screen derivatives of U.
+vec4 plate(vec2 p, vec2 t1, vec2 t2, out float gloss) {
+  // Mirror the plate to one quarter: a runs from its centre, e from its edge.
+  vec2 q = (fract(p * vec2(1, 2)) - .5) * vec2(256, 128), a = abs(q), e = vec2(128, 64) - a;
+  vec2 px = max(sqrt(t1 * t1 + t2 * t2) * 256., 1e-4);
+  // The groove: a dark floor up to 3 units from the edge, then a bevel of 3.
+  // Under a wide pixel the bevels of both plates cancel out.
+  vec2 k = e.x < e.y ? vec2(1, 0) : vec2(0, 1);
+  float d = dot(e, k), w = dot(px, k);
+  float bevel = cover(d, 3., 6., w) - cover(-d, 3., 6., w);
+  float shade = 1. - .87 * cover(d, -3., 3., w), face = cover(d, 6., 99., w);
+  // 16 x 8 rivets round the plate, evenly between the corner ones, which sit
+  // 10 units from both edges. A lattice point further in has none.
+  vec2 s = vec2(236. / 15., 108. / 7.), c = min((floor(a / s) + .5) * s, vec2(118, 54)), r = a - c;
+  float l = length(r), on = c.x > 117. || c.y > 53. ? 1. - smoothstep(1.4, 4.8, max(px.x, px.y)) : 0.;
+  r *= sign(q);
+  // The pixel's width along the radius, a quarter wider against shimmer.
+  w = max(length(vec2(dot(r, t1), dot(r, t2))) / max(l, .001) * 320., 1e-4);
+  // A shallow dome of radius 2.4 in a dark ring that reaches 3.2.
+  float head = cover(l, -2.4, 2.4, w) * on, ring = cover(l, -3.2, 3.2, w) * on - head;
+  gloss = .45 + .1 * head;
+  return vec4(sign(q) * k * .9 * bevel + r * .15 * head, shade * (1. - .4 * ring), face * (1. - head));
+}
 
 void main() {
   // Deck and wall panels (layers 0 and 1) break the 2 m repeat: each 1 m panel
@@ -155,11 +185,17 @@ void main() {
     // out of it at a level, which gives them an edge as sharp as the screen.
     float g = a.a + .16 * streaks(U, vec2(24, 90), px) + .14 * streaks(U, vec2(90, 260), px), e = max(gw, .01);
     float worn = smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
-    float fine = streaks(U, vec2(5, 500), px), broad = streaks(U + 3., vec2(2, 170), px);
-    vec3 cuts = scratch(U, 7., max(px.x, px.y)) + scratch(U.yx, 19., max(px.x, px.y)).yxz;
+    // The finish stops at the seams and the rivets' heads.
+    float gloss = 0.;
+    vec4 relief = vec4(0, 0, 1, 1);
+    if (layer == 2.) relief = plate(U, t1, t2, gloss);
+    worn *= relief.w;
+    float fine = relief.w * streaks(U, vec2(5, 500), px), broad = relief.w * streaks(U + 3., vec2(2, 170), px);
+    vec3 cuts = relief.w * (scratch(U, 7., max(px.x, px.y)) + scratch(U.yx, 19., max(px.x, px.y)).yxz);
     a.a = mix(a.a, .56, .75) + .26 * fine + .1 * broad + .13 * worn + .3 * cuts.z;
-    a.a = clamp(a.a, 0., .9);
-    a.rgb *= 1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z;
+    a.a = mix(gloss, clamp(a.a, 0., .9), relief.w);
+    a.rgb *= relief.z * (1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z);
+    h += relief.xy;
     micro.xy += cuts.xy * .9;
     micro.y += .28 * fine + .05 * broad;
   }

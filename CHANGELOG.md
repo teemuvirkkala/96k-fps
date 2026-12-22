@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.47.0-alpha
+
+- The rivets and plate seams on the dark steel are drawn per pixel and look the same at every texture setting (#245, [ADR-0085](docs/adr/0085-sharp-rivets-and-seams.md)). A rivet is a shallow dome with a dark ring, clear of the seam's bevel.
+- Streaks, scratches and worn patches stop at the seams and the rivets.
+- The dark steel's maps lose their relief and seam shade. The starting corridor's bounce light rises by 0.27% on average.
+- The page grows by 340 bytes to 64,532. Phones are not measured.
+
 ## 0.46.1-alpha
 
 - Each level's lights ship as one packed stream that Rust unpacks at load (#227, [ADR-0083](docs/adr/0083-lights-as-recipes.md)). The page still has one level. The build names the level that has too many lights.
