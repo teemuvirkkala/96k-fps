@@ -26,6 +26,12 @@ screen derivatives. Lengths are in recipe units, 1/256 of the 2 m tile.
 - **The map** of layer 2 keeps the grain in colour and gloss. Its relief and seam shade are gone, so
   no soft copy shows under the sharp one.
 
+## Images
+
+![The near and the wide view before and after, with 256² and 1024² maps](../rivets.webp)
+
+![Rivets and seams up close before and after, at two pixels per CSS pixel with 512² maps](../rivets-close.webp)
+
 ## Measurements
 
 Diagnostics build at 1280 x 720, headless Chromium on SwiftShader, whole frame. Near is
