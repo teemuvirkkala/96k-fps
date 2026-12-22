@@ -21,6 +21,7 @@ pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when 
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
 pub const PROBES_CHANGED: usize = 4;
+pub const CONTACT_CHANGED: usize = 8;
 pub const PTR_ALBEDO: usize = 0;
 pub const PTR_NORMALS: usize = 1;
 pub const PTR_VERTICES: usize = 2;

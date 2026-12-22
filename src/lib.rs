@@ -353,6 +353,8 @@ pub extern "C" fn init(size: i32) -> i32 {
         s.frame.values[DOOR_ORIGINS + 2] = -0.32;
         s.frame.values[DOOR_ORIGINS + 3] = 1.65;
     }
+    // Forget the last game's footprints: a new one bakes the whole map.
+    s.collision.nfeet = 0;
     s.rebuild();
     for b in 0..3 {
         let (prev, parts) = (&mut s.lighting.prev, &s.lighting.parts);
@@ -633,9 +635,8 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             let tail = s.mesh.nv - (stop - start);
             s.mesh.verts.copy_within(start..stop, tail);
             s.destroyed |= mask;
-            s.rebuild();
-            s.frame.values[WORLD_CHANGES] =
-                (s.frame.values[WORLD_CHANGES] as u32 | WORLD_REBUILT as u32) as f32;
+            let changes = s.rebuild();
+            s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as usize | changes) as f32;
             return s.mesh.nv as i32;
         }
     }
@@ -752,8 +753,7 @@ pub extern "C" fn frame(
         if TERMINAL && !s.boost_collected && s.player.touches_boost() {
             s.boost_collected = true;
             s.boost_time = 20.;
-            s.rebuild();
-            s.frame.values[WORLD_CHANGES] = WORLD_REBUILT as f32;
+            s.frame.values[WORLD_CHANGES] = s.rebuild() as f32;
         }
     }
     let [ex, ey, ez] = s.player.eye();

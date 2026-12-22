@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.2-alpha
+
+- Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0068](docs/adr/0068-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.
+- The contact map is byte for byte the same.
+- The page grows by 350 bytes to 60,012.
+
 ## 0.38.1-alpha
 
 - Move the weapon's finishes, grooves and carved screws from `gun.frag` to `assets/weapons/finishes.json` (#208, [ADR-0067](docs/adr/0067-weapon-data-on-the-host.md)). The build checks them, names the bad file and field, and takes the screens' centres from the display blocks. The gun's pixels are unchanged.

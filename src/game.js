@@ -198,7 +198,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
   // queries are reused, uniforms are read from F at an offset.
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = [], spare = [];
-  const MESH = 1, CONTACT = 2, SHADOW = 4;
+  const MESH = 1, SHADOW = 2;
   stage('Setup');
   const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ' + (packed ? '' : 'No 2048² textures: needs ETC2 or BC and 8 GB of reported memory. ');
   let submitted = '';
@@ -315,7 +315,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     if (changes & WORLD_REBUILT) {
       if (!shotCount) removed = 0;
       n = e.mesh_count();
-      changed |= MESH | CONTACT | SHADOW;
+      changed |= MESH | SHADOW;
     }
     if (changed & MESH) {
       if (n > 32768) throw new RangeError('mesh exceeds Wasm vertex capacity');
@@ -327,7 +327,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       gl.activeTexture(gl.TEXTURE3);
       gl.texSubImage3D(T3, 0, 0, 0, 0, 27, 6, 13, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
     }
-    if (changed & CONTACT) {
+    // Footprints moved or vanished: Rust baked their part of the map again.
+    if (changes & CONTACT_CHANGED) {
       gl.activeTexture(gl.TEXTURE5);
       gl.texSubImage2D(D, 0, 0, 0, 256, 512, gl.RGBA, gl.UNSIGNED_BYTE,
           new Uint8Array(M, e.ptr(PTR_CONTACT), 256 * 512 * 4));

@@ -48,7 +48,7 @@ test('shared layout constants fold into production JS without runtime metadata',
   for (const name of [
     'FRAME_LEN', 'FRAME_VIEW_START', 'FRAME_VIEW_LEN', 'FRAME_EYE_START', 'FRAME_EYE_LEN',
     'FRAME_LIGHTS_START', 'FRAME_LIGHTS_LEN', 'FRAME_ROW_STRIDE', 'DOOR_HEIGHT', 'DOOR_ACTION',
-    'HIT_X', 'HIT_Y', 'HIT_Z', 'DOOR_DAMAGE', 'DOOR_ORIGINS', 'WORLD_CHANGES', 'LIFT_MOVED', 'WORLD_REBUILT',
+    'HIT_X', 'HIT_Y', 'HIT_Z', 'DOOR_DAMAGE', 'DOOR_ORIGINS', 'WORLD_CHANGES', 'LIFT_MOVED', 'WORLD_REBUILT', 'CONTACT_CHANGED',
     'PTR_ALBEDO', 'PTR_NORMALS', 'PTR_VERTICES', 'PTR_FRAME',
     'PTR_PROBES', 'PTR_DETAIL', 'PTR_CONTACT', 'PTR_HEIGHT', 'PTR_LAMPS', 'PTR_FILL', 'VERTEX_STRIDE',
     'FRAME_CLIP_START', 'FRAME_CLIP_LEN', 'LAMP_COUNT', 'CLIP_STRIDE', 'FILL_SIZE',
@@ -365,12 +365,22 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   assert.deepEqual(contact, before);
   const remaining = e.shoot(...CHARGED);
   assert.ok(remaining > 0 && remaining < count);
-  assert.equal(f[73] & 3, 2);
+  assert.equal(f[73] & 11, 2 | 8); // bit 8 is CONTACT_CHANGED
   assert.notDeepEqual(contact, before);
   assert.equal(e.shoot(...CHARGED), 0);
   for (let i = 0; i < 3; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
-  assert.equal(f[73] & 3, 0);
+  assert.equal(f[73] & 11, 0);
   assert.ok(f[16] > 4);
+  assert.equal(e.init(), count);
+  assert.deepEqual(contact, before, 'a new game bakes the whole map again');
+  // A lamp hangs clear of the floor: breaking it leaves the map alone.
+  e.frame(0, 0, 0, 0, 0, 0, 1);
+  const [x, y, z] = [0, 1, 2].map(axis => e.light_at(3, axis) - f[16 + axis]);
+  e.frame(0, 0, 0, 0, Math.atan2(x, -z), -Math.atan2(y, Math.hypot(x, z)), 1);
+  assert.equal(e.shoot(...CHARGED), count - 36);
+  assert.equal(e.broken_lights(), 1 << 3);
+  assert.equal(f[73] & 11, 2);
+  assert.deepEqual(contact, before);
 });
 
 test('the moving door shields bay cargo until the aim ray clears it', () => {
@@ -504,8 +514,15 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   // Run the real packed loop synchronously with the production Wasm instance.
   // Rust launches every bolt; record the shots weapon_update commits.
   const launches = [];
-  let browserCollisionCalls = 0;
+  let browserCollisionCalls = 0, within;
   const page = {...e,
+    // Lets the test act inside the page's next frame, before it reads the changes.
+    frame: (...args) => {
+      const f = e.frame(...args);
+      within?.();
+      within = null;
+      return f;
+    },
     weapon_update: now => {
       const bits = e.weapon_update(now);
       if (bits & 1 << 21) launches.push(bits >>> 29);
@@ -604,6 +621,52 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(meshUploads, 1, 'destruction uploads the mesh once');
   assert.equal(contactUploads, 1, 'destruction uploads contacts once');
   assert.equal(fingerprint(), initial);
+
+  // Lamps, the bay door and the boost have no footprint in the contact map.
+  const changes = (what, act) => {
+    meshUploads = contactUploads = 0;
+    within = act;
+    tick(clock + 1);
+    assert.equal(meshUploads, 1, what + ' uploads the mesh once');
+    assert.equal(contactUploads, 0, what + ' does not upload contacts');
+  };
+  const eye = new Float32Array(e.memory.buffer, e.ptr(3) + 64, 3);
+  const walk = (x, y, n) => { for (let i = 0; i < n; i++) e.frame(.05, 0, x, y, 0, 0, 1); };
+  e.init(256);
+  walk(0, 0, 1);
+  const [lx, ly, lz] = [0, 1, 2].map(axis => e.light_at(3, axis) - eye[axis]);
+  const yaw = Math.atan2(lx, -lz), pitch = Math.atan2(ly, Math.hypot(lx, lz));
+  e.frame(0, 0, 0, 0, yaw, -pitch, 1);
+  changes('a broken lamp', () => assert.ok(e.shoot(...CHARGED) > 0));
+  e.frame(0, 0, 0, 0, -yaw, pitch, 1);
+  walk(0, 1, 120);
+  e.interact();
+  walk(0, 0, 16);
+  walk(0, 1, 80);
+  assert.equal(e.shoot(...CHARGED), 0);
+  changes('the broken bay door', () => assert.ok(e.shoot(...CHARGED) > 0));
+  // Up the terminal's west route to the store, past its rooms' centres.
+  const terminal = JSON.parse(readFileSync(new URL('../assets/maps/terminal.json', import.meta.url)));
+  const go = (x, y) => {
+    for (let i = 0; i < 800; i++) {
+      const d = [x - eye[0], y + eye[2]], l = Math.hypot(...d);
+      if (l < .02) return;
+      const k = Math.min(1, l / .225) / l;
+      walk(d[0] * k, d[1] * k, 1);
+    }
+    assert.fail(`blocked at ${eye} going to ${x}, ${y}`);
+  };
+  for (const [id, dx] of [['fork', 0], ['a', 0], ['node', 0], ['store', .8]]) {
+    const [x, y] = terminal.rooms.find(r => r.id === id).at;
+    go(x / 100 + dx, y / 100 + 30.5);
+  }
+  assert.equal(e.boost_time(), 0);
+  changes('the collected boost', () => {
+    // Stop on the frame that collects it: the next one clears its changes.
+    for (let i = 0; i < 20 && !e.boost_time(); i++) walk(-1, 0, 1);
+    assert.ok(e.boost_time() > 0);
+  });
+  e.init(256);
   window.onkeydown({code: 'Digit2'});
   tick(5500);
   tick(5850);
