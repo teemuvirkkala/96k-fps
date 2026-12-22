@@ -15,13 +15,37 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [dest] = process.argv.slice(2);
 
 // stderr 'pipe' keeps the compiler's messages for the error's `stderr`.
-export function compileMaps(cwd = root, stderr = 'inherit') {
-  const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked',
-    '--target-dir', join(cwd, 'target')], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', stderr]});
+// draft: a folder to read in place of assets/maps, which also gets the listings.
+// It has a target folder of its own, so no other build can pick up its output,
+// and skips making the Wasm, which nobody needs.
+export function compileMaps(cwd = root, stderr = 'inherit', draft) {
+  const messages = execFileSync('cargo', [draft ? 'check' : 'build', '--message-format=json-render-diagnostics', '--release', '--locked',
+    '--target-dir', join(cwd, draft ? 'target/map-draft' : 'target')],
+  {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', stderr], env: draft ? {...process.env, MAPS_DIR: draft} : process.env});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason === 'build-script-executed');
-  const catalog = JSON.parse(readFileSync(join(cwd, 'assets/maps/catalog.json'), 'utf8'));
-  return {out_dir, maps: catalog.maps};
+  const catalog = JSON.parse(readFileSync(join(draft ?? join(cwd, 'assets/maps'), 'catalog.json'), 'utf8'));
+  return {out_dir: draft ?? out_dir, maps: catalog.maps};
+}
+
+// The records of a listing that belong to each section.
+export const SECTIONS = {
+  rooms: ['ROOM', 'SEALED', 'JOIN', 'LIFT', 'CORRIDOR', 'STAIRS', 'RAMP', 'BRIDGE'],
+  lights: ['LIGHT', 'LIGHTS'],
+  routes: ['SPAWN', 'STATE', 'ROUTE', 'CLOSED'],
+  skipped: ['SKIPPED'],
+};
+
+// A section's records as the compiler wrote them. A record's further lines are indented.
+export function section(listing, name) {
+  return [...listing.matchAll(/^([A-Z]+) .*(?:\n .*)*/gm)].filter(([, kind]) => SECTIONS[name].includes(kind)).map(([record]) => record);
+}
+
+// What the map uses and what the runtime has room for: [{what, used, limit}].
+export function budget(listing) {
+  const [used, limits] = ['Budget', 'Limits'].map(name =>
+    [...new RegExp(`^${name} \\{ (.*) \\}$`, 'm').exec(listing)[1].matchAll(/(\w+): (\d+)/g)]);
+  return used.map(([, what, n], i) => ({what, used: +n, limit: +limits[i][2]}));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -35,8 +59,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (dest) mkdirSync(dest, {recursive: true});
   for (const id of maps) {
     const text = readFileSync(join(out_dir, id + '.txt'), 'utf8');
-    // The listing ends with the budget; the lowered parts follow it.
-    const end = text.indexOf('Budget');
+    // The listing ends with the budget and its limits; the lowered parts follow them.
+    const end = text.indexOf('\nLimits') + 1;
     console.log(`== ${id}\n${text.slice(0, text.indexOf('\n', end) + 1)}`);
     if (dest) for (const ext of ['graph', 'objects', 'decor', 'txt'])
       copyFileSync(join(out_dir, `${id}.${ext}`), join(dest, `${id}.${ext}`));

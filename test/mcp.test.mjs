@@ -2,7 +2,7 @@
 // shows what the game generates.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {spawn} from 'node:child_process';
+import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -10,6 +10,7 @@ import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {inflateSync} from 'node:zlib';
 import {layout} from './frame.mjs';
+import {SECTIONS} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS, decode, encode} from '../tools/operators.mjs';
 import {VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
@@ -138,8 +139,9 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.ok(lit.pixel(128, 8)[1] > lit.pixel(128, 247)[1]);
 
   const listing = (await maps).texts[0];
-  for (const id of JSON.parse(readFileSync('assets/maps/catalog.json')).maps)
-    assert.match(listing, new RegExp(`^${id}: solids: \\d+, supports: \\d+, lights: \\d+, vertices: \\d+$`, 'm'));
+  const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
+  assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/256, supports \d\/8, lights \d+\/32, vertices [\d,]+\/32,000$/);
 
   // Mistakes name the instruction and the parameter, and the next call works.
   const program = (...rows) => ({layer: 0, program: [...rows, ['NORMAL', 0, 12]]});
@@ -202,6 +204,53 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     const {error} = await call('preview_weapon', args);
     typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
   }
+
+  // One map, with parts of its listing. The longest replies are cut and say so.
+  const sections = Object.keys(SECTIONS), line = id => listing.split('\n').find(text => text.startsWith(id + ':'));
+  assert.equal((await call('check_maps', {map: 'level'})).texts[0], line('level'));
+  for (const map of mapIds) for (const chosen of [sections, ...sections.map(name => [name])]) {
+    const [reply] = (await call('check_maps', {map, sections: chosen})).texts;
+    assert.ok(reply.startsWith(line(map) + '\n'), map);
+    assert.deepEqual([...reply.matchAll(/^(\w+):$/gm)].map(([, name]) => name), chosen);
+    assert.ok(Buffer.byteLength(reply) <= 10_000, `${map} ${chosen}: ${Buffer.byteLength(reply)} bytes`);
+    const left = reply.match(/^\((\d+) of (\d+) left out: /m);
+    assert.equal(!!left, map === 'level' && chosen === sections, `${map} ${chosen}`);
+    if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
+  }
+
+  // Maps that are not saved: the service bay 50 cm north, behind a longer corridor.
+  const mapDocument = path => JSON.parse(readFileSync(join(cwd, `assets/maps/${path}.json`)));
+  const wasm = () => createHash('sha256').update(readFileSync(join(cwd, 'target/wasm32-unknown-unknown/release/game.wasm'))).digest('hex');
+  const build = () => execFileSync('node', ['tools/maps.mjs'], {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+  const shippedMaps = [build(), wasm()];
+  const start = mapDocument('assemblies/start'), level = mapDocument('level'), corridor = mapDocument('rooms/start-corridor');
+  corridor.size[1] += 50;
+  start.rooms.forEach((room, i) => room.at[1] += i ? 50 : 25);
+  level.assemblies.find(({id}) => id === 'terminal').at[1] += 50;
+  const moved = {'assemblies/start': start, level, 'rooms/start-corridor': corridor};
+  const bay = async args => /^ROOM .* id=start\/service-bay .* at=(\S+)/m.exec((await call('check_maps', {map: 'level', sections: ['rooms'], ...args})).texts?.[0])?.[1];
+  const nowhere = mapDocument('assemblies/start');
+  nowhere.objects[0].room = 'nowhere';
+  const spare = {...mapDocument('rooms/cell'), id: 'spare'}, more = mapDocument('catalog');
+  more.templates.push('spare');
+  // All at once: each sees its own source.
+  const [north, still, lost, added] = await Promise.all([bay({source: moved}), bay({}),
+    call('check_maps', {source: {'assemblies/start': nowhere}}), call('check_maps', {source: {catalog: more, 'rooms/spare': spare}})]);
+  assert.deepEqual([north, still, await bay({})], ['(0,1710,0)', '(0,1660,0)', '(0,1660,0)']);
+  assert.equal(lost.error, 'assets/maps/level.json: assemblies[0] → assets/maps/assemblies/start.json: objects[0].room: unknown room `start/nowhere`');
+  assert.equal(added.texts?.[0], listing);
+  for (const [args, message] of [
+    [{map: 'levle'}, `map: unknown "levle", must be one of ${mapIds.join(', ')}`],
+    [{sections: ['rooms']}, 'sections: needs map'],
+    [{map: 'level', sections: ['parts']}, `sections[0]: is "parts", must be one of ${sections.join(', ')}`],
+    [{source: {'rooms/spare': spare}}, /^source: unknown document "rooms\/spare", must be one of assemblies\/gantry, .*, themes\/service-lamp$/],
+    [{source: {catalog: {...more, templates: ['../../../src/x']}, 'rooms/../../../src/x': {}}}, /^source: unknown document/],
+  ]) {
+    const {error} = await call('check_maps', args);
+    typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
+  }
+  assert.deepEqual([build(), wasm()], shippedMaps, 'a tried map reaches no build');
+  assert.deepEqual(readdirSync(join(cwd, 'target')).filter(name => name.startsWith('map-source')), [], 'no tried source is kept');
   assert.deepEqual(snapshot(cwd), before, 'no tool writes outside target/');
 
   // Files are read on every call: a broken map and a new colour on disk count at
