@@ -8,15 +8,17 @@
 //
 //   node tools/worker-faults.mjs [--only fault,...] [--json path]
 import {createRequire} from 'node:module';
-import {writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const jsonArg = process.argv.indexOf('--json');
+// The page's short names for the Wasm exports (ADR-0071).
+const names = JSON.parse(readFileSync(new URL('../target/exports.json', import.meta.url)));
 
 // Runs in the page before its scripts. Workers built from the page's Blob get
 // a prefix that can fail inside the worker.
-function instrument({side, fault, memory = 8}) {
+function instrument({side, fault, memory = 8, names}) {
   localStorage.maps = side;
   // 2048² is only offered from 8 GB up (ADR-0066).
   Object.defineProperty(Navigator.prototype, 'deviceMemory', {get: () => memory});
@@ -34,19 +36,19 @@ function instrument({side, fault, memory = 8}) {
   };
   URL.revokeObjectURL = url => (log.revoked.push(url), revokeObjectURL(url));
   // Faults inside the worker, keyed by the layer they hit.
-  const prefix = fault => {
+  const prefix = (fault, {generate_layer: generate, encode_layer: encode, memory}) => {
     const real = WebAssembly.Instance, post = self.postMessage.bind(self);
     if (fault == 'allocation') WebAssembly.Instance = function (m) {
       const {exports: e} = new real(m);
-      return {exports: {...e, generate_layer: (s, l) => l == 4 ? 0 : e.generate_layer(s, l),
-        encode_layer: (s, l, etc) => l == 2 ? 0 : e.encode_layer(s, l, etc), memory: e.memory}};
+      return {exports: {...e, [generate]: (s, l) => l == 4 ? 0 : e[generate](s, l),
+        [encode]: (s, l, etc) => l == 2 ? 0 : e[encode](s, l, etc), [memory]: e[memory]}};
     };
     // A long synchronous job: layer 2 keeps the worker busy for 3 s.
     if (fault == 'cancel') WebAssembly.Instance = function (m) {
       const {exports: e} = new real(m);
-      return {exports: {...e, memory: e.memory, generate_layer(s, l) {
+      return {exports: {...e, [memory]: e[memory], [generate](s, l) {
         for (const end = Date.now() + (l == 2 ? 3000 : 0); Date.now() < end;);
-        return e.generate_layer(s, l);
+        return e[generate](s, l);
       }}};
     };
     self.postMessage = (m, transfer) => {
@@ -66,7 +68,7 @@ function instrument({side, fault, memory = 8}) {
   // worker source, a string, gets the prefix.
   globalThis.Blob = function (parts, options) {
     const source = typeof parts[0] == 'string' && parts[0].startsWith('(');
-    return new RealBlob(source ? ['(' + prefix + ')(' + JSON.stringify(fault) + ');', ...parts] : parts, options);
+    return new RealBlob(source ? ['(' + prefix + ')(' + JSON.stringify(fault) + ',' + JSON.stringify(names) + ');', ...parts] : parts, options);
   };
   const RealWorker = Worker;
   globalThis.Worker = function (url, options) {
@@ -132,7 +134,7 @@ for (const c of CASES) {
   page.on('request', r => requests.push(r.url()));
   page.on('worker', w => workerUrls.push(w.url()));
   page.on('pageerror', e => errors.push(e.message));
-  await page.addInitScript(instrument, c);
+  await page.addInitScript(instrument, {...c, names});
   const response = await page.goto(base);
   const headers = response.headers();
   // Uploads wait while the menu is open: resume after the first frame.

@@ -39,6 +39,7 @@ import {join} from 'node:path';
 import {deflateRawSync, inflateRawSync, constants} from 'node:zlib';
 import {buildSync} from 'esbuild';
 import {compile, emulate} from './gpu-materials/compile.mjs';
+import {OPTIMIZE, STRIP} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, fallback) => {
@@ -65,7 +66,7 @@ const target = join(root, 'target', 'gpu-materials');
 execFileSync('cargo', ['build', '--release', '--locked', '--quiet', '--features', 'bench', '--target-dir', target],
   {cwd: root, stdio: ['ignore', 'inherit', 'inherit']});
 const wasmPath = join(target, 'game.opt.wasm');
-execFileSync(join(root, 'node_modules/.bin/wasm-opt'), ['-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
+execFileSync(join(root, 'node_modules/.bin/wasm-opt'), [...OPTIMIZE, ...STRIP,
   join(target, 'wasm32-unknown-unknown/release/game.wasm'), '-o', wasmPath], {stdio: 'inherit'});
 const wasm = readFileSync(wasmPath);
 const exportsFor = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;

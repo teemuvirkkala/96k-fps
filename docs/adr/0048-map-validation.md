@@ -28,7 +28,7 @@ Checks, in order:
    and share no connection or inner room.
 2. **Spawn and gates.** The spawn's room centre has room to stand. Doors start
    closed. A door opens once a weapon in hand pierces its armor
-   (`DOOR_ARMOR`, 2, plus one if reinforced). A weapon is in hand if it is in the
+   (2, or 3 if reinforced; [ADR-0072](0072-entity-table.md) lets maps state it). A weapon is in hand if it is in the
    map's `loadout` (default: the modes the weapon catalog equips) or lies in a
    room already reached. The
    search repeats until nothing more opens. Each pass is a state in the
