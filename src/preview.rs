@@ -1,5 +1,5 @@
 //! Opt-in development API. All calls reuse the shipping generator routines.
-use crate::{PARAM_COUNT, STATE, NMAT, DEFAULT_SIZE};
+use crate::{materials, PARAM_COUNT, STATE, NMAT, DEFAULT_SIZE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
@@ -49,12 +49,25 @@ fn material_program(bytes: &[u8]) -> Result<(), i32> {
             return Err(-1);
         }
         let a = &bytes[at + 1..end];
-        match op as u8 {
-            crate::materials::NOISE if !(1..=128).contains(&a[0]) || !(1..=8).contains(&a[1]) => return Err(-3),
-            crate::materials::CELLS if !(1..=128).contains(&a[0]) || a[1] > 2 => return Err(-3),
-            crate::materials::BRICK if !(1..=128).contains(&a[0]) || !(1..=128).contains(&a[1]) || a[5] > 1 => return Err(-3),
-            crate::materials::DOTS if !(1..=128).contains(&a[0]) => return Err(-3),
-            _ => {}
+        // Register operands come first, the destination before the sources, so
+        // an operator's own parameters start after them.
+        let registers = match op as u8 {
+            materials::MIX => 4,
+            materials::ADD | materials::MUL => 3,
+            materials::SB | materials::PAINT | materials::TO => 2,
+            _ => 1,
+        };
+        let count = |n: u8| (1..=128).contains(&n);
+        let valid = match op as u8 {
+            materials::NOISE => count(a[1]) && (1..=8).contains(&a[2]),
+            materials::CELLS => count(a[1]) && a[2] <= 2,
+            materials::BRICK => count(a[1]) && count(a[2]) && a[6] <= 1,
+            materials::DOTS => count(a[1]),
+            _ => true,
+        };
+        // run() would wrap a register past the last one without a word.
+        if !valid || a[..registers].iter().any(|&r| r >= 8) {
+            return Err(-3);
         }
         at = end;
     }
@@ -142,3 +155,35 @@ pub extern "C" fn preview_weapon_output() -> *const f32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_weapon_stride() -> usize { 7 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::materials::*;
+
+    #[test]
+    fn accepts_every_shipped_material() {
+        for m in 0..NMAT {
+            let program = crate::material_program(m);
+            assert_eq!(material_program(program), Ok(()), "layer {m}");
+        }
+    }
+
+    #[test]
+    fn checks_parameters_after_the_registers() {
+        let check = |op: &[u8]| material_program(&[op, &[NORMAL, 0, 12, END]].concat());
+        for good in [&[NOISE, 0, 4, 3, 61][..], &[CELLS, 0, 5, 2, 9], &[BRICK, 0, 1, 2, 3, 2, 0, 1], &[DOTS, 7, 128], &[MIX, 7, 7, 7, 7]] {
+            assert_eq!(check(good), Ok(()), "{good:?}");
+        }
+        for bad in [
+            &[NOISE, 1, 0, 3, 61][..], &[NOISE, 1, 129, 3, 61], &[NOISE, 1, 4, 0, 61], &[NOISE, 1, 4, 9, 61],
+            &[CELLS, 1, 0, 2, 9], &[CELLS, 1, 5, 3, 9],
+            &[BRICK, 1, 0, 2, 3, 2, 0, 0], &[BRICK, 1, 2, 0, 3, 2, 0, 0], &[BRICK, 1, 2, 2, 3, 2, 0, 2],
+            &[DOTS, 1, 0], &[DOTS, 8, 16], &[ADD, 0, 0, 8], &[MIX, 0, 0, 0, 8], &[TO, 0, 8, 20], &[SHADE, 8],
+        ] {
+            assert_eq!(check(bad), Err(-3), "{bad:?}");
+        }
+        assert_eq!(check(&[19]), Err(-2));
+        assert_eq!(material_program(&[NOISE, 0, 4, END]), Err(-1));
+    }
+}

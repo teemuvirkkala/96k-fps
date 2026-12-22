@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {catalog} from '../src/weapon-catalog.js';
 import {compileWeapons} from '../tools/compile-weapons.mjs';
 import {createPreviewApi} from '../tools/preview-api.mjs';
@@ -58,4 +60,20 @@ test('the page draws the same meshes as a generator that checks its recipe', () 
   const {previewWeapon} = createPreviewApi(checked);
   assert.equal(previewWeapon(files['weapons.bin']).count, vertices);
   assert.throws(() => previewWeapon(files['weapons.bin'].slice(0, -1)), /status -5/);
+
+  // The sample in docs/wasm-preview.md: a material that draws in register 0, and a weapon.
+  const out = mkdtempSync(join(tmpdir(), 'preview-'));
+  try {
+    execFileSync('node', ['tools/preview-sample.mjs', target + '/wasm32-unknown-unknown/release/game.wasm', out], {stdio: 'ignore'});
+    const {material, weapon} = JSON.parse(readFileSync(join(out, 'preview.json')));
+    assert.equal(weapon.count, vertices);
+    const albedo = readFileSync(join(out, 'material-albedo.rgba'));
+    assert.equal(albedo.length, material.width * material.height * 4);
+    // Seams are the first COLOR colour (84, 98, 116), plates the second.
+    assert.deepEqual([...albedo.subarray(0, 3)], [84, 98, 116]);
+    const plate = (material.height / 4 * material.width + material.width / 4) * 4;
+    assert.deepEqual([...albedo.subarray(plate, plate + 3)], [132, 148, 166]);
+  } finally {
+    rmSync(out, {recursive: true});
+  }
 });

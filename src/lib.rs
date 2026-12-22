@@ -38,7 +38,7 @@ mod recipe;
 mod simd;
 mod structure;
 mod world;
-#[cfg(feature = "preview-api")]
+#[cfg(any(test, feature = "preview-api"))]
 mod preview;
 #[cfg(feature = "bench")]
 mod bench;
