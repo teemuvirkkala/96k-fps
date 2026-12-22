@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.42.0-alpha
+
+- Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0079](docs/adr/0079-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
+- A map can name a default `theme` for the rooms and corridors that have none.
+- Themes can extend a base, replace or remove its named items and set its two colours (#220, [ADR-0078](docs/adr/0078-theme-inheritance.md)).
+- Fixtures can have round pipes, with open or closed ends, light strips and bevelled boxes (#218, [ADR-0077](docs/adr/0077-fixture-parts.md)). The `steel` material is now `trim`, so the supports and pipe collars no longer use the breach door's texture layer.
+- The runtime holds 256 solids and a map 24 lights. The scene grows from 17,424 to 29,808 vertices. Phones are not measured.
+- The page grows by 2,496 bytes to 63,227.
+
 ## 0.41.0-alpha
 
 - Themes can fill walls and ceilings with repeated parts that fit any room size (#219, [ADR-0076](docs/adr/0076-fill-walls-by-room-size.md)). `fill` spaces copies evenly, fills the gaps between them or covers each stretch free of doorways, and fixture boxes can `"span"` the space they are given. `npm run maps` lists every copy left out and why.

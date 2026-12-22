@@ -714,6 +714,9 @@ pub struct MapSource {
     /// Optional decoration seed of the map (default 0) and of each room.
     pub seed: u16,
     pub seeds: Vec<Option<u16>>,
+    /// The theme of every enclosed room and corridor that names none, itself
+    /// or through its template.
+    pub theme: Option<String>,
     /// Theme named by each room instance, and by each connection.
     pub themes: Vec<Option<String>>,
     pub connection_themes: Vec<Option<String>>,
@@ -938,7 +941,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
             if let Some(m) = map(&file, &v, id, &catalog.assemblies, &mut e) {
                 let named = m.themes.iter().zip(&m.rooms_at).map(|(t, at)| (t, format!("{at}.theme")));
                 let routes = m.connection_themes.iter().zip(&m.connections_at).map(|(t, at)| (t, format!("{at}[2].theme")));
-                for (th, at) in named.chain(routes) {
+                for (th, at) in named.chain(routes).chain([(&m.theme, format!("{file}: theme"))]) {
                     if let Some(th) = th.as_deref().filter(|th| !known_theme(th)) {
                         e.at(&at, "", format!("unknown theme `{th}`"));
                     }
@@ -1047,10 +1050,12 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 e.at(file, &p.field("material"), "a `lamp` glows underneath: a pipe has one material all round");
                 ok = false;
             }
+            let caps = p.flag("caps", e);
             p.finish(e);
-            match (at, radius, length, mat) {
-                (Some([x, y, z]), Some(r), Some(length), Some(mat)) => {
-                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat, bevel: 0, round: true });
+            match (at, radius, length, mat, caps) {
+                (Some([x, y, z]), Some(r), Some(length), Some([side, ..]), Some(caps)) => {
+                    let cap = if caps { side } else { -1 };
+                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true });
                 }
                 _ => ok = false,
             }
@@ -1657,6 +1662,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         None => Some(vec![]),
         Some(v) => routes(file, v, e),
     };
+    let theme = o.id_opt("theme", e);
     let mut body = body(&mut o, e);
     // Expand each assembly instance in place after the map's own rooms.
     if let Some(v) = o.get("assemblies") {
@@ -1715,7 +1721,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         }
     }
     o.finish(e);
-    let (spawn, exit, entry, seed, loadout, routes) = (spawn?, exit?, entry?, seed?, loadout?, routes?);
+    let (spawn, exit, entry, seed, loadout, routes, theme) = (spawn?, exit?, entry?, seed?, loadout?, routes?, theme?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -1740,6 +1746,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         file: file.into(),
         seed: seed as u16,
         seeds: body.rooms.iter().map(|r| r.seed).collect(),
+        theme,
         themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
         connection_themes: body.connections.iter().map(|c| c.2.clone()).collect(),
         objects,
@@ -2280,22 +2287,27 @@ impl Catalog {
             }
         };
 
-        // Which theme each host takes, from where, and its seed.
+        // Which theme each host takes, from where, and its seed. The nearest
+        // wins: the room or corridor, the room's template, then the map.
+        let default = src.theme.clone().map(|t| (t, format!("{}: theme", src.file)));
         let mut jobs: Vec<(usize, &Theme, String, u16)> = vec![];
         for (i, r) in graph.rooms.iter().enumerate() {
             let chosen = match &src.themes[i] {
                 Some(t) => Some((t.clone(), format!("{}.theme", src.rooms_at[i]))),
-                None => self.template_decor(&graph.templates[r.template]).0,
+                None => self.template_decor(&graph.templates[r.template]).0.or_else(|| default.clone().filter(|_| r.platform.is_none())),
             };
             if let Some((t, at)) = chosen {
                 jobs.push((i, self.theme(&t).expect("checked at load"), at, seeds[i]));
             }
         }
-        for (c, t) in src.connection_themes.iter().enumerate() {
-            if let Some(t) = t {
-                let edge = &src.map.connections[c];
+        for (c, edge) in src.map.connections.iter().enumerate() {
+            let chosen = match &src.connection_themes[c] {
+                Some(t) => Some((t.clone(), format!("{}[2].theme", src.connections_at[c]))),
+                None => default.clone().filter(|_| matches!(edge.op, Op::Corridor { .. })),
+            };
+            if let Some((t, at)) = chosen {
                 let seed = room_seed(src.seed, &format!("{}>{}", edge.from, edge.to));
-                jobs.push((rooms + c, self.theme(t).expect("checked at load"), format!("{}[2].theme", src.connections_at[c]), seed));
+                jobs.push((rooms + c, self.theme(&t).expect("checked at load"), at, seed));
             }
         }
 
@@ -3383,8 +3395,8 @@ pub(crate) mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip pipe-run door-lamp");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct echo-base echo-cargo echo-hall echo-service echo-junction");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -3419,6 +3431,68 @@ pub(crate) mod tests {
         // The undecorated maps keep their graph parts and budget.
         let freight = compiled("freight");
         assert_eq!((freight.parts.clone(), freight.budget), (freight.graph.parts(), freight.graph.budget));
+    }
+
+    /// Each themed host with its theme, in host order.
+    fn themes_of(c: &Compiled) -> Vec<String> {
+        c.themed.iter().map(|(h, theme, _)| format!("{}={}", c.host_name(*h), theme)).collect()
+    }
+
+    #[test]
+    fn the_nearest_theme_wins() {
+        let theme = |t: &str| format!("\"seed\":7, \"theme\":\"{t}\",");
+        let of = |map: usize, edits: &[(&str, &str, &str)]| themes_of(&build(edits).unwrap_or_else(|e| panic!("{e:#?}"))[map]);
+        let warm = "echo-cargo<echo-base";
+        // The map's theme takes the rooms and corridors that name none, also
+        // those of an assembly, and leaves the stairs and the ramp alone.
+        let mut expected = [
+            ("fork", warm), ("cargo", "cargo"), ("join", warm), ("service/a", warm), ("service/b", warm),
+            ("fork.n>cargo.s", warm), ("cargo.n>join.s", warm), ("service/a.n>service/b.s", "maintenance"),
+        ];
+        let names = |e: &[(&str, &str)]| e.iter().map(|(h, t)| format!("{h}={t}")).collect::<Vec<_>>();
+        let map = ("depot.json", "\"seed\":7,", theme("echo-cargo"));
+        let map = (map.0, map.1, map.2.as_str());
+        assert_eq!(of(1, &[map]), names(&expected));
+        // The room's own theme over its template's, and that over the map's.
+        let bay = "\"template\":\"bay\",\"at\":[0,1200,0],\"seed\":11,\"theme\":\"cargo\"";
+        assert_eq!(of(1, &[map, ("depot.json", bay, "\"template\":\"service-hall\",\"at\":[0,1200,0],\"theme\":\"cargo\"")]), names(&expected));
+        expected[1].1 = "maintenance";
+        assert_eq!(of(1, &[map, ("depot.json", bay, "\"template\":\"service-hall\",\"at\":[0,1200,0]")]), names(&expected));
+        // Platforms have no walls or ceiling to dress.
+        let gantry = ("gantry.json", "\"exit\":\"l\",", "\"exit\":\"l\", \"theme\":\"duct\",");
+        let lamp = ("themes/duct.json", ",\n    {\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", "");
+        assert_eq!(of(3, &[gantry, lamp]), names(&["r", "l", "a/start", "a/end", "b/start", "b/end", "r.w>l.e"].map(|h| (h, "duct"))));
+        rejects(&[("depot.json", "\"seed\":7,", &theme("echo"))], "maps/depot.json: theme: unknown theme `echo`");
+        rejects(&[("depot.json", "\"seed\":7,", "\"seed\":7, \"theme\":3,")], "maps/depot.json: theme: ");
+    }
+
+    #[test]
+    fn the_terminal_is_dressed_throughout() {
+        let c = compiled("terminal");
+        let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
+        assert_eq!(themes_of(&c), [
+            ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", cargo),
+            ("a", service), ("node", service), ("store", service), ("b", service),
+            ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
+        ].map(|(h, t)| format!("{h}={t}")));
+        let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == h && p.fixture == f).count();
+        assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
+        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == h).map(|l| l.rgb).collect::<Vec<_>>();
+        let (cyan, orange, blue) = ([9, 124, 126], [180, 31, 11], [20, 60, 200]);
+        assert_eq!(colours("cargo"), [cyan, orange]);
+        // The lamp, then the lamps over the doorways west, north and south.
+        for h in ["fork", "join"] {
+            assert_eq!(colours(h), [cyan, blue, orange, orange], "{h}");
+        }
+        assert_eq!(colours("vault"), [orange]);
+        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [blue]));
+        // What a phone shades in any one room.
+        for h in 0..c.hosts.len() {
+            let reach = || c.lights.iter().filter(move |l| l.cover >> h & 1 != 0);
+            assert!(reach().count() <= lights::HOST_LIGHTS && reach().filter(|l| l.shadow).count() <= lights::HOST_SHADOWS, "{}", c.host_name(h));
+        }
+        // Only the ribs, against the walls, join the collision.
+        assert!(c.placements.iter().all(|p| p.solid == (p.fixture == "rib")));
     }
 
     #[test]
@@ -3513,7 +3587,7 @@ pub(crate) mod tests {
             {"at":[30,0,0],"size":[20,"span",20],"material":"strip"},
             {"at":[30,0,30],"size":[20,40,20],"material":"wall","bevel":2},
             {"at":[30,0,60],"size":[20,40,20],"material":"trim","bevel":4}],
-        "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim"}]}"#;
+        "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim","caps":true}]}"#;
 
     /// The catalog with a theme `test` of these items, and the terminal with
     /// that theme on every room and corridor.
@@ -3537,6 +3611,7 @@ pub(crate) mod tests {
 
     /// The same map with the theme left on one room.
     pub(crate) fn only(mut src: MapSource, room: &str) -> MapSource {
+        src.theme = None;
         src.connection_themes.iter_mut().for_each(|t| *t = None);
         for (t, r) in src.themes.iter_mut().zip(&src.map.rooms) {
             *t = t.take().filter(|_| r.id == room);
@@ -3695,7 +3770,7 @@ pub(crate) mod tests {
             {"op":"repeat","count":30,"offset":[20,0,0],"item":{"op":"prefab","id":"panel","at":[-290,0,200]}}]"#;
         fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
         // A span that its own offset uses up.
-        rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
+        rejects(&[("terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
             "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `a.n` → `node.s` (maps/terminal.json: connections[4][2].theme)");
 
         // Mistakes in the sources, found before any host is known.
@@ -3743,6 +3818,7 @@ pub(crate) mod tests {
         pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":\"all\",\"material\":\"pipe\"}", "pipes[0].length: expected centimetres, \"span\" or {\"span\":n}");
         pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"copper\"}", "pipes[0].material: unknown material `copper`");
         pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"lamp\"}", "pipes[0].material: a `lamp` glows underneath");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"pipe\",\"caps\":1}", "pipes[0].caps: ");
         pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"pipe\",\"bevel\":2}", "pipes[0].bevel: unknown field");
         rejects(&[("fixtures/strip.json", "\"boxes\":[{\"at\":[0,0,0],\"size\":[30,180,10],\"material\":\"lamp\"}]", "\"pipes\":[{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"strip\"}]")],
             "maps/fixtures/strip.json: light: a light needs a box for its diffuser");

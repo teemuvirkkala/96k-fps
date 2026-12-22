@@ -46,11 +46,14 @@ pub const RAMP: u8 = 3;
 /// `x = 0` climbing `size[2]` over `size[0]`, `arg[1]` tall. Drawn on both
 /// sides and never solid: handrails along an enclosed stair or ramp.
 pub const RAIL: u8 = 4;
-/// A round pipe along local Y that fills the box `[0, size]`, with open ends.
-/// Drawn in the side layer. With SOLID its box blocks.
+/// A round pipe along local Y that fills the box `[0, size]`, drawn in
+/// the side layer. Its ends are open, or closed in the bottom layer unless
+/// that is negative. With SOLID its box blocks.
 pub const PIPE: u8 = 5;
 /// Sides of a pipe, as in the corridor.
 pub const PIPE_SIDES: i32 = 10;
+/// Quads that close one end of a pipe.
+pub const PIPE_CAP: i32 = PIPE_SIDES / 2 - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
@@ -145,8 +148,8 @@ pub trait Sink {
     /// A planar quad, corners counterclockwise seen from its front.
     fn quad(&mut self, corners: [[i32; 3]; 4], mat: i8);
     /// The surface of a round pipe inside `lo..hi`, along X if `across`, else
-    /// along Y.
-    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8);
+    /// along Y. `cap` closes its ends unless negative.
+    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8);
     /// A walkable surface over `lo..hi`, its height running from `z[0]` at the
     /// low edge of `axis` to `z[1]` at the high edge.
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize);
@@ -208,7 +211,7 @@ pub fn expand<S: Sink>(p: &Part, sink: &mut S) {
         PIPE if S::KINDS & 1 << PIPE != 0 => {
             let (a, b) = (p.place::<S>([0; 3]), p.place::<S>([sx, sy, sz]));
             let (lo, hi) = ([0, 1, 2].map(|i| a[i].min(b[i])), [0, 1, 2].map(|i| a[i].max(b[i])));
-            sink.pipe(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, side);
+            sink.pipe(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, side, bottom);
             if p.flags & SOLID != 0 {
                 sink.block(lo, hi, [-1; 3], SOLID);
             }
@@ -255,8 +258,8 @@ impl Sink for Count {
         self.vertices += 6;
     }
 
-    fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8) {
-        self.vertices += 6 * PIPE_SIDES as usize;
+    fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, cap: i8) {
+        self.vertices += 6 * (PIPE_SIDES + if cap < 0 { 0 } else { 2 * PIPE_CAP }) as usize;
     }
 
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {

@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"door-lamp",
+  "boxes":[
+    {"at":[0,0,0],"size":[20,120,6],"material":"lamp"},
+    {"at":[0,0,6],"size":[26,130,10],"material":"trim"}
+  ],
+  "light":{"rgb":"accent","intensity":60,"radius":300}
+}

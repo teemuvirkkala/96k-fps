@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"echo-junction","extends":"echo-base",
+  "items":[
+    {"op":"light","fixture":"door-lamp","anchor":[-1,0,-1],"at":[20,0,380],"rgb":[20,60,200]},
+    {"op":"light","fixture":"door-lamp","anchor":[0,1,-1],"at":[0,-20,380],"turn":1},
+    {"op":"light","fixture":"door-lamp","anchor":[0,-1,-1],"at":[0,20,380],"turn":1}
+  ]
+}

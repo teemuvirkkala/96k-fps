@@ -27,7 +27,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
+| `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
@@ -160,7 +160,8 @@ blocks the body.
 
 `pipes` adds up to 8 round pipes along the fixture's Y
 ([ADR-0077](../../docs/adr/0077-fixture-parts.md)). `at` is the centre of the pipe,
-`radius` 1–100 and `length` even or `"span"`. The ends are open. The placement rules, and
+`radius` 1–100 and `length` even or `"span"`. The ends are open unless `"caps":true`
+closes them, for pipes that stop in the room. The placement rules, and
 `solid`, take a pipe as the box around it:
 
 ```json
@@ -310,8 +311,10 @@ In the terminal these are the lights the page draws
 
 **Applying themes.** A template's `theme` and `seed` are inherited along `extends`. A
 room's `theme` overrides its template's, and a corridor takes `theme` in its operator,
-also in an assembly's `repeat` link. Stairs, ramps, bridges and catwalks take none yet.
-A platform has no default lamp.
+also in an assembly's `repeat` link. A map's own `theme` dresses the enclosed rooms and
+corridors that have none from these ([ADR-0079](../../docs/adr/0079-dress-the-terminal.md)).
+Stairs, ramps, bridges and catwalks take none yet. A platform has no default lamp and
+ignores the map's theme.
 
 ```json
 {"version":1,"id":"service-hall","extends":"hall","size":[1200,1200,600],"theme":"maintenance","seed":42}
@@ -408,6 +411,12 @@ the room emits no wall there. The build turns and moves the map so the entry
 meets the cargo bay's far doorway and checks that the two match (300 × 370 cm).
 The page takes cargo and any number of boosts from it, but no doors or weapons yet. `npm run plan` draws its plans at
 Z=0 and Z=400 cm and a section of both routes.
+
+Its themes repeat the starting corridor's ribs, beams, strips and pipes in every room and
+colour the two routes ([ADR-0079](../../docs/adr/0079-dress-the-terminal.md)). `echo-cargo`,
+the map's `theme`, lights the main route orange-red, `echo-hall` adds a cyan lamp in the
+hall, and `echo-service` lights the upper route blue. `echo-junction` keeps the fork and
+the join cyan and puts a small lamp over each doorway in the colour of its route.
 
 ## A second layout from data alone
 

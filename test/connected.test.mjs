@@ -102,9 +102,13 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   assert.ok(f[18] < -29.8 && f[18] > -30.5);
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
     near(e.light_at(j + 5, 2), z);
-    const i = slot(j + 5);
-    near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
-    near(power(i), 12);
+    // The lamps that reach the last bay. The first passage's, two doorways
+    // back, has given its slot to the dressed fork ahead (ADR-0079).
+    if (j) {
+      const i = slot(j + 5);
+      near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
+      near(power(i), 12);
+    }
   }
   // Shoot the lower crate in the last bay. Both boxes disappear together.
   for (let i = 0; i < 7; i++) step(-1);

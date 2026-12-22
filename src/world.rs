@@ -435,7 +435,7 @@ impl structure::Sink for State {
 
     // Swept along render z like the corridor's pipes. One along X is swept
     // with X in z's place and then turned a quarter turn about Y.
-    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8) {
+    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8) {
         let m = |cm: i32| cm as f32 / 100.;
         let start = self.mesh.nv;
         let (x, r) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
@@ -443,6 +443,18 @@ impl structure::Sink for State {
         self.mesh.np = 0;
         self.arc(x, m(lo[2] + hi[2]) / 2., r, r, PI / 2., PI * 2.5, structure::PIPE_SIDES, mat as i32, -1.);
         self.sweep(z0, z1, 0.);
+        if cap >= 0 {
+            // A fan of quads from the profile's first point.
+            for (z, n) in [(z0, -1.), (z1, 1.)] {
+                for i in 0..structure::PIPE_CAP as usize {
+                    let c = [0, 2 * i + 1, 2 * i + 2, 2 * i + 3].map(|k| {
+                        let p = self.mesh.pr[k];
+                        [p.x, p.y, z, 0., 0., n, p.x * 0.5, p.y * 0.5, cap as f32]
+                    });
+                    self.quad(&c);
+                }
+            }
+        }
         if across {
             for v in &mut self.mesh.verts[start..self.mesh.nv] {
                 (v[0], v[2]) = (v[2], -v[0]);
@@ -680,24 +692,33 @@ mod structures {
             let c = &s.collision;
             assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
             // Part by part: a pipe's normals point away from its axis, one per
-            // side edge, and its triangles face outwards.
+            // side edge, and out of its ends if it is closed. Its triangles
+            // face the same way.
             let pipes: Vec<_> = m.parts.iter().filter(|p| p.kind == host::PIPE).collect();
-            assert!(!pipes.is_empty() && pipes.iter().all(|p| (p.turn % 2 == 1) == (turn % 2 == 1)));
+            assert!(pipes.iter().any(|p| p.mat[1] < 0) && pipes.iter().any(|p| p.mat[1] >= 0));
+            assert!(pipes.iter().all(|p| (p.turn % 2 == 1) == (turn % 2 == 1)));
             for p in pipes {
                 let s = world(&[*p], 0);
-                assert_eq!((s.mesh.nv, s.collision.nsolid), (6 * host::PIPE_SIDES as usize, 1));
+                let ends = if p.mat[1] < 0 { 0 } else { 2 };
+                assert_eq!((s.mesh.nv, s.collision.nsolid), (6 * (host::PIPE_SIDES + ends * host::PIPE_CAP) as usize, 1));
                 let (a, b) = (cm(p.at.map(i32::from)), cm(p.point(p.size.map(i32::from))));
                 let centre = to_render([0, 1, 2].map(|k| (a[k] + b[k]) / 2.));
                 let r = p.size[0] as f32 / 200.;
                 let along = if turn % 2 == 1 { 0 } else { 2 };
                 let mut normals = std::collections::HashSet::new();
+                let mut closed = 0.;
                 for t in s.mesh.verts[..s.mesh.nv].chunks(3) {
+                    let end = ab(t[0][3 + along]) > 0.5;
                     for v in t {
                         let mut out = sub([v[0], v[1], v[2]], centre);
                         assert!((ab(out[along]) - p.size[1] as f32 / 200.).abs() < 1e-3);
+                        if end {
+                            assert!(out[along] * v[3 + along] > 0.);
+                        }
                         out[along] = 0.;
+                        assert!((out.iter().map(|c| c * c).sum::<f32>().sqrt() - r).abs() < 1e-3);
                         for k in 0..3 {
-                            assert!((out[k] - r * v[3 + k]).abs() < 1e-3, "{out:?} {v:?}");
+                            assert!(end || (out[k] - r * v[3 + k]).abs() < 1e-3, "{out:?} {v:?}");
                         }
                         assert_eq!(v[8], p.mat[0] as f32);
                         normals.insert([3, 4, 5].map(|k| (v[k] * 100.).round() as i32));
@@ -705,8 +726,12 @@ mod structures {
                     let [e, f] = [1, 2].map(|k| sub([t[k][0], t[k][1], t[k][2]], [t[0][0], t[0][1], t[0][2]]));
                     let facing = (0..3).map(|k| (e[(k + 1) % 3] * f[(k + 2) % 3] - e[(k + 2) % 3] * f[(k + 1) % 3]) * t[0][3 + k]).sum::<f32>();
                     assert!(facing > 0.);
+                    closed += if end { facing / 2. } else { 0. };
                 }
-                assert_eq!(normals.len(), host::PIPE_SIDES as usize);
+                assert_eq!(normals.len(), (host::PIPE_SIDES + ends) as usize);
+                // Two regular polygons.
+                let area = ends as f32 * host::PIPE_SIDES as f32 / 2. * r * r * (2. * PI / host::PIPE_SIDES as f32).sin();
+                assert!((closed - area).abs() < 1e-4, "{closed} {area}");
             }
         }
     }

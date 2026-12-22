@@ -392,10 +392,10 @@ mod tests {
     #[test]
     fn first_terminal_light_has_the_authored_place_and_power() {
         let i = BREAKABLE;
-        assert_eq!((lpos(i), radius(i)), ([0., 5.8, -42.5], 9.));
+        assert_eq!((lpos(i), radius(i)), ([0., 4.3, -33.5], 9.));
         assert!((steady(i) - 14.4).abs() < 1e-5);
-        assert_eq!(TINTS[i], [1., 170. / 255., 80. / 255.]);
-        assert_eq!(LIGHTS.len(), BREAKABLE + 11);
+        assert_eq!(TINTS[i], [9. / 255., 124. / 255., 126. / 255.]);
+        assert_eq!(LIGHTS.len(), BREAKABLE + 19);
     }
 
     // A light shines fully in every host of its mask. Beyond them it spills at
@@ -426,8 +426,9 @@ mod tests {
                 }
             }
         }
-        // Hosts 6 and 17 are the cargo hall and the tunnel 4 m up beside it.
-        for (i, h) in [(8, 17), (9, 18), (10, 6), (11, 6)] {
+        // The cargo hall, host 6, and the tunnels 4 m up beside it, 17 and 18:
+        // the hall's lamps are lights 12 and 13, the tunnels' 25 and 26.
+        for (i, h) in [(13, 17), (12, 18), (25, 6), (26, 6)] {
             assert!(points(&HOSTS[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
         }
     }
@@ -441,6 +442,8 @@ mod tests {
         let eye = |y: f32| [0., 1.65, -y];
         l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
         assert!(l.slots.iter().all(|s| s.fade == 1.));
+        // Steps each light has been short of full in a host it reaches.
+        let mut late = [0; LIGHTS.len()];
         for k in 0..340 {
             // North to the vault, then back.
             let (y, ahead) = if k < 170 { (30. + k as f32 * 0.225, -1.) } else { (68.25 - (k - 170) as f32 * 0.225, 1.) };
@@ -455,10 +458,12 @@ mod tests {
             }
             for (i, light) in LIGHTS.iter().enumerate() {
                 assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
-                // A light is up by the time the player stands in its reach.
-                if light.cover >> host(at(y)) & 1 != 0 {
-                    assert!(l.slots.iter().any(|s| s.light == i && s.fade == 1.), "step {k}: light {i} is late");
-                }
+                // A light is up when the player steps into its reach, or, in a
+                // room that needs every slot, once the lamp left behind has
+                // faded out and it has faded in (ADR-0079).
+                let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
+                late[i] = if light.cover >> host(at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
+                assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
             }
         }
     }
@@ -469,10 +474,12 @@ mod tests {
         bake_fill(&mut fill);
         assert!(fill.iter().flatten().flatten().all(|c| c[3] > 0. && c[0] >= REST_LIGHT[0]), "every probe holds light");
         let at = |x, y, z| fill_at(&fill, [x, y, z]);
-        // Amber in the hall up to its ceiling, blue in the tunnel, and none
-        // of it before the terminal.
+        // The hall is orange-red in the south and far cooler under its cyan
+        // lamp in the north, up to the ceiling. The tunnel is blue, and none
+        // of it shows before the terminal.
         for z in [0.1, 3., 5.9] {
-            assert!(at(0., 45., z)[0] > 1.5 * at(0., 45., z)[2], "hall at {z}");
+            let (south, north) = (at(0., 42., z), at(0., 49., z));
+            assert!(south[0] > 1.5 * south[2] && north[2] / north[0] > 2. * south[2] / south[0], "hall at {z}: {south:?} {north:?}");
         }
         assert!(at(-18., 40., 5.)[2] > at(-18., 40., 5.)[0]);
         assert_eq!(at(0., 30.5, 1.)[3], 0.);

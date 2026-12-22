@@ -105,7 +105,7 @@ struct Door {
 
 // The static level, up to six chain rooms with solid lintels and jambs, the
 // terminal map and the remaining cargo targets. rooms.rs checks the total.
-const SOLIDS: usize = 192;
+const SOLIDS: usize = 256;
 
 const PROFILE_POINTS: usize = 64;
 

@@ -1,0 +1,10 @@
+{
+  "version":1,"id":"echo-base","key":[9,124,126],"accent":[180,31,11],
+  "items":[
+    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"key"},
+    {"name":"ribs","op":"fill","along":"sides","every":400,"skip":"blocked","item":{"op":"prefab","id":"rib"}},
+    {"name":"beams","op":"fill","along":"ceiling","every":400,"skip":"blocked","item":{"op":"prefab","id":"beam","at":[0,0,-40]}},
+    {"name":"strips","op":"fill","along":"walls","between":"rib","item":{"op":"prefab","id":"wall-strip","at":[0,0,112]}},
+    {"name":"pipes","op":"fill","along":"sides","item":{"op":"prefab","id":"pipe-run"}}
+  ]
+}
