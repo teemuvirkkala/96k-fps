@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+import {names as exported, readable} from './page.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // The light slots of the packed page (#217, ADR-0064), walked with the real
@@ -17,13 +18,13 @@ const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
 const payload = inflateRawSync(html.subarray(html.length - n));
 const js = payload[0] | payload[1] << 8 | payload[2] << 16;
 const source = payload.subarray(3, 3 + js).toString();
-const LENGTH = Number(/new Float32Array\([\w$]+,[\w$]+\.ptr\(3\),(\d+)\)/.exec(source)[1]);
+const LENGTH = Number(new RegExp(`new Float32Array\\([\\w$]+,[\\w$]+\\.${exported.ptr}\\(3\\),(\\d+)\\)`).exec(source)[1]);
 const CLIPS = (LENGTH - layout.FRAME_CLIP_START) / SLOTS;
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'cargo 1', 'cargo 2', 'strip a', 'strip b', 'fork', 'join', 'vault', 'a', 'node', 'store', 'b'];
 
 function game() {
-  const e = new WebAssembly.Instance(new WebAssembly.Module(payload.subarray(3 + js))).exports;
+  const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
   e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), LENGTH);
   // [light, live power, casts shadows, broken] per slot; light -1 when empty.

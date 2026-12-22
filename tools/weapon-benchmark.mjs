@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {dirname, join, resolve} from 'node:path';
 import {allA} from '../bench/weapon-mesh/a.mjs';
 import {compile} from '../bench/weapon-mesh/recipe.mjs';
+import {OPTIMIZE, STRIP} from './wasm.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'bench/weapon-mesh');
@@ -30,7 +31,7 @@ function buildWasm() {
     '--target', 'wasm32-unknown-unknown', '--target-dir', target], {cwd: root, env: toolEnv, stdio: 'inherit'});
   const raw = join(target, 'wasm32-unknown-unknown/release/weapon_recipe_c.wasm');
   const optimized = join(out, 'c-latest.wasm');
-  execFileSync(wasmOpt, ['-Oz', '--strip-debug', '--strip-producers', '--strip-target-features', raw, '-o', optimized]);
+  execFileSync(wasmOpt, [...OPTIMIZE, ...STRIP, raw, '-o', optimized]);
   return readFileSync(optimized);
 }
 

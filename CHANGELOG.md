@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.5-alpha
+
+- Shrink the Wasm ([ADR-0071](docs/adr/0071-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.
+- Fix `npm run asset-size`, which did not copy the recipes in `assets/`. A test now builds the page from its copy.
+- The generated content is byte for byte the same.
+- The page shrinks by 756 bytes to 59,934.
+
 ## 0.38.4-alpha
 
 - Shots in flight and the scope's range readout cost less (#233, [ADR-0070](docs/adr/0070-ray-groups.md)). Rust bounds every 64 triangles at each rebuild, and a ray skips the groups it cannot hit. A fixed set of rays tests 9.5% of the triangles, and one ray takes about 0.02 ms instead of 0.25 ms in Node on x86. Phones are not measured. Every ray hits what it hit before.
