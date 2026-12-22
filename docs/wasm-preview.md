@@ -12,7 +12,7 @@ recipes and shows the pictures before it edits a source file.
 | `list_operators` | The material operators with their inputs, parameters and limits |
 | `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
 | `preview_weapon` | A shaded picture from one side, the vertex count and the byte count, with changed documents if given |
-| `check_maps` | Each map's budget, or the compiler's errors |
+| `check_maps` | What each map uses of the limits, or the compiler's errors, with changed documents if given. For one map, its rooms, lights, routes and skipped details on request |
 
 The server needs Node and rustup but no `npm install`. The first preview builds the generators,
 and so does the first one after a change to the Rust sources. An edited material or weapon needs no
