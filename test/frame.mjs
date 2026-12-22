@@ -13,6 +13,22 @@ export const frameOf = (e) => new Float32Array(e.memory.buffer, e.ptr(layout.PTR
 // The camera rows and eye at its start, which rays take: 19 floats.
 export const rayOf = (e) => frameOf(e).subarray(0, layout.FRAME_EYE_START + 3);
 
+// Put the player's feet at gameplay [x, y, z] in metres, as if they had stood
+// there all along. No export does this, so it finds the feet in memory: first
+// it walks to where nothing else lies. The present feet, those of the tick
+// before and those the lights were last chosen for all move.
+export function place(e, feet) {
+  for (let i = 0; i < 3; i++) e.step(.05, 0, .37, .21);
+  // The eye catches up, and the clock stops on a tick, 200 ms on.
+  e.walk(0, 0, 0);
+  e.draw(e.now + 50);
+  const [x, y, z] = frameOf(e).slice(layout.FRAME_EYE_START), memory = new Float32Array(e.memory.buffer);
+  const found = [];
+  for (let i = memory.indexOf(x); i >= 0; i = memory.indexOf(x, i + 1)) if (memory[i + 1] == -z && Math.abs(memory[i + 2] + 1.65 - y) < 1e-4) found.push(i);
+  if (found.length != 3) throw new Error(`the feet are at ${found.length} places in memory`);
+  for (const i of found) memory.set(feet, i);
+}
+
 // Drives an instance on a page clock of the test's own, `now` in milliseconds.
 // After a hitch Rust drops what passed beyond 250 ms, so `to` crosses longer
 // waits in small pieces: resuming a clock that runs changes nothing else.

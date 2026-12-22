@@ -61,6 +61,7 @@ impl MapCache {
         // considered. Other top-level map JSON is deliberately excluded.
         let mut assets = Vec::new();
         files(Path::new("assets/maps"), &mut assets);
+        files(Path::new("assets/enemies"), &mut assets);
         assets.sort();
         for path in assets {
             if path.parent() != Some(Path::new("assets/maps")) || path.file_name().is_some_and(|x| x == "catalog.json") {

@@ -115,9 +115,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
         effects.hit(now, boltEvents[i + 3]);
       }
     }
-    // The suit (ADR-0087): one cue per event, and its marks on the view.
+    // The suit (ADR-0087) and the crawler (ADR-0088): one cue per event, and
+    // the suit's marks on the view.
     const health = F[HEALTH], suit = F[SUIT_EVENTS], restarted = F[WORLD_CHANGES] & RESTARTED;
-    for (let i = 0; i < 4; i++) if (suit >> i & 1) input.audio.shot(7 + i);
+    for (let i = 0; i < 4; i++) {
+      if (suit >> i & 1) input.audio.shot(7 + i);
+      if (F[ENEMY_EVENTS] >> i & 1) input.audio.shot(12 + i);
+    }
     if (suit & (SHIELD_BROKEN | HEALTH_LOST)) effects.struck(now, suit & SHIELD_BROKEN, F[HURT_RIGHT], F[HURT_AHEAD]);
     if (!health) input.audio.trigger(EVENT_SECONDARY); // a charge ends with the player
     if (restarted) {

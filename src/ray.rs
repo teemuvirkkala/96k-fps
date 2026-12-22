@@ -37,6 +37,26 @@ impl Mesh {
     }
 }
 
+/// The first thing on a ray.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(super) enum Met {
+    Nothing,
+    /// A triangle of the level, by its first vertex.
+    Level(usize),
+    /// An enemy, and whether on its sensor.
+    Enemy(usize, bool),
+}
+
+/// What the ray of view-projection `f` meets first within `start..end`, the
+/// level or an enemy, and its depth. An enemy is met by its simulated boxes.
+pub(super) fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) {
+    let (depth, hit) = intersect(s, f, start, end);
+    match s.enemies.meet(f, start, depth) {
+        Some((depth, i, head)) => (depth, Met::Enemy(i, head)),
+        None => (depth, if hit < s.mesh.nv { Met::Level(hit) } else { Met::Nothing }),
+    }
+}
+
 // Intersect the ray of view-projection `f` with the triangles the player
 // sees: the nearest depth in (start, end] and its first vertex, or `end` and
 // the vertex count. In clip space the ray has x=y=0.
@@ -98,9 +118,8 @@ pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usi
 impl Collision {
     /// Whether solids and supports leave the line from `a` to `b` (gameplay
     /// metres) free. Trim, such as pipes and handrails, never blocks it, and
-    /// neither does a surface that an end only touches. The page does not
-    /// call it yet, so the linker leaves it out.
-    #[allow(dead_code)]
+    /// neither does a surface that an end only touches.
+    /// Enemies see the player along it (src/enemy.rs).
     pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {
         let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         // The part of the line, from 0 at `a` to 1 at `b`, inside a box on its

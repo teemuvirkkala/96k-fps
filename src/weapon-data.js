@@ -25,4 +25,9 @@ export const cues = {
   restore: [380, 320., 760., 40., 300., 0.17, 0.],
   // Loops while health is low.
   breath: [2800, 150., 90., 1100., 1600., 0.13, 1.],
+  // The crawler's events, in the bit order of CRAWLER_WARNS and on.
+  warning: [380, 560., 820., 30., 300., 0.3, 0.05],
+  rush: [1300, 70., 210., 160., 500., 0.34, 0.5],
+  crash: [430, 95., 26., 2., 420., 0.42, 0.7],
+  wreck: [1500, 420., 34., 4., 1450., 0.28, 0.35],
 };

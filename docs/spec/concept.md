@@ -122,6 +122,11 @@ and resumes, and its own clock only drives cosmetic effects.
 Rust also keeps the player's health and the shield. The page draws them on the gun, never on
 a HUD, and at 0 HP the level starts again in place ([ADR-0087](../adr/0087-diegetic-health.md)).
 
+Enemies are recipes in `assets/enemies` that maps place. Rust decides what they do and
+simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
+hands the page one transform per drawn part ([ADR-0088](../adr/0088-simulated-enemies.md)). The
+cable crawler is the first.
+
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
 
@@ -142,7 +147,7 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 `src/movement.rs` holds the one conversion between the two.
 
 Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
-Line of sight, for later enemies, tests the solids and supports instead
+An enemy's line of sight tests the solids and supports instead
 ([ADR-0070](../adr/0070-ray-groups.md)).
 
 The host compiles room graphs: rooms with named openings on any face, quarter

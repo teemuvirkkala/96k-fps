@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.50.0-alpha
+
+- The first enemy: a cable crawler in the cargo hall that warns with three pulses, charges in a straight line and then stands still (#273, [ADR-0088](docs/adr/0088-simulated-enemies.md)). How to fight it is in [docs/playing.md](docs/playing.md#the-cable-crawler).
+- It is simulated as a rigid body: it skids to a stop, bounces off walls and crates, and bolts push and turn it.
+- Enemies are recipes in `assets/enemies`, and maps place them with the object kind `enemy`. The build refuses a bad recipe and an enemy in a doorway, a wall or cargo.
+- Four new sounds. Rapid fire no longer cuts off the sounds of the crawler and the suit.
+- `npm run shot -- --crawler` shows each state.
+- The page grows by 5,921 bytes to 71,463. A second crawler would add about 240.
+
 ## 0.49.0-alpha
 
 - The player has 100 hit points and a shield that absorbs one hit and recharges in eight seconds (#273, [ADR-0087](docs/adr/0087-diegetic-health.md)). The gun's display and the lens show both. Nothing in the level hurts the player yet.

@@ -9,7 +9,7 @@ pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 
 use entity::Kind::*;
-use entity::Spawn;
+use entity::{Enemy, Recipe, Spawn};
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 

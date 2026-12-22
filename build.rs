@@ -23,6 +23,7 @@ fn main() {
     for input in [
         "assets/weapons",
         "assets/maps",
+        "assets/enemies",
         "tools/compile-weapons.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",

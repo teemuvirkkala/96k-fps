@@ -61,6 +61,27 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   assert.equal(starts.length, 25);
 });
 
+test('rapid fire takes the oldest shot, never the crawler\'s warning', t => {
+  const cut = [], audio = createAudio(instance());
+  t.after(() => delete globalThis.AudioContext);
+  globalThis.AudioContext = class {
+    state = 'running';
+    currentTime = 0;
+    createBuffer(_, n) { return {n, copyToChannel() {}}; }
+    createGain() { return {connect() {}, gain: {}}; }
+    createBufferSource() {
+      return {connect(g) { return g; }, start() {}, stop() { cut.push(this.cue); }};
+    }
+  };
+  audio.unlock();
+  audio.shot(12);
+  for (let i = 0; i < 30; i++) audio.shot(0);
+  assert.deepEqual(cut, Array(27).fill(0));
+  // Four events at once: the oldest gives way as before.
+  for (const cue of [13, 14, 9, 7]) audio.shot(cue);
+  assert.deepEqual(cut.slice(27), [0, 0, 0, 12]);
+});
+
 test('unavailable or blocked audio drops cues', t => {
   t.after(() => delete globalThis.AudioContext);
   const a = createAudio(instance());

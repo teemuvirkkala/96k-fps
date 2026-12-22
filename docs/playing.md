@@ -61,6 +61,24 @@ does.
 - **At zero** the view sinks, the display goes dark, and after two seconds the level starts again
   from its beginning.
 
+## The cable crawler
+
+A repair machine on tracks works in the cargo hall. It leaves you alone until you enter its hall
+and it sees you, and it never leaves the hall. Its lamp and its sound tell what it does:
+
+| It | You see | You hear |
+|---|---|---|
+| works | A white lamp, turned down | Nothing |
+| warns | It turns to you, the lamp flashes red three times and the cutter spins up | A tone with each flash |
+| charges | A steady red lamp | The motor |
+| recovers | The lamp droops for a second and a half | The crash |
+| is dead | No light. The wreck blocks nothing | The motor dying |
+
+It aims for the last time on the third flash and charges half a second later, in a straight line:
+step aside then. Each charge that touches you does 25 damage. Losing sight of you during the warning
+cancels it. The lamp is its weak spot. Normal bolts do nothing to the rest, one Longrail shot into the
+lamp kills it, and so does a High Power or Launcher bolt anywhere. Heavy hits push it about.
+
 ## World
 
 - **Cargo:** High Power vaporizes an orange box and the load on top of it.
@@ -68,7 +86,8 @@ does.
 - **Doors:** three High Power bolts break a fresh door, and so do two from the Launcher. Only the
   Launcher gets through a reinforced one.
 - **Freight terminal:** past the cargo bay, the main route crosses the cargo hall to the vault.
-  The maintenance route climbs to a tunnel above it and comes back down before the vault.
+  The maintenance route climbs to a tunnel above it and comes back down before the vault, out of
+  the crawler's sight.
 - **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
 - **Health:** the blue cross at the end of the maintenance route restores 50 hit points, once. It
   stays where it is while you are at full health.

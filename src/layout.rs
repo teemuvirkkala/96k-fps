@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 158;
+pub const FRAME_LEN: usize = 159;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -24,7 +24,8 @@ pub const SUIT_EVENTS: usize = 82; // SHIELD_* and HEALTH_* since the last frame
 pub const HURT_RIGHT: usize = 83; // where the last hit came from, against the view
 pub const HURT_AHEAD: usize = 84;
 pub const DOWN: usize = 85; // progress from 0 HP to the restart
-pub const FRAME_CLIP_START: usize = 86; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
+pub const ENEMY_EVENTS: usize = 86; // CRAWLER_* since the last frame
+pub const FRAME_CLIP_START: usize = 87; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
 pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when a light needs more boxes
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
@@ -35,6 +36,10 @@ pub const SHIELD_BROKEN: usize = 1; // the page plays one cue per bit, in this o
 pub const SHIELD_READY: usize = 2;
 pub const HEALTH_LOST: usize = 4;
 pub const HEALTH_RESTORED: usize = 8;
+pub const CRAWLER_WARNS: usize = 1; // one cue per bit here too
+pub const CRAWLER_CHARGES: usize = 2;
+pub const CRAWLER_STOPS: usize = 4;
+pub const CRAWLER_DIES: usize = 8;
 pub const PTR_ALBEDO: usize = 0;
 pub const PTR_NORMALS: usize = 1;
 pub const PTR_VERTICES: usize = 2;
@@ -46,8 +51,11 @@ pub const PTR_HEIGHT: usize = 7;
 pub const PTR_LAMPS: usize = 8;
 pub const PTR_FILL: usize = 9;
 pub const PTR_BLOCKS: usize = 10;
+pub const PTR_ENEMIES: usize = 11; // per drawn part: transform (12), first vertex, vertices, glow, heat
+pub const PTR_ENEMY_MESH: usize = 12;
 pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
+pub const ENEMY_VERTICES: usize = 1656; // the enemies' model
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).
 pub const PROBE_X: usize = 9;

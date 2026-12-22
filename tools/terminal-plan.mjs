@@ -123,7 +123,7 @@ export function plan(map) {
     }
     for (const o of map.objects.filter(o => o.at[2] === level)) {
       const c = px(o.at[0], o.at[1]);
-      const pickup = {BOOST: ['speed boost', '#7dff8a'], HEALTH: ['health', '#7db8ff']}[o.kind];
+      const pickup = {BOOST: ['speed boost', '#7dff8a'], HEALTH: ['health', '#7db8ff'], ENEMY: ['crawler', '#ff6b4a']}[o.kind];
       if (pickup) {
         out.push(`<circle cx="${c[0].toFixed(1)}" cy="${(c[1] + 24).toFixed(1)}" r="6" fill="${pickup[1]}"/>`);
         text(c[0], c[1] + 42, pickup[0], {size: 10, color: pickup[1]});

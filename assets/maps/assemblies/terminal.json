@@ -23,6 +23,7 @@
   "objects":[
     {"id":"boost","kind":"boost","room":"store","at":[0,0,0]},
     {"id":"health","kind":"health","room":"b","at":[-200,200,0]},
+    {"id":"crawler","kind":"enemy","enemy":"crawler","room":"cargo","at":[250,350,0]},
     {"id":"crate-a","kind":"cargo","room":"cargo","at":[-320,-60,0],"size":[120,120,120]},
     {"id":"crate-b","kind":"cargo","room":"cargo","at":[-320,100,0],"size":[120,120,120]},
     {"id":"crate-c","kind":"cargo","room":"vault","at":[-250,150,0],"size":[150,150,120]},

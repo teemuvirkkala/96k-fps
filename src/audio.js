@@ -24,13 +24,15 @@ export function createAudio(e) {
   function play(id, loop = false) {
     if (muted || context?.state != 'running') return;
     try {
-      // Include fading tails in the cap. Steal the oldest slot on bursts.
+      // Include fading tails in the cap. Steal the oldest slot on bursts, a
+      // weapon's or the lift's if it can: the others tell of danger.
       if (!loop && voices.size == 4) {
-        const oldest = voices.values().next().value;
+        const all = [...voices], oldest = all.find((v) => v.cue < 7) ?? all[0];
         oldest.stop();
         voices.delete(oldest);
       }
       const source = context.createBufferSource();
+      source.cue = id;
       // Id -1 is the music loop, which follows the cues.
       source.buffer = buffers.at(id);
       source.volume = context.createGain();

@@ -21,6 +21,7 @@ mod clock;
 mod gameplay;
 mod health;
 mod encode;
+mod enemy;
 mod entity;
 mod weapon_mesh;
 mod geometry;
@@ -196,6 +197,7 @@ struct State {
     stick: [f32; 2],
     boost: u32, // ticks of the speed boost left
     health: health::Health,
+    enemies: enemy::Enemies,
     // The feet and the door's lift one tick ago. Frames draw between them and
     // the present, and nothing else reads them.
     before: (Vec3, f32),
@@ -284,6 +286,7 @@ static mut STATE: State = State {
     stick: [0.; 2],
     boost: 0,
     health: health::Health::NEW,
+    enemies: enemy::Enemies::NEW,
     before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
@@ -317,6 +320,8 @@ impl State {
         s.health = health::Health::NEW;
         s.door = Door { lift: 0., opening: false };
         s.spawn();
+        s.enemies.spawn();
+        s.model();
         s.lighting.slots = [NO_LIGHT; SLOTS];
         s.frame.values.fill(0.);
         // The bay door may start damaged.
@@ -478,6 +483,8 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
             PTR_BLOCKS => (*s).materials.blocks,
             PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
+            PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
+            PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
             PTR_HEIGHT => (*s).materials.height.ptr(),
@@ -583,7 +590,7 @@ fn launch(shot: &gameplay::Shot, now: f64) {
         ray[FRAME_EYE_START..].copy_from_slice(&eye);
         let right = muzzle_x / (300. * FOCAL * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
         let up = -muzzle_y / (300. * FOCAL * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
-        let range = intersect(s, &ray, 0., 60.).0;
+        let range = nearest(s, &ray, 0., 60.).0;
         let depth = (range * 0.5).min(0.4);
         let mut d = [0.; 3];
         for j in 0..3 {
@@ -674,6 +681,7 @@ fn advance_to(at: f64) -> f64 {
         if core::mem::take(&mut (*state).frame.read) {
             (*state).frame.values[WORLD_CHANGES] = 0.;
             (*state).frame.values[SUIT_EVENTS] = 0.;
+            (*state).frame.values[ENEMY_EVENTS] = 0.;
             PROJECTILE_EVENT_COUNT = 0;
         }
         (*state).clock.pass(at);
@@ -720,18 +728,31 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
-    intersect(s, &s.frame.values, 0., 60.).0
+    nearest(s, &s.frame.values, 0., 60.).0
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
 fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
     let s = unsafe { &mut *(&raw mut STATE) };
-    let (nearest, hit) = intersect(s, f, start, end);
-    if hit == s.mesh.nv { return -1; }
+    let (nearest, met) = nearest(s, f, start, end);
+    if met == Met::Nothing {
+        return -1;
+    }
     for j in 0..(HIT_Z - HIT_X + 1) {
         s.frame.values[HIT_X + j] = f[FRAME_EYE_START + j]
             + nearest * f[FRAME_VIEW_START + FRAME_ROW_STRIDE * j + 3];
     }
+    let hit = match met {
+        Met::Enemy(i, head) => {
+            let (eye, dir) = enemy::ray_of(f);
+            let at = [0, 1].map(|k| eye[k] + nearest * dir[k]);
+            let event = s.enemies.units[i].shot(&ENEMIES[i], shot, head, at, [dir[0], dir[1]], &s.player);
+            s.report(ENEMY_EVENTS, event);
+            return 0;
+        }
+        Met::Level(hit) => hit,
+        Met::Nothing => return -1, // returned above
+    };
     for (id, &(start, end)) in s.mesh.targets.iter().enumerate() {
         if start <= hit && hit < end {
             let e = &mut s.entities[id];
@@ -890,6 +911,7 @@ impl State {
             let changes = s.rebuild();
             s.report(WORLD_CHANGES, changes);
         }
+        s.prowl();
     }
 
     /// Hit the player from gameplay (x, y).
@@ -968,6 +990,7 @@ impl State {
             s.frame.values[DOOR_HEIGHT] = lift;
             s.report(WORLD_CHANGES, LIFT_MOVED);
         }
+        s.enemies.draw(part);
         s.frame.values[HEALTH] = s.health.left() as f32;
         s.frame.values[SHIELD] = s.health.shield();
         s.frame.values[DOWN] = sinking;

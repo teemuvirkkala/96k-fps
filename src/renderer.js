@@ -26,11 +26,22 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);
-  [3, 3, 2, 1].reduce((o, s, i) => {
+  const attributes = () => [3, 3, 2, 1].reduce((o, s, i) => {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, s, gl.FLOAT, false, VERTEX_STRIDE * 4, o);
     return o + s * 4;
   }, 0);
+  attributes();
+  // What moves on its own (ADR-0088): the enemies' model, which never changes,
+  // and Rust's rows of 16 floats, one per drawn part.
+  const parts = new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 16), model = gl.createVertexArray(), uM = u('K'), uLit = u('Q');
+  const still = () => gl.uniformMatrix4x3fv(uM, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+  still();
+  gl.bindVertexArray(model);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
+  attributes();
+  gl.bindVertexArray(null);
 
   // 8x anisotropic filtering on both arrays, or what the device allows. The
   // detail map gets trilinear filtering but no AF, and no mip bias anywhere:
@@ -213,6 +224,15 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       gl.uniform2f(damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
       gl.uniform1f(uH, F[DOOR_HEIGHT]);
       gl.drawArrays(gl.TRIANGLES, 0, n);
+      // Moving parts take the room's light and cast no shadow (ADR-0088).
+      gl.bindVertexArray(model);
+      for (let i = 0; i < parts.length; i += 16) {
+        gl.uniformMatrix4x3fv(uM, false, parts, i, 12);
+        gl.uniform2f(uLit, parts[i + 14], parts[i + 15]);
+        gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
+      }
+      gl.bindVertexArray(null);
+      still();
       const {age, at, glass} = effects;
       // Only the colour pass sees the removed objects at the end of the buffer.
       if (age < .65) {

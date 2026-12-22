@@ -61,10 +61,10 @@ test('the page shortens every Wasm export name, and nothing else differs from di
 });
 
 test('shared layout constants fold into production JS without runtime metadata', () => {
-  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'CLIP_STRIDE', 'FILL_SIZE']) {
+  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'ENEMY_PARTS', 'CLIP_STRIDE', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,230\)/); // 158, plus a second clip box for six lights
+  assert.match(js, /new Float32Array\([^;]+,231\)/); // 159, plus a second clip box for six lights
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
@@ -468,8 +468,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
-  // Room and weapon share this context. The weapon has its own vertex array.
-  let vertexArray = null;
+  // Room and weapon share this context. The crawler's model and the weapon have
+  // their own vertex arrays, created in this order.
+  let vertexArray = null, model;
+  const made = ['crawler', 'gun'], crawlerDraws = [], crawlerStrides = [];
   const gunStrides = [];
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
@@ -481,10 +483,11 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     getInternalformatParameter: () => [4],
     getUniformLocation: (_, name) => name,
     shaderSource(_, source) { gunShaders.push(source); },
-    createVertexArray: () => 'gun',
+    createVertexArray: () => made.shift(),
     bindVertexArray(v) { vertexArray = v; },
     drawArrays(_, first, count) {
-      if (vertexArray) {
+      if (vertexArray == 'crawler') crawlerDraws.push([first, count]);
+      else if (vertexArray) {
         assert.equal(first, 0);
         assert.equal(count * 7, rifle.length);
         gunDraws++;
@@ -495,6 +498,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
       if (name === 'T') morph = value;
     },
     bufferData(_, data) {
+      if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
@@ -506,7 +510,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     texSubImage2D: () => contactUploads++,
     texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
     vertexAttribPointer: (_, size, type, normalized, stride, offset) =>
-      (vertexArray ? gunStrides : strides).push([size, stride, offset]),
+      ({gun: gunStrides, crawler: crawlerStrides}[vertexArray] ?? strides).push([size, stride, offset]),
     uniform3fv(name, data, offset, length) {
       if (name === 'E') return; // the weapon's eye position
       if (name === 'G') return void (glows = data);
@@ -551,6 +555,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(meshUploads, 1, 'initialization uploads the mesh once');
   meshUploads = 0;
   assert.deepEqual(strides, [[3, 36, 0], [3, 36, 12], [2, 36, 24], [1, 36, 32]]);
+  assert.deepEqual(crawlerStrides, strides);
   const y = Math.fround(4.38);
   // One shadow map per light slot: the corridor, the bay and the first passage.
   const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25]];
@@ -560,6 +565,9 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 1);
+  // The crawler's four parts draw its whole model once, in the colour pass only.
+  assert.equal(crawlerDraws.length, 4);
+  assert.equal(crawlerDraws.reduce((end, [first, count]) => (assert.equal(first, end), end + count), 0) * 9, model.length);
   // Check the production weapon shader without restricting procedural room textures.
   const finish = gunShaders.find(source => source.includes('flat in mat3 B;'));
   assert.ok(finish, 'missing weapon material shader');

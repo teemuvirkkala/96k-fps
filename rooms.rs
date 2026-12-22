@@ -19,7 +19,7 @@ pub mod validate;
 #[allow(dead_code)]
 #[path = "src/layout.rs"]
 mod layout;
-use entity::{Kind, Spawn};
+use entity::{Enemy, Kind, Spawn};
 use maps::ObjectKind;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
@@ -65,6 +65,7 @@ pub struct Generated {
 /// place.
 struct Level {
     entities: Vec<Spawn>,
+    enemies: Vec<Enemy>,
     /// The entity of lamp 0; the cargo comes before it.
     lamp: usize,
     parts: Vec<Part>,
@@ -178,6 +179,15 @@ fn level(map: &maps::Compiled) -> Level {
     }
     assert!(entities.len() <= entity::MAX, "entity capacity: {} entities", entities.len());
 
+    let enemies = kinds(ObjectKind::Enemy)
+        .map(|o| Enemy {
+            at: o.at.map(|cm| cm as f32 / 100.),
+            turn: g.rooms[o.index].turn,
+            room: map.hosts[o.index].volume.map(|cm| cm as f32 / 100.),
+            recipe: o.enemy.unwrap(),
+        })
+        .collect();
+
     let mut parts = vec![g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)];
     // The door's status lamp over its frame, red once the door is damaged.
     let (w, d) = (140, door.size[1] + 4);
@@ -191,12 +201,12 @@ fn level(map: &maps::Compiled) -> Level {
     let floor = g.rooms[baked].volume();
     let shell = parts[first..].iter().position(|p| p.kind == structure::VAULT && p.arg[3] == 0 && [0, 1, 2].map(|k| p.at[k] as i32) == [floor[0], floor[1], floor[2]]);
     table.number(&mut parts, lamp);
-    Level { entities, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+    Level { entities, enemies, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
 }
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, lamp, parts, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, lamp, parts, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let budget = structure::Count::of(&parts);
@@ -214,6 +224,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
+        /// Every enemy at its post (src/enemy.rs).
+        pub(super) const ENEMIES: [Enemy; {}] = {enemies:?};
+        pub(super) const ENEMY_COUNT: usize = {};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
         /// Where the player's feet start, in gameplay metres.
@@ -248,6 +261,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const PARTS: [Part; {}] = {parts:?};
         ",
         entities.len(),
+        enemies.len(),
+        enemies.len(),
         -probed[1] as f32 / 100.,
         lamps::source(&[&table]),
         b.room,
