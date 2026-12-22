@@ -4,9 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {inflateSync} from 'node:zlib';
 import {layout} from './frame.mjs';
@@ -19,9 +19,9 @@ const EXAMPLE = [['BRICK', 0, 2, 2, 3, 2, 0, 0], ['COLOR', 0, 84, 98, 116, 132, 
 const catalog = JSON.parse(readFileSync('assets/weapons/catalog.json'));
 
 // Starts the server as .mcp.json says. Every line on stdout must be an answer.
-function connect(t, cwd) {
+function connect(t, cwd, env = process.env) {
   const {command, args} = JSON.parse(readFileSync(join(cwd, '.mcp.json'))).mcpServers.recipes;
-  const server = spawn(command, args, {cwd, stdio: ['pipe', 'pipe', 'pipe']}), waiting = new Map();
+  const server = spawn(command, args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe']}), waiting = new Map();
   t.after(() => server.kill());
   let last = 0, errors = '';
   server.stderr.on('data', data => errors += data);
@@ -49,6 +49,23 @@ function connect(t, cwd) {
     });
     return {texts, pictures};
   }};
+}
+
+// A PATH whose cargo installs a toolchain on its first run, as rustup does in a
+// fresh container: a second run that starts meanwhile fails.
+function freshCargo(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'cargo-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  mkdirSync(join(dir, 'bin'));
+  writeFileSync(join(dir, 'bin/cargo'), `#!/bin/sh
+if [ ! -e '${dir}/installed' ]; then
+  mkdir '${dir}/installing' || { echo 'error: component download failed' >&2; exit 1; }
+  sleep 1
+  touch '${dir}/installed'
+fi
+PATH="$REAL_PATH" exec cargo "$@"
+`, {mode: 0o755});
+  return {...process.env, REAL_PATH: process.env.PATH, PATH: join(dir, 'bin') + delimiter + process.env.PATH};
 }
 
 // The size and pixels of a PNG from tools/picture.mjs.
@@ -83,7 +100,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   for (const path of ['.mcp.json', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const before = snapshot(cwd);
-  const {ask, call, write, waiting} = connect(t, cwd);
+  const {ask, call, write, waiting} = connect(t, cwd, freshCargo(t));
 
   const {result: hello} = await ask('initialize', {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'test', version: '1'}});
   assert.equal(hello.protocolVersion, '2025-06-18');

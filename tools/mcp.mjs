@@ -4,7 +4,9 @@
 //
 // Each call runs in a Worker of its own. That reads every source and module
 // afresh, keeps the server answering during a build, and leaves stdout to it.
+import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {LAYERS, listOperators} from './operators.mjs';
 import {CHANNELS, VIEWS} from './picture.mjs';
@@ -86,9 +88,21 @@ function badArguments(args, {properties, required = []}) {
 
 const failed = message => ({content: [text(message)], isError: true});
 
-function call(name, args) {
+// In a fresh container the first cargo of all makes rustup download the pinned
+// toolchain, and a second one that starts meanwhile breaks both. So one runs
+// alone before any Worker that builds. If it fails, the Worker's own run says why.
+let toolchain;
+const installToolchain = () => toolchain ??= new Promise(done => {
+  const cargo = spawn('cargo', ['--version'], {cwd: fileURLToPath(new URL('..', import.meta.url)), stdio: ['ignore', 'ignore', 'inherit']});
+  const finish = ok => { if (!ok) toolchain = undefined; done(); };
+  cargo.on('error', () => finish(false));
+  cargo.on('exit', code => finish(code === 0));
+});
+
+async function call(name, args) {
   const wrong = badArguments(args, TOOLS[name]);
   if (wrong) return failed(wrong);
+  if (name !== 'list_operators') await installToolchain();
   return new Promise(done => {
     const worker = new Worker(new URL(import.meta.url), {workerData: {name, args}, stdout: true});
     worker.stdout.on('data', data => process.stderr.write(data));
@@ -111,7 +125,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials and weapons here and show the pictures before editing a source file. The first preview builds the generators and can take half a minute.',
+    instructions: 'Try changes to materials and weapons here and show the pictures before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

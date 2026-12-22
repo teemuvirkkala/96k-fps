@@ -22,6 +22,8 @@ raw texels and vertices, and reported a mistake as a status number.
   and a build's output cannot reach stdout, which carries the protocol.
 - **The Wasm is built on the first preview** and kept in `target/preview/` under a hash of the Rust
   sources. An edited recipe needs no build, and a broken map does not stop a material preview.
+- **One `cargo` runs alone first.** In a fresh container it makes rustup download the toolchain, and
+  first calls made in parallel broke each other's download.
 - **Rust checks the program, Node explains it.** `src/preview.rs` returns the instruction and
   operand it refused. `tools/operators.mjs` has the names and limits for the message. A test tries
   the values at and just past every limit, so the two cannot drift apart.
