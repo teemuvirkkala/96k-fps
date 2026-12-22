@@ -31,6 +31,7 @@ mod lights;
 mod materials;
 mod math;
 mod movement;
+mod ray;
 mod recipe;
 mod simd;
 mod structure;
@@ -46,6 +47,7 @@ use lighting::*;
 use materials::*;
 use math::*;
 use movement::*;
+use ray::*;
 use world::*;
 
 fn material_end(mut pc: usize) -> usize {
@@ -110,6 +112,7 @@ struct Mesh {
     verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
     targets: [(usize, usize); TARGETS], // triangle ranges for destructible objects
     nv: usize,
+    bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/ray.rs
     pr: [Pt; PROFILE_POINTS],
     np: usize,
     mark: usize, // first vertex of the target a structural part is emitting
@@ -201,6 +204,7 @@ static mut STATE: State = State {
         verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
         targets: [(0, 0); TARGETS],
         nv: 0,
+        bounds: [[0.; 6]; GROUPS],
         pr: [Pt {
             x: 0.,
             y: 0.,
@@ -429,9 +433,6 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     }
 }
 
-// Intersect the crosshair with the same triangles the player sees. In clip
-// space the aim ray has x=y=0, so signed edge areas give barycentric weights
-// without dividing by depth (even for triangles crossing the eye plane).
 // Host fixtures hit the crosshair target with a given damage and piercing.
 #[unsafe(no_mangle)]
 pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
@@ -548,36 +549,6 @@ pub extern "C" fn projectile_advance(dt: f32) {
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
     intersect(s, &s.frame.values, 0., 60.).0
-}
-
-fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
-    let mut nearest = end;
-    let mut hit = s.mesh.nv;
-    for i in (0..s.mesh.nv).step_by(3) {
-        let project = |j: usize| {
-            let v = &s.mesh.verts[i + j];
-            let y = v[1] + if v[8] == 6. { s.frame.values[DOOR_HEIGHT] } else { 0. };
-            let row = |r: usize| {
-                let k = FRAME_VIEW_START + r;
-                f[k] * v[0]
-                    + f[k + FRAME_ROW_STRIDE] * y
-                    + f[k + 2 * FRAME_ROW_STRIDE] * v[2]
-                    + f[k + 3 * FRAME_ROW_STRIDE]
-            };
-            [row(0), row(1), row(3)]
-        };
-        let (a, b, c) = (project(0), project(1), project(2));
-        let edge = |p: Vec3, q: Vec3| p[0] * q[1] - p[1] * q[0];
-        let (u, v, w) = (edge(b, c), edge(c, a), edge(a, b));
-        if u >= 0. && v >= 0. && w >= 0. && u + v + w > 0. {
-            let depth = (u * a[2] + v * b[2] + w * c[2]) / (u + v + w);
-            if depth > start && depth <= nearest {
-                nearest = depth;
-                hit = i;
-            }
-        }
-    }
-    (nearest, hit)
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
@@ -743,7 +714,7 @@ pub extern "C" fn frame(
         }
         // The slab's solid rises with it before the move, so the body passes
         // once the underside clears its head.
-        let lift = smooth(s.door.lift) * 3.94;
+        let lift = smooth(s.door.lift) * LIFT_HEIGHT;
         let c = &mut s.collision;
         if c.moving < c.nsolid {
             let r = c.lift;
@@ -781,7 +752,7 @@ pub extern "C" fn frame(
     s.frame.row(2, -fx * A, -fy * A, -fz * A, dot * A + Bz);
     s.frame.row(3, fx, fy, fz, -dot);
     let t = s.frame.time;
-    s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * 3.94;
+    s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * LIFT_HEIGHT;
     if old_lift != s.frame.values[DOOR_HEIGHT] {
         s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
     }
