@@ -460,7 +460,7 @@ mod tests {
                 assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
                 // A light is up when the player steps into its reach, or, in a
                 // room that needs every slot, once the lamp left behind has
-                // faded out and it has faded in (ADR-0079).
+                // faded out and it has faded in (ADR-0080).
                 let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
                 late[i] = if light.cover >> host(at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
                 assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");

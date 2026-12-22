@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {drive} from './frame.mjs';
 import {boltRadius, recoilAt, spreadAt} from '../src/bolt.js';
 
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 function setup() {
-  const w = new WebAssembly.Instance(module).exports;
+  const w = drive(new WebAssembly.Instance(module).exports);
   return {event: w.weapon_event, frame(now) {
-    const bits = w.weapon_update(now);
+    const bits = w.draw(now);
     return {ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
       power: (bits >>> 11 & 1023) / 1000, charge: (bits & 1023) / 1000};
   }};
@@ -98,8 +99,8 @@ test('manual reload cancels charge and refills after three seconds', () => {
   event(3,10);
   event(16,100);
   event(16,200);
-  event(2,3100);
   assert.equal(frame(3099).ammo,0);
+  event(2,3100);
   assert.deepEqual(frame(3100),{ammo:30,shot:false,power:0,charge:0});
 });
 
@@ -138,9 +139,9 @@ test('motion uses absolute timestamps and keeps rail feedback under reduced moti
 import {weapons, warp} from '../src/weapons.js';
 import {splitrail} from '../src/splitrail.js';
 function armory() {
-  const w = new WebAssembly.Instance(module).exports;
+  const w = drive(new WebAssembly.Instance(module).exports);
   return {w, frame(now) {
-    const bits = w.weapon_update(now);
+    const bits = w.draw(now);
     return {slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21), charge: (bits & 1023) / 1000};
   }, tap(at) { w.weapon_event(1, at); w.weapon_event(0, at); }};
 }
@@ -160,7 +161,7 @@ test('every recipe has a rules row, a sound and a kick track', () => {
 });
 
 test('compiled rules provide projectile speeds, energy, damage and piercing', () => {
-  const w = new WebAssembly.Instance(module).exports;
+  const w = drive(new WebAssembly.Instance(module).exports);
   assert.deepEqual([0,1,2].map(slot => w.weapon_rule(slot, 7)), [125,250,40]);
   assert.equal(w.weapon_rule(0, 1), 10);
   // Energy, damage, piercing, charged damage and piercing, head damage.
@@ -252,7 +253,7 @@ test('the launcher shares the pool, refuses a short shot and keeps the reload de
   const {w, tap} = armory();
   const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
   const frame = now => {
-    const bits = w.weapon_update(now), hud = w.weapon_hud();
+    const bits = w.draw(now), hud = w.weapon_hud();
     return {slot: bits >>> 29, energy: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
       cooling: !!(bits & 1 << 10), count: hud & 255, capacity: hud >> 8};
   };
@@ -290,7 +291,7 @@ test('mixed modes share one pool and display shots of the active mode', () => {
   const {w} = armory();
   const k = weapons.findIndex(mode => mode.name === 'LAUNCHER');
   const view = now => {
-    const bits = w.weapon_update(now), hud = w.weapon_hud();
+    const bits = w.draw(now), hud = w.weapon_hud();
     return [bits >>> 22 & 127, hud & 255, hud >> 8, !!(bits & 1 << 10)];
   };
   assert.deepEqual(view(0), [30, 30, 30, false]);

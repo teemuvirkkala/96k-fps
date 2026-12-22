@@ -125,11 +125,13 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
     camera(e, F, aspect) {
       // An optional fifth value lifts the feet, in metres.
       const [x, z, yaw, pitch, feet = 0] = pose;
-      e.frame(0, Math.round(feet * 100), x, z, yaw, pitch, aspect);
+      e.pose(x, z, yaw, pitch, feet);
+      const weapon = e.frame(0, aspect);
       check(F[FRAME_EYE_START] == Math.fround(pose[0]) && Math.abs(F[FRAME_EYE_START + 1] - feet - 1.65) < 1e-5 &&
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
       if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
       lights = Array.from(F.slice(FRAME_LIGHTS_START, FRAME_LIGHTS_START + FRAME_LIGHTS_LEN));
+      return weapon;
     },
     ready(loop, gl, hdr) {
       const expected = {overhead: 4, unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1};

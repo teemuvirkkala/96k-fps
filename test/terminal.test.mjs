@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
-import {frameOf} from './frame.mjs';
+import {drive, frameOf} from './frame.mjs';
 import {readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing] (#149).
 const CHARGED = [100, 2];
@@ -20,12 +20,12 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
   const payload = inflateRawSync(html.subarray(html.length - n));
   const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-  const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
   e.init();
   const f = frameOf(e);
   // Gameplay feet (x, y, z): render z is -y and the eye is 1.65 m up.
   const feet = () => [f[16], -f[18], Math.round((f[17] - EYE) * 1e3) / 1e3 + 0];
-  const step = (x, y) => e.frame(.05, 0, x, y, 0, 0, 1);
+  const step = (x, y) => e.step(.05, 0, x, y, 0, 0, 1);
 
   // Open the lift, then break the damaged bay door with two charged shots.
   for (let i = 0; i < 120; i++) step(0, 1);
@@ -90,15 +90,25 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
 
   // The hidden store opens off the tunnel. Its boost stands on that floor.
   const before = e.mesh_count();
-  go(at('store', .8, 0));
+  go(at('store', .85, 0));
   for (let i = 0; i < 20 && !e.boost_time(); i++) step(-1, 0);
   assert.ok(e.boost_time() > 19.9, `speed boost not collected at ${where()}`);
   floor(4, 'store');
   assert.equal(e.mesh_count(), before - 30, 'pickup disappears from mesh');
   assert.ok(f[73] & 2, 'mesh rebuild is reported to renderer');
+  // The boost waits through a pause, and a one-second hitch takes 250 ms of it (#231).
+  const left = e.boost_time();
+  e.pause();
+  e.to(e.now + 5000);
+  e.resume();
+  assert.equal(e.boost_time(), left);
+  e.raw.frame(e.now + 1000, 1);
+  e.to(e.now + 1000);
+  assert.ok(Math.abs(left - e.boost_time() - .25) < 1e-4, `${left - e.boost_time()} s`);
   go(at('node'));
   const y = feet()[1];
   step(0, -1);
+  e.settle();
   assert.ok(y - feet()[1] > .33, 'boost increases movement speed');
 
   go(at('a'), tunnel);

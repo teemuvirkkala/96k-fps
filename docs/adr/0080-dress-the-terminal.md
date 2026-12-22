@@ -1,8 +1,8 @@
-# ADR-0079 — Dress every terminal room in the starting room's style
+# ADR-0080 — Dress every terminal room in the starting room's style
 
 Accepted (issue #221); not measured on a real phone. Uses
-[ADR-0076](0076-fill-walls-by-room-size.md), [ADR-0077](0077-fixture-parts.md) and
-[ADR-0078](0078-theme-inheritance.md).
+[ADR-0076](0076-fill-walls-by-room-size.md), [ADR-0078](0078-fixture-parts.md) and
+[ADR-0079](0079-theme-inheritance.md).
 
 ## Decision
 
@@ -28,7 +28,7 @@ Defaults:
   would light the corridors behind them and pass six lights in a room.
 - A pipe takes `"caps": true` to close its ends, for 48 more vertices. `pipe-run` sets
   it: its pipes stop short of each doorway, where an open end showed the missing inside
-  of the pipe. Pipes stay open by default, as in ADR-0077.
+  of the pipe. Pipes stay open by default, as in ADR-0078.
 
 ## Consequences
 

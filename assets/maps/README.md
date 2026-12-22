@@ -159,7 +159,7 @@ vertical edges by 2 or 4 cm (default 0). `solid` (default false) says whether th
 blocks the body.
 
 `pipes` adds up to 8 round pipes along the fixture's Y
-([ADR-0077](../../docs/adr/0077-fixture-parts.md)). `at` is the centre of the pipe,
+([ADR-0078](../../docs/adr/0078-fixture-parts.md)). `at` is the centre of the pipe,
 `radius` 1–100 and `length` even or `"span"`. The ends are open unless `"caps":true`
 closes them, for pipes that stop in the room. The placement rules, and
 `solid`, take a pipe as the box around it:
@@ -276,7 +276,7 @@ listing has a `SKIPPED` line for every copy or stretch left out, with the reason
 #### Extending a theme
 
 `extends` starts a theme from another one's items and adds its own after them
-([ADR-0078](../../docs/adr/0078-theme-inheritance.md)). `key` and `accent` are two colours
+([ADR-0079](../../docs/adr/0079-theme-inheritance.md)). `key` and `accent` are two colours
 that lights use by name, `"rgb":"key"`:
 
 ```json
@@ -312,7 +312,7 @@ In the terminal these are the lights the page draws
 **Applying themes.** A template's `theme` and `seed` are inherited along `extends`. A
 room's `theme` overrides its template's, and a corridor takes `theme` in its operator,
 also in an assembly's `repeat` link. A map's own `theme` dresses the enclosed rooms and
-corridors that have none from these ([ADR-0079](../../docs/adr/0079-dress-the-terminal.md)).
+corridors that have none from these ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)).
 Stairs, ramps, bridges and catwalks take none yet. A platform has no default lamp and
 ignores the map's theme.
 
@@ -413,7 +413,7 @@ The page takes cargo and any number of boosts from it, but no doors or weapons y
 Z=0 and Z=400 cm and a section of both routes.
 
 Its themes repeat the starting corridor's ribs, beams, strips and pipes in every room and
-colour the two routes ([ADR-0079](../../docs/adr/0079-dress-the-terminal.md)). `echo-cargo`,
+colour the two routes ([ADR-0080](../../docs/adr/0080-dress-the-terminal.md)). `echo-cargo`,
 the map's `theme`, lights the main route orange-red, `echo-hall` adds a cyan lamp in the
 hall, and `echo-service` lights the upper route blue. `echo-junction` keeps the fork and
 the join cyan and puts a small lamp over each doorway in the colour of its route.

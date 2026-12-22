@@ -77,7 +77,11 @@ async function sample(page, bench, side, ORDER, KERNELS, END) {
   t['init (repeat)'] = performance.now() - start;
   t.memory = e.memory.buffer.byteLength;
   start = performance.now();
-  for (let k = 0; k < 600; k++) e.frame(1 / 60, 1 << 2, 0, 0, 0.002, 0, 16 / 9);
+  e.walk(1 << 2, 0, 0, 0);
+  for (let k = 1; k <= 600; k++) {
+    e.look(0.002, 0, k * 1000 / 60);
+    e.frame(k * 1000 / 60, 16 / 9);
+  }
   t['frame (µs)'] = (performance.now() - start) / 600 * 1000;
 
   const b = (await WebAssembly.instantiate(await WebAssembly.compile(bench), {})).exports;

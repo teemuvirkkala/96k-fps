@@ -1,4 +1,4 @@
-# ADR-0078 — Let themes extend a base and name their colours
+# ADR-0079 — Let themes extend a base and name their colours
 
 Accepted (issue #220). Extends the themes of [ADR-0047](0047-decoration-themes.md).
 

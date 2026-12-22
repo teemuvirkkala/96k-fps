@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {readable} from './page.mjs';
 import {measureMesh} from '../tools/level-map.mjs';
+import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
@@ -22,10 +23,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const raw = inflateRawSync(html.subarray(html.length - packedLength));
   const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
   const wasm = readable(raw.subarray(3 + jsLength));
-  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   let count = e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
-  const step = (forward, strafe = 0) => e.frame(.05, 0, strafe, forward, 0, 0, 1);
+  const step = (forward, strafe = 0) => e.step(.05, 0, strafe, forward, 0, 0, 1);
   const near = (x, y) => assert.ok(Math.abs(x - y) < .001, x + ' vs ' + y);
   const damage = layout.DOOR_DAMAGE + 1;
   near(f[damage], 1);
@@ -47,7 +48,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   assert.ok(!vertices.some(v => v[2] > 11 && v[8] === 8));
   for (let i = 0; i < 20; i++) step(-1);
   near(f[18], 11.4);
-  e.frame(0, 0, 0, 0, Math.PI, 0, 1);
+  e.step(0, 0, 0, 0, Math.PI, 0, 1);
   e.interact();
   near(f[layout.DOOR_ACTION], 0);
   // Static steel: neither charged nor heavy hits damage the reinforced exit.
@@ -56,7 +57,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
     near(f[layout.HIT_Z], 11.75);
     near(f[damage], 1);
   }
-  e.frame(0, 0, 0, 0, -Math.PI, 0, 1);
+  e.step(0, 0, 0, 0, -Math.PI, 0, 1);
   for (let i = 0; i < 120; i++) step(1);
   near(f[18], -11.75);
   e.interact();
@@ -103,7 +104,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
     near(e.light_at(j + 5, 2), z);
     // The lamps that reach the last bay. The first passage's, two doorways
-    // back, has given its slot to the dressed fork ahead (ADR-0079).
+    // back, has given its slot to the dressed fork ahead (ADR-0080).
     if (j) {
       const i = slot(j + 5);
       near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
@@ -114,10 +115,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (let i = 0; i < 7; i++) step(-1);
   for (let i = 0; i < 10; i++) step(0, -1);
   near(f[16], -1.65);
-  e.frame(0, 0, 0, 0, -Math.PI / 2, 1.05, 1);
+  e.step(0, 0, 0, 0, -Math.PI / 2, 1.05, 1);
   assert.equal(e.shoot(...CHARGED), count - 132);
   assert.equal(f[layout.WORLD_CHANGES], layout.WORLD_REBUILT);
-  e.frame(0, 0, 0, 0, Math.PI / 2, -1.05, 1);
+  e.step(0, 0, 0, 0, Math.PI / 2, -1.05, 1);
   for (let i = 0; i < 10; i++) step(0, -1);
   near(f[16], -3.65);
   for (let i = 0; i < 16; i++) step(0, 1);
@@ -125,10 +126,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (let i = 0; i < 5; i++) step(-1);
   const last = 6 + bays;
   const pitch = Math.atan2(4.4 - f[17], f[18] - e.light_at(last, 2));
-  e.frame(0, 0, 0, 0, 0, -pitch, 1);
+  e.step(0, 0, 0, 0, 0, -pitch, 1);
   assert.equal(e.shoot(...CHARGED), count - 132 - 36);
   assert.equal(e.broken_lights(), 1 << last);
-  e.frame(0, 0, 0, 0, 0, pitch, 1);
+  e.step(0, 0, 0, 0, 0, pitch, 1);
   near(power(slot(last)), 0);
   for (const z of joins.reverse()) cross(z, -1);
 });

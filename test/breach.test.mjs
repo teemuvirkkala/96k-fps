@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {readable} from './page.mjs';
 import {readLayout} from '../tools/layout.mjs';
-import {frameOf} from './frame.mjs';
+import {drive, frameOf} from './frame.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
@@ -22,11 +22,11 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   assert.match(rooms, /kind: Slab, hp: 300, armor: 3,/);
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
   const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
-  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   let count = e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
   const damage = layout.DOOR_DAMAGE + 1;
-  const step = (forward, strafe = 0) => e.frame(.05, 0, strafe, forward, 0, 0, 1);
+  const step = (forward, strafe = 0) => e.step(.05, 0, strafe, forward, 0, 0, 1);
   const near = (x, y) => assert.ok(Math.abs(x - y) < .001, x + ' vs ' + y);
   const slab = () => {
     const mesh = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * layout.VERTEX_STRIDE);
@@ -56,14 +56,14 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
 
   // A launcher bolt keeps its 200 damage and piercing 3 after a switch to
   // the base before impact.
-  assert.equal(e.weapon_select(2, 0), 1);
-  assert.equal(e.weapon_event(1, 900), 1);
-  e.weapon_event(0, 900);
-  e.projectile_advance(0); // the bolt's first frame, at the muzzle
-  assert.ok(e.weapon_update(900) & 1 << 21);
-  assert.equal(e.weapon_select(0, 950), 1);
-  assert.equal(e.weapon_update(950) >>> 29, 0);
-  e.projectile_advance(1);
+  assert.equal(e.weapon_select(2), 1);
+  assert.equal(e.weapon_event(1, e.now + 900), 1);
+  e.weapon_event(0);
+  assert.ok(e.draw() & 1 << 21);
+  assert.equal(e.projectile_count(), 1);
+  assert.equal(e.weapon_select(0, e.now + 5), 1);
+  e.to(e.now + 1000);
+  assert.equal(e.draw() >>> 29, 0);
   assert.equal(e.projectile_event_count(), 1);
   const event = new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5);
   assert.deepEqual([event[3], event[4]], [200, 0]);
@@ -94,11 +94,11 @@ test('the default bay door starts at 200 HP: one heavy or two charged hits break
   const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
   const payload = inflateRawSync(html.subarray(html.length - n));
   const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-  const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
   for (const [shot, hits] of [[HEAVY, 1], [CHARGED, 2]]) {
     const count = e.init();
     const f = frameOf(e);
-    const step = z => e.frame(.05, 0, 0, z, 0, 0, 1);
+    const step = z => e.step(.05, 0, 0, z, 0, 0, 1);
     for (let i = 0; i < 120; i++) step(1);
     e.interact();
     for (let i = 0; i < 16; i++) step(0);

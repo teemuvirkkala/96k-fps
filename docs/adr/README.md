@@ -78,9 +78,10 @@
 | [ADR-0074](0074-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
-| [ADR-0077](0077-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
-| [ADR-0078](0078-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
-| [ADR-0079](0079-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
+| [ADR-0077](0077-game-clock.md) | Run the game on one pausable clock with fixed ticks | Accepted; not checked on a real phone |
+| [ADR-0078](0078-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
+| [ADR-0079](0079-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
+| [ADR-0080](0080-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

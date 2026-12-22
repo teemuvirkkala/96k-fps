@@ -5,7 +5,11 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.38.0-alpha** offers 2048² material maps on devices with 8 GB of
+**Version 0.42.0-alpha** plays the same at every frame rate. Rust runs the game on
+one clock in ticks of 1/120 s, and pausing or leaving the page stops everything,
+reloads included ([ADR-0077](docs/adr/0077-game-clock.md)).
+
+Version 0.38.0-alpha offers 2048² material maps on devices with 8 GB of
 memory and ETC2 or BC textures ([ADR-0066](docs/adr/0066-compressed-maps.md)).
 Choose **2048** under **Pause → Textures (reloads)**. The sharper maps arrive
 later than at 1024²; until then you play with the 256² maps. If 2048 is not
@@ -147,10 +151,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 53,486 | 22,478 |
-| wasm | 77,486 | 38,026 |
-| Payload (JS + wasm together) | 130,975 | 62,463 |
-| **dist/index.html** | | **63,227 (64.3% of the budget)** |
+| JS + shaders | 53,750 | 22,639 |
+| wasm | 78,161 | 38,583 |
+| Payload (JS + wasm together) | 131,914 | 63,164 |
+| **dist/index.html** | | **63,928 (65.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -218,7 +222,7 @@ corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, fram
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
 chamfered vertical edges. The 32,768-vertex buffer has 2,960 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
 The service bay is lit teal. Each terminal room takes its lights and its ribs, strips and
-pipes from its map ([ADR-0079](docs/adr/0079-dress-the-terminal.md)): orange-red lamps along
+pipes from its map ([ADR-0080](docs/adr/0080-dress-the-terminal.md)): orange-red lamps along
 the main route, blue strips along the upper one, and cyan lamps where they meet. The six lights nearest the player's
 room are shaded at a time ([ADR-0064](docs/adr/0064-one-light-table.md)).
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
@@ -343,6 +347,7 @@ src/geometry.rs     mesh primitives
 src/world.rs        corridor construction and contact map
 src/lamps.rs        host light table: every lamp, the rooms it reaches and its bounds
 src/lighting.rs     baked probe lighting and the choice of lights per frame
+src/clock.rs        the game's clock: pauses, hitches and ticks
 src/gameplay.rs    collision and player state
 src/ray.rs          shots against the drawn triangles, and sight against the collision
 src/layout.rs       memory layout and constants shared by Rust, JS, GLSL and tests

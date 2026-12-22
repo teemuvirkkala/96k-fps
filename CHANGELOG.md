@@ -2,14 +2,23 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.43.0-alpha
+
+- Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0080](docs/adr/0080-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
+- A map can name a default `theme` for the rooms and corridors that have none.
+- Themes can extend a base, replace or remove its named items and set its two colours (#220, [ADR-0079](docs/adr/0079-theme-inheritance.md)).
+- Fixtures can have round pipes, with open or closed ends, light strips and bevelled boxes (#218, [ADR-0078](docs/adr/0078-fixture-parts.md)). The `steel` material is now `trim`, so the supports and pipe collars no longer use the breach door's texture layer.
+- The runtime holds 256 solids and a map 24 lights. The scene grows from 17,424 to 29,808 vertices. Phones are not measured.
+- The page grows by 2,529 bytes to 63,928.
+
 ## 0.42.0-alpha
 
-- Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0079](docs/adr/0079-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
-- A map can name a default `theme` for the rooms and corridors that have none.
-- Themes can extend a base, replace or remove its named items and set its two colours (#220, [ADR-0078](docs/adr/0078-theme-inheritance.md)).
-- Fixtures can have round pipes, with open or closed ends, light strips and bevelled boxes (#218, [ADR-0077](docs/adr/0077-fixture-parts.md)). The `steel` material is now `trim`, so the supports and pipe collars no longer use the breach door's texture layer.
-- The runtime holds 256 solids and a map 24 lights. The scene grows from 17,424 to 29,808 vertices. Phones are not measured.
-- The page grows by 2,496 bytes to 63,227.
+- The game plays the same at every frame rate (#231, [ADR-0077](docs/adr/0077-game-clock.md)). Rust keeps one clock and moves the player, the lift, bolts and the speed boost in ticks of 1/120 s. Walks end in the same place, bit for bit.
+- Pausing stops everything: reloads, charges and cooldowns no longer go on behind the menu. Losing focus, hiding the page and turning a phone to portrait pause the game too, and it goes on when you return.
+- After a hitch every system catches up by the same 250 ms. Bolts and reloads no longer run ahead of the player.
+- Movement, the stick and doors reach Rust when they change, with their own times.
+- The generated content is byte for byte the same.
+- The page grows by 668 bytes to 61,399.
 
 ## 0.41.0-alpha
 
