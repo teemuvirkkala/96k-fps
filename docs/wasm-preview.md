@@ -2,8 +2,9 @@
 
 ## Preview recipes with Claude
 
-[.mcp.json](../.mcp.json) starts a local MCP server in Claude Code, which asks once whether to
-trust it. Then ask for a change, such as "make the deck rustier, with fewer rivets". Claude tries
+[.mcp.json](../.mcp.json) starts a local MCP server in Claude Code. On your own computer it asks
+once whether to trust the server. A cloud session connects by itself, but may ask for permission
+before it runs a tool. Then ask for a change, such as "make the deck rustier, with fewer rivets". Claude tries
 recipes and shows the pictures before it edits a source file.
 
 | Tool | Returns |
