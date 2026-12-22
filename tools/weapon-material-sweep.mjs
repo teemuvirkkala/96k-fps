@@ -3,10 +3,12 @@
 import {createRequire} from 'node:module';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {shaderSource} from './glsl.mjs';
+import {finishConstants} from './weapon-finishes.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = shaderSource('gun.frag').replaceAll('GLASS_AXIS', 'vec2(0)')
+const shader = Object.entries(finishConstants()).reduce((text, [name, value]) => text.replaceAll(name, value), shaderSource('gun.frag'))
+  .replaceAll('GLASS_AXIS', 'vec2(0)')
   .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
   .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
   .replaceAll('FILL_LEVEL(P.y)', '0.').replaceAll('FILL_AT', 'vec2(0)').replaceAll('FILL_SIZE', 'vec3(1)')

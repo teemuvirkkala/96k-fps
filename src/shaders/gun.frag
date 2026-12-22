@@ -14,6 +14,13 @@ out vec4 o;
 float detailVisibility(float footprint){
  return 1.-smoothstep(.3,1.,footprint);
 }
+// The share of a repeating profile that rises from a to b at coordinate c.
+// Below the pixel size it fades to its mean. w is c's footprint: take it
+// outside branches, where derivatives are defined.
+float stripe(float c,float w,float a,float b,float mean){
+ float h=max(.00001,min(w*.5,.49));
+ return mix(mean,smoothstep(a-h,b+h,fract(c)),detailVisibility(w));
+}
 // Carving bends the normal and darkens, leaving the mesh flat. Each cut is a
 // groove of half-width w along a rounded box; the slope tilts its two walls.
 vec2 slope=vec2(0.);
@@ -40,44 +47,31 @@ void main(){
  vec3 f=abs(n),d3=fwidth(P);
  px=max(max(d3.x,.0001),max(d3.y,d3.z));
  // Face axes: seen from behind for X, from the left for Z and from above for Y.
- bool back=f.x>.95,flank=f.z>.95,top=f.y>.95;
+ bool back=f.x>.95,side=f.z>.95,top=f.y>.95;
  vec3 U=back?vec3(0,0,1):vec3(1,0,0),W=top?vec3(0,0,1):vec3(0,1,0);
+ // Names in capitals come from assets/weapons (tools/weapon-finishes.mjs).
  // Both screens show one 0.70 x 0.30 image, centred in their blocks.
- vec2 at=back?vec2(-P.z,P.y-.61):vec2(-P.x-.47,P.y-.075);
- vec3 image=pow(texture(D,vec2(.5,.5)+at*vec2(1./.7,-1./.3)).rgb,vec3(2.2));
+ vec2 at=back?P.zy-vec2(0,REAR_SCREEN_Y):P.xy-SIDE_SCREEN;
+ vec3 image=pow(texture(D,vec2(.5,.5)-at*vec2(1./.7,1./.3)).rgb,vec3(2.2));
  float glass=0.,rim=0.;
  if(M==9.&&!top){
   vec2 e=abs(at)-vec2(.35,.15)+.03;
   rim=.03-length(max(e,0.))-min(max(e.x,e.y),0.);
   glass=smoothstep(-px*.5,px*.5,rim);
-  cut(vec2(back?P.z:P.x+.47,at.y),vec2(.355,.155),.035,.016);
+  cut(at,vec2(.355,.155),.035,.016);
   // Slightly convex glass, so that reflections slide across it.
-  slope=mix(slope,-vec2(back?P.z:P.x+.47,at.y)*.9,glass);
+  slope=mix(slope,-at*.9,glass);
  }
- if(M==2.&&back&&P.x<-1.2&&P.y>.88){
-  cut(P.zy-vec2(0,.965),vec2(.262,.03),.03,.012);
-  screw(vec2(abs(P.z)-.315,P.y-.958),.03);
- }
- if(top&&P.x<-1.2&&P.y<.45){
-  cut(P.xz-vec2(-1.7,0),vec2(.47,.165),.04,.013);
-  screw(vec2(abs(P.x+1.75)-.3,abs(P.z)-.23),.028);
- }
- // The lid of the rear screen and the bar above it.
- if(top&&P.x>-1.36&&P.x<-1.16&&abs(P.y-.9)<.13){
-  vec2 c=vec2(P.x+(P.y>.9?1.22:1.3),P.z);
-  cut(c,vec2(.014,.24),.014,.014);
-  screw(vec2(c.x,abs(c.y)-.31),.026);
- }
- // The receiver's front shoulder.
- if(M==1.&&flank&&abs(P.z)>.5&&P.x<.95)cut(P.xy-vec2(.58,.02),vec2(.2,.11),.04,.014);
+ // Grooves and screws: if(face&&...){cut(...);screw(...);} for each carving.
+ CARVINGS
  n=normalize(n-(U*slope.x+W*slope.y)*1.4);
  vec3 idle=pow(vec3(1.0,0.776,0.42),vec3(2.2)),hot=pow(vec3(1.0,0.329,0.2),vec3(2.2)),plasma=mix(idle,hot,step(.001,q));
- vec3 base=M==1.?vec3(0.161,0.247,0.259):M==2.?vec3(0.181,0.296,0.301):M==3.?vec3(0.038,0.066,0.071):M==4.?vec3(0.78,0.439,0.212):M==5.?vec3(0.208,0.443,0.424):vec3(0.063,0.11,0.118);
  // Recipe IDs are the units digit after gun.vert removes animation tens.
- // 0/2 anodized, 1 steel, 3 rubber, 4 copper, 5 polymer, 8 glass.
- float metallic=M==1.||M==4.?1.:M==0.||M==2.?.9:0.;
- float roughness=M==1.?.20:M==4.?.24:M==3.?.78:M==5.?.58:M==8.?.06:M==9.?mix(.45,.06,glass):.28;
- base=M==8.?vec3(0):pow(base,vec3(2.2))*(1.-glass); // Palette is authored in display colour.
+ // 0/2 anodized, 1 steel, 3 rubber, 4 copper, 5 polymer, 8 glass, 9 bezel.
+ // The screen's glass has the finish of the optics.
+ vec3 base=pow(FINISH_COLOR,vec3(2.2))*(1.-glass); // Authored in display colour.
+ float metallic=FINISH_METALNESS;
+ float roughness=mix(FINISH_ROUGHNESS,GLASS_ROUGHNESS,glass);
  float seamCoord=P.x*.89+P.y*.46+.22;
  float seamFootprint=fwidth(seamCoord);
  float gripCoord=P.y*62.+P.x*32.;
@@ -86,7 +80,7 @@ void main(){
  float braidFootprint=fwidth(braidCoord);
  // Worn seams, the grip's ribs and the copper trim change the finish, so
  // they need the room's light to show.
- vec3 copper=pow(vec3(0.78,0.439,0.212),vec3(2.2));
+ vec3 copper=pow(COPPER_COLOR,vec3(2.2));
  float wear=1.;
  if(M==1.){
   float seam=abs(fract(seamCoord)-.5);
@@ -99,16 +93,10 @@ void main(){
   if(P.x>1.91&&P.x<2.11&&P.y>.0&&abs(P.z)>.4)base=mix(base,copper,.85);
  }
  if(M==3.&&P.y<-.42&&P.x<-.55){
-  float gripPhase=fract(gripCoord);
-  float gripHalf=max(.00001,min(gripFootprint*.5,.49));
-  float gripLine=smoothstep(.5-gripHalf,.5+gripHalf,gripPhase);
-  base+=.042*mix(.5,gripLine,detailVisibility(gripFootprint));
+  base+=.042*stripe(gripCoord,gripFootprint,.5,.5,.5);
  }
  if(P.x>.78&&P.x<2.1&&abs(P.z)>.37)base+=copper*.23/(1.+18.*abs(P.y-.13));
- float braid=fract(braidCoord);
- float braidHalf=max(.00001,min(braidFootprint*.5,.49));
- float braidPattern=smoothstep(.05-braidHalf,.93+braidHalf,braid);
- if(abs(P.z)>.595&&P.y<-.31)wear*=.53+.47*mix(.88,braidPattern,detailVisibility(braidFootprint));
+ if(abs(P.z)>.595&&P.y<-.31)wear*=.53+.47*stripe(braidCoord,braidFootprint,.05,.93,.88);
  wear*=1.-.49*exp(-abs(P.y-.39)*9.)*exp(-abs(P.x+.82)*2.)
   -.28*exp(-abs(P.x-.33)*11.)*(1.-smoothstep(.04,.48,abs(P.y)))
   -.25*exp(-abs(P.x+1.16)*7.)*(1.-smoothstep(.2,.52,abs(P.y)));
@@ -139,7 +127,7 @@ void main(){
    +l*vec3(.42,.38,.3)*(.02+.22*exp(-7.*dot(u,u)));
  }
  // The screen lights the housing around it with its own mean colour.
- vec3 away=vec3(-1.36,.61,0)-P;
+ vec3 away=vec3(-1.36,REAR_SCREEN_Y,0)-P;
  vec3 gap=max(abs(away)-vec3(0,.15,.35),0.);
  if(M<6.||M==9.)own+=(1.-glass)*pow(textureLod(D,vec2(.5),9.).rgb,vec3(2.2))*exp(-9.*length(gap))*(.25+.75*max(0.,dot(n,normalize(away))));
  // Parts glow while they change shape.

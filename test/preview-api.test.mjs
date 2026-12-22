@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
 import {catalog} from '../src/weapon-catalog.js';
 import {compileWeapons} from '../tools/compile-weapons.mjs';
 import {createPreviewApi} from '../tools/preview-api.mjs';
@@ -37,4 +39,23 @@ test('adapter stages compiled bytes and copies outputs before scratch reuse', ()
   assert.equal(result.stride, 7);
   assert.deepEqual([...result.vertices], Array.from({length: 21}, (_, i) => i));
   assert.ok(result.recipe.length > 8);
+});
+
+// The page trusts its embedded recipe and skips the generator's checks
+// (ADR-0067). The preview feature keeps them.
+test('the page draws the same meshes as a generator that checks its recipe', () => {
+  const target = 'target/preview-api';
+  execFileSync('cargo', ['build', '--locked', '--release', '--quiet', '--features', 'preview-api', '--target-dir', target], {stdio: 'inherit'});
+  const load = file => new WebAssembly.Instance(new WebAssembly.Module(readFileSync(file))).exports;
+  const page = load('dist/game.wasm'), checked = load(target + '/wasm32-unknown-unknown/release/game.wasm');
+  const files = compileWeapons(), {slots, vertices} = JSON.parse(files['weapons-preview.json']);
+  const mesh = (e, slot) => {
+    assert.equal(e.weapon_generate(slot), vertices);
+    return Buffer.from(e.memory.buffer, e.weapon_ptr(), vertices * 28);
+  };
+  for (let slot = 0; slot < slots; slot++) assert.ok(mesh(page, slot).equals(mesh(checked, slot)), 'slot ' + slot);
+  // The second build does check: it refuses a recipe cut short.
+  const {previewWeapon} = createPreviewApi(checked);
+  assert.equal(previewWeapon(files['weapons.bin']).count, vertices);
+  assert.throws(() => previewWeapon(files['weapons.bin'].slice(0, -1)), /status -5/);
 });

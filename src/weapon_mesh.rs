@@ -2,6 +2,9 @@
 #![allow(unsafe_op_in_unsafe_fn)]
 use crate::sqrtf as root;
 include!(concat!(env!("OUT_DIR"), "/mesh.rs"));
+// The page draws only RECIPE, which the host compiler validated. Tests and the
+// preview API take other bytes.
+const CHECK: bool = cfg!(any(test, feature = "preview-api"));
 include!("wrc1.rs");
 const RECIPE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weapons.bin"));
 

@@ -13,6 +13,7 @@ const OMIT: &[(usize, usize, usize)] = &[];
 unsafe extern "C" {
     safe fn sqrtf(x: f32) -> f32;
 }
+const CHECK: bool = true;
 fn root(x: f32) -> f32 {
     sqrtf(x)
 }

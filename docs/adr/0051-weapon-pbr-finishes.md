@@ -3,7 +3,9 @@
 ## Status
 
 Accepted. Its fixed key light and constant ambient are superseded by
-[ADR-0060](0060-room-lit-weapon.md).
+[ADR-0060](0060-room-lit-weapon.md). The values now live in
+[finishes.json](../../assets/weapons/finishes.json)
+([ADR-0067](0067-weapon-data-on-the-host.md)).
 
 ## Context
 

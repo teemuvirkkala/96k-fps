@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.1-alpha
+
+- Move the weapon's finishes, grooves and carved screws from `gun.frag` to `assets/weapons/finishes.json` (#208, [ADR-0067](docs/adr/0067-weapon-data-on-the-host.md)). The build checks them, names the bad file and field, and takes the screens' centres from the display blocks. The gun's pixels are unchanged.
+- Skip the runtime checks of the embedded weapon recipe in the page. Tests and the preview API keep them.
+- Add a `screw` row for the three tubes of each modelled screw, and share the shader's stripe filter.
+- Remove a block that was listed twice on each side: 99,696 of 100,000 vertices.
+- The page shrinks by 336 bytes to 59,662.
+
 ## 0.38.0-alpha
 
 - Offer 2048² material maps on devices that report 8 GB of memory and support ETC2 or BC textures (#200, [ADR-0066](docs/adr/0066-compressed-maps.md)). Close walls and decks show finer paint, seams and bevels. Elsewhere the menu does not list 2048 and About says what it needs. The default stays 512².
