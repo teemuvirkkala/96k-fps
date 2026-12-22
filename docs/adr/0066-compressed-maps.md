@@ -91,10 +91,10 @@ channel's average stays within 1 level in mips of 128² and up.
 - Up close, metalness and emission are filtered bilinearly at half the side,
   without ADR-0055's cubic magnification. The third array costs one more
   `textureGrad` per pixel at 2048² only.
-- The page grows by 4,603 bytes to 60,615, above the 2–4 KB estimate: about
+- The page grows by 4,572 bytes to 59,998, above the 2–4 KB estimate: about
   4.0 KB of Wasm and 0.6 KB of JS and GLSL. `game.js` now imports `refine.js`
-  first. Behind the overlay, it pushed the second copy of `light.glsl` out of
-  deflate's 32 KiB window, which cost another 1.1 KB.
+  first, to keep both copies of `light.glsl` within deflate's 32 KiB window.
+  That saved 1.1 KB before ADR-0065's minifier and saves 87 bytes with it.
 - **Not measured:** any real GPU or phone. Before recommending 2048², check on an
   8 GB Android phone that the tab survives the job, how long it takes, and frame
   time against 1024². Check on a 4 GB phone that the menu does not list it.

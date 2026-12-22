@@ -147,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 43,094 | 18,555 |
-| wasm | 44,370 | 23,699 |
-| Payload (JS + wasm together) | 87,467 | 44,061 |
-| **dist/index.html** | | **44,825 (45.6% of the budget)** |
+| JS + shaders | 52,654 | 22,181 |
+| wasm | 68,362 | 35,292 |
+| Payload (JS + wasm together) | 121,019 | 59,234 |
+| **dist/index.html** | | **59,998 (61.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -354,8 +354,10 @@ src/hud.js          page size, download link and error display
 src/render.js       WebGL shader and post-process helpers
 src/shaders/        vertex and fragment shaders, and the lighting they share
 tools/build.mjs     compile, minify, compress, pack into dist/index.html
+tools/glsl-min.mjs  standalone GLSL minifier used by the build
 tools/serve.mjs     local server
 tools/shot.mjs      headless browser screenshots
+tools/shader-compare.mjs  pixel comparison of readable and minified shaders
 test/               size, unpacking, determinism and collision tests
 docs/spec/          concept, plan and open questions
 docs/adr/           decisions

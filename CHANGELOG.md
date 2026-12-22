@@ -8,7 +8,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - Rust generates each 2048² layer in bands and encodes it with its mips in the worker, which peaks at 34 MiB instead of 70 MiB at 1024². The compressed textures take 120 MiB, against 427 MiB uncompressed. A 2048² set takes about ten times as long as a 1024² one to arrive.
 - `npm run test:blocks` compares the compressed maps, as the browser decodes them, with the RGBA8 maps. `npm run test:worker` and `tools/refine-timing.mjs` cover 2048².
 - Maps up to 1024² are byte for byte the same.
-- The page grows by 4,603 bytes to 60,615.
+- The page grows by 4,572 bytes to 59,998.
+
+## 0.37.1-alpha
+
+- Minify the shaders in the build with the in-repo `tools/glsl-min.mjs` (#210, [ADR-0065](docs/adr/0065-glsl-minifier.md)). It renames everything the page does not look up, respells numbers, folds exact constants, removes unused code and merges declarations. It never regroups arithmetic. This replaces part 1 of #208.
+- `npm run shader-compare` draws the same frames with the readable and the minified shaders in headless Chromium and fails on any different pixel.
+- The page shrinks by 586 bytes to 55,426.
 
 ## 0.37.0-alpha
 
