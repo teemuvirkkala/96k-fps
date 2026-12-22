@@ -19,7 +19,7 @@ const systems = [
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'audio.js': 'Playback',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'renderer.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
   'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
@@ -33,10 +33,10 @@ function jsLabels(options, jsBytes) {
   const source = JSON.parse(mapping.text);
   const map = new SourceMap(source);
   const game = source.sourcesContent[source.sources.findIndex(s => s.endsWith('/game.js'))].split('\n');
-  // Anchor the mixed-purpose main module to statements so line shifts are harmless.
-  const [render, feedback, world] = ['const gl =', 'createOverlay(c,', 'const changes ='].map(
-    marker => game.findIndex(line => line.includes(marker)));
-  assert(render >= 0 && render < feedback && feedback < world, 'Update game.js system boundaries');
+  // The main module starts the page, then runs the frame loop. Anchor the
+  // boundary to a statement so line shifts are harmless.
+  const feedback = game.findIndex(line => line.includes('createOverlay(c,'));
+  assert(feedback >= 0, 'Update game.js system boundaries');
   const labels = [];
   let line = 0, column = 0;
   for (const char of bundle.text) {
@@ -44,7 +44,7 @@ function jsLabels(options, jsBytes) {
     const file = originalSource?.split('/').pop();
     let label = file ? modules[file] : 'JS glue';
     if (file === 'game.js') {
-      label = row < render ? 'JS glue' : row >= feedback && row < world ? 'Frame feedback' : 'Renderer';
+      label = row < feedback ? 'JS glue' : 'Frame feedback';
     }
     assert(label, 'Classify bundled module ' + file);
     for (let i = 0; i < Buffer.byteLength(char); i++) labels.push(label);
