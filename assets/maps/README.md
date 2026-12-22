@@ -29,7 +29,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
-| `themes/<id>.json` | `id`, `items` |
+| `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
 Each file must be listed in the catalog. Unknown fields are errors.
 
@@ -184,7 +184,7 @@ A light fixture adds `light`. Its first box carries the diffuser:
 }
 ```
 
-`intensity` is a percentage of the standard panel (1–400), `radius` the reach in
+`rgb` is a colour or a [name](#extending-a-theme), `intensity` is a percentage of the standard panel (1–400), `radius` the reach in
 centimetres (100–3000), optional `at` the emitter in the fixture's frame (default its
 base centre), optional `shadows` (default false) whether it casts shadows.
 
@@ -209,6 +209,7 @@ base centre), optional `shadows` (default false) whether it casts shadows.
 | `repeat` | `count` (1–32), `offset`: copies at 0, `offset`, 2 × `offset`, … |
 | `scatter` | `count` (1–32), `spread`: each copy moves by a seeded offset within ±`spread` in 10 cm steps |
 | `fill` | `along`, optional `every` or `between`, optional `skip`: copies along walls or the ceiling, to fit the host |
+| `none` | `name`: removes that [inherited item](#extending-a-theme) |
 
 `repeat` and `scatter` take one `item` and nest up to 4 deep. `fill` takes one `light` or
 `prefab` and stands on its own in `items`. A theme expands to at most 48 details in a host.
@@ -270,6 +271,34 @@ pipe's `length` is its Y:
 `sides` run into the corners and `ends` stop short of them by the item's depth. A corridor's
 fill leaves out the 100 cm kept clear at each end. A stretch under 20 cm stays empty. The
 listing has a `SKIPPED` line for every copy or stretch left out, with the reason.
+
+#### Extending a theme
+
+`extends` starts a theme from another one's items and adds its own after them
+([ADR-0078](../../docs/adr/0078-theme-inheritance.md)). `key` and `accent` are two colours
+that lights use by name, `"rgb":"key"`:
+
+```json
+{
+  "version":1,"id":"base","key":[9,124,126],"accent":[180,31,11],
+  "items":[
+    {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"key"},
+    {"name":"sign","op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230]}
+  ]
+}
+{
+  "version":1,"id":"service","extends":"base","accent":[20,60,200],
+  "items":[
+    {"name":"lamp","op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"rgb":"accent"},
+    {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}
+  ]
+}
+```
+
+An item with the `name` of an inherited one replaces it in place, and `"op":"none"` removes
+it. So `service` holds a blue strip in place of the flood, then the sign, then the pipe. The
+nearest `key` and `accent` along `extends` win and also colour the inherited items. A theme
+that extends another may leave out `items`. The listing prints `theme=service<base`.
 
 **Lights.** A room whose theme places a light loses its default lamp; other rooms keep it.
 A light reaches its own host and, within its radius, the connectors and joined rooms it
