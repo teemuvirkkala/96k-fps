@@ -70,13 +70,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The page as a desktop and a Pixel 7 (ADR-0001). Fails on page errors.
-          - check: shot
-            run: npm run build && npm run shot
+          # Software WebGL takes seconds a frame here, so the two slow checks run
+          # in halves. The page as a desktop and a Pixel 7 (ADR-0001):
+          - check: shot-desktop
+            run: npm run build && npm run shot -- --only desktop
+            shots: dist/shots/
+          - check: shot-phone
+            run: npm run build && npm run shot -- --only phone
             shots: dist/shots/
           # The failure cases of the texture worker (ADR-0056).
-          - check: worker
-            run: npm run build && npm run test:worker
+          - check: worker-1
+            run: npm run build && npm run test:worker -- --shard 1/2
+          - check: worker-2
+            run: npm run build && npm run test:worker -- --shard 2/2
           # The room's light on the weapon (ADR-0063). Builds its own diagnostics page.
           - check: weapon-light
             run: npm run shot:weapon-light
