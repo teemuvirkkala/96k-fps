@@ -1,6 +1,8 @@
 # ADR-0078: Author the level as one map file, moved over in steps
 
-**Status:** Step 1 accepted (#234). Steps 2 to 5 are a proposal. Not checked on a real phone.
+**Status:** Accepted (#234). This describes step 1.
+[ADR-0085](0085-level-from-map-recipes.md) did steps 2 to 5 and removed `entry` and `attach()`.
+Not checked on a real phone.
 
 ## Context
 
@@ -54,7 +56,7 @@ door and refuses weapon pickups. The build names the object.
 door, without the terminal. `BREACH=1` builds the page with it. `CONNECTED=0` is gone: one map file
 replaces the choice.
 
-### Proposed for step 2
+### Proposed for step 2, not used
 
 The lift is a door that moves instead of breaking open. A door object could take a `motion`:
 

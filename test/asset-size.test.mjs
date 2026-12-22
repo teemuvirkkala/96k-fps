@@ -7,14 +7,15 @@ import {benchmark, copySources, format, measure} from '../tools/asset-size.mjs';
 
 test('adjacent page differences preserve zero and negative costs across isolated runs', () => {
   const paths = new Set();
-  const original = readFileSync('rooms.rs');
+  const theme = 'assets/maps/themes/echo-corridor.json';
+  const original = readFileSync(theme);
   const page = readFileSync('dist/index.html');
   function sample() {
     const sizes = [100, 100, 120, 115, 116];
     return benchmark('wall-panel', cwd => {
       paths.add(cwd);
-      const source = readFileSync(join(cwd, 'rooms.rs'), 'utf8');
-      assert.equal(source.match(/Panel \{ side:/g)?.length ?? 0, 5 - sizes.length);
+      const source = readFileSync(join(cwd, theme), 'utf8');
+      assert.equal(source.match(/"id":"vent-/g)?.length ?? 0, 5 - sizes.length);
       return {config: {flags: ['--locked']}, htmlBytes: sizes.shift()};
     });
   }
@@ -24,7 +25,7 @@ test('adjacent page differences preserve zero and negative costs across isolated
   for (const path of paths) assert.ok(!existsSync(path));
   assert.deepEqual(result.rows.map(row => row.delta), [null, 0, 20, -5, 1]);
   assert.match(format({revision: 'test', fixtures: [result]}), /100 B \(0 B\).*120 B \(\+20 B\).*115 B \(-5 B\)/s);
-  assert.deepEqual(readFileSync('rooms.rs'), original);
+  assert.deepEqual(readFileSync(theme), original);
   assert.deepEqual(readFileSync('dist/index.html'), page);
 });
 

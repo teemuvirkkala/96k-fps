@@ -6,11 +6,11 @@
 // The build script uses only part of this API; tests and tools use the rest.
 #![allow(dead_code)]
 use super::graph::{
-    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
+    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, Ribs, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability};
-use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, SOLID};
+use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -23,7 +23,7 @@ pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
 pub const MAX_OBJECTS: usize = 32;
 pub const MAX_ROUTES: usize = 8;
-pub const MAX_FIXTURES: usize = 16;
+pub const MAX_FIXTURES: usize = 32;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
 pub const MAX_PIPES: usize = 8;
@@ -32,6 +32,8 @@ pub const MAX_ITEMS: usize = 16;
 /// host's size are counted before anything is placed.
 pub const MAX_DETAILS: usize = 48;
 pub const MAX_REPEAT: i32 = 32;
+/// Copies of one fixture box, such as the rungs of a cable tray.
+pub const MAX_COPIES: i32 = 100;
 /// Nesting of repeat and scatter.
 pub const MAX_DEPTH: usize = 4;
 /// Tries per scatter copy before the compiler gives up.
@@ -50,12 +52,7 @@ pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
 pub const DECOR_VERSION: i16 = 3;
 /// The default lamp of a room without themed lights.
 pub const LAMP: Emitter =
-    Emitter { at: [0; 3], glow: Glow { colour: Colour::Linear([40800, 37760, 33600]), intensity: 100, radius: 1200, shadow: true, flicker: false }, breakable: false };
-/// The hosts of the lights in lights/start.json, in the order the corridor's
-/// mesh and bounce bake (`src/world.rs`, `src/lighting.rs`) index them.
-pub const START: [&str; 5] = ["corridor", "corridor", "corridor", "corridor", "bay"];
-/// Where those lights hang: the fixtures' meshes have this height.
-pub const START_Z: i32 = 438;
+    Emitter { at: [0; 3], glow: Glow { colour: Colour::Linear([40800, 37760, 33600]), intensity: 100, radius: 1200, shadow: true }, breakable: false };
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
@@ -528,6 +525,15 @@ pub struct FixtureBox {
     pub bevel: u8,
     /// A pipe along Y.
     pub round: bool,
+    /// Whether it blocks the body, if not as the fixture says.
+    pub solid: Option<bool>,
+    /// Leaves a contact shadow in a baked room.
+    pub rest: bool,
+    /// The texture tiles in world space instead of fitting each face.
+    pub tile: bool,
+    /// Further copies, each `step` from the one before.
+    pub copies: i32,
+    pub step: [i32; 3],
 }
 
 /// A light's colour: written out, or one of the two its theme names.
@@ -547,14 +553,13 @@ impl Colour {
     }
 }
 
-/// What every authored light states, in a fixture or in lights/start.json.
+/// What a fixture's light states.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Glow {
     pub colour: Colour,
     pub intensity: u16,
     pub radius: u16,
     pub shadow: bool,
-    pub flicker: bool,
 }
 
 /// What a light fixture emits, from `at` in the fixture's frame.
@@ -588,7 +593,16 @@ impl Fixture {
 }
 
 /// Render layers by name: [side, bottom, top].
-pub const MATERIALS: [(&str, [i8; 3]); 5] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("strip", [7, 7, 7]), ("pipe", [3, 3, 3])];
+/// `alarm` always glows red, and `none` is not drawn.
+pub const MATERIALS: [(&str, [i8; 3]); 7] = [
+    ("trim", [2, 2, 2]),
+    ("lamp", [2, 4, 2]),
+    ("wall", [1, 1, 1]),
+    ("strip", [7, 7, 7]),
+    ("pipe", [3, 3, 3]),
+    ("alarm", [11, 11, 11]),
+    ("none", [-1, -1, -1]),
+];
 
 /// One theme operation. Leaves place a fixture at a point relative to an
 /// anchor of the host's clear volume; `repeat` and `scatter` copy an item.
@@ -605,7 +619,11 @@ pub enum Item {
         turn: u8,
         rgb: Option<Colour>,
         intensity: Option<u16>,
+        /// A failing tube.
+        flicker: bool,
         solid: Option<bool>,
+        /// May overlap earlier details and run through a vault's arch.
+        embed: bool,
     },
     Repeat { count: i32, offset: [i32; 3], item: Box<Node> },
     /// `count` copies, each moved by a seeded offset within ±`spread` in
@@ -709,6 +727,7 @@ struct TemplateDecor {
     theme: Option<String>,
     seed: Option<u16>,
     probes: Option<bool>,
+    baked: Option<bool>,
 }
 
 /// A room as written: definition, optional seed and theme, source location.
@@ -755,6 +774,8 @@ pub struct MapSource {
     pub themes: Vec<Option<String>>,
     pub connection_themes: Vec<Option<String>>,
     pub objects: Vec<(String, ObjectDef)>,
+    /// Where the player starts in the spawn room's frame. Default its centre.
+    pub start: [i32; 3],
     /// Rooms marked `secret`: optional detours, never needed for the exit.
     pub secret: Vec<bool>,
     /// Weapon IDs held at the spawn; None holds every mode.
@@ -775,9 +796,6 @@ pub struct Catalog {
     pub maps: Vec<MapSource>,
     pub fixtures: Vec<Fixture>,
     pub themes: Vec<Theme>,
-    /// The starting corridor's four lights and the service bay's, from
-    /// lights/start.json. Their hosts are 0 and 1, as in src/lamps.rs.
-    pub start: Vec<Light>,
     /// Every weapon mode in catalog order, from the weapon compiler's
     /// `weapons.txt`. Empty until the caller sets it.
     pub weapons: Vec<Weapon>,
@@ -850,6 +868,12 @@ impl Catalog {
     /// nearest `probes` along `extends`, or true. The graph has rejected cycles.
     fn probed(&self, id: &str) -> bool {
         self.template_decor.get(id).is_none_or(|d| d.probes.unwrap_or_else(|| d.extends.as_ref().is_none_or(|parent| self.probed(parent))))
+    }
+
+    /// Whether a template's room has the dense probe grid and contact map:
+    /// the nearest `baked` along `extends`, or false.
+    fn baked(&self, id: &str) -> bool {
+        self.template_decor.get(id).is_some_and(|d| d.baked.unwrap_or_else(|| d.extends.as_ref().is_some_and(|parent| self.baked(parent))))
     }
 }
 
@@ -936,15 +960,11 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         maps: vec![],
         fixtures: vec![],
         themes: vec![],
-        start: vec![],
         weapons: vec![],
         file: file.clone(),
         template_files: BTreeMap::new(),
         template_decor: BTreeMap::new(),
     };
-    if let Some((file, v)) = read(dir, label, "lights/start.json", &mut e) {
-        catalog.start = start_lights(&file, &v, &mut e).unwrap_or_default();
-    }
     for id in &fixture_ids {
         if let Some((file, v)) = read(dir, label, &format!("fixtures/{id}.json"), &mut e) {
             if let Some(f) = fixture(&file, &v, id, &mut e) {
@@ -1030,9 +1050,24 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
             let spring = s.int("spring", LENGTH, e);
             let flare = s.int("flare", (0, MAX_COORD), e);
             let strip = s.flag("strip", e);
+            let ribs = match s.get("ribs") {
+                None => Some(None),
+                Some(v) => Obj::new(file, "shell.ribs".into(), v, e).and_then(|mut r| {
+                    let first = r.int("first", SIGNED, e);
+                    let count = r.int("count", (1, MAX_REPEAT), e);
+                    let every = r.int_or("every", LENGTH, 1, e);
+                    let width = r.int("width", LENGTH, e);
+                    let depth = r.int("depth", LENGTH, e);
+                    if width.is_some_and(|w| w % 2 != 0) {
+                        e.at(file, "shell.ribs.width", "must be even");
+                    }
+                    r.finish(e);
+                    Some(Some(Ribs { first: first?, count: count?, every: every?, width: width?, depth: depth? }))
+                }),
+            };
             s.finish(e);
             profile?;
-            Some(Some(Shell { spring: spring?, flare: flare?, strip: strip? }))
+            Some(Some(Shell { spring: spring?, flare: flare?, strip: strip?, ribs: ribs? }))
         }),
     };
     let theme = o.id_opt("theme", e);
@@ -1041,9 +1076,13 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
         None => Some(None),
         Some(_) => o.flag("probes", e).map(Some),
     };
+    let baked = match o.get("baked") {
+        None => Some(None),
+        Some(_) => o.flag("baked", e).map(Some),
+    };
     o.finish(e);
     let extends = extends?;
-    let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed?, probes: probes? };
+    let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed?, probes: probes?, baked: baked? };
     Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform?, shell: shell? }, decor))
 }
 
@@ -1085,9 +1124,18 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 e.at(file, &b.field("size"), format!("[{}]: positive, with even X and Y extents", text.join(", ")));
                 ok = false;
             }
+            let solid = match b.get("solid") {
+                None => Some(None),
+                Some(_) => b.flag("solid", e).map(Some),
+            };
+            let (rest, tile) = (b.flag("rest", e), b.flag("tile", e));
+            let mat = mat.and_then(|m| hidden(&mut b, m, file, e));
+            let copies = copies(&mut b, file, e);
             b.finish(e);
-            match (at, size, mat, bevel) {
-                (Some(at), Some(size), Some(mat), Some(bevel)) => boxes.push(FixtureBox { at, size, mat, bevel, round: false }),
+            match (at, size, mat, bevel, solid, rest, tile, copies) {
+                (Some(at), Some(size), Some(mat), Some(bevel), Some(solid), Some(rest), Some(tile), Some((copies, step))) => {
+                    boxes.push(FixtureBox { at, size, mat, bevel, round: false, solid, rest, tile, copies, step })
+                }
                 _ => ok = false,
             }
         }
@@ -1117,11 +1165,12 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 ok = false;
             }
             let caps = p.flag("caps", e);
+            let copies = copies(&mut p, file, e);
             p.finish(e);
-            match (at, radius, length, mat, caps) {
-                (Some([x, y, z]), Some(r), Some(length), Some([side, ..]), Some(caps)) => {
+            match (at, radius, length, mat, caps, copies) {
+                (Some([x, y, z]), Some(r), Some(length), Some([side, ..]), Some(caps), Some((copies, step))) => {
                     let cap = if caps { side } else { -1 };
-                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true });
+                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true, solid: None, rest: false, tile: false, copies, step });
                 }
                 _ => ok = false,
             }
@@ -1136,7 +1185,7 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
         None => Some(None),
         Some(lv) => Obj::new(file, "light".into(), lv, e).and_then(|mut l| {
             let at = l.triple_opt("at", e);
-            let glow = glow(&mut l, false, e);
+            let glow = glow(&mut l, e);
             let breakable = l.flag("breakable", e);
             l.finish(e);
             Some(Emitter { at: at?.unwrap_or([0; 3]), glow: glow?, breakable: breakable? })
@@ -1147,9 +1196,41 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
     Some(Fixture { id: id.into(), boxes, solid: solid?, light: light? })
 }
 
-/// The fields every light has. Only the starting corridor's may flicker: its
-/// bounce light alone follows live power.
-fn glow(l: &mut Obj, corridor: bool, e: &mut Errors) -> Option<Glow> {
+/// `"repeat":{"count","offset"}` of a fixture's box or pipe: how many copies
+/// follow the first one and the step between them.
+fn copies(o: &mut Obj, file: &str, e: &mut Errors) -> Option<(i32, [i32; 3])> {
+    let Some(v) = o.get("repeat") else { return Some((0, [0; 3])) };
+    let mut r = Obj::new(file, o.field("repeat"), v, e)?;
+    let count = r.int("count", (2, MAX_COPIES), e);
+    let step = r.triple("offset", e);
+    r.finish(e);
+    Some((count? - 1, step?))
+}
+
+/// `mat` without the faces a box's `hide` lists.
+fn hidden(o: &mut Obj, mut mat: [i8; 3], file: &str, e: &mut Errors) -> Option<[i8; 3]> {
+    const FACES: [&str; 3] = ["sides", "bottom", "top"];
+    let Some(v) = o.get("hide") else { return Some(mat) };
+    let path = o.field("hide");
+    let mut ok = true;
+    for (i, v) in array(file, &path, v, e).iter().enumerate() {
+        let at = format!("{path}[{i}]");
+        match str_of(v, file, &at, e) {
+            Some(name) => match FACES.iter().position(|f| *f == name) {
+                Some(k) => mat[k] = -1,
+                None => {
+                    e.at(file, &at, format!("unknown face `{name}`: {}", FACES.join(", ")));
+                    ok = false;
+                }
+            },
+            None => ok = false,
+        }
+    }
+    ok.then_some(mat)
+}
+
+/// The fields every light has.
+fn glow(l: &mut Obj, e: &mut Errors) -> Option<Glow> {
     let colour = match (l.get("rgb"), l.get("tint")) {
         (Some(v), None) => colour_of(v, l.file, &l.field("rgb"), e),
         (None, Some(v)) => tint_of(v, l.file, &l.field("tint"), e).map(Colour::Linear),
@@ -1161,56 +1242,7 @@ fn glow(l: &mut Obj, corridor: bool, e: &mut Errors) -> Option<Glow> {
     let intensity = l.int("intensity", (1, 400), e);
     let radius = l.int("radius", (100, 3000), e);
     let shadow = l.flag("shadows", e);
-    let mut flicker = l.flag("flicker", e);
-    if flicker == Some(true) && !corridor {
-        e.at(l.file, &l.field("flicker"), "only the starting corridor's lights can flicker: no other bounce light follows live power");
-        flicker = None;
-    }
-    Some(Glow { colour: colour?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow?, flicker: flicker? })
-}
-
-/// lights/start.json: the lights of the two hand-written rooms, one for each
-/// entry of `START`.
-fn start_lights(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<Light>> {
-    let mut o = header(file, v, Some("start"), e)?;
-    let items = o.need("lights", e).map_or(&[][..], |v| array(file, "lights", v, e));
-    o.finish(e);
-    if items.len() != START.len() {
-        e.at(file, "lights", format!("{} lights; list the corridor's four, then the bay's", items.len()));
-        return None;
-    }
-    let mut ids: Vec<String> = vec![];
-    let mut out = vec![];
-    for (i, (v, expected)) in items.iter().zip(START).enumerate() {
-        let Some(mut o) = Obj::new(file, format!("lights[{i}]"), v, e) else { continue };
-        if let Some(id) = o.id("id", e) {
-            if ids.contains(&id) {
-                e.at(file, &o.field("id"), format!("duplicate ID `{id}`"));
-            }
-            ids.push(id);
-        }
-        if let Some(host) = o.string("host", e).filter(|h| h != expected) {
-            e.at(file, &o.field("host"), format!("expected `{expected}`, found `{host}`: list the corridor's four, then the bay's"));
-        }
-        let at = o.triple("at", e);
-        if let Some([.., z]) = at.filter(|at| at[2] != START_Z) {
-            e.at(file, &o.field("at[2]"), format!("{z}: the fixtures hang at {START_Z}"));
-        }
-        let glow = o.need("light", e).and_then(|v| Obj::new(file, o.field("light"), v, e)).and_then(|mut l| {
-            let glow = glow(&mut l, expected == "corridor", e);
-            if let Some(Colour::Key | Colour::Accent) = glow.map(|g| g.colour) {
-                e.at(file, &l.field("rgb"), "only a theme's lights can use its `key` and `accent`");
-            }
-            l.finish(e);
-            glow.filter(|g| matches!(g.colour, Colour::Linear(_)))
-        });
-        o.finish(e);
-        if let (Some(at), Some(g)) = (at, glow) {
-            let host = (expected == "bay") as u8;
-            out.push(Light { at, colour: g.colour.linear(), intensity: g.intensity, radius: g.radius, shadow: g.shadow, flicker: g.flicker, host, cover: 0 });
-        }
-    }
-    Some(out)
+    Some(Glow { colour: colour?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow? })
 }
 
 /// A box's [X, Y, Z] size: centimetres, `"span"` or `{"span":n}`.
@@ -1474,10 +1506,17 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
                 },
             };
             let turn = o.int_or("turn", (0, 3), 0, e);
+            let embed = o.flag("embed", e);
+            let flicker = if light { o.flag("flicker", e) } else { Some(false) };
             let (rgb, intensity, solid) = if light {
-                let rgb = match o.get("rgb") {
-                    None => Some(None),
-                    Some(v) => colour_of(v, file, &o.field("rgb"), e).map(Some),
+                let rgb = match (o.get("rgb"), o.get("tint")) {
+                    (None, None) => Some(None),
+                    (Some(v), None) => colour_of(v, file, &o.field("rgb"), e).map(Some),
+                    (None, Some(v)) => tint_of(v, file, &o.field("tint"), e).map(|c| Some(Colour::Linear(c))),
+                    _ => {
+                        e.at(file, path, "give `rgb` or `tint`, not both");
+                        None
+                    }
                 };
                 let intensity = match o.get("intensity") {
                     None => Some(None),
@@ -1502,9 +1541,9 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
                     _ => {}
                 }
             }
-            match (fixture, at, anchor, turn, rgb, intensity, solid) {
-                (Some(fixture), Some(at), Some(anchor), Some(turn), Some(rgb), Some(intensity), Some(solid)) => {
-                    Some(Item::Place { fixture, light, at, anchor, turn: turn as u8, rgb, intensity, solid })
+            match (fixture, at, anchor, turn, rgb, intensity, flicker, solid, embed) {
+                (Some(fixture), Some(at), Some(anchor), Some(turn), Some(rgb), Some(intensity), Some(flicker), Some(solid), Some(embed)) => {
+                    Some(Item::Place { fixture, light, at, anchor, turn: turn as u8, rgb, intensity, flicker, solid, embed })
                 }
                 _ => None,
             }
@@ -1616,20 +1655,22 @@ fn ports(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<PortDef>> {
         let height = p.int("height", LENGTH, e);
         let offset = p.int_or("offset", SIGNED, 0, e);
         let sill = p.int_or("sill", (0, MAX_COORD), 0, e);
-        let wall = match p.get("wall") {
-            None => Some(WALLS[0].1),
-            Some(_) => p.string("wall", e).and_then(|w| {
+        let mut layer = |key: &'static str, default: i8| match p.get(key) {
+            None => Some(default),
+            Some(_) => p.string(key, e).and_then(|w| {
                 let found = WALLS.iter().find(|(name, _)| *name == w).map(|(_, layer)| *layer);
                 if found.is_none() {
-                    e.at(file, &p.field("wall"), format!("`{w}` is not one of {}", WALLS.map(|(name, _)| name).join(", ")));
+                    e.at(file, &p.field(key), format!("`{w}` is not one of {}", WALLS.map(|(name, _)| name).join(", ")));
                 }
                 found
             }),
         };
+        let wall = layer("wall", WALLS[0].1);
+        let lintel = layer("lintel", wall.unwrap_or(WALLS[0].1));
         p.finish(e);
-        match (face, width, height, offset, sill, wall) {
-            (Some(face), Some(width), Some(height), Some(offset), Some(sill), Some(wall)) => {
-                out.push(PortDef { name: name.clone(), face, width, height, offset, sill, wall })
+        match (face, width, height, offset, sill, wall, lintel) {
+            (Some(face), Some(width), Some(height), Some(offset), Some(sill), Some(wall), Some(lintel)) => {
+                out.push(PortDef { name: name.clone(), face, width, height, offset, sill, wall, lintel })
             }
             _ => ok = false,
         }
@@ -1780,6 +1821,13 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
     };
     let op = match name.as_str() {
         "join" => Some(Op::Join),
+        "door" => {
+            let kind = o.string("kind", e);
+            if let Some(k) = kind.as_deref().filter(|k| *k != "lift") {
+                e.at(file, &o.field("kind"), format!("unknown door `{k}`: lift. A door that breaks is an object"));
+            }
+            kind.filter(|k| k == "lift").map(|_| Op::Lift)
+        }
         "corridor" => o.int("width", LENGTH, e).map(|width| Op::Corridor { width }),
         // A catwalk is a narrow bridge preset: railings and a grating deck.
         "bridge" | "catwalk" => {
@@ -1823,7 +1871,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
             }
         }
         other => {
-            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, corridor, bridge, catwalk, stairs or ramp"));
+            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, door, corridor, bridge, catwalk, stairs or ramp"));
             None
         }
     };
@@ -1835,10 +1883,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
     let mut o = header(file, v, Some(id), e)?;
     let spawn = o.string("spawn", e);
     let exit = o.string("exit", e);
-    let entry = match o.get("entry") {
-        None => Some(None),
-        Some(_) => o.string("entry", e).map(Some),
-    };
+    let start = o.triple_opt("spawnAt", e);
     let seed = o.int_or("seed", SEED, 0, e);
     let loadout = match o.get("loadout") {
         None => Some(None),
@@ -1907,7 +1952,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         }
     }
     o.finish(e);
-    let (spawn, exit, entry, seed, loadout, routes, theme) = (spawn?, exit?, entry?, seed?, loadout?, routes?, theme?);
+    let (spawn, exit, start, seed, loadout, routes, theme) = (spawn?, exit?, start?, seed?, loadout?, routes?, theme?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -1925,7 +1970,6 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
             id: id.into(),
             spawn,
             exit,
-            entry,
             rooms: body.rooms.iter().map(|r| r.def.clone()).collect(),
             connections: body.connections.iter().map(|c| c.0.clone()).collect(),
         },
@@ -1936,6 +1980,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
         connection_themes: body.connections.iter().map(|c| c.2.clone()).collect(),
         objects,
+        start: start.unwrap_or([0; 3]),
         secret: body.rooms.iter().map(|r| r.secret).collect(),
         loadout,
         routes,
@@ -2089,7 +2134,13 @@ pub struct Object {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
     pub graph: Graph,
+    /// Where the player's feet start, in world space.
+    pub start: [i32; 3],
+    /// The room with the dense probe grid and the contact map, if any.
+    pub baked: Option<usize>,
     pub seeds: Vec<u16>,
+    /// How many of `parts` the graph lowered; the themes' details follow.
+    pub structure: usize,
     pub objects: Vec<Object>,
     /// Rooms, then connectors: their clear volumes, with a vault's flared
     /// walls, and probe levels.
@@ -2179,6 +2230,8 @@ struct Frame {
     turn: u8,
     size: [i32; 3],
     volume: [i32; 6],
+    /// The volume with a vault's flared walls, which details may reach into.
+    outer: [i32; 6],
     /// Local axes that end at walls a solid detail may stand against.
     band: [bool; 2],
     shell: Option<Shell>,
@@ -2283,10 +2336,14 @@ struct Placed<'a> {
     fixture: &'a Fixture,
     node: &'a Node,
     boxes: Vec<[i32; 6]>,
+    /// Further copies of repeated boxes.
+    copies: Vec<[i32; 6]>,
     emitter: Option<[i32; 3]>,
     solid: bool,
     /// Its own Y runs along world X.
     across: bool,
+    /// Its quarter turns in world space.
+    turn: u8,
     /// The surface a `fill` put it on and the stretch of it that it takes.
     along: Option<(usize, [i32; 2])>,
 }
@@ -2380,6 +2437,10 @@ impl Catalog {
                             e.at(&field("port"), "", format!("unknown port `{port}`"));
                             continue;
                         }
+                        Some(o) if graph.openings[o].connector.is_some_and(|c| graph.connectors[c].kind == Kind::Lift) => {
+                            e.at(&field("port"), "", format!("`{port}` already has a lift"));
+                            continue;
+                        }
                         Some(o) if graph.openings[o].connector.is_none() => {
                             e.at(&field("port"), "", format!("`{port}` is sealed: a door needs a connected opening"));
                             continue;
@@ -2457,6 +2518,14 @@ impl Catalog {
             .map(|(r, s)| s.or_else(|| self.template_decor(&graph.templates[r.template]).1).unwrap_or_else(|| room_seed(src.seed, &r.id)))
             .collect();
         let mut c = self.decorate(src, graph, seeds, objects)?;
+        let r = &c.graph.rooms[c.graph.spawn];
+        let [x, y] = graph::rotate([src.start[0], src.start[1]], r.turn);
+        c.start = [r.origin[0] + x, r.origin[1] + y, r.origin[2] + src.start[2]];
+        let v = r.volume();
+        if (0..3).any(|k| c.start[k] < v[k] || c.start[k] > v[k + 3]) {
+            e.at(&src.file, "spawnAt", format!("{:?} is outside room `{}`", src.start, r.id));
+            return Err(e.0);
+        }
         (c.secret, c.loadout, c.weapons, c.routes) = (src.secret.clone(), loadout, self.weapons.clone(), src.routes.clone());
         Ok(c)
     }
@@ -2477,7 +2546,7 @@ impl Catalog {
         let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.outer(), self.probed(&graph.templates[r.template]))).collect();
         for c in &graph.connectors {
             let probed = [c.from, c.to].iter().any(|&o| volumes[graph.openings[o].room].1);
-            volumes.push((c.volume(), c.kind != Kind::Join && probed));
+            volumes.push((c.volume(), !c.joined() && probed));
         }
         let mut levels: Vec<i32> = volumes.iter().filter(|v| v.1).map(|v| v.0[2]).collect();
         levels.sort();
@@ -2493,6 +2562,21 @@ impl Catalog {
                 format!("corridor `{}` → `{}`", e.from, e.to)
             }
         };
+
+        // The room with the dense bake. Its grid lies along the world's axes.
+        let mut baked = None;
+        for (i, r) in graph.rooms.iter().enumerate().filter(|(_, r)| self.baked(&graph.templates[r.template])) {
+            let mut bad = |message: String| e.at(&src.rooms_at[i], "", format!("baked room `{}` {message}", r.id));
+            if let Some(first) = baked.replace(i) {
+                bad(format!("is one too many: a map has one, and `{}` is baked too", graph.rooms[first].id));
+            }
+            if r.shell.is_none() || r.turn != 0 {
+                bad("must be a vault without a turn: its bounce light is worked out from that shape".into());
+            }
+            if hosts[i].level != NO_LEVEL {
+                bad("needs `\"probes\":false`: it has a grid of its own".into());
+            }
+        }
 
         // Which theme each host takes, from where, and its seed. The nearest
         // wins: the room or corridor, the room's template, then the map.
@@ -2544,7 +2628,10 @@ impl Catalog {
             themed.push((h, theme.chain.clone(), seed));
             for p in placed {
                 let light = p.fixture.light.map(|l| {
-                    let Item::Place { rgb, intensity, .. } = &p.node.item else { unreachable!() };
+                    let Item::Place { rgb, intensity, flicker, .. } = &p.node.item else { unreachable!() };
+                    if *flicker && baked != Some(h) {
+                        e.at(&format!("{}: {}.flicker", p.node.file, p.node.path), "", format!("only a baked room's lights can flicker, not one in {}: no other bounce light follows live power", frame.name));
+                    }
                     let g = l.glow;
                     lights.push(Light {
                         at: p.emitter.unwrap(),
@@ -2552,7 +2639,7 @@ impl Catalog {
                         intensity: intensity.unwrap_or(g.intensity),
                         radius: g.radius,
                         shadow: g.shadow,
-                        flicker: false,
+                        flicker: *flicker,
                         host: h as u8,
                         cover: 0,
                     });
@@ -2563,14 +2650,22 @@ impl Catalog {
                     lights.len() - 1
                 });
                 for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate() {
-                    let flags = FIT | if p.solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
+                    let solid = fb.solid.unwrap_or(p.solid);
+                    let mut flags = if fb.tile { 0 } else { FIT } | if solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
+                    // Only the baked room has a contact map.
+                    if fb.rest && baked == Some(h) {
+                        flags |= REST;
+                    }
                     let size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
-                    details.push(match (fb.round, p.across) {
+                    let mut part = match (fb.round, p.across) {
                         (false, _) => Part::new(BOX, [b[0], b[1], b[2]], size, fb.mat, flags | fb.bevel),
                         (_, false) => Part::new(PIPE, [b[0], b[1], b[2]], size, fb.mat, flags & SOLID),
                         // A quarter turn puts the local origin at high X.
                         _ => Part { turn: 1, ..Part::new(PIPE, [b[3], b[1], b[2]], [size[1], size[0], size[2]], fb.mat, flags & SOLID) },
-                    });
+                    };
+                    let [x, y] = graph::rotate([fb.step[0], fb.step[1]], p.turn);
+                    part.arg = [fb.copies, x, y, fb.step[2]].map(|v| v as i16);
+                    details.push(part);
                 }
                 placements.push(Placement {
                     host: h,
@@ -2615,6 +2710,7 @@ impl Catalog {
             }
         }
         let mut parts = graph.parts_lit(|i| !lit[i]);
+        let structure = parts.len();
         parts.extend(details);
         let n = Count::of(&parts);
         let budget = Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices };
@@ -2634,6 +2730,9 @@ impl Catalog {
         }
         Ok(Compiled {
             graph,
+            start: [0; 3],
+            baked,
+            structure,
             seeds,
             objects,
             hosts,
@@ -2664,7 +2763,7 @@ impl Catalog {
             let v = r.volume();
             for &k in &r.openings {
                 let o = &graph.openings[k];
-                if o.connector.is_none() && graph.entry != Some(k) {
+                if o.connector.is_none() {
                     continue;
                 }
                 let n = o.face.normal();
@@ -2684,13 +2783,13 @@ impl Catalog {
                 keep.push(Keep { space, why: format!("overlaps object `{}`", o.id), doorway: false });
             }
             let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
-            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], shell: r.shell, keep, corridor: false }
+            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, outer: r.outer(), band: [true, true], shell: r.shell, keep, corridor: false }
         } else {
             let c = &graph.connectors[h - rooms];
             let v = c.volume();
             let turn = (0..4).find(|&t| graph::rotate([0, 1], t) == c.dir).unwrap();
             let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, c.start[2]];
-            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], shell: None, keep: vec![], corridor: true };
+            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, outer: v, band: [true, false], shell: None, keep: vec![], corridor: true };
             for end in [-1, 1] {
                 let a = frame.world([-c.width / 2, end * c.run / 2, 0]);
                 let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), c.clearance]);
@@ -2727,7 +2826,7 @@ impl Catalog {
     /// Place a fixture at `p` in the host's frame, checking it against the
     /// host and what is already there.
     fn place<'a>(&self, f: &Frame, node: &'a Node, fx: &'a Fixture, solved: &[Solved], p: [i32; 3], turn: u8, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
-        let Item::Place { solid, .. } = &node.item else { unreachable!() };
+        let Item::Place { solid, embed, .. } = &node.item else { unreachable!() };
         let mut local: Vec<[i32; 6]> = solved.iter().map(|b| b.bounds(turn, p)).collect();
         let emitter = fx.light.map(|l| {
             let [x, y] = graph::rotate([l.at[0], l.at[1]], turn);
@@ -2749,14 +2848,22 @@ impl Catalog {
                     return miss(format!("has no Z span left for {}: the arch is {clear} cm high there", fx.field(i)), false);
                 }
             }
-            if b[5] > clear && b[5] <= f.size[2] {
+            if !embed && b[5] > clear && b[5] <= f.size[2] {
                 return miss(format!("passes the arch: it reaches {} cm where the arch is {clear} cm high, {x} cm from the centre line", b[5]), false);
             }
         }
         let boxes: Vec<[i32; 6]> = local.iter().map(|b| bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]))).collect();
-        let v = &f.volume;
-        for b in &boxes {
-            if (0..3).any(|k| b[k] < v[k] || b[k + 3] > v[k + 3]) {
+        let turned = (turn + f.turn) % 4;
+        let mut copies = vec![];
+        for (b, fb) in boxes.iter().zip(&fx.boxes) {
+            let [x, y] = graph::rotate([fb.step[0], fb.step[1]], turned);
+            let step = [x, y, fb.step[2]];
+            copies.extend((1..=fb.copies).map(|i| [0, 1, 2, 3, 4, 5].map(|k| b[k] + i * step[k % 3])));
+        }
+        let solids = fx.boxes.iter().map(|b| b.solid.unwrap_or(solid)).chain(fx.boxes.iter().flat_map(|b| (0..b.copies).map(move |_| b.solid.unwrap_or(solid))));
+        let (v, outer) = (&f.volume, &f.outer);
+        for (b, solid) in boxes.iter().chain(&copies).zip(solids) {
+            if (0..3).any(|k| b[k] < outer[k] || b[k + 3] > outer[k + 3]) {
                 return miss("leaves the clear volume".into(), false);
             }
             if let Some(k) = f.keep.iter().find(|k| overlaps(&k.space, b)) {
@@ -2769,7 +2876,7 @@ impl Catalog {
             if solid && !banded && b[2] < v[2] + HEADROOM {
                 return miss(format!("is solid in the walking space: keep it within {BAND} cm of a wall or {HEADROOM} cm above the floor"), false);
             }
-            if let Some(q) = out.iter().find(|q| q.boxes.iter().any(|c| overlaps(c, b))) {
+            if let Some(q) = out.iter().find(|q| !embed && q.boxes.iter().chain(&q.copies).any(|c| overlaps(c, b))) {
                 return miss(format!("overlaps `{}` from {}", q.fixture.id, q.node.path), true);
             }
         }
@@ -2780,7 +2887,7 @@ impl Catalog {
                 return miss("emits light outside the clear volume".into(), false);
             }
         }
-        out.push(Placed { fixture: fx, node, boxes, emitter, solid, across: (turn + f.turn) % 2 == 1, along: None });
+        out.push(Placed { fixture: fx, node, boxes, copies, emitter, solid, across: turned % 2 == 1, turn: turned, along: None });
         Ok(())
     }
 
@@ -2968,7 +3075,7 @@ pub fn neighbours(graph: &Graph, h: usize) -> Vec<usize> {
             let Some(c) = graph.openings[o].connector else { continue };
             out.push(rooms + c);
             let k = &graph.connectors[c];
-            if k.kind == Kind::Join {
+            if k.joined() {
                 let other = [k.from, k.to].map(|o| graph.openings[o].room);
                 out.extend(other.into_iter().filter(|&r| r != h));
             }
@@ -3223,7 +3330,7 @@ pub(crate) mod tests {
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for sub in ["", "rooms", "assemblies", "fixtures", "themes", "lights"] {
+        for sub in ["", "rooms", "assemblies", "fixtures", "themes"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
             for f in std::fs::read_dir(assets().join(sub)).unwrap() {
                 let f = f.unwrap();
@@ -3643,8 +3750,8 @@ pub(crate) mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault echo-corridor service-bay");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -3720,9 +3827,10 @@ pub(crate) mod tests {
         let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
         // The level's default theme stays out of the rooms that have their own.
         let themes = themes_of(&c);
-        assert_eq!(themes[..3], ["passage-a", "passage-b", "first-bay"].map(|h| format!("{h}=service-lamp")));
+        assert_eq!(themes[..2], ["start/corridor=echo-corridor", "start/service-bay=service-bay"]);
+        assert_eq!(themes[2..5], ["passage-a", "passage-b", "first-bay"].map(|h| format!("start/{h}=service-lamp")));
         let inside = |h: &str| h.split('>').map(|h| format!("terminal/{h}")).collect::<Vec<_>>().join(">");
-        assert_eq!(themes[3..], [
+        assert_eq!(themes[5..], [
             ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
             ("a", service), ("node", service), ("store", service), ("b", service),
             ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
@@ -3744,7 +3852,7 @@ pub(crate) mod tests {
             assert!(reach().count() <= lights::HOST_LIGHTS && reach().filter(|l| l.shadow).count() <= lights::HOST_SHADOWS, "{}", c.host_name(h));
         }
         // Only the ribs, against the walls, join the collision.
-        assert!(c.placements.iter().all(|p| p.solid == (p.fixture == "rib")));
+        assert!(c.placements.iter().filter(|p| c.host_name(p.host).starts_with("terminal")).all(|p| p.solid == (p.fixture == "rib")));
     }
 
     #[test]
@@ -3833,6 +3941,11 @@ pub(crate) mod tests {
         "boxes":[{"at":[0,0,0],"size":[30,14,90],"material":"trim","bevel":2}],
         "pipes":[{"at":[0,0,20],"radius":12,"length":360,"material":"pipe"},{"at":[0,0,65],"radius":14,"length":360,"material":"pipe"}]}"#;
 
+    /// A solid box with no underside, then three copies of a box that is not drawn.
+    const RACK: &str = r#"{"version":1,"id":"rack","boxes":[
+        {"at":[0,0,0],"size":[100,20,30],"material":"trim","solid":true,"rest":true,"hide":["bottom"]},
+        {"at":[0,0,300],"size":[4,4,10],"material":"none","tile":true,"repeat":{"count":3,"offset":[10,50,0]}}]}"#;
+
     /// Every part a fixture can have, all of them solid.
     const PARTS: &str = r#"{"version":1,"id":"parts","solid":true,
         "boxes":[
@@ -3844,7 +3957,7 @@ pub(crate) mod tests {
     /// The terminal assembly as a map of its own, at its own origin.
     fn terminal(c: &Catalog) -> MapSource {
         let text = std::fs::read_to_string(assets().join("assemblies/terminal.json")).unwrap();
-        let head = r#""id":"terminal","spawn":"fork","exit":"vault","entry":"fork.s","seed":156,
+        let head = r#""id":"terminal","spawn":"fork","exit":"vault","seed":156,
             "routes":[{"id":"terminal","branches":[["fork","cargo","join"],["fork","a","node","b","join"]]}],"#;
         let v = parse(&text.replacen("\"id\":\"terminal\",", head, 1)).unwrap();
         let mut e = Errors::default();
@@ -3858,7 +3971,7 @@ pub(crate) mod tests {
     pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
         let mut c = catalog();
         let mut e = Errors::default();
-        for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS)] {
+        for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS), ("rack", RACK)] {
             c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &mut e).unwrap());
         }
         let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
@@ -4086,7 +4199,12 @@ pub(crate) mod tests {
         hall("\"spring\":320,", "", "shell.spring: missing");
         hall("\"flare\":100", "\"flare\":-1", "shell.flare: -1 is outside 0..=30000");
         hall("\"vault\"", "\"dome\"", "shell.profile: unknown profile `dome` (vault)");
-        hall("\"strip\":true", "\"strip\":true,\"ribs\":3", "shell.ribs: unknown field");
+        hall("\"strip\":true", "\"strip\":true,\"beams\":3", "shell.beams: unknown field");
+        let ribs = |ribs: &str, expected: &str| hall("\"strip\":true", &format!("\"strip\":true,\"ribs\":{{{ribs}}}"), &format!("shell.ribs{expected}"));
+        ribs("\"first\":-400,\"count\":2,\"every\":800,\"width\":61,\"depth\":35", ".width: must be even");
+        ribs("\"first\":-400,\"count\":3,\"every\":800,\"width\":60,\"depth\":35", ": ribs centred at -400 to 1200 cm do not fit a 1200 cm long room");
+        ribs("\"first\":-400,\"count\":3,\"every\":50,\"width\":60,\"depth\":35", ".every: 50 cm apart, but each rib is 60 cm wide");
+        ribs("\"first\":0,\"count\":1,\"width\":60,\"depth\":135", ".depth: 135 cm deep ribs stand over the deck: at most the 100 cm flare");
         hall("\"ports\"", "\"platform\":{},\n  \"ports\"", "shell: a platform has no walls to shape");
         // The hall's ports, on all four faces: the curved ones cannot connect.
         let sides = ("rooms/hall.json", "\"size\"", "\"shell\":{\"profile\":\"vault\",\"spring\":320,\"flare\":100},\"size\"");
@@ -4128,7 +4246,7 @@ pub(crate) mod tests {
         fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
         // A span that its own offset uses up.
         rejects(&[("assemblies/terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
-            "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[0] → maps/assemblies/terminal.json: connections[4][2].theme)");
+            "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[1] → maps/assemblies/terminal.json: connections[4][2].theme)");
 
         // Mistakes in the sources, found before any host is known.
         let duct = |to: &str, expected: &str| rejects(&[("themes/duct.json", "{\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", to)], &format!("maps/themes/duct.json: items[1]{expected}"));
@@ -4161,10 +4279,73 @@ pub(crate) mod tests {
         assert_eq!(p.boxes.iter().map(|b| b[4] - b[1]).collect::<Vec<_>>(), [1200, 40, 40, 1200, 1180]);
     }
 
+    /// Copies, faces, solidity and placement past the deck, as the starting
+    /// corridor uses them (#234).
+    #[test]
+    fn a_fixture_box_repeats_hides_faces_and_has_its_own_collision() {
+        let (mut c, src) = vaulted(r#"[{"op":"prefab","id":"rack","anchor":[1,0,-1],"at":[50,0,0],"turn":2}]"#);
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let parts = &m.parts[m.parts.len() - 2..];
+        assert_eq!((parts[0].mat, parts[0].flags, parts[0].arg), ([2, -1, 2], FIT | SOLID, [0; 4]), "only a baked room has contacts");
+        // The step turns with the fixture.
+        assert_eq!((parts[1].mat, parts[1].flags, parts[1].arg), ([-1; 3], 0, [2, -10, -50, 0]));
+        let n = Count::of(parts);
+        assert_eq!((n.vertices, n.solids), (30, 1));
+        // The copies are checked like the box itself.
+        c.fixtures.iter_mut().find(|f| f.id == "rack").unwrap().boxes[1].step = [0, 400, 0];
+        assert!(c.compile(&src).unwrap_err()[0].message.contains("leaves the clear volume"));
+        let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", &format!("\"material\":\"wall\",{to}}}]"))], &format!("maps/fixtures/panel.json: {expected}"));
+        panel("\"hide\":[\"back\"]", "boxes[0].hide[0]: unknown face `back`: sides, bottom, top");
+        panel("\"repeat\":{\"count\":1,\"offset\":[0,0,1]}", "boxes[0].repeat.count: 1 is outside 2..=100");
+        panel("\"repeat\":{\"count\":2}", "boxes[0].repeat.offset: missing");
+    }
+
+    #[test]
+    fn a_lift_joins_two_rooms_and_never_blocks_the_way() {
+        let lift = |c: &Catalog, op: Op| {
+            let mut src = c.map("breach").unwrap().clone();
+            let k = src.map.connections.iter().position(|e| e.from.ends_with("passage-a.n")).unwrap();
+            src.map.connections[k].op = op;
+            src
+        };
+        let c = catalog();
+        let m = c.compile(&lift(&c, Op::Lift)).unwrap_or_else(|e| panic!("{e:#?}"));
+        let k = m.graph.connectors.iter().rposition(|k| k.kind == Kind::Lift).unwrap();
+        let slab = m.graph.lift(k, 5);
+        let corners = [slab.point([0; 3]), slab.point(slab.size.map(i32::from))];
+        assert_eq!(bounds(corners[0], corners[1]), [-150, 2340, 0, 150, 2360, 370]);
+        assert_eq!((slab.mat, slab.target), ([6; 3], 5));
+        assert!(m.listing().contains("LIFT    from="));
+        // Its frame is centred on the shared plane, and leaves the doorway open.
+        let frame: Vec<_> = m.parts.iter().filter(|p| p.kind == BOX && p.at[1] < 2350 && p.at[1] + p.size[1] > 2350 && p.flags & SOLID != 0).collect();
+        assert_eq!(frame.len(), 4, "two walls and two jambs");
+        assert!(frame.iter().all(|p| 2 * p.at[1] + p.size[1] == 4700 && (p.at[0] >= 150 || p.at[0] + p.size[0] <= -150)));
+        // No door object fits there as well.
+        let mut src = lift(&c, Op::Lift);
+        let port = src.map.connections.iter().rfind(|e| e.op == Op::Lift).unwrap().from.clone();
+        src.add_object("second", ObjectDef::Door { port: port.clone(), durability: super::super::entity::DOOR });
+        assert_eq!(c.resolve(&src).unwrap_err()[0].message, format!("`{port}` already has a lift"));
+        rejects(&[("assemblies/start.json", "\"kind\":\"lift\"", "\"kind\":\"hatch\"")], "unknown door `hatch`: lift. A door that breaks is an object");
+    }
+
+    #[test]
+    fn a_lintel_can_differ_from_the_wall_beside_it() {
+        let bay = ("rooms/first-bay.json", "\"size\"", "\"ports\":{\"n\":{\"face\":\"+Y\",\"width\":300,\"height\":370},\"s\":{\"face\":\"-Y\",\"width\":300,\"height\":370,\"wall\":\"wall\",\"lintel\":\"trim\"}},\"size\"");
+        let mut maps = edited_assets(&[bay], |p| load(p, "maps")).unwrap();
+        maps.weapons = weapons();
+        let m = maps.resolve(maps.map("breach").unwrap()).unwrap_or_else(|e| panic!("{e:#?}"));
+        // Panels beside the doorway, and one box of trim over it.
+        let r = m.graph.rooms.iter().find(|r| r.id.ends_with("first-bay")).unwrap();
+        let south = r.volume()[1];
+        let over: Vec<_> = m.parts.iter().filter(|p| p.kind == BOX && p.at[2] == 370 && p.at[1] as i32 <= south && (p.at[1] + p.size[1]) as i32 >= south && p.size[0] == 300 && p.mat == [2, 2, -1]).collect();
+        assert!(!over.is_empty(), "no lintel at {south}");
+        rejects(&[("rooms/first-bay.json", bay.1, &bay.2.replace(",\"lintel\":\"trim\"", ""))], "a shared doorway needs one lintel, found `trim` and `wall`");
+    }
+
     #[test]
     fn diagnose_pipes_and_bevels() {
         let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", to)], &format!("maps/fixtures/panel.json: {expected}"));
-        panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe");
+        panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe, alarm, none");
         panel("\"material\":\"wall\",\"bevel\":3}]", "boxes[0].bevel: 3: 0, 2 or 4 cm");
         panel("\"material\":\"wall\",\"bevel\":6}]", "boxes[0].bevel: 6 is outside 0..=4");
         let pipe = |to: &str, expected: &str| panel(&format!("\"material\":\"wall\"}}],\"pipes\":[{to}]"), expected);
@@ -4327,36 +4508,84 @@ pub(crate) mod tests {
         assert!(c.listing().contains("LEVEL   1  z=400"));
     }
 
-    // The page's start past the lift as data (#234).
+    // The whole level as data (#234).
     #[test]
-    fn the_level_joins_the_first_bay_to_the_terminal() {
+    fn the_level_joins_the_first_rooms_to_the_terminal() {
         let c = compiled("level");
         let names = |i: std::ops::Range<usize>| i.map(|h| c.host_name(h)).collect::<Vec<_>>();
-        assert_eq!(names(0..4), ["passage-a", "passage-b", "first-bay", "terminal/fork"]);
-        assert_eq!((c.graph.rooms.len(), c.graph.loops()), (11, 1));
-        // Three joins between plain rooms cut each wall once, in steel.
-        let frames: Vec<_> = c.parts.iter().filter(|p| p.kind == crate::rooms::structure::WALL && p.arg[1] == 300 && p.arg[3] == 390).map(|p| (p.mat, p.size[1])).collect();
-        assert_eq!(frames, [([2, 2, -1], WALL as i16); 6]);
+        assert_eq!(names(0..6), ["start/corridor", "start/service-bay", "start/passage-a", "start/passage-b", "start/first-bay", "terminal/fork"]);
+        assert_eq!((c.graph.rooms.len(), c.graph.loops()), (13, 1));
+        assert_eq!((c.start, c.baked), ([0, -1000, 0], Some(0)));
+        // Four joins cut each wall once, in steel; the service bay keeps
+        // panels beside its doorway and puts steel over it.
+        let frames = |mat: [i8; 3], height: i16| c.parts.iter().filter(|p| p.kind == crate::rooms::structure::WALL && p.arg[1] == 300 && p.arg[3] == height && p.mat == mat).count();
+        assert_eq!((frames([2, 2, -1], 390), frames([1, 2, -1], 500)), (7, 1));
+        assert!(c.parts.iter().any(|p| (p.at, p.size, p.mat) == ([-150, 2080, 370], [300, 20, 110], [2, 2, -1])) || c.parts.iter().any(|p| p.mat == [2, 2, -1] && p.size == [300, 20, 110]));
         // The passage's side walls end at the doorway's plane, inside the
         // bay's wall, so nothing stands in the wider room.
         assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
-        // Only the passages' and the bay's lamps break, and those rooms take
-        // no probes; the doorway into the fork does.
-        assert_eq!(c.breakable, [&[true; 3][..], &[false; 20]].concat());
-        assert!(c.hosts[..3].iter().all(|h| h.level == lights::NO_LEVEL));
-        assert!(c.hosts[3..c.graph.rooms.len()].iter().all(|h| h.level < 2));
+        // Only the lamps up to the first bay break, and those rooms take no
+        // probes; the doorway into the fork does.
+        assert_eq!(c.breakable, [&[true; 8][..], &[false; 20]].concat());
+        assert!(c.hosts[..5].iter().all(|h| h.level == lights::NO_LEVEL));
+        assert!(c.hosts[5..c.graph.rooms.len()].iter().all(|h| h.level < 2));
         assert_eq!(c.levels, [0, 400]);
         let listing = c.listing();
-        assert_eq!(listing.matches("  breakable=1").count(), 3, "{listing}");
+        assert_eq!(listing.matches("  breakable=1").count(), 8, "{listing}");
         assert!(listing.contains("ROUTE   terminal  branches=2"), "{listing}");
         // The bay door opens with High Power; then every room is in reach.
+        // The lift never closes the way.
         assert!(listing.contains("opened=bay-door"), "{listing}");
-        assert_eq!(c.validation.states[0].rooms.iter().filter(|r| **r).count(), 2);
+        assert_eq!(c.validation.states[0].rooms.iter().filter(|r| **r).count(), 4);
         // The same first rooms, closed by a door only the launcher pierces.
         let b = compiled("breach");
-        assert_eq!(b.hosts[..3], c.hosts[..3]);
+        assert_eq!(b.hosts[..5], c.hosts[..5]);
         assert_eq!(b.objects[0].durability, Some(Durability { hp: 300, armor: 3 }));
         assert!(b.levels.is_empty());
+    }
+
+    /// The issue's own check: the bay moves 50 cm north with everything in it,
+    /// from JSON alone.
+    #[test]
+    fn moving_the_service_bay_moves_its_mesh_collision_lamp_and_lift() {
+        // The corridor is 50 cm longer and the first passage as much shorter.
+        let moved = edited_assets(
+            &[
+                ("assemblies/start.json", "\"at\":[0,10,0]", "\"at\":[0,35,0],\"size\":[1000,2470,620]"),
+                ("assemblies/start.json", "\"at\":[0,1660,0]", "\"at\":[0,1710,0]"),
+                ("assemblies/start.json", "\"at\":[0,2225,0]", "\"at\":[0,2250,0],\"size\":[300,200,460]"),
+            ],
+            |p| {
+                let mut c = load(p, "maps")?;
+                c.weapons = weapons();
+                // On foot as well: still walkable both ways.
+                c.compile(c.map("level").unwrap())
+            },
+        )
+        .unwrap();
+        let c = compiled("level");
+        let lift = |c: &Compiled| {
+            let k = c.graph.connectors.iter().position(|k| k.kind == Kind::Lift).unwrap();
+            c.graph.lift(k, 0)
+        };
+        let shift = |mut p: Part| {
+            p.at[1] += 50;
+            p
+        };
+        assert_eq!(lift(&moved), shift(lift(&c)));
+        // Every record in the bay, from the bulkhead to the far doorway.
+        let bay = |c: &Compiled, from: i32| {
+            let inside = |p: &&Part| (0..2).all(|k| (from..=from + 925).contains(&(if k == 0 { p.at[1] as i32 } else { p.point(p.size.map(i32::from))[1] })));
+            c.parts.iter().filter(inside).copied().collect::<Vec<_>>()
+        };
+        let (was, now) = (bay(&c, 1185), bay(&moved, 1235));
+        let solids = was.iter().filter(|p| p.flags & SOLID != 0).count();
+        assert!(was.len() >= 15 && solids >= 10, "{} records, {solids} solid", was.len());
+        assert_eq!(now.iter().map(|p| (p.at, p.size)).collect::<Vec<_>>(), was.iter().map(|p| (shift(*p).at, p.size)).collect::<Vec<_>>());
+        assert_eq!(moved.lights[4], Light { at: [0, 1750, 438], ..c.lights[4] });
+        for (a, b) in moved.objects.iter().zip(&c.objects).filter(|(a, _)| a.id.starts_with("start-service")) {
+            assert_eq!(a.at, [b.at[0], b.at[1] + 50, b.at[2]], "{}", a.id);
+        }
     }
 
     #[test]
@@ -4371,8 +4600,9 @@ pub(crate) mod tests {
 
     // The five lights the page had before they became a recipe (#227).
     #[test]
-    fn the_start_lights_are_the_ones_shipped_before() {
-        let start = catalog().start;
+    fn the_first_five_lights_are_the_ones_shipped_before() {
+        let c = compiled("level");
+        let start = &c.lights[..5];
         let expected: [([i32; 3], [f32; 3], u16, u8); 5] = [
             ([-300, 400, 438], [0.03375, 0.4875, 0.495], 100, 0),
             ([300, 400, 438], [0.705, 0.12, 0.045], 75, 0),
@@ -4392,11 +4622,11 @@ pub(crate) mod tests {
 
     #[test]
     fn a_tint_recolours_one_light() {
-        let c = loaded(&[("lights/start.json", "[0.705,0.12,0.045]", "[1,0,0.00125]")]).unwrap();
-        let shipped = catalog().start;
-        assert_eq!(c.start[1].colour, [40800, 0, 51]);
-        assert_eq!(Light { colour: shipped[1].colour, ..c.start[1] }, shipped[1]);
-        assert!([0, 2, 3, 4].iter().all(|&i| c.start[i] == shipped[i]));
+        let c = loaded(&[("themes/echo-corridor.json", "[0.705,0.12,0.045]", "[1,0,0.00125]")]).unwrap();
+        let (ours, shipped) = (c.resolve(c.map("level").unwrap()).unwrap().lights, compiled("level").lights);
+        assert_eq!(ours[1].colour, [40800, 0, 51]);
+        assert_eq!(Light { colour: shipped[1].colour, ..ours[1] }, shipped[1]);
+        assert!((0..ours.len()).all(|i| i == 1 || ours[i] == shipped[i]));
         // Fixtures take tints too, and a theme's `rgb` still replaces them.
         let strip = [("fixtures/strip.json", "\"rgb\":[100,180,255]", "\"tint\":[0.5,0.25,0.00125]")];
         let maps = build(&strip).unwrap();
@@ -4406,32 +4636,24 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn diagnose_the_start_lights() {
-        let fails = |from: &str, to: &str, expected: &str| {
-            let found = loaded(&[("lights/start.json", from, to)]).err().unwrap_or_default();
-            assert_eq!(found, [format!("maps/lights/start.json: {expected}")]);
-        };
-        fails("0.705", "0.7051", "lights[1].light.tint[0]: 0.7051 is not a multiple of 0.00125");
-        fails("0.705", "0.7050001", "lights[1].light.tint[0]: 0.7050001 is not a multiple of 0.00125");
-        fails("0.705", "1.00125", "lights[1].light.tint[0]: 1.00125 is outside 0..=1");
-        fails("0.705", "-0.5", "lights[1].light.tint[0]: -0.5 is outside 0..=1");
-        fails("0.705", "\"red\"", "lights[1].light.tint[0]: expected a number, found a string");
-        fails("[0.705,0.12,0.045]", "[0.705,0.12]", "lights[1].light.tint: expected linear [red, green, blue] in 0–1");
-        fails("\"tint\":[0.1575", "\"rgb\":[1,2,3],\"tint\":[0.1575", "lights[2].light: give `rgb` or `tint`, not both");
-        fails("\"tint\":[0.1575,0.345,0.405],", "", "lights[2].light: give `rgb` or `tint`");
-        fails("\"tint\":[0.1575,0.345,0.405]", "\"rgb\":\"key\"", "lights[2].light.rgb: only a theme's lights can use its `key` and `accent`");
-        fails("\"id\":\"bay\",\"host\":\"bay\"", "\"id\":\"bay\",\"host\":\"corridor\"", "lights[4].host: expected `bay`, found `corridor`: list the corridor's four, then the bay's");
-        fails("\"id\":\"rust\"", "\"id\":\"teal\"", "lights[1].id: duplicate ID `teal`");
-        fails("[0,1700,438]", "[0,1700,439]", "lights[4].at[2]: 439: the fixtures hang at 438");
-        fails("0.435],", "0.435],\"flicker\":true,", "lights[4].light.flicker: only the starting corridor's lights can flicker: no other bounce light follows live power");
-        fails("0.435],", "0.435],\"breakable\":true,", "lights[4].light.breakable: unknown field");
-        let text = std::fs::read_to_string(assets().join("lights/start.json")).unwrap();
-        let last = &text[text.find(",\n    {\"id\":\"bay\"").unwrap()..text.find("\n  ]").unwrap()];
-        fails(last, "", "lights: 4 lights; list the corridor's four, then the bay's");
-        fails(last, &format!("{last}{}", last.replace("\"id\":\"bay\"", "\"id\":\"spare\"")), "lights: 6 lights; list the corridor's four, then the bay's");
-        // Fixtures use the same fields, without a flicker.
-        rejects(&[("fixtures/strip.json", "\"radius\":700", "\"radius\":700,\"flicker\":true")], "maps/fixtures/strip.json: light.flicker: only the starting corridor's lights can flicker");
+    fn diagnose_tints_and_the_baked_room() {
+        let fails = |from: &str, to: &str, expected: &str| rejects(&[("themes/echo-corridor.json", from, to)], &format!("maps/themes/echo-corridor.json: {expected}"));
+        fails("0.705", "0.7051", "items[3].tint[0]: 0.7051 is not a multiple of 0.00125");
+        fails("0.705", "0.7050001", "items[3].tint[0]: 0.7050001 is not a multiple of 0.00125");
+        fails("0.705", "1.00125", "items[3].tint[0]: 1.00125 is outside 0..=1");
+        fails("0.705", "-0.5", "items[3].tint[0]: -0.5 is outside 0..=1");
+        fails("0.705", "\"red\"", "items[3].tint[0]: expected a number, found a string");
+        fails("[0.705,0.12,0.045]", "[0.705,0.12]", "items[3].tint: expected linear [red, green, blue] in 0–1");
+        fails("\"tint\":[0.1575", "\"rgb\":[1,2,3],\"tint\":[0.1575", "items[4]: give `rgb` or `tint`, not both");
+        rejects(&[("fixtures/strip.json", "\"radius\":700", "\"radius\":700,\"flicker\":true")], "maps/fixtures/strip.json: light.flicker: unknown field");
         rejects(&[("fixtures/strip.json", "\"rgb\"", "\"tint\":[0,0,1],\"rgb\"")], "maps/fixtures/strip.json: light: give `rgb` or `tint`, not both");
+        // A failing tube needs the bounce light that follows its power.
+        rejects(&[("themes/service-bay.json", "\"tint\"", "\"flicker\":true,\"tint\"")], "only a baked room's lights can flicker, not one in room `start/service-bay`");
+        let corridor = |from: &str, to: &str, expected: &str| rejects(&[("rooms/start-corridor.json", from, to)], &format!("baked room `start/corridor` {expected}"));
+        corridor("\"probes\":false,", "", "needs `\"probes\":false`");
+        rejects(&[("rooms/service-bay.json", "\"probes\":false", "\"probes\":false,\"baked\":true")], "baked room `start/service-bay` is one too many: a map has one, and `start/corridor` is baked too");
+        rejects(&[("rooms/service-bay.json", "\"probes\":false", "\"probes\":false,\"baked\":true")], "baked room `start/service-bay` must be a vault without a turn");
+        rejects(&[("level.json", "[0,-1010,0]", "[0,-1310,0]")], "maps/level.json: spawnAt: [0, -1310, 0] is outside room `start/corridor`");
     }
 
     #[test]
@@ -4492,8 +4714,8 @@ pub(crate) mod tests {
         // Phone limits: seven floods would reach the hall.
         check(&[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":7,\"offset\":[0,100,0],\n     \"item\":{\"op\":\"light\"")], "maps/depot.json: room `cargo` is reached by 7 lights; phones shade at most 6");
         check(
-            &[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":5,\"offset\":[0,150,0],\n     \"item\":{\"op\":\"light\"")],
-            "room `cargo` is reached by 5 shadow-casting lights; phones keep at most 4 shadow maps",
+            &[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":6,\"offset\":[0,120,0],\n     \"item\":{\"op\":\"light\"")],
+            "room `cargo` is reached by 6 shadow-casting lights; phones keep at most 5 shadow maps",
         );
     }
 }

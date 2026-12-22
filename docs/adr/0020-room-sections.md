@@ -1,5 +1,7 @@
 # ADR 0020 – Compile room sections to direct Rust calls
 
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
+
 ## Decision
 
 Keep [ADR 0016](0016-compact-level-records.md). Cargo runs [build.rs](../../build.rs)

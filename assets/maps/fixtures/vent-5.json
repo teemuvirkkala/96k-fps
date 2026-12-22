@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"vent-5",
+  "boxes":[
+    {"at":[2,0,135],"size":[4,84,62],"material":"trim","tile":true},
+    {"at":[9,0,132],"size":[18,96,8],"material":"trim","tile":true,"repeat":{"count":2,"offset":[0,0,60]}},
+    {"at":[8,-42,138],"size":[16,8,56],"material":"trim","tile":true,"repeat":{"count":2,"offset":[0,84,0]}},
+    {"at":[6,0,143],"size":[12,78,4],"material":"pipe","tile":true,"repeat":{"count":5,"offset":[0,0,10]}}
+  ]
+}

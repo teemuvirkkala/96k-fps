@@ -35,7 +35,6 @@ mod materials;
 mod math;
 mod movement;
 mod ray;
-mod recipe;
 mod simd;
 mod structure;
 mod world;
@@ -372,8 +371,7 @@ pub extern "C" fn init(size: i32) -> i32 {
     s.materials.generate();
     unsafe { WEAPON = gameplay::Weapon::new(); }
     unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
-    // Spawn at render (0, 0, 10): gameplay Y points away from render Z.
-    s.player.pos = [0., -10., 0.];
+    s.player.pos = SPAWN;
     s.player.vz = 0.;
     s.player.airborne = false;
     s.player.yaw = 0.;

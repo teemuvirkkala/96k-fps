@@ -73,6 +73,20 @@ const lamps = constant('MAX_LIGHTS');
 const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
 // Each floor's probes take over over the last metre below it.
 const fillLevel = (y) => fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, ${y})`).join(' + ') || '0.';
+// Where the baked room, its grids and the lift are (rooms.rs), as GLSL.
+const vec = (values) => `vec${values.length}(${values.map(v => float(+v.toFixed(5)))})`;
+const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), probeStep = constant('PROBE_STEP');
+const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
+const bounds = {
+  PROBE_AT: vec(probeAt), PROBE_STEP: vec(probeStep),
+  CONTACT_AT: vec(constant('CONTACT_AT')), CONTACT_SIZE: vec([layout.CONTACT_W, layout.CONTACT_H].map(n => n * .05)),
+  BAKED_FAR: float(bakedFar),
+  // Takes x to the probe grid's cells, one per metre around its middle.
+  BAKED_X: float(.5 * layout.PROBE_X - probeAt[0] - probeStep[0] * (layout.PROBE_X - 1) / 2),
+  DARK_LOW: float(dark[0]), DARK_HIGH: float(dark[1]),
+  // A millimetre more than the slot takes its faces in.
+  LIFT_TOP: float(liftAt[1] + .001), LIFT_AT: vec([liftAt[0], liftAt[2]]), LIFT_HALF: vec(liftHalf.map(v => v + .001)),
+};
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   ...OPTIMIZE, ...STRIP,
@@ -92,6 +106,7 @@ const glsl = (f) => {
       .replace(/FILL_LEVEL\(([^)]+)\)/g, (_, y) => fillLevel(y))
       .replaceAll('FILL_SIZE', `vec3(${fillSize})`).replaceAll('FILL_AT', `vec2(${constant('FILL_AT').map((v) => float(v / 100))})`)
       .replaceAll('BAY_DEPTH', float(depth))
+      .replace(/\b[A-Z]+_[A-Z]+\b/g, name => bounds[name] ?? name)
       .replaceAll('TERMINAL_START_Z', terminalStart)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);

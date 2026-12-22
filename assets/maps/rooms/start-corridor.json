@@ -1,0 +1,5 @@
+{
+  "version":1,"id":"start-corridor","size":[1000,2420,620],"theme":"echo-corridor","probes":false,"baked":true,
+  "shell":{"profile":"vault","spring":320,"flare":100,"strip":true,"ribs":{"first":-810,"count":3,"every":800,"width":60,"depth":35}},
+  "ports":{"n":{"face":"+Y","width":300,"height":370}}
+}

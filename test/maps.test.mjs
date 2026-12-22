@@ -82,7 +82,7 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
 
   // A new strip colour reaches the depot's tunnel and leaves freight alone.
   // The corridor's rust-red lamp turns white (#227).
-  const start = join(cwd, 'assets/maps/lights/start.json');
+  const start = join(cwd, 'assets/maps/themes/echo-corridor.json');
   writeFileSync(start, readFileSync(start, 'utf8').replace('[0.705,0.12,0.045]', '[1,1,1]'));
   writeFileSync(theme, source.replace('"fixture":"strip",', '"fixture":"strip","rgb":[80,255,120],'));
   const after = build();

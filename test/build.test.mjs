@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'c2b534d01151028d89c1a6833a8304bbbd75722ddb5ee3e12389ef22e51e9090';
+const GOLDEN = '70ed18cb45504cb33f1c419e76b056a94ba2ec04c7189368ffb05f5262145acc';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -69,14 +69,17 @@ test('shared layout constants fold into production JS without runtime metadata',
 });
 
 // Fixed selectors, slots and geometry intentionally do not follow layout.rs.
-test('production vertices encode the first buttress triangle at nine-float intervals', () => {
+test('production vertices encode a rib triangle at nine-float intervals', () => {
   const e = newGame(), count = e.mesh_count();
   assert.equal(count % 3, 0);
   const vertices = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
-  assert.deepEqual(vertices.slice(0, 27), Float32Array.of(
+  const rib = Float32Array.of(
       5.65, 1, -8.3, -1, 0, 0, -4.15, 0, 2,
       5.65, 1, -7.7, -1, 0, 0, -3.85, 0, 2,
-      5.65, 3.2, -7.7, -1, 0, 0, -3.85, 1, 2));
+      5.65, 3.2, -7.7, -1, 0, 0, -3.85, 1, 2);
+  // Positions are sums of centimetres, so they may round differently.
+  const same = at => rib.every((v, i) => Math.abs(vertices[at + i] - v) < 1e-5);
+  assert.ok(Array.from({length: count / 3}, (_, i) => i * 27).some(same));
 });
 
 test('five pipes clear the ribs and the low return runs through the buttresses', () => {
@@ -182,9 +185,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '8fc0f16fae7b3381fb5ff3184b3654a4ed835b4a42de25896e5376725b017461',
+  256: 'e16ade79aa922e3d264cba86bf33f242c62dba0279fcb625d799e0cd7a07af9f',
   512: GOLDEN,
-  1024: '67671afaab7025abdad85eece6cc4a8e2d7c7c6146d9ff7bafe8e43794ba04e1',
+  1024: '02ff3e95c1bf02439d58852f9811c39244a18438b276eb6dbcdde0cdf5c21398',
 };
 
 const contentHash = (e, nv, side) => {

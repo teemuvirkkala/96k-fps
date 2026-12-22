@@ -1,0 +1,15 @@
+{
+  "version":1,"id":"cable-tray",
+  "boxes":[
+    {"at":[-42,0,5],"size":[4,2370,12],"material":"pipe","tile":true,"repeat":{"count":2,"offset":[84,0,0]}},
+    {"at":[0,-1170,5],"size":[80,4,3],"material":"pipe","tile":true,"hide":["top"],"repeat":{"count":79,"offset":[0,30,0]}},
+    {"at":[0,-800,0],"size":[120,6,5],"material":"trim","tile":true,"repeat":{"count":5,"offset":[0,400,0]}},
+    {"at":[-57,-800,5],"size":[2,2,125],"material":"trim","tile":true,"hide":["bottom","top"],"repeat":{"count":3,"offset":[0,800,0]}},
+    {"at":[57,-800,5],"size":[2,2,125],"material":"trim","tile":true,"hide":["bottom","top"],"repeat":{"count":3,"offset":[0,800,0]}}
+  ],
+  "pipes":[
+    {"at":[-20,0,10],"radius":2,"length":2370,"material":"trim"},
+    {"at":[-3,0,11],"radius":3,"length":2370,"material":"trim"},
+    {"at":[14,0,12],"radius":4,"length":2370,"material":"trim"}
+  ]
+}

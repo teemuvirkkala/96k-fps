@@ -15,7 +15,8 @@
 pub const HOST_LIGHTS: usize = 6;
 /// Shadow-casting lights that may reach one host: each needs a 1024² depth
 /// layer (4 MiB) and a depth pass when the scene changes.
-pub const HOST_SHADOWS: usize = 4;
+/// The starting corridor has five: its own four lamps and the service bay's.
+pub const HOST_SHADOWS: usize = 5;
 /// Probe spacing and height above each level's floor.
 pub const PROBE_STEP: i32 = 150;
 pub const PROBE_HEIGHT: i32 = 120;

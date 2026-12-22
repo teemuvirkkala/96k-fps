@@ -38,18 +38,12 @@ pub const PTR_BLOCKS: usize = 10;
 pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
 
-// Bounce light: probes along each axis, the first one's place and their spacing in render metres.
+// Bounce light: probes along each axis. The build places them (rooms.rs).
 pub const PROBE_X: usize = 9;
 pub const PROBE_Y: usize = 6;
 pub const PROBE_Z: usize = 13;
-pub const PROBE_AT_X: f32 = -6.0;
-pub const PROBE_AT_Y: f32 = 0.3;
-pub const PROBE_AT_Z: f32 = -12.0;
-pub const PROBE_STEP_X: f32 = 1.5;
-pub const PROBE_STEP_Y: f32 = 1.18;
-pub const PROBE_STEP_Z: f32 = 2.0;
 
-// Contact map in texels.
+// Contact map in texels of 5 cm.
 pub const CONTACT_W: usize = 256;
 pub const CONTACT_H: usize = 512;
 

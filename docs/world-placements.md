@@ -1,5 +1,9 @@
 # Moving bay ribs and corridor pipe supports
 
+**A record of #112, no longer a guide.** `PLACEMENTS` is gone: these parts are fixtures in
+[map themes](../assets/maps/README.md#themes) since
+[ADR-0085](adr/0085-level-from-map-recipes.md).
+
 Edit `PLACEMENTS` in `rooms.rs` and run `npm run build`. Coordinates are world Z in centimetres because both families attach to fixed walls. This follows the host compilation pattern in [ADR 0020](adr/0020-room-sections.md).
 
 The first example places two 35 cm deep solid ribs on each bay wall, starting at −19 and −15 m. The existing side loop emits each pair after its wall. Six bracket pairs start at −10 m with a 4 m pitch. Each emits the positive side first, then a collar and two bolts on odd indices, then the negative side. Brackets have no collision or contact flags.

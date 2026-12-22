@@ -58,6 +58,15 @@ impl Mesh {
     }
 }
 
+// Sweep an elliptical profile, with the seam's endpoint for its UVs.
+fn profile(rx: f32, ry: f32, start: f32, end: f32, n: i32, mut emit: impl FnMut(i32, f32, f32, f32, f32)) {
+    for i in 0..n + 1 {
+        let a = start + (end - start) * i as f32 / n as f32;
+        let (c, s) = (cs(a), sn(a));
+        emit(i, rx * c, ry * s, c, s);
+    }
+}
+
 impl State {
     // Geometry assembly spans mesh and collision storage; quad itself belongs to Mesh.
     pub(super) fn quad(&mut self, c: &[[f32; 9]; 4]) {
@@ -218,7 +227,7 @@ impl State {
         m: i32,
         sign: f32,
     ) {
-        recipe::profile(rx, ry, a0, a1, n, true, |i, dx, dy, c, s| {
+        profile(rx, ry, a0, a1, n, |i, dx, dy, c, s| {
             let (nx, ny) = (-ry * c, -rx * s);
             let l = sqr(nx * nx + ny * ny) * sign;
             self.add(x + dx, y + dy, nx / l, ny / l, m, i == 0);
@@ -272,26 +281,6 @@ impl State {
                 }
                 self.quad(&c);
             }
-        }
-    }
-    pub(super) fn annulus(&mut self, x: f32, y: f32, r: f32, outer: f32, z1: f32, m: i32, n: i32) {
-        // The support closes the end at z0; cap only the exposed end.
-        for i in 0..n {
-            let a0 = PI / 2. + PI * 2. * i as f32 / n as f32;
-            let a1 = PI / 2. + PI * 2. * (i + 1) as f32 / n as f32;
-            let (c0, s0) = (cs(a0), sn(a0));
-            let (c1, s1) = (cs(a1), sn(a1));
-            let point = |radius: f32, c: f32, s: f32| {
-                let px = x + radius * c;
-                let py = y + radius * s;
-                [px, py, z1, 0., 0., 1., px * 0.5, py * 0.5, m as f32]
-            };
-            self.quad(&[
-                point(r, c0, s0),
-                point(outer, c0, s0),
-                point(outer, c1, s1),
-                point(r, c1, s1),
-            ]);
         }
     }
     // Upright walls `w` from the centre line and, from `spring`, an arch that

@@ -1,0 +1,4 @@
+{
+  "version":1,"id":"buttress","solid":true,
+  "boxes":[{"at":[70,0,0],"size":[140,60,120],"material":"trim","bevel":4,"tile":true,"rest":true,"hide":["bottom"]}]
+}
