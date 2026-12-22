@@ -53,3 +53,22 @@ export function drive(raw, now = 0) {
     weapon_select: (slot, at = now) => raw.weapon_select(slot, to(at)),
   };
 }
+
+// Returns newGame(side, now): a driven instance just after init(side). Baking
+// the level takes most of a second, so each texture side is generated once per
+// starter and later games copy that instance's memory. The module has no
+// imports and keeps all its state there. Tests of generation call init instead.
+export function starter(module) {
+  const started = new Map();
+  return (side = 0, now = 0) => {
+    const e = new WebAssembly.Instance(module).exports, saved = started.get(side);
+    if (saved) {
+      e.memory.grow((saved.length - e.memory.buffer.byteLength) / 65536);
+      new Uint8Array(e.memory.buffer).set(saved);
+    } else {
+      if (!e.init(side)) throw new Error('init failed at side ' + side);
+      started.set(side, new Uint8Array(e.memory.buffer).slice());
+    }
+    return drive(e, now);
+  };
+}

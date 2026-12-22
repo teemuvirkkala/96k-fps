@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {drive, frameOf, layout, rayOf} from './frame.mjs';
+import {drive, frameOf, layout, rayOf, starter} from './frame.mjs';
 import {exportNames} from '../tools/wasm.mjs';
 import {asPage, names, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
@@ -22,7 +22,10 @@ const raw = inflateRawSync(html.subarray(html.length - n));
 const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength).toString();
 const wasm = raw.subarray(3 + jsLength);
-const load = () => drive(new WebAssembly.Instance(new WebAssembly.Module(readable(wasm)), {}).exports);
+const module = new WebAssembly.Module(readable(wasm));
+// load() has no level yet, for tests of generation; newGame() has one.
+const load = () => drive(new WebAssembly.Instance(module).exports);
+const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
@@ -67,7 +70,7 @@ test('shared layout constants fold into production JS without runtime metadata',
 
 // Fixed selectors, slots and geometry intentionally do not follow layout.rs.
 test('production vertices encode the first buttress triangle at nine-float intervals', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   assert.equal(count % 3, 0);
   const vertices = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
   assert.deepEqual(vertices.slice(0, 27), Float32Array.of(
@@ -77,7 +80,7 @@ test('production vertices encode the first buttress triangle at nine-float inter
 });
 
 test('five pipes clear the ribs and the low return runs through the buttresses', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const v = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
   let ends = 0, low = 0;
   for (let i = 0; i < v.length; i += 9) {
@@ -108,8 +111,7 @@ test('five pipes clear the ribs and the low return runs through the buttresses',
 });
 
 test('production shot hits the front of the closed door', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const f = frameOf(e);
   // Strafe right from spawn for 100 ms at 4.5 m/s, then aim straight down -Z.
   e.step(.1, 0, 1, 0, 0, 0, 1);
@@ -122,8 +124,7 @@ test('production shot hits the front of the closed door', () => {
 });
 
 test('packed movement actions merge with the stick before normalization', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const f = frameOf(e);
   e.step(.1, 1 | 4, .27, -.41, 0, 0, 1);
   e.settle();
@@ -237,8 +238,7 @@ for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match t
 });
 
 test('corridor lights keep their gains when the failing tube flickers', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const f = frameOf(e);
   const gains = [1, .75, 1, .55];
   let on = false, off = false;
@@ -257,8 +257,7 @@ test('corridor lights keep their gains when the failing tube flickers', () => {
 });
 
 test('the player stays in the corridor and out of buttresses and cargo', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const f = frameOf(e);
   for (let turn = 0; turn < 16; turn++) {
     e.step(0, 0, 0, 0, .4, 0, 1);
@@ -273,8 +272,7 @@ test('the player stays in the corridor and out of buttresses and cargo', () => {
 });
 
 test('the contact map is dark only at contacts', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const map = new Uint8Array(e.memory.buffer, e.ptr(6), 256 * 512 * 4);
   // Texel at (x, z) in metres, decoded as room.frag does.
   const at = (x, z) => {
@@ -293,8 +291,7 @@ test('the contact map is dark only at contacts', () => {
 });
 
 test('wall plates keep outer grooves and omit merged seams', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const a = new Uint8Array(e.memory.buffer, e.ptr(0));
   for (const layer of [1, 8, 9]) {
     // Grooves fall below 60% of the base wall paint red channel.
@@ -307,8 +304,7 @@ test('wall plates keep outer grooves and omit merged seams', () => {
 });
 
 test('seven wall profiles retain their characteristic contrast', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const a = new Uint8Array(e.memory.buffer, e.ptr(0));
   // Compare red channel samples in the generator's 256-unit tile space.
   const red = (layer, x, y) => a[4 * ((layer * 512 + 2 * y) * 512 + 2 * x)];
@@ -322,8 +318,7 @@ test('seven wall profiles retain their characteristic contrast', () => {
 });
 
 test('the lift door works from both sides and protects the threshold', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const f = frameOf(e);
   const walk = (forward, steps, strafe = 0) => {
     for (let i = 0; i < steps; i++) e.step(.1, 0, strafe, forward, 0, 0, 1);
@@ -356,7 +351,7 @@ test('the lift door works from both sides and protects the threshold', () => {
 });
 
 test('only a full charge breaks cargo and clears its collision and contact', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const f = frameOf(e);
   const contact = new Uint8Array(e.memory.buffer, e.ptr(6), 256 * 512 * 4);
   const before = contact.slice();
@@ -392,8 +387,7 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
 });
 
 test('the moving door shields bay cargo until the aim ray clears it', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   for (let i = 0; i < 45; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   e.step(0, 0, 0, 0, .35, .15, 1);
   assert.equal(e.shoot(...NORMAL), 0);
@@ -403,9 +397,9 @@ test('the moving door shields bay cargo until the aim ray clears it', () => {
 });
 
 test('a stack can lose its top box alone or collapse from below', () => {
-  const e = load();
+  const e = newGame();
   const aim = -Math.PI / 4;
-  const count = e.init();
+  const count = e.mesh_count();
   const mesh = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
   const heights = (from, to) => {
     const ys = mesh.subarray(from * 9, to * 9).filter((_, i) => i % 9 === 1);
@@ -717,8 +711,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
 });
 
 test('a bolt retains its launch direction and only hits in the segment it crosses', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   e.step(0, 0, 0, 0, 0, 0, 1);
   const frame = frameOf(e);
   new Float32Array(e.memory.buffer, e.ray_ptr(), 19).set(frame.subarray(0, 19));
@@ -737,8 +730,7 @@ function fire(e, at) {
 }
 
 test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impacts once', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   e.step(0, 0, 0, 0, 0, 0, 1);
   // Longrail first, so that the slower Splitrail bolt lands after it.
   assert.equal(e.weapon_select(1, 0), 1);
@@ -772,8 +764,7 @@ test('Wasm advances ordered in-flight shots, snapshots mode speed and emits impa
 });
 
 test('Wasm projectile storage holds a full pool of shots in flight', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   e.step(0, 0, 0, 0, 0, 0, 1);
   // A pool holds 30 shots and refills in 3 s, longer than any bolt flies. So
   // the array fills only when no tick comes between: at one instant.
@@ -786,8 +777,7 @@ test('Wasm projectile storage holds a full pool of shots in flight', () => {
 });
 
 test('a bolt keeps the profile of the mode that fired it', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   e.step(0, 0, 0, 0, 0, 0, 1);
   assert.equal(e.weapon_select(2, 0), 1);
   fire(e, 900);
@@ -801,8 +791,7 @@ test('a bolt keeps the profile of the mode that fired it', () => {
 
 test('launch ignores frame rate and recoil; only the camera, mode and layout place it', () => {
   const start = (dts, narrow, scope) => {
-    const e = load();
-    e.init();
+    const e = newGame();
     for (const dt of dts) e.step(dt, 0, 0, 0, 0, 0, 16 / 9);
     e.step(0, 0, 0, 0, 0, 0, 16 / 9);
     e.aim_pose(narrow);
@@ -816,14 +805,13 @@ test('launch ignores frame rate and recoil; only the camera, mode and layout pla
   assert.deepEqual(start(Array(144).fill(1 / 144), 0, 0), reference);
   assert.notDeepEqual(start([], 1, 0), reference, 'narrow screens move the gun in');
   const scoped = start([], 0, 1);
-  const eye = (() => { const e = load(); e.init(); e.step(0, 0, 0, 0, 0, 0, 16 / 9);
+  const eye = (() => { const e = newGame(); e.step(0, 0, 0, 0, 0, 0, 16 / 9);
     return [...rayOf(e).subarray(16)]; })();
   assert.ok(Math.abs(scoped[0] - eye[0]) < 1e-6 && Math.abs(scoped[1] - eye[1]) < 1e-6, 'a raised scope fires from the eye axis');
 });
 
 test('the muzzle ray hits near cover outside the crosshair and converges on the launch target', () => {
-  const e = load();
-  e.init();
+  const e = newGame();
   const frame = frameOf(e);
   const ray = new Float32Array(e.memory.buffer, e.ray_ptr(), 19);
   for (const aspect of [2, 1, .6]) {
@@ -867,7 +855,7 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
 });
 
 test('both service frames have outward normals and matching triangle winding', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const v = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
   for (const wall of [-1, 1]) {
     // Identify the five dark-metal boxes by their wall-local bounds.
@@ -891,7 +879,7 @@ test('both service frames have outward normals and matching triangle winding', (
 });
 
 test('normal fire disables a fixture and high power removes its housing', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const f = frameOf(e);
   const yaw = Math.atan2(3, 6);
   e.step(0, 0, 0, 0, -yaw, -Math.atan2(2.75, Math.hypot(3, 6)), 1);
@@ -916,7 +904,7 @@ test('normal fire disables a fixture and high power removes its housing', () => 
 });
 
 test('three charged hits remove the lift, its collision and its prompt', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const f = frameOf(e);
   const walk = () => e.step(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 45; i++) walk();
@@ -950,7 +938,7 @@ test('three charged hits remove the lift, its collision and its prompt', () => {
 });
 
 test('two heavy hits remove a fresh lift door; the destruction happens once', () => {
-  const e = load(), count = e.init();
+  const e = newGame(), count = e.mesh_count();
   const f = frameOf(e);
   for (let i = 0; i < 45; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   assert.equal(e.shoot(...HEAVY), 0);

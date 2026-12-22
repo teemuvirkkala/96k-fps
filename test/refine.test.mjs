@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
 import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
-import {drive, frameOf, layout} from './frame.mjs';
+import {frameOf, layout, starter} from './frame.mjs';
 import {asPage, readable} from './page.mjs';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
@@ -19,6 +19,7 @@ const js = raw.subarray(3, 3 + jsLength).toString();
 // The page's JS and its worker need the short export names, src/refine.js the readable ones.
 const pageModule = new WebAssembly.Module(raw.subarray(3 + jsLength));
 const module = new WebAssembly.Module(readable(raw.subarray(3 + jsLength)));
+const newGame = starter(module);
 // PTR_ALBEDO, PTR_NORMALS and PTR_BLOCKS in the generated layout.
 const PTRS = [0, 1, 10];
 const ETC2 = {name: 'ETC2', etc: true, formats: [0x9279, 0x9272, 0x9272]};
@@ -613,9 +614,10 @@ test('the worker producer releases its worker and URL on every path', () => {
 // The packed page with a fake Worker that runs the real Blob source.
 function page(maps, script = [], {memory, extensions} = {}) {
   const {gl, live, bound, storage} = fakeGL({extensions});
-  const live0 = drive(new WebAssembly.Instance(module).exports), inits = [], bits = [];
+  const live0 = newGame(256), inits = [], bits = [];
   const e = {...live0.raw,
-    init: s => (inits.push(s), live0.init(s)),
+    // The game above starts at 256², the only side the page may ask for.
+    init: s => (inits.push(s), assert.equal(s, 256), live0.mesh_count()),
     frame: (...args) => (bits.push(live0.raw.frame(...args)), bits.at(-1)),
   };
   const blobs = [], toWorker = [], toMain = [], workers = [], texts = [];

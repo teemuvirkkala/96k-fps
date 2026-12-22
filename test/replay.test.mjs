@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createInput} from '../src/input.js';
-import {drive, frameOf} from './frame.mjs';
+import {drive, frameOf, starter} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
 // or WebGL: a script of timestamped actions goes straight to the Rust exports,
 // and every frame records what Rust decided at that simulation time.
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
-const instance = (start) => drive(new WebAssembly.Instance(module).exports, start);
+// Without a level: the weapon alone. Tests that move or hit something start a game.
+const instance = () => drive(new WebAssembly.Instance(module).exports);
+const newGame = starter(module);
 
 // Same bit layout as Weapon::update in src/gameplay.rs: ammo is the shared
 // energy and cooling the reload state.
@@ -189,8 +191,7 @@ test('browser boundary: mixed modes through mouse input replay identically', t =
 // Movement from issue #148: Rust owns the Z-up feet and derives the camera.
 // Steps of [seconds, keys] walk forward, then right into the crate beside spawn.
 const WALK = [...Array(2).fill([.1, 1 << 2]), ...Array(8).fill([.1, 1 << 0])];
-function walk(script, w = instance()) {
-  w.init(0);
+function walk(script, w = newGame()) {
   const f = frameOf(w);
   return script.map(([dt, keys]) => (w.step(dt, keys, 0, 0), [...f.subarray(16, 19)]));
 }
@@ -211,8 +212,7 @@ const tick = (n, from = 0) => from + Math.ceil(n * 25000 / 3) / 1000;
 // whose slab underside clears its 1.8 m height, and not before. The slab
 // travels 1.5 lift units per second, eased by smoothstep up to 3.94 m.
 test('replay: the rising lift door blocks until its underside clears the head', () => {
-  const w = instance();
-  w.init(0);
+  const w = newGame();
   const f = frameOf(w);
   w.walk(1 << 2, 0, 0);
   w.draw(6000);
@@ -277,8 +277,7 @@ function bolts(w) {
 // frames and are divided by the zoom at frame time. Besides the matched
 // rows it returns Rust's answer to each press, every impact and every launch.
 function aim(script, frameTimes, legacy = false) {
-  const w = instance();
-  w.init(256);
+  const w = newGame(256);
   const F = frameOf(w);
   const actions = [...script], rows = {}, answers = [], {hits, launches, watch} = bolts(w);
   let yaw = 0, pitch = 0, energy, reports = 0;
@@ -397,8 +396,7 @@ test('replay: a press just after the reload deadline needs no frame', () => {
 
 test('replay: a switch, reload or blur cancels a charge but not an accepted shot', () => {
   const run = (...script) => {
-    const w = instance();
-    w.init(0);
+    const w = newGame();
     w.draw();
     const [state] = frames(replay([...script, ['frame', 3250]], w));
     const [, , , power, , distance] = new Float32Array(w.memory.buffer, w.projectile_ptr(), 6);
@@ -415,8 +413,7 @@ test('replay: a switch, reload or blur cancels a charge but not an accepted shot
 });
 
 test('replay: a bolt flies from its press, drawn a tick behind', () => {
-  const w = instance();
-  w.init(0);
+  const w = newGame();
   w.draw(0);
   const distance = at => (w.draw(at), new Float32Array(w.memory.buffer, w.projectile_ptr(), 6)[5]);
   w.weapon_event(1, 10);
@@ -441,8 +438,7 @@ const FRAMES = [...[7, 16, 33, 50].map(step => end => every(step, end)), irregul
 // Runs `script` with the frames of one schedule and one at each of `times`,
 // where it reads what Rust decided. Times count from `start` on the page's clock.
 function game(script, times, frames, start = 0) {
-  const w = instance(start), log = [];
-  w.init(256);
+  const w = newGame(256, start), log = [];
   const F = frameOf(w);
   w.draw(start);
   const actions = [...script], drawn = new Set([...frames(times.at(-1)), ...times]);
@@ -507,12 +503,26 @@ test('clock: the lift lets the body pass on the same tick', () => {
 const BUSY = [['walk', 4, 0, 0, 0], ['walk', 8, 0, 0, 5000], ['interact', 5010], ['select', 1, 4000]]
   .sort((a, b) => a.at(-1) - b.at(-1));
 
+test('a game copied by starter() plays like a generated one', () => {
+  const play = w => [...BUSY, ['event', 1, 5040]].map(action => {
+    act(w, action);
+    w.draw(action.at(-1) + 1);
+    return [...frameOf(w), w.weapon_hud(), w.mesh_count(), w.projectile_count(),
+      ...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())];
+  });
+  const generated = instance();
+  generated.init(256);
+  const expected = play(generated);
+  newGame(256); // At the latest this one leaves a copy for the next two.
+  assert.deepEqual(play(newGame(256)), expected);
+  assert.deepEqual(play(newGame(256)), expected, 'playing a copy leaves the original alone');
+});
+
 test('clock: a one-second hitch gives every system the same 250 ms', () => {
   const smooth = [...BUSY, ['event', 1, 5040]], read = w => [...frameOf(w).subarray(0, 20), frameOf(w)[68],
     w.projectile_count(), ...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())];
   const upTo = script => {
-    const w = instance();
-    w.init(256);
+    const w = newGame(256);
     w.draw(0);
     for (const action of script) act(w, action);
     w.draw(5050);
@@ -553,8 +563,7 @@ test('clock: a charge, a cooldown, a reload and a door keep their time through a
 });
 
 test('clock: a frame stamped before the last event does not turn time back', () => {
-  const w = instance();
-  w.init(256);
+  const w = newGame(256);
   const F = frameOf(w);
   w.draw(0);
   w.walk(4, 0, 0, 0);
@@ -566,8 +575,7 @@ test('clock: a frame stamped before the last event does not turn time back', () 
 });
 
 test('browser boundary: movement, the door and pauses reach Rust once with their times and replay identically', t => {
-  const w = instance();
-  w.init(256);
+  const w = newGame(256);
   const {record, log, frame, at} = browser(t, w), F = frameOf(w), views = [];
   const draw = ms => { at(ms); frame(); views.push([...F.subarray(0, 20)]); };
   const menu = () => window.onkeydown({code: 'Escape', preventDefault() {}});
@@ -587,8 +595,7 @@ test('browser boundary: movement, the door and pauses reach Rust once with their
   assert.deepEqual(record.filter(r => r[0] != 'frame'), [['walk', 4, 0, 0, 3], ['walk', 5, 0, 0, 210], ['interact', 215],
     ['walk', 0, 0, 0, 310], ['event', 8, 310], ['pause', 310], ['resume', 4100], ['walk', 2, 0, 0, 4120]]);
   assert.deepEqual(views[4], views[3].with(19, views[4][19]), 'no frame while the menu is open');
-  const again = instance();
-  again.init(256);
+  const again = newGame(256);
   assert.deepEqual(frames(replay(record, again)), log);
   assert.deepEqual([...frameOf(again).subarray(0, 20)], views.at(-1), 'the same view');
 });
@@ -599,8 +606,7 @@ test('browser boundary: movement, the door and pauses reach Rust once with their
 function scopedSession(t, {reduced, step, touch}) {
   globalThis.matchMedia = () => ({matches: reduced});
   t.after(() => delete globalThis.matchMedia);
-  const page = instance();
-  page.init(256);
+  const page = newGame(256);
   const {canvas, record, at, w} = browser(t, page);
   const F = frameOf(w);
   const shown = [], {launches, watch} = bolts(w);
