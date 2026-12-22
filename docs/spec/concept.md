@@ -557,7 +557,7 @@ once per pixel and scales the bounce light from 0.3 at the contact to 1 at 20 cm
 ([ADR-0068](../adr/0068-partial-contact-bake.md)).
 
 Since 0.3.13-alpha `cuboid` can chamfer a box's four vertical edges at 45 degrees (flags
-2 cm or 4 cm, at most a quarter of the narrower side). The sides are trimmed,
+`BEVEL`, 2 cm, and `BEVEL2`, 4 cm, at most a quarter of the narrower side). The sides are trimmed,
 each cap becomes three quads with cut corners, and a narrow face per edge takes the side
 material and the UV of the sides it joins, so outer bounds, texture scale, collision
 rectangles and contact footprints are unchanged. Crates use 2 cm, the buttresses 4 cm;
