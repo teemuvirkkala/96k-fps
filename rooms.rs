@@ -216,7 +216,8 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], first: usize) -> Attached {
     let (half, height) = DOORWAY;
     let room = &g.rooms[entry.room];
     assert!((entry.width, entry.height) == (2 * half, height), "entry `{}.{}` does not match the service bay's doorway", room.id, entry.name);
-    let across = if turn % 2 == 0 { room.size[0] } else { room.size[1] };
+    let (v, k) = (room.outer(), turn as usize % 2);
+    let across = v[k + 3] - v[k];
     assert!(across + 2 * graph::WALL <= 800, "the entry room is wider than the service bay");
     let kinds = |kind| map.objects.iter().filter(move |o| o.kind == kind);
     if let Some(o) = kinds(ObjectKind::Weapon).next() {

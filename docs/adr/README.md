@@ -83,6 +83,7 @@
 | [ADR-0079](0079-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
 | [ADR-0080](0080-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
 | [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
+| [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

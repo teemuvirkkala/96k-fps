@@ -198,7 +198,7 @@ impl State {
             // ribs on buttresses
             let z = i as f32 * 8.;
             self.mesh.np = 0;
-            self.upper(2, 0);
+            self.upper([RW, WH, VH], 2, -1);
             self.sweep(z - 0.3, z + 0.3, 0.35);
             self.cuboid(
                 FW - 0.4,
@@ -341,14 +341,10 @@ impl State {
         self.service_bay();
         hall_cargo!(self);
 
-        // The corridor shell, counter-clockwise seen from +z, so normals point in.
+        // The corridor shell.
         self.mesh.np = 0;
         self.line(-FW, 0., FW, 0., 0);
-        self.line(FW, 0., RW, 1., 2);
-        self.line(RW, 1., RW, 1.12, 7);
-        self.upper(1, 1);
-        self.line(-RW, 1.12, -RW, 1., 7);
-        self.line(-RW, 1., -FW, 0., 2);
+        self.vault_profile(FW, [RW, WH, VH], [1, 2, 7]);
         self.sweep(-RZ, RZ, 0.);
         // The shell's collision: the lower wall slopes out from FW to RW, and
         // the body stops at its foot. These solids are not drawn.
@@ -432,10 +428,26 @@ impl structure::Sink for State {
             }
         }
         if across {
-            for v in &mut self.mesh.verts[start..self.mesh.nv] {
-                (v[0], v[2]) = (v[2], -v[0]);
-                (v[3], v[5]) = (v[5], -v[3]);
-            }
+            self.mesh.turn(start);
+        }
+    }
+
+    // The corridor's shell around its own centre line, moved over the deck and
+    // then turned like a pipe.
+    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, mat: [i8; 3]) {
+        let m = |cm: i32| cm as f32 / 100.;
+        let start = self.mesh.nv;
+        let (x, foot) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
+        let (z0, z1) = if across { (m(lo[0]), m(hi[0])) } else { (m(-hi[1]), m(-lo[1])) };
+        self.mesh.np = 0;
+        self.vault_profile(foot, [foot + m(flare), m(spring), m(hi[2] - lo[2] - spring)], mat.map(i32::from));
+        self.sweep(z0, z1, 0.);
+        for v in &mut self.mesh.verts[start..self.mesh.nv] {
+            v[0] += x;
+            v[1] += m(lo[2]);
+        }
+        if across {
+            self.mesh.turn(start);
         }
     }
 
@@ -569,9 +581,14 @@ mod structures {
 
     // Distance along a gameplay ray to the nearest drawn triangle.
     fn aim(s: &State, from: [f32; 3], dir: [f32; 3]) -> f32 {
+        hit(s, from, dir).0
+    }
+
+    // That distance and the triangle's index.
+    fn hit(s: &State, from: [f32; 3], dir: [f32; 3]) -> (f32, usize) {
         let (o, d) = (to_render(from), to_render(dir));
-        let mut best = 1e9;
-        for t in s.mesh.verts[..s.mesh.nv].chunks(3) {
+        let mut best = (1e9, usize::MAX);
+        for (i, t) in s.mesh.verts[..s.mesh.nv].chunks(3).enumerate() {
             let (a, b, c) = (t[0], t[1], t[2]);
             let e1 = sub([b[0], b[1], b[2]], [a[0], a[1], a[2]]);
             let e2 = sub([c[0], c[1], c[2]], [a[0], a[1], a[2]]);
@@ -585,8 +602,8 @@ mod structures {
             let q = sub(o, [a[0], a[1], a[2]]);
             let (u, w) = (dot(q, p) / det, dot(d, cross(q, e1)) / det);
             let t = dot(e2, cross(q, e1)) / det;
-            if u >= 0. && w >= 0. && u + w <= 1. && t > 1e-4 && t < best {
-                best = t;
+            if u >= 0. && w >= 0. && u + w <= 1. && t > 1e-4 && t < best.0 {
+                best = (t, i);
             }
         }
         best
@@ -708,6 +725,116 @@ mod structures {
                 // Two regular polygons.
                 let area = ends as f32 * host::PIPE_SIDES as f32 / 2. * r * r * (2. * PI / host::PIPE_SIDES as f32).sin();
                 assert!((closed - area).abs() < 1e-4, "{closed} {area}");
+            }
+        }
+    }
+
+    // The freight loop with the template of #222 as its cargo hall.
+    fn vaulted(turn: u8, offset: [i32; 3]) -> crate::rooms::maps::Compiled {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps");
+        let catalog = crate::rooms::maps::load(&dir, "assets/maps").unwrap();
+        let mut source = catalog.map("freight").unwrap().clone();
+        source.map.rooms[1].template = "vault-hall".into();
+        source.map = transformed(&source.map, turn, offset);
+        // On foot: no leaks and no obstructions.
+        catalog.compile(&source).unwrap_or_else(|e| panic!("{e:#?}"))
+    }
+
+    const TURNS: [(u8, [i32; 3]); 4] = [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])];
+
+    #[test]
+    fn a_vault_has_the_corridors_cross_section() {
+        // The corridor's shell is built last: its deck, then the same quads.
+        let mut corridor = State::fresh();
+        corridor.rebuild();
+        let end = corridor.mesh.nv;
+        let g = vaulted(0, [0; 3]).graph;
+        let vault = *g.parts().iter().find(|p| p.kind == host::VAULT).unwrap();
+        for turn in 0..4 {
+            let mut p = vault;
+            (p.turn, p.at) = (turn, [0; 3]);
+            let s = world(&[p], 0);
+            assert_eq!(s.mesh.nv, 186);
+            for (v, c) in s.mesh.verts[..186].iter().zip(&corridor.mesh.verts[end - 186..end]) {
+                // Back into the room's own frame, centred on its deck.
+                let local = |x: f32, z: f32| [rotate([1, 0], turn), rotate([0, 1], turn)].map(|[i, j]| x * i as f32 - z * j as f32);
+                let ([x, y], [nx, ny]) = (local(v[0], v[2]), local(v[3], v[5]));
+                // The section is symmetric, and turns 2 and 3 mirror it.
+                let side = if turn > 1 { -1. } else { 1. };
+                assert!(ab((x - 5.) * side - c[0]) < 0.01 && ab(v[1] - c[1]) < 0.01, "turn {turn}: {v:?} {c:?}");
+                assert!(ab(nx * side - c[3]) < 1e-3 && ab(v[4] - c[4]) < 1e-3 && ab(ny) < 1e-3, "turn {turn}: {v:?} {c:?}");
+                assert_eq!((v[7], v[8]), (c[7], c[8]));
+                assert!(near(y, 0.) || near(y, 12.), "{y}");
+            }
+        }
+        // The numbers of the issue.
+        let mut s = world(&[vault], 0);
+        s.mesh.verts[..186].iter_mut().for_each(|v| v[0] -= (vault.at[0] as f32 + 500.) / 100.);
+        let at = |f: &dyn Fn(&[f32; 9]) -> bool| s.mesh.verts[..186].iter().filter(|v| f(*v)).count();
+        assert!(at(&|v| near(ab(v[0]), 6.) && near(v[1], 1.)) > 0 && at(&|v| near(ab(v[0]), 6.) && near(v[1], 3.2)) > 0);
+        assert_eq!(at(&|v| ab(v[0]) > 6.001 || v[1] > 6.201), 0);
+        assert!(s.mesh.verts[..186].iter().map(|v| v[1]).fold(0., mx) > 6.19);
+    }
+
+    #[test]
+    fn a_vault_is_closed_and_walks_like_the_corridor_in_every_turn() {
+        let stops = ["fork", "fork.n", "cargo.s", "cargo", "cargo.n", "join.s", "join"];
+        for (turn, offset) in TURNS {
+            let m = vaulted(turn, offset);
+            let g = &m.graph;
+            let s = world(&m.parts, 0);
+            let c = &s.collision;
+            assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
+            let mut stops = route(g, &stops);
+            follow(&s, &stops);
+            stops.reverse();
+            follow(&s, &stops);
+            // Sideways the body stops at the deck's edge, all along the room.
+            let hall = cm(g.rooms[1].origin);
+            for along in [-5.6, -3., 0., 4., 5.6] {
+                for side in [-1., 1.] {
+                    let world = |x: f32, y: f32| {
+                        let ([i, j], [k, l]) = (rotate([1, 0], turn), rotate([0, 1], turn));
+                        [hall[0] + x * i as f32 + y * k as f32, hall[1] + x * j as f32 + y * l as f32]
+                    };
+                    let [x, y] = world(0., along);
+                    let mut p = player([x, y, hall[2]]);
+                    assert!(!walk(&s, &mut p, world(side * 9., along)));
+                    let edge = world(side * 4.65, along);
+                    assert!(near(p.pos[0], edge[0]) && near(p.pos[1], edge[1]) && p.pos[2] == hall[2], "{:?} {edge:?}", p.pos);
+                }
+            }
+            // Closed: from inside, every ray meets a surface that faces it, on
+            // the profile or an end wall if the doorways are sealed. The lamp
+            // hangs in the way of neither.
+            let mut sealed = g.clone();
+            sealed.openings.iter_mut().for_each(|o| o.connector = None);
+            sealed.connectors.clear();
+            let alone = world(&sealed.parts_lit(|_| false), 0);
+            let across = rotate([1, 0], turn);
+            for (s, sealed) in [(&s, false), (&alone, true)] {
+                for (dx, height) in [(0., EYE_HEIGHT), (4.5, 0.3), (-3., 4.)] {
+                    let from = [hall[0] + dx * across[0] as f32, hall[1] + dx * across[1] as f32, hall[2] + height];
+                    for i in 0..60 {
+                        for j in 0..120 {
+                            // Never exactly along a face or an edge.
+                            let (a, b) = ((i as f32 + 0.37) * PI / 60., (j as f32 + 0.41) * PI / 60.);
+                            let dir = [a.sin() * b.cos(), a.sin() * b.sin(), a.cos()];
+                            let (t, k) = hit(s, from, dir);
+                            assert!(t < 50., "turn {turn}: a gap toward {dir:?}");
+                            let (n, d) = (&s.mesh.verts[3 * k], to_render(dir));
+                            assert!(n[3] * d[0] + n[4] * d[1] + n[5] * d[2] < 0., "turn {turn}: a back face toward {dir:?}");
+                            if sealed {
+                                let p = [0, 1, 2].map(|k| from[k] + dir[k] * t - hall[k]);
+                                let [x, y] = [0, 1].map(|k| ab([across, rotate([0, 1], turn)][k].iter().zip(p).map(|(a, b)| *a as f32 * b).sum::<f32>()));
+                                let z = p[2];
+                                let arch = ab(sqr(x * x / 36. + (z - 3.2) * (z - 3.2) / 9.) - 1.) * 3. < 0.02;
+                                assert!(near(y, 6.) || near(z, 0.) && x < 5.01 || near(x - 5., z) && z < 1.01 || near(x, 6.) && (0.99..3.21).contains(&z) || z > 3.19 && arch,
+                                    "turn {turn}: {x} {y} {z}");
+                            }
+                        }
+                    }
+                }
             }
         }
     }

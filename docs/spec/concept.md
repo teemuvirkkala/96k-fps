@@ -162,7 +162,8 @@ corridor's round pipes, light strips and bevels
 ([ADR-0079](../adr/0079-fixture-parts.md)). Themes can extend a shared base and set
 their own two colours ([ADR-0080](../adr/0080-theme-inheritance.md)). A map's default
 theme dresses every room and corridor that names none
-([ADR-0081](../adr/0081-dress-the-terminal.md)).
+([ADR-0081](../adr/0081-dress-the-terminal.md)). A room template can have the starting
+corridor's vault in place of a box ([ADR-0082](../adr/0082-vaulted-rooms.md)).
 The build then walks each map on foot with the player's limits: spawn, gates
 and weapons, leaks and obstructions with each connection closed, and declared
 independent routes ([ADR-0048](../adr/0048-map-validation.md)).

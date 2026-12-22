@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.45.0-alpha
+
+- Room templates can have the starting corridor's arched ceiling and sloping lower walls (#222, [ADR-0082](docs/adr/0082-vaulted-rooms.md)). `shell` sets where the arch starts, how far the walls slope out and whether they have light strips. Themes, lights and the checks on foot follow the shape. `vault-hall` is an example that no shipped map uses yet.
+- The generated content is byte for byte the same.
+- The page grows by 34 bytes to 64,115.
+
 ## 0.44.0-alpha
 
 - Every terminal room and corridor has the starting corridor's ribs, beams, light strips and pipes (#221, [ADR-0081](docs/adr/0081-dress-the-terminal.md)). Orange-red lamps mark the main route and blue ones the upper route, and the fork and the join show each route's colour over its doorway. Rooms, routes and movement are the same.
