@@ -64,6 +64,7 @@
 | [ADR-0060](0060-room-lit-weapon.md) | Light the weapon from the room's panels | Accepted |
 | [ADR-0061](0061-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
 | [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
+| [ADR-0063](0063-glsl-minifier.md) | Minify shaders with our own parser, without touching the arithmetic | Accepted; real-phone check is open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

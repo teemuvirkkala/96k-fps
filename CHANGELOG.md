@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.35.1-alpha
+
+- Minify the shaders in the build with the in-repo `tools/glsl-min.mjs` (#210, [ADR-0063](docs/adr/0063-glsl-minifier.md)). It renames everything the page does not look up, respells numbers, folds exact constants, removes unused code and merges declarations. It never regroups arithmetic. This replaces part 1 of #208.
+- `npm run shader-compare` draws the same frames with the readable and the minified shaders in headless Chromium and fails on any different pixel.
+- The page shrinks by 868 bytes to 52,870.
+
 ## 0.35.0-alpha
 
 - Light the weapon from the room ([ADR-0060](docs/adr/0060-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag`, with area highlights from each 1.2 x 0.6 m panel, and the room's bounce-light probes at the weapon in place of a constant ambient. The gun takes the panels' tint and dims in dark stretches.

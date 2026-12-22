@@ -322,7 +322,8 @@ candidate with the same toolchain and production settings. Report both byte coun
 `dist/index.html` and the difference in bytes. The entire file must fit in 96 KiB
 (98,304 bytes), including the loader.
 
-The [packer](../../tools/build.mjs) compresses JavaScript, inlined shaders and Wasm
+The [packer](../../tools/build.mjs) minifies the shaders
+([ADR-0063](../adr/0063-glsl-minifier.md)), then compresses JavaScript, inlined shaders and Wasm
 together. Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of
 new exports and JavaScript glue in the comparison. If both versions meet the requirements,
