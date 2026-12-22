@@ -31,4 +31,5 @@ pub const PTR_CONTACT: usize = 6;
 pub const PTR_HEIGHT: usize = 7;
 pub const PTR_LAMPS: usize = 8;
 pub const PTR_FILL: usize = 9;
+pub const PTR_BLOCKS: usize = 10;
 pub const VERTEX_STRIDE: usize = 9;

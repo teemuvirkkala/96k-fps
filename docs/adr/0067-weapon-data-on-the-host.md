@@ -1,4 +1,4 @@
-# ADR-0066: Author weapon finishes as recipes and check recipes only on the host
+# ADR-0067: Author weapon finishes as recipes and check recipes only on the host
 
 ## Status
 
@@ -39,6 +39,8 @@ Whole page, each row built on the one above.
 | No runtime checks | 55,131 | −289 |
 | Shared stripe filter | 55,110 | −21 |
 | Finishes and carvings from JSON | 55,066 | −44 |
+
+On 0.38.0-alpha the same changes save 336 bytes: 59,998 to 59,662.
 
 Also measured and left out: one helper for the display-to-linear conversion (+8) and
 sharing the world's sine with the generator (−14, but it ties the standalone

@@ -271,7 +271,7 @@ polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
 remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
-([ADR-0066](../adr/0066-weapon-data-on-the-host.md)). It is drawn in
+([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
 the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Its cost on a real phone
@@ -444,7 +444,10 @@ starts with 256² maps; 512² or 1024² are generated in a worker after the firs
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).
 The worker's private instance runs one layer at a time with `generate_layer`: no
 world, lighting or weapon state, and 69.5 MiB at 1024² instead of 129.5 MiB
-([ADR-0056](../adr/0056-material-worker.md)).
+([ADR-0056](../adr/0056-material-worker.md)). Devices that report 8 GB of memory
+and support ETC2 or BC textures can also choose 2048². The worker generates it in
+bands and encodes it in Rust, in 34 MiB, and the three compressed arrays take
+120 MiB ([ADR-0066](../adr/0066-compressed-maps.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
 quadruples the texels processed by the Rust generator. Since 0.29.1-alpha the
@@ -468,8 +471,7 @@ checked.
 Since 0.32.0-alpha the material arrays are magnified with a cubic B-spline where a level-0
 texel covers more than one pixel: within about 2.3 m of a wall at 512² on a phone, 3 m on a
 1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
-turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)). Larger maps
-(2048², compressed) are a proposal in #200.
+turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)).
 
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.

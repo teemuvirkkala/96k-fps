@@ -42,7 +42,7 @@ test('adapter stages compiled bytes and copies outputs before scratch reuse', ()
 });
 
 // The page trusts its embedded recipe and skips the generator's checks
-// (ADR-0066). The preview feature keeps them.
+// (ADR-0067). The preview feature keeps them.
 test('the page draws the same meshes as a generator that checks its recipe', () => {
   const target = 'target/preview-api';
   execFileSync('cargo', ['build', '--locked', '--release', '--quiet', '--features', 'preview-api', '--target-dir', target], {stdio: 'inherit'});

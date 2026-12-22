@@ -1,6 +1,6 @@
 // Turns assets/weapons/finishes.json and the display's position in
 // assemblies.json into the GLSL that tools/build.mjs puts in gun.frag.
-// See assets/weapons/README.md for the fields and ADR-0066 for the reasons.
+// See assets/weapons/README.md for the fields and ADR-0067 for the reasons.
 import {readRecipe} from '../src/weapon-source.js';
 
 // Materials 6 and 7 only glow, so they have no finish.

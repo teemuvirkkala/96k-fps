@@ -64,7 +64,7 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   top and x, y on the sides. A groove runs along a rounded box with `center`,
   `half` size, corner `radius` and half-`width`. A screw's `offset` repeats it
   on both sides of its `center`. Carvings do not move with a part: move both
-  ([ADR-0066](../../docs/adr/0066-weapon-data-on-the-host.md)).
+  ([ADR-0067](../../docs/adr/0067-weapon-data-on-the-host.md)).
 - [Longrail](longrail.json) applies ordered warps to the base, then mounts
   an optic and brake. Each mount selects an existing builder by name and
   supplies its parameters. Coordinates are forward, up and left in 10 cm

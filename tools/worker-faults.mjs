@@ -1,12 +1,12 @@
 // Fault injection for the material worker (#169, ADR-0056) on the packed page
 // in headless Chromium, served without cross-origin isolation headers. Each
-// case loads a fresh page that saves 512 or 1024 maps, injects one fault and
+// case loads a fresh page that saves 512, 1024 or 2048 maps, injects one fault and
 // checks the outcome the pause menu reports, that frame callbacks continued,
 // that at most one layer was outstanding, that the worker and its object URL
 // were released and that no worker script was fetched. Instrumentation lives
 // here, not in the page.
 //
-//   node tools/worker-faults.mjs [--only fault] [--json path]
+//   node tools/worker-faults.mjs [--only fault,...] [--json path]
 import {createRequire} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
@@ -16,8 +16,10 @@ const jsonArg = process.argv.indexOf('--json');
 
 // Runs in the page before its scripts. Workers built from the page's Blob get
 // a prefix that can fail inside the worker.
-function instrument({side, fault}) {
+function instrument({side, fault, memory = 8}) {
   localStorage.maps = side;
+  // 2048² is only offered from 8 GB up (ADR-0066).
+  Object.defineProperty(Navigator.prototype, 'deviceMemory', {get: () => memory});
   const log = globalThis.faultLog = {workers: 0, terminated: 0, urls: [], revoked: [], requests: 0, replies: 0,
     outstanding: 0, maxOutstanding: 0, frames: [], isolated: globalThis.crossOriginIsolated,
     shared: typeof SharedArrayBuffer, cancelledBusy: false};
@@ -36,7 +38,8 @@ function instrument({side, fault}) {
     const real = WebAssembly.Instance, post = self.postMessage.bind(self);
     if (fault == 'allocation') WebAssembly.Instance = function (m) {
       const {exports: e} = new real(m);
-      return {exports: {...e, generate_layer: (s, l) => l == 4 ? 0 : e.generate_layer(s, l), memory: e.memory}};
+      return {exports: {...e, generate_layer: (s, l) => l == 4 ? 0 : e.generate_layer(s, l),
+        encode_layer: (s, l, etc) => l == 2 ? 0 : e.encode_layer(s, l, etc), memory: e.memory}};
     };
     // A long synchronous job: layer 2 keeps the worker busy for 3 s.
     if (fault == 'cancel') WebAssembly.Instance = function (m) {
@@ -49,6 +52,7 @@ function instrument({side, fault}) {
     self.postMessage = (m, transfer) => {
       if (fault == 'crash' && m.layer == 3) return setTimeout(() => { throw new Error('crash'); });
       if (fault == 'malformed' && m.layer == 5) return post({...m, albedo: m.albedo.slice(1)});
+      if (fault == 'malformed' && m.blocks && m.layer == 1) return post({...m, blocks: m.blocks.slice(16)});
       // A late reply of an older job and a duplicate of this one, copied
       // before the real reply transfers its buffers.
       const copy = job => m.albedo && {...m, job, albedo: m.albedo.slice(0), normals: m.normals.slice(0)};
@@ -108,10 +112,14 @@ const CASES = [
   {fault: 'crash', side: 512, expect: /Textures stay 256² \(worker\)/},
   {fault: 'allocation', side: 1024, expect: /Textures stay 256² \(allocation\)/},
   {fault: 'malformed', side: 512, expect: /Textures stay 256² \(malformed\)/},
+  {fault: 'none', side: 2048, expect: /Textures 2048² at \d+ ms: ETC2/},
+  {fault: 'none', side: 2048, memory: 4, expect: /No 2048² textures.*Textures 1024² at \d+ ms/},
+  {fault: 'allocation', side: 2048, expect: /Textures stay 256² \(allocation\)/},
+  {fault: 'malformed', side: 2048, expect: /Textures stay 256² \(malformed\)/},
   {fault: 'cancel', side: 1024, expect: /Textures stay 256² \(context lost\)/},
 ];
 
-if (only > 0) CASES.splice(0, CASES.length, ...CASES.filter(c => c.fault == process.argv[only + 1]));
+if (only > 0) CASES.splice(0, CASES.length, ...CASES.filter(c => process.argv[only + 1].split(',').includes(c.fault)));
 await new Promise(r => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
