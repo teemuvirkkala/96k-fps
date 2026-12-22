@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.48.0-alpha
+
+- The rivets and plate seams on the dark steel are drawn per pixel and are equally sharp at every texture setting (#245, [ADR-0086](docs/adr/0086-sharp-rivets-and-seams.md)).
+- The page grows by 344 bytes to 64,043.
+
 ## 0.47.0-alpha
 
 - The whole level is map recipes (#234, [ADR-0085](docs/adr/0085-level-from-map-recipes.md)). The starting corridor, lift and service bay moved from Rust into `assets/maps/assemblies/start.json`, so any part of the level can be changed by editing JSON. They look and play as before, but for the small roundings the ADR lists: thin rails and cables, the turned texture of the corridor's deck and the service bay's far wall, 10 cm nearer.

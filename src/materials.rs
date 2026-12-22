@@ -658,19 +658,13 @@ pub(super) static MATERIALS: &[u8] = &[
   RELIEF, 6, 12,
   NORMAL, 6, 20, END,
 
-  // 2 dark metal: ribs, frames, fixtures; plates with rivets along the seams
-  BRICK, 0, 1, 2, 3, 2, 0, 0,           // r0 plates
-  BRICK, 1, 1, 2, 14, 1, 0, 0,          // r1 away from the seams
-  DOTS, 2, 16,
-  SB, 2, 2, S(-5.0), B(1.5),
-  SB, 3, 1, S(-1.0), B(1.0), MUL, 2, 2, 3, MUL, 2, 2, 0,  // r2 rivets
+  // 2 dark metal: ribs, frames, fixtures. room.frag draws its plate seams and
+  // rivets, so the map is flat and holds none of their shade (ADR-0086).
   NOISE, 4, 32, 3, 81,                  // r4 grain
-  SB, 5, 2, S(0.5), B(0.0), ADD, 5, 5, 0,  // r5 height
   COLOR, 4, 26, 39, 46, 56, 72, 77,
-  SB, 6, 0, S(0.6), B(0.4), SHADE, 6,
   SB, 6, 4, S(0.8), B(0.2), GLOSS, 6,
-  SB, 6, 0, S(0.0), B(0.85), METAL, 6,
-  NORMAL, 5, 26, END,
+  SB, 6, 4, S(0.0), B(0.85), METAL, 6,
+  NORMAL, 6, 0, END,
 
   // 3 pipe: steel with a joint every 2 m; v runs round from the top
   STRIPE, 0, 1, 0,

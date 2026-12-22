@@ -65,8 +65,8 @@ one machine. Results and the decision are in [ADR-0013](adr/0013-texture-filteri
 ## Source maps
 
 `maps-512/` and `maps-1024/` contain snapshots taken after generation and before
-texture upload. Rows follow wasm memory order. Layers 0–7 are deck, wall, riveted
-metal, pipe, panel light, cargo, hazard and light strip. Each PNG uses opaque
+texture upload. Rows follow wasm memory order. Layers 0–7 are deck, wall, dark
+steel, pipe, panel light, cargo, hazard and light strip. Each PNG uses opaque
 8-bit channels. Divide bytes by 255 for normalized values.
 
 - Albedo keeps the original sRGB bytes. Gloss is the linear alpha of array 0.
