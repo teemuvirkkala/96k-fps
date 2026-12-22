@@ -1,4 +1,4 @@
-# ADR-0073: Share constants between Rust, JS and GLSL through `src/layout.rs`
+# ADR-0074: Share constants between Rust, JS and GLSL through `src/layout.rs`
 
 **Status:** Accepted (#235).
 
@@ -31,4 +31,4 @@ from beside the barrel.
 - `test/layout.test.mjs` pins the event codes, answers and state bits, so renumbering them is a
   deliberate change.
 - The Wasm and the minified shaders are byte for byte the same. So is the length of the
-  JS; the page grows by 9 bytes because esbuild picks other short names for locals.
+  JS; the page grows by 3 bytes because esbuild picks other short names for locals.

@@ -1,4 +1,4 @@
-# ADR-0074: Split the page's main module into loop, renderer and effects
+# ADR-0075: Split the page's main module into loop, renderer and effects
 
 **Status:** Accepted (#235).
 
@@ -18,6 +18,6 @@ change to one of them meant reading the others.
 ## Consequences
 
 - Nothing changes on screen or in play: the GL calls are the same, in the same order.
-- The page grows by 24 bytes for the calls between the modules.
+- The page grows by 8 bytes for the calls between the modules.
 - The order of the imports in `src/game.js` decides how well the page packs. The two modules
   with `light.glsl` in their shaders stay next to each other.

@@ -111,8 +111,8 @@ applies gameplay rules and writes the camera, lights and other render data into 
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 `src/game.js` makes every gameplay call and `src/renderer.js` only reads that memory
-([ADR-0074](../adr/0074-split-page-module.md)). Values that two languages need are literals in
-`src/layout.rs` ([ADR-0073](../adr/0073-shared-constants.md)).
+([ADR-0075](../adr/0075-split-page-module.md)). Values that two languages need are literals in
+`src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
@@ -484,6 +484,10 @@ Since 0.32.0-alpha the material arrays are magnified with a cubic B-spline where
 texel covers more than one pixel: within about 2.3 m of a wall at 512² on a phone, 3 m on a
 1080p screen. It removes the bilinear texel grid from close walls and highlights. `#bilinear`
 turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)).
+
+Since 0.40.0-alpha `room.frag` adds brushed streaks, scratches and worn patches to the dark
+steel and the pipes. They are worked out per pixel, so they stay sharp at every map size
+([ADR-0073](../adr/0073-sharp-metal-finish.md)).
 
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.
