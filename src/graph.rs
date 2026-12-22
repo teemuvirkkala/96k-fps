@@ -5,7 +5,7 @@
 // bounded records that carry no source names.
 // The build script uses only part of this API; tests and #153 use the rest.
 #![allow(dead_code)]
-use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, SOLID, STAIRS, WALK, WALL as WALL_KIND};
+use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
 use std::collections::BTreeMap;
 use std::fmt::{self, Write};
 
@@ -115,6 +115,29 @@ pub struct Platform {
     pub railings: bool,
 }
 
+/// A vaulted room along its own Y, with the starting corridor's
+/// cross-section over the deck of the room's `size` (#222): lower walls that
+/// slope `flare` out over the first metre, upright walls to `spring` and an
+/// arch up to the clear height. Openings connect only in its two flat ends.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shell {
+    pub spring: i32,
+    pub flare: i32,
+    /// Light strips above the slopes and along the crown.
+    pub strip: bool,
+}
+
+/// Clear height `x` cm from the centre line of a room of local `size`, rounded
+/// down: up to the arch, or the ceiling without a shell. 0 past the walls.
+pub fn clear_height(shell: Option<Shell>, size: [i32; 3], x: i32) -> i32 {
+    let Some(s) = shell else { return size[2] };
+    let t = x as f64 / (size[0] / 2 + s.flare) as f64;
+    if t.abs() > 1. {
+        return 0;
+    }
+    s.spring + ((size[2] - s.spring) as f64 * (1. - t * t).sqrt()) as i32
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Template {
     pub id: String,
@@ -126,6 +149,8 @@ pub struct Template {
     pub ports: Option<Vec<PortDef>>,
     /// Makes the room an open platform. Inherited when None.
     pub platform: Option<Platform>,
+    /// Makes the room a vault. Inherited when None.
+    pub shell: Option<Shell>,
 }
 
 #[derive(Clone, Debug)]
@@ -250,14 +275,43 @@ pub struct Room {
     pub openings: Vec<usize>,
     /// An open platform instead of an enclosed room.
     pub platform: Option<Platform>,
+    /// A vault instead of a box.
+    pub shell: Option<Shell>,
 }
 
 impl Room {
-    /// Clear volume as [x0, y0, z0, x1, y1, z1].
+    /// Clear volume as [x0, y0, z0, x1, y1, z1]. A vault's is the box over its
+    /// deck: the arch cuts its top edges off (`height`).
     pub fn volume(&self) -> [i32; 6] {
         let [x, y, z] = self.origin;
         let [sx, sy, sz] = self.size;
         [x - sx / 2, y - sy / 2, z, x + sx / 2, y + sy / 2, z + sz]
+    }
+
+    /// The volume with a vault's flared walls: what other rooms keep clear of
+    /// and lights shine in.
+    pub fn outer(&self) -> [i32; 6] {
+        let mut v = self.volume();
+        let (k, flare) = (self.across(), self.shell.map_or(0, |s| s.flare));
+        v[k] -= flare;
+        v[k + 3] += flare;
+        v
+    }
+
+    /// The world axis across the room, its own X.
+    fn across(&self) -> usize {
+        self.turn as usize % 2
+    }
+
+    /// Clear height at a world point.
+    pub fn height(&self, p: [i32; 2]) -> i32 {
+        let k = self.across();
+        clear_height(self.shell, [self.size[k], self.size[1 - k], self.size[2]], p[k] - self.origin[k])
+    }
+
+    /// Whether a world face is one of a vault's curved sides.
+    fn curved(&self, face: Face) -> bool {
+        self.shell.is_some() && face.normal()[self.across()] != 0
     }
 
     /// Floor slab depth: a platform's deck, or the standard wall thickness.
@@ -366,6 +420,7 @@ struct Resolved {
     size: [i32; 3],
     ports: Vec<PortDef>,
     platform: Option<Platform>,
+    shell: Option<Shell>,
 }
 
 fn resolve_templates(
@@ -412,6 +467,7 @@ fn resolve_templates(
         let size = chain.iter().find_map(|&c| templates[c].size);
         let ports = chain.iter().find_map(|&c| templates[c].ports.clone());
         let platform = chain.iter().find_map(|&c| templates[c].platform);
+        let shell = chain.iter().find_map(|&c| templates[c].shell);
         let Some(size) = size else {
             report.error(format!("{path}.size"), "no size in the template or its parents");
             continue;
@@ -438,7 +494,10 @@ fn resolve_templates(
                 }
             }
         }
-        out.insert(t.id.clone(), (i, Resolved { size, ports, platform }));
+        if platform.is_some() && shell.is_some() {
+            report.error(format!("{path}.shell"), "a platform has no walls to shape: use `shell` or `platform`");
+        }
+        out.insert(t.id.clone(), (i, Resolved { size, ports, platform, shell }));
     }
     out
 }
@@ -466,6 +525,32 @@ fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
     }
 }
 
+/// A shell over a room of local `size`. `at` turns a field of the shell into
+/// its path, and `port` a port's name.
+fn check_shell(s: Shell, size: [i32; 3], ports: &[PortDef], at: impl Fn(&str) -> String, port: impl Fn(&str) -> String, report: &mut Report) {
+    let low = VAULT_SLOPE + VAULT_STRIP;
+    if s.spring >= size[2] {
+        report.error(at("spring"), format!("the arch starts at {} cm, not below its {} cm peak", s.spring, size[2]));
+        return;
+    }
+    if s.spring <= low {
+        report.error(at("spring"), format!("the arch starts at {} cm, not above the {low} cm of the sloped walls and strips", s.spring));
+        return;
+    }
+    // The body stops at the deck's edge and must not touch the curve there.
+    let (edge, body) = (clear_height(Some(s), size, size[0] / 2), (limits::BODY_HEIGHT * 100.) as i32);
+    if edge < body {
+        report.error(at("spring"), format!("the arch is {edge} cm high at the deck's edge, below the {body} cm body height"));
+    }
+    for p in ports.iter().filter(|p| p.face.normal()[0] == 0) {
+        let (corner, top) = (p.offset.abs() + p.width / 2, p.sill + p.height);
+        let clear = clear_height(Some(s), size, corner);
+        if top > clear {
+            report.error(port(&p.name), format!("opening up to {top} cm passes the arch, {clear} cm high at its corner {corner} cm from the centre line"));
+        }
+    }
+}
+
 fn gap(a: &[i32; 6], b: &[i32; 6]) -> bool {
     (0..3).any(|i| a[i + 3] + WALL <= b[i] || b[i + 3] + WALL <= a[i])
 }
@@ -485,6 +570,10 @@ pub fn compile_within(
         if check_size(t.size, &format!("templates.{id}.size"), &mut report) {
             for p in &t.ports {
                 check_port(p, t.size, &format!("templates.{id}.ports.{}", p.name), &mut report);
+            }
+            if let Some(s) = t.shell {
+                let at = |field: &str| format!("templates.{id}.shell.{field}");
+                check_shell(s, t.size, &t.ports, at, |p| format!("templates.{id}.ports.{p}.height"), &mut report);
             }
         }
     }
@@ -525,6 +614,9 @@ pub fn compile_within(
             for p in &t.ports {
                 check_port(p, size, &format!("{path}.size (port {})", p.name), &mut report);
             }
+            if let Some(s) = t.shell {
+                check_shell(s, size, &t.ports, |field| format!("{path}.size (shell.{field})"), |p| format!("{path}.size (port {p}.height)"), &mut report);
+            }
         }
         let turn = r.turn % 4;
         let mut room = Room {
@@ -535,6 +627,7 @@ pub fn compile_within(
             size: if turn % 2 == 1 { [size[1], size[0], size[2]] } else { size },
             openings: vec![],
             platform: t.platform,
+            shell: t.shell,
         };
         for p in &t.ports {
             let n = p.face.normal();
@@ -587,6 +680,10 @@ pub fn compile_within(
             };
             if let Some(c) = openings[o].connector {
                 report.error(path, format!("`{name}` is already connected by connections[{c}]"));
+                return None;
+            }
+            if rooms[r].curved(openings[o].face) {
+                report.error(path, format!("`{name}` is in a curved side of the vault: only its two ends, +Y and -Y, can have connected ports"));
                 return None;
             }
             openings[o].connector = Some(i);
@@ -716,6 +813,7 @@ pub fn compile_within(
                         None => report.error(&path, format!("unknown port `{name}`")),
                         Some(o) if openings[o].connector.is_some() => report.error(&path, format!("`{name}` is connected; the entry must stay open to the level")),
                         Some(o) if openings[o].center[2] != rooms[r].origin[2] => report.error(&path, format!("`{name}` has a sill; the entry must be at floor level")),
+                        Some(o) if rooms[r].curved(openings[o].face) => report.error(&path, format!("`{name}` is in a curved side of the vault: the entry must be in one of its two ends, +Y or -Y")),
                         Some(o) => {
                             let face = openings[o].face;
                             if rooms[r].openings.iter().any(|&k| k != o && openings[k].face == face && openings[k].connector.is_some()) {
@@ -744,7 +842,7 @@ pub fn compile_within(
     let mut volumes: Vec<([i32; 6], String, Vec<usize>)> = rooms
         .iter()
         .enumerate()
-        .map(|(i, r)| (slab(r.volume(), r.deck()), format!("{m}.rooms[{i}]"), vec![]))
+        .map(|(i, r)| (slab(r.outer(), r.deck()), format!("{m}.rooms[{i}]"), vec![]))
         .collect();
     for (i, c) in connectors.iter().enumerate() {
         let (a, b) = (openings[c.from].room, openings[c.to].room);
@@ -840,7 +938,8 @@ impl Graph {
     /// Lower the resolved graph to structural records (src/structure.rs).
     /// Each room has a solid deck and ceiling slab, a lamp and four walls
     /// outside its clear volume, cut by its connected openings; sealed ones
-    /// stay wall. A platform has only its deck and optional railings. Each
+    /// stay wall. A vault has its shell in place of the ceiling and the two
+    /// side walls. A platform has only its deck and optional railings. Each
     /// connector adds its walking surface and, unless it is a bridge, side
     /// walls and a ceiling over the higher floor's clearance: the
     /// conservative volume the compiler checked.
@@ -863,7 +962,18 @@ impl Graph {
                 continue;
             }
             out.push(Part::new(BOX, [x0, y0, z0 - WALL], [x1 - x0, y1 - y0, WALL], [1, 2, 0], SOLID));
-            out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
+            if let Some(s) = r.shell {
+                // In the room's frame, from the deck's own low corner.
+                let k = r.across();
+                let size = [r.size[k], r.size[1 - k], r.size[2]];
+                let [dx, dy] = rotate([-size[0] / 2, -size[1] / 2], r.turn);
+                let mut p = Part::new(VAULT, [r.origin[0] + dx, r.origin[1] + dy, z0], size, [1, 2, if s.strip { 7 } else { -1 }], SOLID);
+                p.turn = r.turn;
+                p.arg = [s.spring as i16, s.flare as i16, WALL as i16, 0];
+                out.push(p);
+            } else {
+                out.push(Part::new(BOX, [x0, y0, z1], [x1 - x0, y1 - y0, WALL], [1, 2, -1], SOLID));
+            }
             if lamp(i) {
                 out.push(self.lamp(i));
             }
@@ -881,9 +991,13 @@ impl Graph {
     // cuts one. East and west walls run over the corners, except beside the
     // entry, where they stop flush with the attaching level, and beside a
     // join, whose room begins there. A wall shared by a join straddles the
-    // plane, half into each room, and both rooms emit it.
+    // plane, half into each room, and both rooms emit it. A vault has walls
+    // only at its ends, as wide as its flared sides and up to its crown.
     fn wall(&self, room: usize, face: Face, out: &mut Vec<Part>) {
         let r = &self.rooms[room];
+        if r.curved(face) {
+            return;
+        }
         // The attaching level's doorway wall closes the entry's face.
         let entry = self.entry.map(|o| &self.openings[o]).filter(|o| o.room == room).map(|o| o.face);
         if entry == Some(face) {
@@ -894,7 +1008,9 @@ impl Graph {
         let t = rotate(n, 1);
         let joins = |o: &Opening| o.connector.is_some_and(|c| self.connectors[c].kind == Kind::Join);
         // How far the wall runs from its centre against and along `t`.
+        let flared = r.shell.map(|s| r.size[r.across()] / 2 + s.flare);
         let reach = |dir: [i32; 2]| match n[0] {
+            _ if flared.is_some() => flared.unwrap(),
             0 => (x1 - x0) / 2,
             _ if r.openings.iter().map(|&o| &self.openings[o]).any(|o| o.face.normal() == dir && (joins(o) || entry == Some(o.face))) => (y1 - y0) / 2,
             _ => (y1 - y0) / 2 + WALL,
@@ -1059,7 +1175,8 @@ impl Graph {
     /// room, opening and connector in source order:
     /// - header: version, rooms, openings, connectors, spawn, exit
     /// - room: template, turn, x, y, z, X extent, Y extent, clear height,
-    ///   platform deck thickness or 0 for an enclosed room, railings
+    ///   platform deck thickness or 0 for an enclosed room, railings. A
+    ///   vault's shell is only in `parts` and the listing.
     /// - opening: room, face, x, y, z, width, height, connector or -1
     /// - connector: kind, from, to, x, y, z, dx, dy, width, run, rise,
     ///   clearance, steps, tread, step rise, railings, floor thickness
@@ -1098,7 +1215,8 @@ impl Graph {
         let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
         for (i, r) in self.rooms.iter().enumerate() {
             let deck = r.platform.map_or(String::new(), |p| format!("  platform deck={} railings={}", p.thickness, p.railings));
-            writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}{deck}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
+            let shell = r.shell.map_or(String::new(), |s| format!("  shell=vault spring={} flare={} strip={}", s.spring, s.flare, s.strip));
+            writeln!(s, "ROOM    {i}  id={}  template={}  at={}  turn={}  size={}{deck}{shell}", r.id, self.templates[r.template], v(r.origin), r.turn, v(r.size)).unwrap();
         }
         let port = |o: usize| format!("{}.{}", self.openings[o].room, self.openings[o].name);
         for (i, o) in self.openings.iter().enumerate() {
@@ -1139,17 +1257,16 @@ pub fn templates() -> Vec<Template> {
     vec![
         Template {
             id: "junction".into(),
-            extends: None,
             size: Some([600, 600, 450]),
-            platform: None,
             ports: Some(vec![
                 port("n", Face::North),
                 port("s", Face::South),
                 port("e", Face::East),
                 port("w", Face::West),
             ]),
+            ..Template::default()
         },
-        Template { id: "hall".into(), extends: Some("junction".into()), size: Some([1000, 1200, 600]), ports: None, platform: None },
+        Template { id: "hall".into(), extends: Some("junction".into()), size: Some([1000, 1200, 600]), ..Template::default() },
     ]
 }
 
@@ -1516,5 +1633,105 @@ mod tests {
         assert!(g.listing().contains("JOIN    from=2.w  to=5.e  at=(-2100,0,400)"));
         // The store hangs off the service route only.
         assert!(!g.reachable(room(&g, "store"), &[2, 3])[0]);
+    }
+
+    /// The freight loop with its cargo hall as a vault of the corridor's size.
+    fn vaulted() -> (Vec<Template>, Map) {
+        let (mut t, m) = (templates(), freight());
+        t[1].size = Some([1000, 1200, 620]);
+        t[1].shell = Some(Shell { spring: 320, flare: 100, strip: true });
+        (t, m)
+    }
+
+    #[test]
+    fn a_vault_lowers_to_a_deck_a_shell_and_two_wide_end_walls() {
+        let (t, m) = vaulted();
+        let box_hall = Shell { spring: 320, flare: 0, strip: false };
+        assert_eq!([0, 300, 500, 600, 601, -500].map(|x| clear_height(t[1].shell, [1000, 1200, 620], x)), [620, 579, 485, 320, 0, 485]);
+        assert_eq!(clear_height(None, [1000, 1200, 620], 700), 620);
+        for turn in 0..4 {
+            let g = compile(&t, &transformed(&m, turn, [700, -1300, 200])).unwrap();
+            let r = &g.rooms[1];
+            // The clear volume stays the box over the deck; other rooms and
+            // the lights see the flared walls too.
+            let (v, o) = (r.volume(), r.outer());
+            let k = turn as usize % 2;
+            assert_eq!((v[k + 3] - v[k], v[4 - k] - v[1 - k]), (1000, 1200));
+            assert_eq!((o[k + 3] - o[k], o[4 - k] - o[1 - k], o[5]), (1200, 1200, v[5]));
+            let mine: Vec<_> = g.parts().into_iter().filter(|p| {
+                let far = p.point(p.size.map(i32::from));
+                (0..2).all(|k| p.at[k] as i32 + far[k] > 2 * v[k] - 40 && p.at[k] as i32 + far[k] < 2 * v[k + 3] + 40)
+            }).collect();
+            let kinds: Vec<_> = mine.iter().map(|p| (p.kind, p.size.map(i32::from))).collect();
+            let deck = if k == 0 { [1000, 1200, 20] } else { [1200, 1000, 20] };
+            let end = (WALL_KIND, [1200, 20, 660]);
+            assert_eq!(kinds, [(BOX, deck), (VAULT, [1000, 1200, 620]), (BOX, [140, 70, 20]), end, end], "turn {turn}");
+            assert_eq!((mine[1].arg, mine[1].turn), ([320, 100, 20, 0], turn));
+            // Two boxes stand beside the deck, each 100 cm of slope and a wall wide.
+            let c = Count::of(&mine[1..2]);
+            assert_eq!((c.vertices, c.solids), (6 * 31, 2));
+            assert!(g.listing().contains("  shell=vault spring=320 flare=100 strip=true\n"));
+        }
+        // Without strips there are two quads less. Without a flare the boxes
+        // still stand a wall thick.
+        let (mut t, m) = vaulted();
+        t[1].shell = Some(box_hall);
+        let g = compile(&t, &m).unwrap();
+        let c = Count::of(&g.parts().into_iter().filter(|p| p.kind == VAULT).collect::<Vec<_>>());
+        assert_eq!((c.vertices, c.solids), (6 * 29, 2));
+    }
+
+    #[test]
+    fn flared_walls_keep_clear_of_other_rooms() {
+        // A store beside the hall, as far as a wall allows, then 2 cm closer.
+        let near = |shell: bool, x: i32| {
+            let (mut t, mut m) = vaulted();
+            if !shell {
+                t[1].shell = None;
+            }
+            m.rooms.push(RoomDef::new("store", "junction", [x, 1200, 0]));
+            errors(&t, &m).iter().any(|e| e == "freight.rooms[5]: intersects freight.rooms[1] with less than 20 cm between them: an unintended connection")
+        };
+        let clear = 600 + WALL + 300;
+        assert_eq!([near(true, clear), near(true, clear - 2), near(true, -clear), near(true, 2 - clear)], [false, true, false, true]);
+        // Only the flared walls touch: the box hall leaves room there.
+        assert!(!near(false, clear - 2));
+        // In front of its ends the vault is as long as its deck.
+        let (t, mut m) = vaulted();
+        m.connections.remove(0);
+        m.connections[0].from = "cargo.n".into();
+        m.rooms[0].at = [0, 1200 - 600 - WALL - 300, 0];
+        assert!(!errors(&t, &m).iter().any(|e| e.contains("freight.rooms[1]: intersects freight.rooms[0]")));
+    }
+
+    #[test]
+    fn diagnose_vaults() {
+        let fails = |edit: &dyn Fn(&mut Vec<Template>, &mut Map), expected: &str| {
+            let (mut t, mut m) = vaulted();
+            edit(&mut t, &mut m);
+            let found = errors(&t, &m);
+            assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+        };
+        let shell = |spring, flare| Some(Shell { spring, flare, strip: true });
+        fails(&|t, _| t[1].shell = shell(620, 100), "templates.hall.shell.spring: the arch starts at 620 cm, not below its 620 cm peak");
+        fails(&|t, _| t[1].shell = shell(112, 100), "templates.hall.shell.spring: the arch starts at 112 cm, not above the 112 cm");
+        fails(&|t, _| (t[1].size, t[1].shell) = (Some([1000, 1200, 200]), shell(120, 0)), "templates.hall.shell.spring: the arch is 120 cm high at the deck's edge, below the 180 cm body height");
+        fails(&|_, m| m.rooms[1].size = Some([1000, 1200, 300]), "freight.rooms[1].size (shell.spring): the arch starts at 320 cm, not below its 300 cm peak");
+        fails(&|t, _| t[1].platform = Some(Platform { thickness: 20, railings: true }), "templates.hall.shell: a platform has no walls to shape");
+        // A doorway must fit under the arch, not only under the peak.
+        let tall = |t: &mut Vec<Template>, width, height| t[1].ports = Some(vec![PortDef::new("n", Face::North, width, height), PortDef::new("s", Face::South, 300, 300)]);
+        fails(&|t, _| tall(t, 1000, 490), "templates.hall.ports.n.height: opening up to 490 cm passes the arch, 485 cm high at its corner 500 cm");
+        fails(&|t, m| (t[1].shell, m.rooms[1].size) = (shell(200, 100), Some([400, 1200, 310])), "freight.rooms[1].size (port n.height): opening up to 300 cm passes the arch, 295 cm high at its corner 150 cm");
+        // The curved sides take no connection and no entry, also in a turned room.
+        for turn in 0..4 {
+            let (t, mut m) = vaulted();
+            m.rooms.push(RoomDef::new("store", "junction", [1300, 1200, 0]));
+            m.connections.push(Edge::new("cargo.e", "store.w", Op::Corridor { width: 300 }));
+            let found = errors(&t, &transformed(&m, turn, [0; 3]));
+            assert_eq!(found, ["freight.connections[5][0]: `cargo.e` is in a curved side of the vault: only its two ends, +Y and -Y, can have connected ports"]);
+            let (t, mut m) = vaulted();
+            m.entry = Some("cargo.w".into());
+            assert!(errors(&t, &transformed(&m, turn, [0; 3])).iter().any(|e| e.contains("freight.entry: `cargo.w` is in a curved side of the vault")));
+        }
     }
 }

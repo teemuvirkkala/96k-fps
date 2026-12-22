@@ -6,7 +6,7 @@
 // The build script uses only part of this API; tests and tools use the rest.
 #![allow(dead_code)]
 use super::graph::{
-    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
+    self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability};
@@ -984,6 +984,21 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
             Some(Some(Platform { thickness: thickness?, railings: railings? }))
         }),
     };
+    let shell = match o.get("shell") {
+        None => Some(None),
+        Some(v) => Obj::new(file, "shell".into(), v, e).and_then(|mut s| {
+            let profile = s.string("profile", e);
+            if let Some(p) = profile.as_deref().filter(|p| *p != "vault") {
+                e.at(file, "shell.profile", format!("unknown profile `{p}` (vault)"));
+            }
+            let spring = s.int("spring", LENGTH, e);
+            let flare = s.int("flare", (0, MAX_COORD), e);
+            let strip = s.flag("strip", e);
+            s.finish(e);
+            profile?;
+            Some(Some(Shell { spring: spring?, flare: flare?, strip: strip? }))
+        }),
+    };
     let theme = o.id_opt("theme", e);
     let seed = o.seed_opt(e);
     let probes = match o.get("probes") {
@@ -993,7 +1008,7 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
     o.finish(e);
     let extends = extends?;
     let decor = TemplateDecor { extends: extends.clone(), theme: theme?, seed: seed?, probes: probes? };
-    Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform? }, decor))
+    Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform?, shell: shell? }, decor))
 }
 
 fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
@@ -1939,7 +1954,8 @@ pub struct Compiled {
     pub graph: Graph,
     pub seeds: Vec<u16>,
     pub objects: Vec<Object>,
-    /// Rooms, then connectors: their clear volumes and probe levels.
+    /// Rooms, then connectors: their clear volumes, with a vault's flared
+    /// walls, and probe levels.
     pub hosts: Vec<Host>,
     /// Floor elevation of each probe level, low to high.
     pub levels: Vec<i32>,
@@ -2028,6 +2044,7 @@ struct Frame {
     volume: [i32; 6],
     /// Local axes that end at walls a solid detail may stand against.
     band: [bool; 2],
+    shell: Option<Shell>,
     keep: Vec<Keep>,
     corridor: bool,
 }
@@ -2045,6 +2062,13 @@ impl Frame {
         let (origin, turn) = [([-w / 2, 0, 0], 0), ([w / 2, 0, 0], 2), ([0, -l / 2, 0], 1), ([0, l / 2, 0], 3), ([0, 0, h], 0)][i];
         let half = if i == 2 || i == 3 { w / 2 } else { l / 2 - if self.corridor { KEEP } else { 0 } };
         Surface { origin, turn, run: [-half, half] }
+    }
+
+    /// How far a local box or point stays from the centre line, at its inner
+    /// face, and the clear height there.
+    fn inner(&self, [a, b]: [i32; 2]) -> (i32, i32) {
+        let x = a.min(b).max(-a.max(b)).max(0);
+        (x, graph::clear_height(self.shell, self.size, x))
     }
 
     /// World bounds in a surface's frame.
@@ -2203,7 +2227,8 @@ impl Catalog {
                     && at[1] - size[1] / 2 >= v[1]
                     && at[1] + size[1] / 2 <= v[4]
                     && at[2] >= v[2]
-                    && at[2] + size[2] <= v[5];
+                    // A crate's top edges stay under a vault's arch.
+                    && [-1, 1].iter().all(|s| at[2] + size[2] <= v[2] + r.height([0, 1].map(|k| at[k] + s * size[k] / 2)));
                 (at, size, inside)
             };
             let weapon_of = |id: &str| self.weapons.iter().position(|w| w.id == id);
@@ -2312,7 +2337,7 @@ impl Catalog {
         let rooms = graph.rooms.len();
         // Hosts and their probe levels. A connector has probes if either of
         // its rooms does.
-        let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.volume(), self.probed(&graph.templates[r.template]))).collect();
+        let mut volumes: Vec<([i32; 6], bool)> = graph.rooms.iter().map(|r| (r.outer(), self.probed(&graph.templates[r.template]))).collect();
         for c in &graph.connectors {
             let probed = [c.from, c.to].iter().any(|&o| volumes[graph.openings[o].room].1);
             volumes.push((c.volume(), c.kind != Kind::Join && probed));
@@ -2520,13 +2545,13 @@ impl Catalog {
                 keep.push(Keep { space, why: format!("overlaps object `{}`", o.id), doorway: false });
             }
             let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
-            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], keep, corridor: false }
+            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, band: [true, true], shell: r.shell, keep, corridor: false }
         } else {
             let c = &graph.connectors[h - rooms];
             let v = c.volume();
             let turn = (0..4).find(|&t| graph::rotate([0, 1], t) == c.dir).unwrap();
             let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, c.start[2]];
-            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], keep: vec![], corridor: true };
+            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, band: [true, false], shell: None, keep: vec![], corridor: true };
             for end in [-1, 1] {
                 let a = frame.world([-c.width / 2, end * c.run / 2, 0]);
                 let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), c.clearance]);
@@ -2564,22 +2589,32 @@ impl Catalog {
     /// host and what is already there.
     fn place<'a>(&self, f: &Frame, node: &'a Node, fx: &'a Fixture, solved: &[Solved], p: [i32; 3], turn: u8, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
         let Item::Place { solid, .. } = &node.item else { unreachable!() };
-        let boxes: Vec<[i32; 6]> = solved
-            .iter()
-            .map(|b| {
-                let b = b.bounds(turn, p);
-                bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]))
-            })
-            .collect();
+        let mut local: Vec<[i32; 6]> = solved.iter().map(|b| b.bounds(turn, p)).collect();
         let emitter = fx.light.map(|l| {
             let [x, y] = graph::rotate([l.at[0], l.at[1]], turn);
-            f.world([p[0] + x, p[1] + y, p[2] + l.at[2]])
+            [p[0] + x, p[1] + y, p[2] + l.at[2]]
         });
         let solid = solid.unwrap_or(fx.solid);
         let miss = |m: String, blocked: bool| Err(Miss { path: node.path.clone(), message: format!("`{}` at {p:?} {m}", fx.id), blocked });
         if out.len() == MAX_DETAILS {
             return miss(format!("is one too many: a theme places at most {MAX_DETAILS} details in a host"), false);
         }
+        // Under a vault a box may run into the arch on its far side, but its
+        // inner face, the nearest to the centre line, must end below it. A
+        // span in Z ends there.
+        for (i, b) in local.iter_mut().enumerate() {
+            let (x, clear) = f.inner([b[0], b[3]]);
+            if matches!(fx.boxes[i].size[2], Extent::Span(_)) {
+                b[5] -= f.size[2] - clear;
+                if b[5] <= b[2] {
+                    return miss(format!("has no Z span left for {}: the arch is {clear} cm high there", fx.field(i)), false);
+                }
+            }
+            if b[5] > clear && b[5] <= f.size[2] {
+                return miss(format!("passes the arch: it reaches {} cm where the arch is {clear} cm high, {x} cm from the centre line", b[5]), false);
+            }
+        }
+        let boxes: Vec<[i32; 6]> = local.iter().map(|b| bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]))).collect();
         let v = &f.volume;
         for b in &boxes {
             if (0..3).any(|k| b[k] < v[k] || b[k + 3] > v[k + 3]) {
@@ -2599,8 +2634,10 @@ impl Catalog {
                 return miss(format!("overlaps `{}` from {}", q.fixture.id, q.node.path), true);
             }
         }
+        let under = emitter.is_none_or(|at| at[2] <= f.inner([at[0]; 2]).1);
+        let emitter = emitter.map(|at| f.world(at));
         if let Some(at) = emitter {
-            if (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
+            if !under || (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
                 return miss("emits light outside the clear volume".into(), false);
             }
         }
@@ -3811,6 +3848,99 @@ pub(crate) mod tests {
         assert_eq!(north[3] - north[0], 800 - 2 * 72);
         assert_eq!(stretches([0, 100], &[[40, 60], [50, 70], [-10, 5], [90, 200]]), [[5, 40], [70, 90]]);
         assert_eq!(stretches([0, 100], &[[-10, 200]]), [[0; 2]; 0]);
+    }
+
+    /// The terminal with a theme of these items in its cargo hall, which is a
+    /// vault of the starting corridor's size (#222).
+    fn vaulted(items: &str) -> (Catalog, MapSource) {
+        let (c, src) = dressed(items);
+        let mut src = only(src, "cargo");
+        src.map.rooms.iter_mut().find(|r| r.id == "cargo").unwrap().template = "vault-hall".into();
+        (c, src)
+    }
+
+    #[test]
+    fn decoration_ends_at_a_vaults_arch() {
+        // Ribs stand on the deck's edge and reach up to the arch at their
+        // inner face, 46 cm in: 320 + 300 × sqrt(1 - (454 / 600)²).
+        let items = r#"[
+            {"op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20]},
+            {"op":"fill","along":"sides","every":400,"item":{"op":"prefab","id":"rib"}},
+            {"op":"fill","along":"ends","every":360,"skip":"blocked","item":{"op":"prefab","id":"rib"}},
+            {"op":"fill","along":"ceiling","every":400,"skip":"blocked","item":{"op":"prefab","id":"beam","at":[0,0,-40]}}]"#;
+        let (c, src) = vaulted(items);
+        for turn in 0..4 {
+            let mut src = src.clone();
+            src.map = graph::transformed(&src.map, turn, [700, -1300, 200]);
+            let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+            let r = &m.graph.rooms[host(&m, "cargo")];
+            let k = turn as usize % 2;
+            let tops = |side: bool| -> Vec<(i32, i32)> {
+                let mut out: Vec<_> = m.placements.iter().filter(|p| p.fixture == "rib").filter_map(|p| {
+                    let b = p.boxes[0];
+                    let x = (b[k] - r.origin[k]).max(r.origin[k] - b[k + 3]).max(0);
+                    (side == (b[k + 3] - b[k] == 46)).then_some((x, b[5] - r.origin[2]))
+                }).collect();
+                out.sort();
+                out
+            };
+            assert_eq!(tops(true), [(454, 516); 6], "turn {turn}");
+            // On the end walls, beside the doorways: 60 cm wide, 360 cm off the centre.
+            assert_eq!(tops(false), [(330, 570); 4], "turn {turn}");
+            // The beams' ends disappear in the arch.
+            let beams: Vec<_> = m.placements.iter().filter(|p| p.fixture == "beam").collect();
+            assert!(beams.len() >= 2 && beams.iter().all(|p| p.boxes[0][k + 3] - p.boxes[0][k] == 908 && p.boxes[0][5] == r.origin[2] + 620));
+            // Lights take the room as its box, flared walls included.
+            let v = m.hosts[host(&m, "cargo")].volume;
+            assert_eq!((v[k + 3] - v[k], v[4 - k] - v[1 - k], v[5] - v[2]), (1200, 1200, 620));
+        }
+        let fails = |items: &str, expected: &str| {
+            let (c, src) = vaulted(items);
+            let found: Vec<_> = c.compile(&src).unwrap_err().iter().map(|d| d.to_string()).collect();
+            assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+        };
+        // The box's own corners are above the arch.
+        fails(r#"[{"op":"prefab","id":"panel","anchor":[1,0,-1],"at":[-5,0,440]}]"#,
+            "test.json: items[0]: `panel` at [495, 0, 440] passes the arch: it reaches 500 cm where the arch is 493 cm high, 490 cm from the centre line in room `cargo`");
+        fails(r#"[{"op":"prefab","id":"panel","at":[0,0,570]}]"#, "leaves the clear volume");
+        // The same panel fits lower down.
+        let (c, src) = vaulted(r#"[{"op":"prefab","id":"panel","anchor":[1,0,-1],"at":[-5,0,420]}]"#);
+        c.compile(&src).unwrap();
+        // 500 cm short of the peak is above the arch out there.
+        let (mut c, src) = vaulted(r#"[{"op":"prefab","id":"panel","anchor":[1,0,-1],"at":[-5,0,0]}]"#);
+        c.fixtures.iter_mut().find(|f| f.id == "panel").unwrap().boxes[0].size[2] = Extent::Span(-500);
+        let found = c.compile(&src).unwrap_err()[0].message.clone();
+        assert!(found.starts_with("`panel` at [495, 0, 0] has no Z span left for boxes[0]: the arch is 493 cm high there"), "{found}");
+    }
+
+    #[test]
+    fn cargo_stays_under_a_vaults_arch() {
+        let place = |x: i32, height: i32| {
+            let c = catalog();
+            let mut src = c.map("freight").unwrap().clone();
+            src.map.rooms[1].template = "vault-hall".into();
+            src.add_object("tower", ObjectDef::Cargo { room: "cargo".into(), at: [x, 0, 0], size: [100, 100, height], breakable: None, bevel: false });
+            c.resolve(&src).map(|_| ()).map_err(|e| e[0].message.clone())
+        };
+        assert_eq!([place(450, 485), place(-450, 485), place(0, 618)], [Ok(()), Ok(()), Ok(())]);
+        for (x, height) in [(450, 487), (-450, 487), (0, 620)] {
+            assert_eq!(place(x, height), Err(format!("[{x}, 0, 0] is outside room `cargo`")));
+        }
+    }
+
+    #[test]
+    fn diagnose_shells() {
+        let hall = |from: &str, to: &str, expected: &str| rejects(&[("rooms/vault-hall.json", from, to)], &format!("maps/rooms/vault-hall.json: {expected}"));
+        hall("\"spring\":320", "\"spring\":620", "shell.spring: the arch starts at 620 cm, not below its 620 cm peak");
+        hall("\"spring\":320,", "", "shell.spring: missing");
+        hall("\"flare\":100", "\"flare\":-1", "shell.flare: -1 is outside 0..=30000");
+        hall("\"vault\"", "\"dome\"", "shell.profile: unknown profile `dome` (vault)");
+        hall("\"strip\":true", "\"strip\":true,\"ribs\":3", "shell.ribs: unknown field");
+        hall("\"ports\"", "\"platform\":{},\n  \"ports\"", "shell: a platform has no walls to shape");
+        // The hall's ports, on all four faces: the curved ones cannot connect.
+        let sides = ("rooms/hall.json", "\"size\"", "\"shell\":{\"profile\":\"vault\",\"spring\":320,\"flare\":100},\"size\"");
+        let east = ("freight.json", "\"cargo.s\"", "\"cargo.e\"");
+        rejects(&[sides, east], "maps/freight.json: connections[0][1]: `cargo.e` is in a curved side of the vault: only its two ends, +Y and -Y, can have connected ports");
     }
 
     #[test]

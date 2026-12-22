@@ -1,5 +1,9 @@
 use crate::*;
 
+// Tops of a vault's sloped lower walls and of the light strips on them.
+const SLOPE: f32 = structure::VAULT_SLOPE as f32 / 100.;
+const STRIP: f32 = (structure::VAULT_SLOPE + structure::VAULT_STRIP) as f32 / 100.;
+
 #[derive(Clone, Copy)]
 pub(super) struct Pt {
     pub(super) x: f32,
@@ -41,6 +45,15 @@ impl Mesh {
         for &k in &[[0, 1, 2, 0, 2, 3], [0, 3, 2, 0, 2, 1]][(s < 0.) as usize] {
             self.verts[self.nv] = c[k];
             self.nv += 1;
+        }
+    }
+
+    // Turn the vertices from `start` on a quarter turn about Y: what was swept
+    // along z then runs along x.
+    pub(super) fn turn(&mut self, start: usize) {
+        for v in &mut self.verts[start..self.nv] {
+            (v[0], v[2]) = (v[2], -v[0]);
+            (v[3], v[5]) = (v[5], -v[3]);
         }
     }
 }
@@ -281,22 +294,39 @@ impl State {
             ]);
         }
     }
-    pub(super) fn upper(&mut self, m: i32, strip: i32) {
-        let h = if strip != 0 { 1.12 } else { 1. };
-        self.line(RW, h, RW, WH, m);
-        self.arc(0., WH, RW, VH, 0., PI * 0.485, 12, m, 1.);
+    // Upright walls `w` from the centre line and, from `spring`, an arch that
+    // rises by `rise`. `strip` is the layer of a light strip under the walls
+    // and one along the crown, negative without them.
+    pub(super) fn upper(&mut self, [w, spring, rise]: Vec3, m: i32, strip: i32) {
+        let h = if strip >= 0 { STRIP } else { SLOPE };
+        self.line(w, h, w, spring, m);
+        self.arc(0., spring, w, rise, 0., PI * 0.485, structure::VAULT_ARC, m, 1.);
         self.arc(
             0.,
-            WH,
-            RW,
-            VH,
+            spring,
+            w,
+            rise,
             PI * 0.485,
             PI * 0.515,
             1,
-            if strip != 0 { 7 } else { m },
+            if strip >= 0 { strip } else { m },
             1.,
         );
-        self.arc(0., WH, RW, VH, PI * 0.515, PI, 12, m, 1.);
-        self.line(-RW, WH, -RW, h, m);
+        self.arc(0., spring, w, rise, PI * 0.515, PI, structure::VAULT_ARC, m, 1.);
+        self.line(-w, spring, -w, h, m);
+    }
+    // The corridor's cross-section above a deck `foot` wide from its centre
+    // line, counter-clockwise seen from +z, so normals point in.
+    pub(super) fn vault_profile(&mut self, foot: f32, arch: Vec3, [wall, slope, strip]: [i32; 3]) {
+        let w = arch[0];
+        self.line(foot, 0., w, SLOPE, slope);
+        if strip >= 0 {
+            self.line(w, SLOPE, w, STRIP, strip);
+        }
+        self.upper(arch, wall, strip);
+        if strip >= 0 {
+            self.line(-w, STRIP, -w, SLOPE, strip);
+        }
+        self.line(-w, SLOPE, -foot, 0., slope);
     }
 }

@@ -54,6 +54,20 @@ pub const PIPE: u8 = 5;
 pub const PIPE_SIDES: i32 = 10;
 /// Quads that close one end of a pipe.
 pub const PIPE_CAP: i32 = PIPE_SIDES / 2 - 1;
+/// The shell of a vaulted room along local Y over the deck `[0, size]`,
+/// `size[2]` high at the crown, with the corridor's cross-section: lower walls
+/// that slope `arg[1]` out over the first metre, upright walls in the side
+/// layer to `arg[0]`, and an arch. The slopes take the bottom layer, the light
+/// strips above them and along the crown the top layer; without strips that is
+/// negative. The deck and the end walls are records of their own. With SOLID an
+/// upright box at each edge of the deck, `arg[2]` thicker than the slope is
+/// wide, blocks the body before it reaches the curve.
+pub const VAULT: u8 = 6;
+/// Segments of the arch on each side of its crown.
+pub const VAULT_ARC: i32 = 12;
+/// Height of the sloped lower walls and of the light strips on them.
+pub const VAULT_SLOPE: i32 = 100;
+pub const VAULT_STRIP: i32 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
@@ -150,6 +164,9 @@ pub trait Sink {
     /// The surface of a round pipe inside `lo..hi`, along X if `across`, else
     /// along Y. `cap` closes its ends unless negative.
     fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8);
+    /// The curved shell of a vaulted room over the deck `lo..hi`, along X if
+    /// `across`, else along Y. See VAULT.
+    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, mat: [i8; 3]);
     /// A walkable surface over `lo..hi`, its height running from `z[0]` at the
     /// low edge of `axis` to `z[1]` at the high edge.
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize);
@@ -216,6 +233,14 @@ pub fn expand<S: Sink>(p: &Part, sink: &mut S) {
                 sink.block(lo, hi, [-1; 3], SOLID);
             }
         }
+        VAULT if S::KINDS & 1 << VAULT != 0 => {
+            let (a, b) = (p.place::<S>([0; 3]), p.place::<S>([sx, sy, sz]));
+            let (lo, hi) = ([0, 1, 2].map(|i| a[i].min(b[i])), [0, 1, 2].map(|i| a[i].max(b[i])));
+            sink.vault(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, a0, a1, p.mat);
+            for x in [-a1 - a2, sx] {
+                p.block(sink, [x, 0, 0], [x + a1 + a2, sy, sz], [-1; 3], p.flags & SOLID);
+            }
+        }
         _ => p.block(sink, [0; 3], [sx, sy, sz], p.mat, p.flags),
     }
     if p.target >= 0 {
@@ -260,6 +285,12 @@ impl Sink for Count {
 
     fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, cap: i8) {
         self.vertices += 6 * (PIPE_SIDES + if cap < 0 { 0 } else { 2 * PIPE_CAP }) as usize;
+    }
+
+    // A slope, a wall and half the arch on each side, the crown, and a strip
+    // on each side.
+    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, mat: [i8; 3]) {
+        self.vertices += 6 * (2 * (2 + VAULT_ARC) + 1 + if mat[2] < 0 { 0 } else { 2 }) as usize;
     }
 
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {

@@ -25,7 +25,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | File | Fields |
 |---|---|
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
-| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed`, `probes` |
+| `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
@@ -70,6 +70,40 @@ a deck slab, no walls, ceiling or lamp, and optional railings.
 false) are solid bars, 5 cm thick and 100 cm tall, just outside the clear area. They break only at
 connected openings. The clear height still counts in the volume checks. Platform ports
 have no `sill` or `wall`.
+
+#### Vaults
+
+`shell` gives a room the starting corridor's cross-section in place of a box
+([ADR-0082](../../docs/adr/0082-vaulted-rooms.md)). [vault-hall.json](rooms/vault-hall.json)
+has the corridor's own proportions:
+
+```json
+{
+  "version":1,"id":"vault-hall","size":[1000,1200,620],
+  "shell":{"profile":"vault","spring":320,"flare":100,"strip":true},
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300}
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `profile` | `vault`, the only one |
+| `spring` | Height where the arch starts. More than 112 and less than the room's clear height, which is the arch's peak |
+| `flare` | How far the lower walls slope out over the first 100 cm, from 0 |
+| `strip` | Light strips above the slopes and along the crown (default false) |
+
+The vault runs along the room's Y and turns with it. `size` gives the deck, where the body
+walks, so the walls stand `flare` further out on each side, and other rooms keep clear of
+them. Only the two ends, `+Y` and `-Y`, can have connected ports, and a doorway's top
+corners must fit under the arch. `shell` is inherited as a unit. A platform cannot have
+one.
+
+Details keep to the box over the deck. Each must also end below the arch at its inner
+face, the one nearest the centre line. Further out it may run into the arch. A `"span"` in
+Z ends where the inner face meets the arch.
 
 `probes` (default true, inherited along `extends`) says whether the template's rooms take
 bounce-light probes of their own. In the page, rooms without them keep the corridor's
@@ -273,7 +307,7 @@ pipe's `length` is its Y:
 | Size | Spans |
 |---|---|
 | Y | The stretch being filled, with `between` or neither |
-| Z | The host's clear height, also outside a `fill` |
+| Z | The host's clear height, also outside a `fill`. In a [vault](#vaults), up to the arch |
 | X | The host's clear width, on the ceiling only |
 
 `sides` run into the corners and `ends` stop short of them by the item's depth. A corridor's

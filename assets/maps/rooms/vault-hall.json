@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"vault-hall","size":[1000,1200,620],
+  "shell":{"profile":"vault","spring":320,"flare":100,"strip":true},
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300}
+  }
+}

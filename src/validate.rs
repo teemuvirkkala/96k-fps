@@ -153,6 +153,9 @@ impl Sink for Collect<'_> {
 
     fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, _: i8) {}
 
+    // Its upright boxes arrive as blocks.
+    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: [i8; 3]) {}
+
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
         self.g.supports.push(Support { lo, hi, z, axis });
     }
