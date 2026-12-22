@@ -48,7 +48,7 @@ The weapon casts no shadow into the world.
 - It is darker than before, as the room around it is, and takes bloom.
 - Where the muzzle reaches into a wall or crate, it is lit as at that point.
 - Without float targets (`#ldr`) it has no contact shade or glow.
-- Up to 99,864 vertices are now drawn every frame, also while standing still.
+- Up to 99,864 vertices (99,696 since #208) are now drawn every frame, also while standing still.
   Software rendering cannot predict what this costs a phone, so it **must be
   measured on one**. If it is too slow, use a mesh with less detail.
 - `npm run shot:weapon-light` checks shadow, depth and tone. `npm run

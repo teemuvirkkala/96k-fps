@@ -11,7 +11,7 @@
 | [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted; its SIMD note is replaced by ADR-0054 |
 | [ADR-0008](0008-baked-bounce-light.md) | Bounce light baked into an irradiance volume | Accepted |
 | [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted |
-| [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted; rebuilds amended by ADR-0067 |
+| [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted; rebuilds amended by ADR-0068 |
 | [ADR-0011](0011-rust-wasm.md) | Generate content with `no_std` Rust | Proposed |
 | [ADR-0012](0012-bloom.md) | Bloom from a linear scene target | Accepted |
 | [ADR-0013](0013-texture-filtering.md) | Trilinear detail, 8x AF on the arrays, no mip bias | Accepted |
@@ -68,7 +68,8 @@
 | [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted |
 | [ADR-0065](0065-glsl-minifier.md) | Minify shaders with our own parser, without touching the arithmetic | Accepted; not checked on a real phone |
 | [ADR-0066](0066-compressed-maps.md) | Offer 2048² maps as ETC2 or BC blocks | Accepted; real phones and GPUs are open |
-| [ADR-0067](0067-partial-contact-bake.md) | Bake the contact map only where footprints change | Accepted; not measured on a real phone |
+| [ADR-0067](0067-weapon-data-on-the-host.md) | Author weapon finishes as recipes and check recipes only on the host | Accepted; not checked on a real phone |
+| [ADR-0068](0068-partial-contact-bake.md) | Bake the contact map only where footprints change | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

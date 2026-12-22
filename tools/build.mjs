@@ -16,6 +16,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
 import {compileWeapons, glassAxis} from './compile-weapons.mjs';
+import {finishConstants} from './weapon-finishes.mjs';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
@@ -48,7 +49,7 @@ const features = diagnostics ? ['--features', process.argv.includes('--large') ?
 
 // Fail at the authoring path before compiling Rust. Cargo owns OUT_DIR.
 const weaponFiles = compileWeapons();
-const glass = glassAxis(resolveModes(catalog()));
+const gun = Object.entries({GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()});
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
 const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...features, '--target-dir', at('target')], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
@@ -83,7 +84,7 @@ const wasm = readFileSync(at(output + 'game.wasm'));
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = shaderSource(f)
+  const lines = gun.reduce((text, [name, value]) => text.replaceAll(name, value), shaderSource(f))
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
       .replaceAll('LAMP_COUNT', String(lamps))
       .replaceAll('CLIP_ROWS', String(layout.FRAME_CLIP_LEN / 4)).replaceAll('CLIP_BOXES', String(layout.FRAME_CLIP_LEN / 12 / lights))
@@ -91,7 +92,6 @@ const glsl = (f) => {
       .replaceAll('FILL_SIZE', `vec3(${fillSize})`).replaceAll('FILL_AT', `vec2(${constant('FILL_AT').map((v) => float(v / 100))})`)
       .replaceAll('BAY_DEPTH', float(depth))
       .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL', terminal)
-      .replaceAll('GLASS_AXIS', glass)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

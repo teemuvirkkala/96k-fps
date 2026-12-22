@@ -50,7 +50,7 @@ pub(super) const TARGETS: usize = FIXED_DOOR + 1;
 impl State {
     // Draw objects first so depth testing skips hidden shell fragments.
     // Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map
-    // when its bytes were baked again (ADR-0067).
+    // when its bytes were baked again (ADR-0068).
     pub(super) fn rebuild(&mut self) -> usize {
         let (feet, nfeet) = (self.collision.feet, self.collision.nfeet);
         self.mesh.nv = 0;
@@ -1008,7 +1008,7 @@ mod terminal {
     }
 }
 
-// The contact map is baked again only around the footprints that change (ADR-0067).
+// The contact map is baked again only around the footprints that change (ADR-0068).
 #[cfg(test)]
 mod contact {
     use super::*;

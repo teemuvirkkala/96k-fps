@@ -7,6 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {baseNames, splitrail} from '../src/splitrail.js';
 import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
+import {finishConstants} from '../tools/weapon-finishes.mjs';
 import {warp} from '../src/weapons.js';
 import {validate} from '../tools/wrc1.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
@@ -62,22 +63,68 @@ test('the production Wasm matches both reference meshes, slots and anchors', () 
   assert.ok(Math.abs(plasma[1][2] - .514596) < 1e-10);
 });
 
-test('gun.frag centres the display image on both screen blocks in every mode', () => {
-  const source = catalog();
+test('gun.frag takes the screens\' centres from the display and every mode leaves them there', () => {
+  const read = change => id => {
+    const doc = JSON.parse(readFileSync('assets/weapons/' + id + '.json'));
+    if (id === 'assemblies') change(doc.assemblies.display.filter(([, material]) => material === 9));
+    return doc;
+  };
+  let screens;
+  assert.equal(finishConstants(read(blocks => screens = blocks)).REAR_SCREEN_Y, '0.61');
   // [block, material, x, y, z, length, height, width]
-  const screens = JSON.parse(readFileSync('assets/weapons/assemblies.json')).assemblies.display.filter(([, material]) => material === 9);
-  assert.equal(screens.length, 2);
-  const [[, , , rearY, rearZ, , rearH, rearW], [, , sideX, sideY, , sideL, sideH]] = screens;
-  const shader = readFileSync('src/shaders/gun.frag', 'utf8'), n = x => String(Math.abs(x)).replace(/^0/, '');
-  assert.equal(rearZ, 0);
-  assert.ok(shader.includes(`vec2(-P.z,P.y-${n(rearY)}):vec2(-P.x-${n(sideX)},P.y-${n(sideY)})`));
+  const [[, , , , , , rearH, rearW], [, , sideX, sideY, , sideL, sideH]] = screens;
+  const moved = finishConstants(read(([rear, side]) => { rear[3] = .5; side[2] = -.4; }));
+  assert.deepEqual([moved.REAR_SCREEN_Y, moved.SIDE_SCREEN], ['0.5', 'vec2(-0.4,0.075)']);
+  assert.throws(() => finishConstants(read(([rear]) => rear[4] = .1)), /assemblies.json: the display/);
   // The 0.70 x 0.30 image leaves room for a bezel.
   for (const [w, h] of [[rearW, rearH], [sideL, sideH]]) assert.ok(w > .72 && h > .32);
-  for (const mode of resolveModes(source)) {
+  for (const mode of resolveModes(catalog())) {
     // Warps leave the screens in place, so gun.frag can use one position.
     for (const p of [[sideX - sideL / 2, sideY, .5], [sideX + sideL / 2, sideY, .5]])
       assert.deepEqual(warp(0, p, [mode]), p);
   }
+});
+
+test('finishes and carvings become GLSL, and bad data names its file and field', () => {
+  const read = id => JSON.parse(readFileSync('assets/weapons/' + id + '.json'));
+  const built = (change = () => {}) => {
+    const doc = read('finishes');
+    change(doc);
+    return finishConstants(id => id === 'finishes' ? doc : read(id));
+  };
+  assert.deepEqual(built(), finishConstants());
+  assert.equal(built().FINISH_METALNESS, '(M==0.||M==2.?0.9:M==1.||M==4.?1.:0.)');
+  assert.equal(built(s => s.finishes[4].color = [1, .5, 0]).COPPER_COLOR, 'vec3(1.,0.5,0.)');
+  assert.equal(built(s => s.carvings = []).CARVINGS, '');
+  assert.equal(built(s => s.carvings = [{face: 'back', material: 2, y: [.88, null], z: [null, .5],
+    grooves: [{center: [0, .965], half: [.262, .03], radius: .03, width: .012}],
+    screws: [{center: [-.1, .958], offset: [.315, 0], radius: .03}]}]).CARVINGS,
+  'if(back&&M==2.&&P.y>0.88&&abs(P.z)<0.5){cut(P.zy-vec2(0.,0.965),vec2(0.262,0.03),0.03,0.012);' +
+    'screw(vec2(abs(P.z+0.1)-0.315,P.y-0.958),0.03);}');
+  for (const [field, change] of [
+    ['version', s => s.version = 2],
+    ['extra', s => s.extra = 1],
+    ['finishes.3', s => delete s.finishes[3]],
+    ['finishes.6', s => s.finishes[6] = s.finishes[0]],
+    ['finishes.1.color', s => s.finishes[1].color = [1, 1]],
+    ['finishes.1.color', s => s.finishes[1].color[2] = 1.1],
+    ['finishes.2.metalness', s => s.finishes[2].metalness = '1'],
+    ['finishes.5.roughness', s => s.finishes[5].roughness = 0],
+    ['finishes.5.gloss', s => s.finishes[5].gloss = 1],
+    ['carvings', s => delete s.carvings],
+    ['carvings[1].face', s => s.carvings[1].face = 'constructor'],
+    ['carvings[0].material', s => s.carvings[0].material = 10],
+    ['carvings[2].x', s => s.carvings[2].x = [1, -1]],
+    ['carvings[2].y', s => s.carvings[2].y = [null, null]],
+    ['carvings[4].z', s => s.carvings[4].z = [-.5, null]],
+    ['carvings[4]', s => delete s.carvings[4].grooves],
+    ['carvings[0].grooves[0].center', s => s.carvings[0].grooves[0].center = [0, 9]],
+    ['carvings[0].grooves[0].half', s => s.carvings[0].grooves[0].half[0] = 0],
+    ['carvings[0].grooves[0].radius', s => s.carvings[0].grooves[0].radius = .05],
+    ['carvings[0].grooves[0].width', s => delete s.carvings[0].grooves[0].width],
+    ['carvings[3].screws[0].offset', s => s.carvings[3].screws[0].offset = [0, -.1]],
+    ['carvings[3].screws[0].radius', s => s.carvings[3].screws[0].radius = NaN],
+  ]) assert.throws(() => built(change), {message: 'Invalid weapon field finishes.json ' + field});
 });
 
 test('direct Cargo rebuilds from a catalog edit with zero and three carried attachments', t => {
@@ -195,6 +242,18 @@ test('base assemblies expand bounded repeats in order and reject invalid profile
   assert.throws(() => splitrail(ring, source), /repeat in grip/);
   source.assemblies.grip = [['ring', 0, .1, part]];
   assert.throws(() => splitrail(ring, source), /ring in grip/);
+});
+
+test('a screw row expands into its three tubes, facing away from the centre', () => {
+  const expand = row => splitrail(ring, {version: 1, order: ['grip'], assemblies: {grip: [row]}})[0];
+  assert.deepEqual(expand(['screw', -.97, -.104, .467, .037]), [
+    ['tube', 3, -.97, -.104, .467, .037, .025, 2, 16],
+    ['tube', 5, -.97, -.104, .481, .02886, .018, 2, 12],
+    ['tube', 3, -.97, -.104, .491, .01517, .012, 2, 6],
+  ]);
+  assert.deepEqual(expand(['screw', 0, 0, -.311, .054]).map(row => row[4]), [-.311, -.325, -.335]);
+  for (const bad of [[0, 0, .3], [0, 0, 0, .1], [0, 0, .3, 0], [0, 0, .3, '.1'], [0, 0, .3, .1, 0]])
+    assert.throws(() => expand(['screw', ...bad]), /screw in grip\[0\]/);
 });
 
 test('optical glass shares one axis that the build gives gun.frag', () => {

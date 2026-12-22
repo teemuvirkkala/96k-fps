@@ -18,6 +18,13 @@ const REPEAT: u8 = 8;
 const PART: u8 = 9;
 const BEVEL: u8 = 10;
 
+// The includer sets CHECK. Without it the bytes must come from
+// tools/wrc1.mjs, which has made the same checks: nothing is checked again
+// and the counting pass is skipped.
+fn check(ok: bool) -> Result<(), ()> {
+    if !CHECK || ok { Ok(()) } else { Err(()) }
+}
+
 const CAP: usize = if VERTICES == 0 || cfg!(feature = "preview-api") {
     MAX_VERTICES
 } else {
@@ -63,7 +70,7 @@ struct Ctx {
     offset: [f32; 3],
 }
 
-// Both passes follow the same instruction stream. Only the second may write.
+// Both passes of a checked generator follow the same instruction stream. Only the second may write.
 struct Pass {
     draw: bool,
     config: u8,
@@ -84,7 +91,7 @@ struct Stream<'a> {
 
 impl Stream<'_> {
     fn raw(&mut self) -> u8 {
-        if self.at >= self.end {
+        if CHECK && self.at >= self.end {
             self.bad = true;
             return 0;
         }
@@ -98,7 +105,7 @@ impl Stream<'_> {
         let mut x = 0u32;
         for shift in (0..35).step_by(7) {
             let b = self.raw();
-            if shift == 28 && b > 15 {
+            if CHECK && shift == 28 && b > 15 {
                 break;
             }
             x |= ((b & 127) as u32) << shift;
@@ -106,7 +113,11 @@ impl Stream<'_> {
                 // Zigzag above a flag bit for multiples of 100 stored divided.
                 let z = x >> 1;
                 let n = (z >> 1) as i32 ^ -((z & 1) as i32);
-                if let Some(n) = n.checked_mul(if x & 1 == 0 { 1 } else { 100 }) {
+                let scale = if x & 1 == 0 { 1 } else { 100 };
+                if !CHECK {
+                    return (n * scale) as f32 * 0.00001;
+                }
+                if let Some(n) = n.checked_mul(scale) {
                     if (-800000..=800000).contains(&n) {
                         return n as f32 * 0.00001;
                     }
@@ -134,13 +145,14 @@ fn valid_header(bytes: &[u8]) -> Result<usize, ()> {
     Ok(bytes.len() - 1)
 }
 
-fn add(counts: &mut Pass, vertices: usize) -> Result<(), ()> {
-    counts.vertices = counts.vertices.checked_add(vertices).ok_or(())?;
-    if counts.vertices > CAP {
-        return Err(());
-    }
+// Only a checked generator counts first, so elsewhere the test folds away.
+fn drawing(pass: &Pass) -> bool {
+    !CHECK || pass.draw
+}
 
-    Ok(())
+fn add(counts: &mut Pass, vertices: usize) -> Result<(), ()> {
+    counts.vertices += vertices;
+    check(counts.vertices <= CAP)
 }
 
 // A bore replaces the two cap fans with annuli and adds an inner wall.
@@ -302,9 +314,7 @@ unsafe fn walk(
     mut ctx: Ctx,
     pass: &mut Pass,
 ) -> Result<(), ()> {
-    if depth > bytes[5] {
-        return Err(());
-    }
+    check(depth <= bytes[5])?;
     let mut r = Stream {
         bytes,
         at: start,
@@ -313,9 +323,7 @@ unsafe fn walk(
     };
     while r.at < end {
         pass.operations += 1;
-        if pass.operations > 65535 {
-            return Err(());
-        }
+        check(pass.operations <= 65535)?;
         let op = r.raw();
         match op {
             MATERIAL..=55 => {
@@ -332,17 +340,16 @@ unsafe fn walk(
                     to: r.q(),
                     amount: r.q(),
                 };
-                if r.bad
-                    || pass.transforms >= MAX_TRANSFORMS
-                    || depth != 0
-                    || w.config as usize >= SLOTS
-                    || w.kind > 1
-                    || w.axis > 2
-                    || w.along > 2
-                    || w.from == w.to
-                {
-                    return Err(());
-                }
+                check(
+                    !r.bad
+                        && pass.transforms < MAX_TRANSFORMS
+                        && depth == 0
+                        && (w.config as usize) < SLOTS
+                        && w.kind <= 1
+                        && w.axis <= 2
+                        && w.along <= 2
+                        && w.from != w.to,
+                )?;
                 pass.warps[pass.transforms] = w;
                 pass.transforms += 1;
             }
@@ -361,9 +368,7 @@ unsafe fn walk(
                     z = r.q() * ctx.sign;
                     d = r.q();
                     e = r.q();
-                    if !(3..=64).contains(&n) {
-                        return Err(());
-                    }
+                    check((3..=64).contains(&n))?;
                     for p in xy.iter_mut().take(n) {
                         for x in p {
                             *x = r.q();
@@ -377,9 +382,7 @@ unsafe fn walk(
                     let h = r.q();
                     d = r.q();
                     e = r.q();
-                    if w <= 0. || h <= 0. {
-                        return Err(());
-                    }
+                    check(w > 0. && h > 0.)?;
                     if op == BLOCK {
                         let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
                         xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
@@ -414,14 +417,10 @@ unsafe fn walk(
                         axis -= 4;
                         hole = true;
                         bore = r.q();
-                        if bore <= 0. || bore >= rad - e {
-                            return Err(());
-                        }
+                        check(bore > 0. && bore < rad - e)?;
                     }
                     walls = SMOOTH;
-                    if r.bad || rad <= 0. || axis > 2 || !(3..=64).contains(&n) {
-                        return Err(());
-                    }
+                    check(!r.bad && rad > 0. && axis <= 2 && (3..=64).contains(&n))?;
                     // In-plane coordinates of the ring, then the centre along the axis.
                     let (u, v) = [(1, 2), (0, 2), (0, 1)][axis as usize];
                     let ring = profile(n, rad);
@@ -431,11 +430,9 @@ unsafe fn walk(
                     }
                     z = c[axis as usize];
                 }
-                if r.bad || d <= 0. || e < 0. {
-                    return Err(());
-                }
+                check(!r.bad && d > 0. && e >= 0.)?;
                 add(pass, plate_vertices(n, e > 0., hole))?;
-                if pass.draw {
+                if drawing(pass) {
                     let m = ctx.material as f32 + ctx.group as f32 * 10.;
                     emit_plate(m, &xy, &inner, hole, n, z, d, e, axis, walls, ctx);
                 }
@@ -449,11 +446,9 @@ unsafe fn walk(
                     }
                     p[2] *= ctx.sign;
                 }
-                if r.bad || rad <= 0. {
-                    return Err(());
-                }
+                check(!r.bad && rad > 0.)?;
                 add(pass, 32 * 10 * 6)?;
-                if pass.draw {
+                if drawing(pass) {
                     emit_cable(ctx.material as f32 + ctx.group as f32 * 10., rad, keys, ctx);
                 }
             }
@@ -465,23 +460,21 @@ unsafe fn walk(
                 let mut copies = 1;
                 match op {
                     MIRROR => copies = 2,
-                    REPEAT if (1..=MAX_REPEAT).contains(&arg) => {
+                    REPEAT => {
+                        check((1..=MAX_REPEAT).contains(&arg))?;
                         copies = arg;
                         for x in &mut step {
                             *x = r.q();
                         }
                         step[2] *= ctx.sign;
                     }
-                    PART if (arg as usize) < SLOTS => {}
-                    _ => return Err(()),
+                    _ => check((arg as usize) < SLOTS)?,
                 }
                 let len = r.u16();
                 let next = r.at + len;
-                if r.bad || len == 0 || next > end {
-                    return Err(());
-                }
+                check(!r.bad && len > 0 && next <= end)?;
                 let start = pass.vertices;
-                if pass.draw && op == PART && BASE == 0 {
+                if drawing(pass) && op == PART && BASE == 0 {
                     BASE = start;
                 }
                 for i in 0..copies {
@@ -493,7 +486,7 @@ unsafe fn walk(
                     }
                     walk(bytes, r.at, next, depth + 1, child, pass)?;
                 }
-                if pass.draw && op == PART {
+                if drawing(pass) && op == PART {
                     normals(start, pass.vertices);
                     if arg != pass.config {
                         collapse(start, pass.vertices);
@@ -501,8 +494,7 @@ unsafe fn walk(
                 }
                 r.at = next;
             }
-            END => return Err(()),
-            _ => return Err(()),
+            _ => check(false)?,
         }
     }
     Ok(())
@@ -645,7 +637,7 @@ unsafe fn smooth(s: usize, e: usize) {
 }
 
 unsafe fn run(bytes: &[u8], config: usize, draw: bool) -> Result<Pass, ()> {
-    let end = valid_header(bytes)?;
+    let end = if CHECK { valid_header(bytes)? } else { bytes.len() - 1 };
     let mut pass = Pass {
         draw,
         config: config as u8,
@@ -682,7 +674,7 @@ fn validate(bytes: &[u8]) -> Result<usize, ()> {
 }
 
 unsafe fn generate(bytes: &[u8], config: usize) -> usize {
-    if config >= SLOTS || validate(bytes).is_err() {
+    if config >= SLOTS || CHECK && validate(bytes).is_err() {
         return 0;
     }
     COUNT = 0;
@@ -708,7 +700,7 @@ unsafe fn generate(bytes: &[u8], config: usize) -> usize {
 
 #[cfg(feature = "preview-api")]
 unsafe fn generate_with_omit(bytes: &[u8], config: usize, omit: &[(usize, usize, usize)]) -> usize {
-    if config >= SLOTS || validate(bytes).is_err() {
+    if config >= SLOTS || CHECK && validate(bytes).is_err() {
         return 0;
     }
     COUNT = 0;

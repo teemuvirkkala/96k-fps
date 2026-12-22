@@ -1,4 +1,4 @@
-# ADR-0067: Bake the contact map only where footprints change
+# ADR-0068: Bake the contact map only where footprints change
 
 **Status:** Accepted (#229). Amends [ADR-0010](0010-contact-map.md), which baked the whole map
 on every rebuild. Not measured on a real phone.
@@ -29,4 +29,4 @@ each time.
 - Two changes far apart in one rebuild bake everything between them. No action does that today.
 - A moving object with a footprint would bake and upload on every frame it moves. It still needs
   contact of its own, as ADR-0010 says.
-- The page grows by 352 bytes.
+- The page grows by 350 bytes.

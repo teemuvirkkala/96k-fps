@@ -269,7 +269,9 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). It is drawn in
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
+carved grooves are [recipe data](../../assets/weapons/finishes.json)
+([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
 the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Its cost on a real phone
@@ -515,8 +517,8 @@ they meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). A 256
 top-down map of 5 cm texels, baked from their footprints, holds the signed distance to the
 nearest foot on the floor and on a box, and the height of the surface. `room.frag` reads it
 once per pixel and scales the bounce light from 0.3 at the contact to 1 at 20 cm. Since
-0.38.1-alpha a world change bakes only the part around footprints that changed
-([ADR-0067](../adr/0067-partial-contact-bake.md)).
+0.38.2-alpha a world change bakes only the part around footprints that changed
+([ADR-0068](../adr/0068-partial-contact-bake.md)).
 
 Since 0.3.13-alpha `cuboid` can chamfer a box's four vertical edges at 45 degrees (flags
 `BV`, 2 cm, and `BV2`, 4 cm, at most a quarter of the narrower side). The sides are trimmed,

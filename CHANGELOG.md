@@ -2,11 +2,19 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.2-alpha
+
+- Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0068](docs/adr/0068-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.
+- The contact map is byte for byte the same.
+- The page grows by 350 bytes to 60,012.
+
 ## 0.38.1-alpha
 
-- Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0067](docs/adr/0067-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.
-- The contact map is byte for byte the same.
-- The page grows by 352 bytes to 60,350.
+- Move the weapon's finishes, grooves and carved screws from `gun.frag` to `assets/weapons/finishes.json` (#208, [ADR-0067](docs/adr/0067-weapon-data-on-the-host.md)). The build checks them, names the bad file and field, and takes the screens' centres from the display blocks. The gun's pixels are unchanged.
+- Skip the runtime checks of the embedded weapon recipe in the page. Tests and the preview API keep them.
+- Add a `screw` row for the three tubes of each modelled screw, and share the shader's stripe filter.
+- Remove a block that was listed twice on each side: 99,696 of 100,000 vertices.
+- The page shrinks by 336 bytes to 59,662.
 
 ## 0.38.0-alpha
 
