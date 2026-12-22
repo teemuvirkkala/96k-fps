@@ -112,7 +112,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   };
   const pause = button('II', showMenu, bar);
   pause.setAttribute('aria-label', 'Pause');
-  const action = button('', () => e.interact(), navigator.maxTouchPoints ? document.body : bar);
+  const interact = () => e.interact(performance.now());
+  const action = button('', interact, navigator.maxTouchPoints ? document.body : bar);
   if (navigator.maxTouchPoints) action.className = 'door';
   action.hidden = true;
   const cancel = button('Cancel', () => abort(), bar);
@@ -124,6 +125,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   // EVENT_SECONDARY, and button 0 no bit at all.
   // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
   // scopeHeld pairs a forwarded secondary press with its release.
+  // steered is what Rust last heard from steer(), and stopped whether its clock is.
+  let steered = '0,0,0', away = false, stopped = false;
   let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
   // Accessory bits follow src/weapon-data.js: 0 flashlight, 1 scope.
   const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, scopes = () => e.weapon_accessory(1);
@@ -141,10 +144,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   rotate.hidden = !portrait?.matches;
   if (portrait) portrait.onchange = () => {
     rotate.hidden = !portrait.matches;
-    if (portrait.matches) {
-      reset();
-      resetStats();
-    }
+    if (portrait.matches) reset();
+    sync();
   };
   async function landscape() {
     if (!navigator.maxTouchPoints) return;
@@ -158,8 +159,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     startup: add('p', menu),
     audio, touches, count: 30, capacity: 30, cooling: 0, slot: 0,
     light: false, inspect: false, hud: true, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
-    get movement() { return movement | latched; },
-    get paused() { return menu.open || !rotate.hidden; },
+    get paused() { return menu.open || !rotate.hidden || away || !!document.hidden; },
     setDoorPrompt(value) {
       if (prompt == value) return;
       prompt = value;
@@ -179,6 +179,22 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       return charge;
     },
   };
+  // Rust's clock stops while anything pauses the game, and hears each change once.
+  function sync() {
+    if (stopped == input.paused) return;
+    stopped = !stopped;
+    if (stopped) e.pause(performance.now());
+    else e.resume(performance.now());
+    resetStats();
+  }
+  // Rust hears the held directions and the stick when they change.
+  function steer() {
+    const t = Object.values(touches).find(t => t[4]);
+    const held = [movement | latched, t ? (t[0] - t[2]) / 50 : 0, t ? (t[3] - t[1]) / 50 : 0];
+    if (steered == held) return;
+    steered = '' + held;
+    e.walk(...held, performance.now());
+  }
   // Input only presents Rust's answer.
   const send = kind => {
     input.dirty = true;
@@ -203,6 +219,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   function latch(bits) {
     latched = bits;
     directions.forEach((b,i) => b.setAttribute('aria-pressed', !!(bits & 1 << i)));
+    steer();
   }
   button('Stop', () => latch(0), pad);
   for (const [name,x,y] of [['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]]) {
@@ -318,8 +335,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     for (const key in keys) keys[key] = 0;
     held.fill(0);
     movement = 0;
-    latch(0);
     for (const id in touches) delete touches[id];
+    latch(0);
     owner = null;
     scopeHeld = false;
     abort();
@@ -330,14 +347,26 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (tap) fire.textContent = fireLabel();
     send(EVENT_RESET);
   }
-  window.onblur = window.onpagehide = reset;
-  document.onvisibilitychange = () => { if (document.hidden) reset(); };
+  window.onpagehide = reset;
+  window.onblur = () => {
+    reset();
+    away = true;
+    sync();
+  };
+  const back = window.onfocus = () => {
+    away = false;
+    sync();
+  };
+  document.onvisibilitychange = () => {
+    if (document.hidden) reset();
+    sync();
+  };
   function showMenu() {
     if (menu.open) return;
     reset();
-    resetStats();
     if (document.pointerLockElement) document.exitPointerLock();
     menu.showModal();
+    sync();
     option.focus();
   }
   document.onpointerlockchange = () => {
@@ -352,6 +381,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     try { localStorage.trigger = JSON.stringify([tap]); } catch {}
     layout();
     menu.close();
+    sync();
     announce(tap ? 'Tap controls' : 'Drag Fire to aim');
     c.focus();
     if (relock && !tap) c.requestPointerLock()?.catch(() => {});
@@ -394,6 +424,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     }
   };
   window.onkeydown = (ev) => {
+    back(); // input proves the focus, even without its event
     const playing = !ev.target || ev.target == c || ev.target == document.body;
     if (ev.code == 'Escape' || (ev.code == 'KeyP' && (menu.open || playing))) {
       ev.preventDefault();
@@ -409,12 +440,14 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     const bit = bindings[ev.code];
     if (bit !== undefined && !keys[ev.code] && ++held[bit] == 1) movement |= 1 << bit;
     keys[ev.code] = 1;
-    if (ev.code == 'KeyE' && !ev.repeat) e.interact();
+    steer();
+    if (ev.code == 'KeyE' && !ev.repeat) interact();
   };
   window.onkeyup = (ev) => {
     const bit = bindings[ev.code];
     if (keys[ev.code] && bit !== undefined && --held[bit] == 0) movement &= ~(1 << bit);
     keys[ev.code] = 0;
+    steer();
   };
   // Pointer and touch movement reaches Rust at once, in radians at 1x, with
   // its timestamp. Rust divides by the scope's zoom at that time.
@@ -432,6 +465,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   // Track roles by origin. Pointer IDs (including zero) can arrive in any order.
   let triggerId;
   function begin(ev, surface) {
+    back();
     if (input.paused || ev.button || surface == fire && tap) return;
     audio.unlock();
     if (surface == c && ev.pointerType == 'mouse') {
@@ -480,6 +514,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     }
     t[0] = x;
     t[1] = y;
+    steer();
   }
   function finish(ev, up) {
     const id = ev.pointerId, t = touches[id];
@@ -487,6 +522,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (up) move(ev);
     delete touches[id];
     if (t[4]) stick.hidden = true;
+    steer();
     if (owner !== fire || id !== triggerId) return;
     if (!up || cancel.className.includes('armed')) return abort();
     send(powerAtStart ? EVENT_SECONDARY : EVENT_PRESS);
@@ -501,5 +537,6 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     surface.onpointercancel = surface.onlostpointercapture = ev => finish(ev,false);
   }
   if (!seen && navigator.maxTouchPoints) showMenu();
+  sync();
   return input;
 }

@@ -12,3 +12,44 @@ Object.assign(globalThis, layout);
 export const frameOf = (e) => new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
 // The camera rows and eye at its start, which rays take: 19 floats.
 export const rayOf = (e) => frameOf(e).subarray(0, layout.FRAME_EYE_START + 3);
+
+// Drives an instance on a page clock of the test's own, `now` in milliseconds.
+// After a hitch Rust drops what passed beyond 250 ms, so `to` crosses longer
+// waits in small pieces: resuming a clock that runs changes nothing else.
+export function drive(raw, now = 0) {
+  let paused = false;
+  const to = (at) => {
+    while (!paused && at - now > 200) raw.resume(now += 200);
+    return now = Math.max(now, at);
+  };
+  raw.resume(now);
+  return {
+    ...raw, raw, to,
+    get now() { return now; },
+    // A new game starts its clock at the present.
+    init(side) {
+      const count = raw.init(side);
+      raw.resume(now);
+      paused = false;
+      return count;
+    },
+    // One frame at `at`: the weapon's state, packed as STATE_*.
+    draw: (at = now, aspect = 1) => raw.frame(to(at), aspect),
+    // Turn, then hold the keys and the stick for `seconds` and draw one frame.
+    // The eye is drawn up to a tick (3.75 cm at walking speed) behind the feet.
+    step(seconds, keys, x, y, yaw = 0, pitch = 0, aspect = 1) {
+      raw.walk(keys, x, y, now);
+      raw.look(yaw, pitch, now);
+      return raw.frame(to(now + seconds * 1000), aspect);
+    },
+    // Draw a frame after standing still for a tick: the eye catches up.
+    settle: () => raw.frame((raw.walk(0, 0, 0, now), to(now + 10)), 1),
+    walk: (keys, x, y, at = now) => raw.walk(keys, x, y, to(at)),
+    look: (x, y, at = now) => raw.look(x, y, to(at)),
+    interact: (at = now) => raw.interact(to(at)),
+    pause: (at = now) => { raw.pause(to(at)); paused = true; },
+    resume: (at = now) => { raw.resume(to(at)); paused = false; },
+    weapon_event: (kind, at = now) => raw.weapon_event(kind, to(at)),
+    weapon_select: (slot, at = now) => raw.weapon_select(slot, to(at)),
+  };
+}

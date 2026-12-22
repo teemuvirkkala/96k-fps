@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.42.0-alpha
+
+- The game plays the same at every frame rate (#231, [ADR-0077](docs/adr/0077-game-clock.md)). Rust keeps one clock and moves the player, the lift, bolts and the speed boost in ticks of 1/120 s. Walks end in the same place, bit for bit.
+- Pausing stops everything: reloads, charges and cooldowns no longer go on behind the menu. Losing focus, hiding the page and turning a phone to portrait pause the game too, and it goes on when you return.
+- After a hitch every system catches up by the same 250 ms. Bolts and reloads no longer run ahead of the player.
+- Movement, the stick and doors reach Rust when they change, with their own times.
+- The generated content is byte for byte the same.
+- The page grows by 668 bytes to 61,399.
+
 ## 0.41.0-alpha
 
 - Themes can fill walls and ceilings with repeated parts that fit any room size (#219, [ADR-0076](docs/adr/0076-fill-walls-by-room-size.md)). `fill` spaces copies evenly, fills the gaps between them or covers each stretch free of doorways, and fixture boxes can `"span"` the space they are given. `npm run maps` lists every copy left out and why.

@@ -25,7 +25,8 @@ for (const [feature, side] of [['diagnostics', 512], ['large-maps', 1024]]) {
     e.init();
     assert.equal(e.texture_size(), side);
     assert.notEqual(e.ptr(7), e.ptr(6));
-    e.frame(0, 0, 4.15, 2.4, 1.27, .82, 16 / 9);
+    e.pose(4.15, 2.4, 1.27, .82, 0);
+    e.frame(0, 16 / 9);
     const frame = frameOf(e);
     assert.deepEqual(Array.from(frame.slice(16, 19)), [Math.fround(4.15), Math.fround(1.65), Math.fround(2.4)]);
     assert.ok(frame.slice(0, 16).every(Number.isFinite), 'fixed camera pose is finite');

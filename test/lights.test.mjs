@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {names as exported, readable} from './page.mjs';
+import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // The light slots of the packed page (#217, ADR-0064), walked with the real
@@ -24,7 +25,7 @@ const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'pass
   'cargo 1', 'cargo 2', 'strip a', 'strip b', 'fork', 'join', 'vault', 'a', 'node', 'store', 'b'];
 
 function game() {
-  const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
   e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), LENGTH);
   // [light, live power, casts shadows, broken] per slot; light -1 when empty.
@@ -33,7 +34,7 @@ function game() {
     return [f[row + 11], f[layout.FRAME_LIGHTS_START + BANK + i * 4 + 3], f[row + 9], f[row + 10]];
   });
   const lit = () => slots().filter(s => s[1] > 0).map(s => names[s[0]]).sort();
-  const wait = () => { for (let i = 0; i < 12; i++) e.frame(.05, 0, 0, 0, 0, 0, 1); };
+  const wait = () => { for (let i = 0; i < 12; i++) e.step(.05, 0, 0, 0, 0, 0, 1); };
   return {e, f, slots, lit, wait};
 }
 
@@ -41,7 +42,7 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
   const {e, f, slots, lit, wait} = game();
   let last = null, worst = 0;
   const step = (x, y) => {
-    e.frame(.05, 0, x, y, 0, 0, 1);
+    e.step(.05, 0, x, y, 0, 0, 1);
     const now = slots();
     last?.forEach(([light, power], i) => {
       // The failing tube (3) really does switch.
@@ -114,10 +115,10 @@ test('a shot corridor lamp goes dark alone, in its slot and in its diffuser', ()
   // Aim at panel C (light 2) from the spawn point.
   const lamp = [0, 1, 2].map(k => e.light_at(2, k));
   const d = lamp.map((v, k) => v - f[16 + k]);
-  e.frame(0, 0, 0, 0, Math.atan2(d[0], -d[2]), -Math.atan2(d[1], Math.hypot(d[0], d[2])), 1);
+  e.step(0, 0, 0, 0, Math.atan2(d[0], -d[2]), -Math.atan2(d[1], Math.hypot(d[0], d[2])), 1);
   assert.equal(e.shoot(...CHARGED) > 0, true);
   assert.equal(e.broken_lights(), 1 << 2);
-  e.frame(0, 0, 0, 0, 0, 0, 1);
+  e.step(0, 0, 0, 0, 0, 0, 1);
   const after = slots(), dark = glow();
   before.forEach(([light, power], i) => {
     const now = after.find(s => s[0] == light);

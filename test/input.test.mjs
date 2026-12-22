@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import {createInput} from '../src/input.js';
 import {weapons} from '../src/weapons.js';
 import {readFileSync} from 'node:fs';
-import './frame.mjs';
+import {drive} from './frame.mjs';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
-function setup(t, engine, storage) {
+function setup(t, engine, storage, page = {}) {
   const elements = [];
   let time = 0;
   const fields = {};
@@ -20,7 +20,7 @@ function setup(t, engine, storage) {
   });
   const canvas = element();
   const env = {
-    window: {}, performance: {now: () => time}, localStorage: {trigger: "[false,false]", ...storage}, navigator: {maxTouchPoints: 2}, innerWidth: 800,
+    window: page, performance: {now: () => time}, localStorage: {trigger: "[false,false]", ...storage}, navigator: {maxTouchPoints: 2}, innerWidth: 800,
     document: {createElement: element, body: {append: (...nodes) => elements.push(...nodes)},
       fullscreenElement: canvas, pointerLockElement: null},
   };
@@ -29,8 +29,9 @@ function setup(t, engine, storage) {
     Object.defineProperty(globalThis, key, {configurable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  // Look deltas Rust receives: [yaw, pitch, at], radians at 1x.
-  const events = [], looks = [], stats = [];
+  // Look deltas Rust receives: [yaw, pitch, at], radians at 1x. Held movement:
+  // [keys, stick right, stick forward, at]. Clock changes: [name, at].
+  const events = [], looks = [], stats = [], walks = [], clock = [];
   // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
   // Field 13 lists accessories: bit 0 flashlight, bit 1 scope.
   const rules = [[30, 10, 3000, 3000, 0, 700, 1], [30, 0, 3000, 0, 900, 700, 3], [30, 0, 3000, 0, 1500, 900, 15]];
@@ -39,7 +40,8 @@ function setup(t, engine, storage) {
   // `answer` overrides the next result, for example 4 for too little energy.
   let slot = 0;
   const reply = {answer: 0};
-  const input = createInput(canvas, {interact: () => events.push(['door']),
+  const input = createInput(canvas, {interact: at => events.push(['door', at]),
+    walk: (...held) => walks.push(held), pause: at => clock.push(['pause', at]), resume: at => clock.push(['resume', at]),
     weapon_event: (...event) => {
       events.push(event);
       const answer = reply.answer;
@@ -51,7 +53,8 @@ function setup(t, engine, storage) {
     weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true),
     look: (...l) => looks.push(l), ...engine}, '0', '', '', undefined, undefined, on => stats.push(on));
   const button = name => elements.find(el => el.textContent === name);
-  return {canvas, input, button, fire: button('Fire\nNormal'), fields, stats, tick: ms => time += ms, events, reply, accessories, looks,
+  return {canvas, input, button, fire: button('Fire\nNormal'), fields, stats, tick: ms => time += ms, events, reply, accessories, looks, walks, clock,
+    keys: () => walks.at(-1)?.[0] ?? 0,
     look: () => looks.reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0])};
 }
 
@@ -59,7 +62,7 @@ const pointer = (pointerId, clientX = 0, clientY = 0) =>
   ({pointerId, pointerType: 'touch', button: 0, clientX, clientY, preventDefault() {}});
 
 test('blur clears held keys, stick, look deltas and mouse fire without release events', t => {
-  const {canvas, input, events, looks} = setup(t);
+  const {canvas, input, events, looks, keys, walks} = setup(t);
   window.onkeydown({code: 'KeyW'});
   canvas.onpointerdown(pointer(1, 100, 100));
   canvas.onpointermove(pointer(1, 100, 40));
@@ -68,34 +71,35 @@ test('blur clears held keys, stick, look deltas and mouse fire without release e
   document.pointerLockElement = canvas;
   window.onmousemove({movementX: 10, movementY: 10});
   canvas.onmousedown({button: 0});
-  assert.ok(input.movement & 4 && input.touches[1] && looks.length == 2);
+  assert.ok(keys() & 4 && walks.at(-1)[2] > 0 && looks.length == 2);
   assert.equal(events.at(-1)[0], 1);
+  const before = walks.length;
   window.onblur();
-  assert.equal(input.movement, 0);
+  assert.deepEqual(walks.slice(before), [[0, 0, 0, 0]], 'everything held ends in one call');
   assert.deepEqual(Object.keys(input.touches), []);
   canvas.onpointermove(pointer(2, 680, 150));
   assert.equal(looks.length, 2, 'a released touch no longer aims');
   assert.equal(events.at(-1)[0], 8);
   window.onkeydown({code: 'KeyW'});
-  assert.ok(input.movement & 4);
+  assert.ok(keys() & 4);
 });
 
 test('movement aliases share an action until the last held key is released', t => {
-  const {input} = setup(t);
+  const {keys} = setup(t);
   window.onkeydown({code: 'KeyD'});
   window.onkeydown({code: 'ArrowRight'});
-  assert.equal(input.movement, 1);
+  assert.equal(keys(), 1);
   window.onkeyup({code: 'KeyD'});
-  assert.equal(input.movement, 1);
+  assert.equal(keys(), 1);
   window.onkeyup({code: 'ArrowRight'});
-  assert.equal(input.movement, 0);
+  assert.equal(keys(), 0);
   window.onkeydown({code: 'ArrowUp'});
   window.onkeydown({code: 'KeyW'});
-  assert.equal(input.movement, 4);
+  assert.equal(keys(), 4);
   window.onblur();
-  assert.equal(input.movement, 0);
+  assert.equal(keys(), 0);
   window.onkeyup({code: 'KeyW'});
-  assert.equal(input.movement, 0);
+  assert.equal(keys(), 0);
 });
 
 test('pointer cancellation clears a movement stick touch', t => {
@@ -108,7 +112,7 @@ test('pointer cancellation clears a movement stick touch', t => {
 });
 
 test('pause and resume discard a queued charged shot and movement', t => {
-  const {input, fire, events, tick, button} = setup(t);
+  const {input, fire, events, tick, button, keys} = setup(t);
   button('Power\nNormal').onclick();
   window.onkeydown({code: 'KeyA'});
   fire.onpointerdown(pointer(1));
@@ -119,7 +123,7 @@ test('pause and resume discard a queued charged shot and movement', t => {
   window.onkeydown(pause);
   assert.ok(input.paused);
   window.onkeydown(pause);
-  assert.ok(!input.paused && !(input.movement & 2));
+  assert.ok(!input.paused && !(keys() & 2));
   assert.equal(events.at(-1)[0], 8);
 });
 
@@ -186,7 +190,7 @@ test('Normal waits for release and fires once even after a long hold', t => {
 });
 
 test('tap controls let one pointer move and aim during a charge', t => {
-  const {input, fields, events, button, tick, looks} = setup(t);
+  const {fields, events, button, tick, looks, keys} = setup(t);
   button('II').onclick();
   fields.input.checked = true;
   button('Resume').onclick();
@@ -194,12 +198,12 @@ test('tap controls let one pointer move and aim during a charge', t => {
   button('Power\nNormal').onclick();
   button('Fire High Power').onclick({detail:1});
   button('→').onclick();
-  assert.ok(input.movement & 4);
+  assert.ok(keys() & 4);
   assert.deepEqual(looks, [[.06, 0, 0]], 'one unscaled step; Rust applies the zoom');
   tick(3000);
   button('Release High Power').onclick({detail:0});
   button('Stop').onclick();
-  assert.equal(input.movement,0);
+  assert.equal(keys(),0);
   assert.deepEqual(events.map(x => x[0]), [8,3,2]);
   window.onblur();
   assert.equal(button('Power\nHigh Power')['aria-pressed'], 'true');
@@ -385,14 +389,14 @@ test('the active mode\'s accessories decide whether Light works', t => {
   assert.equal(input.light, true);
 });
 
+const rust = () => drive(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports);
+
 // The issue's mixed-mode example through real input handlers and the
 // production Wasm rules: Rust answers, the status line presents.
 for (const device of ['mouse', 'drag', 'tap']) {
   test('mixed modes share energy through ' + device + ' input', t => {
-    const w = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
-    const engine = {weapon_event: w.weapon_event, weapon_rule: w.weapon_rule,
-      weapon_select: w.weapon_select, weapon_accessory: w.weapon_accessory, look: w.look};
-    const {input, button, canvas, fields, fire, tick} = setup(t, engine);
+    const w = rust();
+    const {input, button, canvas, fields, fire, tick} = setup(t, w);
     if (device == 'tap') {
       button('II').onclick();
       fields.input.checked = true;
@@ -400,7 +404,7 @@ for (const device of ['mouse', 'drag', 'tap']) {
     }
     document.pointerLockElement = canvas;
     const view = () => {
-      const bits = w.weapon_update(performance.now()), hud = w.weapon_hud();
+      const bits = w.draw(performance.now()), hud = w.weapon_hud();
       return [bits >>> 22 & 127, hud & 255, hud >> 8, bits >>> 10 & 1];
     };
     const status = () => input.feedback(performance.now(), ...view().slice(1), 0) ?? 0;
@@ -460,12 +464,11 @@ for (const device of ['mouse', 'drag', 'tap']) {
 
 // Issue #230: Rust fires on acceptance, so Cancel must act before the release.
 test('on touch, Cancel or blur before release fires nothing and costs nothing in Rust', t => {
-  const w = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
+  const w = rust();
   w.init(256);
-  w.frame(0, 0, 0, 0, 0, 0, 2);
-  const {weapon_event, weapon_rule, weapon_select, weapon_accessory, look} = w;
-  const {button, fire, tick} = setup(t, {weapon_event, weapon_rule, weapon_select, weapon_accessory, look});
-  const state = () => [w.weapon_update(performance.now()) >>> 22 & 127, w.projectile_count()];
+  w.draw(0, 2);
+  const {button, fire, tick} = setup(t, w);
+  const state = () => [w.draw(performance.now(), 2) >>> 22 & 127, w.projectile_count()];
   const press = () => (fire.onpointerdown(pointer(1, 600, 100)), tick(3000));
   for (const power of ['Normal', 'High Power']) {
     if (power != 'Normal') button('Power\nNormal').onclick();
@@ -482,4 +485,90 @@ test('on touch, Cancel or blur before release fires nothing and costs nothing in
   press();
   fire.onpointerup(pointer(1, 600, 100));
   assert.deepEqual(state(), [20, 1], 'a release fires');
+});
+
+// Issue #231: Rust owns the clock and hears each change of what the player
+// holds once, with its own time.
+test('keys, latches and the stick reach Rust once per change', t => {
+  const {canvas, button, fields, tick, walks, events, input} = setup(t);
+  tick(5); window.onkeydown({code: 'KeyW'});
+  tick(5); window.onkeydown({code: 'KeyW', repeat: true});
+  tick(5); window.onkeydown({code: 'ArrowUp'});
+  tick(5); window.onkeyup({code: 'KeyW'});
+  tick(5); window.onkeyup({code: 'ArrowUp'});
+  assert.deepEqual(walks.splice(0), [[4, 0, 0, 5], [0, 0, 0, 25]], 'aliases and repeats change nothing');
+  canvas.onpointerdown(pointer(1, 100, 100));
+  assert.deepEqual(walks, [], 'a stick at rest is not a change');
+  tick(5); canvas.onpointermove(pointer(1, 125, 60));
+  canvas.onpointermove(pointer(1, 125, 60));
+  tick(5); window.onkeydown({code: 'KeyD'});
+  tick(5); canvas.onpointerup(pointer(1, 125, 60));
+  tick(5); window.onkeyup({code: 'KeyD'});
+  assert.deepEqual(walks.splice(0), [[0, .5, .8, 30], [1, .5, .8, 35], [1, 0, 0, 40], [0, 0, 0, 45]]);
+  tick(5); window.onkeydown({code: 'KeyE'});
+  window.onkeydown({code: 'KeyE', repeat: true});
+  input.setDoorPrompt(1);
+  tick(5); button('Open').onpointerdown(pointer(2));
+  button('Open').onclick({detail: 1});
+  assert.deepEqual(events.filter(x => x[0] == 'door'), [['door', 50], ['door', 55]]);
+  button('II').onclick();
+  fields.input.checked = true;
+  button('Resume').onclick();
+  tick(5); button('Forward').onclick();
+  tick(5); button('Left').onclick();
+  tick(5); button('Stop').onclick();
+  assert.deepEqual(walks, [[4, 0, 0, 60], [6, 0, 0, 65], [0, 0, 0, 70]]);
+});
+
+test('menu, blur, a hidden page and portrait stop the clock together and once', t => {
+  const portrait = {matches: false};
+  const {input, button, clock, walks, tick} = setup(t, undefined, undefined, {matchMedia: () => portrait});
+  const turn = matches => { portrait.matches = matches; portrait.onchange(); };
+  const hide = hidden => { document.hidden = hidden; document.onvisibilitychange(); };
+  const changed = (expected, what) => {
+    assert.deepEqual(clock.splice(0), expected, what);
+    tick(10);
+  };
+  tick(10);
+  changed([], 'it runs from the start');
+  window.onkeydown({code: 'KeyW'});
+  window.onblur();
+  changed([['pause', 20]], 'blur');
+  assert.ok(input.paused);
+  assert.deepEqual(walks.at(-1), [0, 0, 0, 20], 'the release arrives before the pause');
+  hide(true);
+  hide(false);
+  changed([], 'hidden while blurred');
+  window.onfocus();
+  changed([['resume', 40]], 'focus');
+  hide(true);
+  changed([['pause', 50]], 'hidden');
+  hide(false);
+  changed([['resume', 60]], 'shown');
+  turn(true);
+  changed([['pause', 70]], 'portrait');
+  button('II').onclick();
+  window.onblur();
+  turn(false);
+  window.onfocus();
+  changed([], 'the menu still holds it');
+  button('Resume').onclick();
+  changed([['resume', 90]], 'the last reason ends');
+  // Some browsers deliver input without a focus event first.
+  window.onblur();
+  changed([['pause', 100]], 'blur again');
+  window.onkeydown({code: 'KeyW'});
+  changed([['resume', 110]], 'a key proves the focus');
+  assert.ok(!input.paused);
+});
+
+test('a phone that starts in portrait or in the menu starts with the clock stopped', t => {
+  const portrait = {matches: true};
+  let {clock} = setup(t, undefined, undefined, {matchMedia: () => portrait});
+  assert.deepEqual(clock, [['pause', 0]]);
+  portrait.matches = false;
+  portrait.onchange();
+  assert.deepEqual(clock.at(-1), ['resume', 0]);
+  ({clock} = setup(t, undefined, {trigger: '['}));
+  assert.deepEqual(clock, [['pause', 0]], 'the first visit opens the menu');
 });

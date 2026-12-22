@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // Bounce light follows the panels' live power (ADR-0061): Rust bakes one part
@@ -12,7 +13,7 @@ import {readLayout} from '../tools/layout.mjs';
 const messages = execFileSync('cargo', ['build', '--locked', '--release', '--message-format=json-render-diagnostics'], {encoding: 'utf8'});
 const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line)).find(m => m.reason === 'build-script-executed');
 const layout = readLayout(readFileSync(join(out_dir, 'layout.rs'), 'utf8'));
-const e = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)))).exports;
+const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)))).exports);
 
 test('the failing tube darkens the bounce light around it and restores it exactly', () => {
   e.init(0);
@@ -25,7 +26,7 @@ test('the failing tube darkens the bounce light around it and restores it exactl
   // Standing still; the tube's bursts follow the game clock.
   const until = (on) => {
     for (let i = 0; i < 4000; i++) {
-      e.frame(.05, 0, 0, 0, 0, 0, 1);
+      e.step(.05, 0, 0, 0, 0, 0, 1);
       const changed = f[layout.WORLD_CHANGES] & layout.PROBES_CHANGED;
       if ((f[tube] > 0) == on) return assert.ok(changed, 'flagged when the tube changes');
       assert.ok(!changed || i == 0, 'not flagged while the panels hold');

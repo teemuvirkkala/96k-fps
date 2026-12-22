@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
 import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
-import {frameOf, layout} from './frame.mjs';
+import {drive, frameOf, layout} from './frame.mjs';
 import {asPage, readable} from './page.mjs';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
@@ -613,10 +613,10 @@ test('the worker producer releases its worker and URL on every path', () => {
 // The packed page with a fake Worker that runs the real Blob source.
 function page(maps, script = [], {memory, extensions} = {}) {
   const {gl, live, bound, storage} = fakeGL({extensions});
-  const live0 = new WebAssembly.Instance(module).exports, inits = [], bits = [];
-  const e = {...live0,
+  const live0 = drive(new WebAssembly.Instance(module).exports), inits = [], bits = [];
+  const e = {...live0.raw,
     init: s => (inits.push(s), live0.init(s)),
-    weapon_update: now => (bits.push(live0.weapon_update(now)), bits.at(-1)),
+    frame: (...args) => (bits.push(live0.raw.frame(...args)), bits.at(-1)),
   };
   const blobs = [], toWorker = [], toMain = [], workers = [], texts = [];
   const worker = {inits: 0};
@@ -654,16 +654,16 @@ function page(maps, script = [], {memory, extensions} = {}) {
   const canvas = {...element(), getContext: () => gl};
   const window = {};
   const localStorage = maps === Error ? undefined : {maps};
-  let clock = 0, tick;
+  let tick;
   runInNewContext(js, {
-    performance: {now: () => clock}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element,
+    performance: {now: () => live0.now}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element,
       createElement: element, body: {append: noop}},
     URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {deviceMemory: memory}, location: {hash: '', search: ''},
     // Cloned replies arrive as this realm's buffers: the page checks them against this ArrayBuffer.
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
     URL: {createObjectURL: b => 'blob:' + (blobs.push(b) - 1), revokeObjectURL: noop},
-    requestAnimationFrame: callback => { tick = now => callback(clock = now); },
+    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); },
     W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module: pageModule, instance: {exports: asPage(e)}})})},
   });
   const F = () => frameOf(live0).slice();
@@ -709,22 +709,23 @@ test('the page offers 2048 by memory and format and says so when it does not', (
   }
 });
 
-// Charge at the crate, fire, open the door and walk, as in build.test.mjs.
+// Charge at the crate, fire, open the door and walk, as in build.test.mjs. The
+// first entry walks for a second.
 const PLAY = [
-  [1, e => {
-    for (let i = 0; i < 2; i++) e.frame(.1, 0, 0, 1, 0, 0, 1);
-    for (let i = 0; i < 8; i++) e.frame(.1, 0, 1, 0, 0, 0, 1);
-    e.frame(0, 0, 0, 0, Math.PI / 2, .85, 1);
+  [1000, e => {
+    for (let i = 0; i < 2; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
+    for (let i = 0; i < 8; i++) e.step(.1, 0, 1, 0, 0, 0, 1);
+    e.step(0, 0, 0, 0, Math.PI / 2, .85, 1);
   }],
-  [201, e => (e.weapon_event(8, 201), e.weapon_event(3, 202))],
-  ...Array.from({length: 60}, (_, i) => [250 + i * 50]),
-  [3202, e => e.weapon_event(2, 3202)],
-  ...Array.from({length: 50}, (_, i) => [3250 + i * 50]),
-  [5800, e => e.interact()],
-  [5850, (e, w) => w.onkeydown({code: 'KeyW'})],
-  ...Array.from({length: 40}, (_, i) => [5900 + i * 50]),
-  [7950, (e, w) => w.onkeyup({code: 'KeyW'})],
-  [8000],
+  [1201, e => (e.weapon_event(8, 1201), e.weapon_event(3, 1202))],
+  ...Array.from({length: 60}, (_, i) => [1250 + i * 50]),
+  [4202, e => e.weapon_event(2, 4202)],
+  ...Array.from({length: 50}, (_, i) => [4250 + i * 50]),
+  [6800, e => e.interact(6800)],
+  [6850, (e, w) => w.onkeydown({code: 'KeyW'})],
+  ...Array.from({length: 40}, (_, i) => [6900 + i * 50]),
+  [8950, (e, w) => w.onkeyup({code: 'KeyW'})],
+  [9000],
 ];
 
 test('play across the swap matches a run that never refines', () => {
@@ -735,7 +736,7 @@ test('play across the swap matches a run that never refines', () => {
   for (const maps of ['512', '1024']) {
     const p = page(maps, PLAY);
     const side = +maps;
-    assert.ok(p.swapped > 201 && p.swapped < 3202, `${side}² swaps in while charging (${p.swapped} ms)`);
+    assert.ok(p.swapped > 1201 && p.swapped < 4202, `${side}² swaps in while charging (${p.swapped} ms)`);
     assert.deepEqual(p.log, control.log, `${side}: player, weapon, damage and collision outputs match`);
     assert.equal(p.bound[TEXTURE0].side, side);
     assert.deepEqual(p.storage(), [256, 256, side, side]);

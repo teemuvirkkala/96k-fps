@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // The compiled Rust simulation walks the catalog maps (#155). A development
@@ -39,13 +40,14 @@ function listing(id) {
 
 function game(id) {
   const wasm = readFileSync(join(target, 'wasm32-unknown-unknown/release/game.wasm'));
-  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   assert.ok(e.init(256) > 0);
   const map = listing(id);
   let yaw = 0, f;
   const feet = () => [f[layout.FRAME_EYE_START], -f[layout.FRAME_EYE_START + 2], f[layout.FRAME_EYE_START + 1] - EYE];
   const frame = (keys, stick, dyaw) => {
-    f = new Float32Array(e.memory.buffer, e.frame(DT, keys, 0, stick, dyaw, 0, 1), layout.FRAME_LEN);
+    e.step(DT, keys, 0, stick, dyaw, 0, 1);
+    f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
   };
   return {
     map,
