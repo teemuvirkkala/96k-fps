@@ -7,7 +7,7 @@
 // payload of dist/index.html. Every variant is built twice from this checkout,
 // in its own target directory: the page module (production features) and the
 // benchmark module (`bench`, never in the page). Both go through wasm-opt with
-// the variant's level, as tools/build.mjs does with -Oz. The experimental
+// the variant's level, as tools/build.mjs does with OPTIMIZE. The experimental
 // flags exist only here; the page build never sets them.
 //
 // For each variant the tool
@@ -29,6 +29,7 @@ import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {deflateRawSync, inflateRawSync, constants} from 'node:zlib';
+import {OPTIMIZE, renameExports} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const script = new URL(import.meta.url).pathname;
@@ -119,16 +120,18 @@ if (process.argv[2] === '--child') {
 }
 
 // ---------------------------------------------------------------- variants
+// wasm-opt passes, separated by spaces.
+const RELEASE = OPTIMIZE.join(' ');
 const VARIANTS = {
-  A: {rust: 'z', opt: '-Oz', note: 'existing scalar release'},
+  A: {rust: 'z', opt: RELEASE, note: 'existing scalar release'},
   B: {rust: 's', opt: '-Os', note: 'size-oriented scalar'},
   C: {rust: '3', opt: '-O3', note: 'speed-oriented scalar'},
-  'C/Oz': {rust: '3', opt: '-Oz', note: 'attribution: Rust 3, wasm-opt -Oz'},
+  'C/Oz': {rust: '3', opt: RELEASE, note: 'attribution: Rust 3, release wasm-opt'},
   'z/O3': {rust: 'z', opt: '-O3', note: 'attribution: Rust z, wasm-opt -O3'},
   D: {rust: '3', opt: '-O3', simd: true, note: '+simd128, auto-vectorisation'},
   E: {rust: '3', opt: '-O3', simd: true, kernels: true, note: '+simd128, explicit kernels'},
-  F: {rust: 'z', opt: '-Oz', simd: true, kernels: true, note: 'explicit kernels, release size policy'},
-  'F/auto': {rust: 'z', opt: '-Oz', simd: true, note: '+simd128 alone, release size policy'},
+  F: {rust: 'z', opt: RELEASE, simd: true, kernels: true, note: 'explicit kernels, release size policy'},
+  'F/auto': {rust: 'z', opt: RELEASE, simd: true, note: '+simd128 alone, release size policy'},
 };
 const names = arg('--variants', 'A,B,C,C/Oz,z/O3,D,E,F,F/auto').split(',');
 for (const n of names) if (!VARIANTS[n]) throw new Error('unknown variant ' + n);
@@ -153,7 +156,7 @@ function cargo(v, dir, features, names = false) {
 }
 
 function optimise(v, input, output, strip = true) {
-  execFileSync(wasmOpt, [v.opt, ...(strip ? ['--strip-debug'] : ['-g']), '--strip-producers', '--strip-target-features',
+  execFileSync(wasmOpt, [...v.opt.split(' '), ...(strip ? ['--strip-debug'] : ['-g']), '--strip-producers', '--strip-target-features',
     ...(v.simd ? ['--enable-simd'] : []), input, '-o', output], {stdio: 'inherit'});
   return readFileSync(output);
 }
@@ -201,6 +204,8 @@ const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength);
 const head = htmlText.slice(0, html.length - payloadLength);
 const z = (b) => deflateRawSync(b, {level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY}).length;
+// The page's short export names (ADR-0069), which js uses.
+const exportMap = JSON.parse(readFileSync(join(root, 'target/exports.json')));
 function pageBytes(wasm, script = js) {
   const body = Buffer.concat([Buffer.from([script.length & 255, script.length >> 8 & 255, script.length >> 16]), script, wasm]);
   const packed = z(body);
@@ -347,7 +352,7 @@ for (const name of names) {
   const shipped = inspect(execFileSync(join(root, 'node_modules/.bin/wasm-dis'), [join(out, id + '.page.wasm')], {encoding: 'utf8', maxBuffer: 1 << 28})).total;
   if (JSON.stringify(shipped) !== JSON.stringify(total)) console.error(`warning: ${name}: the named companion has other vector counts than the page module`);
   builds.push({name, id, v, page, bench, total, functions,
-    sizes: {wasm: page.length, 'wasm deflated': z(page), page: pageBytes(page)}});
+    sizes: {wasm: page.length, 'wasm deflated': z(page), page: pageBytes(renameExports(page, exportMap))}});
   console.error(`built ${name}: ${page.length} bytes, ${Object.values(total).reduce((a, b) => a + b, 0)} vector instructions`);
 }
 
@@ -384,7 +389,7 @@ for (const b of builds) {
   b.withoutSimd = mvp(join(out, b.id + '.page.wasm'));
   if (b.v.simd) {
     // Both modules in the payload and the probe in the script.
-    const dual = Buffer.concat([builds[0].page, b.page]);
+    const dual = Buffer.concat([builds[0].page, b.page].map(m => renameExports(m, exportMap)));
     b.sizes['page with scalar fallback'] = pageBytes(dual, Buffer.concat([js, Buffer.from(';' + detectJs)]));
   }
 }

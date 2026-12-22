@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.3-alpha
+
+- Shrink the Wasm ([ADR-0069](docs/adr/0069-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.
+- The generated content is byte for byte the same.
+- The page shrinks by 702 bytes to 59,310.
+
 ## 0.38.2-alpha
 
 - Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0068](docs/adr/0068-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.

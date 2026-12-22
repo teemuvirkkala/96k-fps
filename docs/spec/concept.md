@@ -50,8 +50,8 @@ single short level?
   of JavaScript and saves roughly 10–20% of the payload. That pays for itself once the payload is
   over about 20 KB, so at 96 KB it is worth it.
 - **Toolchains add bloat.** Emscripten's runtime and Rust's standard library are too heavy.
-  Use `no_std` Rust, then `wasm-opt -Oz`. Prefer small shared functions to
-  inlining and keep data in tables, because that compresses better.
+  Use `no_std` Rust, then `wasm-opt` ([ADR-0069](../adr/0069-smaller-wasm.md)). Prefer small
+  shared functions to inlining and keep data in tables, because that compresses better.
 
 ## Rough budget
 
@@ -328,7 +328,8 @@ candidate with the same toolchain and production settings. Report both byte coun
 (98,304 bytes), including the loader.
 
 The [packer](../../tools/build.mjs) minifies the shaders
-([ADR-0065](../adr/0065-glsl-minifier.md)), then compresses JavaScript, inlined shaders and Wasm
+([ADR-0065](../adr/0065-glsl-minifier.md)), optimises the Wasm and shortens its export names
+([ADR-0069](../adr/0069-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
 together. Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of
 new exports and JavaScript glue in the comparison. If both versions meet the requirements,

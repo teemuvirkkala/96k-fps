@@ -6,6 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {fixtures} from './asset-fixtures.mjs';
 import {readCurrentReport} from './compare-size.mjs';
+import {OPTIMIZE, STRIP} from './wasm.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const stages = ['baseline', 'reachable', 'first', 'variant', 'repeat'];
@@ -17,7 +18,7 @@ function settings(cwd) {
   return {
     node: process.version, zlib: process.versions.zlib, rust: run(cwd, 'rustc', '-V'),
     cargo: run(cwd, 'cargo', '-V'), binaryen: version('binaryen'), esbuild: version('esbuild'),
-    flags: 'cargo build --release --locked, wasm-opt -Oz --strip-debug --strip-producers --strip-target-features, glsl-min, esbuild minify es2022, deflateRaw level=9 memLevel=9 strategy=default',
+    flags: `cargo build --release --locked, wasm-opt ${[...OPTIMIZE, ...STRIP].join(' ')}, short export names, glsl-min, esbuild minify es2022, deflateRaw level=9 memLevel=9 strategy=default`,
     config: readFileSync(join(cwd, '.cargo/config.toml'), 'utf8').trim(),
     rustflags: process.env.RUSTFLAGS, encodedRustflags: process.env.CARGO_ENCODED_RUSTFLAGS,
   };
@@ -39,7 +40,7 @@ export function benchmark(id, build = measure) {
   try {
     for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json',
       'build.rs', 'rooms.rs', 'src', 'tools/build.mjs', 'tools/layout.mjs', 'tools/budget.mjs',
-      'tools/compile-weapons.mjs', 'tools/glsl.mjs', 'tools/glsl-min.mjs', 'tools/weapon-finishes.mjs', 'tools/wrc1.mjs']) {
+      'tools/compile-weapons.mjs', 'tools/glsl.mjs', 'tools/glsl-min.mjs', 'tools/wasm.mjs', 'tools/weapon-finishes.mjs', 'tools/wrc1.mjs']) {
       cpSync(join(root, path), join(cwd, path), {recursive: true});
     }
     symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'junction');
