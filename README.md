@@ -246,6 +246,7 @@ npm install
 npm run build   # writes dist/index.html
 npm run compare-size -- /path/to/base-size.json  # compare current build with a saved report or .html
 npm test        # builds, then checks size, unpacking, determinism and collision
+npm run test:rust  # only the Rust unit tests; test:page builds and runs the rest. CI runs both at once
 npm run serve   # serves dist/ on port 8000
 npm run map     # top-down connected level, with and without annotations
 npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Playwright
