@@ -179,9 +179,9 @@ mod tests {
     // directions. The first six from each run straight along an axis from
     // the middle.
     fn rays(total: usize) -> Vec<[f32; FRAME_VIEW_LEN]> {
-        let n = total.div_ceil(HOSTS.len()) as i32;
+        let n = total.div_ceil(shipped().hosts().len()) as i32;
         let mut rays = vec![];
-        for (h, host) in HOSTS.iter().enumerate() {
+        for (h, host) in shipped().hosts().iter().enumerate() {
             let v = host.volume.map(|cm| cm as f32 / 100.);
             for i in 0..n {
                 let r = |k| rnd(i, k, 233 + h as u32);
@@ -276,7 +276,8 @@ mod tests {
         let c = &s.collision;
         let (mut free, mut shut) = (0, 0);
         for i in 0..600 {
-            let from = HOSTS[i as usize % HOSTS.len()].volume;
+            let hosts = shipped().hosts();
+            let from = hosts[i as usize % hosts.len()].volume;
             let a: Vec3 = core::array::from_fn(|k| lerp(from[k] as f32, from[k + 3] as f32, rnd(i, k as i32, 1)) / 100.);
             let b: Vec3 = core::array::from_fn(|k| a[k] + (rnd(i, k as i32, 2) - 0.5) * [16., 16., 4.][k]);
             // Whether a point is inside a solid grown by `m`, or under the deck.

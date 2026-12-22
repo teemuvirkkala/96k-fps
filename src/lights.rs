@@ -19,8 +19,12 @@ pub const HOST_SHADOWS: usize = 4;
 /// Probe spacing and height above each level's floor.
 pub const PROBE_STEP: i32 = 150;
 pub const PROBE_HEIGHT: i32 = 120;
-/// Hosts per map: 32 rooms and 32 connectors, one bit each.
+/// Hosts per level: 32 rooms and 32 connectors, one bit each.
 pub const MAX_HOSTS: usize = 64;
+/// Lights per level: the slots are picked from a mask with a bit for each.
+pub const MAX_LIGHTS: usize = 64;
+/// Lamps per level that a shot can break: `broken_lights` has a bit for each.
+pub const MAX_BREAKABLE: usize = 32;
 /// Hosts that take no probes, such as a shared doorway.
 pub const NO_LEVEL: u8 = 255;
 /// Output of a light at 100 % intensity: the standard panel's `LI` in

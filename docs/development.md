@@ -124,7 +124,8 @@ src/maps.rs            host: reads the map recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports
-src/lamps.rs           host: every lamp, the rooms it reaches and its bounds
+src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level
+src/light_pack.rs      a level's packed lights, unpacked at load
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/game.js            start-up, frame loop and calls into Wasm
 src/input.js           keyboard, pointer, touch, pause and firing controls
