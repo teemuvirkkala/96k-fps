@@ -1,0 +1,144 @@
+# Development
+
+Needs Node.js 22 or newer and [rustup](https://rustup.rs/). The first build installs the Rust
+version and the `wasm32-unknown-unknown` target pinned in `rust-toolchain.toml`.
+
+## Build and test
+
+```sh
+npm install
+npm run build      # writes dist/index.html and prints its size
+npm test           # builds, then runs every test
+npm run test:rust  # only the Rust unit tests
+npm run test:page  # builds, then runs the other tests; CI runs both parts at once
+npm run serve      # serves dist/ on port 8000
+```
+
+- `node tools/build.mjs --debug` keeps the JS readable.
+- `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
+- [Page size](size.md) tells how to compare two builds.
+
+CI runs the tests and the first three browser checks below on every pull request. `main` is
+published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
+
+The version is in `package.json` and shown in the page title. Versions follow
+[Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
+
+## Browser checks
+
+These need Playwright, which is not in `package.json`:
+
+```sh
+npm install --no-save --package-lock=false playwright
+npx playwright install chromium
+```
+
+The screenshots go to `dist/shots/`. `npm run shot` and the `test:` commands open the last
+build, so run `npm run build` first.
+
+| Command | What it does |
+|---|---|
+| `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
+| `npm run test:worker` | Injects faults into the texture worker |
+| `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
+| `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
+| `npm run shot -- --connected` | Fixed views through the level |
+| `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
+| `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
+| `npm run shot:materials` | The weapon finishes under a sweep of light |
+| `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
+| `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
+| `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
+
+To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to the address.
+`#shadows` redraws the shadow maps every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)) and
+`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)).
+
+### Top-down map
+
+`npm run map` draws the level from above at 50 pixels per metre. It writes `dist/shots/level.png`,
+with labels, doors, spawn and scale, and `dist/shots/overhead.png` without them. The view hides
+the ceilings and adds fill light behind the reinforced door. Adjacent runs of equal width share a
+label. The packed game is unchanged.
+
+`npm run maps` lists the compiled [maps](../assets/maps/README.md) and `npm run plan` draws
+annotated plans of the freight terminal.
+
+## Benchmarks
+
+| Command | Compares |
+|---|---|
+| `npm run bench:materials -- --base <rev>` | Material generation with another revision |
+| `npm run bench:worker` | The texture worker with main-thread generation and two workers ([ADR-0056](adr/0056-material-worker.md)) |
+| `npm run bench:simd` | Compiler levels and Wasm SIMD ([ADR-0054](adr/0054-wasm-simd-materials.md)) |
+| `npm run bench:gpu-deck` | Generating the deck on the GPU with Rust ([ADR-0058](adr/0058-gpu-material-prototype.md)) |
+| `npm run bench:cm-pack` | A context-mixing packer with deflate ([how to tune and switch](../tools/cm/README.md)) |
+| `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
+
+## Try it on an Android phone
+
+The page unpacks itself by reading its own file ([ADR-0003](adr/0003-self-reading-page.md)), so
+serve it over HTTP. It does not run when opened as a file.
+
+- **USB (best for development):** `npm run serve`, then `adb reverse tcp:8000 tcp:8000`, and open
+  `http://localhost:8000/` in Chrome on the phone. `chrome://inspect` on the computer shows the
+  phone's console and profiler.
+- **Same Wi-Fi:** `npm run serve` prints the computer's address, for example
+  `http://192.168.1.20:8000/`. This is not a secure origin, so features like `AudioWorklet` and
+  WebGPU need `localhost` or HTTPS.
+- **On the phone alone:** run a static server in Termux and open `localhost`.
+- **HTTPS:** <https://teemuvirkkala.github.io/96k-fps/> is the latest `main`.
+
+## Guides
+
+- [Adding an attachment](adr/0033-compiled-weapons.md#add-an-attachment)
+- [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
+- [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
+- [Authoring a wall mesh recipe](adr/0018-mesh-recipes.md#authoring-a-wall-asset)
+- [Placing a mesh prefab](adr/0019-mesh-prefabs.md#place-a-prefab-twice)
+- [Authoring a room section](adr/0020-room-sections.md#move-a-section)
+- [Moving bay ribs and corridor pipe supports](world-placements.md)
+- [Previewing materials and weapons in Wasm](wasm-preview.md)
+
+## Layout
+
+```
+build.rs, rooms.rs     host build: compiles and checks the map, emits placement calls
+assets/maps/           map recipes
+assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
+src/lib.rs             Wasm exports and static storage
+src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
+src/clock.rs           the game's clock: pauses, hitches and ticks
+src/gameplay.rs        weapon rules, damage and the player's state
+src/movement.rs        walking, falling and collision
+src/entity.rs          crates, lamps, doors and pickups in one table
+src/ray.rs             shots against the drawn triangles, and sight against the collision
+src/materials.rs       texture programs and material generation
+src/encode.rs          2048² material layers as ETC2 or BC blocks
+src/geometry.rs        mesh primitives
+src/world.rs           corridor construction and contact map
+src/lighting.rs        baked probe lighting and the choice of lights per frame
+src/wrc1.rs            weapon mesh decoder and generator
+src/audio.rs           music and sound effects
+src/maps.rs            host: reads the map recipes
+src/graph.rs           host: joins rooms through openings and connectors
+src/validate.rs        host: walks each map on foot
+src/structure.rs       structural records: one expansion into mesh, solids and supports
+src/lamps.rs           host: every lamp, the rooms it reaches and its bounds
+src/weapon-catalog.js  host: resolves and checks the weapon recipes
+src/game.js            start-up, frame loop and calls into Wasm
+src/input.js           keyboard, pointer, touch, pause and firing controls
+src/renderer.js        WebGL programs, textures, targets and passes
+src/render.js          WebGL shader and post-process helpers
+src/effects.js         state of glass, hit flash, steam and vaporization
+src/refine.js          larger material maps from a worker, uploaded and swapped in
+src/overlay.js         weapon drawing in the room's pass and the 2D overlay
+src/hud.js             page size, download link and error display
+src/audio.js           Web Audio playback
+src/shaders/           vertex and fragment shaders, and the lighting they share
+tools/                 the build and the commands above
+test/                  the tests that `npm test` runs with Node
+bench/                 benchmark sources and recorded results
+docs/spec/             concept, plan and open questions
+docs/adr/              decisions
+```

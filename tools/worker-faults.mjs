@@ -6,7 +6,9 @@
 // were released and that no worker script was fetched. Instrumentation lives
 // here, not in the page.
 //
-//   node tools/worker-faults.mjs [--only fault,...] [--json path]
+//   node tools/worker-faults.mjs [--only fault,...] [--shard 1/2] [--json path]
+//
+// --shard runs every second case, so CI can run the halves at the same time.
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
@@ -122,6 +124,12 @@ const CASES = [
 ];
 
 if (only > 0) CASES.splice(0, CASES.length, ...CASES.filter(c => process.argv[only + 1].split(',').includes(c.fault)));
+const shardArg = process.argv.indexOf('--shard');
+if (shardArg > 0) {
+  const [, part, parts] = /^(\d+)\/(\d+)$/.exec(process.argv[shardArg + 1]) || [];
+  if (!(part >= 1 && +part <= +parts)) throw Error('Usage: --shard <part>/<parts>');
+  CASES.splice(0, CASES.length, ...CASES.filter((_, i) => i % parts == part - 1));
+}
 await new Promise(r => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});

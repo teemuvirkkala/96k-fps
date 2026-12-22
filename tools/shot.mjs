@@ -1,5 +1,6 @@
 // Opens dist/index.html in headless Chromium as a desktop and as a phone,
 // walks a few steps, and saves screenshots to dist/shots/. Fails on page errors.
+// --only desktop or --only phone opens one of the two.
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -154,10 +155,12 @@ if (process.argv.includes('--weapons')) {
   process.exit(failed ? 1 : 0);
 }
 
+const onlyArg = process.argv.indexOf('--only'), only = onlyArg > 0 && process.argv[onlyArg + 1];
+if (onlyArg > 0 && !['desktop', 'phone'].includes(only)) throw Error('Usage: --only desktop|phone');
 for (const [name, options] of [
   ['desktop', {viewport: {width: 1280, height: 720}}],
   ['phone', {...devices['Pixel 7 landscape']}],
-]) {
+].filter(([name]) => !only || name == only)) {
   const page = await browser.newPage(options);
   // A full-resolution Pixel 7 frame can take seconds on software WebGL.
   // Allow slow software WebGL to finish the 512² refinement before capture.

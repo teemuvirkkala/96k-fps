@@ -28,5 +28,6 @@ timestamps and does not gate gameplay on cached HUD state or animated transforms
 Before opening:
 - package.json version and a CHANGELOG.md entry, if behaviour or content changed
 - GOLDEN in test/build.test.mjs, if generated content changed on purpose
+- docs in the home file CLAUDE.md names, if controls, commands or files changed
 - ADRs and docs/spec/concept.md, updated with the code
 -->

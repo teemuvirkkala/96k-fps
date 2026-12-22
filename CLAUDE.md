@@ -6,6 +6,10 @@ the content; `src/game.js` draws it with WebGL2. Read [README.md](README.md) fir
 - The concept, plan and open questions live in [docs/spec/concept.md](docs/spec/concept.md) and
   decisions in [docs/adr/](docs/adr/README.md). Update them with the code.
 - Run `npm test` before every commit. It builds and fails if the page is over budget.
+- The README holds only what rarely changes: no versions, sizes, percentages, counts or news.
+- Each fact has one home and other files link to it: `package.json` (version), `CHANGELOG.md`
+  (what changed), the ADR (why), the CI summary (page size), `docs/playing.md` (controls and
+  rules of play), `docs/development.md` (build and test). `test/docs.test.mjs` checks both rules.
 - Report size changes: paste the build's size table into the PR description when it changes.
 - Generation must stay deterministic ([ADR-0004](docs/adr/0004-deterministic-generation.md)): no
   imports into the wasm module, no fast-math. When content changes on purpose, update `GOLDEN`

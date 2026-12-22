@@ -14,7 +14,8 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
-# The rust and test jobs together run everything in `npm test`.
+# The rust and test jobs together run everything in `npm test`. The browser jobs
+# open the page in headless Chromium. Each job builds what it needs, so none waits.
 jobs:
   # The build script compiles the weapons with Node, without npm packages.
   rust:
@@ -30,7 +31,10 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     steps:
+      # A pull request runs on its merge commit, whose first parent is the base.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -38,6 +42,20 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
       - run: npm run test:page
+      - name: Build the base branch
+        id: base
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        run: |
+          git worktree add ../base HEAD^1
+          cd ../base
+          npm ci
+          node tools/build.mjs --report "$RUNNER_TEMP/base-size.json"
+      - name: Size table
+        if: ${{ !cancelled() }}
+        env:
+          BASE: ${{ steps.base.outcome == 'success' && format('{0}/base-size.json', runner.temp) || '' }}
+        run: node .github/size-summary.mjs $BASE >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: page
@@ -47,11 +65,61 @@ jobs:
         with:
           path: dist
 
+  browser:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Software WebGL takes seconds a frame here, so the two slow checks run
+          # in halves. The page as a desktop and a Pixel 7 (ADR-0001):
+          - check: shot-desktop
+            run: npm run build && npm run shot -- --only desktop
+            shots: dist/shots/
+          - check: shot-phone
+            run: npm run build && npm run shot -- --only phone
+            shots: dist/shots/
+          # The failure cases of the texture worker (ADR-0056).
+          - check: worker-1
+            run: npm run build && npm run test:worker -- --shard 1/2
+          - check: worker-2
+            run: npm run build && npm run test:worker -- --shard 2/2
+          # The room's light on the weapon (ADR-0063). Builds its own diagnostics page.
+          - check: weapon-light
+            run: npm run shot:weapon-light
+            shots: dist/shots/
+    name: browser (${{ matrix.check }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # Playwright stays out of package.json. A new version brings a new Chromium.
+      PLAYWRIGHT: 1.63.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT }}
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false "playwright@$PLAYWRIGHT"
+      - run: npx playwright install --only-shell chromium
+      - run: ${{ matrix.run }}
+      - if: ${{ !cancelled() && matrix.shots }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.check }}
+          path: ${{ matrix.shots }}
+          if-no-files-found: ignore
+
   # Publishes the page over HTTPS for testing on phones. Needs GitHub Pages
   # enabled with "GitHub Actions" as the source.
   pages:
     if: github.event_name == 'push'
-    needs: [rust, test]
+    needs: [rust, test, browser]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
