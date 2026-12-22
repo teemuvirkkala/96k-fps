@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR-0063](0063-weapon-in-the-room-pass.md).
 
 ## Context
 

@@ -20,6 +20,7 @@ fn main() {
         "maps",
         "structure",
         "lights",
+        "lamps",
         "limits",
         "validate",
     ] {
@@ -131,29 +132,16 @@ fn main() {
         rooms::example()
     };
     let terminal = terminal.expect("assets/maps/terminal.json is the connected level's terminal");
-    let (source, extra, end) = rooms::generate_with(&rooms::level(), &runs, Some(&terminal));
+    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &runs, Some(&terminal));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
-    // Insert two vec4s per additional light before the door fields.
+    // The frame ends in the lights' clip boxes: three vec4s for each of six
+    // slots and each box past the first.
     let mut layout = String::new();
     for line in include_str!("src/layout.rs").lines() {
-        let grow = matches!(
-            line.split_whitespace().nth(2),
-            Some(
-                "FRAME_LEN:"
-                    | "FRAME_LIGHTS_LEN:"
-                    | "DOOR_HEIGHT:"
-                    | "DOOR_ACTION:"
-                    | "HIT_X:"
-                    | "HIT_Y:"
-                    | "HIT_Z:"
-                    | "WORLD_CHANGES:"
-                    | "DOOR_DAMAGE:"
-                    | "DOOR_ORIGINS:"
-            )
-        );
-        if grow {
-            let (name, value) = line.trim_end_matches(';').split_once(" = ").unwrap();
-            let n = value.parse::<usize>().unwrap() + extra * 8;
+        let name = line.split_whitespace().nth(2);
+        if boxes > 1 && matches!(name, Some("FRAME_LEN:" | "FRAME_CLIP_LEN:")) {
+            let (name, value) = line.split(';').next().unwrap().split_once(" = ").unwrap();
+            let n = value.parse::<usize>().unwrap() + (boxes - 1) * 12 * rooms::lamps::SLOTS;
             layout.push_str(&format!("{name} = {n};"));
         } else {
             layout.push_str(line);

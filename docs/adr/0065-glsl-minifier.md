@@ -1,4 +1,4 @@
-# ADR-0063: Minify shaders with our own parser, without touching the arithmetic
+# ADR-0065: Minify shaders with our own parser, without touching the arithmetic
 
 **Status:** Accepted. A check on a real Android phone is open.
 
@@ -21,34 +21,39 @@ both. Any change to the order of floating-point work can change pixels.
    Literals fold only when both inputs and the result are exact in 32 bits.
 4. **Fail on unknown syntax.** Structs, interface blocks, `switch`, conditional compilation and
    function-like macros stop the build. Add support when a shader needs one.
-5. **Choose names by context.** The most used names go first, and each takes the letter most
-   often seen between the same neighbours, in this shader or an earlier one.
+5. **Choose names for the packer.** Code that several shaders share, such as `light.glsl`, gets
+   the same names in each, so the second copy still packs to almost nothing. The rest go by use:
+   the most used first, each taking the letter most often seen between the same neighbours.
 6. **Keep diagnostics readable.** `--debug` and `--diagnostics` builds ship the old, only
    stripped, shaders, because `tools/capture.mjs` patches them by their text.
 7. **Compare pixels.** `npm run shader-compare` draws a scripted session, fixed cameras and forced
    effects with both versions and fails on any different byte. It needs Chromium, so CI does not
    run it: run it when the minifier or a shader changes. `npm test` checks each transformation,
-   that the output is the same on every run, and that it still saves at least 600 bytes.
+   that the output is the same on every run, and that it still saves at least 400 bytes.
 
 ## Results
 
-Whole page at 0.35.0-alpha, 53,738 bytes. "Context mixing" is the change in the estimated JS
+Whole page at 0.37.0-alpha, 56,012 bytes. "Context mixing" is the change in the estimated JS
 stream with ADR-0062's 8 models.
 
 | Minifier | Deflate | Context mixing |
 |---|---:|---:|
-| #208 part 1, as measured there | −546 | – |
-| `shader-minifier-wasm` 0.2.1 (Shader Minifier and .NET, 32 MB) | −1,026 | −949 |
-| the same without inlining | −943 | −854 |
-| `@nuskey8/shader-minifier` 0.1.1 (a rewrite, nine days old) | −1,098 | −947 |
-| **`tools/glsl-min.mjs`** | **−868** | **−785** |
+| `shader-minifier-wasm` 0.2.1 (Shader Minifier and .NET, 32 MB) | −232 | −700 |
+| the same without inlining | −300 | −660 |
+| `@nuskey8/shader-minifier` 0.1.1 (a rewrite, nine days old) | −297 | −702 |
+| `tools/glsl-min.mjs` without shared names | −459 | – |
+| **`tools/glsl-min.mjs`** | **−586** | **−720** |
+
+At 0.35.0-alpha, before `room.frag` and `gun.frag` shared their lighting code, the same tools saved
+1,026, 943 and 1,098 bytes and ours 868. #208 measured −546 there for its part 1.
 
 ## Consequences
 
-- About 160 bytes stay on the table against Shader Minifier, for no 32 MB binary dependency and no
-  reordered expressions. The build takes about 0.1 s longer.
-- Functions and variables used once are not inlined. With Shader Minifier that was worth 83
-  bytes, below the 100-byte threshold in #210, and moving code into a branch can break
+- No 32 MB binary dependency and no reordered expressions. The build takes about 0.1 s longer.
+- The saving depends on names lining up. `test/glsl-min.test.mjs` checks that shared code comes
+  out the same in two shaders.
+- Functions and variables used once are not inlined. With Shader Minifier that was worth 83 bytes
+  at 0.35.0-alpha and cost 68 at 0.37.0-alpha, and moving code into a branch can break
   derivatives. Joining statements with commas changed the page by 2 bytes, so it is left out.
 - The comparison ran on SwiftShader. Phone drivers compile the shaders themselves, so compile,
   frame time and appearance still need a check on a real Android phone (ADR-0001).

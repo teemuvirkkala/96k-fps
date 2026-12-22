@@ -21,6 +21,7 @@ import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
+import {shaderSource} from './glsl.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
@@ -64,6 +65,13 @@ const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
 const terminal = /const TERMINAL: bool = (true|false);/.exec(rooms)[1];
+// The light table and the terminal's probe grid (src/lamps.rs).
+const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
+const lamps = Number(/const LIGHTS: \[Light; (\d+)\]/.exec(rooms)[1]);
+const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
+const float = (v) => Number.isInteger(v) ? v + '.' : String(v);
+// Each floor's probes take over over the last metre below it.
+const fillLevel = (y) => fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, ${y})`).join(' + ') || '0.';
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   '-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
@@ -71,13 +79,17 @@ execFileSync(at('node_modules/.bin/wasm-opt'), [
 ], {stdio: 'inherit'});
 const wasm = readFileSync(at(output + 'game.wasm'));
 
-// 2. Shaders: fill in the constants, then minify (glsl-min.mjs, ADR-0063).
+// 2. Shaders: insert #include files, fill in the constants, then minify (glsl-min.mjs, ADR-0065).
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = readFileSync(at('src/shaders/' + f), 'utf8')
+  const lines = shaderSource(f)
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
-      .replaceAll('BAY_DEPTH', Number.isInteger(depth) ? depth + '.' : String(depth))
+      .replaceAll('LAMP_COUNT', String(lamps))
+      .replaceAll('CLIP_ROWS', String(layout.FRAME_CLIP_LEN / 4)).replaceAll('CLIP_BOXES', String(layout.FRAME_CLIP_LEN / 12 / lights))
+      .replace(/FILL_LEVEL\(([^)]+)\)/g, (_, y) => fillLevel(y))
+      .replaceAll('FILL_SIZE', `vec3(${fillSize})`).replaceAll('FILL_AT', `vec2(${constant('FILL_AT').map((v) => float(v / 100))})`)
+      .replaceAll('BAY_DEPTH', float(depth))
       .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL', terminal)
       .replaceAll('GLASS_AXIS', glass)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
@@ -88,7 +100,7 @@ const glsl = (f) => {
 };
 
 const shaderNames = {
-  GV: 'gun.vert', GF: 'gun.frag', GP: 'gun-post.frag', BV: 'bolt.vert', BF: 'bolt.frag',
+  GV: 'gun.vert', GF: 'gun.frag', BV: 'bolt.vert', BF: 'bolt.frag',
   VS: 'room.vert', FS: 'room.frag', SV: 'shadow.vert', SF: 'shadow.frag', PV: 'post.vert', PF: 'post.frag',
 };
 const plainShaders = Object.fromEntries(Object.values(shaderNames).map((f) => [f, glsl(f)]));
@@ -112,6 +124,9 @@ const options = {
     WEAPON_ROWS: weaponFiles['weapons.json'],
     ...Object.fromEntries(Object.entries(shaderNames).map(([name, file]) => [name, JSON.stringify(shaders[file])])),
     LIGHT_COUNT: String(lights),
+    LAMP_COUNT: String(lamps),
+    CLIP_STRIDE: String(layout.FRAME_CLIP_LEN / lights),
+    FILL_SIZE: JSON.stringify(fillSize),
     DIAGNOSTICS: JSON.stringify(diagnostics),
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),
   },

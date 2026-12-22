@@ -102,12 +102,12 @@ test('the default bay door starts at 200 HP: one heavy or two charged hits break
     for (let i = 0; i < 16; i++) step(0);
     for (let i = 0; i < 80; i++) step(1);
     assert.ok(Math.abs(f[18] + 25.55) < .001);
-    assert.equal(f[91], 1, 'pre-damaged in the level data');
+    assert.equal(f[75], 1, 'pre-damaged in the level data');
     assert.equal(e.shoot(...NORMAL), 0);
     assert.equal(e.shoot(...SNIPER), 0);
-    assert.equal(f[91], 1, 'normal and sniper bolts cannot damage it');
+    assert.equal(f[75], 1, 'normal and sniper bolts cannot damage it');
     if (hits == 2) assert.equal(e.shoot(...shot), 0, 'the first charged hit leaves 100 HP');
     assert.equal(e.shoot(...shot), count - 30);
-    assert.equal(f[91], 3);
+    assert.equal(f[75], 3);
   }
 });

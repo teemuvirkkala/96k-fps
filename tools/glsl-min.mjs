@@ -1,4 +1,4 @@
-// A GLSL ES 3.00 minifier (ADR-0063). Standalone: it knows nothing about this
+// A GLSL ES 3.00 minifier (ADR-0065). Standalone: it knows nothing about this
 // game, has no dependencies, and any project may copy it.
 //
 //   minify({'a.vert': source, 'a.frag': source}) -> the same keys, minified
@@ -89,7 +89,8 @@ class Scope {
 
 function parse(body, macros) {
   const tokens = tokenize(body);
-  let at = 0, scope = new Scope(null);
+  let at = 0, scope = new Scope(null), inside = '';
+  const nth = new Map();
   const root = scope;
   const peek = (n = 0) => tokens[at + n]?.text;
   const fail = (what) => {
@@ -109,7 +110,10 @@ function parse(body, macros) {
     if (macros.has(name)) fixed = true;
     let symbol = scope.names.get(name);
     if (symbol) fail(`"${name}" declared twice`);
-    symbol = {name, fixed, scope};
+    // The path tells the same variable in the same function of two shaders.
+    const path = inside + '/' + name, count = nth.get(path) ?? 0;
+    nth.set(path, count + 1);
+    symbol = {name, fixed, scope, path: path + '/' + count};
     scope.names.set(name, symbol);
     scope.symbols.push(symbol);
     return symbol;
@@ -335,6 +339,7 @@ function parse(body, macros) {
     if (symbol && !symbol.function) fail(`"${name}" declared twice`);
     symbol ??= Object.assign(declare(name, name == 'main'), {function: true});
     expect('(');
+    inside = name;
     return inScope(() => {
       const params = [];
       if (peek() == 'void' && peek(1) == ')') at++;
@@ -348,6 +353,7 @@ function parse(body, macros) {
       }
       // Parameters and the function's body are one scope.
       const body = accept(';') ? null : block();
+      inside = '';
       return {k: 'function', ...head, symbol, params, body};
     });
   }
@@ -803,7 +809,7 @@ const encloses = (outer, inner) => {
 // Gives the most used names out first. Each takes the letter that most often
 // already has the same neighbours, here and in the shaders before, so that
 // the packer sees repeats.
-function rename(program, parts, macros, context) {
+function rename(program, parts, macros, {context, earlier, fixed, common}) {
   const scopes = mentions(program), counts = new Map();
   for (const p of parts) if (typeof p == 'object') counts.set(p, (counts.get(p) ?? 0) + 1);
   const all = [...counts.keys()];
@@ -821,13 +827,23 @@ function rename(program, parts, macros, context) {
   }));
   for (const s of all) if (s.fixed) s.short = s.name;
   for (const s of all) if (s.fixed) learn(s);
-  const order = all.filter((s) => !s.fixed).sort((a, b) => counts.get(b) - counts.get(a));
+  const order = all.filter((s) => !s.fixed).sort((a, b) => common(b) - common(a) || counts.get(b) - counts.get(a));
+  const takenFor = (s) => new Set(all.filter((o) => o.short && clash(o, s)).map((o) => o.short));
+  // Code that two shaders share packs to almost nothing if it stays the same,
+  // so what an earlier shader named already gets the same letters here.
   for (const s of order) {
-    const taken = new Set(all.filter((o) => o.short && clash(o, s)).map((o) => o.short));
+    const short = earlier.get(s.path);
+    if (!short || macros.has(short) || takenFor(s).has(short)) continue;
+    s.short = short;
+    learn(s);
+  }
+  for (const s of order) {
+    if (s.short) continue;
+    const taken = takenFor(s);
     let best, score = -1;
     for (const c of candidates()) {
       if (c.length > 1 && best) break;
-      if (macros.has(c) || taken.has(c)) continue;
+      if (macros.has(c) || taken.has(c) || c.length == 1 && common(s) && fixed.has(c)) continue;
       let n = 0;
       for (const i of neighbours.get(s)) for (const k of pairs(i)) n += Math.min(2, context.get(k + '\0' + c) ?? 0);
       if (n > score) [best, score] = [c, n];
@@ -835,19 +851,30 @@ function rename(program, parts, macros, context) {
     s.short = best;
     learn(s);
   }
+  for (const s of order) if (!earlier.has(s.path)) earlier.set(s.path, s.short);
 }
 
 export function minify(sources) {
-  const context = new Map();
-  return Object.fromEntries(Object.entries(sources).map(([file, source]) => {
+  const files = Object.entries(sources).map(([file, source]) => {
     try {
       const {directives, macros, body} = splitDirectives(source);
       const program = simplify(parse(body, macros), macros);
-      const parts = print(program);
-      rename(program, parts, macros, context);
-      return [file, directives.map((d) => d + '\n').join('') + join(parts)];
+      return {file, directives, macros, program, parts: print(program)};
     } catch (error) {
       throw new Error(`${file}: ${error.message}`, {cause: error});
     }
+  });
+  // Variables that several shaders share, and names that at least one keeps.
+  const seen = new Map(), fixed = new Set();
+  for (const {parts, macros} of files) {
+    const symbols = new Set(parts.filter((p) => typeof p == 'object'));
+    macros.forEach((m) => fixed.add(m));
+    symbols.forEach((s) => s.fixed && fixed.add(s.name));
+    symbols.forEach((s) => s.fixed || seen.set(s.path, (seen.get(s.path) ?? 0) + 1));
+  }
+  const shared = {context: new Map(), earlier: new Map(), fixed, common: (s) => seen.get(s.path) > 1};
+  return Object.fromEntries(files.map(({file, directives, macros, program, parts}) => {
+    rename(program, parts, macros, shared);
+    return [file, directives.map((d) => d + '\n').join('') + join(parts)];
   }));
 }

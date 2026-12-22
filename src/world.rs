@@ -20,6 +20,7 @@ pub(super) const DOOR_BACK: f32 = -12.3;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
+use lights::{Host, Light};
 use structure::Part;
 
 use recipe::Extrusion;
@@ -40,7 +41,9 @@ const BOOST_VERTICES: usize = if TERMINAL { 30 } else { 0 };
 const END_VERTICES: usize = if TERMINAL { 60 } else { 0 };
 
 pub(super) const LIGHT: usize = DESTROY.len();
-pub(super) const LIFT: usize = LIGHT + 5 + EXTRA_LIGHTS.len();
+pub(super) const LIFT: usize = LIGHT + BREAKABLE;
+// Layer of light i's diffuser: room.vert draws layer 4 and adds the lamp's glow.
+const LAMP: i32 = 16;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
 pub(super) const TARGETS: usize = FIXED_DOOR + 1;
 
@@ -141,7 +144,7 @@ impl State {
         if !TERMINAL {
             self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
         }
-        self.target(LIGHT + 4, 2, 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
+        self.target(LIGHT + 4, 2, LAMP + 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
         if !TERMINAL {
             self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
         } else if !self.boost_collected {
@@ -227,7 +230,7 @@ impl State {
         for i in 0..4 {
             // light fixtures, hung from the vault
             let [x, _, z] = lpos(i);
-            self.target(LIGHT + i, 2, 4, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.5, z + 0.35, FIT);
+            self.target(LIGHT + i, 2, LAMP + i as i32, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.5, z + 0.35, FIT);
             self.cuboid(
                 x - 0.6,
                 4.5,

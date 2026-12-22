@@ -1,4 +1,4 @@
-// Checks that the minified shaders (ADR-0063) draw the same pixels as the
+// Checks that the minified shaders (ADR-0065) draw the same pixels as the
 // readable ones, in headless Chromium. Run it when tools/glsl-min.mjs or a
 // shader changes. Needs Playwright.
 //
@@ -63,7 +63,9 @@ function shim({plain, small, want}) {
   function forced(gl, draw) {
     const room = programs['room.frag'], undo = [];
     if (gl.getParameter(gl.CURRENT_PROGRAM) == room) for (const [k, values] of Object.entries(force)) {
-      const [fn, name] = k.split(' '), at = gl.getUniformLocation(room, name), old = gl.getUniform(room, at);
+      const [fn, name] = k.split(' '), at = gl.getUniformLocation(room, name);
+      if (!at) throw Error('room.frag has no uniform ' + name);
+      const old = gl.getUniform(room, at);
       gl[fn](at, ...values);
       undo.push(() => gl[fn](at, ...(old.length ? old : [old])));
     }
@@ -207,6 +209,7 @@ async function play(shaders, want, keep) {
   return frames;
 }
 
+const CLIP_ROWS = layout.FRAME_CLIP_LEN / layout.FRAME_LIGHTS_LEN * 2;
 // [x, z, yaw, pitch, feet], and uniforms to force.
 const cameras = {
   corridor: [[0, 10, 0, 0]], floor: [[0, 10, 0, -.47]], cargo: [[-3.4, 7.72, 0, 0]], wall: [[5.5, 2, Math.PI / 2, 0]],
@@ -214,7 +217,8 @@ const cameras = {
   stores: [[.9, -26.6, -.42, .16]], return: [[-.5, -29, Math.PI, .1]], hall: [[0, -40, 0, .05]], upper: [[-18, -35, 0, .05, 4]],
   vault: [[0, -61, 0, .05]],
   flashlight: [[0, 6, 0, -.3], {'uniform3f Y': [0, -.2955, -.9553]}],
-  broken: [[0, 8, 0, .9], {'uniform1i brokenMask': [255]}],
+  // The first clip box of each light slot also says that its lamp is broken.
+  broken: [[0, 8, 0, .9], Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`uniform4f O[${i * CLIP_ROWS + 2}]`, [0, 1, 1, i]]))],
   impact: [[0, 10, 0, 0], {'uniform4f J': [0, 1.5, 5, 4]}],
   vapor: [[0, 10, 0, 0], {'uniform4f Z': [0, 1, 4, 3.5]}],
   slab: [[0, -9.5, 0, 0], {'uniform2f W': [.7, .7], 'uniform4f T': [.2, 1.6, -.2, 1.5]}],

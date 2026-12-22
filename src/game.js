@@ -53,7 +53,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const plasma = compileProgram(gl, BV, BF);
   const pw = gl.getUniformLocation(plasma, 'W'), pv = gl.getUniformLocation(plasma, 'V'), pg = gl.getUniformLocation(plasma, 'G'),
       pr = gl.getUniformLocation(plasma, 'R');
-  const vapor = u('Z'), broken = u('brokenMask'), glass = [];
+  const vapor = u('Z'), uO = u('O'), uG = u('G'), glass = [];
   let mask = 0;
   let age = 1, removed = 0, x, y, z;
   let hitUntil = 0, hitPower = 0;
@@ -106,8 +106,18 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.uniform1i(u('I'), 3);
 
+  // The terminal's own bounce light, one layer per floor level (lighting.rs).
+  const [FW, FH, FD] = FILL_SIZE;
+  gl.activeTexture(gl.TEXTURE11);
+  gl.bindTexture(T3, gl.createTexture());
+  gl.texImage3D(T3, 0, gl.RGBA16F, FW, FH, FD, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_FILL), FW * FH * FD * 4));
+  gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(T3, wrap, gl.CLAMP_TO_EDGE);
+  gl.uniform1i(u('probes'), 11);
+  const lamps = new Float32Array(M, e.ptr(PTR_LAMPS), LAMP_COUNT * 3);
+
   stage('Uploads');
-  // Shadow maps: one depth layer per light, sampled with hardware comparison.
+  // Shadow maps: one depth layer per light slot, sampled with hardware comparison.
   // The light's projection mirrors the image, so back-face culling keeps the
   // faces turned away from the light: surfaces facing it never shadow themselves.
   const SM = 1024, T = gl.TEXTURE_2D_ARRAY, shadowTexture = gl.createTexture();
@@ -119,10 +129,10 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.uniform1i(u('S'), 2);
   const FB = gl.FRAMEBUFFER, shadowBuffer = gl.createFramebuffer();
-  // Refresh cached shadows during door motion (ADR-0007). #shadows in the address redraws
-  // them every frame, to measure what that costs.
-  const everyFrame = location.hash == '#shadows';
-  let shadows = 1;
+  // Refresh cached shadows during door motion (ADR-0007), and a slot's when Rust
+  // gives it another light. #shadows in the address redraws them every frame, to
+  // measure what that costs. drawn: the light each layer holds.
+  const everyFrame = location.hash == '#shadows', drawn = Array(LIGHT_COUNT);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
 
@@ -168,7 +178,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, relit, probes, select, narrow, accent, hot} = createOverlay(c, e);
+  const {overlay, drawGun, render, contact, select, narrow, accent, hot} = createOverlay(c, e, gl);
   // The weapon on screen and the time its switch began. The scene is drawn
   // through view: the camera with Rust's scope zoom applied.
   let slot = 0, switched = -Infinity;
@@ -230,7 +240,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
         const next = e.broken_lights();
         if (next != mask) {
           const i = 31 - Math.clz32(next ^ mask);
-          glass.push({age: 0, pos: FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE});
+          glass.push({age: 0, pos: [0, 1, 2].map((k) => e.light_at(i, k))});
           mask = next;
         }
         if (result) {
@@ -282,8 +292,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
-    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || relit(F) || overlay.width != w || overlay.height != h) {
-      drawGun(w, h, input, recoil, reduced.matches, F);
+    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
+      drawGun(w, h, input, recoil, reduced.matches);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
     }
@@ -311,46 +321,55 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     if (changes & PROBES_CHANGED) {
       gl.activeTexture(gl.TEXTURE3);
       gl.texSubImage3D(T3, 0, 0, 0, 0, 27, 6, 13, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
-      probes();
     }
     if (changed & CONTACT) {
       gl.activeTexture(gl.TEXTURE5);
       gl.texSubImage2D(D, 0, 0, 0, 256, 512, gl.RGBA, gl.UNSIGNED_BYTE,
           new Uint8Array(M, e.ptr(PTR_CONTACT), 256 * 512 * 4));
     }
-    if (changed & SHADOW) shadows = 1;
+    if (changed & SHADOW || everyFrame) drawn.fill();
 
     materials.frame();
     if (tq) {
       queries.push(spare.pop() || gl.createQuery());
       gl.beginQuery(tq.TIME_ELAPSED_EXT, queries.at(-1));
     }
-    if (shadows || everyFrame) {
-      shadows = 0;
+    for (let i = 0; i < LIGHT_COUNT; i++) {
+      const row = FRAME_CLIP_START + i * CLIP_STRIDE, light = F[row + 11];
+      // Skip an empty slot (-1) and a light without shadows.
+      if (light < 0 || !F[row + 9] || drawn[i] == light) continue;
+      drawn[i] = light;
       gl.useProgram(Q);
       gl.uniform1f(qH, F[DOOR_HEIGHT]);
       gl.bindFramebuffer(FB, shadowBuffer);
       gl.viewport(0, 0, SM, SM);
-      for (let i = 0; i < LIGHT_COUNT; i++) {
-        gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, i);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.uniform3fv(uQ, F, FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE, 3);
-        gl.drawArrays(gl.TRIANGLES, 0, n);
-      }
+      gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, i);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniform3fv(uQ, F, FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, n);
     }
     gl.useProgram(P);
     if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
     gl.bindFramebuffer(FB, sceneBuffer);
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // The weapon takes the nearest hundredth of the depth range, so walls never
+    // cut into it. Drawn first, it saves shading the room behind it.
+    if (!DIAGNOSTICS || globalThis.capture.weapon) {
+      gl.depthRange(0, .01);
+      render(F, hdr ? 1 : 0);
+      gl.useProgram(P);
+    }
+    gl.depthRange(.01, 1);
     gl.uniformMatrix4fv(uV, false, view);
     gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
     gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
+    gl.uniform4fv(uO, F, FRAME_CLIP_START, FRAME_CLIP_LEN);
+    gl.uniform3fv(uG, lamps);
     gl.uniform4f(impact, F[HIT_X], F[HIT_Y], F[HIT_Z], Math.max(0, (hitUntil - now) / 150) * (1 + hitPower * 5));
     const on = input.light && !input.inspect;
     gl.uniform3f(lamp, on ? F[3] : 0, on ? F[7] : 0, on ? F[11] : 0);
     gl.uniform4fv(origins, F, DOOR_ORIGINS, 4);
-    gl.uniform1i(broken, mask);
     gl.uniform2f(damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
     gl.uniform1f(uH, F[DOOR_HEIGHT]);
     gl.drawArrays(gl.TRIANGLES, 0, n);
@@ -366,7 +385,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       const scale = 1.43 * Math.min(w, h) * zoom;
       gl.uniform2f(pr, scale / w, scale / h);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
+      // Leave alpha alone: post.frag reads the weapon's depth there.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
       gl.depthMask(false);
       const projectiles = new Float32Array(M, e.projectile_ptr(), e.projectile_count() * 6);
       for (let i = 0; i < projectiles.length; i += 6) {
@@ -379,7 +399,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
         gl.disable(gl.CULL_FACE);
         gl.uniform1f(pw, 2);
         for (const {age, pos} of glass) {
-          gl.uniform4f(pg, F[pos], F[pos+1], F[pos+2], age);
+          gl.uniform4f(pg, ...pos, age);
           gl.drawArrays(gl.TRIANGLES, 0, 18 * 3);
         }
         gl.enable(gl.CULL_FACE);
@@ -396,6 +416,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    gl.depthRange(0, 1);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hdr ? targets[0] : null);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     if (hdr) {
@@ -404,7 +425,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
       pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
       pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
-      pass(null, w, h, 6, 7, 0, 0, 2);
+      pass(null, w, h, 6, 7, ...contact, 2);
     }
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     if (starting) {

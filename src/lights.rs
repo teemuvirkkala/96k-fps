@@ -102,15 +102,26 @@ pub fn host_at(hosts: &[Host], level: u8, x: i32, y: i32) -> Option<usize> {
 /// outside every host are skipped.
 pub fn bake(hosts: &[Host], lights: &[Light], levels: usize, mut emit: impl FnMut(usize, usize, usize, usize, [i32; 3], [f32; 3])) {
     for level in 0..levels {
-        let Some([x0, y0, x1, y1]) = extent(hosts, level as u8) else { continue };
-        let (cols, rows) = grid([x0, y0, x1, y1]);
-        for row in 0..rows {
-            for col in 0..cols {
-                let (x, y) = (x0 + col as i32 * PROBE_STEP, y0 + row as i32 * PROBE_STEP);
-                if let Some(h) = host_at(hosts, level as u8, x, y) {
-                    let p = [x, y, hosts[h].volume[2] + PROBE_HEIGHT];
-                    emit(level, col, row, h, p, direct(lights, h, p));
-                }
+        let Some(e) = extent(hosts, level as u8) else { continue };
+        sheet(hosts, lights, level, [e[0], e[1]], grid(e), &mut emit);
+    }
+}
+
+/// `bake` with one grid for every level: `cols` × `rows` probes from the
+/// corner `at`, so the page keeps the levels as layers of one texture.
+pub fn plane(hosts: &[Host], lights: &[Light], levels: usize, at: [i32; 2], size: (usize, usize), mut emit: impl FnMut(usize, usize, usize, usize, [i32; 3], [f32; 3])) {
+    for level in 0..levels {
+        sheet(hosts, lights, level, at, size, &mut emit);
+    }
+}
+
+fn sheet(hosts: &[Host], lights: &[Light], level: usize, [x0, y0]: [i32; 2], (cols, rows): (usize, usize), emit: &mut impl FnMut(usize, usize, usize, usize, [i32; 3], [f32; 3])) {
+    for row in 0..rows {
+        for col in 0..cols {
+            let (x, y) = (x0 + col as i32 * PROBE_STEP, y0 + row as i32 * PROBE_STEP);
+            if let Some(h) = host_at(hosts, level as u8, x, y) {
+                let p = [x, y, hosts[h].volume[2] + PROBE_HEIGHT];
+                emit(level, col, row, h, p, direct(lights, h, p));
             }
         }
     }

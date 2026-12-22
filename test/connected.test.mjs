@@ -61,15 +61,16 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   e.interact();
   for (let i = 0; i < 16; i++) step(0);
   assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
-  const colors = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2;
+  // Slots show the light they hold at the end of their clip rows (ADR-0064).
+  const SLOTS = layout.FRAME_LIGHTS_LEN / 8, clips = layout.FRAME_CLIP_LEN / SLOTS;
+  const slot = light => Array.from({length: SLOTS}, (_, i) => i).find(i => f[layout.FRAME_CLIP_START + i * clips + 11] === light);
+  const power = i => f[layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * i + 3];
   const bayTint = [0.045, 0.3975, 0.435];
-  for (let i = 4; i < layout.FRAME_LIGHTS_LEN / 8; i++) {
-    for (let channel = 0; channel < 3; channel++) {
-      near(f[colors + i * 4 + channel], bayTint[channel]);
-    }
+  for (const light of [4, 5]) {
+    const colour = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * slot(light);
+    for (let channel = 0; channel < 3; channel++) near(f[colour + channel], bayTint[channel]);
   }
-  const bays = layout.FRAME_LIGHTS_LEN / 8 - 7;
-  assert.ok(bays >= 1);
+  const bays = 1;
   const stores = Array.from({length: bays}, (_, i) => -26 - 4.5 * i);
   const joins = [-12.2, -21, -23.5, ...stores];
   function cross(z, direction) {
@@ -99,9 +100,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   for (let i = 0; i < 16; i++) step(1);
   assert.ok(f[18] < -29.8 && f[18] > -30.5);
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
-    const pos = layout.FRAME_LIGHTS_START + 4 * (j + 5);
-    near(f[pos + 2], z);
-    near(f[pos + layout.FRAME_LIGHTS_LEN / 2 + 3], 12);
+    near(e.light_at(j + 5, 2), z);
+    const i = slot(j + 5);
+    near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
+    near(power(i), 12);
   }
   // Shoot the lower crate in the last bay. Both boxes disappear together.
   for (let i = 0; i < 7; i++) step(-1);
@@ -117,12 +119,11 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   // Aim up from just behind the last fixture. Its light must stay off on rebuild.
   for (let i = 0; i < 5; i++) step(-1);
   const last = 6 + bays;
-  const lamp = layout.FRAME_LIGHTS_START + 4 * last;
-  const pitch = Math.atan2(4.4 - f[17], f[18] - f[lamp + 2]);
+  const pitch = Math.atan2(4.4 - f[17], f[18] - e.light_at(last, 2));
   e.frame(0, 0, 0, 0, 0, -pitch, 1);
   assert.equal(e.shoot(...CHARGED), count - 132 - 36);
   assert.equal(e.broken_lights(), 1 << last);
   e.frame(0, 0, 0, 0, 0, pitch, 1);
-  near(f[lamp + layout.FRAME_LIGHTS_LEN / 2 + 3], 0);
+  near(power(slot(last)), 0);
   for (const z of joins.reverse()) cross(z, -1);
 });

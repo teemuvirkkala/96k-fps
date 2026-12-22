@@ -1,12 +1,15 @@
 // Render the shipped weapon fragment shader at fixed normals and material IDs.
 // Optional browser dependency: npm install --no-save --package-lock=false playwright
 import {createRequire} from 'node:module';
-import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
+import {mkdirSync, writeFileSync} from 'node:fs';
+import {shaderSource} from './glsl.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8').replaceAll('GLASS_AXIS', 'vec2(0)')
+const shader = shaderSource('gun.frag').replaceAll('GLASS_AXIS', 'vec2(0)')
   .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
+  .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
+  .replaceAll('FILL_LEVEL(P.y)', '0.').replaceAll('FILL_AT', 'vec2(0)').replaceAll('FILL_SIZE', 'vec3(1)')
   .replaceAll('TERMINAL_START_Z', '0.').replaceAll('TERMINAL', 'false');
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
@@ -19,13 +22,16 @@ try {
       precision highp float;
       uniform vec3 testN,testP;
       uniform float testM;
-      out vec3 P,N;
+      out vec3 P,N,Q;
+      flat out mat3 B;
       out float G;
       flat out float M;
       void main(){
         vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
         gl_Position=vec4(p*2.-1.,0.,1.);
         P=testP;N=testN;G=0.;M=testM;
+        // Weapon and world axes coincide and the surface lies at the origin.
+        Q=vec3(0);B=mat3(1);
       }`;
     const compile = (type, source) => {
       const s = gl.createShader(type);
@@ -51,24 +57,34 @@ try {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 198, 107, 255]));
     gl.activeTexture(gl.TEXTURE0);
-    gl.uniform1i(gl.getUniformLocation(program, 'S'), 1);
+    gl.uniform1i(gl.getUniformLocation(program, 'D'), 1);
     gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, 4.7);
-    gl.uniform2f(gl.getUniformLocation(program, 'C'), 0, -1);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
-    // One white panel up and to the camera's right (the fixed key light
-    // gun.frag used before it took the room's lights), at the reference
-    // brightness: weapon-space radiance 1. It is 100 m away, so its
-    // 1.2 x 0.6 m area and energy widening vanish and the widths compare the
-    // finishes' lobes under a point. At a ceiling panel's 3 m, steel mirrors
-    // the panel's whole image, wider than rubber's lobe, as it should. The eye is at the origin; P = (-2, 0, 0) hangs at
-    // (.2, -.35, -.2) with C = (0, -1).
+    // One white panel in the direction of the fixed key light gun.frag used
+    // before it took the room's lights. It is 100 m away, so its 1.2 x 0.6 m
+    // area and energy widening vanish and the widths compare the finishes'
+    // lobes under a point. At a ceiling panel's 3 m, steel mirrors the
+    // panel's whole image, wider than rubber's lobe, as it should. Its power
+    // cancels light.glsl's falloff and leaves the corridor's typical 0.2.
+    // The eye looks along v below.
     const key = [-.4, .84, .53].map(x => x / Math.hypot(-.4, .84, .53));
-    gl.uniform3f(gl.getUniformLocation(program, 'E'), 0, 0, 0);
-    gl.uniform4fv(gl.getUniformLocation(program, 'L'), [.2 + 100 * key[2], -.35 + 100 * key[1], -.2 - 100 * key[0], 1e4, 1, 1, 1, 10001 / (5 * key[1])]);
-    // Uniform white bounce light at the reference: probe a + b.n with
-    // a = .24 / 9 and b = (0, .1 / 9, 0) per channel, the ambient the
-    // fixed light used before gun.frag sampled the room's probes.
+    gl.uniform3f(gl.getUniformLocation(program, 'E'), .32, .29, .95);
+    gl.uniform4fv(gl.getUniformLocation(program, 'L'), [...key.map(x => 100 * x), 1e4, 1, 1, 1, .2 * 10001 / key[1]]);
+    // Nothing casts a shadow: a far depth layer.
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT24, 1, 1, 1, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, new Uint32Array([0xffffffff]));
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.uniform1i(gl.getUniformLocation(program, 'S'), 3);
+    // The panel shines everywhere.
+    gl.uniform4fv(gl.getUniformLocation(program, 'O'), [0, 0, 0, 0, 1, 1, 1, 1, -9, 1, 0, 0]);
+    // Linear output: a point's peak on steel would saturate the display curve.
+    gl.uniform1f(gl.getUniformLocation(program, 'X'), 1);
+    // Uniform white bounce light: probe a + b.n with a = .24 / 9 and
+    // b = (0, .1 / 9, 0) per channel, the corridor's typical bounce.
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_3D, gl.createTexture());
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA32F, 1, 1, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array([.24 / 9, 0, .1 / 9, 0]));
@@ -110,33 +126,34 @@ try {
       [id, angles.map(angle => sample(id, normal(angle)))])),
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
   }, shader);
-  const rgb = p => p.slice(0, 3);
+  // As on screen: exposure, ACES and gamma from tone.glsl.
+  const rgb = p => p.slice(0, 3).map(x => (x *= 1.8, Math.min(1, x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14)) ** (1 / 2.2)));
   for (const [id, row] of Object.entries(result.sweep)) {
     for (const pixel of row) {
-      if (!rgb(pixel).every(x => Number.isFinite(x) && x >= 0 && x < 1))
-        throw Error(`material ${id}: non-finite or clipped output ${pixel}`);
+      if (!pixel.every(x => Number.isFinite(x) && x >= 0))
+        throw Error(`material ${id}: non-finite or negative output ${pixel}`);
     }
   }
-  const peak = id => result.sweep[id].map(p => Math.max(...rgb(p)));
+  const peak = id => result.sweep[id].map(p => Math.max(...p.slice(0, 3)));
   const width = id => {
     const values = peak(id), floor = Math.min(...values), ceiling = Math.max(...values);
     return values.filter(x => x > floor + (ceiling - floor) * .5).length;
   };
   const steel = width(1), rubber = width(3);
   if (steel >= rubber) throw Error(`steel highlight width ${steel} >= rubber ${rubber}`);
-  const copper = result.sweep[4][16];
+  const copper = rgb(result.sweep[4][8]);
   if (copper[0] <= copper[2]) throw Error('copper reflection is not warm');
   const polymer = result.sweep[5][16];
   if (rgb(polymer).reduce((a, b) => a + b) < .09) throw Error('polymer is unreadably dark');
   for (const id of [6, 7]) {
-    const glow = result.sweep[id][16];
+    const glow = rgb(result.sweep[id][16]);
     if (!(glow[0] > glow[1] && glow[1] > glow[2])) throw Error(`charge colour ${id} is lost`);
   }
-  const glass = result.sweep[8][16];
+  const glass = rgb(result.sweep[8][16]);
   if (glass[2] <= glass[0]) throw Error('optical glass lost its cool tint');
-  const [lit, bezel] = result.screen;
+  const [lit, bezel] = result.screen.map(rgb);
   if (!(lit[0] > .9 && lit[0] > lit[1] && lit[1] > lit[2])) throw Error(`screen lost its amber: ${lit}`);
-  if (Math.max(...rgb(bezel)) > .5) throw Error(`bezel shows the screen image: ${bezel}`);
+  if (Math.max(...bezel) > .5) throw Error(`bezel shows the screen image: ${bezel}`);
   const sum = key => rgb(result.glass[key]).reduce((a, b) => a + b);
   if (!(sum('face-centre-dark') < sum('face-rim-dark'))) throw Error('glass centre is not darker than its rim');
   if (!(sum('face-centre-dark') < sum('grazing-centre-dark'))) throw Error('glass does not brighten at grazing view');
