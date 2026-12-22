@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"passage","size":[300,250,460],"theme":"service-lamp","probes":false,
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":370,"wall":"trim"},
+    "s":{"face":"-Y","width":300,"height":370,"wall":"trim"}
+  }
+}

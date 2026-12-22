@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.41.0-alpha
+
+- The two passages, the bay door, the first bay and the terminal are now one map file, `assets/maps/level.json` (#234 step 1, [ADR-0076](docs/adr/0076-level-map-file.md)). The build walks all of it on foot. The starting corridor and service bay are still built in Rust.
+- Maps gain a doorway `wall` material, template `probes`, `breakable` lights, door `hp` and cargo `bevel`.
+- The level plays the same. The first bay is 10 cm longer inside at each end, its door sits flush in its frame, and the tint of three lamps is rounded to 8 bits.
+- Side walls no longer stick out 10 cm beside a doorway into a wider room.
+- `CONNECTED=0` is gone. `BREACH=1` builds the small test map `breach.json`.
+- The page grows by 83 bytes to 60,814.
+
 ## 0.40.2-alpha
 
 - Split `src/game.js` (#235, [ADR-0075](docs/adr/0075-split-page-module.md)): `src/renderer.js` draws and `src/effects.js` holds the state of the short effects. Nothing changes on screen or in play, and the Wasm is byte for byte the same.

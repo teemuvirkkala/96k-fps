@@ -192,7 +192,7 @@ void main() {
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
   // The bay lies outside the corridor's contact map. The terminal map's
   // rooms take no contact darkening.
-  if (P.z < -12.) y = TERMINAL && P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
+  if (P.z < -12.) y = P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   c += panels(P, n, v);

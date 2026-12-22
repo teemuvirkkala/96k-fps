@@ -8,7 +8,7 @@ pub(super) const FIT: i32 = structure::FIT as i32;
 pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 // Chamfer the four vertical edges at 45 degrees, 2 cm (BV) or 4 cm (BV2) in.
-pub(super) const BV: i32 = 16;
+pub(super) const BV: i32 = structure::BEVEL as i32;
 pub(super) const BV2: i32 = 32;
 pub(super) const FW: f32 = 5.;
 pub(super) const RW: f32 = 6.;
@@ -34,15 +34,11 @@ const PIPES: Extrusion<3, 6> = Extrusion::new([
 ], [-1200, 1200], 10, 3);
 const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11], 10, 3);
 
-// The corridor replaces the 192-vertex cap with 108 vertices of walls and deck.
-const REAR_SAVING: usize = if REAR_LENGTH > 0. { 192 - 108 } else { 0 };
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() - END_VERTICES;
-// The terminal replaces the bay's end wall (4 faces) and sign (6).
-const END_VERTICES: usize = if TERMINAL { 60 } else { 0 };
+pub(super) const OTHER_VERTICES: usize = 10536 + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices();
 
-// Entities: the chain's cargo, the lamps from LIGHT on, the two doors, and then
-// whatever the terminal map adds.
+// Entities: the cargo, the lamps from LIGHT on, the lift, the map's door, and
+// then its boosts.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
 // Layer of light i's diffuser: room.vert draws layer 4 and adds the lamp's glow.
 const LAMP: i32 = 16;
@@ -148,13 +144,7 @@ impl State {
         }
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        if !TERMINAL {
-            self.cuboid(-4., 0., BAY_END - 0.2, 4., 4.6, BAY_END, 1, -1, -1, SOLID);
-        }
         self.target(LIGHT + 4, 2, LAMP + 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
-        if !TERMINAL {
-            self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
-        }
         // The map's boosts (#156), drawn where frame() collects them.
         for id in 0..TARGETS {
             let e = self.entities[id];
@@ -163,9 +153,8 @@ impl State {
                 self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
             }
         }
-        // The connected chain (rooms, doorways, lamps and the breach door),
-        // then the terminal map attached at its far doorway: each record
-        // expanded once into mesh, solids, supports and target ranges.
+        // The map attached at the bay's far doorway, its door first: each
+        // record expanded once into mesh, solids, supports and target ranges.
         for p in &PARTS {
             structure::expand(p, self);
         }
@@ -348,14 +337,7 @@ impl State {
             self.cuboid(x, 0., 11.85, x + 0.4, 3.7, RZ, 2, -1, -1, REST);
         }
         self.cuboid(-1.9, 3.7, 11.85, 1.9, 4.1, RZ, 2, 2, 2, 0);
-        if REAR_LENGTH > 0. {
-            self.rear_corridor();
-        } else {
-            self.target(FIXED_DOOR, 8, -1, -1.5, 0., 11.75, 1.5, 3.7, RZ, FIT | REST | SOLID);
-            self.cuboid(-0.7, 4.25, 11.92, 0.7, 4.4, RZ, 10, 10, 10, FIT);
-            // The sealed end wall around the door.
-            self.cuboid(-RW, 0., RZ, RW, 6.3, RZ + 0.2, -1, -1, -1, SOLID);
-        }
+        self.rear_corridor();
         self.service_bay();
         hall_cargo!(self);
 
@@ -378,12 +360,6 @@ impl State {
             let (a, b) = (self.mesh.pr[i - 1], self.mesh.pr[i]);
             if b.start {
                 continue;
-            }
-            // Only the spawn end is capped. The bay has a framed opening.
-            let vertex = |x: f32, y: f32| [x, y, RZ, 0., 0., -1., x * 0.5, y * 0.5, 1.];
-            let centre = vertex(0., 2.5);
-            if REAR_LENGTH == 0. {
-                self.quad(&[vertex(a.x, a.y), vertex(b.x, b.y), centre, centre]);
             }
             let l = dist(a, b);
             if l < 1e-3 {
@@ -922,22 +898,22 @@ mod structures {
     }
 }
 
-// The terminal map attached to the shipped level (#156), walked in the
+// The terminal of the shipped map (#156, #234), walked in the
 // runtime's own collision with one branch closed by a blocker at a time.
 #[cfg(test)]
 mod terminal {
     use super::*;
     use crate::rooms::maps;
 
-    // Room floor centres in gameplay metres: the map's own frame moved to
-    // the chain's far doorway, which is its entry.
+    // Floor centres of the terminal's rooms in gameplay metres: the map's own
+    // frame moved to the service bay's far doorway, which is its entry.
     fn room(id: &str) -> [f32; 3] {
         let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
-        let c = catalog.resolve(catalog.map("terminal").unwrap()).unwrap();
+        let c = catalog.resolve(catalog.map("level").unwrap()).unwrap();
         let entry = c.graph.openings[c.graph.entry.unwrap()].center;
-        let r = c.graph.rooms.iter().find(|r| r.id == id).unwrap();
+        let r = c.graph.rooms.iter().find(|r| r.id.strip_prefix("terminal/") == Some(id)).unwrap();
         let o = r.origin;
-        [(o[0] - entry[0]) as f32 / 100., (o[1] - entry[1]) as f32 / 100. - TERMINAL_START, o[2] as f32 / 100.]
+        [(o[0] - entry[0]) as f32 / 100., (o[1] - entry[1]) as f32 / 100. - SERVICE_START, o[2] as f32 / 100.]
     }
 
     // The level with the bay door breached, plus an optional blocker.
@@ -987,10 +963,6 @@ mod terminal {
 
     #[test]
     fn each_branch_walks_both_ways_with_the_other_closed() {
-        // The original level (CONNECTED=0) has no terminal.
-        if !TERMINAL {
-            return;
-        }
         let open = level(None);
         for r in [&MAIN[..], &SERVICE[..]] {
             route(&open, r).unwrap();
@@ -1014,9 +986,6 @@ mod terminal {
 
     #[test]
     fn no_lateral_shortcut_between_the_routes() {
-        if !TERMINAL {
-            return;
-        }
         let s = level(None);
         let c = &s.collision;
         // From the hall west and east, 2 m short of its midpoint between the
@@ -1037,10 +1006,8 @@ mod terminal {
 
     #[test]
     fn the_boost_stands_on_the_store_floor() {
-        if TERMINAL {
-            let boosts: Vec<_> = State::fresh().entities.iter().filter(|e| e.kind == Boost).map(|e| e.at).collect();
-            assert_eq!(boosts, [room("store")]);
-        }
+        let boosts: Vec<_> = State::fresh().entities.iter().filter(|e| e.kind == Boost).map(|e| e.at).collect();
+        assert_eq!(boosts, [room("store")]);
     }
 }
 

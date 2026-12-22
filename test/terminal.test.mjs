@@ -8,10 +8,10 @@ import {readable} from './page.mjs';
 const CHARGED = [100, 2];
 const EYE = 1.65;
 
-// The freight terminal is assets/maps/terminal.json, attached at the cargo
-// bay's far doorway (#156). Its local frame has the entry at the origin, so
-// these are the map's coordinates in metres, moved north by the chain.
-const map = JSON.parse(readFileSync(new URL('../assets/maps/terminal.json', import.meta.url)));
+// The freight terminal is assets/maps/assemblies/terminal.json, which
+// assets/maps/level.json places past the first bay (#156, #234). Its local
+// frame has the entry at the origin, so these are its coordinates in metres.
+const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));
 const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100)]));
 
 // Exercise the actual production Wasm and real collision, not a diagnostics pose.
@@ -36,7 +36,7 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   assert.equal(e.shoot(...CHARGED), 0);
   assert.ok(e.shoot(...CHARGED) > 0);
 
-  // The chain's last doorway is the map's entry at Y = 0 in its frame.
+  // Where the level places the assembly's origin.
   const doorway = 30.5;
   const at = (id, dx = 0, dy = 0) => [rooms[id][0] + dx, rooms[id][1] + doorway + dy, rooms[id][2]];
   const where = () => feet().map(v => v.toFixed(2)).join(', ');

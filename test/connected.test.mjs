@@ -13,7 +13,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   // Read the generated layout, then exercise the actual packed default page.
   const target = 'target/connected';
   const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', target,
-    '--message-format=json-render-diagnostics'], {env: {...process.env, CONNECTED: ''}, encoding: 'utf8'});
+    '--message-format=json-render-diagnostics'], {encoding: 'utf8'});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
       .find(m => m.reason == 'build-script-executed');
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
@@ -66,8 +66,8 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const SLOTS = layout.FRAME_LIGHTS_LEN / 8, clips = layout.FRAME_CLIP_LEN / SLOTS;
   const slot = light => Array.from({length: SLOTS}, (_, i) => i).find(i => f[layout.FRAME_CLIP_START + i * clips + 11] === light);
   const power = i => f[layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * i + 3];
-  const bayTint = [0.045, 0.3975, 0.435];
-  for (const light of [4, 5]) {
+  // The service bay's lamp and the first passage's, whose recipe holds 8-bit colour.
+  for (const [light, bayTint] of [[4, [.045, .3975, .435]], [5, [11, 101, 111].map(c => c / 255)]]) {
     const colour = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * slot(light);
     for (let channel = 0; channel < 3; channel++) near(f[colour + channel], bayTint[channel]);
   }

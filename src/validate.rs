@@ -1270,7 +1270,7 @@ mod tests {
     fn a_low_beam_reports_the_obstructed_interval_and_clearance() {
         let mut src = source("freight");
         // A beam 150 cm over bend A's floor, across the head of the stairs.
-        src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100], breakable: None });
+        src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100], breakable: None, bevel: false });
         let found = rejects(&src, &[], &["`fork` → `a` (fork.w → a.e) is blocked: clearance 150 cm, needs 180 cm, from (-1470,0,390) to (-1800,0,400)"]);
         assert!(found.iter().any(|f| f.starts_with("assets/maps/freight.json: routes[0].branches[1]")), "{found:#?}");
     }
@@ -1326,7 +1326,7 @@ mod tests {
         // Both routes leave the fork through reinforced doors.
         let mut src = source("freight");
         for (id, port) in [("north", "fork.n"), ("west", "fork.w")] {
-            src.add_object(id, ObjectDef::Door { port: port.into(), armor: 3 });
+            src.add_object(id, ObjectDef::Door { port: port.into(), durability: Durability { hp: 300, armor: 3 } });
         }
         src.loadout = Some(vec!["splitrail".into(), "longrail".into()]);
         // The launcher lies at the spawn: breach both, then reach everything.
@@ -1356,8 +1356,8 @@ mod tests {
         // A plain door opens with High Power shots.
         let mut plain = beyond.clone();
         for o in &mut plain.objects {
-            if let ObjectDef::Door { armor, .. } = &mut o.1 {
-                *armor = 2;
+            if let ObjectDef::Door { durability, .. } = &mut o.1 {
+                durability.armor = 2;
             }
         }
         assert!(catalog().compile(&plain).is_ok());
@@ -1370,6 +1370,7 @@ mod tests {
             at: [-320, 0, 0],
             size: [120; 3],
             breakable: Some(Durability { hp: 60, armor }),
+            bevel: false,
         };
         // The launcher pierces 3, High Power 2.
         for (armor, launcher, best) in [(2, false, None), (3, true, None), (3, false, Some(2)), (4, true, Some(3))] {
@@ -1418,7 +1419,7 @@ mod tests {
     fn spawns_landings_and_routes_are_checked() {
         // A crate on the spawn.
         let mut src = source("freight");
-        src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None });
+        src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None, bevel: false });
         rejects(&src, &[], &["assets/maps/freight.json: spawn: the spawn at the centre of `fork` (0,0,0) is obstructed: clearance 0 cm, needs 180 cm"]);
         // Branches must be independent and connected.
         let mut src = source("freight");

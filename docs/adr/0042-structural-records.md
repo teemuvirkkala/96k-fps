@@ -2,6 +2,8 @@
 
 Accepted (issue #151). Builds on the room graph of [ADR-0039](0039-room-graph.md)
 and the Z-up movement of [ADR-0037](0037-z-up-movement.md).
+[ADR-0076](0076-level-map-file.md) replaced the chain (`src/annex.rs`) with a map recipe and removed
+`CONNECTED=0`.
 
 ## Decision
 

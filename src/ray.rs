@@ -262,9 +262,6 @@ mod tests {
     // The table's tunnel, in the shipped terminal (4 m up, 18 m west of the hall).
     #[test]
     fn sight_stops_at_the_floor_of_the_upper_tunnel() {
-        if !TERMINAL {
-            return;
-        }
         let c = &level(0).collision;
         let tunnel = [-18., 40., 4. + EYE_HEIGHT];
         assert!(c.clear(tunnel, [-18., 38., 4.5]), "along the tunnel");

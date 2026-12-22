@@ -40,7 +40,7 @@ the GPU with Rust. The page keeps Rust generation
 ([ADR-0062](docs/adr/0062-context-mixing-prototype.md), [how to tune and switch](tools/cm/README.md)).
 
 Version 0.28.0-alpha rebuilds the freight terminal from a
-[map recipe](assets/maps/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
+[map recipe](assets/maps/assemblies/terminal.json) ([ADR-0050](docs/adr/0050-freight-terminal-map.md)).
 Past the cargo bay, the main route crosses the cargo hall to the vault. The
 maintenance route climbs 20 steps west, runs north through an enclosed tunnel
 4 m up and descends a ramp to rejoin it. The hidden store and its speed boost
@@ -101,8 +101,9 @@ its 10x scope. The [Launcher](docs/adr/0034-heavy-launcher.md) fires slow, heavy
 for 15 units each. Two of them break any fresh door, even a reinforced one.
 The readout counts shots of the active mode.
 
-The [connected level](docs/adr/0030-connected-rooms.md) is the default build.
-To build the original level instead, run `CONNECTED=0 npm run build`.
+Everything past the service bay comes from [one map file](assets/maps/level.json)
+([ADR-0076](docs/adr/0076-level-map-file.md)). `BREACH=1 npm run build` builds a small
+test map with a reinforced door instead.
 Past the cargo bay, the [freight terminal](docs/adr/0050-freight-terminal-map.md)
 offers an elevated maintenance tunnel, a cargo vault, a hidden store and a temporary speed boost.
 Run `npm run plan` for its annotated plans.

@@ -15,7 +15,7 @@ const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens the route', () => {
   const target = 'target/breach';
   const messages = execFileSync('cargo', ['build', '--locked', '--release', '--target-dir', target,
-    '--message-format=json-render-diagnostics'], {env: {...process.env, CONNECTED: '', BREACH: '1'}, encoding: 'utf8'});
+    '--message-format=json-render-diagnostics'], {env: {...process.env, BREACH: '1'}, encoding: 'utf8'});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason == 'build-script-executed');
   const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');

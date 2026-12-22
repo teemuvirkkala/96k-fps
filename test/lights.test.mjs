@@ -8,7 +8,7 @@ import {readLayout} from '../tools/layout.mjs';
 // The light slots of the packed page (#217, ADR-0064), walked with the real
 // movement: which lights each room shades, and that none switches on or off.
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
-const map = JSON.parse(readFileSync(new URL('../assets/maps/terminal.json', import.meta.url)));
+const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));
 const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100)]));
 const SLOTS = layout.FRAME_LIGHTS_LEN / 8, BANK = layout.FRAME_LIGHTS_LEN / 2, DOORWAY = 30.5;
 const CHARGED = [100, 2];

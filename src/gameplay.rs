@@ -401,10 +401,6 @@ mod tests {
 
     #[test]
     fn the_boost_is_collected_only_from_its_own_floor() {
-        // The original level (CONNECTED=0) has no terminal and no boost.
-        if !TERMINAL {
-            return;
-        }
         let boost = ENTITIES.iter().find(|s| s.kind == Kind::Boost).map(|s| Entity::new(s).at).unwrap();
         assert!(boost[2] >= 4., "the boost stands in the upper store");
         let touches = |dx: f32, dz: f32| Player { pos: [boost[0] + dx, boost[1], boost[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. }.touches_boost(boost);
@@ -455,8 +451,8 @@ mod tests {
                 Kind::Cargo | Kind::Lamp => (100, 2),
                 Kind::Lift => (300, 2),
                 // The page's bay door starts damaged; BREACH=1 reinforces a
-                // fresh one, and the original level's sealed door is plain.
-                Kind::Slab if s.armor == 3 || !TERMINAL => (300, s.armor),
+                // fresh one.
+                Kind::Slab if s.armor == 3 => (300, 3),
                 Kind::Slab => (200, 2),
                 Kind::Boost => (0, entity::IMMUNE),
             };

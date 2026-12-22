@@ -6,8 +6,6 @@ fn main() {
     println!("cargo:rerun-if-changed=rooms.rs");
     println!("cargo:rerun-if-changed=build.rs");
     for file in [
-        "annex",
-        "connected",
         "layout",
         "details",
         "detail_fixture",
@@ -75,24 +73,27 @@ fn main() {
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
     let cache = build_cache::MapCache::new(&out, &weapons);
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
-    let mut terminal = None;
+    // The map the page plays (#234). BREACH=1 builds the small test map with a
+    // reinforced door instead.
+    println!("cargo:rerun-if-env-changed=BREACH");
+    let chosen = if std::env::var("BREACH").as_deref() == Ok("1") { "breach" } else { "level" };
+    let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();
         let name = &source.map.id;
         let key = cache.key(&source.file);
         if cache.restore(name, &key, &out) {
-            // The runtime generator needs the terminal's lowered parts even
+            // The runtime generator needs the level's lowered parts even
             // when its successful validation and outputs come from cache.
-            if name == "terminal" {
-                terminal = Some(catalog.resolve(source).unwrap_or_else(|e| fail(e)));
+            if name == chosen {
+                level = Some(catalog.resolve(source).unwrap_or_else(|e| fail(e)));
             }
             if bench { eprintln!("map {name}: cache hit, {} ms", started.elapsed().as_millis()); }
             continue;
         }
         let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
-        // The connected level attaches the terminal map at its far doorway (#156).
-        if name == "terminal" {
-            terminal = Some(map.clone());
+        if name == chosen {
+            level = Some(map.clone());
         }
         let bytes = |words: Vec<i16>| -> Vec<u8> { words.iter().flat_map(|w| w.to_le_bytes()).collect() };
         std::fs::write(out.join(format!("{name}.graph")), bytes(map.graph.records())).unwrap();
@@ -123,17 +124,8 @@ fn main() {
         format!("const MAP_PARTS: [&[u8]; {}] = [{}];\n", includes.len(), includes.join(", ")),
     )
     .unwrap();
-    println!("cargo:rerun-if-env-changed=CONNECTED");
-    println!("cargo:rerun-if-env-changed=BREACH");
-    let runs = if std::env::var("CONNECTED").as_deref() == Ok("0") {
-        vec![]
-    } else if std::env::var("BREACH").as_deref() == Ok("1") {
-        rooms::breaching()
-    } else {
-        rooms::example()
-    };
-    let terminal = terminal.expect("assets/maps/terminal.json is the connected level's terminal");
-    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &runs, Some(&terminal));
+    let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
+    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &level);
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
     // slots and each box past the first.

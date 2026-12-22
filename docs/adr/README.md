@@ -77,6 +77,7 @@
 | [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; real-phone cost is open |
 | [ADR-0074](0074-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
+| [ADR-0076](0076-level-map-file.md) | Author the level as one map file, moved over in steps | Step 1 accepted; steps 2 to 5 are a proposal |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
