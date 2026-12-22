@@ -73,9 +73,8 @@ is not solid. Every map with stairs or ramps gains 48 vertices per connector.
 
 - Packed page: 46,487 → 48,162 B (+1,675 B, version string included). The expansion now compiles the
   stair, ramp, rail and turn generators that the chain alone did not use.
-- The terminal keeps ADR-0032's lighting: emissive lamps and strips, the
-  corridor probes and an ambient fill. Map lights and probes are not in the
-  page yet. Contact darkening is off in the terminal.
+- Until [ADR-0063](0063-one-light-table.md), the terminal kept ADR-0032's lighting: emissive lamps and strips, the
+  corridor probes and an ambient fill. Contact darkening is off in the terminal.
 - The `CONNECTED=0` build is unchanged in behaviour: no terminal, the bay's end
   wall and sign.
 - The diagnostics pose takes an optional feet height (`keys`, in cm), so

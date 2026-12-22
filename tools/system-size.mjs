@@ -22,6 +22,7 @@ const modules = {
   'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', 'weapon-reflection.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
+  '<define:FILL_SIZE>': 'Renderer',
 };
 
 function jsLabels(options, jsBytes) {

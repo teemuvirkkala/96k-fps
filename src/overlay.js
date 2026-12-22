@@ -1,7 +1,7 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 import {corridorForward} from './weapon-reflection.js';
-/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, PTR_PROBES */
+/* global GV, GF, PV, GP, WEAPON_ANCHORS, FRAME_EYE_START, FRAME_FILL, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, PTR_PROBES */
 import {compileProgram} from './render.js';
 
 export function createOverlay(c, e) {
@@ -53,7 +53,7 @@ export function createOverlay(c, e) {
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
   gl.enable(gl.DEPTH_TEST);
-  const [view, projection, corridor, energy, lamp, morph, roomLights, eye] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E'].map((k) => gl.getUniformLocation(program, k));
+  const [view, projection, corridor, energy, lamp, morph, roomLights, eye, fill] = ['K', 'J', 'C', 'q', 'l', 'T', 'L', 'E', 'A'].map((k) => gl.getUniformLocation(program, k));
   // gun.frag lights the weapon from the room's panels at the eye. lit holds
   // the eye and the live powers it was last drawn with, so relit(frame)
   // reports a flicker, a broken light or 10 cm of movement.
@@ -176,6 +176,7 @@ export function createOverlay(c, e) {
     gl.uniform1f(lamp, +light);
     gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
+    gl.uniform4fv(fill, frame, FRAME_FILL, 4);
     lit.set(frame.subarray(FRAME_EYE_START, FRAME_EYE_START + 3));
     for (let i = 3; i < lit.length; i++) lit[i] = frame[power + (i - 3) * 4];
     // Without a charge the bar shows the shots left.

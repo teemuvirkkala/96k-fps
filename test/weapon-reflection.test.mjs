@@ -41,7 +41,8 @@ test('the weapon takes its light from the room panels, not a fixed key light (AD
   assert.match(shader, /vec2 hp=clamp\(corridorR\.xz\*\(d\.y\/max\(corridorR\.y,\.001\)\)-d\.xz,-vec2\(\.6,\.3\),vec2\(\.6,\.3\)\);/);
   // Bounce light comes from the room's probes, mapped as room.frag maps them.
   assert.match(shader, /uniform highp sampler3D I;/);
-  assert.match(shader, /sh\[i\]=texture\(I,\(pg\+vec3\(i\*9,0,0\)\)\/vec3\(27,6,13\)\)/);
+  // Past the bay the frame's own value at the eye takes over (ADR-0063).
+  assert.match(shader, /sh\[i\]=mix\(texture\(I,\(pg\+vec3\(i\*9,0,0\)\)\/vec3\(27,6,13\)\),vec4\(A\[i\],0,0,0\),A\.w\);/);
   assert.match(shader, /reflected\*=dot\(vec4\(1,0,0,0\)\*sh,/);
   const overlay = readFileSync(new URL('../src/overlay.js', import.meta.url), 'utf8');
   assert.match(overlay, /gl\.uniform4fv\(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN\)/);

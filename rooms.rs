@@ -13,6 +13,8 @@ pub mod maps;
 pub mod structure;
 #[path = "src/lights.rs"]
 pub mod lights;
+#[path = "src/lamps.rs"]
+pub mod lamps;
 #[path = "src/validate.rs"]
 pub mod validate;
 use annex::{PORT, Run};
@@ -183,9 +185,10 @@ const SOLIDS: usize = 192;
 const SUPPORTS: usize = 8;
 
 /// A compiled map attached at the chain's far doorway (#156): its parts,
-/// cargo and boost turned and moved so its entry meets the doorway.
+/// cargo, boost and lights turned and moved so its entry meets the doorway.
 struct Attached {
     parts: Vec<structure::Part>,
+    lamps: lamps::Terminal,
     /// Gameplay centimetres: the boost's base centre and the plan's bounds.
     boost: [i32; 3],
     bounds: [i32; 4],
@@ -226,14 +229,29 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_hal
         p.at = at.map(|v| i16::try_from(v).expect("terminal out of range"));
         p.turn = (p.turn + turn) % 4;
     }
+    // The hosts and lights of the map's records (#154), moved the same way.
+    let hosts: Vec<_> = map
+        .hosts
+        .iter()
+        .map(|h| {
+            let v = h.volume;
+            let (a, b) = (place([v[0], v[1], v[2]]), place([v[3], v[4], v[5]]));
+            let (lo, hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
+            lights::Host { volume: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], level: h.level }
+        })
+        .collect();
     let mut bounds = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
-    let volumes = g.rooms.iter().map(|r| r.volume()).chain(g.connectors.iter().map(|k| k.volume()));
-    for v in volumes {
-        for p in [place([v[0], v[1], 0]), place([v[3], v[4], 0])] {
-            bounds = [bounds[0].min(p[0]), bounds[1].min(p[1]), bounds[2].max(p[0]), bounds[3].max(p[1])];
-        }
+    for v in hosts.iter().map(|h| h.volume) {
+        bounds = [bounds[0].min(v[0]), bounds[1].min(v[1]), bounds[2].max(v[3]), bounds[3].max(v[4])];
     }
-    Attached { parts, boost: boosts[0], bounds }
+    let lamps = lamps::Terminal {
+        doors: (0..hosts.len()).map(|h| maps::neighbours(g, h)).collect(),
+        lights: map.lights.iter().map(|l| lights::Light { at: place(l.at), ..*l }).collect(),
+        entry: entry.room,
+        levels: map.levels.iter().map(|z| z + offset[2]).collect(),
+        hosts,
+    };
+    Attached { parts, lamps, boost: boosts[0], bounds }
 }
 
 /// The level as build.rs generates it, with the catalog's terminal map.
@@ -248,6 +266,8 @@ pub fn generate(sections: &[Section], runs: &[Run]) -> (String, usize, i32) {
 }
 
 /// The level source; with a chain, `terminal` is attached at its far doorway.
+/// Also returns the clip boxes per light, which size the frame buffer, and
+/// the level's far end.
 pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps::Compiled>) -> (String, usize, i32) {
     let service = &sections[0];
     let [x, start] = service.origin;
@@ -258,7 +278,6 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
     assert!(!hall.bay && hall.origin == [x, start + service.length]);
     assert_eq!(hall.opening, service.opening, "mismatched lift opening");
     let plan = annex::expand(runs, service.origin[1]);
-    let extra = plan.lights.len();
     let count = 7 + plan.sections.iter().map(|s| s.cargo.len()).sum::<usize>();
     let (ribs, supports) = PLACEMENTS.compile(sections);
     let mut groups = [String::new(), String::new()];
@@ -385,6 +404,20 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
     });
     let mut parts = plan.parts.clone();
     let mut vertices = plan.vertices;
+    let rear = if runs.is_empty() { 0 } else {
+        let length = connected::REAR.corridor_cm;
+        assert!((200..=900).contains(&length));
+        length
+    };
+    // Every light of the page in one table. The shells are fixed: render z
+    // is gameplay -Y.
+    let table = lamps::table(
+        [-600, -1200 - rear, 0, 600, 1220, 630],
+        [-400, 1220, 0, 400, -start, 460],
+        &plan.sections.iter().map(|s| [-s.half_width, -s.origin[1] - s.length, 0, s.half_width, -s.origin[1], s.height]).collect::<Vec<_>>(),
+        &plan.lights.iter().map(|z| -z).collect::<Vec<_>>(),
+        terminal.as_ref().map(|t| &t.lamps),
+    );
     if let Some(t) = &terminal {
         let count = structure::Count::of(&t.parts);
         assert!(plan.solids + count.solids <= SOLIDS, "collision capacity: {} + {} solids", plan.solids, count.solids);
@@ -397,13 +430,8 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         None => (plan.end, plan.end),
     };
     let end = end_cm;
-    let rear = if runs.is_empty() { 0 } else {
-        let length = connected::REAR.corridor_cm;
-        assert!((200..=900).contains(&length));
-        length
-    };
+    table.number(&mut parts);
     let (damage, armor) = (plan.damage, plan.armor);
-    let lights: Vec<_> = plan.lights.iter().map(|&z| z as f32 / 100.).collect();
     let m = |cm: i32| cm as f32 / 100.;
     let boost = terminal.as_ref().map_or([0.; 3], |t| t.boost.map(m));
     let bounds = terminal.as_ref().map_or([0.; 4], |t| t.bounds.map(m));
@@ -422,8 +450,7 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         pub(super) const BOOST: [f32; 3] = {boost:?};
         #[allow(dead_code)]
         pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
-        pub(super) const EXTRA_LIGHTS: [f32;{extra}] = {lights:?};
-        pub(super) const EXTRA_VERTICES: usize = {};
+        {}        pub(super) const EXTRA_VERTICES: usize = {};
         pub(super) const PARTS: [Part; {}] = {:?};
         ",
         rear as f64 / 100.,
@@ -431,6 +458,7 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         end as f64 / 100.,
         terminal.is_some(),
         start_cm as f64 / 100.,
+        table.source(),
         vertices,
         parts.len(),
         parts
@@ -457,7 +485,7 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         )
         .unwrap();
     }
-    (out, extra, end)
+    (out, table.boxes(), end)
 }
 
 #[cfg(test)]
@@ -468,11 +496,41 @@ mod tests {
     fn repeat_stores_with_local_stack_ids() {
         let mut runs = example();
         runs[1].count = 3;
-        let (source, lights, end) = generate(&level(), &runs);
+        let (source, _, end) = generate(&level(), &runs);
         // The terminal map reaches 37 m past the chain's far doorway.
-        assert_eq!((lights, end), (5, -7650));
+        assert_eq!(end, -7650);
+        assert!(source.contains("BREAKABLE: usize = 10;"));
         assert!(source.contains("384, 256, 1536, 1024, 6144, 4096]"));
         assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
+    }
+
+    /// The terminal's lights keep their records through the attachment,
+    /// whichever way the map file faces (#217).
+    #[test]
+    fn terminal_lights_follow_the_map_in_every_turn() {
+        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        let src = catalog.map("terminal").unwrap();
+        // Everything the page knows of its lights; the parts keep their turns.
+        let table = |source: String| source[source.find("const LIGHTS").unwrap()..source.find("const EXTRA_VERTICES").unwrap()].to_string();
+        let page = table(generate(&level(), &example()).0);
+        for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
+            let mut turned = src.clone();
+            turned.map = graph::transformed(&src.map, turn, offset);
+            let c = catalog.resolve(&turned).unwrap();
+            let a = attach(&c, [0, 3050, 0], PORT, 400);
+            assert_eq!(a.lamps.lights.len(), 11);
+            let entry = &c.graph.openings[c.graph.entry.unwrap()];
+            for (l, r) in a.lamps.lights.iter().zip(&c.lights) {
+                // Undo the map's turn: the page's entry faces -Y at (0, 3050).
+                let d = [r.at[0] - entry.center[0], r.at[1] - entry.center[1]];
+                let [x, y] = graph::rotate(d, 4 - turn);
+                assert_eq!(l.at, [x, y + 3050, r.at[2] - entry.center[2]], "turn {turn}");
+                assert_eq!((l.rgb, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.rgb, r.intensity, r.radius, r.shadow, r.host, r.cover));
+            }
+            // The first record of `npm run maps`: (0, 1200, 580) in the map.
+            assert_eq!((a.lamps.lights[0].at, a.lamps.lights[0].intensity), ([0, 4250, 580], 120));
+            assert!(table(generate_with(&level(), &example(), Some(&c)).0) == page, "turn {turn}");
+        }
     }
 
     #[test]

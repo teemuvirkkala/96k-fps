@@ -8,19 +8,23 @@ precision highp sampler3D;
 in vec3 P, N;
 in vec2 U;
 flat in float M;
+flat in vec3 glow;  // glow of the lamp or strip this pixel belongs to
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
 uniform sampler2DArrayShadow S;  // depth from each light (shadow.vert)
 uniform sampler3D I;       // bounce light: 9 x 6 x 13 probes, red, green and blue side by side along x
+uniform sampler3D bounce;       // the terminal's bounce light: columns, rows and floor levels (lighting.rs)
 uniform sampler2D C;       // contact map, top-down over x -6.4..6.4, z -12.8..12.8 (lib.rs)
 uniform vec3 Y; // flashlight direction, zero when off
 uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
 uniform vec4 J;            // impact position and intensity
 uniform vec4 E;            // eye position, time
 uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, live power)
+// Per light, CLIP_BOXES boxes it may shine in: scale and offset of the weight
+// inside each side, then (floor, casts shadows, lamp broken, light index).
+uniform vec4 O[CLIP_ROWS];
 uniform float H;
-uniform int brokenMask; // permanently broken fixtures
 uniform vec4 T; // first impacts in slab coordinates
 uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
@@ -164,10 +168,15 @@ void main() {
   pg = mix(pg, vec3(clamp(P.x + 4.5, .5, 8.5), pg.y, 6.5), smoothstep(12., 17., -P.z));
   mat3x4 sh;
   for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * 9, 0, 0)) / vec3(27, 6, 13));
+  if (TERMINAL && P.z < TERMINAL_START_Z) {
+    // Past the bay, the probes of the map's own lamps, even in every direction.
+    // Sample inside the room rather than on its wall.
+    vec3 fill = texture(bounce, vec3((vec2(P.x, -P.z) + vec2(N.x, -N.z) * .7 - FILL_AT) / 1.5 + .5, .5 + FILL_LEVEL(P.y)) / FILL_SIZE).rgb;
+    float t = smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
+    for (int i = 0; i < 3; i++) sh[i] = mix(sh[i], vec4(fill[i], 0, 0, 0), t);
+  }
   vec3 R = reflect(-v, n);
   vec3 c = cd * max(vec4(1, n) * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
-  // Soft ambient fill for the terminal, outside the corridor's probe grid.
-  if (TERMINAL) c += cd * .095 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
@@ -179,29 +188,38 @@ void main() {
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   vec2 fracture = vec2(0);
-  vec3 em = vec3(1);  // colour and brightness of the panel this pixel belongs to
+  vec3 em = glow;
   for (int i = 0; i < LIGHT_COUNT; i++) {
     vec3 l = L[i].xyz - P;
     float d = length(l), z = l.y;
     vec4 light = L[i + LIGHT_COUNT];
-    // Square only the tint to preserve colour through ACES. Scale the
-    // diffuser linearly with live power relative to LI in lib.rs.
-    if (d < 1.) em = light.rgb * light.rgb * (light.w / 12.);
-    if (M == 4. && d < 1. && (brokenMask & (1 << i)) != 0) fracture = -l.xz;
+    vec4 lamp = O[i * CLIP_BOXES * 3 + 2];
+    if (M == 4. && d < 1. && lamp.z > 0.) fracture = -l.xz;
     l /= d;
     float nl = max(dot(n, l), 0.);
     // Smooth cut-off at the light's radius. The panels face down and emit
     // like a flat diffuser: falloff with the cosine of the angle below them.
-    float f = pow(clamp(1. - pow(d / L[i].w, 4.), 0., 1.), 2.) / (d * d + 1.) * max(l.y, 0.) * nl;
+    float f = light.w * pow(clamp(1. - pow(d / L[i].w, 4.), 0., 1.), 2.) / (d * d + 1.) * max(l.y, 0.) * nl;
     // No light arrives on the ceiling or on faces turned away: skip the
     // shadow lookups and the highlight there.
     if (f <= 0.) continue;
+    // Stay in the rooms the light reaches (lamps.rs), also without shadows.
+    float inside = 0.;
+    for (int j = 0; j < CLIP_BOXES; j++) {
+      int k = (i * CLIP_BOXES + j) * 3;
+      vec4 b = clamp(vec4(P.xz, -P.xz) * O[k] + O[k + 1], 0., 1.);
+      inside = max(inside, b.x * b.y * b.z * b.w * step(O[k + 2].x - .1, P.y));
+    }
+    f *= inside;
+    if (f <= 0.) continue;
     // Shadow: project like shadow.vert and compare depths. Four bilinear
-    // comparisons 3 texels apart soften the edge. Outside the map: lit.
-    if (max(abs(l.x), abs(l.z)) * d < 3.9 * z) {
+    // comparisons 3 texels apart soften the edge. A point too high for the
+    // map's angle is as far out as one lower down on its edge: test that one.
+    if (lamp.y > 0.) {
+      float q = max(z, max(abs(l.x), abs(l.z)) * d / 3.9);
       float sh = 0.;
       for (int j = 0; j < 4; j++)
-        sh += texture(S, vec4(-l.xz / l.y / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, i, 1. - .1 / z));
+        sh += texture(S, vec4(-l.xz * d / q / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, i, 1. - .1 / q));
       f *= sh * .25;
     }
     // The panel is a 1.2 x 0.6 m diffuser, not a point. Highlight towards the
@@ -216,7 +234,7 @@ void main() {
     float nh = max(dot(n, w), 0.), x = nh * nh * (a2 - 1.) + 1.;
     vec3 F = f0 + (1. - f0) * pow(1. - max(dot(v, w), 0.), 5.);
     // GGX distribution times pi, and Hammon's height-correlated Smith visibility.
-    c += light.rgb * light.w * f * (cd + F * a2 * a2 / (al * al * x * x) * .5 / mix(2. * nl * nv, nl + nv, al));
+    c += light.rgb * f * (cd + F * a2 * a2 / (al * al * x * x) * .5 / mix(2. * nl * nv, nl + nv, al));
   }
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {

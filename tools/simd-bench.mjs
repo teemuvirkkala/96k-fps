@@ -217,6 +217,7 @@ function contentHash(e, nv, side) {
       .update(mem.subarray(e.ptr(2), e.ptr(2) + nv * 9 * 4))
       .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
       .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
+      .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4))
       .digest('hex');
 }
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);

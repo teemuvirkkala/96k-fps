@@ -9,6 +9,7 @@ uniform float q,l;
 uniform sampler2D S;
 uniform vec4 L[LIGHT_ROWS]; // the room's lights as room.frag gets them: (position, radius), (colour, live power)
 uniform vec3 E;             // eye position in the corridor
+uniform vec4 A;             // the terminal's bounce light at the eye, and its share
 uniform highp sampler3D I; // the room's bounce-light probes, as room.frag gets them
 out vec4 o;
 float detailVisibility(float footprint){
@@ -123,9 +124,9 @@ void main(){
  vec3 pg=clamp((world-vec3(-6,.3,-12))/vec3(1.5,1.18,2),vec3(0),vec3(8,5,12))+.5;
  pg=mix(pg,vec3(clamp(world.x+4.5,.5,8.5),pg.y,6.5),smoothstep(12.,17.,-world.z));
  mat3x4 sh;
- for(int i=0;i<3;i++)sh[i]=texture(I,(pg+vec3(i*9,0,0))/vec3(27,6,13));
+ // Past the bay the terminal's own probes take over; Rust reads them at the eye.
+ for(int i=0;i<3;i++)sh[i]=mix(texture(I,(pg+vec3(i*9,0,0))/vec3(27,6,13)),vec4(A[i],0,0,0),A.w);
  vec3 bounce=max(vec4(1,forward.x*n.x+right.x*n.z,n.y,forward.y*n.x+right.y*n.z)*sh,0.)*9.;
- if(TERMINAL)bounce+=.86*smoothstep(-(TERMINAL_START_Z),-(TERMINAL_START_Z)+4.,-world.z);
  reflected*=dot(vec4(1,0,0,0)*sh,vec3(.2126,.7152,.0722))*37.5;
  float seamCoord=P.x*.89+P.y*.46+.22;
  float seamFootprint=fwidth(seamCoord);

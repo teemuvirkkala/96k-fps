@@ -109,7 +109,7 @@ spare vertices.
 
 ## Consequences
 
-- Nothing reaches the page: no JSON, fixture names or theme code. The packed
+- Nothing reached the page until [ADR-0063](0063-one-light-table.md): no JSON, fixture names or theme code. The packed
   page is unchanged at 46,220 bytes, and the Wasm module strips the unused
   `lights` functions.
 - Graph maps are still not selectable in the page. When they are, the
