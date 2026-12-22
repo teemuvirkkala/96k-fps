@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.1-alpha
+
+- Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0067](docs/adr/0067-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.
+- The contact map is byte for byte the same.
+- The page grows by 352 bytes to 60,350.
+
 ## 0.38.0-alpha
 
 - Offer 2048² material maps on devices that report 8 GB of memory and support ETC2 or BC textures (#200, [ADR-0066](docs/adr/0066-compressed-maps.md)). Close walls and decks show finer paint, seams and bevels. Elsewhere the menu does not list 2048 and About says what it needs. The default stays 512².

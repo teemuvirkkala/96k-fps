@@ -49,7 +49,10 @@ pub(super) const TARGETS: usize = FIXED_DOOR + 1;
 
 impl State {
     // Draw objects first so depth testing skips hidden shell fragments.
-    pub(super) fn rebuild(&mut self) {
+    // Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map
+    // when its bytes were baked again (ADR-0067).
+    pub(super) fn rebuild(&mut self) -> usize {
+        let (feet, nfeet) = (self.collision.feet, self.collision.nfeet);
         self.mesh.nv = 0;
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
@@ -59,7 +62,7 @@ impl State {
         self.lighting.npl = 0;
         self.collision.moving = SOLIDS;
         self.build();
-        self.collision.bake_contact();
+        if self.collision.bake_contact(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
     }
 
     /// Development API (feature `map-walk`, #155): replace the world with a
@@ -444,8 +447,27 @@ fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 }
 
 impl Collision {
-    fn bake_contact(&mut self) {
-        for i in 0..CW * CH {
+    /// Bake the rectangle around every footprint that is not in both `old`,
+    /// the map's present footprints, and `feet`. Distances saturate 0.32 m
+    /// away, so nothing outside it can change. Without `old` ones, bake the
+    /// whole map. Returns whether any texel was baked.
+    fn bake_contact(&mut self, old: &[[f32; 6]]) -> bool {
+        let feet = &self.feet[..self.nfeet];
+        // Low x and z, high x and z in render metres.
+        let mut r = if old.is_empty() { [-9., -99., 9., 99.] } else { [9., 99., -9., -99.] };
+        for f in old.iter().chain(feet) {
+            if !old.contains(f) || !feet.contains(f) {
+                r = [mn(r[0], f[0]), mn(r[1], f[2]), mx(r[2], f[3]), mx(r[3], f[5])];
+            }
+        }
+        // Negative values convert to 0, so a rectangle beside the map is empty.
+        let texel = |v: f32, n: usize| ((v * 20.) as usize).min(n);
+        let (x0, x1) = (texel(r[0] - 0.32 + 6.4, CW), texel(r[2] + 0.37 + 6.4, CW));
+        let (z0, z1) = (texel(r[1] - 0.32 + 12.8, CH), texel(r[3] + 0.37 + 12.8, CH));
+        for i in z0 * CW..z1 * CW {
+            if i % CW < x0 || i % CW >= x1 {
+                continue;
+            }
             let x = ((i % CW) as f32 + 0.5) * 0.05 - 6.4;
             let z = ((i / CW) as f32 + 0.5) * 0.05 - 12.8;
             let mut d = [mn(FW - ab(x), RZ - ab(z)), 9.];
@@ -474,6 +496,7 @@ impl Collision {
                 255,
             ];
         }
+        x0 < x1 && z0 < z1
     }
 }
 pub(super) const CW: usize = 256;
@@ -981,6 +1004,83 @@ mod terminal {
     fn the_boost_stands_on_the_store_floor() {
         if TERMINAL {
             assert_eq!(BOOST, room("store"));
+        }
+    }
+}
+
+// The contact map is baked again only around the footprints that change (ADR-0067).
+#[cfg(test)]
+mod contact {
+    use super::*;
+
+    // Rebuild with a cleared alpha, which every baked texel sets, and return
+    // how many were baked. The flag must agree.
+    fn baked(s: &mut State) -> usize {
+        s.collision.contact.iter_mut().for_each(|t| t[3] = 0);
+        let changes = s.rebuild();
+        let n = s.collision.contact.iter_mut().filter(|t| t[3] != 0).count();
+        s.collision.contact.iter_mut().for_each(|t| t[3] = 255);
+        assert_eq!(changes, if n > 0 { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT });
+        n
+    }
+
+    // The map must equal a bake of all its texels.
+    fn check(s: &mut State, what: &str) {
+        let partial = s.collision.contact.to_vec();
+        assert!(s.collision.bake_contact(&[]));
+        assert!(partial == s.collision.contact, "{what}: differs from a full bake");
+    }
+
+    fn mask(id: usize) -> u32 {
+        if id < LIGHT { DESTROY[id] } else { 1 << id }
+    }
+
+    #[test]
+    fn a_partial_bake_equals_a_full_one() {
+        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        assert_eq!(baked(&mut s), CW * CH, "a new game bakes the whole map");
+        check(&mut s, "new game");
+        assert_eq!(baked(&mut s), 0, "nothing changed");
+        let mut crates = 0;
+        for id in 0..TARGETS {
+            // Alone: destroy it, then put it back.
+            for destroyed in [mask(id), 0] {
+                s.destroyed = destroyed;
+                let n = baked(&mut s);
+                check(&mut s, &format!("target {id}, destroyed {destroyed:#x}"));
+                // Only the hall's crates stand in the map. The widest are
+                // 1.2 m, stacked at an offset, plus 0.32 m a side.
+                if id >= LIGHT {
+                    assert_eq!(n, 0, "target {id} has no footprint in the map");
+                } else if n > 0 {
+                    crates += 1;
+                    assert!(n <= 44 * 44, "target {id} bakes {n} texels");
+                }
+            }
+        }
+        assert!(crates >= 2 * 4, "{crates} bakes for hall crates");
+        for id in 0..TARGETS {
+            s.destroyed |= mask(id);
+            baked(&mut s);
+            check(&mut s, &format!("targets up to {id}"));
+        }
+        s.boost_collected = true;
+        assert_eq!(baked(&mut s), 0, "the boost has no footprint");
+        check(&mut s, "boost");
+    }
+
+    #[test]
+    fn footprints_compare_as_a_set() {
+        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        s.rebuild();
+        let mut old = s.collision.feet[..s.collision.nfeet].to_vec();
+        old.reverse();
+        assert!(!s.collision.bake_contact(&old), "order does not matter");
+        // One beside the map changes nothing in it.
+        for f in [[9., 0., 0., 10., 1., 1.], [-10., 0., 0., -9., 1., 1.], [0., 0., -30., 1., 1., -29.], [0., 0., 29., 1., 1., 30.]] {
+            old.push(f);
+            assert!(!s.collision.bake_contact(&old), "{f:?}");
+            old.pop();
         }
     }
 }

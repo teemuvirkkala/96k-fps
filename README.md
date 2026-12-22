@@ -147,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,654 | 22,181 |
-| wasm | 68,362 | 35,292 |
-| Payload (JS + wasm together) | 121,019 | 59,234 |
-| **dist/index.html** | | **59,998 (61.0% of the budget)** |
+| JS + shaders | 52,645 | 22,174 |
+| wasm | 69,119 | 35,640 |
+| Payload (JS + wasm together) | 121,767 | 59,586 |
+| **dist/index.html** | | **60,350 (61.4% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the

@@ -31,7 +31,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   // Three rows per light slot and clip box end the frame, so build.rs can grow it.
   assert.equal(layout.FRAME_CLIP_LEN, 3 * 6 * layout.FRAME_ROW_STRIDE);
   assert.equal(layout.FRAME_CLIP_START + layout.FRAME_CLIP_LEN, layout.FRAME_LEN);
-  assert.equal(layout.LIFT_MOVED | layout.WORLD_REBUILT, 3);
+  assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED], [1, 2, 4, 8]);
   assert.equal(layout.DOOR_HEIGHT + 1, layout.DOOR_ACTION);
   assert.equal(layout.DOOR_ACTION + 1, layout.HIT_X);
   assert.equal(layout.HIT_X + 1, layout.HIT_Y);

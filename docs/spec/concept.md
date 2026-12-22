@@ -116,7 +116,7 @@ scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
 
 For example, Rust decides whether a charged shot destroys a crate and updates collision
 and geometry. JavaScript draws the muzzle flash even when the shot misses. It uploads
-changed geometry and contact data before refreshing shadows. A moving door only needs
+changed geometry, and contact data when a footprint changed, before refreshing shadows. A moving door only needs
 a new lift value and refreshed shadows ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).
 
 [CLAUDE.md](../../CLAUDE.md#architecture-ownership) refines this table for contributors and
@@ -514,7 +514,9 @@ Since 0.3.6-alpha crates, buttresses, ribs, doors and the walls darken the bounc
 they meet the surface below them ([ADR-0010](../adr/0010-contact-map.md)). A 256 x 512
 top-down map of 5 cm texels, baked from their footprints, holds the signed distance to the
 nearest foot on the floor and on a box, and the height of the surface. `room.frag` reads it
-once per pixel and scales the bounce light from 0.3 at the contact to 1 at 20 cm.
+once per pixel and scales the bounce light from 0.3 at the contact to 1 at 20 cm. Since
+0.38.1-alpha a world change bakes only the part around footprints that changed
+([ADR-0067](../adr/0067-partial-contact-bake.md)).
 
 Since 0.3.13-alpha `cuboid` can chamfer a box's four vertical edges at 45 degrees (flags
 `BV`, 2 cm, and `BV2`, 4 cm, at most a quarter of the narrower side). The sides are trimmed,
