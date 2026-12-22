@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.37.1-alpha",
+  "version": "0.38.0-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -24,6 +24,7 @@
     "bench:cm-pack": "node tools/cm-pack.mjs",
     "bench:worker": "node tools/worker-bench.mjs",
     "test:worker": "node tools/worker-faults.mjs",
+    "test:blocks": "node tools/block-check.mjs",
     "map": "node tools/shot.mjs --map",
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "shot:flashlight": "node tools/shot.mjs --flashlight",

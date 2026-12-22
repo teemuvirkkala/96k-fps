@@ -5,7 +5,14 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.32.1-alpha** generates sharper textures in the background with
+**Version 0.38.0-alpha** offers 2048² material maps on devices with 8 GB of
+memory and ETC2 or BC textures ([ADR-0066](docs/adr/0066-compressed-maps.md)).
+Choose **2048** under **Pause → Textures (reloads)**. The sharper maps arrive
+later than at 1024²; until then you play with the 256² maps. If 2048 is not
+listed, **About** says what is missing. `npm run test:blocks` checks the
+compressed maps against the uncompressed ones in a real browser.
+
+Version 0.32.1-alpha generates sharper textures in the background with
 about half the memory ([ADR-0056](docs/adr/0056-material-worker.md)). The
 worker makes one material layer at a time and no longer builds a second world:
 at 1024² it holds 69.5 MiB instead of 129.5 MiB. `npm run test:worker` checks
@@ -140,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 51,279 | 21,585 |
-| wasm | 60,505 | 31,268 |
-| Payload (JS + wasm together) | 111,787 | 54,662 |
-| **dist/index.html** | | **55,426 (56.4% of the budget)** |
+| JS + shaders | 52,654 | 22,181 |
+| wasm | 68,362 | 35,292 |
+| Payload (JS + wasm together) | 121,019 | 59,234 |
+| **dist/index.html** | | **59,998 (61.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -330,12 +337,14 @@ src/structure.rs    structural records: one expansion into mesh, solids and supp
 src/lib.rs          Wasm exports and static storage
 src/math.rs         shared numeric helpers
 src/materials.rs    texture programs and material generation
+src/encode.rs       2048² material layers as ETC2 or BC blocks
 src/geometry.rs     mesh primitives
 src/world.rs        corridor construction and contact map
 src/lamps.rs        host light table: every lamp, the rooms it reaches and its bounds
 src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
 src/game.js         game entry point and frame loop
+src/refine.js       larger material maps from a worker, uploaded and swapped in
 src/input.js        keyboard, pointer, touch, pause and firing controls
 assets/weapons/        versioned JSON recipes, assemblies and shared gun settings
 src/weapon-catalog.js  host recipe resolution and validation

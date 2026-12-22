@@ -4,14 +4,17 @@
 // the packed page. Software WebGL makes absolute times meaningful only for
 // comparing runs on the same machine; measure phones on real hardware.
 //
-//   node tools/refine-timing.mjs [runs] [--json path]
+// 2048² (ADR-0066) runs as on a device that reports 8 GB of memory.
+//
+//   node tools/refine-timing.mjs [runs] [--sizes 256,512,1024,2048] [--json path]
 import {createRequire} from 'node:module';
 import {writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const runs = Number(process.argv[2]) || 3;
-const jsonArg = process.argv.indexOf('--json');
+const jsonArg = process.argv.indexOf('--json'), sizesArg = process.argv.indexOf('--sizes');
+const SIZES = sizesArg > 0 ? process.argv[sizesArg + 1].split(',').map(Number) : [256, 512, 1024, 2048];
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
@@ -19,7 +22,7 @@ const results = [];
 const median = (xs) => xs.length ? [...xs].sort((a, b) => a - b)[xs.length >> 1] : NaN;
 const range = (xs) => xs.length ? Math.round(Math.min(...xs)) + '–' + Math.round(Math.max(...xs)) : '-';
 
-for (const side of [256, 512, 1024]) {
+for (const side of SIZES) {
   for (let run = 0; run < runs; run++) {
     const context = await browser.newContext({viewport: {width: 1280, height: 720}});
     const page = await context.newPage();
@@ -28,6 +31,7 @@ for (const side of [256, 512, 1024]) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((side) => {
       localStorage.maps = side;
+      Object.defineProperty(Navigator.prototype, 'deviceMemory', {get: () => 8});
       // Frame callback times, for intervals during refinement.
       const raf = requestAnimationFrame;
       globalThis.frameTimes = [];
@@ -56,7 +60,7 @@ server.close();
 const heads = ['first frame', 'to target', 'generation', 'uploads', 'mipmaps', 'p95 frame', 'worst frame'];
 console.log('Median (range) in ms over ' + runs + ' fresh pages per side.');
 console.log('side  ' + heads.map((h) => h.padEnd(18)).join('') + 'failures');
-for (const side of [256, 512, 1024]) {
+for (const side of SIZES) {
   const rows = results.filter((r) => r.side == side), ok = rows.filter((r) => !r.failed);
   const col = (k) => {
     const xs = ok.map((r) => r[k]).filter(Number.isFinite);

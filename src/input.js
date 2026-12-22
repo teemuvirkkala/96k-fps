@@ -1,6 +1,6 @@
 import {createAudio} from './audio.js';
 import {weapons} from './weapons.js';
-export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}) {
+export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}, large) {
   const audio = createAudio(e);
   const TAP_MS = 250;
   const keys = {};
@@ -80,7 +80,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     Without the HUD, tap the top-left corner or press Esc to pause.
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
     <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy: a Longrail shot costs 3, a Launcher shot 15. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
-    <label>Textures (reloads) <select><option>256</option><option>512</option><option>1024</option></select></label>
+    <label>Textures (reloads) <select><option>256</option><option>512</option><option>1024</option>${large ? '<option>2048</option>' : ''}</select></label>
     <h2>About</h2>We count every byte in the final HTML including the loader, code and shaders. ${bytes} of 98,304 bytes.`;
   const option = menu.querySelector('input');
   option.checked = tap;

@@ -1,10 +1,13 @@
+// Modules are bundled in this order. overlay.js and this file both hold
+// light.glsl in their shaders: keep them within deflate's 32 KiB window, with
+// what can go before the overlay before it.
+import {compression, createMaterials, savedSide, workerProducer} from './refine.js';
 import {boltRadius, recoilAt} from './bolt.js';
 import {createHud} from './hud.js';
 import {createOverlay} from './overlay.js';
 import {createInput} from './input.js';
 import {weapons} from './weapons.js';
 import {compileProgram, createPostPass} from './render.js';
-import {createMaterials, savedSide, workerProducer} from './refine.js';
 // Runs inside the packed page. The loader passes the wasm bytes as `W`;
 // the build replaces VS and FS with the minified shaders.
 /* global W, Z, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
@@ -28,7 +31,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Wasm');
   // The game always starts at 256²; a larger selection follows in the
   // background after the first frame (ADR-0044). Diagnostics use the build default.
-  const target = savedSide(() => localStorage.maps);
+  const packed = compression(gl, navigator.deviceMemory);
+  const target = savedSide(() => localStorage.maps, packed);
   let side = 256, n = e.init(DIAGNOSTICS ? 0 : side);
   if (!n) throw hud.textContent = 'Texture allocation failed';
   stage('Generation');
@@ -76,12 +80,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const materials = createMaterials(gl, (T) => {
     if (DIAGNOSTICS) globalThis.capture.filter(gl, af, T);
     else if (af) gl.texParameterf(T, af.TEXTURE_MAX_ANISOTROPY_EXT, aniso);
-  }, workerProducer(module, [PTR_ALBEDO, PTR_NORMALS]));
+  }, workerProducer(module, [PTR_ALBEDO, PTR_NORMALS, PTR_BLOCKS]));
   const layers = (i) => new Uint8Array(M, e.ptr(i), 10 * side * side * 4);
   materials.fill(side, layers(PTR_ALBEDO), layers(PTR_NORMALS));
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
   for (let i = 0; i < 2; i++) gl.uniform1i(u('AB'[i]), i);
+  gl.uniform1i(u('surface'), 12);
 
   // Linear RGBA8 images from wasm: the repeating detail map for all
   // non-luminous surfaces, and the contact map (no mipmaps).
@@ -187,7 +192,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  }, DIAGNOSTICS ? side : target, showStats);
+  }, DIAGNOSTICS ? side : target, showStats, packed);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
@@ -195,7 +200,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'), queries = [], spare = [];
   const MESH = 1, CONTACT = 2, SHADOW = 4;
   stage('Setup');
-  const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ';
+  const ready = 'Ready at ' + Math.round(previous) + ' ms (' + side + '²). ' + (packed ? '' : 'No 2048² textures: needs ETC2 or BC and 8 GB of reported memory. ');
   let submitted = '';
   (materials.onchange = () => input.startup.textContent = ready + timings + submitted + materials.text)();
   let starting = true;
@@ -432,7 +437,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       starting = false;
       stage('Draw');
       submitted = 'Frame submitted at ' + Math.round(previous) + ' ms. ';
-      if (!DIAGNOSTICS && target > side) materials.refine(target);
+      if (!DIAGNOSTICS && target > side) materials.refine(target, target > 1024 && packed);
       materials.onchange();
     }
   };
