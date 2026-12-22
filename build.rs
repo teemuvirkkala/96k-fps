@@ -7,13 +7,6 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     for file in [
         "layout",
-        "details",
-        "detail_fixture",
-        "prefabs",
-        "decor",
-        "bay_fixture",
-        "parameters",
-        "pipe_fixture",
         "graph",
         "maps",
         "structure",
@@ -47,15 +40,6 @@ fn main() {
         .status()
         .expect("Node is required to compile the weapon catalog");
     assert!(status.success(), "weapon compilation failed");
-    let details = rooms::prefabs::detail_calls().join(", ");
-    std::fs::write(
-        out.join("detail_fixture.rs"),
-        format!("place!(s, {details})"),
-    )
-    .unwrap();
-    let pipes = rooms::prefabs::pipe_calls().join(", ");
-    std::fs::write(out.join("pipe_fixture.rs"), format!("place!(s, {pipes})")).unwrap();
-    std::fs::write(out.join("bay_fixture.rs"), rooms::prefabs::fixture()).unwrap();
     // Compile every map in assets/maps (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
     // src/structure.rs, so a map that overflows the runtime's buffers fails
@@ -126,7 +110,7 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end } = rooms::generate_with(&rooms::level(), &catalog.start, &level);
+    let rooms::Generated { mut source, lights, boxes, end } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();

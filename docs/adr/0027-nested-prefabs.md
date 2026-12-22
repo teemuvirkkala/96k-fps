@@ -1,6 +1,6 @@
 # ADR-0027 — Resolve decorative prefab references on the host
 
-**Status** Accepted
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
 
 ## Decision
 
@@ -9,7 +9,7 @@ panels and groups. [rooms.rs](../../rooms.rs) appends the flattened roots
 after the section panels in the same placement batch. The runtime still sees
 flat placements. Only Rust tests include the generated examples.
 
-Declare parts in any order. The [compiler](../../src/prefabs.rs) checks every
+Declare parts in any order. The `src/prefabs.rs` checks every
 definition, including unused and zero-copy references. It rejects duplicate or
 missing names, cycles, paths longer than 16 named parts, turns outside 0–3,
 and repeat or fin counts outside 0–32. With [ADR-0028](0028-assembly-parameters.md),
@@ -27,8 +27,8 @@ restarts for every parent copy. Convert final coordinates to metres once.
 
 ## Build a machine bay from data
 
-Replace [src/decor.rs](../../src/decor.rs) with the
-[worked recipe](../../src/bay_fixture.rs). This is the complete data change
+Replace `src/decor.rs` with the
+`src/bay_fixture.rs`. This is the complete data change
 for the first measurement.
 
 ```diff

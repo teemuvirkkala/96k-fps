@@ -1,0 +1,10 @@
+{
+  "version":1,"id":"buttress-open",
+  "boxes":[
+    {"at":[70,0,0],"size":[140,60,33],"material":"trim","bevel":4,"tile":true,"solid":true,"hide":["bottom"]},
+    {"at":[70,0,77],"size":[140,60,43],"material":"trim","bevel":4,"tile":true},
+    {"at":[29,0,33],"size":[58,60,44],"material":"trim","bevel":4,"tile":true,"hide":["bottom","top"]},
+    {"at":[121,0,33],"size":[38,60,44],"material":"trim","bevel":4,"tile":true,"hide":["bottom","top"]},
+    {"at":[70,0,0],"size":[140,60,120],"material":"none","rest":true}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version":1,"id":"rack-pipes",
+  "pipes":[
+    {"at":[535,0,295],"radius":20,"length":2400,"material":"pipe"},
+    {"at":[535,0,245],"radius":12,"length":2400,"material":"pipe"},
+    {"at":[535,0,350],"radius":14,"length":2400,"material":"pipe"},
+    {"at":[-535,0,280],"radius":16,"length":2400,"material":"pipe"},
+    {"at":[-535,0,330],"radius":16,"length":2400,"material":"pipe"},
+    {"at":[-520,0,55],"radius":18,"length":2400,"material":"pipe"}
+  ]
+}

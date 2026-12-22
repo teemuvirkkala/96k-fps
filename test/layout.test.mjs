@@ -60,7 +60,6 @@ test('weapon event codes, answers and packed state keep their values', () => {
 
 test('f32 values are read exactly, signs and whole numbers included', () => {
   const layout = readLayout(source);
-  assert.deepEqual([layout.PROBE_AT_X, layout.PROBE_AT_Y, layout.PROBE_AT_Z], [-6, .3, -12]);
   assert.equal(layout.FOCAL, 1.43);
   assert.equal(layout.GUN_TURN, -.983);
   assert.equal(layout.GUN_FOCAL, 435);
@@ -68,8 +67,8 @@ test('f32 values are read exactly, signs and whole numbers included', () => {
 
 test('GLSL takes counts as ints and measures as floats, and other names stay', () => {
   const layout = readLayout(source);
-  assert.equal(fillLayout('vec3(i * PROBE_X, PROBE_AT_X, PROBE_AT_Y) * PROBE_XY + PROBE_Z. - LIGHT_COUNT', layout),
-    'vec3(i * 9, -6., 0.3) * PROBE_XY + 13. - LIGHT_COUNT');
+  assert.equal(fillLayout('vec3(i * PROBE_X, GUN_FOCAL, GUN_TURN) * PROBE_XY + PROBE_Z. - LIGHT_COUNT', layout),
+    'vec3(i * 9, 435., -0.983) * PROBE_XY + 13. - LIGHT_COUNT');
 });
 
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {

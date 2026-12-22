@@ -19,8 +19,8 @@ pub(super) const GZ: usize = PROBE_Z;
 const RAYS: usize = 128;
 pub(super) type Grid = [[[[f32; 4]; 3 * GX]; GY]; GZ];
 pub(super) type Vec3 = [f32; 3];
-const ORG: Vec3 = [PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z];
-const STP: Vec3 = [PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z];
+const ORG: Vec3 = PROBE_AT;
+const STP: Vec3 = PROBE_STEP;
 
 // Every light of the level in play (src/light_pack.rs): the corridor's four
 // panels, the bay's, then the map's, breakable ones first.
@@ -141,7 +141,7 @@ impl Lighting {
                             }
                         }
                     }
-                    p[2] = mx(-RZ + 0.5, mn(RZ - 0.5, p[2]));
+                    p[2] = mx(BAKED_ROOM[1] + 0.5, mn(BAKED_ROOM[3] - 0.5, p[2]));
                     let mut acc = [[[0.; 4]; 3]; BAKE_PARTS];
                     for r in 0..RAYS {
                         // Fibonacci sphere
@@ -152,7 +152,7 @@ impl Lighting {
                         let mut t = if d[2] == 0. {
                             99.
                         } else {
-                            (if d[2] > 0. { RZ } else { -RZ } - p[2]) / d[2]
+                            (BAKED_ROOM[if d[2] > 0. { 3 } else { 1 }] - p[2]) / d[2]
                         };
                         let mut n = [0., 0., if d[2] > 0. { -1. } else { 1. }];
                         let mut m = 1;

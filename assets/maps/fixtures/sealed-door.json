@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"sealed-door",
+  "boxes":[
+    {"at":[0,15,0],"size":[300,30,370],"material":"trim","solid":true,"rest":true,"hide":["bottom"]},
+    {"at":[-170,10,0],"size":[40,20,370],"material":"trim","tile":true,"rest":true,"hide":["bottom","top"],"repeat":{"count":2,"offset":[340,0,0]}},
+    {"at":[0,10,370],"size":[380,20,40],"material":"trim","tile":true},
+    {"at":[0,4,425],"size":[140,8,15],"material":"alarm"}
+  ]
+}

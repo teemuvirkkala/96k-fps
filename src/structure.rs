@@ -29,7 +29,8 @@ pub const CUBOID: u8 = FIT | SOLID | REST | BEVEL | BEVEL2;
 /// `Sink::KINDS` bit for records with a quarter turn.
 pub const TURNED: u32 = 1 << 31;
 
-/// A local box `[0, size]`.
+/// A local box `[0, size]`. A box or a pipe is drawn `arg[0]` more times, each
+/// copy moved from the one before by `arg[1..4]` in world axes.
 pub const BOX: u8 = 0;
 /// A wall along local X, `size[1]` thick and `size[2]` tall, with an
 /// opening `arg = [offset, width, sill, height]` cut through both the mesh
@@ -62,6 +63,9 @@ pub const PIPE_CAP: i32 = PIPE_SIDES / 2 - 1;
 /// negative. The deck and the end walls are records of their own. With SOLID an
 /// upright box at each edge of the deck, `arg[2]` thicker than the slope is
 /// wide, blocks the body before it reaches the curve.
+///
+/// With `arg[3]` it is a rib instead: a band that deep along the upright walls
+/// and the arch, in the side layer. With REST its feet leave contacts.
 pub const VAULT: u8 = 6;
 /// Segments of the arch on each side of its crown.
 pub const VAULT_ARC: i32 = 12;
@@ -165,8 +169,8 @@ pub trait Sink {
     /// along Y. `cap` closes its ends unless negative.
     fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8);
     /// The curved shell of a vaulted room over the deck `lo..hi`, along X if
-    /// `across`, else along Y. See VAULT.
-    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, mat: [i8; 3]);
+    /// `across`, else along Y, or a rib `rib` deep. See VAULT.
+    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]);
     /// A walkable surface over `lo..hi`, its height running from `z[0]` at the
     /// low edge of `axis` to `z[1]` at the high edge.
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize);
@@ -184,6 +188,20 @@ pub fn expand<S: Sink>(p: &Part, sink: &mut S) {
         sink.end(p.target);
         return;
     }
+    let copies = if matches!(p.kind, BOX | PIPE) { p.arg[0] } else { 0 };
+    let mut copy = *p;
+    for _ in 0..=copies {
+        generate(&copy, sink);
+        for (at, step) in copy.at.iter_mut().zip(&p.arg[1..]) {
+            *at = at.wrapping_add(*step);
+        }
+    }
+    if p.target >= 0 {
+        sink.end(p.target);
+    }
+}
+
+fn generate<S: Sink>(p: &Part, sink: &mut S) {
     let [sx, sy, sz] = p.size.map(i32::from);
     let [a0, a1, a2, a3] = p.arg.map(i32::from);
     let [side, bottom, top] = p.mat;
@@ -236,15 +254,18 @@ pub fn expand<S: Sink>(p: &Part, sink: &mut S) {
         VAULT if S::KINDS & 1 << VAULT != 0 => {
             let (a, b) = (p.place::<S>([0; 3]), p.place::<S>([sx, sy, sz]));
             let (lo, hi) = ([0, 1, 2].map(|i| a[i].min(b[i])), [0, 1, 2].map(|i| a[i].max(b[i])));
-            sink.vault(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, a0, a1, p.mat);
-            for x in [-a1 - a2, sx] {
-                p.block(sink, [x, 0, 0], [x + a1 + a2, sy, sz], [-1; 3], p.flags & SOLID);
+            sink.vault(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, a0, a1, a3, p.mat);
+            if a3 > 0 {
+                for x in [-a1, sx + a1 - a3] {
+                    p.block(sink, [x, 0, VAULT_SLOPE], [x + a3, sy, VAULT_SLOPE + 1], [-1; 3], p.flags & REST);
+                }
+            } else {
+                for x in [-a1 - a2, sx] {
+                    p.block(sink, [x, 0, 0], [x + a1 + a2, sy, sz], [-1; 3], p.flags & SOLID);
+                }
             }
         }
         _ => p.block(sink, [0; 3], [sx, sy, sz], p.mat, p.flags),
-    }
-    if p.target >= 0 {
-        sink.end(p.target);
     }
 }
 
@@ -288,9 +309,10 @@ impl Sink for Count {
     }
 
     // A slope, a wall and half the arch on each side, the crown, and a strip
-    // on each side.
-    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, mat: [i8; 3]) {
-        self.vertices += 6 * (2 * (2 + VAULT_ARC) + 1 + if mat[2] < 0 { 0 } else { 2 }) as usize;
+    // on each side. A rib has no slopes, and a face at each end.
+    fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, rib: i32, mat: [i8; 3]) {
+        let faces = 2 * (2 + VAULT_ARC) + 1 + if mat[2] < 0 { 0 } else { 2 };
+        self.vertices += 6 * if rib > 0 { 3 * (2 * (1 + VAULT_ARC) + 1) } else { faces } as usize;
     }
 
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {

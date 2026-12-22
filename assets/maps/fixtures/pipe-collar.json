@@ -1,0 +1,5 @@
+{
+  "version":1,"id":"pipe-collar",
+  "boxes":[{"at":[92,0,6],"size":[8,8,8],"material":"trim","tile":true,"repeat":{"count":2,"offset":[0,0,135]}}],
+  "pipes":[{"at":[65,8,75],"radius":22,"length":6,"material":"pipe","caps":true}]
+}

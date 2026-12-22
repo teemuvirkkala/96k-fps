@@ -11,7 +11,7 @@ uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
 uniform sampler2DArray surface;  // metalness, emission at half the side with 2048² maps, else B again
-uniform sampler2D C;       // contact map, top-down over x -6.4..6.4, z -12.8..12.8 (lib.rs)
+uniform sampler2D C;       // contact map of the baked room, top-down (world.rs)
 uniform vec3 Y; // flashlight direction, zero when off
 uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
 uniform vec4 J;            // impact position and intensity
@@ -50,7 +50,7 @@ vec3 scratch(vec2 p, float f, float px) {
 float cover(float x, float a, float b, float w) {
   return clamp((min(x + w * .5, b) - max(x - w * .5, a)) / w, 0., 1.);
 }
-// Seams and rivets of the dark steel's 2 m x 1 m plates (ADR-0085): their slope
+// Seams and rivets of the dark steel's 2 m x 1 m plates (ADR-0086): their slope
 // in xy, their shade in z and the cover of a rivet's head in w. Lengths are in
 // recipe units, 1/256 of U. t1 and t2 are the screen derivatives of U.
 vec4 plate(vec2 p, vec2 t1, vec2 t2) {
@@ -223,11 +223,11 @@ void main() {
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
-  vec3 m = texture(C, (P.xz + N.xz * .05) / vec2(12.8, 25.6) + .5).rgb;
+  vec3 m = texture(C, (P.xz + N.xz * .05 - CONTACT_AT) / CONTACT_SIZE).rgb;
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
-  // The bay lies outside the corridor's contact map. The terminal map's
-  // rooms take no contact darkening.
-  if (P.z < -12.) y = P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
+  // The rooms past the baked one lie outside its contact map. Those with
+  // probes of their own take no contact darkening.
+  if (P.z < BAKED_FAR) y = P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(min(P.x - (DARK_LOW), DARK_HIGH - P.x), P.z + BAY_DEPTH) : P.y;
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   c += panels(P, n, v);
@@ -273,7 +273,7 @@ void main() {
         (1. - smoothstep(.002,.012,min(edge,crack)));
   }
   // Shade the inside of the lift pocket, including the retracted slab.
-  if (P.y > 3.701 && abs(P.z + 12.2) < .161 && abs(P.x) < 1.501)
+  if (P.y > LIFT_TOP && all(lessThan(abs(P.xz - LIFT_AT), LIFT_HALF)))
     c *= .08;
   if (Z.w > 0.) {
     vec3 cell = floor(P * 36.);

@@ -2,12 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.48.0-alpha
+
+- The rivets and plate seams on the dark steel are drawn per pixel and are equally sharp at every texture setting (#245, [ADR-0086](docs/adr/0086-sharp-rivets-and-seams.md)).
+- The page grows by 344 bytes to 64,043.
+
 ## 0.47.0-alpha
 
-- The rivets and plate seams on the dark steel are drawn per pixel and look the same at every texture setting (#245, [ADR-0085](docs/adr/0085-sharp-rivets-and-seams.md)). A rivet is a brushed dome with a highlight and a dark ring, clear of the seam's bevel.
-- Streaks and scratches no longer run on over a rivet, and nothing wears the floor of a seam.
-- The dark steel's maps lose their relief and seam shade. The starting corridor's bounce light rises by 0.27% on average.
-- The page grows by 338 bytes to 64,530. Phones are not measured.
+- The whole level is map recipes (#234, [ADR-0085](docs/adr/0085-level-from-map-recipes.md)). The starting corridor, lift and service bay moved from Rust into `assets/maps/assemblies/start.json`, so any part of the level can be changed by editing JSON. They look and play as before, but for the small roundings the ADR lists: thin rails and cables, the turned texture of the corridor's deck and the service bay's far wall, 10 cm nearer.
+- Connections can be a lift. Vaults can have ribs, and fixtures can repeat a part, leave out hidden faces and be solid in part.
+- The build works out where the bounce light's probes and the contact map lie, and walks the level on foot from the spawn to the vault.
+- `entry` in a map and `lights/start.json` are gone, with the hand-written builders and their recipe formats.
+- The level has 30,360 vertices, 0.5% more. The page shrinks by 493 bytes to 63,699.
 
 ## 0.46.1-alpha
 

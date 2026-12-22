@@ -1,6 +1,6 @@
 # ADR-0028 — Resolve typed assembly parameters at build time
 
-**Status** Accepted
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
 
 ## Decision
 
@@ -10,7 +10,7 @@ override wins, then the enclosing instance's override, then the leaf default.
 Each sibling starts from the same inherited values. There is no random state
 or dependence on placement indices.
 
-The [host](../../src/parameters.rs) checks names, types, duplicate fields and
+The `src/parameters.rs` checks names, types, duplicate fields and
 ranges, including zero-copy instances. A group forwards fields to its pipe
 descendants. Panels ignore inherited pipe settings. An override directly on
 a panel or on a group without pipes is an error.
@@ -34,8 +34,8 @@ definition. A different definition can supply its own defaults.
 | pipes | Count, vertical repetitions | 1–32 | 2 | 3 | 2 |
 | material | Material, texture layer ID | 0–9 except reserved 6 | 3 | 2 | 4 |
 
-Apply this data-only change to [decor.rs](../../src/decor.rs), or copy
-[pipe_fixture.rs](../../src/pipe_fixture.rs) over it in a scratch checkout.
+Apply this data-only change to `src/decor.rs`, or copy
+`src/pipe_fixture.rs` over it in a scratch checkout.
 Build with only the first root for the short rack, then append the long
 rack and finally the last line for the third variant. The third inherits
 two pipes even though the previous sibling requested three.

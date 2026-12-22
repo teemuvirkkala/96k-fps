@@ -1,10 +1,10 @@
 # ADR-0018: Share wall assemblies as validated mesh recipes
 
-**Status** Accepted
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
 
 ## Decision
 
-The two service panels share one fixed frame in [recipe.rs](../../src/recipe.rs).
+The two service panels share one fixed frame in `src/recipe.rs`.
 Keep placement in world construction and the variable fin loop in
 [geometry.rs](../../src/geometry.rs). Both paths use the same wall transform
 and cuboid emitter. This lets us edit the assembly in data while keeping

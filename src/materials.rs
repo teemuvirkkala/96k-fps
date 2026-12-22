@@ -659,7 +659,7 @@ pub(super) static MATERIALS: &[u8] = &[
   NORMAL, 6, 20, END,
 
   // 2 dark metal: ribs, frames, fixtures. room.frag draws its plate seams and
-  // rivets, so the map is flat and holds none of their shade (ADR-0085).
+  // rivets, so the map is flat and holds none of their shade (ADR-0086).
   NOISE, 4, 32, 3, 81,                  // r4 grain
   COLOR, 4, 26, 39, 46, 56, 72, 77,
   SB, 6, 4, S(0.8), B(0.2), GLOSS, 6,

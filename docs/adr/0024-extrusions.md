@@ -1,6 +1,7 @@
 # ADR-0024 — Specialize profile extrusions and box bevels
 
-Accepted. Extends [mesh recipes](0018-mesh-recipes.md) and
+Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
+Extends [mesh recipes](0018-mesh-recipes.md) and
 [shared profiles](0022-shared-profiles.md).
 
 ## Authoring

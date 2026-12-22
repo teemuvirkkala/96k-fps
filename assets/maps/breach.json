@@ -1,18 +1,10 @@
 {
-  "version":1, "id":"breach", "spawn":"passage-a", "exit":"first-bay", "entry":"passage-a.s", "seed":156,
+  "version":1, "id":"breach", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"start/first-bay", "seed":156,
   "loadout":["splitrail","longrail","launcher"],
-  "rooms":[
-    {"id":"passage-a","template":"passage","at":[0,2225,0]},
-    {"id":"passage-b","template":"passage","at":[0,2475,0]},
-    {"id":"first-bay","template":"first-bay","at":[0,2825,0]}
-  ],
-  "connections":[
-    ["passage-a.n","passage-b.s",{"op":"join"}],
-    ["passage-b.n","first-bay.s",{"op":"join"}]
-  ],
+  "rooms":[],
+  "assemblies":[{"id":"start","assembly":"start","at":[0,0,0]}],
+  "connections":[],
   "objects":[
-    {"id":"bay-door","kind":"door","port":"passage-b.n","armor":3},
-    {"id":"bay-crate","kind":"cargo","room":"first-bay","at":[-265,20,0],"size":[130,150,110],"breakable":true,"bevel":2},
-    {"id":"bay-crate-top","kind":"cargo","room":"first-bay","at":[-265,30,110],"size":[100,100,100],"breakable":true,"bevel":2}
+    {"id":"bay-door","kind":"door","port":"start/passage-b.n","armor":3}
   ]
 }

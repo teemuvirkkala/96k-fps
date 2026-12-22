@@ -19,18 +19,18 @@
 | [ADR-0015](0015-pulse-rifle.md) | Aim the pulse rifle against the rendered mesh | Accepted |
 | [ADR-0016](0016-compact-level-records.md) | Keep the seven crate placements procedural | Accepted |
 | [ADR-0017](0017-splitrail.md) | Trace Splitrail bolts over time | Accepted |
-| [ADR-0018](0018-mesh-recipes.md) | Share wall assemblies as validated mesh recipes | Accepted |
-| [ADR-0019](0019-mesh-prefabs.md) | Expand flat mesh prefabs during world construction | Accepted |
-| [ADR-0020](0020-room-sections.md) | Compile room sections to direct Rust calls | Accepted |
+| [ADR-0018](0018-mesh-recipes.md) | Share wall assemblies as validated mesh recipes | Superseded by ADR-0085 |
+| [ADR-0019](0019-mesh-prefabs.md) | Expand flat mesh prefabs during world construction | Superseded by ADR-0085 |
+| [ADR-0020](0020-room-sections.md) | Compile room sections to direct Rust calls | Superseded by ADR-0085 |
 | [ADR-0021](0021-wall-relief.md) | Compose wall relief before generating normals | Accepted |
 | [ADR-0022](0022-shared-profiles.md) | Share elliptical profiles between world and rifle meshes | Accepted |
 | [ADR-0023](0023-weapon-recipes.md) | Sample weapon tracks and synthesize finite cues | Accepted |
-| [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Accepted |
+| [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Superseded by ADR-0085 |
 | [ADR-0025](0025-asset-size.md) | Measure adjacent packed pages for recipe changes | Accepted |
 | [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted |
-| [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Accepted |
-| [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Accepted |
-| [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Accepted |
+| [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Superseded by ADR-0085 |
+| [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Superseded by ADR-0085 |
+| [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Superseded by ADR-0085 |
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
 | [ADR-0032](0032-freight-terminal.md) | Freight terminal past the cargo bay | Accepted, layout superseded by ADR-0050 |
@@ -79,14 +79,15 @@
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
 | [ADR-0077](0077-game-clock.md) | Run the game on one pausable clock with fixed ticks | Accepted; not checked on a real phone |
-| [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Step 1 accepted; steps 2 to 5 are a proposal |
+| [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Accepted; the rest of the steps are in ADR-0085 |
 | [ADR-0079](0079-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
 | [ADR-0080](0080-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
 | [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
 | [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
-| [ADR-0085](0085-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel in the shader | Accepted for the prototype; real-phone cost is open |
+| [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
+| [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; real-phone cost is open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

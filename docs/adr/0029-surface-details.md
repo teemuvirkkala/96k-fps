@@ -1,6 +1,6 @@
 # ADR-0029 — Place decorative clamps along local rails
 
-**Status** Accepted
+**Status** Superseded by [ADR-0085](0085-level-from-map-recipes.md): map recipes replaced this code. What follows describes the code as it was.
 
 ## Decision
 
@@ -28,7 +28,7 @@ capacity. Each box costs 36 vertices with no collision or contact flags.
 
 ## Worked example
 
-Copy [detail_fixture.rs](../../src/detail_fixture.rs) over src/decor.rs
+Copy `src/detail_fixture.rs` over src/decor.rs
 in a scratch checkout and build. The first two roots attach the same rule
 to existing mirrored 96 cm upper rails. Starts are 9, 27, 63 and 81 cm.
 A shortened lower rail uses cargo metal and drops the last clamp.

@@ -15,7 +15,7 @@ import {compileMaps} from './maps.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** Rooms, connectors, entry and objects from a map listing, in centimetres. */
+/** Rooms, connectors and objects from a map listing, in centimetres. */
 export function parseListing(text) {
   const point = s => s.slice(1, -1).split(',').map(Number);
   const rooms = [], links = [], objects = [];
@@ -31,10 +31,9 @@ export function parseListing(text) {
     const steps = +rest.match(/count=(\d+)/)?.[1] || 0;
     links.push({kind, from: rooms[+from].id, to: rooms[+to].id, start: s, end: e, dir: d, width, steps});
   }
-  const entry = text.match(/^ENTRY +\S+ +face=\S+ +center=(\(\S+\)) +width=(\d+) +height=(\d+)/m);
   for (const [, kind, id, room, at] of text.matchAll(/^(BOOST|CARGO) +id=(\S+) +room=(\d+) +at=(\(\S+\))/gm))
     objects.push({kind, id, room: rooms[+room].id, at: point(at), size: point(text.match(new RegExp(`id=${id} .*?size=(\\(\\S+\\))`))[1])});
-  return {rooms, links, objects, entry: entry && {at: point(entry[1]), width: +entry[2], height: +entry[3]}};
+  return {rooms, links, objects};
 }
 
 /** The part of a map one assembly instance places, back in its own frame. */

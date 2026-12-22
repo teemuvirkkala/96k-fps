@@ -1,22 +1,15 @@
 {
-  "version":1, "id":"level", "spawn":"passage-a", "exit":"terminal/vault", "entry":"passage-a.s", "seed":156, "theme":"echo-cargo",
-  "rooms":[
-    {"id":"passage-a","template":"passage","at":[0,2225,0]},
-    {"id":"passage-b","template":"passage","at":[0,2475,0]},
-    {"id":"first-bay","template":"first-bay","at":[0,2825,0]}
-  ],
+  "version":1, "id":"level", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"terminal/vault", "seed":156, "theme":"echo-cargo",
+  "rooms":[],
   "assemblies":[
+    {"id":"start","assembly":"start","at":[0,0,0]},
     {"id":"terminal","assembly":"terminal","at":[0,3050,0]}
   ],
   "connections":[
-    ["passage-a.n","passage-b.s",{"op":"join"}],
-    ["passage-b.n","first-bay.s",{"op":"join"}],
-    ["first-bay.n","terminal/fork.s",{"op":"join"}]
+    ["start/first-bay.n","terminal/fork.s",{"op":"join"}]
   ],
   "objects":[
-    {"id":"bay-door","kind":"door","port":"passage-b.n","hp":200},
-    {"id":"bay-crate","kind":"cargo","room":"first-bay","at":[-265,20,0],"size":[130,150,110],"breakable":true,"bevel":2},
-    {"id":"bay-crate-top","kind":"cargo","room":"first-bay","at":[-265,30,110],"size":[100,100,100],"breakable":true,"bevel":2}
+    {"id":"bay-door","kind":"door","port":"start/passage-b.n","hp":200}
   ],
   "routes":[
     {"id":"terminal","branches":[
