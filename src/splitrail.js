@@ -1,5 +1,16 @@
 import recipe from '../assets/weapons/assemblies.json' with {type: 'json'};
 
+// Two tubes and a hex socket stacked on a side face, facing away from z = 0.
+// Rounding to WRC1's 0.00001 units keeps the rows as short as written ones.
+function screw(x, y, z, radius) {
+  const round = v => Math.round(v * 1e5) / 1e5, out = Math.sign(z);
+  return [
+    ['tube', 3, x, y, z, radius, .025, 2, 16],
+    ['tube', 5, x, y, round(z + out * .014), round(radius * .78), .018, 2, 12],
+    ['tube', 3, x, y, round(z + out * .024), round(radius * .41), .012, 2, 6],
+  ];
+}
+
 export const baseNames = recipe.order;
 
 // Keep the supplied profile so reference meshes use the same ring as tubes.
@@ -27,6 +38,12 @@ export function splitrail(profile, source = recipe) {
           step.forEach((delta, axis) => copy[axis + 2] += delta * k);
           return copy;
         })).flat();
+      }
+      if (row[0] === 'screw') {
+        const [, ...args] = row;
+        if (args.length !== 4 || !args.every(Number.isFinite) || !args[2] || args[3] <= 0)
+          throw new Error('Invalid screw in ' + path);
+        return screw(...args);
       }
       if (row[0] !== 'ring') return [row.slice()];
       const [, count, radius, part] = row;

@@ -51,6 +51,8 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
   bevels or tubes, starting at offset zero. A ring is
   `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.
+  A screw is `["screw", x, y, z, radius]`: a hex socket screw on a side face,
+  pointing away from z = 0. The host expands it to three tubes.
 - [Longrail](longrail.json) applies ordered warps to the base, then mounts
   an optic and brake. Each mount selects an existing builder by name and
   supplies its parameters. Coordinates are forward, up and left in 10 cm

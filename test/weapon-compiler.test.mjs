@@ -197,6 +197,18 @@ test('base assemblies expand bounded repeats in order and reject invalid profile
   assert.throws(() => splitrail(ring, source), /ring in grip/);
 });
 
+test('a screw row expands into its three tubes, facing away from the centre', () => {
+  const expand = row => splitrail(ring, {version: 1, order: ['grip'], assemblies: {grip: [row]}})[0];
+  assert.deepEqual(expand(['screw', -.97, -.104, .467, .037]), [
+    ['tube', 3, -.97, -.104, .467, .037, .025, 2, 16],
+    ['tube', 5, -.97, -.104, .481, .02886, .018, 2, 12],
+    ['tube', 3, -.97, -.104, .491, .01517, .012, 2, 6],
+  ]);
+  assert.deepEqual(expand(['screw', 0, 0, -.311, .054]).map(row => row[4]), [-.311, -.325, -.335]);
+  for (const bad of [[0, 0, .3], [0, 0, 0, .1], [0, 0, .3, 0], [0, 0, .3, '.1'], [0, 0, .3, .1, 0]])
+    assert.throws(() => expand(['screw', ...bad]), /screw in grip\[0\]/);
+});
+
 test('optical glass shares one axis that the build gives gun.frag', () => {
   assert.equal(glassAxis(resolveModes(catalog())), 'vec2(1.25,0.)');
   assert.equal(glassAxis([{parts: [['tube', 2, 0, 0, 0, 1, 1]]}]), 'vec2(0)');
