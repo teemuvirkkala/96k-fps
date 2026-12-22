@@ -120,20 +120,6 @@ pub extern "C" fn preview_fault_operand() -> usize {
     unsafe { FAULT.1 }
 }
 
-// Stages the program that the game ships for a slot and returns its length,
-// END included, or 0 for a slot without one.
-#[unsafe(no_mangle)]
-pub extern "C" fn preview_shipped_material(slot: usize) -> usize {
-    let program = crate::material_program(slot);
-    if slot >= NMAT || program.len() < 2 {
-        return 0;
-    }
-    // SAFETY: single-threaded, non-reentrant wasm instance; no shipped program
-    // comes near the capacity.
-    unsafe { (&mut *(&raw mut STAGE))[..program.len()].copy_from_slice(program) };
-    program.len()
-}
-
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_material_output_for(slot: usize, channel: usize) -> *const u8 {
     if slot >= NMAT || channel > 1 {

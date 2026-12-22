@@ -6,8 +6,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {compileMaps} from './maps.mjs';
-import {LAYERS, decode, encode, explain} from './operators.mjs';
+import {LAYERS} from './operators.mjs';
 import {materialPicture, weaponPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
@@ -51,19 +52,13 @@ export function previewWasm() {
 
 const load = () => createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
 
-// program: instructions by name, or none for the one the game ships.
-export function previewMaterial({layer, program, channels = []}) {
-  const encoded = program && encode(program);
-  const wasm = load(), bytes = encoded ?? wasm.shippedMaterial(layer);
-  if (!bytes.length) throw new Error(`layer ${layer} (${LAYERS[layer]}) ships no program: pass one`);
-  const named = program ?? decode(bytes);
-  let texels;
-  try {
-    texels = wasm.previewMaterial(bytes, layer);
-  } catch (error) {
-    throw explain(error, named);
-  }
-  return {texels, program: named, bytes: bytes.length, picture: materialPicture(texels),
+// rows: as in assets/materials/<id>.json, or none for the file of the layer. The
+// file is compiled here, so the Wasm may be older than it.
+export function previewMaterial({layer, rows, channels = []}) {
+  const shipped = rows ? {rows, bytes: compileRows(rows)} : shippedMaterial(layer);
+  if (!shipped) throw new Error(`layer ${layer} (${LAYERS[layer]}) has no material: pass rows`);
+  const texels = load().previewMaterial(shipped.bytes, layer);
+  return {...shipped, texels, picture: materialPicture(texels),
     channels: channels.map(name => ({name, picture: materialPicture(texels, name)}))};
 }
 

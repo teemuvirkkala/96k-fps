@@ -9,18 +9,19 @@ recipes and shows the pictures before it edits a source file.
 
 | Tool | Returns |
 |---|---|
-| `list_operators` | The material operators with their registers, parameters and limits |
-| `preview_material` | A lit picture of one tile, single channels on request, and the byte count. Without a program, the shipped one and its instructions |
+| `list_operators` | The material operators with their inputs, parameters and limits |
+| `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
 | `preview_weapon` | A shaded picture from one side, the vertex count and the byte count, with changed documents if given |
 | `check_maps` | Each map's budget, or the compiler's errors |
 
 The server needs Node and rustup but no `npm install`. The first preview builds the generators,
-and so does the first one after a change to the Rust sources. No tool changes a source file.
+and so does the first one after a change to the Rust sources. An edited material or weapon needs no
+build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
 
-Other tools can import the parts: `tools/preview.mjs` runs a recipe, `tools/operators.mjs`
-translates programs between names and bytes, and `tools/picture.mjs` draws.
+Other tools can import the parts: `tools/preview.mjs` runs a recipe,
+`tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.
 
 ## The Wasm API
 
@@ -61,7 +62,6 @@ returns.
 | `preview_stage_capacity() -> usize` | Input capacity, 65,536 bytes |
 | `preview_material(slot, length) -> i32` | Validate and generate a material program from the first `length` staged bytes |
 | `preview_fault_instruction/operand() -> usize` | Where the last refused material program is wrong, both from 0; the operand counts the registers |
-| `preview_shipped_material(slot) -> usize` | Stage the program the game ships for a slot and return its length, 0 for the empty slot 6 |
 | `preview_material_width/height() -> usize` | Output side: the texture size chosen at `init()` (512 or 1024); 0 until `init()` or the first `preview_material()` |
 | `preview_material_output_for(slot, channel) -> *const u8` | Channel 0 albedo RGBA; channel 1 normal X/Y, metalness, emission RGBA |
 | `preview_omit_ptr() -> *mut usize` | Flat triples `(slot, start, end)` for WRC1 omitted ranges |
@@ -71,7 +71,7 @@ returns.
 | `preview_weapon_stride() -> usize` | Vertex stride, 7 floats |
 
 Each material instruction is an opcode, its registers (0–7, the destination
-first) and then its own parameters, as in `src/materials.rs`.
+first) and then its own parameters. `tools/operators.mjs` lists them.
 
 Material slots are 0–9. Weapon slots follow compiled catalog order; the adapter
 passes compiler-produced omitted ranges so absent parts collapse in the same
@@ -89,7 +89,7 @@ omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
 The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
-`previewMaterial(bytes, slot)`, `shippedMaterial(slot)` and `previewWeapon(bytes, slot, omitted)`.
+`previewMaterial(bytes, slot)` and `previewWeapon(bytes, slot, omitted)`.
 Its errors carry the `status`, and for materials the `instruction` and `operand`.
 `createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
 quantizes, validates graph/vertex limits and compiles WRC1 through the

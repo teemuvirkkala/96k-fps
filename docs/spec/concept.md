@@ -209,7 +209,8 @@ Offline authoring (source tables or editor)
   → playable world
 ```
 
-Use the material interpreter as a model for reusing operations. Keep separate formats
+Use the material interpreter as a model for reusing operations. Its programs are JSON rows
+that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)). Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
 static assets at load or rebuild. Sample motion and play synthesized cues on game events.

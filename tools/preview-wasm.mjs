@@ -30,11 +30,6 @@ export function createPreviewWasm(instance) {
     return {width, height, albedo: copyChannel(0), normalMetalEmission: copyChannel(1), compiledBytes: length};
   }
 
-  // The bytes of the program the game ships for a slot, none for an empty one.
-  function shippedMaterial(slot) {
-    return new Uint8Array(wasm.memory.buffer, stagePointer, wasm.preview_shipped_material(slot)).slice();
-  }
-
   function previewWeapon(bytes, slot = 0, omitted = []) {
     const length = stage(bytes);
     if (omitted.length > omitCapacity) throw new RangeError(`too many omitted ranges: ${omitted.length}`);
@@ -51,5 +46,5 @@ export function createPreviewWasm(instance) {
     return {vertices, count, stride, compiledBytes: length};
   }
 
-  return {previewMaterial, shippedMaterial, previewWeapon};
+  return {previewMaterial, previewWeapon};
 }

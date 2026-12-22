@@ -10,12 +10,14 @@ import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {inflateSync} from 'node:zlib';
 import {layout} from './frame.mjs';
-import {LAYERS, OPERATORS, decode, encode} from '../tools/operators.mjs';
+import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
+import {LAYERS, OPERATORS} from '../tools/operators.mjs';
 import {VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
 import {compileWeapon, previewWasm} from '../tools/preview.mjs';
 
-const EXAMPLE = [['BRICK', 0, 2, 2, 3, 2, 0, 0], ['COLOR', 0, 84, 98, 116, 132, 148, 166], ['NORMAL', 0, 12]];
+const PLATE = {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2}, NORMAL = {op: 'normal', in: 'plate', strength: 12};
+const EXAMPLE = [PLATE, {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]}, NORMAL];
 const catalog = JSON.parse(readFileSync('assets/weapons/catalog.json'));
 
 // Starts the server as .mcp.json says. Every line on stdout must be an answer.
@@ -117,7 +119,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await parse).error.code, -32700);
 
   // Cold, and both build at once. The server answers meanwhile.
-  const maps = call('check_maps'), materials = [0, 1].map(() => call('preview_material', {layer: 0, program: EXAMPLE, channels: ['albedo', 'normal']}));
+  const maps = call('check_maps'), materials = [0, 1].map(() => call('preview_material', {layer: 0, rows: EXAMPLE, channels: ['albedo', 'normal']}));
   let built = false;
   materials[0].then(() => built = true);
   const {texts: [operators]} = await call('list_operators', {});
@@ -127,7 +129,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
 
   const [first, second] = await Promise.all(materials);
   assert.equal(first.error, undefined);
-  assert.deepEqual(first.texts, ['20 bytes, 3 instructions', 'albedo', 'normal']);
+  assert.deepEqual(first.texts, ['20 bytes, 3 rows', 'albedo', 'normal']);
   assert.ok(first.pictures.every((picture, i) => picture.equals(second.pictures[i])), 'the same picture every time');
   const [lit, albedo] = first.pictures.map(read);
   assert.deepEqual([lit.width, lit.height], [512, 512]);
@@ -141,18 +143,13 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   for (const id of JSON.parse(readFileSync('assets/maps/catalog.json')).maps)
     assert.match(listing, new RegExp(`^${id}: solids: \\d+, supports: \\d+, lights: \\d+, vertices: \\d+$`, 'm'));
 
-  // Mistakes name the instruction and the parameter, and the next call works.
-  const program = (...rows) => ({layer: 0, program: [...rows, ['NORMAL', 0, 12]]});
+  // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [
-    [program(['BRICK', 0, 0, 2, 3, 2, 0, 0]), 'program[0] BRICK: columns is 0, must be 1 to 128'],
-    [program(['SHADE', 0], ['MIX', 0, 1, 2, 8]), 'program[1] MIX: t is 8, must be 0 to 7'],
-    [program(['NOISE', 0, 4, 3, 256]), 'program[0] NOISE: seed is 256, must be 0 to 255'],
-    [program(['NOISE', 0, 4, 3, '1']), 'program[0] NOISE: seed is "1", must be 0 to 255'],
-    [program(['NOISE', 0, 4]), 'program[0] NOISE: has 2 numbers, must have 4: dst, cells, octaves, seed'],
-    [program(['BRIK', 0]), /^program\[0\]: unknown operator "BRIK", must be one of NOISE, /],
-    [program(...Array(256).fill(['SHADE', 0])), 'program: has 257 instructions, the limit is 256'],
-    [{layer: 0, program: []}, /^program: must be a list/],
-    [{layer: 6}, /^layer 6 \(empty\) ships no program/],
+    [{layer: 0, rows: [{...PLATE, columns: 0}, NORMAL]}, 'rows[0] brick: columns is 0, must be a whole number 1 to 128'],
+    [{layer: 0, rows: [PLATE, {op: 'shade', in: 'plat'}, NORMAL]}, 'rows[1] shade: in is "plat", which no row makes'],
+    [{layer: 0, rows: []}, /^rows: must be a list of rows/],
+    [{layer: 0, program: EXAMPLE}, 'program: unknown argument, must be one of layer, rows, channels'],
+    [{layer: 6}, 'layer 6 (empty) has no material: pass rows'],
     [{layer: 10}, 'layer: is 10, must be 0 to 9'],
     [{layer: '0'}, 'layer: must be an integer'],
     [{}, 'layer: missing'],
@@ -167,7 +164,8 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const layers = LAYERS.flatMap((name, layer) => name === 'empty' ? [] : [layer]);
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
-  assert.ok(shipped[0].texts[0].includes('\n["BRICK",0,2,2,3,2,0,0],\n'));
+  assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
+  assert.match(shipped[8].texts[0], /\nassets\/materials\/wall-panels\.json, for layer 9, full wall plate:\n/);
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -210,8 +208,21 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   writeFileSync(hall, readFileSync(hall, 'utf8').replace('"extends":"junction"', '"extends":"bend"'));
   finishes.finishes[0].roughness = document('finishes').finishes[0].roughness;
   writeFileSync(join(cwd, 'assets/weapons/finishes.json'), JSON.stringify(finishes));
+  // The materials are compiled in Node, so this needs no Rust build.
+  const wasm = () => readdirSync(join(cwd, 'target/preview')).map(file => [file, statSync(join(cwd, 'target/preview', file)).mtimeMs]);
+  const builds = wasm(), panel = join(cwd, 'assets/materials/light-panel.json'), source = readFileSync(panel, 'utf8');
+  writeFileSync(panel, source.replace('"to":[255,255,255]', '"to":[255,0,0]'));
+  const {pictures: [tinted], texts: [note]} = await call('preview_material', {layer: 4});
+  assert.match(note, /^29 bytes, 6 rows\n[^]*"to":\[255,0,0\]/);
+  const [redness, greenness] = read(tinted).pixel(256, 256);
+  assert.ok(redness > greenness);
+  writeFileSync(panel, source.replace('"bias":0.5', '"bias":5'));
+  assert.equal((await call('preview_material', {layer: 4})).error,
+    'assets/materials/light-panel.json: rows[3] sb: bias is 5, must be -4 to 3.96875');
+  assert.deepEqual(wasm(), builds);
+  writeFileSync(panel, source);
   const [broken, edited, material] = await Promise.all([call('check_maps'), call('preview_weapon', {weapon: 'splitrail'}),
-    call('preview_material', {layer: 0, program: EXAMPLE})]);
+    call('preview_material', {layer: 0, rows: EXAMPLE})]);
   assert.match(broken.error ?? '', /^assets\/maps\/rooms\/hall\.json: extends: unknown template `bend`/);
   assert.doesNotMatch(broken.error, /panicked|RUST_BACKTRACE|rerun-if-changed/);
   assert.ok(edited.pictures[0].equals(red.pictures[0]));
@@ -223,10 +234,10 @@ test('previews hold the texels and vertices that the page generates', async () =
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
   const pageBytes = (at, length) => Buffer.from(page.memory.buffer, at, length);
   for (const [layer, name] of LAYERS.entries()) {
-    const bytes = preview.shippedMaterial(layer);
-    assert.equal(bytes.length > 0, name !== 'empty', name);
-    if (!bytes.length) continue;
-    assert.deepEqual(encode(decode(bytes)), bytes, name);
+    const material = shippedMaterial(layer);
+    assert.equal(material === undefined, name === 'empty', name);
+    if (!material) continue;
+    const {bytes} = material;
     const length = page.generate_layer(512, layer), {albedo, normalMetalEmission} = preview.previewMaterial(bytes, layer);
     assert.ok(pageBytes(page.ptr(layout.PTR_ALBEDO), length).equals(albedo), name + ' albedo');
     assert.ok(pageBytes(page.ptr(layout.PTR_NORMALS), length).equals(normalMetalEmission), name + ' normals');
@@ -246,7 +257,7 @@ test('the operator list has every operator and limit in Rust', () => {
   // Rust's other u8 constants are panel widths, listed after the operators.
   const operators = codes.slice(0, counts.length);
   assert.deepEqual(operators.map(([, code]) => code), counts.map((_, code) => code));
-  assert.deepEqual(Object.entries(OPERATORS).map(([name, {code, operands}]) => [name, code, operands.length]),
+  assert.deepEqual(Object.entries(OPERATORS).map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
     operators.slice(1).map(([name, code]) => [name, code, counts[code]]));
 
   // Rust refuses exactly the values outside the listed limits.
@@ -269,7 +280,7 @@ test('the operator list has every operator and limit in Rust', () => {
   }
 
   // A program without NORMAL is flat, whatever the preview before it left.
-  const flat = encode([['SHADE', 0]]), before = materialPicture(preview.previewMaterial(flat));
-  preview.previewMaterial(encode(EXAMPLE));
+  const flat = Uint8Array.of(OPERATORS.shade.code, 0, 0), before = materialPicture(preview.previewMaterial(flat));
+  preview.previewMaterial(compileRows(EXAMPLE));
   assert.ok(materialPicture(preview.previewMaterial(flat)).equals(before));
 });

@@ -31,14 +31,17 @@ pub(super) const DOTS: u8 = 16;
 pub(super) const TO: u8 = 17;
 const RELIEF: u8 = 18; // height register, border inset in recipe units
 
-// As the C macros, which compute in double: SB scale in 1/8 steps, bias in
-// 1/32 steps, and the gloss byte for perceptual roughness r.
+// Bytes for the tests' programs, as tools/operators.mjs converts them: SB scale in
+// 1/8 steps, bias in 1/32 steps, and the gloss byte for perceptual roughness r.
+#[cfg(test)]
 pub(super) const fn S(x: f64) -> u8 {
     (x * 8.0) as i32 as u8
 }
+#[cfg(test)]
 pub(super) const fn B(x: f64) -> u8 {
     (x * 32.0) as i32 as u8
 }
+#[cfg(test)]
 pub(super) const fn G(r: f64) -> u8 {
     ((1.0 - r) / (0.92f32 as f64) * 255.0 + 0.5) as u8
 }
@@ -583,143 +586,13 @@ impl Materials {
     }
 }
 
-// Wall panel edges in recipe units (128 per 1 m panel, 2 texels each at
-// 512). The seam groove is flat for SEAM units from the panel edge, then a
-// bevel of SEAM_BEVEL + 1 units rises to the panel face: a 3 cm dark floor
-// between two 1.6 cm bevels. Only the floor is darkened, so the bevels keep
-// the paint and catch the light. A narrower floor flickers under motion at
-// 3 m; a 1-unit bevel is under 3 pixels wide at 1.5 m. Paint chips off the
-// outer lip from the top of that bevel, fading out over LIP + 1 units, so
-// they follow the raised edge when the seam changes. CENTRE and
-// CENTRE_BEVEL do the same for the raised centre.
-pub(super) const SEAM: u8 = 2;
-pub(super) const SEAM_BEVEL: u8 = 1;
-pub(super) const LIP: u8 = 4;
-pub(super) const CENTRE: u8 = 21;
-pub(super) const CENTRE_BEVEL: u8 = 2;
+// The raised centre of a wall panel, for relief(). assets/materials/wall-panels.json
+// has the same inset and bevel, which material_programs checks.
+const CENTRE: u8 = 21;
+const CENTRE_BEVEL: u8 = 2;
 
-// Material programs. Register use is noted in the comments.
-#[rustfmt::skip]
-pub(super) static MATERIALS: &[u8] = &[
-  // 0 deck: 1 m floor plates with a raised tread, worn to bare metal on top
-  BRICK, 0, 2, 2, 3, 2, 0, 0,           // r0 plate shape
-  BRICK, 1, 2, 2, 2, 5, 0, 1,           // r1 plate id
-  DOTS, 2, 24,
-  SB, 6, 2, S(-2.5), B(1.25),           // r6 near a bump
-  SB, 2, 2, S(-4.0), B(1.4), MUL, 2, 2, 0,   // r2 tread bumps inside the plates
-  SB, 4, 2, S(0.25), B(0.0), ADD, 4, 4, 0,    // r4 height
-  COLOR, 1, 39, 55, 61, 72, 89, 97,
-  // Grime: broad and fine noise, kept to the seams and the bumps' feet.
-  NOISE, 3, 4, 3, 61, SB, 3, 3, S(2.0), B(-0.5),
-  NOISE, 5, 32, 2, 62, SB, 5, 5, S(0.375), B(0.0), ADD, 3, 3, 5,  // r3 dirt
-  BRICK, 5, 2, 2, 1, 40, 0, 0, SB, 5, 5, S(-1.0), B(1.0), ADD, 5, 5, 6,  // r5 near a seam or bump
-  ADD, 5, 5, 3, SB, 5, 5, S(2.5), B(-3.25),
-  PAINT, 3, 5, 46, 45, 43, 70, 67, 62,
-  PAINT, 2, 2, 130, 132, 136, 130, 132, 136,  // bare metal on the bumps
-  SB, 7, 0, S(0.5), B(0.5), SHADE, 7,     // dark seams
-  // Gloss: paint, smoother where feet wear the plate faces, bare steel on
-  // the bumps, matte grime, and here and there a fresh patch of oil.
-  NOISE, 6, 2, 3, 63, SB, 6, 6, S(3.0), B(-0.75), MUL, 6, 6, 0,  // r6 traffic wear
-  SB, 7, 0, S(0.0), B(0.4375),             // r7 paint, roughness .60
-  TO, 7, 6, G(0.35), TO, 7, 2, G(0.22), TO, 7, 5, G(0.85),
-  NOISE, 6, 4, 4, 64, SB, 6, 6, S(6.0), B(-3.75), TO, 7, 6, G(0.10),  // oil
-  GLOSS, 7,
-  METAL, 2,
-  NORMAL, 4, 24, END,
-
-  // 1 wall panels: painted 1 m panels with a raised centre, some with vents
-  BRICK, 0, 2, 2, SEAM, SEAM_BEVEL, 0, 0,  // r0 panel seams
-  BRICK, 1, 2, 2, 3, 4, 0, 1,           // r1 panel id
-  BRICK, 2, 2, 2, CENTRE, CENTRE_BEVEL, 0, 0,  // r2 raised centre
-  STRIPE, 3, 0, 48,
-  SB, 3, 3, S(-8.0), B(3.9),              // r3 slots
-  SB, 4, 1, S(5.0), B(-4.0), SB, 4, 4, S(4.0), B(0.0), MUL, 4, 4, 2,  // r4 vents: id over 0.8, one in four
-  MUL, 5, 3, 4,                         // r5 vent openings
-  SB, 6, 0, S(0.4), B(0.0), SB, 7, 2, S(0.4), B(0.0), ADD, 6, 6, 7,
-  SB, 7, 0, S(0.0), B(0.0), MIX, 6, 6, 7, 5,   // r6 height, sunk at the openings
-  // Chips: paint flaked off to steel along the raised lips of the panel and
-  // of its centre (not around vents), most often right at the lip.
-  BRICK, 3, 2, 2, SEAM + SEAM_BEVEL + 1, LIP, 0, 0, SB, 3, 3, S(-1.0), B(1.0), MUL, 3, 3, 0,  // r3 outer lip
-  BRICK, 7, 2, 2, CENTRE + CENTRE_BEVEL + 1, 4, 0, 0, SB, 7, 7, S(-1.0), B(1.0), MUL, 7, 7, 2,  // r7 centre lip
-  SB, 4, 4, S(-1.0), B(1.0), MUL, 7, 7, 4, ADD, 3, 3, 7,
-  NOISE, 7, 16, 5, 73, SB, 7, 7, S(4.0), B(-1.75), ADD, 3, 3, 7,
-  SB, 1, 3, S(2.0), B(-2.75), SB, 1, 1, S(4.0), B(-1.5),                // r1 chips
-  COLOR, 1, 67, 94, 99, 117, 137, 137,
-  SB, 5, 5, S(3.0), B(-1.0), PAINT, 5, 5, 20, 22, 24, 20, 22, 24,
-  NOISE, 3, 4, 3, 71, SB, 3, 3, S(2.0), B(-0.5),
-  NOISE, 4, 32, 2, 72, SB, 4, 4, S(0.375), B(0.0), ADD, 3, 3, 4,  // r3 dirt
-  BRICK, 4, 2, 2, 2, 10, 0, 0, SB, 4, 4, S(-0.75), B(0.75),  // r4 near a seam
-  BRICK, 5, 1, 2, 0, 0, 0, 1, SB, 5, 5, S(-2.625), B(2.28125), ADD, 4, 4, 5,  // more in row 1 (low walls)
-  ADD, 3, 3, 4, SB, 3, 3, S(2.5), B(-3.625), SB, 3, 3, S(-0.375), B(1.0), SHADE, 3,  // grime
-  PAINT, 7, 1, 96, 100, 106, 150, 154, 160,  // steel in the chips, toned by r7 (noise)
-  SB, 7, 0, S(4.0), B(0.5), SHADE, 7,  // dark seam floor, not the bevel
-  SB, 7, 3, S(0.75), B(-0.3125), TO, 7, 1, G(0.22), GLOSS, 7,  // roughness: paint .60, grime .85, steel .22
-  METAL, 1,
-  RELIEF, 6, 12,
-  NORMAL, 6, 20, END,
-
-  // 2 dark metal: ribs, frames, fixtures. room.frag draws its plate seams and
-  // rivets, so the map is flat and holds none of their shade (ADR-0086).
-  NOISE, 4, 32, 3, 81,                  // r4 grain
-  COLOR, 4, 26, 39, 46, 56, 72, 77,
-  SB, 6, 4, S(0.8), B(0.2), GLOSS, 6,
-  SB, 6, 4, S(0.0), B(0.85), METAL, 6,
-  NORMAL, 6, 0, END,
-
-  // 3 pipe: steel with a joint every 2 m; v runs round from the top
-  STRIPE, 0, 1, 0,
-  SB, 1, 0, S(-12.0), B(1.0),               // r1 joints
-  NOISE, 2, 16, 4, 91,
-  COLOR, 2, 100, 87, 81, 158, 134, 113,
-  PAINT, 1, 1, 70, 72, 74, 70, 72, 74,
-  // Gloss: worn steel polished in streaks, rough joints, dust on top.
-  // The tile repeats every 2 m on every pipe, so no oil here.
-  STRIPE, 4, 0, 1,                      // r4 0 on top, 1 underneath
-  NOISE, 5, 8, 3, 92, SB, 5, 5, S(4.0), B(-1.5),
-  SB, 6, 4, S(-4.0), B(1.25), MUL, 6, 6, 5,  // r6 dust
-  SB, 3, 0, S(0.0), B(0.59375),            // r3 worn steel, roughness .45
-  SB, 5, 2, S(2.0), B(-0.5), TO, 3, 5, G(0.22),
-  TO, 3, 1, G(0.60), TO, 3, 6, G(0.85), GLOSS, 3,
-  SB, 3, 0, S(0.0), B(0.9), METAL, 3,
-  NORMAL, 1, 10, END,
-
-  // 4 light panel: bright diffuser in a dark frame; the shader tints the
-  // diffuser with its fixture's colour
-  BRICK, 0, 1, 1, 14, 18, 0, 0,
-  COLOR, 0, 40, 42, 46, 255, 255, 255,
-  EMIT, 0, SB, 1, 0, S(0.0), B(0.5), GLOSS, 1,
-  NORMAL, 0, 12, END,
-
-  // 5 cargo container: corrugated panel in weathered, muted orange in a metal frame
-  BRICK, 0, 1, 1, 26, 2, 0, 0,         // r0 inside of the frame
-  STRIPE, 1, 10, 0,                     // r1 corrugation
-  NOISE, 2, 8, 5, 101,                  // r2 wear
-  SB, 3, 0, S(-4.0), B(2.5),              // r3 paint cut, independent of the bevel
-  SB, 4, 1, S(0.6), B(0.0), MUL, 4, 4, 0,
-  SB, 5, 0, S(-1.0), B(1.0), ADD, 4, 4, 5,  // r4 height
-  // Chips: steel on the corrugation crests, rusty where the paint is dirty.
-  SB, 6, 1, S(2.0), B(-1.0), MUL, 6, 6, 0,  // r6 crests
-  NOISE, 7, 16, 4, 102, SB, 7, 7, S(4.0), B(-1.875), ADD, 6, 6, 7,
-  SB, 6, 6, S(2.0), B(-2.75), SB, 6, 6, S(4.0), B(-1.5),  // r6 chips
-  SB, 7, 2, S(6.0), B(-3.25), MUL, 7, 7, 6,  // r7 rust
-  COLOR, 2, 118, 74, 46, 146, 96, 62,
-  PAINT, 2, 3, 60, 62, 66, 84, 86, 90,
-  SB, 5, 2, S(-1.2), B(1.5), SHADE, 5,
-  PAINT, 2, 6, 100, 104, 110, 150, 154, 160,
-  PAINT, 2, 7, 104, 50, 26, 70, 36, 20,
-  SB, 5, 3, S(0.3), B(0.3), TO, 5, 6, G(0.22), TO, 5, 7, G(0.95), GLOSS, 5,
-  ADD, 3, 3, 6, SB, 7, 7, S(-1.0), B(1.0), MUL, 3, 3, 7, METAL, 3,
-  NORMAL, 4, 30, END,
-
-  // 7 light strip: LED segments in a dark housing, across the whole v range
-  STRIPE, 0, 0, 1,                      // r0 0 at the edges, 1 in the middle
-  SB, 1, 0, S(6.0), B(-2.4),
-  STRIPE, 2, 16, 0, SB, 2, 2, S(8.0), B(-0.4), MUL, 1, 1, 2,  // r1 lit segments
-  COLOR, 1, 30, 32, 36, 57, 255, 205,
-  SB, 3, 1, S(0.5), B(0.0), EMIT, 3,
-  SB, 3, 0, S(2.0), B(0.0), NORMAL, 3, 16,
-  SB, 4, 1, S(0.0), B(0.6), GLOSS, 4, END,
-];
+// Material programs, compiled from assets/materials by tools/compile-materials.mjs.
+pub(super) static MATERIALS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/materials.bin"));
 
 // Shared detail tile. Reuse a material register as a scratch height field.
 // Wrap strokes and differences across both edges so mipmaps tile cleanly.
@@ -1105,7 +978,11 @@ pub(crate) mod tests {
         for layer in [0, 1, 2, 3, 4, 5, 7] {
             let rest = scan(bytes, layer == 1).unwrap();
             if layer == 1 {
-                assert!(bytes[..bytes.len() - rest.len()].ends_with(&[RELIEF, 6, 12, NORMAL, 6, 20, END]));
+                // relief() sculpts the layout that the panels' own masks draw.
+                let program = &bytes[..bytes.len() - rest.len()];
+                assert!(matches!(program, [.., RELIEF, a, 12, NORMAL, b, 20, END] if a == b));
+                let centre = [2, 2, CENTRE, CENTRE_BEVEL, 0, 0];
+                assert!(program.windows(8).any(|w| w[0] == BRICK && w[2..] == centre));
             }
             bytes = rest;
         }

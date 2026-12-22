@@ -1,0 +1,9 @@
+{"version":1,"id":"dark-metal","rows":[
+  {"id":"grain","op":"noise","cells":32,"octaves":3,"seed":81},
+  {"op":"color","in":"grain","from":[26,39,46],"to":[56,72,77]},
+  {"id":"gloss","op":"sb","in":"grain","scale":0.8,"bias":0.2},
+  {"op":"gloss","in":"gloss"},
+  {"id":"metal","op":"sb","in":"grain","scale":0,"bias":0.85},
+  {"op":"metal","in":"metal"},
+  {"op":"normal","in":"metal","strength":0}
+]}

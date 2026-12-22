@@ -11,7 +11,7 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 
 - `no_std` Rust, compiled to WebAssembly, generates the content and runs the game rules.
 - JavaScript forwards input, draws with WebGL2 and plays the sound.
-- Maps and weapons are JSON recipes that the build checks and compiles.
+- Maps, weapons and materials are JSON recipes that the build checks and compiles.
 
 ## Controls
 
@@ -34,5 +34,6 @@ npm run serve    # http://localhost:8000
 ## Read more
 
 - [Concept and plan](docs/spec/concept.md), [decisions](docs/adr/README.md) and [changelog](CHANGELOG.md)
-- Authoring [maps](assets/maps/README.md) and [weapons](assets/weapons/README.md)
+- Authoring [maps](assets/maps/README.md), [weapons](assets/weapons/README.md) and
+  [materials](assets/materials/README.md)
 - [Page size](docs/size.md) and [licence (MIT)](LICENSE)

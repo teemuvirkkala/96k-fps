@@ -103,6 +103,7 @@ serve it over HTTP. It does not run when opened as a file.
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 assets/maps/           map recipes
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
+assets/materials/      material recipes and the texture layer of each
 src/lib.rs             Wasm exports and static storage
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/clock.rs           the game's clock: pauses, hitches and ticks
@@ -110,7 +111,7 @@ src/gameplay.rs        weapon rules, damage and the player's state
 src/movement.rs        walking, falling and collision
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/ray.rs             shots against the drawn triangles, and sight against the collision
-src/materials.rs       texture programs and material generation
+src/materials.rs       runs the compiled materials and generates their maps
 src/encode.rs          2048² material layers as ETC2 or BC blocks
 src/geometry.rs        mesh primitives
 src/world.rs           expands the level's records, doors and the contact map

@@ -1,0 +1,14 @@
+{"version":1,"id":"light-strip","rows":[
+  {"id":"across","op":"stripe","kx":0,"ky":1},
+  {"id":"strip","op":"sb","in":"across","scale":6,"bias":-2.4},
+  {"id":"gaps","op":"stripe","kx":16,"ky":0},
+  {"id":"segments","op":"sb","in":"gaps","scale":8,"bias":-0.4},
+  {"id":"lit","op":"mul","a":"strip","b":"segments"},
+  {"op":"color","in":"lit","from":[30,32,36],"to":[57,255,205]},
+  {"id":"glow","op":"sb","in":"lit","scale":0.5,"bias":0},
+  {"op":"emit","in":"glow"},
+  {"id":"height","op":"sb","in":"across","scale":2,"bias":0},
+  {"op":"normal","in":"height","strength":16},
+  {"id":"gloss","op":"sb","in":"lit","scale":0,"bias":0.6},
+  {"op":"gloss","in":"gloss"}
+]}
