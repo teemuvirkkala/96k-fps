@@ -6,7 +6,19 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 - Themes can fill walls and ceilings with repeated parts that fit any room size (#219, [ADR-0076](docs/adr/0076-fill-walls-by-room-size.md)). `fill` spaces copies evenly, fills the gaps between them or covers each stretch free of doorways, and fixture boxes can `"span"` the space they are given. `npm run maps` lists every copy left out and why.
 - Add the `rib`, `beam` and `wall-strip` fixtures. No shipped room uses them yet.
-- The generated content is byte for byte the same, and the page stays at 60,720 bytes.
+- The generated content is byte for byte the same, and the page stays at 60,731 bytes.
+
+## 0.40.2-alpha
+
+- Split `src/game.js` (#235, [ADR-0075](docs/adr/0075-split-page-module.md)): `src/renderer.js` draws and `src/effects.js` holds the state of the short effects. Nothing changes on screen or in play, and the Wasm is byte for byte the same.
+- The page grows by 8 bytes to 60,731.
+
+## 0.40.1-alpha
+
+- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0074](docs/adr/0074-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
+- A test compares the muzzle Rust fires from with the one the overlay draws, for every weapon on wide and narrow screens.
+- Nothing changes on screen or in play, and the Wasm is byte for byte the same.
+- The page grows by 3 bytes to 60,723.
 
 ## 0.40.0-alpha
 

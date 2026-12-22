@@ -1,3 +1,4 @@
+/* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD */
 export function createAudio(e) {
   let music, height = 0, direction = 0, context, buffers, charging, muted = false;
   const voices = new Set();
@@ -50,9 +51,9 @@ export function createAudio(e) {
       return muted = !muted;
     },
     trigger(kind, accepted) {
-      if (kind == 8) return silence();
-      if (kind == 2 || kind == 6 || kind == 16) return stop(charging);
-      if (muted || !(kind & 1)) return;
+      if (kind == EVENT_RESET) return silence();
+      if (kind == EVENT_SECONDARY || kind == (EVENT_SECONDARY | EVENT_CANCEL) || kind == EVENT_RELOAD) return stop(charging);
+      if (muted || !(kind & EVENT_PRESS)) return;
       this.unlock();
       if (accepted) charging = play(1);
     },

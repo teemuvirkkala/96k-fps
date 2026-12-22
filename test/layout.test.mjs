@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync, readdirSync} from 'node:fs';
 import test from 'node:test';
-import {readLayout} from '../tools/layout.mjs';
+import {fillLayout, readLayout} from '../tools/layout.mjs';
 
 const source = readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8');
 
@@ -41,10 +41,63 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.VERTEX_STRIDE, 9);
 });
 
+// Input, audio and the page depend on the meaning of these numbers, for
+// example that a secondary press is the secondary bit with the press bit.
+test('weapon event codes, answers and packed state keep their values', () => {
+  const layout = readLayout(source);
+  const values = (prefix) => Object.fromEntries(Object.entries(layout).filter(([name]) => name.startsWith(prefix)));
+  assert.deepEqual(values('EVENT_'), {EVENT_PRESS: 1, EVENT_SECONDARY: 2, EVENT_CANCEL: 4, EVENT_RESET: 8,
+    EVENT_RELOAD: 16, EVENT_SCOPE: 128, EVENT_INSPECT: 256, EVENT_AIM: 512});
+  assert.deepEqual(values('ANSWER_'), {ANSWER_IGNORED: 0, ANSWER_ACCEPTED: 1, ANSWER_CHARGING: 2,
+    ANSWER_CANCELLED: 3, ANSWER_INSUFFICIENT: 4});
+  assert.deepEqual(values('STATE_'), {STATE_RELOADING: 10, STATE_POWER: 11, STATE_SHOT: 21, STATE_ENERGY: 22,
+    STATE_SLOT: 29, STATE_FRACTION_MASK: 1023, STATE_FRACTION_ONE: 1000});
+  // Both fractions fit the bits below the next field.
+  assert.equal(layout.STATE_FRACTION_MASK, 2 ** layout.STATE_RELOADING - 1);
+  assert.equal(layout.STATE_SHOT - layout.STATE_POWER, layout.STATE_RELOADING);
+  assert.ok(layout.STATE_FRACTION_ONE <= layout.STATE_FRACTION_MASK);
+});
+
+test('f32 values are read exactly, signs and whole numbers included', () => {
+  const layout = readLayout(source);
+  assert.deepEqual([layout.PROBE_AT_X, layout.PROBE_AT_Y, layout.PROBE_AT_Z], [-6, .3, -12]);
+  assert.equal(layout.FOCAL, 1.43);
+  assert.equal(layout.GUN_TURN, -.983);
+  assert.equal(layout.GUN_FOCAL, 435);
+});
+
+test('GLSL takes counts as ints and measures as floats, and other names stay', () => {
+  const layout = readLayout(source);
+  assert.equal(fillLayout('vec3(i * PROBE_X, PROBE_AT_X, PROBE_AT_Y) * PROBE_XY + PROBE_Z. - LIGHT_COUNT', layout),
+    'vec3(i * 9, -6., 0.3) * PROBE_XY + 13. - LIGHT_COUNT');
+});
+
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {
   const valid = source.trimEnd();
   assert.throws(() => readLayout(valid + '\npub const FRAME_LEN: usize = 65;'), /Duplicate/);
   assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 152;', 'pub const FRAME_LEN = 72;')), /Malformed/);
   assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 152;\n', '')), /Missing/);
   assert.throws(() => readLayout(valid + '\npub const EXTRA: usize = 1;'), /Unknown/);
+  assert.throws(() => readLayout(valid + '\npub const FOCAL: f32 = 1.5;'), /Duplicate/);
+  assert.throws(() => readLayout(valid.replace('pub const FOCAL: f32 = 1.43;\n', '')), /Missing.*FOCAL/);
+  assert.throws(() => readLayout(valid + '\npub const EXTRA: f32 = 1.0;'), /Unknown/);
+});
+
+test('layout parser takes only literals of the expected type', () => {
+  const focal = (declaration) => () => readLayout(source.replace('pub const FOCAL: f32 = 1.43;', declaration));
+  for (const value of ['1', '.43', '1.', '1.43e0', '1.43f32', '1_0.0', '+1.43', '- 1.43', '--1.43', '2.0 / 3.0', 'GUN_TILT', 'f32::MAX', ''])
+    assert.throws(focal(`pub const FOCAL: f32 = ${value};`), /Malformed/, value);
+  for (const line of ['const FOCAL: f32 = 1.43;', 'pub const FOCAL: f64 = 1.43;', 'pub const FOCAL: f32 = 1.43',
+    'pub const FOCAL: usize = 1.43;', 'pub static FOCAL: f32 = 1.43;', 'pub const FOCAL: f32 = 1.43; pub const GUN_TILT: f32 = 1.0;'])
+    assert.throws(focal(line), /Malformed/, line);
+  assert.throws(focal('pub const FOCAL: usize = 1;'), /wrong type/);
+  assert.throws(() => readLayout(source.replace('PROBE_X: usize = 9;', 'PROBE_X: f32 = 9.0;')), /wrong type/);
+  assert.throws(focal(`pub const FOCAL: f32 = 1${'0'.repeat(39)}.0;`), /does not fit/);
+  assert.equal(focal('pub const FOCAL: f32 = -0.5; // a comment')().FOCAL, -.5);
+});
+
+test('no test reads the frame with a literal pointer or length', () => {
+  const folder = new URL('.', import.meta.url);
+  for (const file of readdirSync(folder).filter((f) => f.endsWith('.mjs')))
+    assert.doesNotMatch(readFileSync(new URL(file, folder), 'utf8'), /\.ptr\(3\)/, file);
 });

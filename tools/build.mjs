@@ -20,7 +20,7 @@ import {compileWeapons, glassAxis} from './compile-weapons.mjs';
 import {finishConstants} from './weapon-finishes.mjs';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
-import {readLayout} from './layout.mjs';
+import {fillLayout, glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
 import {shaderSource} from './glsl.mjs';
@@ -72,7 +72,6 @@ const terminal = /const TERMINAL: bool = (true|false);/.exec(rooms)[1];
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
 const lamps = Number(/const LIGHTS: \[Light; (\d+)\]/.exec(rooms)[1]);
 const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
-const float = (v) => Number.isInteger(v) ? v + '.' : String(v);
 // Each floor's probes take over over the last metre below it.
 const fillLevel = (y) => fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, ${y})`).join(' + ') || '0.';
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
@@ -87,7 +86,7 @@ const exported = exportNames(readableWasm);
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = gun.reduce((text, [name, value]) => text.replaceAll(name, value), shaderSource(f))
+  const lines = gun.reduce((text, [name, value]) => text.replaceAll(name, value), fillLayout(shaderSource(f), layout))
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
       .replaceAll('LAMP_COUNT', String(lamps))
       .replaceAll('CLIP_ROWS', String(layout.FRAME_CLIP_LEN / 4)).replaceAll('CLIP_BOXES', String(layout.FRAME_CLIP_LEN / 12 / lights))

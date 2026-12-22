@@ -32,8 +32,9 @@ export function spreadAt(charge) {
 
 // Convert the launch camera in place to the ray used by both advance and draw.
 // The overlay measures 600 units along the short edge with Y pointing down.
+/* global FOCAL */
 export function launchRay(f, muzzle, range, eye) {
-  const axis = i => muzzle[i] / (300 * 1.43 * Math.hypot(f[i], f[i+4], f[i+8]));
+  const axis = i => muzzle[i] / (300 * FOCAL * Math.hypot(f[i], f[i+4], f[i+8]));
   const right = axis(0), up = -axis(1);
   // Pull the barrel back for targets closer than the normal muzzle depth.
   const depth = Math.min(.4, range / 2);

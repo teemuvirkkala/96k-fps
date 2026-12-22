@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createInput} from '../src/input.js';
 import {weapons} from '../src/weapons.js';
 import {readFileSync} from 'node:fs';
+import './frame.mjs';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
