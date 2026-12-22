@@ -153,9 +153,9 @@ compression and inlining make the breakdown approximate. See
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
 | JS + shaders | 53,750 | 22,639 |
-| wasm | 70,230 | 36,069 |
-| Payload (JS + wasm together) | 123,983 | 60,635 |
-| **dist/index.html** | | **61,399 (62.5% of the budget)** |
+| wasm | 78,563 | 38,727 |
+| Payload (JS + wasm together) | 132,316 | 63,317 |
+| **dist/index.html** | | **64,081 (65.2% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -218,12 +218,13 @@ upper vent near the wall's service assembly. World-space runoff and base grime
 continue across panel seams. See
 [ADR-0009](docs/adr/0009-panel-shuffle.md) for the layout and sampling details.
 The wall textures reuse paired ribbed and access-hatch panels (1 × 2 m) and
-X-braced 2 × 2 m plates. The scene has 13,422 vertices, including the
+X-braced 2 × 2 m plates. The scene has 30,204 vertices, including the
 corridor’s vaulted cross-section, ribs, pipes, clamp collars, bolt heads, framed
 vents, hanging lights, ladder cable trays, doors and cargo. Crates and buttresses have
-chamfered vertical edges. The 32,768-vertex buffer has 19,346 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
-The service bay is lit teal. Each terminal room takes the lights its map gives it:
-amber floods in the cargo hall, blue strips in the tunnel. The six lights nearest the player's
+chamfered vertical edges. The 32,768-vertex buffer has 2,564 slots free. The corridor’s teal lamps and single rust-red lamp cast live shadows.
+The service bay is lit teal. Each terminal room takes its lights and its ribs, strips and
+pipes from its map ([ADR-0081](docs/adr/0081-dress-the-terminal.md)): cyan lamps, with orange-red ones along
+the main route and blue-teal strips along the upper one. The six lights nearest the player's
 room are shaded at a time ([ADR-0064](docs/adr/0064-one-light-table.md)).
 Beyond the lift, the bay samples the corridor’s central bounce probes. Corridor bounce light is baked into a grid of probes at load
 ([ADR-0008](docs/adr/0008-baked-bounce-light.md)). Where crates, buttresses, ribs and walls

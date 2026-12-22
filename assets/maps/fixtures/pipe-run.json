@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"pipe-run",
+  "pipes":[
+    {"at":[60,0,252],"radius":12,"length":"span","material":"pipe","caps":true},
+    {"at":[60,0,280],"radius":12,"length":"span","material":"pipe","caps":true}
+  ]
+}

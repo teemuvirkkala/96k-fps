@@ -26,7 +26,7 @@ const load = () => drive(new WebAssembly.Instance(new WebAssembly.Module(readabl
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '463a1f4550c1aa01dd3489d5e0418f32678ca71472c330b0b807001a94aa0624';
+const GOLDEN = '3b96483da060117a6ad35e82ef0110086aca23e6fd56beeb7df4499ceb2dae51';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -181,9 +181,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '8284bac7d2176413825eca89532498b9cbf087824ed3b5842bf4a8d7cfec7d94',
+  256: '25182c56b1f73add4c8b08ad71dab0ab88f7c8ba0ebb1e7c929f850147a47cb5',
   512: GOLDEN,
-  1024: 'd21dd498b52358fd2dd388e28adaa51d3f9c166b4e21a0456875c5592719c717',
+  1024: 'd86826716b6f6a342d61f9cfe368b89b6d28047f2187339bc25c0240bdf93b55',
 };
 
 const contentHash = (e, nv, side) => {
@@ -561,7 +561,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   assert.deepEqual(uploads.splice(0), expected);
-  assert.equal(glows.length, 19 * 3, 'one glow per light of the page');
+  assert.equal(glows.length, 28 * 3, 'one glow per light of the page');
   assert.ok(glows[0] > 0 && glows[4 * 3] > 0, 'the lamps glow');
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);

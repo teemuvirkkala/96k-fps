@@ -1,5 +1,5 @@
 {
-  "version":1, "id":"level", "spawn":"passage-a", "exit":"terminal/vault", "entry":"passage-a.s", "seed":156,
+  "version":1, "id":"level", "spawn":"passage-a", "exit":"terminal/vault", "entry":"passage-a.s", "seed":156, "theme":"echo-cargo",
   "rooms":[
     {"id":"passage-a","template":"passage","at":[0,2225,0]},
     {"id":"passage-b","template":"passage","at":[0,2475,0]},

@@ -1,0 +1,6 @@
+{
+  "version":1,"id":"echo-service","extends":"echo-base","accent":[8,84,150],
+  "items":[
+    {"name":"lamp","op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"rgb":"accent","intensity":50}
+  ]
+}

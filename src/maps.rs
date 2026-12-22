@@ -10,7 +10,7 @@ use super::graph::{
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability};
-use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
+use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -26,6 +26,7 @@ pub const MAX_ROUTES: usize = 8;
 pub const MAX_FIXTURES: usize = 16;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
+pub const MAX_PIPES: usize = 8;
 pub const MAX_ITEMS: usize = 16;
 /// Details one theme may place in a host. Those that do not depend on the
 /// host's size are counted before anything is placed.
@@ -48,7 +49,7 @@ pub const MIN_STRETCH: i32 = 20;
 pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
 pub const DECOR_VERSION: i16 = 2;
 /// The default lamp of a room without themed lights.
-pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: [255, 236, 210], intensity: 100, radius: 1200, shadow: true, breakable: false };
+pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: Colour::Rgb([255, 236, 210]), intensity: 100, radius: 1200, shadow: true, breakable: false };
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
@@ -496,19 +497,39 @@ pub enum Extent {
 }
 
 /// One box of a fixture: centre of its base and its size, in the fixture's
-/// own frame, and its render layers.
+/// own frame, and its render layers. A round pipe is the box around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FixtureBox {
     pub at: [i32; 3],
     pub size: [Extent; 3],
     pub mat: [i8; 3],
+    /// `BEVEL` or `BEVEL2`, or 0 for square edges.
+    pub bevel: u8,
+    /// A pipe along Y.
+    pub round: bool,
+}
+
+/// A light's colour: written out, or one of the two its theme names.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Colour {
+    Rgb([u8; 3]),
+    Key,
+    Accent,
+}
+
+impl Colour {
+    /// The bytes. Loading a theme replaces the named colours of its lights.
+    fn bytes(self) -> [u8; 3] {
+        let Colour::Rgb(c) = self else { unreachable!("resolved at load") };
+        c
+    }
 }
 
 /// What a light fixture emits, from `at` in the fixture's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Emitter {
     pub at: [i32; 3],
-    pub rgb: [u8; 3],
+    pub rgb: Colour,
     pub intensity: u16,
     pub radius: u16,
     pub shadow: bool,
@@ -516,7 +537,8 @@ pub struct Emitter {
     pub breakable: bool,
 }
 
-/// A reusable detail: a few boxes, whether they block, and an optional light.
+/// A reusable detail: a few boxes and then pipes, whether they block, and an
+/// optional light.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub id: String,
@@ -525,8 +547,19 @@ pub struct Fixture {
     pub light: Option<Emitter>,
 }
 
+impl Fixture {
+    /// The field that box `i` comes from, for diagnostics.
+    fn field(&self, i: usize) -> String {
+        let square = self.boxes.iter().filter(|b| !b.round).count();
+        match i.checked_sub(square) {
+            None => format!("boxes[{i}]"),
+            Some(k) => format!("pipes[{k}]"),
+        }
+    }
+}
+
 /// Render layers by name: [side, bottom, top].
-pub const MATERIALS: [(&str, [i8; 3]); 4] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("steel", [8, 8, 8])];
+pub const MATERIALS: [(&str, [i8; 3]); 5] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("strip", [7, 7, 7]), ("pipe", [3, 3, 3])];
 
 /// One theme operation. Leaves place a fixture at a point relative to an
 /// anchor of the host's clear volume; `repeat` and `scatter` copy an item.
@@ -541,7 +574,7 @@ pub enum Item {
         /// side of the host's clear volume. Z −1 is the floor, 1 the ceiling.
         anchor: [i32; 3],
         turn: u8,
-        rgb: Option<[u8; 3]>,
+        rgb: Option<Colour>,
         intensity: Option<u16>,
         solid: Option<bool>,
     },
@@ -552,6 +585,8 @@ pub enum Item {
     /// Copies of a `Place` along walls or the ceiling, as many as the host's
     /// size takes. Only at the top of a theme.
     Fill { along: Along, mode: Mode, skip: bool, item: Box<Node> },
+    /// Drops the inherited item of the same name. Gone once a theme is loaded.
+    Remove,
 }
 
 /// The surfaces a `fill` runs along.
@@ -597,7 +632,10 @@ pub enum Mode {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub item: Item,
-    /// Field path in the theme file, for diagnostics.
+    /// What a theme that extends this one calls the item, at the top only.
+    pub name: Option<String>,
+    /// Theme file and field path in it, for diagnostics.
+    pub file: String,
     pub path: String,
 }
 
@@ -607,17 +645,30 @@ impl Node {
     fn count(&self) -> usize {
         match &self.item {
             Item::Place { .. } => 1,
-            Item::Fill { .. } => 0,
+            Item::Fill { .. } | Item::Remove => 0,
             Item::Repeat { count, item, .. } | Item::Scatter { count, item, .. } => *count as usize * item.count(),
         }
     }
 }
 
-/// A named set of lights and details for rooms and corridors.
+/// A theme as written (#220).
+#[derive(Clone, Debug)]
+struct ThemeSrc {
+    id: String,
+    file: String,
+    extends: Option<String>,
+    key: Option<[u8; 3]>,
+    accent: Option<[u8; 3]>,
+    items: Vec<Node>,
+}
+
+/// A named set of lights and details for rooms and corridors, with what it
+/// inherits and its colours worked out.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     pub id: String,
-    pub file: String,
+    /// Its ID and those it extends, nearest first: `echo-service<echo-base`.
+    pub chain: String,
     pub items: Vec<Node>,
 }
 
@@ -668,6 +719,9 @@ pub struct MapSource {
     /// Optional decoration seed of the map (default 0) and of each room.
     pub seed: u16,
     pub seeds: Vec<Option<u16>>,
+    /// The theme of every enclosed room and corridor that names none, itself
+    /// or through its template.
+    pub theme: Option<String>,
     /// Theme named by each room instance, and by each connection.
     pub themes: Vec<Option<String>>,
     pub connection_themes: Vec<Option<String>>,
@@ -862,13 +916,13 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
             }
         }
     }
+    let mut sources = vec![];
     for id in &theme_ids {
         if let Some((file, v)) = read(dir, label, &format!("themes/{id}.json"), &mut e) {
-            if let Some(t) = theme(&file, &v, id, &catalog.fixtures, &mut e) {
-                catalog.themes.push(t);
-            }
+            sources.extend(theme(&file, &v, id, &catalog.fixtures, &mut e));
         }
     }
+    catalog.themes = sources.iter().filter_map(|t| resolve_theme(t, &sources, &theme_ids, &catalog.fixtures, &mut e)).collect();
     let known_theme = |id: &str| theme_ids.iter().any(|t| t == id);
     for id in &template_ids {
         let rel = format!("rooms/{id}.json");
@@ -898,7 +952,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
             if let Some(m) = map(&file, &v, id, &catalog.assemblies, &mut e) {
                 let named = m.themes.iter().zip(&m.rooms_at).map(|(t, at)| (t, format!("{at}.theme")));
                 let routes = m.connection_themes.iter().zip(&m.connections_at).map(|(t, at)| (t, format!("{at}[2].theme")));
-                for (th, at) in named.chain(routes) {
+                for (th, at) in named.chain(routes).chain([(&m.theme, format!("{file}: theme"))]) {
                     if let Some(th) = th.as_deref().filter(|th| !known_theme(th)) {
                         e.at(&at, "", format!("unknown theme `{th}`"));
                     }
@@ -946,7 +1000,8 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
     let mut o = header(file, v, Some(id), e)?;
     let mut boxes = vec![];
     let mut ok = true;
-    if let Some(v) = o.need("boxes", e) {
+    let pipes = o.get("pipes");
+    if let Some(v) = if pipes.is_some() { o.get("boxes") } else { o.need("boxes", e) } {
         let items = array(file, "boxes", v, e);
         if items.is_empty() || items.len() > MAX_BOXES {
             e.at(file, "boxes", format!("list 1–{MAX_BOXES} boxes"));
@@ -959,13 +1014,15 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             };
             let at = b.triple("at", e);
             let size = b.need("size", e).and_then(|v| extents_of(v, file, &b.field("size"), e));
-            let mat = b.string("material", e).and_then(|m| {
-                let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
-                if found.is_none() {
-                    let names: Vec<_> = MATERIALS.iter().map(|(n, _)| *n).collect();
-                    e.at(file, &b.field("material"), format!("unknown material `{m}`: {}", names.join(", ")));
+            let mat = material(&mut b, file, e);
+            let bevel = b.int_or("bevel", (0, 4), 0, e).and_then(|n| match n {
+                0 => Some(0),
+                2 => Some(BEVEL),
+                4 => Some(BEVEL2),
+                _ => {
+                    e.at(file, &b.field("bevel"), format!("{n}: 0, 2 or 4 cm"));
+                    None
                 }
-                found
             });
             let cm = |x: Extent| match x { Extent::Cm(n) | Extent::Span(n) => n };
             let bad = |s: &[Extent; 3]| s.iter().any(|x| matches!(x, Extent::Cm(..=0))) || cm(s[0]) % 2 != 0 || cm(s[1]) % 2 != 0;
@@ -978,18 +1035,57 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 ok = false;
             }
             b.finish(e);
-            match (at, size, mat) {
-                (Some(at), Some(size), Some(mat)) => boxes.push(FixtureBox { at, size, mat }),
+            match (at, size, mat, bevel) {
+                (Some(at), Some(size), Some(mat), Some(bevel)) => boxes.push(FixtureBox { at, size, mat, bevel, round: false }),
+                _ => ok = false,
+            }
+        }
+    }
+    let square = boxes.len();
+    if let Some(v) = pipes {
+        let items = array(file, "pipes", v, e);
+        if items.is_empty() || items.len() > MAX_PIPES {
+            e.at(file, "pipes", format!("list 1–{MAX_PIPES} pipes"));
+            ok = false;
+        }
+        for (i, pv) in items.iter().enumerate() {
+            let Some(mut p) = Obj::new(file, format!("pipes[{i}]"), pv, e) else {
+                ok = false;
+                continue;
+            };
+            let at = p.triple("at", e);
+            let radius = p.int("radius", (1, 100), e);
+            let length = p.need("length", e).and_then(|v| extent_of(v, file, &p.field("length"), e));
+            if let Some(Extent::Cm(n) | Extent::Span(n)) = length.filter(|x| matches!(x, Extent::Cm(..=0)) || matches!(x, Extent::Cm(n) | Extent::Span(n) if n % 2 != 0)) {
+                e.at(file, &p.field("length"), format!("{n}: positive and even"));
+                ok = false;
+            }
+            let mat = material(&mut p, file, e);
+            if mat.is_some_and(|m| m[0] != m[1]) {
+                e.at(file, &p.field("material"), "a `lamp` glows underneath: a pipe has one material all round");
+                ok = false;
+            }
+            let caps = p.flag("caps", e);
+            p.finish(e);
+            match (at, radius, length, mat, caps) {
+                (Some([x, y, z]), Some(r), Some(length), Some([side, ..]), Some(caps)) => {
+                    let cap = if caps { side } else { -1 };
+                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true });
+                }
                 _ => ok = false,
             }
         }
     }
     let solid = o.flag("solid", e);
+    if ok && square == 0 && o.get("light").is_some() {
+        e.at(file, "light", "a light needs a box for its diffuser");
+        ok = false;
+    }
     let light = match o.get("light") {
         None => Some(None),
         Some(lv) => Obj::new(file, "light".into(), lv, e).and_then(|mut l| {
             let at = l.triple_opt("at", e);
-            let rgb = l.need("rgb", e).and_then(|v| rgb_of(v, file, &l.field("rgb"), e));
+            let rgb = l.need("rgb", e).and_then(|v| colour_of(v, file, &l.field("rgb"), e));
             let intensity = l.int("intensity", (1, 400), e);
             let radius = l.int("radius", (100, 3000), e);
             let shadow = l.flag("shadows", e);
@@ -1015,23 +1111,36 @@ fn extents_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[Exten
     }
     let mut out = [Extent::Cm(0); 3];
     for (i, item) in items.iter().enumerate() {
-        let path = format!("{path}[{i}]");
-        out[i] = match item {
-            Json::Str(s) if s == "span" => Extent::Span(0),
-            Json::Object(_) => {
-                let mut o = Obj::new(file, path, item, e)?;
-                let n = o.int("span", SIGNED, e);
-                o.finish(e);
-                Extent::Span(n?)
-            }
-            Json::Int(_) => Extent::Cm(int_of(item, SIGNED, file, &path, e)?),
-            _ => {
-                e.at(file, &path, "expected centimetres, \"span\" or {\"span\":n}");
-                return None;
-            }
-        };
+        out[i] = extent_of(item, file, &format!("{path}[{i}]"), e)?;
     }
     Some(out)
+}
+
+fn extent_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<Extent> {
+    match v {
+        Json::Str(s) if s == "span" => Some(Extent::Span(0)),
+        Json::Object(_) => {
+            let mut o = Obj::new(file, path.into(), v, e)?;
+            let n = o.int("span", SIGNED, e);
+            o.finish(e);
+            n.map(Extent::Span)
+        }
+        Json::Int(_) => int_of(v, SIGNED, file, path, e).map(Extent::Cm),
+        _ => {
+            e.at(file, path, "expected centimetres, \"span\" or {\"span\":n}");
+            None
+        }
+    }
+}
+
+fn material(o: &mut Obj, file: &str, e: &mut Errors) -> Option<[i8; 3]> {
+    let m = o.string("material", e)?;
+    let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
+    if found.is_none() {
+        let names: Vec<_> = MATERIALS.iter().map(|(n, _)| *n).collect();
+        e.at(file, &o.field("material"), format!("unknown material `{m}`: {}", names.join(", ")));
+    }
+    found
 }
 
 fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
@@ -1050,30 +1159,129 @@ fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
     }
 }
 
-fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -> Option<Theme> {
+/// `[red, green, blue]`, `"key"` or `"accent"`.
+fn colour_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<Colour> {
+    match v {
+        Json::Str(s) if s == "key" => Some(Colour::Key),
+        Json::Str(s) if s == "accent" => Some(Colour::Accent),
+        Json::Str(s) => {
+            e.at(file, path, format!("unknown colour `{s}`: key, accent or [red, green, blue]"));
+            None
+        }
+        _ => rgb_of(v, file, path, e).map(Colour::Rgb),
+    }
+}
+
+fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -> Option<ThemeSrc> {
     let mut o = header(file, v, Some(id), e)?;
-    let mut items = vec![];
+    let extends = o.id_opt("extends", e);
+    let mut colour = |o: &mut Obj, name: &'static str| match o.get(name) {
+        None => Some(None),
+        Some(v) => rgb_of(v, file, name, e).map(Some),
+    };
+    let (key, accent) = (colour(&mut o, "key"), colour(&mut o, "accent"));
+    let inherits = !matches!(extends, Some(None));
+    let mut items: Vec<Node> = vec![];
     let mut ok = true;
-    if let Some(v) = o.need("items", e) {
+    if let Some(v) = if inherits { o.get("items") } else { o.need("items", e) } {
         let list = array(file, "items", v, e);
-        if list.is_empty() || list.len() > MAX_ITEMS {
+        if list.is_empty() && !inherits || list.len() > MAX_ITEMS {
             e.at(file, "items", format!("list 1–{MAX_ITEMS} items"));
             ok = false;
         }
         for (i, iv) in list.iter().enumerate() {
             match item(file, &format!("items[{i}]"), iv, 1, false, fixtures, e) {
-                Some(n) => items.push(n),
+                Some(n) => {
+                    if let Some(name) = n.name.as_ref().filter(|_| items.iter().any(|m| m.name == n.name)) {
+                        e.at(file, &format!("items[{i}].name"), format!("duplicate name `{name}`"));
+                        ok = false;
+                    }
+                    items.push(n);
+                }
                 None => ok = false,
             }
         }
     }
     o.finish(e);
-    let total: usize = items.iter().map(Node::count).sum();
-    if ok && total > MAX_DETAILS {
-        e.at(file, "items", format!("expands to {total} details; at most {MAX_DETAILS}"));
-        ok = false;
+    ok.then_some(())?;
+    Some(ThemeSrc { id: id.into(), file: file.into(), extends: extends?, key: key?, accent: accent?, items })
+}
+
+/// Work out what `src` inherits: the items of the theme it extends, with
+/// those of the same name replaced in place or removed, then its own. The
+/// nearest `key` and `accent` colour every item, inherited ones included.
+/// `ids` lists the catalog's themes, also those that failed to read.
+fn resolve_theme(src: &ThemeSrc, all: &[ThemeSrc], ids: &[String], fixtures: &[Fixture], e: &mut Errors) -> Option<Theme> {
+    let mut chain = vec![src];
+    while let Some(base) = &chain.last().unwrap().extends {
+        let names = || chain.iter().map(|t| t.id.as_str()).collect::<Vec<_>>();
+        // Each mistake is reported once, for the theme that makes it.
+        if chain.iter().any(|t| t.id == *base) {
+            if *base == src.id {
+                e.at(&src.file, "extends", format!("inheritance cycle {} → {base}", names().join(" → ")));
+            }
+            return None;
+        }
+        if chain.len() == 1 && !ids.contains(base) {
+            e.at(&src.file, "extends", format!("unknown theme `{base}`"));
+        }
+        chain.push(all.iter().find(|t| t.id == *base)?);
     }
-    ok.then(|| Theme { id: id.into(), file: file.into(), items })
+    let mut items: Vec<Node> = vec![];
+    for t in chain.iter().rev() {
+        for n in &t.items {
+            let at = n.name.as_ref().and_then(|_| items.iter().position(|m| m.name == n.name));
+            match (at, &n.item) {
+                (Some(i), Item::Remove) => {
+                    items.remove(i);
+                }
+                (Some(i), _) => items[i] = n.clone(),
+                (None, Item::Remove) => {
+                    if t.id == src.id {
+                        e.at(&n.file, &format!("{}.name", n.path), format!("`{}` matches no inherited item", n.name.as_deref().unwrap_or("")));
+                    }
+                    return None;
+                }
+                (None, _) => items.push(n.clone()),
+            }
+        }
+    }
+    if items.is_empty() || items.len() > MAX_ITEMS {
+        e.at(&src.file, "items", format!("{} items with the inherited ones; 1–{MAX_ITEMS} fit", items.len()));
+        return None;
+    }
+    let total: usize = items.iter().map(Node::count).sum();
+    if total > MAX_DETAILS {
+        e.at(&src.file, "items", format!("expands to {total} details; at most {MAX_DETAILS}"));
+        return None;
+    }
+    let colours = [chain.iter().find_map(|t| t.key), chain.iter().find_map(|t| t.accent)];
+    let before = e.0.len();
+    items.iter_mut().for_each(|n| paint(n, &src.id, colours, fixtures, e));
+    let chain: Vec<_> = chain.iter().map(|t| t.id.as_str()).collect();
+    (e.0.len() == before).then(|| Theme { id: src.id.clone(), chain: chain.join("<"), items })
+}
+
+/// Give a light that uses its theme's `key` or `accent` that colour.
+fn paint(node: &mut Node, theme: &str, [key, accent]: [Option<[u8; 3]>; 2], fixtures: &[Fixture], e: &mut Errors) {
+    let (own, fixture) = match &mut node.item {
+        Item::Repeat { item, .. } | Item::Scatter { item, .. } | Item::Fill { item, .. } => return paint(item, theme, [key, accent], fixtures, e),
+        Item::Place { light: true, rgb, fixture, .. } => (rgb, fixture),
+        _ => return,
+    };
+    let emits = fixtures.iter().find(|f| f.id == *fixture).and_then(|f| f.light).map(|l| l.rgb);
+    let (name, found) = match own.or(emits) {
+        Some(Colour::Key) => ("key", key),
+        Some(Colour::Accent) => ("accent", accent),
+        _ => return,
+    };
+    match found {
+        Some(c) => *own = Some(Colour::Rgb(c)),
+        None => {
+            let field = if own.is_some() { "rgb" } else { "fixture" };
+            e.at(&node.file, &format!("{}.{field}", node.path), format!("neither theme `{theme}` nor one it extends defines `{name}`"));
+        }
+    }
 }
 
 /// `filled` items are placed by a `fill`: it owns the frame and the position
@@ -1081,7 +1289,15 @@ fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -
 fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: &[Fixture], e: &mut Errors) -> Option<Node> {
     let mut o = Obj::new(file, path.into(), v, e)?;
     let op = o.string("op", e)?;
+    let name = if depth > 1 { None } else { o.id_opt("name", e)? };
     let item = match op.as_str() {
+        "none" if depth == 1 => {
+            if name.is_none() {
+                e.at(file, &o.field("name"), "`none` removes an inherited item by its name");
+                return None;
+            }
+            Some(Item::Remove)
+        }
         "light" | "prefab" => {
             let light = op == "light";
             let fixture = if light { o.id("fixture", e) } else { o.id("id", e) };
@@ -1109,7 +1325,7 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
             let (rgb, intensity, solid) = if light {
                 let rgb = match o.get("rgb") {
                     None => Some(None),
-                    Some(v) => rgb_of(v, file, &o.field("rgb"), e).map(Some),
+                    Some(v) => colour_of(v, file, &o.field("rgb"), e).map(Some),
                 };
                 let intensity = match o.get("intensity") {
                     None => Some(None),
@@ -1211,12 +1427,12 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
             }
         }
         other => {
-            e.at(file, &o.field("op"), format!("unknown operation `{other}`: light, prefab, repeat, scatter or fill"));
+            e.at(file, &o.field("op"), format!("unknown operation `{other}`: light, prefab, repeat, scatter, fill or none"));
             None
         }
     };
     o.finish(e);
-    Some(Node { item: item?, path: path.into() })
+    Some(Node { item: item?, name, file: file.into(), path: path.into() })
 }
 
 fn ports(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<PortDef>> {
@@ -1480,6 +1696,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         None => Some(vec![]),
         Some(v) => routes(file, v, e),
     };
+    let theme = o.id_opt("theme", e);
     let mut body = body(&mut o, e);
     // Expand each assembly instance in place after the map's own rooms.
     if let Some(v) = o.get("assemblies") {
@@ -1538,7 +1755,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         }
     }
     o.finish(e);
-    let (spawn, exit, entry, seed, loadout, routes) = (spawn?, exit?, entry?, seed?, loadout?, routes?);
+    let (spawn, exit, entry, seed, loadout, routes, theme) = (spawn?, exit?, entry?, seed?, loadout?, routes?, theme?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -1563,6 +1780,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         file: file.into(),
         seed: seed as u16,
         seeds: body.rooms.iter().map(|r| r.seed).collect(),
+        theme,
         themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
         connection_themes: body.connections.iter().map(|c| c.2.clone()).collect(),
         objects,
@@ -1725,7 +1943,7 @@ pub struct Compiled {
     pub hosts: Vec<Host>,
     /// Floor elevation of each probe level, low to high.
     pub levels: Vec<i32>,
-    /// Theme, seed and theme file of each themed host.
+    /// Each themed host with its theme's chain and its seed.
     pub themed: Vec<(usize, String, u16)>,
     pub lights: Vec<Light>,
     /// Whether a shot can break each light's lamp.
@@ -1752,7 +1970,8 @@ pub struct Compiled {
 pub struct Placement {
     pub host: usize,
     pub fixture: String,
-    /// World bounds of each of its boxes as [x0, y0, z0, x1, y1, z1].
+    /// World bounds of each of its boxes, then of its pipes, as
+    /// [x0, y0, z0, x1, y1, z1].
     pub boxes: Vec<[i32; 6]>,
     pub solid: bool,
     /// Index into `Compiled::lights`.
@@ -1905,6 +2124,8 @@ struct Placed<'a> {
     boxes: Vec<[i32; 6]>,
     emitter: Option<[i32; 3]>,
     solid: bool,
+    /// Its own Y runs along world X.
+    across: bool,
     /// The surface a `fill` put it on and the stretch of it that it takes.
     along: Option<(usize, [i32; 2])>,
 }
@@ -2111,22 +2332,27 @@ impl Catalog {
             }
         };
 
-        // Which theme each host takes, from where, and its seed.
+        // Which theme each host takes, from where, and its seed. The nearest
+        // wins: the room or corridor, the room's template, then the map.
+        let default = src.theme.clone().map(|t| (t, format!("{}: theme", src.file)));
         let mut jobs: Vec<(usize, &Theme, String, u16)> = vec![];
         for (i, r) in graph.rooms.iter().enumerate() {
             let chosen = match &src.themes[i] {
                 Some(t) => Some((t.clone(), format!("{}.theme", src.rooms_at[i]))),
-                None => self.template_decor(&graph.templates[r.template]).0,
+                None => self.template_decor(&graph.templates[r.template]).0.or_else(|| default.clone().filter(|_| r.platform.is_none())),
             };
             if let Some((t, at)) = chosen {
                 jobs.push((i, self.theme(&t).expect("checked at load"), at, seeds[i]));
             }
         }
-        for (c, t) in src.connection_themes.iter().enumerate() {
-            if let Some(t) = t {
-                let edge = &src.map.connections[c];
+        for (c, edge) in src.map.connections.iter().enumerate() {
+            let chosen = match &src.connection_themes[c] {
+                Some(t) => Some((t.clone(), format!("{}[2].theme", src.connections_at[c]))),
+                None => default.clone().filter(|_| matches!(edge.op, Op::Corridor { .. })),
+            };
+            if let Some((t, at)) = chosen {
                 let seed = room_seed(src.seed, &format!("{}>{}", edge.from, edge.to));
-                jobs.push((rooms + c, self.theme(t).expect("checked at load"), format!("{}[2].theme", src.connections_at[c]), seed));
+                jobs.push((rooms + c, self.theme(&t).expect("checked at load"), at, seed));
             }
         }
 
@@ -2147,19 +2373,19 @@ impl Catalog {
                     Item::Fill { .. } => self.fill(&frame, node, &theme.items[..i], &mut placed, &mut left),
                     _ => self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed),
                 };
-                skipped.extend(left.into_iter().map(|why| Skipped { host: h, source: format!("{}: {}", theme.file, node.path), why }));
+                skipped.extend(left.into_iter().map(|why| Skipped { host: h, source: format!("{}: {}", node.file, node.path), why }));
                 if let Err(Miss { path, message, .. }) = result {
-                    e.at(&format!("{}: {path}", theme.file), "", format!("{message} in {} ({at})", frame.name));
+                    e.at(&format!("{}: {path}", node.file), "", format!("{message} in {} ({at})", frame.name));
                     break;
                 }
             }
-            themed.push((h, theme.id.clone(), seed));
+            themed.push((h, theme.chain.clone(), seed));
             for p in placed {
                 let light = p.fixture.light.map(|l| {
                     let Item::Place { rgb, intensity, .. } = &p.node.item else { unreachable!() };
                     lights.push(Light {
                         at: p.emitter.unwrap(),
-                        rgb: rgb.unwrap_or(l.rgb),
+                        rgb: rgb.unwrap_or(l.rgb).bytes(),
                         intensity: intensity.unwrap_or(l.intensity),
                         radius: l.radius,
                         shadow: l.shadow,
@@ -2174,7 +2400,13 @@ impl Catalog {
                 });
                 for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate() {
                     let flags = FIT | if p.solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
-                    details.push(Part::new(BOX, [b[0], b[1], b[2]], [b[3] - b[0], b[4] - b[1], b[5] - b[2]], fb.mat, flags));
+                    let size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
+                    details.push(match (fb.round, p.across) {
+                        (false, _) => Part::new(BOX, [b[0], b[1], b[2]], size, fb.mat, flags | fb.bevel),
+                        (_, false) => Part::new(PIPE, [b[0], b[1], b[2]], size, fb.mat, flags & SOLID),
+                        // A quarter turn puts the local origin at high X.
+                        _ => Part { turn: 1, ..Part::new(PIPE, [b[3], b[1], b[2]], [size[1], size[0], size[2]], fb.mat, flags & SOLID) },
+                    });
                 }
                 placements.push(Placement {
                     host: h,
@@ -2182,7 +2414,7 @@ impl Catalog {
                     boxes: p.boxes,
                     solid: p.solid,
                     light,
-                    source: format!("{}: {}", theme.file, p.node.path),
+                    source: format!("{}: {}", p.node.file, p.node.path),
                 });
             }
         }
@@ -2194,7 +2426,7 @@ impl Catalog {
         for (i, r) in graph.rooms.iter().enumerate().filter(|(i, r)| !lit[*i] && r.platform.is_none()) {
             let [cx, cy, _] = r.origin;
             let l = LAMP;
-            lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb, intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
+            lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb.bytes(), intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
             breakable.push(l.breakable);
         }
         // Coverage: a light reaches its own host and the neighbours it opens
@@ -2316,9 +2548,9 @@ impl Catalog {
             for k in 0..3 {
                 size[k] = match (b.size[k], span[k]) {
                     (Extent::Cm(n), _) => n,
-                    (Extent::Span(_), None) => return fail(format!("`{}`: nothing defines the {} span of boxes[{i}]", fx.id, ["X", "Y", "Z"][k])),
+                    (Extent::Span(_), None) => return fail(format!("`{}`: nothing defines the {} span of {}", fx.id, ["X", "Y", "Z"][k], fx.field(i))),
                     (Extent::Span(d), Some(n)) if n + d <= 0 => {
-                        return fail(format!("`{}`: the {} span of boxes[{i}] is {} cm, {n}{d:+}", fx.id, ["X", "Y", "Z"][k], n + d));
+                        return fail(format!("`{}`: the {} span of {} is {} cm, {n}{d:+}", fx.id, ["X", "Y", "Z"][k], fx.field(i), n + d));
                     }
                     (Extent::Span(d), Some(n)) => n + d,
                 };
@@ -2372,7 +2604,7 @@ impl Catalog {
                 return miss("emits light outside the clear volume".into(), false);
             }
         }
-        out.push(Placed { fixture: fx, node, boxes, emitter, solid, along: None });
+        out.push(Placed { fixture: fx, node, boxes, emitter, solid, across: (turn + f.turn) % 2 == 1, along: None });
         Ok(())
     }
 
@@ -2418,7 +2650,7 @@ impl Catalog {
                 }
                 Ok(())
             }
-            Item::Fill { .. } => unreachable!("only at the top of a theme"),
+            Item::Fill { .. } | Item::Remove => unreachable!("only at the top of a theme"),
         }
     }
 
@@ -2752,7 +2984,7 @@ impl Compiled {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::graph::{freight, templates, Budget, Kind};
     use super::*;
     use std::path::PathBuf;
@@ -3223,8 +3455,8 @@ mod tests {
     fn themes_place_details_and_lights_from_data() {
         let c = catalog();
         let ids = |v: Vec<&str>| v.join(" ");
-        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp");
-        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp");
+        assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot");
+        assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault");
         let depot = compiled("depot");
         let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
         assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -3259,6 +3491,72 @@ mod tests {
         // The undecorated maps keep their graph parts and budget.
         let freight = compiled("freight");
         assert_eq!((freight.parts.clone(), freight.budget), (freight.graph.parts(), freight.graph.budget));
+    }
+
+    /// Each themed host with its theme, in host order.
+    fn themes_of(c: &Compiled) -> Vec<String> {
+        c.themed.iter().map(|(h, theme, _)| format!("{}={}", c.host_name(*h), theme)).collect()
+    }
+
+    #[test]
+    fn the_nearest_theme_wins() {
+        let theme = |t: &str| format!("\"seed\":7, \"theme\":\"{t}\",");
+        let of = |map: usize, edits: &[(&str, &str, &str)]| themes_of(&build(edits).unwrap_or_else(|e| panic!("{e:#?}"))[map]);
+        let warm = "echo-cargo<echo-base";
+        // The map's theme takes the rooms and corridors that name none, also
+        // those of an assembly, and leaves the stairs and the ramp alone.
+        let mut expected = [
+            ("fork", warm), ("cargo", "cargo"), ("join", warm), ("service/a", warm), ("service/b", warm),
+            ("fork.n>cargo.s", warm), ("cargo.n>join.s", warm), ("service/a.n>service/b.s", "maintenance"),
+        ];
+        let names = |e: &[(&str, &str)]| e.iter().map(|(h, t)| format!("{h}={t}")).collect::<Vec<_>>();
+        let map = ("depot.json", "\"seed\":7,", theme("echo-cargo"));
+        let map = (map.0, map.1, map.2.as_str());
+        assert_eq!(of(1, &[map]), names(&expected));
+        // The room's own theme over its template's, and that over the map's.
+        let bay = "\"template\":\"bay\",\"at\":[0,1200,0],\"seed\":11,\"theme\":\"cargo\"";
+        assert_eq!(of(1, &[map, ("depot.json", bay, "\"template\":\"service-hall\",\"at\":[0,1200,0],\"theme\":\"cargo\"")]), names(&expected));
+        expected[1].1 = "maintenance";
+        assert_eq!(of(1, &[map, ("depot.json", bay, "\"template\":\"service-hall\",\"at\":[0,1200,0]")]), names(&expected));
+        // Platforms have no walls or ceiling to dress.
+        let gantry = ("gantry.json", "\"exit\":\"l\",", "\"exit\":\"l\", \"theme\":\"duct\",");
+        let lamp = ("themes/duct.json", ",\n    {\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", "");
+        assert_eq!(of(3, &[gantry, lamp]), names(&["r", "l", "a/start", "a/end", "b/start", "b/end", "r.w>l.e"].map(|h| (h, "duct"))));
+        rejects(&[("depot.json", "\"seed\":7,", &theme("echo"))], "maps/depot.json: theme: unknown theme `echo`");
+        rejects(&[("depot.json", "\"seed\":7,", "\"seed\":7, \"theme\":3,")], "maps/depot.json: theme: ");
+    }
+
+    #[test]
+    fn the_terminal_is_dressed_throughout() {
+        let c = compiled("level");
+        let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
+        // The level's default theme stays out of the rooms that have their own.
+        let themes = themes_of(&c);
+        assert_eq!(themes[..3], ["passage-a", "passage-b", "first-bay"].map(|h| format!("{h}=service-lamp")));
+        let inside = |h: &str| h.split('>').map(|h| format!("terminal/{h}")).collect::<Vec<_>>().join(">");
+        assert_eq!(themes[3..], [
+            ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
+            ("a", service), ("node", service), ("store", service), ("b", service),
+            ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
+        ].map(|(h, t)| format!("{}={t}", inside(h))));
+        let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == inside(h) && p.fixture == f).count();
+        assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
+        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.rgb).collect::<Vec<_>>();
+        let (cyan, orange) = ([9, 124, 126], [180, 31, 11]);
+        assert_eq!(colours("cargo"), [cyan, orange]);
+        // The lamp, then the lamps over the doorways west, north and south.
+        for h in ["fork", "join"] {
+            assert_eq!(colours(h), [cyan, [12, 72, 180], orange, orange], "{h}");
+        }
+        assert_eq!(colours("vault"), [orange, cyan]);
+        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [[8, 84, 150]]));
+        // What a phone shades in any one room.
+        for h in 0..c.hosts.len() {
+            let reach = || c.lights.iter().filter(move |l| l.cover >> h & 1 != 0);
+            assert!(reach().count() <= lights::HOST_LIGHTS && reach().filter(|l| l.shadow).count() <= lights::HOST_SHADOWS, "{}", c.host_name(h));
+        }
+        // Only the ribs, against the walls, join the collision.
+        assert!(c.placements.iter().all(|p| p.solid == (p.fixture == "rib")));
     }
 
     #[test]
@@ -3340,7 +3638,20 @@ mod tests {
     ]"#;
 
     /// Pipes 60 cm off a wall, 12 cm in radius, as #221 plans them.
-    const RUN: &str = r#"{"version":1,"id":"run","boxes":[{"at":[60,0,252],"size":[24,"span",24],"material":"steel"}]}"#;
+    const RUN: &str = r#"{"version":1,"id":"run","boxes":[{"at":[60,0,252],"size":[24,"span",24],"material":"pipe"}]}"#;
+
+    /// The example of #218: two round pipes in front of a bevelled plate.
+    const PAIR: &str = r#"{"version":1,"id":"pipe-pair",
+        "boxes":[{"at":[0,0,0],"size":[30,14,90],"material":"trim","bevel":2}],
+        "pipes":[{"at":[0,0,20],"radius":12,"length":360,"material":"pipe"},{"at":[0,0,65],"radius":14,"length":360,"material":"pipe"}]}"#;
+
+    /// Every part a fixture can have, all of them solid.
+    const PARTS: &str = r#"{"version":1,"id":"parts","solid":true,
+        "boxes":[
+            {"at":[30,0,0],"size":[20,"span",20],"material":"strip"},
+            {"at":[30,0,30],"size":[20,40,20],"material":"wall","bevel":2},
+            {"at":[30,0,60],"size":[20,40,20],"material":"trim","bevel":4}],
+        "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim","caps":true}]}"#;
 
     /// The terminal assembly as a map of its own, at its own origin.
     fn terminal(c: &Catalog) -> MapSource {
@@ -3356,12 +3667,14 @@ mod tests {
 
     /// The catalog with a theme `test` of these items, and the terminal with
     /// that theme on every room and corridor.
-    fn dressed(items: &str) -> (Catalog, MapSource) {
+    pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
         let mut c = catalog();
         let mut e = Errors::default();
-        c.fixtures.push(fixture("run.json", &parse(RUN).unwrap(), "run", &mut e).unwrap());
+        for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS)] {
+            c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &mut e).unwrap());
+        }
         let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
-        let t = theme("test.json", &v, "test", &c.fixtures, &mut e);
+        let t = theme("test.json", &v, "test", &c.fixtures, &mut e).and_then(|t| resolve_theme(&t, &[], &[], &c.fixtures, &mut e));
         assert!(e.0.is_empty(), "{:#?}", e.0);
         c.themes.push(t.unwrap());
         let mut src = terminal(&c);
@@ -3370,6 +3683,16 @@ mod tests {
             *t = matches!(edge.op, Op::Corridor { .. }).then(|| "test".into());
         }
         (c, src)
+    }
+
+    /// The same map with the theme left on one room.
+    pub(crate) fn only(mut src: MapSource, room: &str) -> MapSource {
+        src.theme = None;
+        src.connection_themes.iter_mut().for_each(|t| *t = None);
+        for (t, r) in src.themes.iter_mut().zip(&src.map.rooms) {
+            *t = t.take().filter(|_| r.id == room);
+        }
+        src
     }
 
     /// The stretches of a wall that a fixture's copies take, in order and
@@ -3481,9 +3804,8 @@ mod tests {
         assert_eq!(runs("node"), [[48, 100, 200], [48, 400, 500], [328, 100, 500]]);
         assert_eq!(runs("cargo"), [[48, 0, 1200], [928, 0, 1200]]);
         // Ends stop short of the corner by the pipe's reach.
-        let (c, mut src) = dressed(&pipes.replace("sides", "walls"));
-        src.connection_themes.iter_mut().for_each(|t| *t = None);
-        src.themes.iter_mut().enumerate().filter(|(i, _)| src.map.rooms[*i].id != "vault").for_each(|(_, t)| *t = None);
+        let (c, src) = dressed(&pipes.replace("sides", "walls"));
+        let src = only(src, "vault");
         let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
         let north = m.placements.last().unwrap().boxes[0];
         assert_eq!(north[3] - north[0], 800 - 2 * 72);
@@ -3524,7 +3846,7 @@ mod tests {
             {"op":"repeat","count":30,"offset":[20,0,0],"item":{"op":"prefab","id":"panel","at":[-290,0,200]}}]"#;
         fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
         // A span that its own offset uses up.
-        rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
+        rejects(&[("assemblies/terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
             "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[0] → maps/assemblies/terminal.json: connections[4][2].theme)");
 
         // Mistakes in the sources, found before any host is known.
@@ -3538,6 +3860,146 @@ mod tests {
         duct("{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,100],\"item\":{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}}", ".item.op: `fill` stands on its own");
         rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-41}")], "maps/fixtures/wall-strip.json: boxes[0].size: [6, span-41, 12]: positive, with even X and Y extents");
         rejects(&[("fixtures/wall-strip.json", "\"span\"", "\"full\"")], "maps/fixtures/wall-strip.json: boxes[0].size[1]: expected centimetres, \"span\" or {\"span\":n}");
+    }
+
+    #[test]
+    fn fixtures_have_round_pipes_and_bevels() {
+        let (c, src) = dressed(r#"[{"op":"prefab","id":"pipe-pair","at":[0,0,210]}]"#);
+        let src = only(src, "cargo");
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let details = &m.parts[m.graph.parts().len()..];
+        let n = Count::of(details);
+        assert_eq!((details.len(), n.vertices, n.solids), (3, 60 + 60 + 84, 0));
+        // The pipes run along Y around their centres.
+        let p = &m.placements[0];
+        assert_eq!(p.boxes[1..], [[-12, 1320, 218, 12, 1680, 242], [-14, 1320, 261, 14, 1680, 289]]);
+        // A pipe takes the length of the stretch it fills.
+        let (c, src) = dressed(r#"[{"op":"fill","along":"sides","item":{"op":"prefab","id":"parts"}}]"#);
+        let m = c.compile(&only(src, "cargo")).unwrap_or_else(|e| panic!("{e:#?}"));
+        let p = &m.placements[0];
+        assert_eq!(p.boxes.iter().map(|b| b[4] - b[1]).collect::<Vec<_>>(), [1200, 40, 40, 1200, 1180]);
+    }
+
+    #[test]
+    fn diagnose_pipes_and_bevels() {
+        let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", to)], &format!("maps/fixtures/panel.json: {expected}"));
+        panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe");
+        panel("\"material\":\"wall\",\"bevel\":3}]", "boxes[0].bevel: 3: 0, 2 or 4 cm");
+        panel("\"material\":\"wall\",\"bevel\":6}]", "boxes[0].bevel: 6 is outside 0..=4");
+        let pipe = |to: &str, expected: &str| panel(&format!("\"material\":\"wall\"}}],\"pipes\":[{to}]"), expected);
+        pipe("", "pipes: list 1–8 pipes");
+        pipe("{\"at\":[0,0,9],\"radius\":0,\"length\":10,\"material\":\"pipe\"}", "pipes[0].radius: 0 is outside 1..=100");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":0,\"material\":\"pipe\"}", "pipes[0].length: 0: positive and even");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":{\"span\":-3},\"material\":\"pipe\"}", "pipes[0].length: -3: positive and even");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":\"all\",\"material\":\"pipe\"}", "pipes[0].length: expected centimetres, \"span\" or {\"span\":n}");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"copper\"}", "pipes[0].material: unknown material `copper`");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"lamp\"}", "pipes[0].material: a `lamp` glows underneath");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"pipe\",\"caps\":1}", "pipes[0].caps: ");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"pipe\",\"bevel\":2}", "pipes[0].bevel: unknown field");
+        rejects(&[("fixtures/strip.json", "\"boxes\":[{\"at\":[0,0,0],\"size\":[30,180,10],\"material\":\"lamp\"}]", "\"pipes\":[{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"strip\"}]")],
+            "maps/fixtures/strip.json: light: a light needs a box for its diffuser");
+        let fails = |items: &str, expected: &str| {
+            let (c, src) = dressed(items);
+            let found: Vec<_> = c.compile(&src).unwrap_err().iter().map(|d| d.to_string()).collect();
+            assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+        };
+        // The plate is 30 cm wide and the pipes reach 180 cm either way.
+        fails("[{\"op\":\"prefab\",\"id\":\"pipe-pair\",\"at\":[0,250,210]}]", "test.json: items[0]: `pipe-pair` at [0, 250, 210] leaves the clear volume in room `vault`");
+        fails("[{\"op\":\"prefab\",\"id\":\"parts\",\"at\":[0,0,0]}]", "test.json: items[0]: `parts`: nothing defines the Y span of boxes[0]");
+    }
+
+    /// The shipped catalog with these theme files in place of its own, or
+    /// the errors. A file is named after its ID.
+    fn with_themes(themes: &[(&str, &str)]) -> Result<Catalog, Vec<String>> {
+        let (mut c, mut e) = (catalog(), Errors::default());
+        let ids: Vec<_> = themes.iter().map(|t| t.0.to_string()).collect();
+        let sources: Vec<_> = themes
+            .iter()
+            .filter_map(|(id, rest)| {
+                let v = parse(&format!("{{\"version\":1,\"id\":\"{id}\",{rest}}}")).unwrap();
+                theme(&format!("{id}.json"), &v, id, &c.fixtures, &mut e)
+            })
+            .collect();
+        c.themes = sources.iter().filter_map(|t| resolve_theme(t, &sources, &ids, &c.fixtures, &mut e)).collect();
+        if e.0.is_empty() { Ok(c) } else { Err(e.0.iter().map(|d| d.to_string()).collect()) }
+    }
+
+    /// The terminal with one theme, on its cargo hall alone.
+    fn hall_with(c: &Catalog, theme: &str) -> Result<Compiled, Vec<Diagnostic>> {
+        let mut src = terminal(c);
+        src.themes.iter_mut().for_each(|t| *t = Some(theme.into()));
+        c.compile(&only(src, "cargo"))
+    }
+
+    // The example of #220.
+    const BASE: (&str, &str) = ("base", r#""key":[9,124,126],"accent":[180,31,11],"items":[
+        {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"key"},
+        {"name":"sign","op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230]}]"#);
+    const SERVICE: (&str, &str) = ("service", r#""extends":"base","accent":[20,60,200],"items":[
+        {"name":"lamp","op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"rgb":"accent"},
+        {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}]"#);
+
+    #[test]
+    fn a_theme_extends_another_and_recolours_it() {
+        let written = ("written", r#""items":[
+            {"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"rgb":[20,60,200]},
+            {"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230]},
+            {"op":"prefab","id":"pipe","anchor":[1,0,1],"at":[-30,0,-60]}]"#);
+        // Only the colours change, and an inherited item goes.
+        let recoloured = ("recoloured", r#""extends":"service","accent":[1,2,3],"items":[{"name":"sign","op":"none"}]"#);
+        let tinted = ("tinted", r#""extends":"base","key":[4,5,6]"#);
+        // Order in the catalog does not matter.
+        let c = with_themes(&[recoloured, tinted, SERVICE, BASE, written]).unwrap_or_else(|e| panic!("{e:#?}"));
+        let service = hall_with(&c, "service").unwrap();
+        assert_eq!(service.placements.iter().map(|p| (p.fixture.as_str(), p.source.as_str())).collect::<Vec<_>>(), [
+            ("strip", "service.json: items[0]"),
+            ("service-sign", "base.json: items[1]"),
+            ("pipe", "service.json: items[1]"),
+        ]);
+        let written = hall_with(&c, "written").unwrap();
+        assert_eq!((&service.parts, &service.lights, service.decor_records()), (&written.parts, &written.lights, written.decor_records()));
+        assert!(service.listing().contains("THEME   cargo  theme=service<base  seed="));
+        let look = |theme: &str| {
+            let m = hall_with(&c, theme).unwrap();
+            let l = m.lights.iter().find(|l| m.host_name(l.host as usize) == "cargo").unwrap();
+            (m.placements.iter().map(|p| p.fixture.clone()).collect::<Vec<_>>().join(" "), l.rgb)
+        };
+        assert_eq!(look("base"), ("flood service-sign".into(), [9, 124, 126]));
+        assert_eq!(look("tinted"), ("flood service-sign".into(), [4, 5, 6]));
+        assert_eq!(look("recoloured"), ("strip pipe".into(), [1, 2, 3]));
+    }
+
+    #[test]
+    fn diagnose_theme_inheritance() {
+        let fails = |themes: &[(&str, &str)], expected: &[&str]| assert_eq!(with_themes(themes).err().unwrap_or_default(), expected);
+        let sign = r#"{"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230]}"#;
+        let named = |name: &str| sign.replace("{\"op\"", &format!("{{\"name\":\"{name}\",\"op\""));
+        fails(&[("a", r#""extends":"b""#), ("b", r#""extends":"a""#), ("c", r#""extends":"a""#)], &[
+            "a.json: extends: inheritance cycle a → b → a",
+            "b.json: extends: inheritance cycle b → a → b",
+        ]);
+        fails(&[("a", r#""extends":"bass""#), ("b", r#""extends":"a""#)], &["a.json: extends: unknown theme `bass`"]);
+        fails(&[BASE, ("a", r#""extends":"base","items":[{"name":"lamps","op":"none"}]"#)], &["a.json: items[0].name: `lamps` matches no inherited item"]);
+        fails(&[("a", r#""items":[{"op":"none"}]"#)], &["a.json: items[0].name: `none` removes an inherited item by its name"]);
+        fails(&[("a", &format!("\"items\":[{},{}]", named("x"), named("x")))], &["a.json: items[1].name: duplicate name `x`"]);
+        fails(&[("a", r#""items":[{"op":"light","fixture":"flood","at":[0,0,300],"rgb":"accent"}]"#)], &["a.json: items[0].rgb: neither theme `a` nor one it extends defines `accent`"]);
+        fails(&[("a", r#""items":[{"op":"light","fixture":"flood","at":[0,0,300],"rgb":"red"}]"#)], &["a.json: items[0].rgb: unknown colour `red`: key, accent or [red, green, blue]"]);
+        fails(&[("a", &format!("\"items\":[{{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,0],\"item\":{}}}]", named("x")))], &["a.json: items[0].item.name: unknown field"]);
+        fails(&[("a", r#""items":[]"#)], &["a.json: items: list 1–16 items"]);
+        fails(&[BASE, ("a", r#""extends":"base","items":[{"name":"lamp","op":"none"},{"name":"sign","op":"none"}]"#)], &["a.json: items: 0 items with the inherited ones; 1–16 fit"]);
+        // Limits count what is inherited.
+        let many = format!("\"extends\":\"base\",\"items\":[{}]", vec![sign; 15].join(","));
+        fails(&[BASE, ("a", &many)], &["a.json: items: 17 items with the inherited ones; 1–16 fit"]);
+        let repeat = |n: i32| format!("{{\"op\":\"repeat\",\"count\":{n},\"offset\":[0,0,1],\"item\":{sign}}}");
+        fails(&[("a", &format!("\"items\":[{}]", repeat(30))), ("b", &format!("\"extends\":\"a\",\"items\":[{}]", repeat(19)))], &["b.json: items: expands to 49 details; at most 48"]);
+        // A fixture may leave its colour to the theme as well.
+        rejects(&[("fixtures/strip.json", "\"rgb\":[100,180,255]", "\"rgb\":\"key\"")], "maps/themes/maintenance.json: items[0].item.fixture: neither theme `maintenance` nor one it extends defines `key`");
+        assert!(build(&[("fixtures/strip.json", "\"rgb\":[100,180,255]", "\"rgb\":\"key\""), ("themes/maintenance.json", "\"items\"", "\"key\":[1,2,3],\"items\""), ("themes/duct.json", "\"items\"", "\"key\":[1,2,3],\"items\"")]).is_ok());
+        // An inherited item that does not fit is the base's, in the host it was used in.
+        let far = (BASE.0, BASE.1.replace("[20,0,230]", "[0,0,230]"));
+        let c = with_themes(&[(far.0, &far.1), SERVICE]).unwrap();
+        let e = hall_with(&c, "service").unwrap_err();
+        assert_eq!(e[0].to_string(), "base.json: items[1]: `service-sign` at [-500, 0, 230] leaves the clear volume in room `cargo` (assets/maps/assemblies/terminal.json: rooms[1].theme)");
     }
 
     #[test]
@@ -3599,7 +4061,7 @@ mod tests {
         assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
         // Only the passages' and the bay's lamps break, and those rooms take
         // no probes; the doorway into the fork does.
-        assert_eq!(c.breakable, [&[true; 3][..], &[false; 11]].concat());
+        assert_eq!(c.breakable, [&[true; 3][..], &[false; 20]].concat());
         assert!(c.hosts[..3].iter().all(|h| h.level == lights::NO_LEVEL));
         assert!(c.hosts[3..c.graph.rooms.len()].iter().all(|h| h.level < 2));
         assert_eq!(c.levels, [0, 400]);
