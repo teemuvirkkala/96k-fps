@@ -33,17 +33,21 @@ export function measure(cwd) {
   return {config, htmlBytes};
 }
 
+// Everything a build reads. Whole directories, so a new tool or recipe is never missed.
+export function copySources(cwd) {
+  for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json',
+    'build.rs', 'rooms.rs', 'src', 'tools', 'assets']) {
+    cpSync(join(root, path), join(cwd, path), {recursive: true});
+  }
+  symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'junction');
+}
+
 export function benchmark(id, build = measure) {
   if (!Object.hasOwn(fixtures, id)) throw new Error('Unknown fixture: ' + id);
   const fixture = fixtures[id];
   const cwd = mkdtempSync(join(tmpdir(), '96k-asset-'));
   try {
-    for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json',
-      'build.rs', 'rooms.rs', 'src', 'tools/build.mjs', 'tools/layout.mjs', 'tools/budget.mjs',
-      'tools/compile-weapons.mjs', 'tools/glsl.mjs', 'tools/glsl-min.mjs', 'tools/wasm.mjs', 'tools/weapon-finishes.mjs', 'tools/wrc1.mjs']) {
-      cpSync(join(root, path), join(cwd, path), {recursive: true});
-    }
-    symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'junction');
+    copySources(cwd);
     const rows = [];
     let config;
     for (const stage of stages) {

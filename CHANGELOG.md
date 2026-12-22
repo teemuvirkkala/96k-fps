@@ -5,6 +5,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 ## 0.38.3-alpha
 
 - Shrink the Wasm ([ADR-0069](docs/adr/0069-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.
+- Fix `npm run asset-size`, which did not copy the recipes in `assets/`. A test now builds the page from its copy.
 - The generated content is byte for byte the same.
 - The page shrinks by 702 bytes to 59,310.
 
