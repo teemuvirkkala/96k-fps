@@ -47,22 +47,29 @@ pub const HEADROOM: i32 = 200;
 pub const MIN_STRETCH: i32 = 20;
 /// A boost's reserved space: the body standing on it.
 pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
-pub const DECOR_VERSION: i16 = 2;
+pub const DECOR_VERSION: i16 = 3;
 /// The default lamp of a room without themed lights.
-pub const LAMP: Emitter = Emitter { at: [0; 3], rgb: Colour::Rgb([255, 236, 210]), intensity: 100, radius: 1200, shadow: true, breakable: false };
+pub const LAMP: Emitter =
+    Emitter { at: [0; 3], glow: Glow { colour: Colour::Linear([40800, 37760, 33600]), intensity: 100, radius: 1200, shadow: true, flicker: false }, breakable: false };
+/// The hosts of the lights in lights/start.json, in the order the corridor's
+/// mesh and bounce bake (`src/world.rs`, `src/lighting.rs`) index them.
+pub const START: [&str; 5] = ["corridor", "corridor", "corridor", "corridor", "bay"];
+/// Where those lights hang: the fixtures' meshes have this height.
+pub const START_Z: i32 = 438;
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
 // ----- JSON -----
 
 /// A parsed JSON value. Objects keep their source order, which fixes the
-/// order of ports and therefore of the compiled openings. Numbers are
-/// integers: every length is in whole centimetres.
+/// order of ports and therefore of the compiled openings. Lengths are whole
+/// centimetres; only a light's `tint` takes a decimal, kept as written.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Json {
     Null,
     Bool(bool),
     Int(i64),
+    Decimal(String),
     Str(String),
     Array(Vec<Json>),
     Object(Vec<(String, Json)>),
@@ -74,6 +81,7 @@ impl Json {
             Json::Null => "null",
             Json::Bool(_) => "a boolean",
             Json::Int(_) => "an integer",
+            Json::Decimal(_) => "a fraction",
             Json::Str(_) => "a string",
             Json::Array(_) => "an array",
             Json::Object(_) => "an object",
@@ -215,10 +223,23 @@ impl Parser<'_> {
         if self.i == digits || (self.s[digits] == b'0' && self.i - digits > 1) {
             return Err(self.err("invalid number"));
         }
-        if matches!(self.peek(), Some(b'.' | b'e' | b'E')) {
-            return Err(self.err("numbers are whole centimetres or counts: no fractions or exponents"));
+        let whole = self.i;
+        if self.peek() == Some(b'.') {
+            self.i += 1;
+            while matches!(self.peek(), Some(b'0'..=b'9')) {
+                self.i += 1;
+            }
+            if self.i == whole + 1 {
+                return Err(self.err("invalid number"));
+            }
+        }
+        if matches!(self.peek(), Some(b'e' | b'E')) {
+            return Err(self.err("numbers have no exponents"));
         }
         let text = std::str::from_utf8(&self.s[start..self.i]).unwrap();
+        if self.i > whole {
+            return Ok(Json::Decimal(text.into()));
+        }
         text.parse().map(Json::Int).map_err(|_| self.err("number out of range"))
     }
 
@@ -512,27 +533,35 @@ pub struct FixtureBox {
 /// A light's colour: written out, or one of the two its theme names.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Colour {
-    Rgb([u8; 3]),
+    /// In the units of `Light::colour`.
+    Linear([u16; 3]),
     Key,
     Accent,
 }
 
 impl Colour {
-    /// The bytes. Loading a theme replaces the named colours of its lights.
-    fn bytes(self) -> [u8; 3] {
-        let Colour::Rgb(c) = self else { unreachable!("resolved at load") };
+    /// The colour. Loading a theme replaces the named colours of its lights.
+    fn linear(self) -> [u16; 3] {
+        let Colour::Linear(c) = self else { unreachable!("resolved at load") };
         c
     }
+}
+
+/// What every authored light states, in a fixture or in lights/start.json.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Glow {
+    pub colour: Colour,
+    pub intensity: u16,
+    pub radius: u16,
+    pub shadow: bool,
+    pub flicker: bool,
 }
 
 /// What a light fixture emits, from `at` in the fixture's frame.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Emitter {
     pub at: [i32; 3],
-    pub rgb: Colour,
-    pub intensity: u16,
-    pub radius: u16,
-    pub shadow: bool,
+    pub glow: Glow,
     /// A shot can break the fixture's first box, and the light goes out.
     pub breakable: bool,
 }
@@ -746,6 +775,9 @@ pub struct Catalog {
     pub maps: Vec<MapSource>,
     pub fixtures: Vec<Fixture>,
     pub themes: Vec<Theme>,
+    /// The starting corridor's four lights and the service bay's, from
+    /// lights/start.json. Their hosts are 0 and 1, as in src/lamps.rs.
+    pub start: Vec<Light>,
     /// Every weapon mode in catalog order, from the weapon compiler's
     /// `weapons.txt`. Empty until the caller sets it.
     pub weapons: Vec<Weapon>,
@@ -904,11 +936,15 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         maps: vec![],
         fixtures: vec![],
         themes: vec![],
+        start: vec![],
         weapons: vec![],
         file: file.clone(),
         template_files: BTreeMap::new(),
         template_decor: BTreeMap::new(),
     };
+    if let Some((file, v)) = read(dir, label, "lights/start.json", &mut e) {
+        catalog.start = start_lights(&file, &v, &mut e).unwrap_or_default();
+    }
     for id in &fixture_ids {
         if let Some((file, v)) = read(dir, label, &format!("fixtures/{id}.json"), &mut e) {
             if let Some(f) = fixture(&file, &v, id, &mut e) {
@@ -1100,18 +1136,81 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
         None => Some(None),
         Some(lv) => Obj::new(file, "light".into(), lv, e).and_then(|mut l| {
             let at = l.triple_opt("at", e);
-            let rgb = l.need("rgb", e).and_then(|v| colour_of(v, file, &l.field("rgb"), e));
-            let intensity = l.int("intensity", (1, 400), e);
-            let radius = l.int("radius", (100, 3000), e);
-            let shadow = l.flag("shadows", e);
+            let glow = glow(&mut l, false, e);
             let breakable = l.flag("breakable", e);
             l.finish(e);
-            Some(Emitter { at: at?.unwrap_or([0; 3]), rgb: rgb?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow?, breakable: breakable? })
+            Some(Emitter { at: at?.unwrap_or([0; 3]), glow: glow?, breakable: breakable? })
         }).map(Some),
     };
     o.finish(e);
     (ok).then_some(())?;
     Some(Fixture { id: id.into(), boxes, solid: solid?, light: light? })
+}
+
+/// The fields every light has. Only the starting corridor's may flicker: its
+/// bounce light alone follows live power.
+fn glow(l: &mut Obj, corridor: bool, e: &mut Errors) -> Option<Glow> {
+    let colour = match (l.get("rgb"), l.get("tint")) {
+        (Some(v), None) => colour_of(v, l.file, &l.field("rgb"), e),
+        (None, Some(v)) => tint_of(v, l.file, &l.field("tint"), e).map(Colour::Linear),
+        (rgb, _) => {
+            e.at(l.file, &l.path, format!("give `rgb` or `tint`{}", if rgb.is_some() { ", not both" } else { "" }));
+            None
+        }
+    };
+    let intensity = l.int("intensity", (1, 400), e);
+    let radius = l.int("radius", (100, 3000), e);
+    let shadow = l.flag("shadows", e);
+    let mut flicker = l.flag("flicker", e);
+    if flicker == Some(true) && !corridor {
+        e.at(l.file, &l.field("flicker"), "only the starting corridor's lights can flicker: no other bounce light follows live power");
+        flicker = None;
+    }
+    Some(Glow { colour: colour?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow?, flicker: flicker? })
+}
+
+/// lights/start.json: the lights of the two hand-written rooms, one for each
+/// entry of `START`.
+fn start_lights(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<Light>> {
+    let mut o = header(file, v, Some("start"), e)?;
+    let items = o.need("lights", e).map_or(&[][..], |v| array(file, "lights", v, e));
+    o.finish(e);
+    if items.len() != START.len() {
+        e.at(file, "lights", format!("{} lights; list the corridor's four, then the bay's", items.len()));
+        return None;
+    }
+    let mut ids: Vec<String> = vec![];
+    let mut out = vec![];
+    for (i, (v, expected)) in items.iter().zip(START).enumerate() {
+        let Some(mut o) = Obj::new(file, format!("lights[{i}]"), v, e) else { continue };
+        if let Some(id) = o.id("id", e) {
+            if ids.contains(&id) {
+                e.at(file, &o.field("id"), format!("duplicate ID `{id}`"));
+            }
+            ids.push(id);
+        }
+        if let Some(host) = o.string("host", e).filter(|h| h != expected) {
+            e.at(file, &o.field("host"), format!("expected `{expected}`, found `{host}`: list the corridor's four, then the bay's"));
+        }
+        let at = o.triple("at", e);
+        if let Some([.., z]) = at.filter(|at| at[2] != START_Z) {
+            e.at(file, &o.field("at[2]"), format!("{z}: the fixtures hang at {START_Z}"));
+        }
+        let glow = o.need("light", e).and_then(|v| Obj::new(file, o.field("light"), v, e)).and_then(|mut l| {
+            let glow = glow(&mut l, expected == "corridor", e);
+            if let Some(Colour::Key | Colour::Accent) = glow.map(|g| g.colour) {
+                e.at(file, &l.field("rgb"), "only a theme's lights can use its `key` and `accent`");
+            }
+            l.finish(e);
+            glow.filter(|g| matches!(g.colour, Colour::Linear(_)))
+        });
+        o.finish(e);
+        if let (Some(at), Some(g)) = (at, glow) {
+            let host = (expected == "bay") as u8;
+            out.push(Light { at, colour: g.colour.linear(), intensity: g.intensity, radius: g.radius, shadow: g.shadow, flicker: g.flicker, host, cover: 0 });
+        }
+    }
+    Some(out)
 }
 
 /// A box's [X, Y, Z] size: centimetres, `"span"` or `{"span":n}`.
@@ -1174,6 +1273,44 @@ fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
     }
 }
 
+/// Three linear values from 0 to 1 in steps of 0.00125, worked out from their
+/// digits: 51 units of `Light::colour` each.
+fn tint_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u16; 3]> {
+    let items = match v {
+        Json::Array(items) if items.len() == 3 => items,
+        _ => {
+            e.at(file, path, "expected linear [red, green, blue] in 0–1");
+            return None;
+        }
+    };
+    let mut out = [0; 3];
+    for (i, item) in items.iter().enumerate() {
+        let path = format!("{path}[{i}]");
+        let text = match item {
+            Json::Int(n) => n.to_string(),
+            Json::Decimal(s) => s.clone(),
+            _ => {
+                e.at(file, &path, format!("expected a number, found {}", item.kind()));
+                return None;
+            }
+        };
+        let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+        let fraction = fraction.trim_end_matches('0');
+        if !(whole == "0" || whole == "1" && fraction.is_empty()) {
+            e.at(file, &path, format!("{text} is outside 0..=1"));
+            return None;
+        }
+        // A step has five decimals, so 125 units of the fifth.
+        let n = (fraction.len() <= 5).then(|| format!("{whole}{fraction:0<5}").parse::<u32>().unwrap());
+        let Some(n) = n.filter(|n| n % 125 == 0) else {
+            e.at(file, &path, format!("{text} is not a multiple of 0.00125"));
+            return None;
+        };
+        out[i] = (n / 125 * 51) as u16;
+    }
+    Some(out)
+}
+
 /// `[red, green, blue]`, `"key"` or `"accent"`.
 fn colour_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<Colour> {
     match v {
@@ -1183,7 +1320,7 @@ fn colour_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<Colour>
             e.at(file, path, format!("unknown colour `{s}`: key, accent or [red, green, blue]"));
             None
         }
-        _ => rgb_of(v, file, path, e).map(Colour::Rgb),
+        _ => rgb_of(v, file, path, e).map(|c| Colour::Linear(lights::colour(c))),
     }
 }
 
@@ -1284,14 +1421,14 @@ fn paint(node: &mut Node, theme: &str, [key, accent]: [Option<[u8; 3]>; 2], fixt
         Item::Place { light: true, rgb, fixture, .. } => (rgb, fixture),
         _ => return,
     };
-    let emits = fixtures.iter().find(|f| f.id == *fixture).and_then(|f| f.light).map(|l| l.rgb);
+    let emits = fixtures.iter().find(|f| f.id == *fixture).and_then(|f| f.light).map(|l| l.glow.colour);
     let (name, found) = match own.or(emits) {
         Some(Colour::Key) => ("key", key),
         Some(Colour::Accent) => ("accent", accent),
         _ => return,
     };
     match found {
-        Some(c) => *own = Some(Colour::Rgb(c)),
+        Some(c) => *own = Some(Colour::Linear(lights::colour(c))),
         None => {
             let field = if own.is_some() { "rgb" } else { "fixture" };
             e.at(&node.file, &format!("{}.{field}", node.path), format!("neither theme `{theme}` nor one it extends defines `{name}`"));
@@ -2408,12 +2545,14 @@ impl Catalog {
             for p in placed {
                 let light = p.fixture.light.map(|l| {
                     let Item::Place { rgb, intensity, .. } = &p.node.item else { unreachable!() };
+                    let g = l.glow;
                     lights.push(Light {
                         at: p.emitter.unwrap(),
-                        rgb: rgb.unwrap_or(l.rgb).bytes(),
-                        intensity: intensity.unwrap_or(l.intensity),
-                        radius: l.radius,
-                        shadow: l.shadow,
+                        colour: rgb.unwrap_or(g.colour).linear(),
+                        intensity: intensity.unwrap_or(g.intensity),
+                        radius: g.radius,
+                        shadow: g.shadow,
+                        flicker: false,
                         host: h as u8,
                         cover: 0,
                     });
@@ -2450,9 +2589,9 @@ impl Catalog {
         // has none.
         for (i, r) in graph.rooms.iter().enumerate().filter(|(i, r)| !lit[*i] && r.platform.is_none()) {
             let [cx, cy, _] = r.origin;
-            let l = LAMP;
-            lights.push(Light { at: [cx, cy, r.volume()[5] - 20], rgb: l.rgb.bytes(), intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: i as u8, cover: 0 });
-            breakable.push(l.breakable);
+            let g = LAMP.glow;
+            lights.push(Light { at: [cx, cy, r.volume()[5] - 20], colour: g.colour.linear(), intensity: g.intensity, radius: g.radius, shadow: g.shadow, flicker: false, host: i as u8, cover: 0 });
+            breakable.push(LAMP.breakable);
         }
         // Coverage: a light reaches its own host and the neighbours it opens
         // onto within its radius, never a host behind a floor or a wall.
@@ -2808,6 +2947,17 @@ impl Catalog {
     }
 }
 
+/// A light's colour as its author wrote it: `rgb=(…)`, else `tint=(…)`.
+fn written(colour: [u16; 3]) -> String {
+    let byte = lights::COLOUR / 255;
+    let list = |f: &dyn Fn(u16) -> String| colour.map(f).join(",");
+    if colour.iter().all(|c| c % byte == 0) {
+        format!("rgb=({})", list(&|c| (c / byte).to_string()))
+    } else {
+        format!("tint=({})", list(&|c| (c as f64 / lights::COLOUR as f64).to_string()))
+    }
+}
+
 /// Hosts that host `h` opens onto: a room's connectors and the rooms it
 /// shares a doorway with; a connector's two rooms.
 pub fn neighbours(graph: &Graph, h: usize) -> Vec<usize> {
@@ -2922,9 +3072,9 @@ impl Compiled {
     /// - header: version, levels, hosts, lights
     /// - one floor elevation per level
     /// - one probe level per host, −1 for none
-    /// - light: host, x, y, z, red, green, blue, intensity, radius, flags
-    ///   (1 casts shadows, 2 breakable), then the coverage mask in four
-    ///   16-bit words, low first
+    /// - light: host, x, y, z, red, green, blue (unsigned, in 1/40800),
+    ///   intensity, radius, flags (1 casts shadows, 2 breakable), then the
+    ///   coverage mask in four 16-bit words, low first
     /// Details are boxes in `parts`, like the rest of the structure.
     pub fn decor_records(&self) -> Vec<i16> {
         let mut out = vec![DECOR_VERSION, self.levels.len() as i16, self.hosts.len() as i16, self.lights.len() as i16];
@@ -2932,7 +3082,7 @@ impl Compiled {
         out.extend(self.hosts.iter().map(|h| if h.level == NO_LEVEL { -1 } else { h.level as i16 }));
         for (l, &breakable) in self.lights.iter().zip(&self.breakable) {
             out.extend([l.host as i16, l.at[0] as i16, l.at[1] as i16, l.at[2] as i16]);
-            out.extend(l.rgb.map(i16::from));
+            out.extend(l.colour.map(|c| c as i16));
             out.extend([l.intensity as i16, l.radius as i16, l.shadow as i16 | (breakable as i16) << 1]);
             out.extend((0..4).map(|k| (l.cover >> (16 * k)) as u16 as i16));
         }
@@ -2955,8 +3105,8 @@ impl Compiled {
             let reach = (0..self.hosts.len()).filter(|&h| l.cover >> h & 1 != 0).collect();
             writeln!(
                 s,
-                "LIGHT   {i}  host={}  at={}  rgb=({},{},{})  intensity={}  radius={}  shadow={}{}\n        reaches={}  blocked={}",
-                self.host_name(l.host as usize), v(l.at), l.rgb[0], l.rgb[1], l.rgb[2], l.intensity, l.radius, l.shadow as u8,
+                "LIGHT   {i}  host={}  at={}  {}  intensity={}  radius={}  shadow={}{}\n        reaches={}  blocked={}",
+                self.host_name(l.host as usize), v(l.at), written(l.colour), l.intensity, l.radius, l.shadow as u8,
                 if self.breakable[i] { "  breakable=1" } else { "" },
                 names(reach), names(self.blocked(i))
             )
@@ -3073,7 +3223,7 @@ pub(crate) mod tests {
         let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        for sub in ["", "rooms", "assemblies", "fixtures", "themes"] {
+        for sub in ["", "rooms", "assemblies", "fixtures", "themes", "lights"] {
             std::fs::create_dir_all(dir.join(sub)).unwrap();
             for f in std::fs::read_dir(assets().join(sub)).unwrap() {
                 let f = f.unwrap();
@@ -3111,8 +3261,9 @@ pub(crate) mod tests {
         assert_eq!(f[1].1, Json::Object(vec![("s".into(), Json::Str("xA\n".into()))]));
         for (text, message) in [
             ("{\"a\":1,\n \"a\":2}", "line 2 column 2: duplicate field `a`"),
-            ("[1.5]", "line 1 column 3: numbers are whole centimetres"),
-            ("[1e3]", "no fractions or exponents"),
+            ("[1.]", "line 1 column 4: invalid number"),
+            ("[1e3]", "no exponents"),
+            ("[1.5e3]", "no exponents"),
             ("[01]", "invalid number"),
             ("[1,]", "unexpected character"),
             ("{} {}", "unexpected characters after the document"),
@@ -3419,7 +3570,7 @@ pub(crate) mod tests {
         rejects(&[("freight.json", "\"at\":[0,0,0]", "\"at\":[0,0,0],\"turn\":4")], "maps/freight.json: rooms[0].turn: 4 is outside 0..=3");
         rejects(&[("freight.json", "{\"op\":\"corridor\",\"width\":300}", "{\"op\":\"tunnel\"}")], "maps/freight.json: connections[0][2].op: unknown operator `tunnel`");
         rejects(&[("freight.json", "\"stepHeight\":20", "\"stepHeight\":\"20\"")], "maps/freight.json: connections[2][2].stepHeight: expected an integer, found a string");
-        rejects(&[("freight.json", "\"rise\":-400", "\"rise\":-400.5")], "maps/freight.json: line ");
+        rejects(&[("freight.json", "\"rise\":-400", "\"rise\":-400.5")], "maps/freight.json: connections[4][2].rise: expected an integer, found a fraction");
         rejects(&[("freight.json", "{\"id\":\"a\",", "{\"id\":\"Bend A\",")], "maps/freight.json: rooms[2].id: `Bend A` is not an ID");
     }
 
@@ -3506,7 +3657,7 @@ pub(crate) mod tests {
         assert_eq!(in_host(cargo, "support").len(), 4);
         assert_eq!(in_host(cargo, "panel").len(), 2);
         let amber: Vec<_> = depot.lights.iter().filter(|l| l.host as usize == cargo).collect();
-        assert!(amber.iter().all(|l| l.rgb == [255, 170, 80] && l.shadow && l.radius == 900));
+        assert!(amber.iter().all(|l| l.colour == lights::colour([255, 170, 80]) && l.shadow && l.radius == 900));
         // The issue's layout, anchored to the ceiling: strips every 4 m along
         // the tunnel, 10 cm under its 700 cm ceiling.
         let strips: Vec<[i32; 3]> = depot.lights.iter().filter(|l| l.host as usize == tunnel).map(|l| l.at).collect();
@@ -3578,15 +3729,15 @@ pub(crate) mod tests {
         ].map(|(h, t)| format!("{}={t}", inside(h))));
         let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == inside(h) && p.fixture == f).count();
         assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
-        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.rgb).collect::<Vec<_>>();
-        let (cyan, orange) = ([9, 124, 126], [180, 31, 11]);
+        let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.colour).collect::<Vec<_>>();
+        let (cyan, orange) = (lights::colour([9, 124, 126]), lights::colour([180, 31, 11]));
         assert_eq!(colours("cargo"), [cyan, orange]);
         // The lamp, then the lamps over the doorways west, north and south.
         for h in ["fork", "join"] {
-            assert_eq!(colours(h), [cyan, [12, 72, 180], orange, orange], "{h}");
+            assert_eq!(colours(h), [cyan, lights::colour([12, 72, 180]), orange, orange], "{h}");
         }
         assert_eq!(colours("vault"), [orange, cyan]);
-        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [[8, 84, 150]]));
+        assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [lights::colour([8, 84, 150])]));
         // What a phone shades in any one room.
         for h in 0..c.hosts.len() {
             let reach = || c.lights.iter().filter(move |l| l.cover >> h & 1 != 0);
@@ -3617,9 +3768,9 @@ pub(crate) mod tests {
         assert_eq!((service.seeds[h], cargo.seeds[h]), (42, 42));
         let themes = |c: &Compiled| c.themed.iter().filter(|t| t.0 == h).map(|t| t.1.clone()).collect::<Vec<_>>();
         assert_eq!((themes(&service), themes(&cargo)), (vec!["maintenance".to_string()], vec!["cargo".to_string()]));
-        let colours = |c: &Compiled| c.lights.iter().filter(|l| l.host as usize == h).map(|l| l.rgb).collect::<Vec<_>>();
-        assert_eq!(colours(&service), [[100, 180, 255]; 3]);
-        assert_eq!(colours(&cargo), [[255, 170, 80]; 2]);
+        let colours = |c: &Compiled| c.lights.iter().filter(|l| l.host as usize == h).map(|l| l.colour).collect::<Vec<_>>();
+        assert_eq!(colours(&service), [lights::colour([100, 180, 255]); 3]);
+        assert_eq!(colours(&cargo), [lights::colour([255, 170, 80]); 2]);
         // Both routes still connect fork and join with either theme.
         for c in [&service, &cargo] {
             assert!(c.graph.reachable(c.graph.spawn, &[2, 3])[c.graph.exit]);
@@ -4092,11 +4243,11 @@ pub(crate) mod tests {
         let look = |theme: &str| {
             let m = hall_with(&c, theme).unwrap();
             let l = m.lights.iter().find(|l| m.host_name(l.host as usize) == "cargo").unwrap();
-            (m.placements.iter().map(|p| p.fixture.clone()).collect::<Vec<_>>().join(" "), l.rgb)
+            (m.placements.iter().map(|p| p.fixture.clone()).collect::<Vec<_>>().join(" "), l.colour)
         };
-        assert_eq!(look("base"), ("flood service-sign".into(), [9, 124, 126]));
-        assert_eq!(look("tinted"), ("flood service-sign".into(), [4, 5, 6]));
-        assert_eq!(look("recoloured"), ("strip pipe".into(), [1, 2, 3]));
+        assert_eq!(look("base"), ("flood service-sign".into(), lights::colour([9, 124, 126])));
+        assert_eq!(look("tinted"), ("flood service-sign".into(), lights::colour([4, 5, 6])));
+        assert_eq!(look("recoloured"), ("strip pipe".into(), lights::colour([1, 2, 3])));
     }
 
     #[test]
@@ -4216,6 +4367,71 @@ pub(crate) mod tests {
         passage("\"probes\":false", "\"probes\":0", "maps/rooms/passage.json: probes: expected true or false");
         rejects(&[("fixtures/lamp.json", "\"breakable\":true", "\"breakable\":1")], "maps/fixtures/lamp.json: light.breakable: expected true or false");
         rejects(&[("fixtures/panel.json", "\"boxes\"", "\"breakable\":true,\"boxes\"")], "maps/fixtures/panel.json: breakable: unknown field");
+    }
+
+    // The five lights the page had before they became a recipe (#227).
+    #[test]
+    fn the_start_lights_are_the_ones_shipped_before() {
+        let start = catalog().start;
+        let expected: [([i32; 3], [f32; 3], u16, u8); 5] = [
+            ([-300, 400, 438], [0.03375, 0.4875, 0.495], 100, 0),
+            ([300, 400, 438], [0.705, 0.12, 0.045], 75, 0),
+            ([-300, -400, 438], [0.1575, 0.345, 0.405], 100, 0),
+            ([300, -400, 438], [0.01875, 0.36, 0.3075], 55, 0),
+            ([0, 1700, 438], [0.045, 0.3975, 0.435], 100, 1),
+        ];
+        assert_eq!(start.iter().map(|l| (l.at, l.tint(), l.intensity, l.host)).collect::<Vec<_>>(), expected);
+        assert!(start.iter().all(|l| l.radius == 1200 && l.shadow));
+        assert_eq!(start.iter().map(|l| l.flicker).collect::<Vec<_>>(), [false, false, false, true, false]);
+        // Both colour forms give the float their author would write.
+        for c in 0..=255 {
+            assert_eq!(Light { colour: lights::colour([c; 3]), ..start[0] }.tint(), [c as f32 / 255.; 3]);
+        }
+        assert_eq!((written(start[0].colour), written(lights::colour([80, 255, 120]))), ("tint=(0.03375,0.4875,0.495)".into(), "rgb=(80,255,120)".into()));
+    }
+
+    #[test]
+    fn a_tint_recolours_one_light() {
+        let c = loaded(&[("lights/start.json", "[0.705,0.12,0.045]", "[1,0,0.00125]")]).unwrap();
+        let shipped = catalog().start;
+        assert_eq!(c.start[1].colour, [40800, 0, 51]);
+        assert_eq!(Light { colour: shipped[1].colour, ..c.start[1] }, shipped[1]);
+        assert!([0, 2, 3, 4].iter().all(|&i| c.start[i] == shipped[i]));
+        // Fixtures take tints too, and a theme's `rgb` still replaces them.
+        let strip = [("fixtures/strip.json", "\"rgb\":[100,180,255]", "\"tint\":[0.5,0.25,0.00125]")];
+        let maps = build(&strip).unwrap();
+        let depot = maps.iter().find(|m| m.graph.id == "depot").unwrap();
+        assert!(depot.lights.iter().any(|l| l.colour == [20400, 10200, 51]));
+        assert!(depot.listing().contains("  tint=(0.5,0.25,0.00125)  "));
+    }
+
+    #[test]
+    fn diagnose_the_start_lights() {
+        let fails = |from: &str, to: &str, expected: &str| {
+            let found = loaded(&[("lights/start.json", from, to)]).err().unwrap_or_default();
+            assert_eq!(found, [format!("maps/lights/start.json: {expected}")]);
+        };
+        fails("0.705", "0.7051", "lights[1].light.tint[0]: 0.7051 is not a multiple of 0.00125");
+        fails("0.705", "0.7050001", "lights[1].light.tint[0]: 0.7050001 is not a multiple of 0.00125");
+        fails("0.705", "1.00125", "lights[1].light.tint[0]: 1.00125 is outside 0..=1");
+        fails("0.705", "-0.5", "lights[1].light.tint[0]: -0.5 is outside 0..=1");
+        fails("0.705", "\"red\"", "lights[1].light.tint[0]: expected a number, found a string");
+        fails("[0.705,0.12,0.045]", "[0.705,0.12]", "lights[1].light.tint: expected linear [red, green, blue] in 0–1");
+        fails("\"tint\":[0.1575", "\"rgb\":[1,2,3],\"tint\":[0.1575", "lights[2].light: give `rgb` or `tint`, not both");
+        fails("\"tint\":[0.1575,0.345,0.405],", "", "lights[2].light: give `rgb` or `tint`");
+        fails("\"tint\":[0.1575,0.345,0.405]", "\"rgb\":\"key\"", "lights[2].light.rgb: only a theme's lights can use its `key` and `accent`");
+        fails("\"id\":\"bay\",\"host\":\"bay\"", "\"id\":\"bay\",\"host\":\"corridor\"", "lights[4].host: expected `bay`, found `corridor`: list the corridor's four, then the bay's");
+        fails("\"id\":\"rust\"", "\"id\":\"teal\"", "lights[1].id: duplicate ID `teal`");
+        fails("[0,1700,438]", "[0,1700,439]", "lights[4].at[2]: 439: the fixtures hang at 438");
+        fails("0.435],", "0.435],\"flicker\":true,", "lights[4].light.flicker: only the starting corridor's lights can flicker: no other bounce light follows live power");
+        fails("0.435],", "0.435],\"breakable\":true,", "lights[4].light.breakable: unknown field");
+        let text = std::fs::read_to_string(assets().join("lights/start.json")).unwrap();
+        let last = &text[text.find(",\n    {\"id\":\"bay\"").unwrap()..text.find("\n  ]").unwrap()];
+        fails(last, "", "lights: 4 lights; list the corridor's four, then the bay's");
+        fails(last, &format!("{last}{}", last.replace("\"id\":\"bay\"", "\"id\":\"spare\"")), "lights: 6 lights; list the corridor's four, then the bay's");
+        // Fixtures use the same fields, without a flicker.
+        rejects(&[("fixtures/strip.json", "\"radius\":700", "\"radius\":700,\"flicker\":true")], "maps/fixtures/strip.json: light.flicker: only the starting corridor's lights can flicker");
+        rejects(&[("fixtures/strip.json", "\"rgb\"", "\"tint\":[0,0,1],\"rgb\"")], "maps/fixtures/strip.json: light: give `rgb` or `tint`, not both");
     }
 
     #[test]

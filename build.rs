@@ -125,7 +125,7 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &level);
+    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &catalog.start, &level);
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
     // slots and each box past the first.

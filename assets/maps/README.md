@@ -12,7 +12,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 
 ## Units and axes
 
-- Integer centimetres everywhere. Fractions are rejected.
+- Integer centimetres everywhere. Only a light's `tint` takes fractions.
 - X east, Y north, Z up. A room's `at` is its floor centre and `size` is
   `[X extent, Y extent, clear height]`.
 - `turn` is 0–3 counterclockwise quarter turns about +Z, default 0. Port names turn with
@@ -30,8 +30,9 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `theme`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
+| [lights/start.json](lights/start.json) | `id`, `lights`: the [starting corridor's and service bay's](#lights-of-the-first-rooms) |
 
-Each file must be listed in the catalog. Unknown fields are errors.
+Each other file must be listed in the catalog. Unknown fields are errors.
 
 ### Templates
 
@@ -225,10 +226,27 @@ A light fixture adds `light`. Its first box carries the diffuser:
 }
 ```
 
-`rgb` is a colour or a [name](#extending-a-theme), `intensity` is a percentage of the standard panel (1–400), `radius` the reach in
+`rgb` is a colour in 0–255 or a [name](#extending-a-theme). `tint` replaces it with three
+linear values from 0 to 1 in steps of 0.00125, such as `[0.705,0.12,0.045]`. Give one of the
+two. `intensity` is a percentage of the standard panel (1–400), `radius` the reach in
 centimetres (100–3000), optional `at` the emitter in the fixture's frame (default its
 base centre), optional `shadows` (default false) whether it casts shadows and optional
 `breakable` (default false) whether a shot can break the lamp.
+
+### Lights of the first rooms
+
+The starting corridor and the service bay are not in a map file yet, so
+[lights/start.json](lights/start.json) lists their lamps:
+
+```json
+{"id":"tube","host":"corridor","at":[300,-400,438],
+ "light":{"tint":[0.01875,0.36,0.3075],"intensity":55,"radius":1200,"shadows":true,"flicker":true}}
+```
+
+`light` has a fixture's fields without `at` and `breakable`: a shot can break each of these
+lamps. `flicker` (default false) makes a failing tube, in the corridor only. `at` is in the level's
+coordinates and the fixture follows it, but Z must be 438. List the `corridor`'s four lamps,
+then the `bay`'s one. Other rooms get their lamps from fixtures and themes.
 
 ### Themes
 

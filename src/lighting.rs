@@ -56,8 +56,9 @@ fn direct(i: usize, h: &Vec3, n: &Vec3, out: &mut Vec3) {
     }
     let w = sat(1. - r * r);
     let s = steady(i) * w * w / (d2 + 1.) * mx(l[1] / d, 0.) * mx(nl, 0.);
+    let tint = LIGHTS[i].tint();
     for j in 0..3 {
-        out[j] += s * TINTS[i][j];
+        out[j] += s * tint[j];
     }
 }
 
@@ -396,7 +397,7 @@ mod tests {
         let i = BREAKABLE;
         assert_eq!((lpos(i), radius(i)), ([0., 4.3, -33.5], 9.));
         assert!((steady(i) - 7.2).abs() < 1e-5);
-        assert_eq!(TINTS[i], [9. / 255., 124. / 255., 126. / 255.]);
+        assert_eq!(LIGHTS[i].tint(), [9. / 255., 124. / 255., 126. / 255.]);
         assert_eq!(LIGHTS.len(), BREAKABLE + 20);
     }
 

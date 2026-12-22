@@ -584,8 +584,8 @@ Hadal Echo uses three cool lamps and one rust-red lamp in the corridor, and a
 teal one in the bay. Since 0.44.0-alpha every terminal room repeats the corridor's ribs,
 pipes and strips, and its dark teal light, with orange-red accents along the main route and
 blue ones along the upper one
-([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in `src/lamps.rs`
-and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
+([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in
+`assets/maps/lights/start.json` and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
 The shader squares each tint on the white diffuser to preserve saturation
 after tone mapping. Teal haze builds with distance at 0.012 per metre.
 Mint strips outline the route past dark steel panels and weathered orange cargo.

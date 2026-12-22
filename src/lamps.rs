@@ -21,16 +21,6 @@ pub const LAMP: i8 = 16;
 const SPILL: i32 = 100;
 const WALL: (i32, i32) = (10, 5);
 
-/// The corridor and bay lamps' positions, linear tints (Hadal Echo) and
-/// output in percent.
-const FIXED: [([i32; 3], [f32; 3], u16); 5] = [
-    ([-300, 400, 438], [0.03375, 0.4875, 0.495], 100),
-    ([300, 400, 438], [0.705, 0.12, 0.045], 75),
-    ([-300, -400, 438], [0.1575, 0.345, 0.405], 100),
-    ([300, -400, 438], [0.01875, 0.36, 0.3075], 55),
-    ([0, 1700, 438], [0.045, 0.3975, 0.435], 100),
-];
-
 /// The attached map's hosts and lights, already turned and moved.
 #[derive(Clone, Debug, Default)]
 pub struct Map {
@@ -86,16 +76,15 @@ pub struct Table {
     /// Hosts within two doorways of each host, itself included, as a mask.
     pub near: Vec<u64>,
     pub lights: Vec<Light>,
-    /// Exact linear colours; `Light::rgb` is the nearest byte.
-    pub tints: Vec<[f32; 3]>,
     pub clips: Vec<Vec<Clip>>,
     /// The first lights are the breakable ones: they are mesh targets.
     pub breakable: usize,
     pub levels: Vec<i32>,
 }
 
-/// `hall` and `bay` are clear volumes. The bay opens onto the map's entry.
-pub fn table(hall: [i32; 6], bay: [i32; 6], map: &Map) -> Table {
+/// `hall` and `bay` are clear volumes, and `start` their lights in the order
+/// of assets/maps/lights/start.json. The bay opens onto the map's entry.
+pub fn table(hall: [i32; 6], bay: [i32; 6], start: &[Light], map: &Map) -> Table {
     let mut hosts: Vec<Host> = [hall, bay].iter().map(|&volume| Host { volume, level: NO_LEVEL }).collect();
     let first = hosts.len();
     let mut doors = vec![vec![1], vec![0]];
@@ -107,18 +96,15 @@ pub fn table(hall: [i32; 6], bay: [i32; 6], map: &Map) -> Table {
     }
     assert!(hosts.len() <= lights::MAX_HOSTS, "the light masks hold {} rooms and connectors", lights::MAX_HOSTS);
 
-    let breakable = FIXED.len() + map.breakable.iter().filter(|b| **b).count();
-    let mut table = Table { hosts, near: vec![], lights: vec![], tints: vec![], clips: vec![], breakable, levels: map.levels.clone() };
-    for (host, at, tint, intensity) in FIXED.iter().enumerate().map(|(i, &(at, c, n))| (i / 4, at, c, n)) {
-        let rgb = tint.map(|v: f32| (v * 255.).round() as u8);
-        table.lights.push(Light { at, rgb, intensity, radius: 1200, shadow: true, host: host as u8, cover: 0 });
-        table.tints.push(tint);
+    let breakable = start.len() + map.breakable.iter().filter(|b| **b).count();
+    let mut table = Table { hosts, near: vec![], lights: start.to_vec(), clips: vec![], breakable, levels: map.levels.clone() };
+    for (i, l) in start.iter().enumerate() {
+        assert!(distance2(l.at, &table.hosts[l.host as usize].volume) == 0, "assets/maps/lights/start.json: lights[{i}].at: {:?} is outside its host", l.at);
     }
     // The breakable lamps first, each group in the map's order.
     let of = |kind: bool| map.lights.iter().zip(&map.breakable).filter(move |(_, b)| **b == kind).map(|(l, _)| l);
     for l in of(true).chain(of(false)) {
         table.lights.push(Light { host: l.host + first as u8, cover: l.cover << first, ..*l });
-        table.tints.push(l.rgb.map(|v| v as f32 / 255.));
     }
     // The rule of src/maps.rs: a light reaches its own host and those it
     // opens onto within its radius. It also joins the bay to the map.
@@ -238,7 +224,6 @@ impl Table {
         write!(
             s,
             "pub(super) const LIGHTS: [Light; {n}] = {:?};
-        pub(super) const TINTS: [[f32; 3]; {n}] = {:?};
         pub(super) const CLIP_BOXES: usize = {boxes};
         /// Per light and box: scale and offset rows, and the floor.
         pub(super) const CLIPS: [[([[f32; 4]; 2], f32); CLIP_BOXES]; {n}] = {clips:?};
@@ -254,7 +239,6 @@ impl Table {
         pub(super) const FILL_LEVELS: [f32; {}] = {levels:?};
         ",
             self.lights,
-            self.tints,
             self.breakable,
             self.hosts,
             self.near,
@@ -275,7 +259,12 @@ mod tests {
     const BAY: [i32; 6] = [-400, 1220, 0, 400, 2100, 460];
 
     fn light(at: [i32; 3], host: u8, cover: u64) -> Light {
-        Light { at, rgb: [255; 3], intensity: 100, radius: 1200, shadow: true, host, cover }
+        Light { at, colour: [lights::COLOUR; 3], intensity: 100, radius: 1200, shadow: true, flicker: false, host, cover }
+    }
+
+    // The corridor's four lights and the bay's, as shipped.
+    fn start() -> Vec<Light> {
+        crate::rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap().start
     }
 
     fn weight(c: &[Clip], p: [i32; 3]) -> f32 {
@@ -284,7 +273,7 @@ mod tests {
 
     #[test]
     fn a_level_without_a_map_keeps_the_five_fixed_lights() {
-        let t = table(HALL, BAY, &Map::default());
+        let t = table(HALL, BAY, &start(), &Map::default());
         assert_eq!((t.lights.len(), t.breakable, t.boxes()), (5, 5, 1));
         assert_eq!(t.lights[4].cover, 0b11);
         assert_eq!(t.grid(), ([0; 2], (1, 1)));
@@ -329,7 +318,7 @@ mod tests {
     #[should_panic(expected = "7 lights reach host 1; the page shades 6")]
     fn more_lights_than_slots_fail_the_build() {
         // The bay takes the corridor's two near lamps, its own and four of the map's.
-        table(HALL, BAY, &room((0..4).map(|k| light([100 * k, 2500, 400], 0, 1)).collect(), vec![false; 4]));
+        table(HALL, BAY, &start(), &room((0..4).map(|k| light([100 * k, 2500, 400], 0, 1)).collect(), vec![false; 4]));
     }
 
     fn room(lights: Vec<Light>, breakable: Vec<bool>) -> Map {
@@ -337,9 +326,17 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "assets/maps/lights/start.json: lights[4].at: [0, 900, 438] is outside its host")]
+    fn a_start_light_hangs_in_its_host() {
+        let mut lights = start();
+        lights[4].at[1] = 900;
+        table(HALL, BAY, &lights, &Map::default());
+    }
+
+    #[test]
     fn breakable_lamps_come_first_and_are_targets() {
         let at = [[-200, 2300, 430], [200, 2300, 430]];
-        let t = table(HALL, BAY, &room(at.map(|p| light(p, 0, 1)).to_vec(), vec![false, true]));
+        let t = table(HALL, BAY, &start(), &room(at.map(|p| light(p, 0, 1)).to_vec(), vec![false, true]));
         assert_eq!((t.breakable, t.lights[5].at, t.lights[6].at), (6, at[1], at[0]));
         let mut parts = at.map(|p| Part::new(0, [p[0] - 70, p[1] - 35, 430], [140, 70, 20], [2, DIFFUSER, 2], LIGHT));
         t.number(&mut parts, 9);
