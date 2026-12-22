@@ -8,7 +8,25 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels its older run. Runs on main never share
+# a group, so each one finishes and deploys.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+# The rust and test jobs together run everything in `npm test`.
 jobs:
+  # The build script compiles the weapons with Node, without npm packages.
+  rust:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm run test:rust
+
   test:
     runs-on: ubuntu-24.04
     steps:
@@ -19,7 +37,7 @@ jobs:
           cache: npm
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
-      - run: npm test
+      - run: npm run test:page
       - uses: actions/upload-artifact@v4
         with:
           name: page
@@ -33,7 +51,7 @@ jobs:
   # enabled with "GitHub Actions" as the source.
   pages:
     if: github.event_name == 'push'
-    needs: test
+    needs: [rust, test]
     runs-on: ubuntu-24.04
     permissions:
       pages: write
