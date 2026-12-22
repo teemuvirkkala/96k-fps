@@ -26,7 +26,7 @@ const load = () => new WebAssembly.Instance(new WebAssembly.Module(readable(wasm
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '606d3d626e1e889854c457f6d91f93af641c6316b5fbdf250b237b2232b96cdd';
+const GOLDEN = 'fdfd029a055dd67b07686db0c58339a7a9b7885525a5e088c8adc77af246ead9';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -179,9 +179,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: 'd75f74d8446f6764c1f344faf0b438c9c4ec01f333494122e481af0a096901e9',
+  256: '581eb3a08761106a9f2dedddebab28b91289a54f285d1bc024cf7db58209d8a8',
   512: GOLDEN,
-  1024: '19016081b87004196a8d80aab97f4646df1f27eb4278736b9146928f734cc812',
+  1024: '0198e371b334e9d67394428fdc9ac586d6da84d0d9a8b2395863250ffb9437f2',
 };
 
 const contentHash = (e, nv, side) => {

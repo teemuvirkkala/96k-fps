@@ -28,7 +28,7 @@ To keep the compiled outputs, run `npm run maps -- /tmp/maps`. Each map gives
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `theme`, `seed` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, optional `entry`, optional `seed`, optional `loadout`, `rooms`, optional `assemblies`, `connections`, optional `objects`, optional `routes` |
-| `fixtures/<id>.json` | `id`, `boxes`, optional `solid`, `light` |
+| `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items` |
 
 Each file must be listed in the catalog. Unknown fields are errors.
@@ -153,9 +153,28 @@ same rooms, openings and connectors compile with any theme or none.
 ### Fixtures
 
 A fixture is up to 8 boxes in its own frame: `at` is the centre of a box's base and
-`size` its extents (even X and Y, or `"span"`, [below](#filling-walls-and-ceilings)). `material` is `trim`, `lamp` (glowing underside),
-`wall` or `steel`. `solid` (default false) says whether its boxes block the body. A light
-fixture adds `light`:
+`size` its extents (even X and Y, or `"span"`, [below](#filling-walls-and-ceilings)). `material` is `trim` (dark steel), `lamp` (glowing
+underside), `wall`, `strip` (a light strip, glowing all round) or `pipe`. `bevel` cuts the
+vertical edges by 2 or 4 cm (default 0). `solid` (default false) says whether the fixture
+blocks the body.
+
+`pipes` adds up to 8 round pipes along the fixture's Y
+([ADR-0077](../../docs/adr/0077-fixture-parts.md)). `at` is the centre of the pipe,
+`radius` 1–100 and `length` even or `"span"`. The ends are open. The placement rules, and
+`solid`, take a pipe as the box around it:
+
+```json
+{
+  "version":1,"id":"pipe-pair",
+  "boxes":[{"at":[0,0,0],"size":[30,14,90],"material":"trim","bevel":2}],
+  "pipes":[
+    {"at":[0,0,20],"radius":12,"length":360,"material":"pipe"},
+    {"at":[0,0,65],"radius":14,"length":360,"material":"pipe"}
+  ]
+}
+```
+
+A light fixture adds `light`. Its first box carries the diffuser:
 
 ```json
 {
@@ -239,7 +258,8 @@ the floor. On the ceiling, X = 0 is the centre line, Y runs along the host and Z
 ceiling, so parts hang at negative Z. The item takes no `anchor`, its `at` is optional and
 the fill sets its Y.
 
-A fixture box may use `"span"` for a size, or `{"span":-92}` to subtract 92 cm:
+A fixture box may use `"span"` for a size, or `{"span":-92}` to subtract 92 cm. A
+pipe's `length` is its Y:
 
 | Size | Spans |
 |---|---|
@@ -396,7 +416,7 @@ See [ADR-0046](../../docs/adr/0046-structural-operators.md) for every operator.
 ## Route landmarks: depot and crossing
 
 The depot themes its two routes so they read apart: the lower cargo route has amber
-floods, steel supports and wall panels (`"theme":"cargo"` on the bay), and the upper
+floods, dark steel supports and wall panels (`"theme":"cargo"` on the bay), and the upper
 service tunnel has blue ceiling strips, a pipe run and a service sign (`"theme":"maintenance"`
 on the assembly's corridor). The fork and join keep their white lamps, so both junctions
 show where the routes meet.

@@ -1,7 +1,7 @@
 {
   "version":1,"id":"support","solid":true,
   "boxes":[
-    {"at":[0,0,0],"size":[30,40,250],"material":"steel"},
+    {"at":[0,0,0],"size":[30,40,250],"material":"trim"},
     {"at":[0,0,250],"size":[30,60,20],"material":"trim"}
   ]
 }

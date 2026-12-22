@@ -10,7 +10,7 @@ use super::graph::{
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability};
-use super::structure::{Count, Part, BOX, FIT, LIGHT, SOLID};
+use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -26,6 +26,7 @@ pub const MAX_ROUTES: usize = 8;
 pub const MAX_FIXTURES: usize = 16;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
+pub const MAX_PIPES: usize = 8;
 pub const MAX_ITEMS: usize = 16;
 /// Details one theme may place in a host. Those that do not depend on the
 /// host's size are counted before anything is placed.
@@ -494,12 +495,16 @@ pub enum Extent {
 }
 
 /// One box of a fixture: centre of its base and its size, in the fixture's
-/// own frame, and its render layers.
+/// own frame, and its render layers. A round pipe is the box around it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FixtureBox {
     pub at: [i32; 3],
     pub size: [Extent; 3],
     pub mat: [i8; 3],
+    /// `BEVEL` or `BEVEL2`, or 0 for square edges.
+    pub bevel: u8,
+    /// A pipe along Y.
+    pub round: bool,
 }
 
 /// What a light fixture emits, from `at` in the fixture's frame.
@@ -512,7 +517,8 @@ pub struct Emitter {
     pub shadow: bool,
 }
 
-/// A reusable detail: a few boxes, whether they block, and an optional light.
+/// A reusable detail: a few boxes and then pipes, whether they block, and an
+/// optional light.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub id: String,
@@ -521,8 +527,19 @@ pub struct Fixture {
     pub light: Option<Emitter>,
 }
 
+impl Fixture {
+    /// The field that box `i` comes from, for diagnostics.
+    fn field(&self, i: usize) -> String {
+        let square = self.boxes.iter().filter(|b| !b.round).count();
+        match i.checked_sub(square) {
+            None => format!("boxes[{i}]"),
+            Some(k) => format!("pipes[{k}]"),
+        }
+    }
+}
+
 /// Render layers by name: [side, bottom, top].
-pub const MATERIALS: [(&str, [i8; 3]); 4] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("steel", [8, 8, 8])];
+pub const MATERIALS: [(&str, [i8; 3]); 5] = [("trim", [2, 2, 2]), ("lamp", [2, 4, 2]), ("wall", [1, 1, 1]), ("strip", [7, 7, 7]), ("pipe", [3, 3, 3])];
 
 /// One theme operation. Leaves place a fixture at a point relative to an
 /// anchor of the host's clear volume; `repeat` and `scatter` copy an item.
@@ -931,7 +948,8 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
     let mut o = header(file, v, Some(id), e)?;
     let mut boxes = vec![];
     let mut ok = true;
-    if let Some(v) = o.need("boxes", e) {
+    let pipes = o.get("pipes");
+    if let Some(v) = if pipes.is_some() { o.get("boxes") } else { o.need("boxes", e) } {
         let items = array(file, "boxes", v, e);
         if items.is_empty() || items.len() > MAX_BOXES {
             e.at(file, "boxes", format!("list 1–{MAX_BOXES} boxes"));
@@ -944,13 +962,15 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             };
             let at = b.triple("at", e);
             let size = b.need("size", e).and_then(|v| extents_of(v, file, &b.field("size"), e));
-            let mat = b.string("material", e).and_then(|m| {
-                let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
-                if found.is_none() {
-                    let names: Vec<_> = MATERIALS.iter().map(|(n, _)| *n).collect();
-                    e.at(file, &b.field("material"), format!("unknown material `{m}`: {}", names.join(", ")));
+            let mat = material(&mut b, file, e);
+            let bevel = b.int_or("bevel", (0, 4), 0, e).and_then(|n| match n {
+                0 => Some(0),
+                2 => Some(BEVEL),
+                4 => Some(BEVEL2),
+                _ => {
+                    e.at(file, &b.field("bevel"), format!("{n}: 0, 2 or 4 cm"));
+                    None
                 }
-                found
             });
             let cm = |x: Extent| match x { Extent::Cm(n) | Extent::Span(n) => n };
             let bad = |s: &[Extent; 3]| s.iter().any(|x| matches!(x, Extent::Cm(..=0))) || cm(s[0]) % 2 != 0 || cm(s[1]) % 2 != 0;
@@ -963,13 +983,50 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 ok = false;
             }
             b.finish(e);
-            match (at, size, mat) {
-                (Some(at), Some(size), Some(mat)) => boxes.push(FixtureBox { at, size, mat }),
+            match (at, size, mat, bevel) {
+                (Some(at), Some(size), Some(mat), Some(bevel)) => boxes.push(FixtureBox { at, size, mat, bevel, round: false }),
+                _ => ok = false,
+            }
+        }
+    }
+    let square = boxes.len();
+    if let Some(v) = pipes {
+        let items = array(file, "pipes", v, e);
+        if items.is_empty() || items.len() > MAX_PIPES {
+            e.at(file, "pipes", format!("list 1–{MAX_PIPES} pipes"));
+            ok = false;
+        }
+        for (i, pv) in items.iter().enumerate() {
+            let Some(mut p) = Obj::new(file, format!("pipes[{i}]"), pv, e) else {
+                ok = false;
+                continue;
+            };
+            let at = p.triple("at", e);
+            let radius = p.int("radius", (1, 100), e);
+            let length = p.need("length", e).and_then(|v| extent_of(v, file, &p.field("length"), e));
+            if let Some(Extent::Cm(n) | Extent::Span(n)) = length.filter(|x| matches!(x, Extent::Cm(..=0)) || matches!(x, Extent::Cm(n) | Extent::Span(n) if n % 2 != 0)) {
+                e.at(file, &p.field("length"), format!("{n}: positive and even"));
+                ok = false;
+            }
+            let mat = material(&mut p, file, e);
+            if mat.is_some_and(|m| m[0] != m[1]) {
+                e.at(file, &p.field("material"), "a `lamp` glows underneath: a pipe has one material all round");
+                ok = false;
+            }
+            p.finish(e);
+            match (at, radius, length, mat) {
+                (Some([x, y, z]), Some(r), Some(length), Some(mat)) => {
+                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat, bevel: 0, round: true });
+                }
                 _ => ok = false,
             }
         }
     }
     let solid = o.flag("solid", e);
+    if ok && square == 0 && o.get("light").is_some() {
+        e.at(file, "light", "a light needs a box for its diffuser");
+        ok = false;
+    }
     let light = match o.get("light") {
         None => Some(None),
         Some(lv) => Obj::new(file, "light".into(), lv, e).and_then(|mut l| {
@@ -999,23 +1056,36 @@ fn extents_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[Exten
     }
     let mut out = [Extent::Cm(0); 3];
     for (i, item) in items.iter().enumerate() {
-        let path = format!("{path}[{i}]");
-        out[i] = match item {
-            Json::Str(s) if s == "span" => Extent::Span(0),
-            Json::Object(_) => {
-                let mut o = Obj::new(file, path, item, e)?;
-                let n = o.int("span", SIGNED, e);
-                o.finish(e);
-                Extent::Span(n?)
-            }
-            Json::Int(_) => Extent::Cm(int_of(item, SIGNED, file, &path, e)?),
-            _ => {
-                e.at(file, &path, "expected centimetres, \"span\" or {\"span\":n}");
-                return None;
-            }
-        };
+        out[i] = extent_of(item, file, &format!("{path}[{i}]"), e)?;
     }
     Some(out)
+}
+
+fn extent_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<Extent> {
+    match v {
+        Json::Str(s) if s == "span" => Some(Extent::Span(0)),
+        Json::Object(_) => {
+            let mut o = Obj::new(file, path.into(), v, e)?;
+            let n = o.int("span", SIGNED, e);
+            o.finish(e);
+            n.map(Extent::Span)
+        }
+        Json::Int(_) => int_of(v, SIGNED, file, path, e).map(Extent::Cm),
+        _ => {
+            e.at(file, path, "expected centimetres, \"span\" or {\"span\":n}");
+            None
+        }
+    }
+}
+
+fn material(o: &mut Obj, file: &str, e: &mut Errors) -> Option<[i8; 3]> {
+    let m = o.string("material", e)?;
+    let found = MATERIALS.iter().find(|(name, _)| *name == m).map(|(_, mat)| *mat);
+    if found.is_none() {
+        let names: Vec<_> = MATERIALS.iter().map(|(n, _)| *n).collect();
+        e.at(file, &o.field("material"), format!("unknown material `{m}`: {}", names.join(", ")));
+    }
+    found
 }
 
 fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
@@ -1712,7 +1782,8 @@ pub struct Compiled {
 pub struct Placement {
     pub host: usize,
     pub fixture: String,
-    /// World bounds of each of its boxes as [x0, y0, z0, x1, y1, z1].
+    /// World bounds of each of its boxes, then of its pipes, as
+    /// [x0, y0, z0, x1, y1, z1].
     pub boxes: Vec<[i32; 6]>,
     pub solid: bool,
     /// Index into `Compiled::lights`.
@@ -1865,6 +1936,8 @@ struct Placed<'a> {
     boxes: Vec<[i32; 6]>,
     emitter: Option<[i32; 3]>,
     solid: bool,
+    /// Its own Y runs along world X.
+    across: bool,
     /// The surface a `fill` put it on and the stretch of it that it takes.
     along: Option<(usize, [i32; 2])>,
 }
@@ -2127,7 +2200,13 @@ impl Catalog {
                 });
                 for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate() {
                     let flags = FIT | if p.solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
-                    details.push(Part::new(BOX, [b[0], b[1], b[2]], [b[3] - b[0], b[4] - b[1], b[5] - b[2]], fb.mat, flags));
+                    let size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
+                    details.push(match (fb.round, p.across) {
+                        (false, _) => Part::new(BOX, [b[0], b[1], b[2]], size, fb.mat, flags | fb.bevel),
+                        (_, false) => Part::new(PIPE, [b[0], b[1], b[2]], size, fb.mat, flags & SOLID),
+                        // A quarter turn puts the local origin at high X.
+                        _ => Part { turn: 1, ..Part::new(PIPE, [b[3], b[1], b[2]], [size[1], size[0], size[2]], fb.mat, flags & SOLID) },
+                    });
                 }
                 placements.push(Placement {
                     host: h,
@@ -2267,9 +2346,9 @@ impl Catalog {
             for k in 0..3 {
                 size[k] = match (b.size[k], span[k]) {
                     (Extent::Cm(n), _) => n,
-                    (Extent::Span(_), None) => return fail(format!("`{}`: nothing defines the {} span of boxes[{i}]", fx.id, ["X", "Y", "Z"][k])),
+                    (Extent::Span(_), None) => return fail(format!("`{}`: nothing defines the {} span of {}", fx.id, ["X", "Y", "Z"][k], fx.field(i))),
                     (Extent::Span(d), Some(n)) if n + d <= 0 => {
-                        return fail(format!("`{}`: the {} span of boxes[{i}] is {} cm, {n}{d:+}", fx.id, ["X", "Y", "Z"][k], n + d));
+                        return fail(format!("`{}`: the {} span of {} is {} cm, {n}{d:+}", fx.id, ["X", "Y", "Z"][k], fx.field(i), n + d));
                     }
                     (Extent::Span(d), Some(n)) => n + d,
                 };
@@ -2323,7 +2402,7 @@ impl Catalog {
                 return miss("emits light outside the clear volume".into(), false);
             }
         }
-        out.push(Placed { fixture: fx, node, boxes, emitter, solid, along: None });
+        out.push(Placed { fixture: fx, node, boxes, emitter, solid, across: (turn + f.turn) % 2 == 1, along: None });
         Ok(())
     }
 
@@ -2701,7 +2780,7 @@ impl Compiled {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::graph::{freight, templates, Budget, Kind};
     use super::*;
     use std::path::PathBuf;
@@ -3280,14 +3359,29 @@ mod tests {
     ]"#;
 
     /// Pipes 60 cm off a wall, 12 cm in radius, as #221 plans them.
-    const RUN: &str = r#"{"version":1,"id":"run","boxes":[{"at":[60,0,252],"size":[24,"span",24],"material":"steel"}]}"#;
+    const RUN: &str = r#"{"version":1,"id":"run","boxes":[{"at":[60,0,252],"size":[24,"span",24],"material":"pipe"}]}"#;
+
+    /// The example of #218: two round pipes in front of a bevelled plate.
+    const PAIR: &str = r#"{"version":1,"id":"pipe-pair",
+        "boxes":[{"at":[0,0,0],"size":[30,14,90],"material":"trim","bevel":2}],
+        "pipes":[{"at":[0,0,20],"radius":12,"length":360,"material":"pipe"},{"at":[0,0,65],"radius":14,"length":360,"material":"pipe"}]}"#;
+
+    /// Every part a fixture can have, all of them solid.
+    const PARTS: &str = r#"{"version":1,"id":"parts","solid":true,
+        "boxes":[
+            {"at":[30,0,0],"size":[20,"span",20],"material":"strip"},
+            {"at":[30,0,30],"size":[20,40,20],"material":"wall","bevel":2},
+            {"at":[30,0,60],"size":[20,40,20],"material":"trim","bevel":4}],
+        "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim"}]}"#;
 
     /// The catalog with a theme `test` of these items, and the terminal with
     /// that theme on every room and corridor.
-    fn dressed(items: &str) -> (Catalog, MapSource) {
+    pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
         let mut c = catalog();
         let mut e = Errors::default();
-        c.fixtures.push(fixture("run.json", &parse(RUN).unwrap(), "run", &mut e).unwrap());
+        for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS)] {
+            c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &mut e).unwrap());
+        }
         let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
         let t = theme("test.json", &v, "test", &c.fixtures, &mut e);
         assert!(e.0.is_empty(), "{:#?}", e.0);
@@ -3298,6 +3392,15 @@ mod tests {
             *t = matches!(edge.op, Op::Corridor { .. }).then(|| "test".into());
         }
         (c, src)
+    }
+
+    /// The same map with the theme left on one room.
+    pub(crate) fn only(mut src: MapSource, room: &str) -> MapSource {
+        src.connection_themes.iter_mut().for_each(|t| *t = None);
+        for (t, r) in src.themes.iter_mut().zip(&src.map.rooms) {
+            *t = t.take().filter(|_| r.id == room);
+        }
+        src
     }
 
     /// The stretches of a wall that a fixture's copies take, in order and
@@ -3409,9 +3512,8 @@ mod tests {
         assert_eq!(runs("node"), [[48, 100, 200], [48, 400, 500], [328, 100, 500]]);
         assert_eq!(runs("cargo"), [[48, 0, 1200], [928, 0, 1200]]);
         // Ends stop short of the corner by the pipe's reach.
-        let (c, mut src) = dressed(&pipes.replace("sides", "walls"));
-        src.connection_themes.iter_mut().for_each(|t| *t = None);
-        src.themes.iter_mut().enumerate().filter(|(i, _)| src.map.rooms[*i].id != "vault").for_each(|(_, t)| *t = None);
+        let (c, src) = dressed(&pipes.replace("sides", "walls"));
+        let src = only(src, "vault");
         let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
         let north = m.placements.last().unwrap().boxes[0];
         assert_eq!(north[3] - north[0], 800 - 2 * 72);
@@ -3466,6 +3568,51 @@ mod tests {
         duct("{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,100],\"item\":{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"rib\"}}}", ".item.op: `fill` stands on its own");
         rejects(&[("fixtures/wall-strip.json", "\"span\"", "{\"span\":-41}")], "maps/fixtures/wall-strip.json: boxes[0].size: [6, span-41, 12]: positive, with even X and Y extents");
         rejects(&[("fixtures/wall-strip.json", "\"span\"", "\"full\"")], "maps/fixtures/wall-strip.json: boxes[0].size[1]: expected centimetres, \"span\" or {\"span\":n}");
+    }
+
+    #[test]
+    fn fixtures_have_round_pipes_and_bevels() {
+        let (c, src) = dressed(r#"[{"op":"prefab","id":"pipe-pair","at":[0,0,210]}]"#);
+        let src = only(src, "cargo");
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        let details = &m.parts[m.graph.parts().len()..];
+        let n = Count::of(details);
+        assert_eq!((details.len(), n.vertices, n.solids), (3, 60 + 60 + 84, 0));
+        // The pipes run along Y around their centres.
+        let p = &m.placements[0];
+        assert_eq!(p.boxes[1..], [[-12, 1320, 218, 12, 1680, 242], [-14, 1320, 261, 14, 1680, 289]]);
+        // A pipe takes the length of the stretch it fills.
+        let (c, src) = dressed(r#"[{"op":"fill","along":"sides","item":{"op":"prefab","id":"parts"}}]"#);
+        let m = c.compile(&only(src, "cargo")).unwrap_or_else(|e| panic!("{e:#?}"));
+        let p = &m.placements[0];
+        assert_eq!(p.boxes.iter().map(|b| b[4] - b[1]).collect::<Vec<_>>(), [1200, 40, 40, 1200, 1180]);
+    }
+
+    #[test]
+    fn diagnose_pipes_and_bevels() {
+        let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", to)], &format!("maps/fixtures/panel.json: {expected}"));
+        panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe");
+        panel("\"material\":\"wall\",\"bevel\":3}]", "boxes[0].bevel: 3: 0, 2 or 4 cm");
+        panel("\"material\":\"wall\",\"bevel\":6}]", "boxes[0].bevel: 6 is outside 0..=4");
+        let pipe = |to: &str, expected: &str| panel(&format!("\"material\":\"wall\"}}],\"pipes\":[{to}]"), expected);
+        pipe("", "pipes: list 1–8 pipes");
+        pipe("{\"at\":[0,0,9],\"radius\":0,\"length\":10,\"material\":\"pipe\"}", "pipes[0].radius: 0 is outside 1..=100");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":0,\"material\":\"pipe\"}", "pipes[0].length: 0: positive and even");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":{\"span\":-3},\"material\":\"pipe\"}", "pipes[0].length: -3: positive and even");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":\"all\",\"material\":\"pipe\"}", "pipes[0].length: expected centimetres, \"span\" or {\"span\":n}");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"copper\"}", "pipes[0].material: unknown material `copper`");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"lamp\"}", "pipes[0].material: a `lamp` glows underneath");
+        pipe("{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"pipe\",\"bevel\":2}", "pipes[0].bevel: unknown field");
+        rejects(&[("fixtures/strip.json", "\"boxes\":[{\"at\":[0,0,0],\"size\":[30,180,10],\"material\":\"lamp\"}]", "\"pipes\":[{\"at\":[0,0,9],\"radius\":5,\"length\":10,\"material\":\"strip\"}]")],
+            "maps/fixtures/strip.json: light: a light needs a box for its diffuser");
+        let fails = |items: &str, expected: &str| {
+            let (c, src) = dressed(items);
+            let found: Vec<_> = c.compile(&src).unwrap_err().iter().map(|d| d.to_string()).collect();
+            assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+        };
+        // The plate is 30 cm wide and the pipes reach 180 cm either way.
+        fails("[{\"op\":\"prefab\",\"id\":\"pipe-pair\",\"at\":[0,250,210]}]", "test.json: items[0]: `pipe-pair` at [0, 250, 210] leaves the clear volume in room `vault`");
+        fails("[{\"op\":\"prefab\",\"id\":\"parts\",\"at\":[0,0,0]}]", "test.json: items[0]: `parts`: nothing defines the Y span of boxes[0]");
     }
 
     #[test]

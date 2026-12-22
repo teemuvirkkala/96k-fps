@@ -8,8 +8,8 @@ pub(super) const FIT: i32 = structure::FIT as i32;
 pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 // Chamfer the four vertical edges at 45 degrees, 2 cm (BV) or 4 cm (BV2) in.
-pub(super) const BV: i32 = 16;
-pub(super) const BV2: i32 = 32;
+pub(super) const BV: i32 = structure::BEVEL as i32;
+pub(super) const BV2: i32 = structure::BEVEL2 as i32;
 pub(super) const FW: f32 = 5.;
 pub(super) const RW: f32 = 6.;
 pub(super) const WH: f32 = 3.2;
@@ -433,6 +433,24 @@ impl structure::Sink for State {
         self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
     }
 
+    // Swept along render z like the corridor's pipes. One along X is swept
+    // with X in z's place and then turned a quarter turn about Y.
+    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8) {
+        let m = |cm: i32| cm as f32 / 100.;
+        let start = self.mesh.nv;
+        let (x, r) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
+        let (z0, z1) = if across { (m(lo[0]), m(hi[0])) } else { (m(-hi[1]), m(-lo[1])) };
+        self.mesh.np = 0;
+        self.arc(x, m(lo[2] + hi[2]) / 2., r, r, PI / 2., PI * 2.5, structure::PIPE_SIDES, mat as i32, -1.);
+        self.sweep(z0, z1, 0.);
+        if across {
+            for v in &mut self.mesh.verts[start..self.mesh.nv] {
+                (v[0], v[2]) = (v[2], -v[0]);
+                (v[3], v[5]) = (v[5], -v[3]);
+            }
+        }
+    }
+
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
         let m = |cm: i32| cm as f32 / 100.;
         let c = &mut self.collision;
@@ -644,6 +662,51 @@ mod structures {
                     stops.reverse();
                     follow(&s, &stops);
                 }
+            }
+        }
+    }
+
+    // Pipes, bevels and strips (#218) on every wall, so along both axes.
+    #[test]
+    fn fixture_parts_expand_as_the_host_counts_them_in_every_turn() {
+        use crate::rooms::maps::tests::{dressed, only};
+        let (catalog, source) = dressed(r#"[{"op":"fill","along":"sides","item":{"op":"prefab","id":"parts"}}]"#);
+        let source = only(source, "cargo");
+        for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
+            let mut source = source.clone();
+            source.map = transformed(&source.map, turn, offset);
+            let m = catalog.resolve(&source).unwrap();
+            let s = world(&m.parts, 0);
+            let c = &s.collision;
+            assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
+            // Part by part: a pipe's normals point away from its axis, one per
+            // side edge, and its triangles face outwards.
+            let pipes: Vec<_> = m.parts.iter().filter(|p| p.kind == host::PIPE).collect();
+            assert!(!pipes.is_empty() && pipes.iter().all(|p| (p.turn % 2 == 1) == (turn % 2 == 1)));
+            for p in pipes {
+                let s = world(&[*p], 0);
+                assert_eq!((s.mesh.nv, s.collision.nsolid), (6 * host::PIPE_SIDES as usize, 1));
+                let (a, b) = (cm(p.at.map(i32::from)), cm(p.point(p.size.map(i32::from))));
+                let centre = to_render([0, 1, 2].map(|k| (a[k] + b[k]) / 2.));
+                let r = p.size[0] as f32 / 200.;
+                let along = if turn % 2 == 1 { 0 } else { 2 };
+                let mut normals = std::collections::HashSet::new();
+                for t in s.mesh.verts[..s.mesh.nv].chunks(3) {
+                    for v in t {
+                        let mut out = sub([v[0], v[1], v[2]], centre);
+                        assert!((ab(out[along]) - p.size[1] as f32 / 200.).abs() < 1e-3);
+                        out[along] = 0.;
+                        for k in 0..3 {
+                            assert!((out[k] - r * v[3 + k]).abs() < 1e-3, "{out:?} {v:?}");
+                        }
+                        assert_eq!(v[8], p.mat[0] as f32);
+                        normals.insert([3, 4, 5].map(|k| (v[k] * 100.).round() as i32));
+                    }
+                    let [e, f] = [1, 2].map(|k| sub([t[k][0], t[k][1], t[k][2]], [t[0][0], t[0][1], t[0][2]]));
+                    let facing = (0..3).map(|k| (e[(k + 1) % 3] * f[(k + 2) % 3] - e[(k + 2) % 3] * f[(k + 1) % 3]) * t[0][3 + k]).sum::<f32>();
+                    assert!(facing > 0.);
+                }
+                assert_eq!(normals.len(), host::PIPE_SIDES as usize);
             }
         }
     }

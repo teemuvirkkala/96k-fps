@@ -152,7 +152,9 @@ fixtures and details by anchors, repeats and seeded scatter, keep doorways
 and walking space clear, and give each light a coverage mask so stacked
 passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
 A theme can also fill walls and ceilings with parts that fit the room's size
-([ADR-0076](../adr/0076-fill-walls-by-room-size.md)).
+([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
+corridor's round pipes, light strips and bevels
+([ADR-0077](../adr/0077-fixture-parts.md)).
 The build then walks each map on foot with the player's limits: spawn, gates
 and weapons, leaks and obstructions with each connection closed, and declared
 independent routes ([ADR-0048](../adr/0048-map-validation.md)).

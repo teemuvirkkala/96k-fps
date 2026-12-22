@@ -9,7 +9,7 @@
 //! turns. Local boxes span `[0, size]` unless a kind says otherwise.
 #![allow(dead_code)]
 
-/// Collision policy and emission flags. Bits 1–3 match `cuboid` in
+/// Collision policy and emission flags. Bits 1–5 match `cuboid` in
 /// src/world.rs, which receives `flags & CUBOID` unchanged.
 /// Emit a smooth walkable support (stairs and ramps).
 pub const WALK: u8 = 1;
@@ -20,9 +20,12 @@ pub const FIT: u8 = 2;
 pub const SOLID: u8 = 4;
 /// Add a contact footprint for the contact map.
 pub const REST: u8 = 8;
+/// Chamfer a box's four vertical edges at 45 degrees, 2 cm or 4 cm in.
+pub const BEVEL: u8 = 16;
+pub const BEVEL2: u8 = 32;
 /// Count the box as a light fixture in host budgets.
 pub const LIGHT: u8 = 64;
-pub const CUBOID: u8 = FIT | SOLID | REST;
+pub const CUBOID: u8 = FIT | SOLID | REST | BEVEL | BEVEL2;
 /// `Sink::KINDS` bit for records with a quarter turn.
 pub const TURNED: u32 = 1 << 31;
 
@@ -43,6 +46,11 @@ pub const RAMP: u8 = 3;
 /// `x = 0` climbing `size[2]` over `size[0]`, `arg[1]` tall. Drawn on both
 /// sides and never solid: handrails along an enclosed stair or ramp.
 pub const RAIL: u8 = 4;
+/// A round pipe along local Y that fills the box `[0, size]`, with open ends.
+/// Drawn in the side layer. With SOLID its box blocks.
+pub const PIPE: u8 = 5;
+/// Sides of a pipe, as in the corridor.
+pub const PIPE_SIDES: i32 = 10;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
@@ -136,6 +144,9 @@ pub trait Sink {
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8);
     /// A planar quad, corners counterclockwise seen from its front.
     fn quad(&mut self, corners: [[i32; 3]; 4], mat: i8);
+    /// The surface of a round pipe inside `lo..hi`, along X if `across`, else
+    /// along Y.
+    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8);
     /// A walkable surface over `lo..hi`, its height running from `z[0]` at the
     /// low edge of `axis` to `z[1]` at the high edge.
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize);
@@ -194,6 +205,14 @@ pub fn expand<S: Sink>(p: &Part, sink: &mut S) {
             p.quad(sink, c, side);
             p.quad(sink, [c[0], c[3], c[2], c[1]], side);
         }
+        PIPE if S::KINDS & 1 << PIPE != 0 => {
+            let (a, b) = (p.place::<S>([0; 3]), p.place::<S>([sx, sy, sz]));
+            let (lo, hi) = ([0, 1, 2].map(|i| a[i].min(b[i])), [0, 1, 2].map(|i| a[i].max(b[i])));
+            sink.pipe(lo, hi, S::KINDS & TURNED != 0 && p.turn % 2 == 1, side);
+            if p.flags & SOLID != 0 {
+                sink.block(lo, hi, [-1; 3], SOLID);
+            }
+        }
         _ => p.block(sink, [0; 3], [sx, sy, sz], p.mat, p.flags),
     }
     if p.target >= 0 {
@@ -212,7 +231,8 @@ pub const fn kinds(parts: &[Part]) -> u32 {
 }
 
 /// What a list of parts generates, counted by the same expansion that
-/// builds them. Matches `cuboid` without chamfers: six vertices per face.
+/// builds them. Matches `cuboid`: six vertices per face, and a chamfer adds a
+/// face per vertical edge and two strips per cap.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Count {
     pub vertices: usize,
@@ -224,7 +244,8 @@ pub struct Count {
 
 impl Sink for Count {
     fn block(&mut self, _: [i32; 3], _: [i32; 3], mat: [i8; 3], flags: u8) {
-        let faces = 4 * (mat[0] >= 0) as usize + (mat[1] >= 0) as usize + (mat[2] >= 0) as usize;
+        let (sides, caps) = if flags & (BEVEL | BEVEL2) != 0 { (8, 3) } else { (4, 1) };
+        let faces = sides * (mat[0] >= 0) as usize + caps * ((mat[1] >= 0) as usize + (mat[2] >= 0) as usize);
         self.vertices += 6 * faces;
         self.solids += (flags & SOLID != 0) as usize;
         self.feet += (flags & REST != 0) as usize;
@@ -232,6 +253,10 @@ impl Sink for Count {
 
     fn quad(&mut self, _: [[i32; 3]; 4], _: i8) {
         self.vertices += 6;
+    }
+
+    fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8) {
+        self.vertices += 6 * PIPE_SIDES as usize;
     }
 
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {
