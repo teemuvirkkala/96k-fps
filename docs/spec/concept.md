@@ -508,7 +508,8 @@ turns it off for comparison ([ADR-0055](../adr/0055-cubic-magnification.md)).
 
 Since 0.40.0-alpha `room.frag` adds brushed streaks, scratches and worn patches to the dark
 steel and the pipes. They are worked out per pixel, so they stay sharp at every map size
-([ADR-0073](../adr/0073-sharp-metal-finish.md)).
+([ADR-0073](../adr/0073-sharp-metal-finish.md)). So are the dark steel's seams
+and rivets ([ADR-0086](../adr/0086-sharp-rivets-and-seams.md)).
 
 Since 0.3.17-alpha a second sample of the same tile supplies slopes at 512 texels/m
 on painted panels and cargo, between the 256 texels/m base and 1,024 texels/m grain.

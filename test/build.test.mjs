@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '70ed18cb45504cb33f1c419e76b056a94ba2ec04c7189368ffb05f5262145acc';
+const GOLDEN = 'ab6c86736f092154d5a26c288f1dcbb7ad6fcb9f9174ee0df6f14e456ef6ac91';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -185,9 +185,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: 'e16ade79aa922e3d264cba86bf33f242c62dba0279fcb625d799e0cd7a07af9f',
+  256: 'bb4ed1609eed7f48ebec893a040e1a2b58e827f2ed70cfa619e8e1c18d147153',
   512: GOLDEN,
-  1024: '02ff3e95c1bf02439d58852f9811c39244a18438b276eb6dbcdde0cdf5c21398',
+  1024: '6aa0085c8bf1f7168504b573961f97f92deeecaa0e252becf227df42ed424f08',
 };
 
 const contentHash = (e, nv, side) => {
@@ -226,8 +226,8 @@ for (const side of [256, 512, 1024]) {
 // at 2048², where a whole set takes too long for this suite. Update them with
 // GOLDEN, or when the encoder changes on purpose.
 const BLOCK_GOLDEN = {
-  ETC2: '2f98d1ad4f60aca614d0f1089b84919732176ae62f339308ab3611a972bc3a4e',
-  BC: '6c7086f1fd6adb475fc5b03510716f38e9da56a35fa49c2ffc6abb4f3ced3ba8',
+  ETC2: 'f62b60cb2f654a0e02d4c4de4ff9720983e1d75c8ec4a73fa687ff07c7b46f21',
+  BC: '08c2c493f547ba21d5c754a6778bf460b9b3c2e7857e3264c58ca2d712be955d',
 };
 for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match their recorded bytes`, () => {
   const e = load(), hash = createHash('sha256');
@@ -238,6 +238,13 @@ for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match t
   }
   const hex = hash.digest('hex');
   assert.equal(hex, BLOCK_GOLDEN[name], `compressed content changed: ${hex}`);
+});
+
+test('the dark steel map is flat: room.frag draws its seams and rivets', () => {
+  const e = load(), side = 256;
+  e.init(side);
+  const layer = 2 * side * side * 4, normals = new Uint8Array(e.memory.buffer, e.ptr(1) + layer, side * side * 4);
+  assert.ok(normals.every((v, i) => i % 4 > 1 || v == 127), 'soft relief under the sharp one');
 });
 
 test('corridor lights keep their gains when the failing tube flickers', () => {

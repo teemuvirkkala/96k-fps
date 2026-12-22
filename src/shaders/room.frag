@@ -46,6 +46,34 @@ vec3 scratch(vec2 p, float f, float px) {
   float on = (1. - smoothstep(d * .5, d * 1.5, abs(x))) * w / d * (1. - smoothstep(.1, .15 + .3 * r, y)) * step(.35, r);
   return vec3(vec2(-t.y, t.x) * clamp(x / d, -1., 1.) * on, on);
 }
+// The share of a pixel w wide, centred on x, that lies between a and b.
+float cover(float x, float a, float b, float w) {
+  return clamp((min(x + w * .5, b) - max(x - w * .5, a)) / w, 0., 1.);
+}
+// Seams and rivets of the dark steel's 2 m x 1 m plates (ADR-0086): their slope
+// in xy, their shade in z and the cover of a rivet's head in w. Lengths are in
+// recipe units, 1/256 of U. t1 and t2 are the screen derivatives of U.
+vec4 plate(vec2 p, vec2 t1, vec2 t2) {
+  // Mirror the plate to one quarter: a runs from its centre, e from its edge.
+  vec2 q = (fract(p * vec2(1, 2)) - .5) * vec2(256, 128), a = abs(q), e = vec2(128, 64) - a;
+  vec2 px = max(sqrt(t1 * t1 + t2 * t2) * 256., 1e-4);
+  // The groove: a dark floor up to 3 units from the edge, then a bevel of 3.
+  // Under a wide pixel the bevels of both plates cancel out.
+  vec2 k = e.x < e.y ? vec2(1, 0) : vec2(0, 1);
+  float d = dot(e, k), w = dot(px, k);
+  // The slope takes two pixels to turn, which softens the steps in its highlight.
+  float bevel = cover(d, 3., 6., 2. * w) - cover(-d, 3., 6., 2. * w), ground = cover(d, -3., 3., w);
+  // 16 x 8 rivets round the plate, evenly between the corner ones, which sit
+  // 10 units from both edges. A lattice point further in has none.
+  vec2 s = vec2(236. / 15., 108. / 7.), c = min((floor(a / s) + .5) * s, vec2(118, 54)), r = a - c;
+  float l = length(r), on = c.x > 117. || c.y > 53. ? 1. - smoothstep(1.4, 4.8, max(px.x, px.y)) : 0.;
+  r *= sign(q);
+  // The pixel's width along the radius.
+  w = max(length(vec2(dot(r, t1), dot(r, t2))) / max(l, .001) * 256., 1e-4);
+  // A dome of radius 2.4 in a dark ring that reaches 3.2.
+  float head = cover(l, -2.4, 2.4, w) * on, ring = cover(l, -3.2, 3.2, w) * on - head;
+  return vec4(sign(q) * k * .9 * bevel + r * .2 * head, (1. - .87 * ground) * (1. - .85 * ring), head);
+}
 
 void main() {
   // Deck and wall panels (layers 0 and 1) break the 2 m repeat: each 1 m panel
@@ -150,18 +178,25 @@ void main() {
   a.rgb *= 1. + micro.z * .85;
   a.a = clamp(a.a + micro.z * .45, 0., 1.);
   if (layer == 2. || layer == 3.) {
-    vec2 px = max(abs(t1), abs(t2));
+    vec2 px = max(abs(t1), abs(t2)), F = U;
+    vec4 relief = layer == 2. ? plate(U, t1, t2) : vec4(0, 0, 1, 0);
+    // A rivet's head is brushed across the plate's grain and more finely, so
+    // that no streak or scratch runs on over its edge.
+    bool turned = relief.w > .5;
+    if (turned) F = U.yx * 1.5, px = px.yx * 1.5;
     // The map's gloss is soft noise. Keep a hint of it, and cut worn patches
     // out of it at a level, which gives them an edge as sharp as the screen.
-    float g = a.a + .16 * streaks(U, vec2(24, 90), px) + .14 * streaks(U, vec2(90, 260), px), e = max(gw, .01);
-    float worn = smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
-    float fine = streaks(U, vec2(5, 500), px), broad = streaks(U + 3., vec2(2, 170), px);
-    vec3 cuts = scratch(U, 7., max(px.x, px.y)) + scratch(U.yx, 19., max(px.x, px.y)).yxz;
-    a.a = mix(a.a, .56, .75) + .26 * fine + .1 * broad + .13 * worn + .3 * cuts.z;
+    // Nothing wears the floor of a groove, which the shade marks.
+    float g = a.a + .16 * streaks(F, vec2(24, 90), px) + .14 * streaks(F, vec2(90, 260), px), e = max(gw, .01);
+    float worn = relief.z * smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
+    float fine = streaks(F, vec2(5, 500), px), broad = streaks(F + 3., vec2(2, 170), px);
+    vec3 cuts = scratch(F, 7., max(px.x, px.y)) + scratch(F.yx, 19., max(px.x, px.y)).yxz;
+    a.a = mix(a.a, .56, .75) + .26 * fine + .1 * broad + .13 * worn + .3 * cuts.z + .2 * relief.w;
     a.a = clamp(a.a, 0., .9);
-    a.rgb *= 1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z;
-    micro.xy += cuts.xy * .9;
-    micro.y += .28 * fine + .05 * broad;
+    a.rgb *= relief.z * (1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z + .6 * relief.w);
+    vec2 marks = cuts.xy * .9 + vec2(0, .28 * fine + .05 * broad);
+    micro.xy += turned ? marks.yx : marks;
+    h += relief.xy;
   }
   if (side) {
     vec2 stretch = vec2(1.73, .19);
