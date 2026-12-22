@@ -110,9 +110,9 @@ Preserve the order and timing of presses and releases that happen between frames
 applies gameplay rules and writes the camera, lights and other render data into Wasm
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
-`src/game.js` makes every gameplay call, `src/renderer.js` only reads that memory, and
-values that two languages need are literals in `src/layout.rs`
-([ADR-0073](../adr/0073-shared-constants.md)).
+`src/game.js` makes every gameplay call and `src/renderer.js` only reads that memory
+([ADR-0074](../adr/0074-split-page-module.md)). Values that two languages need are literals in
+`src/layout.rs` ([ADR-0073](../adr/0073-shared-constants.md)).
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).

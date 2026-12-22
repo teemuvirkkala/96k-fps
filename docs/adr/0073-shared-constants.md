@@ -1,4 +1,4 @@
-# ADR-0073: Share constants through `src/layout.rs` and split the page's main module
+# ADR-0073: Share constants between Rust, JS and GLSL through `src/layout.rs`
 
 **Status:** Accepted (#235).
 
@@ -7,8 +7,7 @@
 `src/layout.rs` already gave JS Rust's memory offsets. The probe grid, contact map size, vertex
 limit, focal length, resting gun pose, weapon event codes and packed state bits were still copied
 by hand between Rust, JS, GLSL and tests. A copy that drifts fails quietly: bolts would leave
-from beside the barrel. `src/game.js` held GL set-up, effects, the loop and drawing in one
-function of 414 lines.
+from beside the barrel.
 
 ## Decision
 
@@ -23,10 +22,6 @@ function of 414 lines.
   defines the names as globals for tests that run modules from `src/` directly.
 - **The gun's tilt, scope drop and lift on narrow screens are shared too.** #235 did not list
   them, but Rust and the overlay place the muzzle with them.
-- **`src/game.js` keeps start-up, the frame loop and every gameplay call.** `src/renderer.js`
-  owns the programs, textures, targets and passes. `src/effects.js` owns the state of glass, hit
-  flash, steam and vaporization. The renderer reads Wasm memory and the frame, and never calls a
-  gameplay export.
 
 ## Consequences
 
@@ -35,7 +30,5 @@ function of 414 lines.
   a 1% change to any one gun constant on one side fails.
 - `test/layout.test.mjs` pins the event codes, answers and state bits, so renumbering them is a
   deliberate change.
-- The Wasm and the minified shaders are byte for byte the same. The page grows by 33 bytes for
-  the calls between the modules.
-- The order of the imports in `src/game.js` decides how well the page packs. The two modules
-  with `light.glsl` in their shaders stay next to each other.
+- The Wasm and the minified shaders are byte for byte the same. So is the length of the
+  JS; the page grows by 9 bytes because esbuild picks other short names for locals.

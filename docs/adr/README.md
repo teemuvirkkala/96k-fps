@@ -74,7 +74,8 @@
 | [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 | [ADR-0071](0071-smaller-wasm.md) | Flatten the Wasm before optimising it and shorten its export names | Accepted; not checked on a real phone |
 | [ADR-0072](0072-entity-table.md) | Keep crates, lamps, doors and pickups in one entity table | Accepted; not checked on a real phone |
-| [ADR-0073](0073-shared-constants.md) | Share constants through `src/layout.rs` and split the page's main module | Accepted |
+| [ADR-0073](0073-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
+| [ADR-0074](0074-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.
