@@ -46,11 +46,12 @@ function instrument({side, fault, memory = 8, names}) {
       return {exports: {...e, [generate]: (s, l) => l == 4 ? 0 : e[generate](s, l),
         [encode]: (s, l, etc) => l == 2 ? 0 : e[encode](s, l, etc), [memory]: e[memory]}};
     };
-    // A long synchronous job: layer 2 keeps the worker busy for 3 s.
+    // A long synchronous job: layer 2 keeps the worker busy for 60 s, far longer
+    // than a slow machine delays the cancel. Terminating the worker ends it early.
     if (fault == 'cancel') WebAssembly.Instance = function (m) {
       const {exports: e} = new real(m);
       return {exports: {...e, [memory]: e[memory], [generate](s, l) {
-        for (const end = Date.now() + (l == 2 ? 3000 : 0); Date.now() < end;);
+        for (const end = Date.now() + (l == 2 ? 60000 : 0); Date.now() < end;);
         return e[generate](s, l);
       }}};
     };
