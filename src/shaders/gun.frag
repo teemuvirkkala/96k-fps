@@ -14,6 +14,13 @@ out vec4 o;
 float detailVisibility(float footprint){
  return 1.-smoothstep(.3,1.,footprint);
 }
+// The share of a repeating profile that rises from a to b at coordinate c.
+// Below the pixel size it fades to its mean. w is c's footprint: take it
+// outside branches, where derivatives are defined.
+float stripe(float c,float w,float a,float b,float mean){
+ float h=max(.00001,min(w*.5,.49));
+ return mix(mean,smoothstep(a-h,b+h,fract(c)),detailVisibility(w));
+}
 // Carving bends the normal and darkens, leaving the mesh flat. Each cut is a
 // groove of half-width w along a rounded box; the slope tilts its two walls.
 vec2 slope=vec2(0.);
@@ -99,16 +106,10 @@ void main(){
   if(P.x>1.91&&P.x<2.11&&P.y>.0&&abs(P.z)>.4)base=mix(base,copper,.85);
  }
  if(M==3.&&P.y<-.42&&P.x<-.55){
-  float gripPhase=fract(gripCoord);
-  float gripHalf=max(.00001,min(gripFootprint*.5,.49));
-  float gripLine=smoothstep(.5-gripHalf,.5+gripHalf,gripPhase);
-  base+=.042*mix(.5,gripLine,detailVisibility(gripFootprint));
+  base+=.042*stripe(gripCoord,gripFootprint,.5,.5,.5);
  }
  if(P.x>.78&&P.x<2.1&&abs(P.z)>.37)base+=copper*.23/(1.+18.*abs(P.y-.13));
- float braid=fract(braidCoord);
- float braidHalf=max(.00001,min(braidFootprint*.5,.49));
- float braidPattern=smoothstep(.05-braidHalf,.93+braidHalf,braid);
- if(abs(P.z)>.595&&P.y<-.31)wear*=.53+.47*mix(.88,braidPattern,detailVisibility(braidFootprint));
+ if(abs(P.z)>.595&&P.y<-.31)wear*=.53+.47*stripe(braidCoord,braidFootprint,.05,.93,.88);
  wear*=1.-.49*exp(-abs(P.y-.39)*9.)*exp(-abs(P.x+.82)*2.)
   -.28*exp(-abs(P.x-.33)*11.)*(1.-smoothstep(.04,.48,abs(P.y)))
   -.25*exp(-abs(P.x+1.16)*7.)*(1.-smoothstep(.2,.52,abs(P.y)));

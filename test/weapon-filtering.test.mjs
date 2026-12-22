@@ -4,26 +4,55 @@ import test from 'node:test';
 
 const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8');
 
-test('weapon surface details filter subpixel patterns and preserve their mean', () => {
-  assert.match(shader, /float detailVisibility\(float footprint\)\s*\{\s*return 1\.-smoothstep\(\.3,1\.,footprint\);/);
-  const visibility = x => {
-    const t = Math.max(0, Math.min(1, (x - .3) / .7));
-    return 1 - t * t * (3 - 2 * t);
-  };
-  assert.equal(visibility(.3), 1);
-  assert.ok(Math.abs(visibility(.65) - .5) < 1e-12);
-  assert.equal(visibility(1), 0);
+// Runs a scalar GLSL function from gun.frag as JavaScript, so the tests check
+// what it computes instead of how it is spelled.
+const builtins = {
+  min: Math.min, max: Math.max, fract: x => x - Math.floor(x), mix: (a, b, t) => a + (b - a) * t,
+  smoothstep: (a, b, x) => {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  },
+};
+function glsl(name, scope = {}) {
+  const [, args, body] = new RegExp(`^float ${name}\\(([^)]*)\\)\\{([^]*?)^\\}`, 'm').exec(shader);
+  const all = {...builtins, ...scope};
+  return Function(...Object.keys(all), `return (${args.replace(/\bfloat /g, '')}) => {${body.replace(/\bfloat /g, 'let ')}}`)(...Object.values(all));
+}
+const detailVisibility = glsl('detailVisibility'), stripe = glsl('stripe', {detailVisibility});
 
-  const seam = shader.indexOf('float seamFootprint=fwidth(seamCoord);');
-  const grip = shader.indexOf('float gripFootprint=fwidth(gripCoord);');
-  const braid = shader.indexOf('float braidFootprint=fwidth(braidCoord);');
-  const materialBranch = shader.indexOf('if(M==1.){');
-  assert.ok(seam >= 0 && seam < materialBranch, 'seam derivatives precede material branches');
-  assert.ok(grip >= 0 && grip < materialBranch, 'grip derivatives precede material branches');
-  assert.ok(braid >= 0 && braid < materialBranch, 'braid derivatives precede material branches');
+test('detail fades out between 0.3 and 1 pattern per pixel', () => {
+  assert.equal(detailVisibility(.3), 1);
+  assert.ok(Math.abs(detailVisibility(.65) - .5) < 1e-12);
+  assert.equal(detailVisibility(1), 0);
+});
+
+test('stripes are sharp up close, repeat, soften with the pixel and end at their mean', () => {
+  // The grip's ribs: dark for half the period, then bright.
+  const grip = (c, w) => stripe(c, w, .5, .5, .5);
+  for (const n of [-3, 0, 7]) {
+    assert.equal(grip(n + .4, .001), 0);
+    assert.equal(grip(n + .6, .001), 1);
+  }
+  assert.ok(grip(.4, .29) > 0 && grip(.4, .29) < .5, 'the edge is as wide as the pixel');
+  // The cable's braid: a ramp over most of the period.
+  const braid = (c, w) => stripe(c, w, .05, .93, .88);
+  assert.equal(braid(.04, .001), 0);
+  assert.ok(Math.abs(braid(.49, .001) - .5) < 1e-6);
+  assert.equal(braid(.94, .001), 1);
+  for (const c of [0, .3, .5, .9]) for (const w of [1, 5]) {
+    assert.equal(grip(c, w), .5);
+    assert.equal(braid(c, w), .88);
+  }
+  // A still surface has no footprint; the smoothstep must keep a width.
+  assert.ok(Number.isFinite(grip(.5, 0)));
+});
+
+test('derivatives come before the material branches, and there is no random noise', () => {
+  const body = shader.slice(shader.indexOf('void main'));
+  assert.ok(body.lastIndexOf('fwidth(') < body.indexOf('if(M==1.){'));
+  assert.equal(shader.match(/\bfwidth\(/g).length, body.match(/\bfwidth\(/g).length, 'no helper hides one');
+  assert.doesNotMatch(shader, /\b(?:noise|hash|rand)\w*\(/i);
+  // The seam filters its two edges itself.
   assert.match(shader, /mix\(\.012,seamInner,seamVisibility\)/);
   assert.match(shader, /mix\(\.0015,\.15\*\(seamOuter-seamInner\),seamVisibility\)/);
-  assert.match(shader, /mix\(\.5,gripLine,detailVisibility\(gripFootprint\)\)/);
-  assert.match(shader, /mix\(\.88,braidPattern,detailVisibility\(braidFootprint\)\)/);
-  assert.doesNotMatch(shader, /\b(?:noise|hash|rand)\w*\(/i);
 });
