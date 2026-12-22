@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.49.0-alpha
+
+- The player has 100 hit points and a shield that absorbs one hit and recharges in eight seconds (#273, [ADR-0087](docs/adr/0087-diegetic-health.md)). The gun's display and the lens show both. Nothing in the level hurts the player yet.
+- At 0 HP the level starts again from its beginning, without generating the textures again.
+- A blue cross at the end of the maintenance route restores 50 hit points, once. Maps place it with the object kind `health`.
+- The build refuses a boost or health pickup in a doorway or on cargo.
+- Five new sounds: the shield breaking and recharging, health lost and restored, and breathing at low health.
+- The page grows by 1,499 bytes to 65,542.
+
 ## 0.48.0-alpha
 
 - The rivets and plate seams on the dark steel are drawn per pixel and are equally sharp at every texture setting (#245, [ADR-0086](docs/adr/0086-sharp-rivets-and-seams.md)).

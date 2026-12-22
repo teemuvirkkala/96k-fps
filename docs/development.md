@@ -42,6 +42,7 @@ build, so run `npm run build` first.
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
+| `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
 | `npm run shot -- --connected` | Fixed views through the level |
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
@@ -107,6 +108,7 @@ src/lib.rs             Wasm exports and static storage
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/clock.rs           the game's clock: pauses, hitches and ticks
 src/gameplay.rs        weapon rules, damage and the player's state
+src/health.rs          the player's health, shield and restart
 src/movement.rs        walking, falling and collision
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/ray.rs             shots against the drawn triangles, and sight against the collision

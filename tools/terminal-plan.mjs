@@ -123,9 +123,10 @@ export function plan(map) {
     }
     for (const o of map.objects.filter(o => o.at[2] === level)) {
       const c = px(o.at[0], o.at[1]);
-      if (o.kind === 'BOOST') {
-        out.push(`<circle cx="${c[0].toFixed(1)}" cy="${(c[1] + 24).toFixed(1)}" r="6" fill="#7dff8a"/>`);
-        text(c[0], c[1] + 42, 'speed boost', {size: 10, color: '#7dff8a'});
+      const pickup = {BOOST: ['speed boost', '#7dff8a'], HEALTH: ['health', '#7db8ff']}[o.kind];
+      if (pickup) {
+        out.push(`<circle cx="${c[0].toFixed(1)}" cy="${(c[1] + 24).toFixed(1)}" r="6" fill="${pickup[1]}"/>`);
+        text(c[0], c[1] + 42, pickup[0], {size: 10, color: pickup[1]});
       } else rect([o.at[0] - o.size[0] / 2, o.at[1] - o.size[1] / 2, o.at[0] + o.size[0] / 2, o.at[1] + o.size[1] / 2], px, '#a0642c', 'none');
     }
     if (level === 0 && map.entry) {

@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createInput} from '../src/input.js';
-import {drive, frameOf, starter} from './frame.mjs';
+import {drive, frameOf, layout, starter} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
 // or WebGL: a script of timestamped actions goes straight to the Rust exports,
@@ -18,7 +19,7 @@ const decode = bits => ({slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bi
   power: (bits >>> 11 & 1023) / 1000, cooling: !!(bits & 1 << 10)});
 
 // Actions: ['event', kind, at], ['select', slot, at], ['look', x, y, at],
-// ['walk', keys, x, y, at], ['interact', at], ['pause', at], ['resume', at] and
+// ['walk', keys, x, y, at], ['hurt', damage, x, y, at], ['interact', at], ['pause', at], ['resume', at] and
 // ['frame', at]. A frame also records weapon_hud: displayed shots and capacity
 // of the active mode. An event records Rust's answer: 0 ignored, 1 accepted,
 // 2 charging, 3 cancelled, 4 insufficient energy.
@@ -451,7 +452,7 @@ function game(script, times, frames, start = 0) {
     const state = decode(w.draw(start + at, 16 / 9));
     watch();
     if (times.includes(at)) log.push({at, view: [...F.subarray(0, 20)], door: [...F.subarray(68, 70)], ...state, shot: 0,
-      boost: w.boost_time(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())]});
+      boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())]});
   }
   return {log, hits, eye: i => log[i].view.slice(16, 19)};
 }
@@ -670,3 +671,104 @@ for (const touch of [false, true]) {
       [[3, 600], [1, 801], [0, 801], [2, 1000]]);
   });
 }
+
+// Issue #273: health, the shield and the pickup. `hurt` stands in for an enemy.
+const suit = ({log}) => log.map(f => [f.shield == 1 ? 'ready' : 'broken', f.health]);
+// Through the lift and the bay door and up the stairs to 2 m east of the
+// pickup in the maintenance branch's last room, by 20 s.
+const TO_PICKUP = [['walk', 0, 0, 1, 0], ['interact', 4900], ['select', 2, 5000], ['event', 1, 8200], ['event', 0, 8201],
+  ['walk', 0, -1, 0, 10050], ['walk', 0, 0, 1, 14060], ['walk', 0, 0, 0, 19830]];
+const hit = (at, damage = 25) => ['hurt', damage, 5, 5, at];
+const ON_PICKUP = 268; // ms of walking west from there
+
+test('suit: the second table of #273, ten seconds later', () => {
+  const {log} = sameGame([...TO_PICKUP, hit(20000), hit(22000), hit(31000), ['walk', 0, -1, 0, 32000 - ON_PICKUP], ['walk', 0, 0, 0, 32050]],
+    [19999, 20001, 21999, 22001, 29990, 30001, 31001, 31980, 32010, 38990, 39001]);
+  assert.deepEqual(suit({log}), [['ready', 100], ['broken', 100], ['broken', 100], ['broken', 75], ['broken', 75],
+    ['ready', 75], ['broken', 75], ['broken', 75], ['broken', 100], ['broken', 100], ['ready', 100]]);
+  assert.equal(log[8].vertices, log[7].vertices - 90, 'the pickup is gone');
+  // The shield fills evenly over its eight seconds.
+  assert.ok(Math.abs(log[3].shield) < .001 && Math.abs(log[7].shield - .98 / 8) < .002);
+});
+
+test('suit: a ready shield takes a hit of any size, from the very tick it is ready', () => {
+  for (const damage of [1, 25, 1000])
+    assert.deepEqual(suit(sameGame([hit(500, damage)], [499, 501])), [['ready', 100], ['broken', 100]], damage + ' damage');
+  // The first hit falls on tick 60, so the shield is ready on tick 1020.
+  const second = n => suit(sameGame([hit(tick(60)), hit(tick(n))], [8600]))[0];
+  assert.deepEqual(second(1019), ['broken', 75], 'one tick early');
+  assert.deepEqual(second(1020), ['broken', 100], 'on the tick');
+});
+
+test('suit: a pause stops the wait, and every hit restarts it', () => {
+  const {log} = sameGame([hit(1000), ['pause', 5000], ['resume', 15000], hit(17000)], [5000, 15000, 18990, 24990, 25010]);
+  assert.deepEqual(suit({log}), [['broken', 100], ['broken', 100], ['broken', 75], ['broken', 75], ['ready', 75]]);
+  assert.equal(log[0].shield, log[1].shield, 'ten seconds of pause change nothing');
+});
+
+test('suit: the pickup stays at full health and serves once', () => {
+  const on = 20000 + ON_PICKUP + 50;
+  // It is touched at once on losing health, and there is no second one.
+  const {log} = sameGame([...TO_PICKUP, ['walk', 0, -1, 0, 20000], ['walk', 0, 0, 0, on], hit(21000), hit(22000, 30), hit(23000)],
+    [on, 21001, 21990, 22010, 23010]);
+  assert.deepEqual(log.map(f => f.health), [100, 100, 100, 100, 75], 'never more than 100');
+  assert.deepEqual(log.map(f => log[0].vertices - f.vertices), [0, 0, 0, 90, 90]);
+});
+
+// All that Rust hands to the page: the frame, the buffers and the counts.
+const everything = w => {
+  const at = (id, bytes) => Buffer.from(w.memory.buffer, w.ptr(id), bytes);
+  const {PTR_VERTICES, PTR_CONTACT, PTR_PROBES, PTR_LAMPS, PTR_FILL, PTR_ALBEDO, VERTEX_STRIDE} = layout;
+  return {frame: [...frameOf(w)], hud: w.weapon_hud(), scope: w.weapon_scope(1), boost: w.boost_time(), lamps: w.broken_lights(),
+    bolts: w.projectile_count(), vertices: w.mesh_count(),
+    ...Object.fromEntries(Object.entries({mesh: [PTR_VERTICES, w.mesh_count() * VERTEX_STRIDE * 4], contact: [PTR_CONTACT, 65536],
+      probes: [PTR_PROBES, 65536], baked: [PTR_LAMPS, 4096], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536]})
+      .map(([k, [id, n]]) => [k, createHash('sha256').update(at(id, n)).digest('hex')]))};
+};
+
+test('suit: at 0 HP the controls stop, and after 2 s the level is a new game', () => {
+  // Break the third lamp on the right, both doors and the pickup, spend energy
+  // and turn: nothing of that outlives the restart.
+  const lamp = newGame(256), [x, y, z] = [0, 1, 2].map(k => lamp.light_at(3, k));
+  const turn = [Math.atan2(x, 10 - z), -Math.atan2(y - 1.65, Math.hypot(x, 10 - z))];
+  const script = [['look', ...turn, 1], ['event', 3, 10], ['event', 2, 3200], ['look', -turn[0], -turn[1], 3300],
+    ...TO_PICKUP.map(a => [...a.slice(0, -1), a.at(-1) + 4000]), hit(24000), hit(24100, 60), ['walk', 0, -1, 0, 24200], ['walk', 0, 0, 0, 24700],
+    ['look', .5, .1, 24800], ['select', 0, 24850], hit(25000, 1000)];
+  // The restart falls on the tick 240 after the last hit.
+  const died = Math.floor(25000 * .12), born = tick(died + 240);
+  const played = frames => {
+    const w = newGame(256), seen = {events: 0, restarts: 0}, actions = [...script,
+      // Refused while down, and nothing hurts any more.
+      ['walk', 4, 0, 0, 25100], ['look', 1, 0, 25200], ['event', 1, 25300], ['interact', 25400], hit(25500), ['select', 1, 25600], ['walk', 0, 0, 0, 25700]];
+    const F = frameOf(w);
+    w.draw(0);
+    for (const at of [...new Set([...frames(born - 2), 25001, 25900, born - .1, born])].sort((a, b) => a - b)) {
+      while (actions.length && actions[0].at(-1) <= at) act(w, actions.shift());
+      w.draw(at);
+      seen.events |= F[SUIT_EVENTS];
+      seen.restarts += !!(F[WORLD_CHANGES] & RESTARTED);
+      if (at == 25001) seen.fell = everything(w);
+      if (at == 25900) seen.down = [F[HEALTH], F[DOWN], w.mesh_count(), w.weapon_hud(), F[16], F[18]];
+    }
+    return {w, seen};
+  };
+  for (const frames of FRAMES) {
+    const {w, seen} = played(frames);
+    assert.deepEqual([seen.restarts, seen.events], [1, 13], 'one restart; broken, lost and restored, never ready');
+    assert.equal(seen.fell.lamps, 1 << 3, 'the lamp broke');
+    assert.deepEqual([seen.down[0], seen.down[2], seen.down[3]], [0, seen.fell.vertices, seen.fell.hud]);
+    assert.deepEqual([seen.down[4], seen.down[5]], [seen.fell.frame[16], seen.fell.frame[18]], 'nobody walks');
+    assert.ok(seen.down[1] > .4 && seen.down[1] < .5);
+    // The same as a new game, now and after the same play.
+    const other = newGame(256);
+    other.draw(0);
+    for (const [at, ...acts] of [[1], [900, ['event', 1, 500]], [6000, ['walk', 4, 0, 0, 1000], ['interact', 1200]]]) {
+      for (const a of acts) act(w, [...a.slice(0, -1), born + a.at(-1)]), act(other, a);
+      w.draw(born + at);
+      other.draw(at);
+      const [restarted, begun] = [everything(w), everything(other)];
+      restarted.frame[WORLD_CHANGES] = begun.frame[WORLD_CHANGES] = 0;
+      assert.deepEqual(restarted, begun, at + ' ms after the start');
+    }
+  }
+});

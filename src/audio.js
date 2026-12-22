@@ -1,10 +1,11 @@
 /* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD */
 export function createAudio(e) {
-  let music, height = 0, direction = 0, context, buffers, charging, muted = false;
-  const voices = new Set();
+  let height = 0, direction = 0, context, buffers, charging, muted = false;
+  // The music and the breathing play beside the four voices.
+  const voices = new Set(), loops = [];
 
   function stop(source) {
-    if (!source || source != music && !voices.has(source)) return;
+    if (!source || !loops.includes(source) && !voices.has(source)) return;
     if (source == charging) charging = null;
     if (context.state != 'running') return source.stop();
     if (source.fading) return;
@@ -16,7 +17,7 @@ export function createAudio(e) {
   }
 
   function silence() {
-    stop(music);
+    loops.forEach(stop);
     voices.forEach(stop);
   }
 
@@ -36,7 +37,7 @@ export function createAudio(e) {
       source.connect(source.volume).connect(context.destination);
       source.loop = loop;
       source.onended = () => {
-        if (source == music) music = null;
+        if (loops.includes(source)) loops[loops.indexOf(source)] = null;
         voices.delete(source);
       };
       source.start();
@@ -74,9 +75,12 @@ export function createAudio(e) {
         if (context.state != 'running') context.resume().catch(() => {});
       } catch {}
     },
-    frame(lift) {
-      if (!music && !document.hidden && document.hasFocus()) music = play(-1, true);
-      const next = Math.sign(lift - height);
+    // low is whether health is, and restarted whether the lift jumped back.
+    frame(lift, low, restarted) {
+      if (!document.hidden && document.hasFocus()) loops[0] ??= play(-1, true);
+      if (low) loops[1] ??= play(11, true);
+      else stop(loops[1]);
+      const next = restarted ? 0 : Math.sign(lift - height);
       if (next && next != direction) play(next > 0 ? 3 : 4);
       height = lift;
       direction = next;

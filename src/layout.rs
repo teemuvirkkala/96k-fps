@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 152;
+pub const FRAME_LEN: usize = 158;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -18,12 +18,23 @@ pub const HIT_Z: usize = 72;
 pub const WORLD_CHANGES: usize = 73;
 pub const DOOR_DAMAGE: usize = 74;
 pub const DOOR_ORIGINS: usize = 76;
-pub const FRAME_CLIP_START: usize = 80; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
+pub const HEALTH: usize = 80; // hit points left; 0 while the suit is down
+pub const SHIELD: usize = 81; // charge from 0 to 1, ready at 1
+pub const SUIT_EVENTS: usize = 82; // SHIELD_* and HEALTH_* since the last frame
+pub const HURT_RIGHT: usize = 83; // where the last hit came from, against the view
+pub const HURT_AHEAD: usize = 84;
+pub const DOWN: usize = 85; // progress from 0 HP to the restart
+pub const FRAME_CLIP_START: usize = 86; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
 pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when a light needs more boxes
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
 pub const PROBES_CHANGED: usize = 4;
 pub const CONTACT_CHANGED: usize = 8;
+pub const RESTARTED: usize = 16; // the level started again, all of the above included
+pub const SHIELD_BROKEN: usize = 1; // the page plays one cue per bit, in this order
+pub const SHIELD_READY: usize = 2;
+pub const HEALTH_LOST: usize = 4;
+pub const HEALTH_RESTORED: usize = 8;
 pub const PTR_ALBEDO: usize = 0;
 pub const PTR_NORMALS: usize = 1;
 pub const PTR_VERTICES: usize = 2;

@@ -73,7 +73,7 @@ export function functionLabel(name) {
   if (/world/.test(name)) return 'World construction';
   if (/^init$|lighting/.test(name)) return 'Init and lighting';
   if (/cue|synth/.test(name)) return 'Synth and cues';
-  if (/gameplay|weapon_|projectile|shoot|look|aim_|interact|boost|trace/.test(name)) return 'Gameplay';
+  if (/gameplay|health|hurt|weapon_|projectile|shoot|look|aim_|interact|boost|trace/.test(name)) return 'Gameplay';
   return 'Simulation and shared code';
 }
 

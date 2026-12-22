@@ -15,7 +15,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
     PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
-  assert.equal(layout.FRAME_LEN, 152);
+  assert.equal(layout.FRAME_LEN, 158);
   assert.equal(layout.FRAME_VIEW_START, 0);
   assert.equal(layout.FRAME_ROW_STRIDE, 4);
   assert.equal(layout.FRAME_EYE_LEN, layout.FRAME_ROW_STRIDE);
@@ -27,11 +27,15 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.HIT_Z, layout.WORLD_CHANGES - 1);
   assert.equal(layout.DOOR_DAMAGE, layout.WORLD_CHANGES + 1);
   assert.equal(layout.DOOR_DAMAGE + 2, layout.DOOR_ORIGINS);
-  assert.equal(layout.DOOR_ORIGINS + 4, layout.FRAME_CLIP_START);
+  assert.equal(layout.DOOR_ORIGINS + 4, layout.HEALTH);
+  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'FRAME_CLIP_START'].map((k) => layout[k]),
+    [80, 81, 82, 83, 84, 85, 86]);
   // Three rows per light slot and clip box end the frame, so build.rs can grow it.
   assert.equal(layout.FRAME_CLIP_LEN, 3 * 6 * layout.FRAME_ROW_STRIDE);
   assert.equal(layout.FRAME_CLIP_START + layout.FRAME_CLIP_LEN, layout.FRAME_LEN);
-  assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED], [1, 2, 4, 8]);
+  assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED, layout.RESTARTED], [1, 2, 4, 8, 16]);
+  // The page plays one cue per bit, in this order.
+  assert.deepEqual([layout.SHIELD_BROKEN, layout.SHIELD_READY, layout.HEALTH_LOST, layout.HEALTH_RESTORED], [1, 2, 4, 8]);
   assert.equal(layout.DOOR_HEIGHT + 1, layout.DOOR_ACTION);
   assert.equal(layout.DOOR_ACTION + 1, layout.HIT_X);
   assert.equal(layout.HIT_X + 1, layout.HIT_Y);
@@ -74,8 +78,8 @@ test('GLSL takes counts as ints and measures as floats, and other names stay', (
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {
   const valid = source.trimEnd();
   assert.throws(() => readLayout(valid + '\npub const FRAME_LEN: usize = 65;'), /Duplicate/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 152;', 'pub const FRAME_LEN = 72;')), /Malformed/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 152;\n', '')), /Missing/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 158;', 'pub const FRAME_LEN = 72;')), /Malformed/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 158;\n', '')), /Missing/);
   assert.throws(() => readLayout(valid + '\npub const EXTRA: usize = 1;'), /Unknown/);
   assert.throws(() => readLayout(valid + '\npub const FOCAL: f32 = 1.5;'), /Duplicate/);
   assert.throws(() => readLayout(valid.replace('pub const FOCAL: f32 = 1.43;\n', '')), /Missing.*FOCAL/);

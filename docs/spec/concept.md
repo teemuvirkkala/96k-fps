@@ -119,6 +119,9 @@ timestamp and advances the game to it in ticks of 1/120 s, so play does not depe
 frame rate. Frames draw between the last two ticks. JavaScript tells Rust when the game pauses
 and resumes, and its own clock only drives cosmetic effects.
 
+Rust also keeps the player's health and the shield. The page draws them on the gun, never on
+a HUD, and at 0 HP the level starts again in place ([ADR-0087](../adr/0087-diegetic-health.md)).
+
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
 

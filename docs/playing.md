@@ -50,6 +50,17 @@ turns from amber to red-orange. Releasing early cancels the charge at no cost, a
 and losing focus. Damage, piercing and armor are in the
 [concept](spec/concept.md#one-gun-and-its-attachments).
 
+## Health and shield
+
+The gun's display shows both, and so does the lens while the scope is up. Nothing else on the page
+does.
+
+- **Health:** ten cells of 10 hit points. At 30 or less they turn red and you hear yourself breathe.
+- **Shield:** the wider block beside them. A full one absorbs one hit of any size and empties. It is
+  ready again eight seconds after the last hit, and every hit starts the wait again.
+- **At zero** the view sinks, the display goes dark, and after two seconds the level starts again
+  from its beginning.
+
 ## World
 
 - **Cargo:** High Power vaporizes an orange box and the load on top of it.
@@ -59,6 +70,8 @@ and losing focus. Damage, piercing and armor are in the
 - **Freight terminal:** past the cargo bay, the main route crosses the cargo hall to the vault.
   The maintenance route climbs to a tunnel above it and comes back down before the vault.
 - **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
+- **Health:** the blue cross at the end of the maintenance route restores 50 hit points, once. It
+  stays where it is while you are at full health.
 
 ## Pause menu
 

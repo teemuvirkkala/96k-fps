@@ -50,6 +50,7 @@ export function drive(raw, now = 0) {
     pause: (at = now) => { raw.pause(to(at)); paused = true; },
     resume: (at = now) => { raw.resume(to(at)); paused = false; },
     weapon_event: (kind, at = now) => raw.weapon_event(kind, to(at)),
+    hurt: (damage, x, y, at = now) => raw.hurt(damage, x, y, to(at)),
     weapon_select: (slot, at = now) => raw.weapon_select(slot, to(at)),
   };
 }

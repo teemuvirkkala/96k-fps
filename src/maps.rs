@@ -47,8 +47,8 @@ pub const BAND: i32 = 60;
 pub const HEADROOM: i32 = 200;
 /// A `fill` leaves a free stretch shorter than this empty.
 pub const MIN_STRETCH: i32 = 20;
-/// A boost's reserved space: the body standing on it.
-pub const BOOST_SPACE: [i32; 3] = [100, 100, 180];
+/// A pickup's reserved space: the body standing on it.
+pub const PICKUP_SPACE: [i32; 3] = [100, 100, 180];
 pub const DECOR_VERSION: i16 = 3;
 /// The default lamp of a room without themed lights.
 pub const LAMP: Emitter =
@@ -499,6 +499,8 @@ pub enum ObjectDef {
     Door { port: String, durability: Durability },
     /// A speed boost pickup.
     Boost { room: String, at: [i32; 3] },
+    /// A health pickup.
+    Health { room: String, at: [i32; 3] },
     /// A cargo box standing on `at` with its [X, Y, Z] size. Without a
     /// durability it is static. `bevel` chamfers its vertical edges.
     Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability>, bevel: bool },
@@ -1741,10 +1743,10 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                         _ => None,
                     }
                 }
-                Some("boost") => {
+                Some(kind @ ("boost" | "health")) => {
                     let room = p.string("room", e);
                     let at = p.triple("at", e);
-                    room.zip(at).map(|(room, at)| ObjectDef::Boost { room, at })
+                    room.zip(at).map(|(room, at)| if kind == "boost" { ObjectDef::Boost { room, at } } else { ObjectDef::Health { room, at } })
                 }
                 Some("cargo") => {
                     let room = p.string("room", e);
@@ -1783,7 +1785,7 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                     }
                 }
                 Some(other) => {
-                    e.at(file, &p.field("kind"), format!("unknown kind `{other}`: door, boost, cargo or weapon"));
+                    e.at(file, &p.field("kind"), format!("unknown kind `{other}`: door, boost, health, cargo or weapon"));
                     None
                 }
                 None => None,
@@ -2089,6 +2091,7 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
         let o = match o {
             ObjectDef::Door { port: p, durability } => ObjectDef::Door { port: port(p), durability: *durability },
             ObjectDef::Boost { room, at } => ObjectDef::Boost { room: name(room), at: *at },
+            ObjectDef::Health { room, at } => ObjectDef::Health { room: name(room), at: *at },
             ObjectDef::Cargo { room, at, size, breakable, bevel } => {
                 ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable, bevel: *bevel }
             }
@@ -2106,6 +2109,7 @@ pub enum ObjectKind {
     Boost,
     Cargo,
     Weapon,
+    Health,
 }
 
 /// A resolved object in world space.
@@ -2127,6 +2131,30 @@ pub struct Object {
     pub weapon: Option<usize>,
     /// Whether cargo has 2 cm chamfers on its vertical edges.
     pub bevel: bool,
+}
+
+impl Object {
+    fn pickup(&self) -> bool {
+        matches!(self.kind, ObjectKind::Boost | ObjectKind::Health)
+    }
+
+    /// World bounds of everything but a door.
+    fn space(&self) -> [i32; 6] {
+        let ([x, y, z], [w, l, h]) = (self.at, self.size);
+        [x - w / 2, y - l / 2, z, x - w / 2 + w, y - l / 2 + l, z + h]
+    }
+}
+
+/// The space kept free in front of opening `o` in a room of `volume`.
+fn doorway(volume: &[i32; 6], o: &graph::Opening) -> [i32; 6] {
+    let (n, c, w) = (o.face.normal(), o.center, o.width / 2);
+    let span = |k: usize| match n[k] {
+        1 => [volume[k + 3] - KEEP, volume[k + 3]],
+        -1 => [volume[k], volume[k] + KEEP],
+        _ => [c[k] - w, c[k] + w],
+    };
+    let ([x0, x1], [y0, y1]) = (span(0), span(1));
+    [x0, y0, c[2], x1, y1, c[2] + o.height]
 }
 
 /// A compiled map: the graph of src/graph.rs, one decoration seed per room
@@ -2452,7 +2480,7 @@ impl Catalog {
                         }
                     }
                 }
-                ObjectDef::Boost { room, at: local } | ObjectDef::Cargo { room, at: local, .. } | ObjectDef::Weapon { room, at: local, .. } => {
+                ObjectDef::Boost { room, at: local } | ObjectDef::Health { room, at: local } | ObjectDef::Cargo { room, at: local, .. } | ObjectDef::Weapon { room, at: local, .. } => {
                     let Some(r) = room_of(room) else {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
@@ -2466,7 +2494,8 @@ impl Catalog {
                                 continue;
                             }
                         },
-                        _ => (ObjectKind::Boost, [0; 3], None, None),
+                        ObjectDef::Health { .. } => (ObjectKind::Health, PICKUP_SPACE, None, None),
+                        _ => (ObjectKind::Boost, PICKUP_SPACE, None, None),
                     };
                     if size.iter().any(|&n| n < 0) || (kind == ObjectKind::Cargo && size.iter().any(|&n| n <= 0)) {
                         e.at(&field("size"), "", format!("{size:?} must be positive"));
@@ -2483,6 +2512,17 @@ impl Catalog {
             };
             objects.push(object);
             fields.push(field("at"));
+        }
+        // A pickup leaves every doorway, crate and other pickup free.
+        for (i, o) in objects.iter().enumerate().filter(|(_, o)| o.pickup()) {
+            let r = &graph.rooms[o.index];
+            let doorway = r.openings.iter().map(|&k| &graph.openings[k]).find(|k| k.connector.is_some() && overlaps(&doorway(&r.volume(), k), &o.space()));
+            let object = objects.iter().enumerate().find(|(j, p)| *j != i && (p.kind == ObjectKind::Cargo || p.pickup()) && overlaps(&p.space(), &o.space()));
+            let what = doorway.map(|k| format!("blocks the doorway `{}`", k.name)).or_else(|| object.map(|(_, p)| format!("overlaps object `{}`", p.id)));
+            if let Some(what) = what {
+                let [w, l, h] = o.size;
+                e.at(&fields[i], "", format!("`{}` {what}: it needs {w} × {l} × {h} cm", o.id));
+            }
         }
         // Cargo on breakable cargo breaks with it, so none is left in the air.
         for i in 0..objects.len() {
@@ -2766,21 +2806,10 @@ impl Catalog {
                 if o.connector.is_none() {
                     continue;
                 }
-                let n = o.face.normal();
-                let (c, w) = (o.center, o.width / 2);
-                let span = |k: usize| match n[k] {
-                    1 => [v[k + 3] - KEEP, v[k + 3]],
-                    -1 => [v[k], v[k] + KEEP],
-                    _ => [c[k] - w, c[k] + w],
-                };
-                let ([x0, x1], [y0, y1]) = (span(0), span(1));
-                keep.push(Keep { space: [x0, y0, c[2], x1, y1, c[2] + o.height], why: format!("blocks the doorway `{}`", o.name), doorway: true });
+                keep.push(Keep { space: doorway(&v, o), why: format!("blocks the doorway `{}`", o.name), doorway: true });
             }
             for o in objects.iter().filter(|o| o.kind != ObjectKind::Door && o.index == h) {
-                let size = if o.kind == ObjectKind::Boost { BOOST_SPACE } else { o.size };
-                let lo = [o.at[0] - size[0] / 2, o.at[1] - size[1] / 2, o.at[2]];
-                let space = [lo[0], lo[1], lo[2], lo[0] + size[0], lo[1] + size[1], lo[2] + size[2]];
-                keep.push(Keep { space, why: format!("overlaps object `{}`", o.id), doorway: false });
+                keep.push(Keep { space: o.space(), why: format!("overlaps object `{}`", o.id), doorway: false });
             }
             let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
             Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, outer: r.outer(), band: [true, true], shell: r.shell, keep, corridor: false }
@@ -3136,7 +3165,7 @@ impl Compiled {
         writeln!(s, "SEEDS   {}", seeds.join(" ")).unwrap();
         for o in &self.objects {
             let v = |p: [i32; 3]| format!("({},{},{})", p[0], p[1], p[2]);
-            let kind = ["DOOR", "BOOST", "CARGO", "WEAPON"][o.kind as usize];
+            let kind = ["DOOR", "BOOST", "CARGO", "WEAPON", "HEALTH"][o.kind as usize];
             let index = if o.kind == ObjectKind::Door { "opening" } else { "room" };
             match o.weapon {
                 Some(w) => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  mode={}", o.id, o.index, v(o.at), self.weapons[w].id),
@@ -3714,6 +3743,14 @@ pub(crate) mod tests {
             &[("depot.json", "\"weapon\":\"launcher\",\"room\":\"service/b\",\"at\":[0,200,0]", "\"weapon\":\"launcher\",\"room\":\"service/b\",\"at\":[0,400,0]")],
             "maps/depot.json: objects[2].at: [0, 400, 0] is outside room `service/b`",
         );
+        // The body on a health pickup or a boost needs a clear metre.
+        let health = |at: &str| format!("\"objects\":[{{\"id\":\"health\",\"kind\":\"health\",\"room\":\"cargo\",\"at\":{at}}},");
+        let rejected = |at: &str, expected: &str| rejects(&[("depot.json", "\"objects\":[", &health(at))], &format!("maps/depot.json: objects[0]{expected}"));
+        rejected("[-560,0,0]", ".at: [-560, 0, 0] is outside room `cargo`");
+        rejected("[0,520,0]", ".at: `health` blocks the doorway `n`: it needs 100 × 100 × 180 cm");
+        rejected("[300,100,0]", ".at: `health` overlaps object `crate`: it needs 100 × 100 × 180 cm");
+        rejected("[0,0]", ".at: expected [x, y, z] in centimetres");
+        rejected("[0,0,0],\"hp\":50", ".hp: unknown field");
     }
 
     #[test]

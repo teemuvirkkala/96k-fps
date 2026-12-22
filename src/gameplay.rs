@@ -290,6 +290,9 @@ pub fn muzzle(slot: usize, aspect: f32, narrow: bool, scope: f32) -> (f32, f32) 
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
     let now = advance_to(at);
+    if down() {
+        return ANSWER_IGNORED;
+    }
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
     let (answer, shot) = unsafe { (&mut *(&raw mut WEAPON)).event(kind, now) };
     if let Some(shot) = shot {
@@ -302,7 +305,7 @@ pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
 pub extern "C" fn weapon_select(slot: usize, at: f64) -> bool {
     let now = advance_to(at);
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
-    unsafe { (&mut *(&raw mut WEAPON)).select(slot, now) }
+    !down() && unsafe { (&mut *(&raw mut WEAPON)).select(slot, now) }
 }
 
 /// Scope progress (field 0) or zoom (field 1) now, for drawing.
@@ -365,9 +368,9 @@ impl Player {
         self.within([d[0] - 0.4, d[1] - 2.4, d[2]], [d[3] + 0.4, d[4] + 2.4, d[5]]) && !self.under_door(d)
     }
 
-    /// The feet within 80 cm of a boost's base and the body overlapping it
+    /// The feet within 80 cm of a pickup's base and the body overlapping it
     /// in height (#156): a body on another floor never collects it.
-    pub(super) fn touches_boost(&self, [x, y, z]: Vec3) -> bool {
+    pub(super) fn touches_pickup(&self, [x, y, z]: Vec3) -> bool {
         self.within([x - 0.8, y - 0.8, z + 0.3], [x + 0.8, y + 0.8, z + 1.])
     }
 }
@@ -406,7 +409,7 @@ mod tests {
     fn the_boost_is_collected_only_from_its_own_floor() {
         let boost = ENTITIES.iter().find(|s| s.kind == Kind::Boost).map(|s| Entity::new(s).at).unwrap();
         assert!(boost[2] >= 4., "the boost stands in the upper store");
-        let touches = |dx: f32, dz: f32| Player { pos: [boost[0] + dx, boost[1], boost[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. }.touches_boost(boost);
+        let touches = |dx: f32, dz: f32| Player { pos: [boost[0] + dx, boost[1], boost[2] + dz], vz: 0., airborne: false, yaw: 0., pitch: 0. }.touches_pickup(boost);
         assert!(touches(0., 0.) && touches(0.7, 0.));
         assert!(!touches(0.9, 0.));
         // Directly below on the lower floor, or above with feet past its top.
@@ -457,7 +460,7 @@ mod tests {
                 // fresh one.
                 Kind::Slab if s.armor == 3 => (300, 3),
                 Kind::Slab => (200, 2),
-                Kind::Boost => (0, entity::IMMUNE),
+                Kind::Boost | Kind::Health => (0, entity::IMMUNE),
             };
             assert_eq!((s.hp, s.armor), expected, "entity {i}: {s:?}");
             // The table's order: a crate directly follows what carries it.

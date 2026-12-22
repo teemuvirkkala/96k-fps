@@ -121,6 +121,16 @@ test('one loop survives shot bursts, fades on pause and waits for unlock', t => 
   for (let i = 0; i < 20; i++) audio.shot(i % 2 ? 2 : 0);
   assert.equal(nodes.filter(n => !n.stopped).length, 5);
   assert.ok(nodes[0].loop && !nodes[0].stopped);
+  // Low health breathes beside the music and the voices; the lift jumping back
+  // at a restart is silent.
+  audio.frame(0, true);
+  audio.frame(3, true, true);
+  assert.equal(nodes.length, 24);
+  assert.ok(nodes[23].loop && !nodes[23].stopped);
+  audio.frame(3);
+  assert.ok(nodes[23].stopped && !nodes[0].stopped);
+  nodes.pop();
+  audio.frame(0, false, true);
   audio.trigger(8);
   assert.ok(nodes.every(n => n.stopped));
   audio.unlock();

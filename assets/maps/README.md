@@ -146,11 +146,12 @@ at most 32 rooms. Assemblies cannot contain assemblies or be mirrored.
 | Kind | Fields |
 |---|---|
 | `door` | `port` (a connected `room.port`), optional `hp` (1–300, default 300) and `armor` (0–15, default 2) or `reinforced` (armor 3) |
-| `boost` | `room`, `at` |
+| `boost`, `health` | `room`, `at` |
 | `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2), optional `bevel` (0 or 2 cm off its vertical edges, default 0) |
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
-`at` is in the room's frame, and objects must stay inside the room. A hit does full damage if its
+`at` is in the room's frame, and objects must stay inside the room. A boost or health pickup needs
+100 × 100 × 180 cm clear of cargo, other pickups and the 100 cm in front of each doorway. A hit does full damage if its
 piercing is at least the armor and none otherwise
 ([ADR-0072](../../docs/adr/0072-entity-table.md)). Cargo on a breakable crate breaks with it, so
 it must be breakable too and fit on the crate's top.
@@ -244,7 +245,7 @@ overlap earlier details and run into a vault's arch.
 
 - Stay inside the clear volume, which in a vault reaches the flared walls.
 - Keep out of the 100 cm in front of each connected doorway and at either end of a corridor.
-- Do not overlap a door, cargo, a boost (100 × 100 × 180 cm) or an earlier detail.
+- Do not overlap a door, cargo, a boost or health pickup (100 × 100 × 180 cm) or an earlier detail.
 - A solid box stands within 60 cm of a wall (a corridor's sides) or starts at least 200 cm above
   the floor.
 

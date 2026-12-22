@@ -2,7 +2,7 @@
 // the vaporization of a destroyed object. game.js reports what Rust's bolts
 // did, and renderer.js draws from the fields.
 export function createEffects() {
-  let hitUntil = 0, hitPower = 0;
+  let hitUntil = 0, hitPower = 0, brokenAt = -1e9, hurtAt = -1e9, side = [0, 0];
   const effects = {
     // The shards of each broken lamp, oldest first: {age, pos}.
     glass: [],
@@ -22,6 +22,23 @@ export function createEffects() {
     hit(now, damage) {
       hitUntil = now + 150;
       hitPower = Math.min(1, damage / 100);
+    },
+    // The suit took a hit from `right` and `ahead` of the view.
+    struck(now, broken, ...from) {
+      if (broken) brokenAt = now;
+      else hurtAt = now;
+      side = from;
+    },
+    // For post.frag: the side of the hit and the ripple's strength, negative
+    // for a steady tint.
+    ripple(now, reduced) {
+      const left = Math.max(0, 1 - (now - brokenAt) / 700);
+      return [...side, left && reduced ? -.6 : left];
+    },
+    // How far the view is knocked, in half screens.
+    jolt(now, reduced) {
+      const left = reduced ? 0 : Math.max(0, 1 - (now - hurtAt) / 260);
+      return side.map((v, i) => (i ? -.05 : .05) * v * left * left);
     },
     flash: (now) => Math.max(0, (hitUntil - now) / 150) * (1 + hitPower * 5),
   };

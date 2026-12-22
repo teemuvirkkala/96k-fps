@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'ab6c86736f092154d5a26c288f1dcbb7ad6fcb9f9174ee0df6f14e456ef6ac91';
+const GOLDEN = '4598656d554183514b9a30fdea2b665769bd0b86a68e80596024a961e50201d6';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -64,7 +64,7 @@ test('shared layout constants fold into production JS without runtime metadata',
   for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'CLIP_STRIDE', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,224\)/); // 152, plus a second clip box for six lights
+  assert.match(js, /new Float32Array\([^;]+,230\)/); // 158, plus a second clip box for six lights
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
@@ -185,9 +185,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: 'bb4ed1609eed7f48ebec893a040e1a2b58e827f2ed70cfa619e8e1c18d147153',
+  256: '3840e3b2f6519451fd06eedba8aef116315f86ed17e72129b559d0944feb258f',
   512: GOLDEN,
-  1024: '6aa0085c8bf1f7168504b573961f97f92deeecaa0e252becf227df42ed424f08',
+  1024: '6f106e7707b56ce6759354df8d1da2fe8232c853be820a87f8661e60566bc139',
 };
 
 const contentHash = (e, nv, side) => {

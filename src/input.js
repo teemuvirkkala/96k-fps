@@ -157,7 +157,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   rotate.onclick = landscape;
   const input = {
     startup: add('p', menu),
-    audio, touches, count: 30, capacity: 30, cooling: 0, slot: 0,
+    audio, touches, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,
     light: false, inspect: false, hud: true, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get paused() { return menu.open || !rotate.hidden || away || !!document.hidden; },
     setDoorPrompt(value) {
@@ -178,6 +178,14 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       if (status.textContent != text) status.textContent = text;
       return charge;
     },
+  };
+  // Rust started the level again, with the first weapon and every switch off.
+  input.restart = () => {
+    abort();
+    input.slot = 0;
+    input.light = input.inspect = highPower = scopeHeld = false;
+    input.dirty = true;
+    labels();
   };
   // Rust's clock stops while anything pauses the game, and hears each change once.
   function sync() {

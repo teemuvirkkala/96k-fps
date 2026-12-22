@@ -62,15 +62,36 @@ export function createOverlay(c, e, gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  // value is the big number, note the small one and level fills the bar.
-  function drawPanel(value, note, level, ink, noteInk, barInk) {
-    const key = [value, note, level, ink, noteInk, barInk].join();
-    if (key == drawn) return;
+  // Ten cells of 10 HP, red when three or fewer are left, and the shield's wider
+  // block: solid when it is ready, else an outline with up to seven of eight
+  // steps (ADR-0087). k is the size of a unit.
+  function drawSuit(c, x, y, k, cells, shield) {
+    const fill = (ink, a, b, w, h) => {
+      c.fillStyle = ink;
+      c.fillRect(x + a * k, y + b * k, w * k, h * k);
+    };
+    for (let i = 0; i < 10; i++) fill(i < cells ? cells < 4 ? hot : accent : '#264447', i * 3.5, 0, 2.4, 10);
+    fill('#9FF', 36.5, 0, 14.5, 10);
+    if (shield == 8) return;
+    fill('#0B1618', 37.3, .8, 12.9, 8.4);
+    for (let i = 0; i < shield; i++) fill('#9FF', 38 + i * 1.7, 1.6, 1, 6.8);
+  }
+  // value is the big number, note the small one and level fills the bar. cells
+  // are 0 while the suit is down, and so is the display.
+  function drawPanel(cells, shield, value, note, level, ink, noteInk, barInk) {
+    const key = cells && [...arguments].join();
+    if (key === drawn) return;
     drawn = key;
     // 112 x 48 units.
     p.setTransform(4, 0, 0, 4, 0, 0);
     p.fillStyle = '#0B1618';
     p.fillRect(0, 0, 112, 48);
+    if (cells) drawReadout(cells, shield, value, note, level, ink, noteInk, barInk);
+    gl.activeTexture(gl.TEXTURE10);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, panel);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  function drawReadout(cells, shield, value, note, level, ink, noteInk, barInk) {
     p.fillStyle = '#132528';
     for (let y = 1; y < 48; y += 2) p.fillRect(0, y, 112, 1);
     p.font = 'bold 36px monospace';
@@ -80,17 +101,12 @@ export function createOverlay(c, e, gl) {
     p.fillText(value, 5, 32);
     p.fillStyle = noteInk;
     p.font = 'bold 16px monospace';
-    p.fillText(note, 57, 20);
-    p.fillStyle = '#477476';
-    p.fillRect(57, 26, 50, 1.5);
-    for (let i = 0; i < 6; i++) p.fillRect(57 + i * 9.7, 27, 1.5, i % 5 ? 3 : 5);
+    p.fillText(note, 56, 17);
+    drawSuit(p, 56, 23, 1, cells, shield);
     for (let i = 0; i < 16; i++) {
       p.fillStyle = i < level ? barInk : '#264447';
       p.fillRect(5 + i * 6.4, 37, 5, 7);
     }
-    gl.activeTexture(gl.TEXTURE10);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, panel);
-    gl.generateMipmap(gl.TEXTURE_2D);
   }
   // Phones and narrow windows move the gun in. src/gameplay.rs places the
   // launch muzzle with the same layout.
@@ -120,7 +136,7 @@ export function createOverlay(c, e, gl) {
   }
   // T is the switch's progress from 0 to 1 and scope how far the scope is raised.
   // count and capacity are the active mode's displayed shots.
-  function drawGun(w, h, {inspect, light: lit, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0, hud = true}, recoil, reduced) {
+  function drawGun(w, h, {inspect, light: lit, count: shots = 30, capacity = 30, cooling = 0, charge, morph: T = 1, scope = 0, range = 0, hud = true, cells = 10, shield = 8}, recoil, reduced) {
     if (overlay.width != w || overlay.height != h) {
       overlay.width = w;
       overlay.height = h;
@@ -155,8 +171,11 @@ export function createOverlay(c, e, gl) {
       g.fillRect(-1.5, -1.5, 3, 3);
       g.font = 'bold 15px monospace';
       g.fillStyle = cooling ? hot : accent;
-      g.fillText(cooling ? 'COOL' : shown + ' / ' + capacity, 36, 150);
-      g.fillText(range.toFixed(1) + ' M', 36, -140);
+      if (cells) {
+        g.fillText(cooling ? 'COOL' : shown + ' / ' + capacity, 36, 150);
+        g.fillText(range.toFixed(1) + ' M', 36, -140);
+        drawSuit(g, 36, 160, 2.2, cells, shield);
+      }
       return [0, 0];
     }
     const a = inspect ? 0.32 : GUN_TURN,
@@ -177,7 +196,7 @@ export function createOverlay(c, e, gl) {
     contact[1] = (inspect ? 23 : 18) * scale / h;
     // Without a charge the bar shows the shots left.
     const colour = charge ? hot : accent, left = !charges && !cooling;
-    drawPanel(shown, cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%',
+    drawPanel(cells, shield, shown, cooling ? 'COOL' : !charges ? weapons[to].zoom + 'X' : charge == 1 ? 'READY' : Math.floor(charge * 100) + '%',
       Math.ceil((left ? shots / capacity : charge) * 16), cooling || shots * 5 <= capacity ? hot : accent, colour, left ? accent : hot);
     // Match gun.vert when positioning the label and plasma.
     function project(points) {

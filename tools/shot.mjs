@@ -86,6 +86,7 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
     ['stairs', [-1.5, -33.5, -Math.PI / 2, -.12]],
     ['upper-tunnel', [-18, -35, 0, .05, 4]],
     ['hidden-store', [-18.5, -45.5, -Math.PI / 2, .1, 4]],
+    ['health', [-17.6, -57, -.75, .2, 4]],
     ['ramp', [-16.5, -57.5, Math.PI / 2, .15, 4]],
     ['join', [0, -55, 0, .05]],
     ['vault', [0, -61, 0, .05]],
@@ -99,7 +100,9 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
     ['beam-far', [0, 10, 0, 0]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
   const shots = flashlight ? views.flatMap(([name, view]) => [[name + '-off', view], [name + '-on', view]]) : views;
-  for (const [name, view] of shots) {
+  // --view <name> takes one of them.
+  const one = process.argv.indexOf('--view'), chosen = one > 0 ? shots.filter(([name]) => name.startsWith(process.argv[one + 1])) : shots;
+  for (const [name, view] of chosen) {
     const crop = map ? [250, Math.round(height / 2 - 100), 600, 200] : [332, 182, 616, 330];
     const lamp = flashlight && name.endsWith('-on');
     if (lamp) await page.evaluate(() => onkeydown({code: 'KeyF'}));
@@ -118,6 +121,67 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
   server.close();
   if (failed) process.exit(1);
   process.exit(0);
+}
+
+// --suit: health and shield on the gun and in the lens, as suit-<viewport>-<state>.png.
+if (process.argv.includes('--suit')) {
+  // The page's build renames the exports (ADR-0071).
+  const {hurt} = JSON.parse(readFileSync(new URL('../target/exports.json', import.meta.url)));
+  await Promise.all([
+    ['desktop', {viewport: {width: 1280, height: 720}}],
+    ['phone', {...devices['Pixel 7 landscape']}],
+  ].map(async ([name, options]) => {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(180000);
+    page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
+    await page.addInitScript(holdFrames);
+    await page.addInitScript((name) => {
+      localStorage.maps = '256';
+      const start = WebAssembly.instantiate;
+      WebAssembly.instantiate = async (...args) => {
+        const made = await start(...args);
+        // From the right and a little ahead of the spawn.
+        globalThis.hurt = (damage) => made.instance.exports[name](damage, 5, -8, performance.now());
+        return made;
+      };
+    }, hurt);
+    await page.goto(base);
+    if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
+    await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
+    const key = (code) => page.evaluate((code) => onkeydown({code}), code);
+    const shot = async (state) => {
+      await page.screenshot({path: `${out}suit-${name}-${state}.png`});
+      console.log(`${out}suit-${name}-${state}.png`);
+    };
+    const hud = () => page.getByLabel('Show HUD').evaluate((box) => box.click());
+    await page.evaluate(() => draw(2));
+    await shot('100');
+    await page.evaluate(() => (hurt(1), draw(1)));
+    await shot('broken');
+    await page.evaluate(() => (hurt(70), draw(1)));
+    await shot('hit');
+    // Rust plays at most 250 ms a frame, so this is about three seconds later.
+    await page.evaluate(() => draw(12));
+    await shot('30');
+    await hud();
+    await page.evaluate(() => draw(1));
+    await shot('30-no-hud');
+    await key('Digit2');
+    await page.evaluate(() => draw(4));
+    await page.evaluate(() => (document.querySelector('canvas').onmousedown({button: 2, preventDefault() {}}), draw(3)));
+    await shot('30-lens-no-hud');
+    await hud();
+    await page.evaluate(() => draw(1));
+    await shot('30-lens');
+    await page.evaluate(() => (hurt(30), draw(4)));
+    await shot('0');
+    await page.evaluate(() => draw(6));
+    await shot('restarted');
+    await page.close();
+  }));
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
 }
 
 // Aim and inspect captures of every equipped mode: weapon-<viewport>-<slot>-<view>.png.

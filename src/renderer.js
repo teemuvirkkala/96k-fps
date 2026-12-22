@@ -14,7 +14,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const u = (s) => gl.getUniformLocation(P, s);
   const damage = u('W'), origins = u('T'), impact = u('J'), uV = u('V'), uE = u('E'), uL = u('L'), uH = u('H'), qH = gl.getUniformLocation(Q, 'H');
   const O = compileProgram(gl, PV, PF), uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
-      uK = gl.getUniformLocation(O, 'K');
+      uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
 
   const lamp = u('Y');
   const plasma = compileProgram(gl, BV, BF);
@@ -171,7 +171,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
     },
     // gun is the overlay with its posed weapon, lit whether the flashlight is
     // on, and projectiles Rust's rows of six floats, one per bolt in flight.
-    draw(w, h, now, zoom, lit, projectiles, gun) {
+    draw(w, h, now, zoom, lit, projectiles, gun, reduced) {
       for (let i = 0; i < LIGHT_COUNT; i++) {
         const row = FRAME_CLIP_START + i * CLIP_STRIDE, light = F[row + 11];
         // Skip an empty slot (-1) and a light without shadows.
@@ -200,7 +200,8 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       }
       gl.depthRange(.01, 1);
       view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
-      for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
+      const [jx, jy] = effects.jolt(now, reduced);
+      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
       gl.uniformMatrix4fv(uV, false, view);
       gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
       gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
@@ -265,6 +266,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
         pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
         pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
         pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
+        gl.uniform4f(uR, ...effects.ripple(now, reduced), F[DOWN]);
         pass(null, w, h, 6, 7, ...gun.contact, 2);
       }
     },

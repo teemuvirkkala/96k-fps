@@ -20,6 +20,8 @@ pub enum Kind {
     Slab,
     /// A speed boost. `state` is 1 once it is collected.
     Boost,
+    /// A health pickup. `state` as for a boost.
+    Health,
 }
 
 /// How much damage something takes, and the piercing a shot needs to do any.
