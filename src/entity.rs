@@ -1,4 +1,4 @@
-//! Entities (#232, ADR-0071): crates, lamps, doors and pickups in one table.
+//! Entities (#232, ADR-0072): crates, lamps, doors and pickups in one table.
 //! The host includes this file to write the level's `ENTITIES`, and Wasm
 //! copies them into the only game state they have. Only `core` is used.
 //!

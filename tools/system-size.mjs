@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {SourceMap} from 'node:module';
 import {createInflateRaw} from 'node:zlib';
 import {buildSync} from 'esbuild';
+import {OPTIMIZE} from './wasm.mjs';
 
 // Order matches docs/spec/concept.md. Each detail belongs to exactly one row.
 const systems = [
@@ -163,7 +164,7 @@ export async function attribute(payload, raw, labels) {
 
 export async function systemSize({options, at, jsBytes, wasm, raw, payload, html, budget}) {
   const named = execFileSync(at('node_modules/.bin/wasm-opt'), [
-    '-Oz', '-g', at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', '-',
+    ...OPTIMIZE, '-g', at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', '-',
   ]);
   const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes), wasmLabels(wasm, named));
   const counts = await attribute(payload, raw, labels);

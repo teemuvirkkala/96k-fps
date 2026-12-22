@@ -1,4 +1,4 @@
-# ADR-0071: Keep crates, lamps, doors and pickups in one entity table
+# ADR-0072: Keep crates, lamps, doors and pickups in one entity table
 
 **Status:** Accepted (#232). Replaces how [ADR-0038](0038-shot-damage.md) stores hit points and
 armor; its damage rule stays.
@@ -58,5 +58,5 @@ flag, so a map had exactly one, and its cargo could not break.
 - A test overwrites the frame output after every call and compares the game with an untouched one.
   100,000 frames of random play gave the same frame output, mesh, contact map and probes as
   0.38.4-alpha.
-- The page grows by 339 bytes. Starting the boost loops after the doors would save 25 of them but
+- The page grows by 309 bytes. Starting the boost loops after the doors saved only 25 more and would
   tie the rules to the table's order.

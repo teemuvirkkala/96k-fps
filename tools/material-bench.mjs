@@ -13,6 +13,7 @@ import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {OPTIMIZE, STRIP} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const arg = (name, fallback) => {
@@ -32,7 +33,7 @@ function build(dir, label) {
   });
   const out = join(target, 'game.opt.wasm');
   execFileSync(join(root, 'node_modules/.bin/wasm-opt'), [
-    '-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
+    ...OPTIMIZE, ...STRIP,
     join(target, 'wasm32-unknown-unknown/release/game.wasm'), '-o', out,
   ], {stdio: 'inherit'});
   return new WebAssembly.Module(readFileSync(out));

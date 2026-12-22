@@ -43,7 +43,7 @@ Y = −`plan.end`. The entry must have the doorway's width and height (300 ×
 370 cm), and its room must fit inside the bay's doorway wall. Cargo becomes
 static solid boxes, as validated. The page supports cargo and exactly one
 boost in the terminal. A door or weapon pickup fails the build.
-[ADR-0071](0071-entity-table.md) adds breakable cargo and any number of boosts.
+[ADR-0072](0072-entity-table.md) adds breakable cargo and any number of boosts.
 
 ### Generated constants
 

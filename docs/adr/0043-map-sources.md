@@ -52,7 +52,7 @@ and `npm run maps -- <dir>` copies the outputs.
 `<id>.objects` is i16 words: version, room count, object count; one seed per
 room; then per object its kind (0 door, 1 boost, 2 cargo), opening or room
 index, world position, world size and a reinforced flag
-(hit points, armor and mode since [ADR-0071](0071-entity-table.md)).
+(hit points, armor and mode since [ADR-0072](0072-entity-table.md)).
 
 ## Fixtures
 

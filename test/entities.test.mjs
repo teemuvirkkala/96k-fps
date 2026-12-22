@@ -8,7 +8,7 @@ import {readLayout} from '../tools/layout.mjs';
 
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 
-// The entity table (#232, ADR-0071) through the game's own exports.
+// The entity table (#232, ADR-0072) through the game's own exports.
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], LONGRAIL = [10, 1], CHARGED = [100, 2], HEAVY = [200, 3];
 const DOORWAY = 30.5; // the terminal's entry, 30.5 m north of the spawn's origin

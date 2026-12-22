@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
+import {exportNames} from '../tools/wasm.mjs';
+import {asPage, names, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
@@ -19,7 +21,7 @@ const raw = inflateRawSync(html.subarray(html.length - n));
 const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength).toString();
 const wasm = raw.subarray(3 + jsLength);
-const load = () => new WebAssembly.Instance(new WebAssembly.Module(wasm), {}).exports;
+const load = () => new WebAssembly.Instance(new WebAssembly.Module(readable(wasm)), {}).exports;
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
@@ -42,6 +44,16 @@ test('#bilinear can switch off cubic magnification in room.frag', () => {
 test('the payload unpacks into the JS and a wasm module that needs no imports', () => {
   assert.match(js, /WebAssembly\.instantiate/);
   assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(wasm)), []);
+});
+
+test('the page shortens every Wasm export name, and nothing else differs from dist/game.wasm', () => {
+  const built = readFileSync(new URL('../dist/game.wasm', import.meta.url));
+  assert.ok(readable(wasm).equals(built));
+  assert.deepEqual(exportNames(wasm), exportNames(built).map(name => names[name]));
+  for (const [name, short] of Object.entries(names)) {
+    assert.equal(short.length, 1, name);
+    assert.doesNotMatch(js, new RegExp(`\\.${name}\\b`));
+  }
 });
 
 test('shared layout constants fold into production JS without runtime metadata', () => {
@@ -539,7 +551,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1,
     requestAnimationFrame: callback => { tick = now => callback(clock = now); },
     W: wasm, Z: html.length,
-    WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: page}})})},
+    WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: asPage(page)}})})},
   });
   assert.equal(meshUploads, 1, 'initialization uploads the mesh once');
   meshUploads = 0;

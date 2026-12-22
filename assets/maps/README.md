@@ -127,7 +127,7 @@ Turn and move an assembly in place of a mirrored copy. `mirror` is not supported
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
 Cargo is static unless it is breakable. A hit does full damage if its piercing is at least
-the armor and none otherwise ([ADR-0071](../../docs/adr/0071-entity-table.md)). This crate
+the armor and none otherwise ([ADR-0072](../../docs/adr/0072-entity-table.md)). This crate
 breaks after six Longrail hits (damage 10, piercing 1), and Normal shots (piercing 0) never
 break it:
 
