@@ -33,5 +33,10 @@ opt-level = 2
 [profile.dev.build-override]
 opt-level = 2
 
+# The host tests lower and walk many maps: unoptimised they take minutes.
+# Debug assertions and overflow checks stay on.
+[profile.test]
+opt-level = 1
+
 [profile.test.build-override]
 opt-level = 2
