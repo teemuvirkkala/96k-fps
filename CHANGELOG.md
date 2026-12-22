@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.5-alpha
+
+- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0071](docs/adr/0071-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
+- A test compares the muzzle Rust fires from with the one the overlay draws, for every weapon on wide and narrow screens.
+- Split `src/game.js`: `src/renderer.js` draws and `src/effects.js` holds the state of the short effects. Nothing changes on screen or in play, and the Wasm is byte for byte the same.
+- The page grows by 12 bytes to 60,702.
+
 ## 0.38.4-alpha
 
 - Shots in flight and the scope's range readout cost less (#233, [ADR-0070](docs/adr/0070-ray-groups.md)). Rust bounds every 64 triangles at each rebuild, and a ray skips the groups it cannot hit. A fixed set of rays tests 9.5% of the triangles, and one ray takes about 0.02 ms instead of 0.25 ms in Node on x86. Phones are not measured. Every ray hits what it hit before.
