@@ -1,4 +1,4 @@
-# ADR-0076: Run the game on one pausable clock with fixed ticks
+# ADR-0077: Run the game on one pausable clock with fixed ticks
 
 **Status:** Accepted (#231). Amends [ADR-0069](0069-shots-leave-at-the-press.md), whose bolts
 waited at the muzzle for a frame, and [ADR-0040](0040-rust-scope.md), whose scope followed the

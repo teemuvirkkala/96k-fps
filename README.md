@@ -5,9 +5,9 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and on Android
 phones.
 
-**Version 0.41.0-alpha** plays the same at every frame rate. Rust runs the game on
+**Version 0.42.0-alpha** plays the same at every frame rate. Rust runs the game on
 one clock in ticks of 1/120 s, and pausing or leaving the page stops everything,
-reloads included ([ADR-0076](docs/adr/0076-game-clock.md)).
+reloads included ([ADR-0077](docs/adr/0077-game-clock.md)).
 
 Version 0.38.0-alpha offers 2048² material maps on devices with 8 GB of
 memory and ETC2 or BC textures ([ADR-0066](docs/adr/0066-compressed-maps.md)).

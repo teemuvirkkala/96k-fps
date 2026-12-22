@@ -73,6 +73,24 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   assert.ok(!after.depot.equals(before.depot));
   assert.ok(after.freight.equals(before.freight));
 
+  // Ribs fill the hall's walls around the doorways, supports and panels, and
+  // the listing names each one left out.
+  const cargo = join(cwd, 'assets/maps/themes/cargo.json');
+  const hall = readFileSync(cargo, 'utf8');
+  const fill = skip => hall.replace(/\n {2}\]\n\}\s*$/, `,
+    {"op":"fill","along":"walls","every":400,${skip}"item":{"op":"prefab","id":"rib"}}
+  ]
+}`);
+  writeFileSync(cargo, fill('"skip":"blocked",'));
+  const {listing} = build();
+  const south = /^SKIPPED cargo {2}assets\/maps\/themes\/cargo\.json: items\[4\]: `rib` at \[0, -600, 0\] blocks the doorway `s`$/m;
+  assert.match(listing, south);
+  const lines = pattern => listing.match(pattern)?.length ?? 0;
+  assert.equal(lines(/^DETAIL {2}cargo {2}fixture=rib /gm) + lines(/^SKIPPED cargo /gm), 12);
+  writeFileSync(cargo, fill(''));
+  assert.match(build().error ?? '', /assets\/maps\/themes\/cargo\.json: items\[4\]\.item: `rib` at .* in room `cargo`/);
+  writeFileSync(cargo, hall);
+
   // A sign moved into the tunnel's end is named with its theme item.
   writeFileSync(theme, source.replace('"at":[20,0,230]', '"at":[20,-800,230]'));
   const failed = build();

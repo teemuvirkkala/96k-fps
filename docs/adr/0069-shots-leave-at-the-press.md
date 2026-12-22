@@ -2,7 +2,7 @@
 
 **Status:** Accepted (#230). Amends [ADR-0038](0038-shot-damage.md) and
 [ADR-0040](0040-rust-scope.md), which committed and launched a shot in the next
-`weapon_update`. [ADR-0076](0076-game-clock.md) replaces its first step: a bolt now flies
+`weapon_update`. [ADR-0077](0077-game-clock.md) replaces its first step: a bolt now flies
 from the press. Not checked on a real phone.
 
 ## Context
