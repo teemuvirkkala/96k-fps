@@ -39,9 +39,9 @@
 | [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Muzzle input superseded by ADR-0038 |
 | [ADR-0036](0036-runtime-map-size.md) | Choose the material map size at run time | Accepted |
 | [ADR-0037](0037-z-up-movement.md) | Move the player in Z-up space over support surfaces | Accepted |
-| [ADR-0038](0038-shot-damage.md) | Resolve damage, piercing and armor; launch bolts in Rust | Scope pose superseded by ADR-0040 |
+| [ADR-0038](0038-shot-damage.md) | Resolve damage, piercing and armor; launch bolts in Rust | Scope pose superseded by ADR-0040, commit time by ADR-0069 |
 | [ADR-0039](0039-room-graph.md) | Compile rooms as a graph of openings and connectors | Accepted; budgets counted by ADR-0042, sources read by ADR-0043, records extended by ADR-0046 |
-| [ADR-0040](0040-rust-scope.md) | Own the scope, zoom and aim sensitivity in Rust | Accepted |
+| [ADR-0040](0040-rust-scope.md) | Own the scope, zoom and aim sensitivity in Rust | Accepted; commit time superseded by ADR-0069 |
 | [ADR-0041](0041-startup.md) | Offer 256² maps and report startup time | Accepted; one side per load amended by ADR-0044 |
 | [ADR-0042](0042-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 | [ADR-0043](0043-map-sources.md) | Author maps as versioned JSON compiled on the host | Accepted; validated on foot by ADR-0048 |
@@ -70,7 +70,8 @@
 | [ADR-0066](0066-compressed-maps.md) | Offer 2048² maps as ETC2 or BC blocks | Accepted; real phones and GPUs are open |
 | [ADR-0067](0067-weapon-data-on-the-host.md) | Author weapon finishes as recipes and check recipes only on the host | Accepted; not checked on a real phone |
 | [ADR-0068](0068-partial-contact-bake.md) | Bake the contact map only where footprints change | Accepted; not measured on a real phone |
-| [ADR-0069](0069-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
+| [ADR-0069](0069-shots-leave-at-the-press.md) | Fire a shot from the aim at its timestamp and time cooldowns from it | Accepted; not checked on a real phone |
+| [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

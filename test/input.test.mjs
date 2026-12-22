@@ -456,3 +456,29 @@ for (const device of ['mouse', 'drag', 'tap']) {
     assert.ok(button('Cooling') || button('0 / 30 · Cooling'));
   });
 }
+
+// Issue #230: Rust fires on acceptance, so Cancel must act before the release.
+test('on touch, Cancel or blur before release fires nothing and costs nothing in Rust', t => {
+  const w = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
+  w.init(256);
+  w.frame(0, 0, 0, 0, 0, 0, 2);
+  const {weapon_event, weapon_rule, weapon_select, weapon_accessory, look} = w;
+  const {button, fire, tick} = setup(t, {weapon_event, weapon_rule, weapon_select, weapon_accessory, look});
+  const state = () => [w.weapon_update(performance.now()) >>> 22 & 127, w.projectile_count()];
+  const press = () => (fire.onpointerdown(pointer(1, 600, 100)), tick(3000));
+  for (const power of ['Normal', 'High Power']) {
+    if (power != 'Normal') button('Power\nNormal').onclick();
+    press();
+    fire.onpointerup(pointer(1, 100, 20)); // lifted on Cancel
+    press();
+    button('Cancel').onpointerdown(pointer(2));
+    fire.onpointerup(pointer(1, 600, 100));
+    press();
+    window.onblur();
+    fire.onpointerup(pointer(1, 600, 100));
+    assert.deepEqual(state(), [30, 0], power);
+  }
+  press();
+  fire.onpointerup(pointer(1, 600, 100));
+  assert.deepEqual(state(), [20, 1], 'a release fires');
+});

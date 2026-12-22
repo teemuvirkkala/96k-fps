@@ -1,4 +1,4 @@
-//! Rays through the world (#233, ADR-0069). Shots test the drawn triangles,
+//! Rays through the world (#233, ADR-0070). Shots test the drawn triangles,
 //! trim included, but skip groups they cannot reach. Sight tests only the
 //! collision's solids and supports.
 use crate::*;
@@ -161,19 +161,9 @@ mod tests {
         (nearest, hit)
     }
 
-    // The rows frame() writes for an eye in gameplay metres.
-    fn view(eye: Vec3, yaw: f32, pitch: f32) -> [f32; 16] {
-        let e = to_render(eye);
-        let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
-        let rows = [[cy * 0.8, 0., sy * 0.8], [-sy * sp * 1.43, cp * 1.43, cy * sp * 1.43], [0.; 3], [sy * cp, sp, -cy * cp]];
-        let mut f = [0.; 16];
-        for (r, d) in rows.iter().enumerate() {
-            for k in 0..3 {
-                f[r + 4 * k] = d[k];
-            }
-            f[r + 12] = -(d[0] * e[0] + d[1] * e[1] + d[2] * e[2]);
-        }
-        f
+    // The game's camera, for an eye in gameplay metres.
+    fn view(eye: Vec3, yaw: f32, pitch: f32) -> [f32; FRAME_VIEW_LEN] {
+        camera(yaw, pitch, to_render(eye), 16. / 9.)
     }
 
     fn level(destroyed: u32) -> Box<State> {
@@ -186,7 +176,7 @@ mod tests {
     // About `total` rays, shared by every room and connector, in all
     // directions. The first six from each run straight along an axis from
     // the middle.
-    fn rays(total: usize) -> Vec<[f32; 16]> {
+    fn rays(total: usize) -> Vec<[f32; FRAME_VIEW_LEN]> {
         let n = total.div_ceil(HOSTS.len()) as i32;
         let mut rays = vec![];
         for (h, host) in HOSTS.iter().enumerate() {

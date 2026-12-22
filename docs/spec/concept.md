@@ -132,7 +132,7 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 
 Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
 Line of sight, for later enemies, tests the solids and supports instead
-([ADR-0069](../adr/0069-ray-groups.md)).
+([ADR-0070](../adr/0070-ray-groups.md)).
 
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
@@ -234,7 +234,7 @@ states its shot ([ADR-0038](../adr/0038-shot-damage.md)):
 Rust refuses a shot the pool cannot pay for and keeps the leftover energy for a
 cheaper mode. High Power costs ten on a successful release; a cancelled charge
 costs nothing. The HUD shows energy divided by the active mode's shot cost,
-so the base shows energy directly. Switching cancels charge and pending fire and
+so the base shows energy directly. Switching cancels a charge and
 starts the equip delay. Only a completed reload (manual or automatic on empty)
 refills the gun. Switching during reload leaves its deadline unchanged.
 
@@ -401,7 +401,9 @@ materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 Press Esc or P or tap Pause to freeze the game. About shows how the page size
 is counted against the 96 KiB budget. Resume returns to play.
-Pausing or losing focus clears held controls and cancels pending shots.
+Pausing or losing focus clears held controls and cancels a charge. A shot leaves the gun when
+Rust accepts it, from the aim at that moment, so nothing cancels it afterwards
+([ADR-0069](../adr/0069-shots-leave-at-the-press.md)).
 Press or touch again to move or fire.
 
 Splitrail Overdrive carries 30 shots. Click Fire or use the touch Power switch to

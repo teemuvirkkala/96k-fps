@@ -2,11 +2,19 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.4-alpha
+
+- Shots in flight and the scope's range readout cost less (#233, [ADR-0070](docs/adr/0070-ray-groups.md)). Rust bounds every 64 triangles at each rebuild, and a ray skips the groups it cannot hit. A fixed set of rays tests 9.5% of the triangles, and one ray takes about 0.02 ms instead of 0.25 ms in Node on x86. Phones are not measured. Every ray hits what it hit before.
+- Add a sight check against solids and supports for later enemies. Nothing calls it yet, so it adds no bytes.
+- The page grows by 390 bytes to 60,690.
+
 ## 0.38.3-alpha
 
-- Shots in flight and the scope's range readout cost less (#233, [ADR-0069](docs/adr/0069-ray-groups.md)). Rust bounds every 64 triangles at each rebuild, and a ray skips the groups it cannot hit. A fixed set of rays tests 9.5% of the triangles, and one ray takes about 0.02 ms instead of 0.25 ms in Node on x86. Phones are not measured. Every ray hits what it hit before.
-- Add a sight check against solids and supports for later enemies. Nothing calls it yet, so it adds no bytes.
-- The page grows by 374 bytes to 60,386.
+- A shot goes where the crosshair was when you fired, at any frame rate (#230, [ADR-0069](docs/adr/0069-shots-leave-at-the-press.md)). Rust launches the bolt when it accepts the input instead of in the next frame.
+- Cooldowns and reloads run from the shot, so weapons recover equally fast on every device. A press just after a reload ends is no longer refused.
+- Two quick Splitrail taps within one frame fire two bolts.
+- Switching, reloading or losing focus still cancels a charge, but no longer a shot that has been fired.
+- The page grows by 288 bytes to 60,300.
 
 ## 0.38.2-alpha
 

@@ -1,4 +1,4 @@
-# ADR-0069: Skip groups of triangles a ray cannot hit, and test sight against collision
+# ADR-0070: Skip groups of triangles a ray cannot hit, and test sight against collision
 
 **Status:** Accepted (#233). Not measured on a real phone.
 
@@ -38,4 +38,4 @@ look for the player need many more checks, and do not need the drawn mesh.
   after `frame`, not between the two.
 - Sight ends at a support's surface. Under a stair or ramp nothing blocks it, though treads are
   drawn there.
-- The page grows by 374 bytes. `clear` adds none until something calls it.
+- The page grows by 390 bytes. `clear` adds none until something calls it.
