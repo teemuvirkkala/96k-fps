@@ -23,7 +23,6 @@ use entity::Spawn;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
-use lights::{Host, Light};
 use structure::Part;
 
 use recipe::Extrusion;
@@ -144,7 +143,8 @@ impl State {
         }
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        self.target(LIGHT + 4, 2, LAMP + 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
+        let [x, _, z] = lpos(&self.lighting.level.lights[4]);
+        self.target(LIGHT + 4, 2, LAMP + 4, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.6, z + 0.35, FIT);
         // The map's boosts (#156), drawn where frame() collects them.
         for id in 0..TARGETS {
             let e = self.entities[id];
@@ -229,7 +229,7 @@ impl State {
         }
         for i in 0..4 {
             // light fixtures, hung from the vault
-            let [x, _, z] = lpos(i);
+            let [x, _, z] = lpos(&self.lighting.level.lights[i]);
             self.target(LIGHT + i, 2, LAMP + i as i32, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.5, z + 0.35, FIT);
             self.cuboid(
                 x - 0.6,
@@ -1102,7 +1102,7 @@ mod structures {
                 let lights: Vec<_> = m
                     .lights
                     .iter()
-                    .map(|l| crate::lights::Light { at: l.at, rgb: l.rgb, intensity: l.intensity, radius: l.radius, shadow: l.shadow, host: l.host, cover: l.cover })
+                    .map(|l| crate::lights::Light { at: l.at, colour: l.colour, intensity: l.intensity, radius: l.radius, shadow: l.shadow, flicker: l.flicker, host: l.host, cover: l.cover })
                     .collect();
                 let (mut ours, mut theirs) = (vec![], vec![]);
                 crate::lights::bake(&hosts, &lights, m.levels.len(), |level, x, y, h, p, rgb| ours.push((level, x, y, h, p, rgb)));

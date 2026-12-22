@@ -5,9 +5,9 @@
 //! bay, then the map's.
 //!
 //! Gameplay centimetres, X/Y horizontal and Z up.
+use super::light_pack::{self, Clip, SPILL};
 use super::lights::{self, distance2, Host, Light, NO_LEVEL};
 use super::structure::{Part, LIGHT};
-use std::fmt::Write;
 
 /// Lights one frame shades. A host's own lights always get a slot, so no
 /// more than this may reach it.
@@ -16,24 +16,13 @@ pub const SLOTS: usize = lights::HOST_LIGHTS;
 /// mesh: a diffuser carries its light's index as LAMP + index.
 const DIFFUSER: i8 = 4;
 pub const LAMP: i8 = 16;
-/// Past an open end a light fades out over SPILL cm. Past a wall it goes on
-/// for WALL.0 cm, inside the wall, and stops over WALL.1.
-const SPILL: i32 = 100;
-const WALL: (i32, i32) = (10, 5);
-
-/// The corridor and bay lamps' positions, linear tints (Hadal Echo) and
-/// output in percent.
-const FIXED: [([i32; 3], [f32; 3], u16); 5] = [
-    ([-300, 400, 438], [0.03375, 0.4875, 0.495], 100),
-    ([300, 400, 438], [0.705, 0.12, 0.045], 75),
-    ([-300, -400, 438], [0.1575, 0.345, 0.405], 100),
-    ([300, -400, 438], [0.01875, 0.36, 0.3075], 55),
-    ([0, 1700, 438], [0.045, 0.3975, 0.435], 100),
-];
+/// Clip boxes one light may have. Every box is tested per pixel.
+const MAX_BOXES: usize = 8;
 
 /// The attached map's hosts and lights, already turned and moved.
 #[derive(Clone, Debug, Default)]
 pub struct Map {
+    pub id: String,
     pub hosts: Vec<Host>,
     /// Hosts each host opens onto, by index in `hosts`.
     pub doors: Vec<Vec<usize>>,
@@ -46,56 +35,24 @@ pub struct Map {
     pub levels: Vec<i32>,
 }
 
-/// One box a light may shine in: bounds [x0, y0, x1, y1] and floor, and for
-/// each bound whether it is an open end (a doorway or passage continues
-/// there) or a wall.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Clip {
-    pub bounds: [i32; 4],
-    pub floor: i32,
-    pub open: [bool; 4],
-}
-
-impl Clip {
-    /// Rows for light.glsl, in render metres: `clamp(vec4(P.xz, -P.xz) * r[0]
-    /// + r[1], 0, 1)` is 1 inside each bound and 0 past its margin.
-    fn rows(&self) -> [[f32; 4]; 2] {
-        let [x0, y0, x1, y1] = self.bounds.map(|v| v as f32 / 100.);
-        // Render z is -y, so the low z bound is y1.
-        let (mut scale, mut offset) = ([0.; 4], [0.; 4]);
-        for (k, (bound, open)) in [(-x0, 0), (y1, 3), (x1, 2), (-y0, 1)].into_iter().enumerate() {
-            let (margin, fade) = if self.open[open] { (0., SPILL as f32 / 100.) } else { (WALL.0 as f32 / 100., WALL.1 as f32 / 100.) };
-            scale[k] = 1. / fade;
-            offset[k] = 1. + (bound + margin) / fade;
-        }
-        [scale, offset]
-    }
-
-    /// The shader's weight at a point, for tests.
-    #[cfg(test)]
-    pub fn weight(&self, p: [i32; 3]) -> f32 {
-        let [s, o] = self.rows();
-        let (x, z) = (p[0] as f32 / 100., -p[1] as f32 / 100.);
-        let w = [x, z, -x, -z].iter().enumerate().map(|(k, v)| (v * s[k] + o[k]).clamp(0., 1.)).product::<f32>();
-        if p[2] < self.floor - WALL.0 { 0. } else { w }
-    }
-}
-
 pub struct Table {
+    /// The map's ID, for messages.
+    pub id: String,
     pub hosts: Vec<Host>,
     /// Hosts within two doorways of each host, itself included, as a mask.
     pub near: Vec<u64>,
+    /// The two hosts each doorway joins, low index first.
+    pub doorways: Vec<[u8; 2]>,
     pub lights: Vec<Light>,
-    /// Exact linear colours; `Light::rgb` is the nearest byte.
-    pub tints: Vec<[f32; 3]>,
     pub clips: Vec<Vec<Clip>>,
     /// The first lights are the breakable ones: they are mesh targets.
     pub breakable: usize,
     pub levels: Vec<i32>,
 }
 
-/// `hall` and `bay` are clear volumes. The bay opens onto the map's entry.
-pub fn table(hall: [i32; 6], bay: [i32; 6], map: &Map) -> Table {
+/// `hall` and `bay` are clear volumes, and `start` their lights in the order
+/// of assets/maps/lights/start.json. The bay opens onto the map's entry.
+pub fn table(hall: [i32; 6], bay: [i32; 6], start: &[Light], map: &Map) -> Table {
     let mut hosts: Vec<Host> = [hall, bay].iter().map(|&volume| Host { volume, level: NO_LEVEL }).collect();
     let first = hosts.len();
     let mut doors = vec![vec![1], vec![0]];
@@ -105,23 +62,28 @@ pub fn table(hall: [i32; 6], bay: [i32; 6], map: &Map) -> Table {
         doors[first - 1].push(first + map.entry);
         doors[first + map.entry].push(first - 1);
     }
-    assert!(hosts.len() <= lights::MAX_HOSTS, "the light masks hold {} rooms and connectors", lights::MAX_HOSTS);
 
-    let breakable = FIXED.len() + map.breakable.iter().filter(|b| **b).count();
-    let mut table = Table { hosts, near: vec![], lights: vec![], tints: vec![], clips: vec![], breakable, levels: map.levels.clone() };
-    for (host, at, tint, intensity) in FIXED.iter().enumerate().map(|(i, &(at, c, n))| (i / 4, at, c, n)) {
-        let rgb = tint.map(|v: f32| (v * 255.).round() as u8);
-        table.lights.push(Light { at, rgb, intensity, radius: 1200, shadow: true, host: host as u8, cover: 0 });
-        table.tints.push(tint);
+    let breakable = start.len() + map.breakable.iter().filter(|b| **b).count();
+    for (what, n, max) in [
+        ("rooms and connectors", hosts.len(), lights::MAX_HOSTS),
+        ("lights", start.len() + map.lights.len(), lights::MAX_LIGHTS),
+        ("breakable lights", breakable, lights::MAX_BREAKABLE),
+    ] {
+        assert!(n <= max, "level `{}`: {n} {what}; a level holds {max}", map.id);
+    }
+    let doorways = doors.iter().enumerate().flat_map(|(a, d)| d.iter().filter(move |&&b| a < b).map(move |&b| [a as u8, b as u8])).collect();
+    let mut table = Table { id: map.id.clone(), hosts, near: vec![], doorways, lights: start.to_vec(), clips: vec![], breakable, levels: map.levels.clone() };
+    for (i, l) in start.iter().enumerate() {
+        assert!(distance2(l.at, &table.hosts[l.host as usize].volume) == 0, "assets/maps/lights/start.json: lights[{i}].at: {:?} is outside its host", l.at);
     }
     // The breakable lamps first, each group in the map's order.
     let of = |kind: bool| map.lights.iter().zip(&map.breakable).filter(move |(_, b)| **b == kind).map(|(l, _)| l);
     for l in of(true).chain(of(false)) {
         table.lights.push(Light { host: l.host + first as u8, cover: l.cover << first, ..*l });
-        table.tints.push(l.rgb.map(|v| v as f32 / 255.));
     }
-    // The rule of src/maps.rs: a light reaches its own host and those it
-    // opens onto within its radius. It also joins the bay to the map.
+    // The rule of src/maps.rs, which src/light_pack.rs repeats at load: a
+    // light reaches its own host and those it opens onto within its radius.
+    // It also joins the bay to the map.
     let Table { hosts, lights, near, clips, .. } = &mut table;
     for l in lights.iter_mut() {
         l.cover |= 1 << l.host;
@@ -136,8 +98,9 @@ pub fn table(hall: [i32; 6], bay: [i32; 6], map: &Map) -> Table {
         let step = |m: u64| doors.iter().enumerate().filter(|(n, _)| m >> n & 1 != 0).flat_map(|(_, d)| d).fold(m, |m, n| m | 1 << n);
         near.push(step(step(1 << h)));
         let n = lights.iter().filter(|l| l.cover >> h & 1 != 0).count();
-        assert!(n <= SLOTS, "{n} lights reach host {h}; the page shades {SLOTS}");
+        assert!(n <= SLOTS, "level `{}`: {n} lights reach host {h}; the page shades {SLOTS}", map.id);
     }
+    assert!(table.boxes() <= MAX_BOXES, "level `{}`: a light needs {} clip boxes; it can have {MAX_BOXES}", map.id, table.boxes());
     table
 }
 
@@ -223,48 +186,91 @@ impl Table {
         self.probed().map_or(([0; 2], (1, 1)), |e| ([e[0], e[1]], lights::grid(e)))
     }
 
-    /// Rust source of the runtime's tables.
-    pub fn source(&self) -> String {
-        let n = self.lights.len();
-        let boxes = self.boxes();
-        let clips: Vec<Vec<_>> = self
-            .clips
+    /// The level as the page carries it, in the format of src/light_pack.rs.
+    /// The page's own unpacker must give this table back.
+    pub fn pack(&self) -> Vec<u8> {
+        let mut colours: Vec<[u16; 3]> = vec![];
+        let index: Vec<u8> = self
+            .lights
             .iter()
-            .map(|c| (0..boxes).map(|k| &c[k.min(c.len() - 1)]).map(|c| (c.rows(), c.floor as f32 / 100.)).collect())
+            .map(|l| colours.iter().position(|c| *c == l.colour).unwrap_or_else(|| {
+                colours.push(l.colour);
+                colours.len() - 1
+            }) as u8)
             .collect();
-        let ([x, y], (cols, rows)) = self.grid();
-        let levels: Vec<_> = if self.levels.is_empty() { vec![0.] } else { self.levels.iter().map(|&z| z as f32 / 100.).collect() };
-        let mut s = String::new();
-        write!(
-            s,
-            "pub(super) const LIGHTS: [Light; {n}] = {:?};
-        pub(super) const TINTS: [[f32; 3]; {n}] = {:?};
-        pub(super) const CLIP_BOXES: usize = {boxes};
-        /// Per light and box: scale and offset rows, and the floor.
-        pub(super) const CLIPS: [[([[f32; 4]; 2], f32); CLIP_BOXES]; {n}] = {clips:?};
+        let boxes: Vec<(&Clip, bool)> = self.clips.iter().flat_map(|c| c.iter().enumerate().map(|(k, b)| (b, k + 1 == c.len()))).collect();
+        let counts = [self.hosts.len(), self.lights.len(), self.breakable, colours.len(), boxes.len(), self.levels.len(), self.doorways.len()];
+        let mut out = vec![light_pack::VERSION];
+        out.extend(counts.map(|n| u8::try_from(n).unwrap_or_else(|_| panic!("level `{}`: {n} records; a list of the light stream holds 255", self.id))));
+        let words = |out: &mut Vec<u8>, v: &[i32]| {
+            for &n in v {
+                let n = i16::try_from(n).unwrap_or_else(|_| panic!("level `{}`: {n} cm is out of the light stream's range", self.id));
+                out.extend(n.to_le_bytes());
+            }
+        };
+        words(&mut out, &self.levels);
+        self.hosts.iter().for_each(|h| words(&mut out, &h.volume));
+        out.extend(self.hosts.iter().map(|h| h.level));
+        out.extend(self.doorways.iter().flatten());
+        out.extend(colours.iter().flatten().flat_map(|c| c.to_le_bytes()));
+        self.lights.iter().for_each(|l| words(&mut out, &l.at));
+        self.lights.iter().for_each(|l| words(&mut out, &[l.radius as i32]));
+        self.lights.iter().for_each(|l| words(&mut out, &[l.intensity as i32]));
+        out.extend(index);
+        out.extend(self.lights.iter().map(|l| l.host));
+        out.extend(self.lights.iter().map(|l| l.shadow as u8 * light_pack::SHADOW + l.flicker as u8 * light_pack::FLICKER));
+        boxes.iter().for_each(|(b, _)| words(&mut out, &b.bounds));
+        boxes.iter().for_each(|(b, _)| words(&mut out, &[b.floor]));
+        out.extend(boxes.iter().map(|(b, last)| (0..4).map(|k| (b.open[k] as u8) << k).sum::<u8>() + *last as u8 * light_pack::LAST));
+        let mut level = Unpacked::EMPTY;
+        level.unpack(&out);
+        assert!(self.matches(&level), "level `{}`: its light stream does not unpack to its table", self.id);
+        out
+    }
+
+    /// Whether an unpacked level holds this table and nothing else.
+    fn matches(&self, level: &Unpacked) -> bool {
+        let n = self.lights.len();
+        let rows = |i: usize, k: usize| self.clips[i][k.min(self.clips[i].len() - 1)].rows(self.lights[i].shadow, i);
+        level.hosts() == self.hosts
+            && level.near[..self.hosts.len()] == self.near
+            && level.lights[..n] == self.lights
+            && level.lights[n..] == Unpacked::EMPTY.lights[n..]
+            && level.fixed() == &self.lights[self.breakable..]
+            && (0..n).all(|i| (0..MAX_BOXES).all(|k| level.clips[i][k] == rows(i, k)))
+    }
+}
+
+/// Room for any level.
+type Unpacked = light_pack::Level<{ lights::MAX_HOSTS }, { lights::MAX_LIGHTS }, MAX_BOXES>;
+
+/// Rust source of the sizes that hold the largest of `levels`, and of the
+/// first one's probe grid.
+pub fn source(levels: &[&Table]) -> String {
+    let most = |f: &dyn Fn(&Table) -> usize| levels.iter().map(|t| f(t)).max().unwrap();
+    let ([x, y], (cols, rows)) = levels[0].grid();
+    let floors: Vec<_> = if levels[0].levels.is_empty() { vec![0.] } else { levels[0].levels.iter().map(|&z| z as f32 / 100.).collect() };
+    format!(
+        "/// The arrays a level's lights unpack into (src/light_pack.rs).
+        pub(super) const MAX_HOSTS: usize = {};
+        pub(super) const MAX_LIGHTS: usize = {};
+        pub(super) const CLIP_BOXES: usize = {};
         /// Lights that are mesh targets; those that never break follow them.
         pub(super) const BREAKABLE: usize = {};
-        pub(super) const HOSTS: [Host; {h}] = {:?};
-        pub(super) const NEAR: [u64; {h}] = {:?};
         /// The map's bounce probes: low corner in gameplay centimetres,
         /// columns, rows and floor elevations in metres.
         pub(super) const FILL_AT: [i32; 2] = {:?};
         pub(super) const FILL_COLS: usize = {cols};
         pub(super) const FILL_ROWS: usize = {rows};
-        pub(super) const FILL_LEVELS: [f32; {}] = {levels:?};
+        pub(super) const FILL_LEVELS: [f32; {}] = {floors:?};
         ",
-            self.lights,
-            self.tints,
-            self.breakable,
-            self.hosts,
-            self.near,
-            [x, y],
-            levels.len(),
-            h = self.hosts.len(),
-        )
-        .unwrap();
-        s
-    }
+        most(&|t| t.hosts.len()),
+        most(&|t| t.lights.len()),
+        most(&Table::boxes),
+        levels[0].breakable,
+        [x, y],
+        floors.len(),
+    )
 }
 
 #[cfg(test)]
@@ -275,20 +281,32 @@ mod tests {
     const BAY: [i32; 6] = [-400, 1220, 0, 400, 2100, 460];
 
     fn light(at: [i32; 3], host: u8, cover: u64) -> Light {
-        Light { at, rgb: [255; 3], intensity: 100, radius: 1200, shadow: true, host, cover }
+        Light { at, colour: [lights::COLOUR; 3], intensity: 100, radius: 1200, shadow: true, flicker: false, host, cover }
     }
 
+    // The corridor's four lights and the bay's, as shipped.
+    fn start() -> Vec<Light> {
+        crate::rooms::maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap().start
+    }
+
+    // The shader's weight at a point.
     fn weight(c: &[Clip], p: [i32; 3]) -> f32 {
-        c.iter().map(|c| c.weight(p)).fold(0., f32::max)
+        let one = |c: &Clip| {
+            let rows = c.rows(false, 0);
+            let (x, z) = (p[0] as f32 / 100., -p[1] as f32 / 100.);
+            let w = [x, z, -x, -z].iter().enumerate().map(|(k, v)| (v * rows[k] + rows[k + 4]).clamp(0., 1.)).product::<f32>();
+            if p[2] < c.floor - light_pack::WALL.0 { 0. } else { w }
+        };
+        c.iter().map(one).fold(0., f32::max)
     }
 
     #[test]
     fn a_level_without_a_map_keeps_the_five_fixed_lights() {
-        let t = table(HALL, BAY, &Map::default());
+        let t = table(HALL, BAY, &start(), &Map::default());
         assert_eq!((t.lights.len(), t.breakable, t.boxes()), (5, 5, 1));
         assert_eq!(t.lights[4].cover, 0b11);
         assert_eq!(t.grid(), ([0; 2], (1, 1)));
-        assert!(t.source().contains("FILL_LEVELS: [f32; 1] = [0.0];"));
+        assert!(source(&[&t]).contains("FILL_LEVELS: [f32; 1] = [0.0];"));
     }
 
     // Two rooms in a row, with a room the light does not reach beside, below
@@ -321,25 +339,88 @@ mod tests {
         let hosts = [host([0, 0, 0, 400, 400, 300]), host([400, 100, 0, 700, 300, 300])];
         let c = clip(&hosts, &[vec![1], vec![0]], &light([200, 200, 280], 0, 0b01));
         assert_eq!(c[0].open, [false, false, true, false]);
-        let at = |x| (c[0].weight([x, 200, 0]) * 100.).round();
+        let at = |x| (weight(&c, [x, 200, 0]) * 100.).round();
         assert_eq!([at(400), at(450), at(500), at(0), at(-10), at(-15)], [100., 50., 0., 100., 100., 0.]);
     }
 
     #[test]
-    #[should_panic(expected = "7 lights reach host 1; the page shades 6")]
+    #[should_panic(expected = "level `test`: 7 lights reach host 1; the page shades 6")]
     fn more_lights_than_slots_fail_the_build() {
         // The bay takes the corridor's two near lamps, its own and four of the map's.
-        table(HALL, BAY, &room((0..4).map(|k| light([100 * k, 2500, 400], 0, 1)).collect(), vec![false; 4]));
+        table(HALL, BAY, &start(), &room((0..4).map(|k| light([100 * k, 2500, 400], 0, 1)).collect(), vec![false; 4]));
     }
 
     fn room(lights: Vec<Light>, breakable: Vec<bool>) -> Map {
-        Map { hosts: vec![Host { volume: [-300, 2100, 0, 300, 2700, 450], level: 0 }], doors: vec![vec![]], lights, breakable, entry: 0, levels: vec![0] }
+        Map { id: "test".into(), hosts: vec![Host { volume: [-300, 2100, 0, 300, 2700, 450], level: 0 }], doors: vec![vec![]], lights, breakable, entry: 0, levels: vec![0] }
+    }
+
+    #[test]
+    #[should_panic(expected = "assets/maps/lights/start.json: lights[4].at: [0, 900, 438] is outside its host")]
+    fn a_start_light_hangs_in_its_host() {
+        let mut lights = start();
+        lights[4].at[1] = 900;
+        table(HALL, BAY, &lights, &Map::default());
+    }
+
+    // Too many lights for the masks, whatever they reach.
+    #[test]
+    #[should_panic(expected = "level `test`: 65 lights; a level holds 64")]
+    fn a_level_holds_64_lights() {
+        table(HALL, BAY, &start(), &room(vec![light([0, 2500, 400], 0, 1); 60], vec![false; 60]));
+    }
+
+    #[test]
+    #[should_panic(expected = "level `test`: 33 breakable lights; a level holds 32")]
+    fn a_level_holds_32_breakable_lights() {
+        table(HALL, BAY, &start(), &room(vec![light([0, 2500, 400], 0, 1); 28], vec![true; 28]));
+    }
+
+    #[test]
+    #[should_panic(expected = "level `test`: 32768 cm is out of the light stream's range")]
+    fn a_place_out_of_range_fails_the_build() {
+        let mut map = room(vec![], vec![]);
+        map.hosts[0].volume[3] = 32768;
+        table(HALL, BAY, &start(), &map).pack();
+    }
+
+    // The issue's worked example (#227).
+    #[test]
+    fn a_light_packs_to_its_palette_entry_and_fields() {
+        let mut map = room(vec![], vec![]);
+        for y in [2700, 3300, 3900, 4100] {
+            map.hosts.push(Host { volume: [-300, y, 0, 300, y + 600, 600], level: 0 });
+        }
+        map.doors = vec![vec![]; 5];
+        map.lights = vec![Light { at: [0, 4250, 580], colour: lights::colour([255, 170, 80]), intensity: 120, radius: 900, shadow: true, flicker: false, host: 4, cover: 1 << 4 }];
+        map.breakable = vec![false];
+        let t = table(HALL, BAY, &start(), &map);
+        let (packed, n) = (t.pack(), 6);
+        // Seven hosts, six lights of which five break, six colours, one floor and
+        // the doorways from the corridor to the bay and on to the map.
+        assert_eq!(packed[..light_pack::HEADER], [1, 7, n as u8, 5, 6, t.clips.iter().map(Vec::len).sum::<usize>() as u8, 1, 2]);
+        let words = |at: usize, n: usize| packed[at..][..2 * n].chunks(2).map(|b| u16::from_le_bytes([b[0], b[1]])).collect::<Vec<_>>();
+        let palette = light_pack::HEADER + 2 + 7 * 13 + 2 * 2;
+        assert_eq!(words(palette + 5 * 6, 3), [40800, 27200, 12800]);
+        let at = palette + 6 * 6;
+        assert_eq!(words(at + 5 * 6, 3), [0, 4250, 580]);
+        let (radius, intensity) = (at + 6 * n, at + 8 * n);
+        assert_eq!((words(radius, n)[5], words(intensity, n)[5]), (900, 120));
+        // Palette index, host and flags; the tube is the light that flickers.
+        let bytes = |run: usize| &packed[at + 10 * n + run * n..][..n];
+        assert_eq!((bytes(0)[5], bytes(1)[5], bytes(2)), (5, 6, &[1, 1, 1, 3, 1, 1][..]));
+        // What the page's frame shows of it, in render metres.
+        use crate::lighting;
+        let mut level = crate::light_pack::Level::<8, 8, 2>::EMPTY;
+        level.unpack(&packed);
+        let l = &level.lights[5];
+        assert_eq!((lighting::lpos(l), lighting::radius(l), l.shadow), ([0., 5.8, -42.5], 9., true));
+        assert!((lighting::steady(l) - 14.4).abs() < 1e-5);
     }
 
     #[test]
     fn breakable_lamps_come_first_and_are_targets() {
         let at = [[-200, 2300, 430], [200, 2300, 430]];
-        let t = table(HALL, BAY, &room(at.map(|p| light(p, 0, 1)).to_vec(), vec![false, true]));
+        let t = table(HALL, BAY, &start(), &room(at.map(|p| light(p, 0, 1)).to_vec(), vec![false, true]));
         assert_eq!((t.breakable, t.lights[5].at, t.lights[6].at), (6, at[1], at[0]));
         let mut parts = at.map(|p| Part::new(0, [p[0] - 70, p[1] - 35, 430], [140, 70, 20], [2, DIFFUSER, 2], LIGHT));
         t.number(&mut parts, 9);

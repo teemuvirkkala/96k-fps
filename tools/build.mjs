@@ -67,9 +67,9 @@ const lights = layout.FRAME_LIGHTS_LEN / 8;
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
-// The light table and the terminal's probe grid (src/lamps.rs).
+// The most lights in a level, and the terminal's probe grid (src/lamps.rs).
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
-const lamps = Number(/const LIGHTS: \[Light; (\d+)\]/.exec(rooms)[1]);
+const lamps = constant('MAX_LIGHTS');
 const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
 // Each floor's probes take over over the last metre below it.
 const fillLevel = (y) => fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, ${y})`).join(' + ') || '0.';

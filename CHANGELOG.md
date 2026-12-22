@@ -2,6 +2,19 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.46.1-alpha
+
+- Each level's lights ship as one packed stream that Rust unpacks at load (#227, [ADR-0083](docs/adr/0083-lights-as-recipes.md)). The page still has one level. The build names the level that has too many lights.
+- The generated content is byte for byte the same, and so are the lights in every frame.
+- The page grows by 120 bytes to 64,192.
+
+## 0.46.0-alpha
+
+- The starting corridor's four lamps and the service bay's are a recipe, `assets/maps/lights/start.json` (#227, [ADR-0083](docs/adr/0083-lights-as-recipes.md)). Every lamp of the level can now be edited in JSON.
+- A light can state a linear `tint` instead of `rgb`. The build reports a mistake in either with its file and field.
+- The lights and the picture are the same. Rounding moves some of the terminal's probes by at most 4 billionths.
+- The page shrinks by 43 bytes to 64,072.
+
 ## 0.45.0-alpha
 
 - Room templates can have the starting corridor's arched ceiling and sloping lower walls (#222, [ADR-0082](docs/adr/0082-vaulted-rooms.md)). `shell` sets where the arch starts, how far the walls slope out and whether they have light strips. Themes, lights and the checks on foot follow the shape. `vault-hall` is an example that no shipped map uses yet.

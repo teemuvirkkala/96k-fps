@@ -19,27 +19,49 @@ pub const HOST_SHADOWS: usize = 4;
 /// Probe spacing and height above each level's floor.
 pub const PROBE_STEP: i32 = 150;
 pub const PROBE_HEIGHT: i32 = 120;
-/// Hosts per map: 32 rooms and 32 connectors, one bit each.
+/// Hosts per level: 32 rooms and 32 connectors, one bit each.
 pub const MAX_HOSTS: usize = 64;
+/// Lights per level: the slots are picked from a mask with a bit for each.
+pub const MAX_LIGHTS: usize = 64;
+/// Lamps per level that a shot can break: `broken_lights` has a bit for each.
+pub const MAX_BREAKABLE: usize = 32;
 /// Hosts that take no probes, such as a shared doorway.
 pub const NO_LEVEL: u8 = 255;
 /// Output of a light at 100 % intensity: the standard panel's `LI` in
 /// src/lighting.rs.
 pub const OUTPUT: f32 = 12.;
+/// Units of full brightness in `Light::colour`: 160 to a step of 0-255 and 51
+/// to a tint's step of 0.00125, so both forms are exact (ADR-0083).
+pub const COLOUR: u16 = 40800;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Light {
     /// Emitter position in world centimetres.
     pub at: [i32; 3],
-    pub rgb: [u8; 3],
+    /// Linear red, green and blue in units of 1/COLOUR.
+    pub colour: [u16; 3],
     /// Percent of the standard panel's output.
     pub intensity: u16,
     /// Reach in centimetres: the light fades to zero there.
     pub radius: u16,
     pub shadow: bool,
+    /// A failing tube: it goes dark in bursts.
+    pub flicker: bool,
     /// The host the light hangs in, and one bit per host it reaches.
     pub host: u8,
     pub cover: u64,
+}
+
+impl Light {
+    /// Linear colour, 1 at full brightness.
+    pub fn tint(&self) -> [f32; 3] {
+        self.colour.map(|c| c as f32 / COLOUR as f32)
+    }
+}
+
+/// A colour of 0-255 in the units of `Light::colour`.
+pub fn colour(rgb: [u8; 3]) -> [u16; 3] {
+    rgb.map(|c| c as u16 * (COLOUR / 255))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -80,8 +102,9 @@ pub fn direct(lights: &[Light], h: usize, p: [i32; 3]) -> [f32; 3] {
             continue;
         }
         let s = OUTPUT * l.intensity as f32 / 100. * f * f / (d2 + 1.);
+        let tint = l.tint();
         for j in 0..3 {
-            out[j] += s * l.rgb[j] as f32 / 255.;
+            out[j] += s * tint[j];
         }
     }
     out

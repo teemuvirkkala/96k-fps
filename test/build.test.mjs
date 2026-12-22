@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '3b96483da060117a6ad35e82ef0110086aca23e6fd56beeb7df4499ceb2dae51';
+const GOLDEN = 'c2b534d01151028d89c1a6833a8304bbbd75722ddb5ee3e12389ef22e51e9090';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -182,9 +182,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '25182c56b1f73add4c8b08ad71dab0ab88f7c8ba0ebb1e7c929f850147a47cb5',
+  256: '8fc0f16fae7b3381fb5ff3184b3654a4ed835b4a42de25896e5376725b017461',
   512: GOLDEN,
-  1024: 'd86826716b6f6a342d61f9cfe368b89b6d28047f2187339bc25c0240bdf93b55',
+  1024: '67671afaab7025abdad85eece6cc4a8e2d7c7c6146d9ff7bafe8e43794ba04e1',
 };
 
 const contentHash = (e, nv, side) => {

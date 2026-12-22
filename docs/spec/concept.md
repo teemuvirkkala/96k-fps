@@ -176,7 +176,8 @@ budgets with it. Everything past the service bay is one map file,
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The starting corridor and
 service bay are still hand-written and move into it in later steps
 ([ADR-0078](../adr/0078-level-map-file.md)). Its lights and their probes
-light the page ([ADR-0064](../adr/0064-one-light-table.md)). Contact is not in
+light the page ([ADR-0064](../adr/0064-one-light-table.md)), packed as one stream per
+level ([ADR-0083](../adr/0083-lights-as-recipes.md)). Contact is not in
 the page yet.
 
 ### Procedural asset target
@@ -584,8 +585,8 @@ Hadal Echo uses three cool lamps and one rust-red lamp in the corridor, and a
 teal one in the bay. Since 0.44.0-alpha every terminal room repeats the corridor's ribs,
 pipes and strips, and its dark teal light, with orange-red accents along the main route and
 blue ones along the upper one
-([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in `src/lamps.rs`
-and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
+([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in
+`assets/maps/lights/start.json` and the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
 The shader squares each tint on the white diffuser to preserve saturation
 after tone mapping. Teal haze builds with distance at 0.012 per metre.
 Mint strips outline the route past dark steel panels and weathered orange cargo.

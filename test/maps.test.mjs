@@ -4,6 +4,7 @@ import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
+import {drive, layout} from './frame.mjs';
 
 test('the page carries map records but no map JSON or source names', () => {
   const page = readFileSync('dist/index.html', 'utf8');
@@ -46,6 +47,18 @@ test('direct Cargo rebuilds maps after a template edit and names a bad field', t
   writeFileSync(hall, source);
 });
 
+// Each light in the first frame, by its index: its row of colour and power.
+// `glow` has every lamp's diffuser, three floats each.
+function lights(wasm) {
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
+  e.init(256);
+  e.draw();
+  const start = e.ptr(layout.PTR_FRAME), floats = (at, n) => Array.from(new Float32Array(e.memory.buffer, at, n));
+  const colours = floats(start + 4 * (layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2), layout.FRAME_LIGHTS_LEN / 2);
+  return {rows: Array.from({length: layout.FRAME_LIGHTS_LEN / 8}, (_, i) => colours.slice(i * 4, i * 4 + 4)),
+    glow: floats(e.ptr(layout.PTR_LAMPS), 5 * 3)};
+}
+
 test('direct Cargo rebuilds themed maps after a theme edit and names a blocked doorway', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'themes-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
@@ -58,7 +71,8 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
     const {out_dir} = r.stdout.trim().split('\n').map(line => JSON.parse(line))
       .find(m => m.reason === 'build-script-executed');
     const read = name => readFileSync(join(out_dir, name));
-    return {freight: read('freight.decor'), depot: read('depot.decor'), listing: read('depot.txt').toString()};
+    return {freight: read('freight.decor'), depot: read('depot.decor'), listing: read('depot.txt').toString(),
+      wasm: readFileSync(join(cwd, 'target/wasm32-unknown-unknown/release/game.wasm'))};
   };
   const theme = join(cwd, 'assets/maps/themes/maintenance.json');
   const source = readFileSync(theme, 'utf8');
@@ -67,11 +81,20 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   assert.match(before.listing, /rgb=\(100,180,255\)/);
 
   // A new strip colour reaches the depot's tunnel and leaves freight alone.
+  // The corridor's rust-red lamp turns white (#227).
+  const start = join(cwd, 'assets/maps/lights/start.json');
+  writeFileSync(start, readFileSync(start, 'utf8').replace('[0.705,0.12,0.045]', '[1,1,1]'));
   writeFileSync(theme, source.replace('"fixture":"strip",', '"fixture":"strip","rgb":[80,255,120],'));
   const after = build();
   assert.match(after.listing, /rgb=\(80,255,120\)/);
   assert.ok(!after.depot.equals(before.depot));
   assert.ok(after.freight.equals(before.freight));
+  // That lamp's light and glow change and no other's.
+  const [old, now] = [before, after].map(b => lights(b.wasm));
+  const changed = old.rows.flatMap((row, i) => row.every((v, k) => v === now.rows[i][k]) ? [] : [[row, now.rows[i]]]);
+  assert.deepEqual(changed, [[[...Float32Array.of(.705, .12, .045), 9], [1, 1, 1, 9]]]);
+  assert.deepEqual(now.glow.slice(3, 6), [.75, .75, .75]);
+  assert.deepEqual(now.glow.toSpliced(3, 3), old.glow.toSpliced(3, 3));
 
   // Ribs fill the hall's walls around the doorways, supports and panels, and
   // the listing names each one left out.

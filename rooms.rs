@@ -13,6 +13,8 @@ pub mod structure;
 pub mod entity;
 #[path = "src/lights.rs"]
 pub mod lights;
+#[path = "src/light_pack.rs"]
+pub mod light_pack;
 #[path = "src/lamps.rs"]
 pub mod lamps;
 #[path = "src/validate.rs"]
@@ -168,7 +170,7 @@ pub fn level() -> Vec<Section> {
 
 #[cfg(test)]
 fn compile(sections: &[Section]) -> String {
-    generate(sections).0
+    generate(sections).source
 }
 
 /// The runtime's collision capacity (`SOLIDS` and the support array in
@@ -195,6 +197,40 @@ struct Attached {
     cargo: Vec<Spawn>,
     boosts: Vec<Spawn>,
     lamps: lamps::Map,
+}
+
+/// The hosts and lights of the map's records (#154), each point moved by
+/// `place`, which raises them by `lift`.
+fn moved_lamps(map: &maps::Compiled, entry: usize, lift: i32, place: impl Fn([i32; 3]) -> [i32; 3]) -> lamps::Map {
+    let host = |h: &lights::Host| {
+        let v = h.volume;
+        let (a, b) = (place([v[0], v[1], v[2]]), place([v[3], v[4], v[5]]));
+        let (lo, hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
+        lights::Host { volume: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], level: h.level }
+    };
+    lamps::Map {
+        id: map.graph.id.clone(),
+        hosts: map.hosts.iter().map(host).collect(),
+        doors: (0..map.hosts.len()).map(|h| maps::neighbours(&map.graph, h)).collect(),
+        lights: map.lights.iter().map(|l| lights::Light { at: place(l.at), ..*l }).collect(),
+        breakable: map.breakable.clone(),
+        entry,
+        levels: map.levels.iter().map(|z| z + lift).collect(),
+    }
+}
+
+/// The light tables of the shipped level and of a second one: the `crossing`
+/// map past the service bay, which it does not fit well enough to play.
+#[cfg(test)]
+pub fn light_levels() -> [lamps::Table; 2] {
+    let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+    ["level", "crossing"].map(|id| {
+        let map = catalog.resolve(catalog.map(id).unwrap()).unwrap();
+        let south = map.hosts.iter().map(|h| h.volume[1]).min().unwrap();
+        let entry = map.hosts.iter().position(|h| h.volume[1] == south).unwrap();
+        let moved = moved_lamps(&map, entry, 0, |p| [p[0], p[1] + 2100 - south, p[2]]);
+        lamps::table([-600, -1550, 0, 600, 1220, 630], [-400, 1220, 0, 400, 2100, 460], &catalog.start, &moved)
+    })
 }
 
 /// `first` is the entity of the map's first crate.
@@ -261,25 +297,7 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], first: usize) -> Attached {
         parts.push(Part::new(BOX, [x + side, y, z], [420 - half, 20, 460], [1, -1, -1], SOLID));
     }
     parts.push(Part::new(BOX, [x - half, y, z + height], [2 * half, 20, 460 - height], [2, 2, -1], SOLID));
-    // The hosts and lights of the map's records (#154), moved the same way.
-    let hosts: Vec<_> = map
-        .hosts
-        .iter()
-        .map(|h| {
-            let v = h.volume;
-            let (a, b) = (place([v[0], v[1], v[2]]), place([v[3], v[4], v[5]]));
-            let (lo, hi) = ([0, 1, 2].map(|k| a[k].min(b[k])), [0, 1, 2].map(|k| a[k].max(b[k])));
-            lights::Host { volume: [lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]], level: h.level }
-        })
-        .collect();
-    let lamps = lamps::Map {
-        doors: (0..hosts.len()).map(|h| maps::neighbours(g, h)).collect(),
-        lights: map.lights.iter().map(|l| lights::Light { at: place(l.at), ..*l }).collect(),
-        breakable: map.breakable.clone(),
-        entry: entry.room,
-        levels: map.levels.iter().map(|z| z + offset[2]).collect(),
-        hosts,
-    };
+    let lamps = moved_lamps(map, entry.room, offset[2], place);
     // light.glsl changes from the corridor's bounce light to the map's probes
     // across one plane.
     if let Some(start) = lamps.hosts.iter().filter(|h| h.level != lights::NO_LEVEL).map(|h| h.volume[1]).min() {
@@ -291,27 +309,40 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], first: usize) -> Attached {
     Attached { parts, slab, cargo, boosts, lamps }
 }
 
-/// The level as build.rs generates it, from the catalog's map.
-#[cfg(test)]
-pub fn generate(sections: &[Section]) -> (String, usize, i32) {
-    static LEVEL: std::sync::OnceLock<maps::Compiled> = std::sync::OnceLock::new();
-    generate_with(sections, LEVEL.get_or_init(|| {
-        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
-        catalog.resolve(catalog.map("level").unwrap()).unwrap()
-    }))
+pub struct Generated {
+    /// Rust source of the level's constants and placement calls.
+    pub source: String,
+    /// Its packed lights (src/light_pack.rs).
+    pub lights: Vec<u8>,
+    /// Clip boxes per light, which size the frame buffer.
+    #[cfg_attr(test, allow(dead_code))]
+    pub boxes: usize,
+    /// The level's far end.
+    pub end: i32,
 }
 
-/// The level source, with `map` attached at the service bay's far doorway.
-/// Also returns the clip boxes per light, which size the frame buffer, and
-/// the level's far end.
-pub fn generate_with(sections: &[Section], map: &maps::Compiled) -> (String, usize, i32) {
+/// The level as build.rs generates it, from the catalog's map.
+#[cfg(test)]
+pub fn generate(sections: &[Section]) -> Generated {
+    static LEVEL: std::sync::OnceLock<(Vec<lights::Light>, maps::Compiled)> = std::sync::OnceLock::new();
+    let (start, map) = LEVEL.get_or_init(|| {
+        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        let map = catalog.resolve(catalog.map("level").unwrap()).unwrap();
+        (catalog.start, map)
+    });
+    generate_with(sections, start, map)
+}
+
+/// The level source, with the corridor's and service bay's lights `start` and
+/// `map` attached at the service bay's far doorway.
+pub fn generate_with(sections: &[Section], start: &[lights::Light], map: &maps::Compiled) -> Generated {
     let service = &sections[0];
-    let [x, start] = service.origin;
-    assert!(service.bay && x == 0 && (-3000..=-1900).contains(&start));
-    assert_eq!(service.length, -1200 - start);
+    let [x, far] = service.origin;
+    assert!(service.bay && x == 0 && (-3000..=-1900).contains(&far));
+    assert_eq!(service.length, -1200 - far);
     assert_eq!(service.opening, [DOORWAY.0, DOORWAY.1, 60]);
     let hall = &sections[1];
-    assert!(!hall.bay && hall.origin == [x, start + service.length]);
+    assert!(!hall.bay && hall.origin == [x, far + service.length]);
     assert_eq!(hall.opening, service.opening, "mismatched lift opening");
     let count = 7;
     let (ribs, supports) = PLACEMENTS.compile(sections);
@@ -423,13 +454,13 @@ pub fn generate_with(sections: &[Section], map: &maps::Compiled) -> (String, usi
         }
     }
     let mut entities: Vec<Spawn> = cargo.into_iter().map(|c| c.expect("missing cargo ID")).collect();
-    // The map meets the service bay's far doorway at gameplay Y = -start.
-    let attached = attach(map, [0, -start, 0], entities.len());
+    // The map meets the service bay's far doorway at gameplay Y = -far.
+    let attached = attach(map, [0, -far, 0], entities.len());
     entities.extend(&attached.cargo);
     let lamp = entities.len();
     // Every light of the page in one table. The shells are fixed: render z
     // is gameplay -Y.
-    let table = lamps::table([-600, -1200 - REAR, 0, 600, 1220, 630], [-400, 1220, 0, 400, -start, 460], &attached.lamps);
+    let table = lamps::table([-600, -1200 - REAR, 0, 600, 1220, 630], [-400, 1220, 0, 400, -far, 460], start, &attached.lamps);
     // Entities after the cargo: the breakable lamps, the lift, the map's door
     // and its boosts.
     entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
@@ -470,10 +501,10 @@ pub fn generate_with(sections: &[Section], map: &maps::Compiled) -> (String, usi
         ",
         entities.len(),
         REAR as f64 / 100.,
-        start as f64 / 100.,
+        far as f64 / 100.,
         end as f64 / 100.,
         -probed[1] as f64 / 100.,
-        table.source(),
+        lamps::source(&[&table]),
         vertices,
         parts.len(),
         parts
@@ -500,7 +531,7 @@ pub fn generate_with(sections: &[Section], map: &maps::Compiled) -> (String, usi
         )
         .unwrap();
     }
-    (out, table.boxes(), end)
+    Generated { source: out, lights: table.pack(), boxes: table.boxes(), end }
 }
 
 #[cfg(test)]
@@ -515,6 +546,10 @@ mod tests {
     // What each of the first `n` entities stands on.
     fn supports(source: &str, n: usize) -> Vec<i32> {
         entities(source).split("on: ").skip(1).take(n).map(|s| s.split_once(' ').unwrap().0.parse().unwrap()).collect()
+    }
+
+    fn start() -> Vec<lights::Light> {
+        maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap().start
     }
 
     fn map(id: &str) -> maps::Compiled {
@@ -569,7 +604,7 @@ mod tests {
         let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|&t| t >= 0).collect();
         assert_eq!(targets, [7, 8, 9, 10, 11, 12, 13]);
         // In the page the lamps, the lift, the bay door and the boosts follow.
-        let source = generate_with(&level(), &map).0;
+        let source = generate_with(&level(), &start(), &map).source;
         assert!(source.contains("ENTITIES: [Spawn; 26]"), "{}", entities(&source));
         assert_eq!(supports(&source, 26)[..14], [-1, 0, -1, -1, -1, 4, -1, -1, 7, -1, -1, 10, 11, 10]);
         assert!(supports(&source, 26)[14..].iter().all(|&on| on < 0));
@@ -578,7 +613,7 @@ mod tests {
         for _ in 0..39 {
             map.objects.push(map.objects[a].clone());
         }
-        assert!(std::panic::catch_unwind(|| generate_with(&level(), &map).0).is_err());
+        assert!(std::panic::catch_unwind(|| generate_with(&level(), &start(), &map).source).is_err());
     }
 
     #[test]
@@ -613,8 +648,8 @@ mod tests {
         let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
         let src = catalog.map("level").unwrap();
         // Everything the page knows of its lights; the parts keep their turns.
-        let table = |source: String| source[source.find("const LIGHTS").unwrap()..source.find("const EXTRA_VERTICES").unwrap()].to_string();
-        let page = table(generate(&level()).0);
+        let table = |g: Generated| (g.source[g.source.find("const MAX_HOSTS").unwrap()..g.source.find("const EXTRA_VERTICES").unwrap()].to_string(), g.lights);
+        let page = table(generate(&level()));
         for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
             let mut turned = src.clone();
             turned.map = graph::transformed(&src.map, turn, offset);
@@ -627,20 +662,20 @@ mod tests {
                 let d = [r.at[0] - entry.center[0], r.at[1] - entry.center[1]];
                 let [x, y] = graph::rotate(d, 4 - turn);
                 assert_eq!(l.at, [x, y + 2100, r.at[2] - entry.center[2]], "turn {turn}");
-                assert_eq!((l.rgb, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.rgb, r.intensity, r.radius, r.shadow, r.host, r.cover));
+                assert_eq!((l.colour, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.colour, r.intensity, r.radius, r.shadow, r.host, r.cover));
             }
             // The passages' and first bay's lamps, then the fork's lamp.
             let at: Vec<_> = a.lamps.lights[..4].iter().map(|l| (l.at, l.intensity)).collect();
             assert_eq!(at, [([0, 2225, 438], 100), ([0, 2475, 438], 100), ([0, 2825, 438], 100), ([0, 3350, 430], 60)]);
             assert_eq!(a.lamps.breakable.iter().position(|b| !b), Some(3));
-            assert!(table(generate_with(&level(), &c).0) == page, "turn {turn}");
+            assert!(table(generate_with(&level(), &start(), &c)) == page, "turn {turn}");
         }
     }
 
     #[test]
     fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
-        let (standard, _, far) = generate(&level());
-        let (breach, _, end) = generate_with(&level(), &map("breach"));
+        let Generated { source: standard, end: far, .. } = generate(&level());
+        let Generated { source: breach, end, .. } = generate_with(&level(), &start(), &map("breach"));
         // The terminal reaches 37 m past the first bay's far doorway.
         assert_eq!((far, end), (-6750, -3050));
         let (damaged, fresh) = ("kind: Slab, hp: 200, armor: 2,", "kind: Slab, hp: 300, armor: 3,");
@@ -659,7 +694,7 @@ mod tests {
         let mut sections = level();
         sections[0].origin[1] -= 50;
         sections[0].length += 50;
-        let (source, _, end) = generate(&sections);
+        let Generated { source, end, .. } = generate(&sections);
         assert_eq!(end, -6800);
         // The first passage's deck spans render z -24.00..-21.50.
         assert!(source.contains("at: [-150, 2150, -20], size: [300, 250, 20]"));
