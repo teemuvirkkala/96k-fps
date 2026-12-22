@@ -155,6 +155,25 @@ if (process.argv.includes('--weapons')) {
   process.exit(failed ? 1 : 0);
 }
 
+// Runs in the page before its scripts. A frame takes seconds on software WebGL
+// and everything else waits for it, so once the page is up it draws only the
+// frames the check asks for: draw(n) resolves after n more and then holds the
+// frame loop.
+function holdFrames() {
+  const raf = requestAnimationFrame;
+  let left = Infinity, held = [], done;
+  const request = f => raf(t => {
+    left--;
+    try { f(t); } finally { left || done(); } // An error must not hang the check.
+  });
+  requestAnimationFrame = f => { left ? request(f) : held.push(f); };
+  globalThis.draw = n => new Promise(resolve => {
+    left = n;
+    done = resolve;
+    held.splice(0).forEach(request);
+  });
+}
+
 const onlyArg = process.argv.indexOf('--only'), only = onlyArg > 0 && process.argv[onlyArg + 1];
 if (onlyArg > 0 && !['desktop', 'phone'].includes(only)) throw Error('Usage: --only desktop|phone');
 for (const [name, options] of [
@@ -167,6 +186,7 @@ for (const [name, options] of [
   page.setDefaultTimeout(180000);
   page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error(name, 'console:', m.text()));
+  await page.addInitScript(holdFrames);
   await page.goto(base);
   if (options.hasTouch) {
     const maps = page.getByLabel('Textures (reloads)');
@@ -184,20 +204,23 @@ for (const [name, options] of [
   }, side);
   await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent))
       .catch(async () => { failed = true; console.error(name, 'HUD:', await page.textContent('#h')); });
+  await page.evaluate(() => draw(1));
   await page.screenshot({path: `${out}${name}-start.png`});
   // Synthetic touches: drag on the right half to turn around, then hold the
   // left-half stick forward. This exercises the phone controls on both pages.
-  const touch = (type, id, x, y) => page.evaluate(([type, id, x, y]) =>
-    document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
-        {pointerType: 'touch', pointerId: id, clientX: x * innerWidth, clientY: y * innerHeight})),
-  [type, id, x, y]);
-  await touch('pointerdown', 1, .9, .5);
-  for (let i = 1; i <= 10; i++) await touch('pointermove', 1, .9 - i * .012, .5 - i * .004);
-  await touch('pointerup', 1, .3, .44);
-  await touch('pointerdown', 2, .2, .7);
-  await touch('pointermove', 2, .2, .2);
-  await page.waitForTimeout(4000);
-  await touch('pointerup', 2, .2, .2);
+  // Rust moves the player at most 250 ms a frame, so four frames walk a second.
+  await page.evaluate(async () => {
+    const touch = (type, id, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
+        {pointerType: 'touch', pointerId: id, clientX: x * innerWidth, clientY: y * innerHeight}));
+    touch('pointerdown', 1, .9, .5);
+    for (let i = 1; i <= 10; i++) touch('pointermove', 1, .9 - i * .012, .5 - i * .004);
+    touch('pointerup', 1, .3, .44);
+    touch('pointerdown', 2, .2, .7);
+    touch('pointermove', 2, .2, .2);
+    await draw(4);
+    touch('pointerup', 2, .2, .2);
+    await draw(1);
+  });
   await page.screenshot({path: `${out}${name}-walked.png`});
   // getContext returns the page's own context: a non-zero error means a draw failed.
   const glError = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());

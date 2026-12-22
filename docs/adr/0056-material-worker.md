@@ -98,6 +98,11 @@ replies, worker denied, Blob URL blocked, module clone failure, worker crash,
 allocation failure, malformed reply and cancellation (a lost context) while
 the worker spends three seconds in one layer.
 
+Later the default run, which CI uses, was cut to what only a browser can show:
+maps at 512² and compressed at 2048² without a WebGL error, a worker crash and
+a lost context. `test/refine.test.mjs` covers the other faults with a fake
+WebGL and worker, and `-- --all` still runs them all in the browser.
+
 Not measured: Chrome on Android, real GPUs, thermal behaviour over sustained
 runs and the Pause → About timings on hardware. Emulation checks layout only.
 
