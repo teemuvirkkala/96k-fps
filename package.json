@@ -28,7 +28,8 @@
     "shot:pipe-support-x": "node tools/shot.mjs --pipe-support-x",
     "shot:flashlight": "node tools/shot.mjs --flashlight",
     "diagnostics": "node tools/diagnostics.mjs",
-    "filtering": "node tools/filtering.mjs"
+    "filtering": "node tools/filtering.mjs",
+    "shader-compare": "node tools/shader-compare.mjs"
   },
   "devDependencies": {
     "binaryen": "132.0.0",
