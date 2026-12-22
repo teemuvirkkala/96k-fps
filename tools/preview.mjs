@@ -1,0 +1,126 @@
+// Recipes in, pictures and counts out: what tools/mcp.mjs offers Claude, for any
+// other command too. Reads assets/ and src/ on every call, writes only to target/
+// and never prints. See docs/wasm-preview.md.
+import {execFileSync} from 'node:child_process';
+import {createHash, randomUUID} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {compileMaps} from './maps.mjs';
+import {LAYERS, decode, encode, explain} from './operators.mjs';
+import {materialPicture, weaponPicture} from './picture.mjs';
+import {createPreviewWasm} from './preview-wasm.mjs';
+
+const root = resolve(fileURLToPath(import.meta.url), '../..');
+
+// The useful part of a failed Cargo run: the map compiler's own lines, else what
+// the build script printed, else the Rust errors.
+export function cargoError({code, stderr, message}) {
+  if (code === 'ENOENT') return new Error('cargo was not found: install rustup, see docs/development.md');
+  const text = String(stderr || message).replace(/^ *note: run with `RUST_BACKTRACE[^]*/m, '');
+  const found = /^ *map sources:\n([^]*)/m.exec(text) ?? /^ *--- stderr\n([^]*)/m.exec(text);
+  return new Error((found?.[1] ?? text).replace(/^ {2}/gm, '').trim().slice(0, 8000));
+}
+
+// The preview Wasm for the Rust sources as they are now. Its recipes come from
+// the caller, so an edited one needs no build. Only the catalog counts, since it
+// sets how many weapons Rust has room for.
+export function previewWasm() {
+  const sources = readdirSync(join(root, 'src'), {recursive: true}).filter(file => file.endsWith('.rs')).sort().map(file => 'src/' + file);
+  const hash = createHash('sha256');
+  for (const file of ['Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'build.rs', 'rooms.rs',
+    'assets/weapons/catalog.json', ...sources]) hash.update(file + '\0').update(readFileSync(join(root, file))).update('\0');
+  const dir = join(root, 'target/preview'), file = join(dir, hash.digest('hex').slice(0, 32) + '.wasm');
+  if (existsSync(file)) return readFileSync(file);
+  const target = join(root, 'target/preview-api');
+  try {
+    execFileSync('cargo', ['build', '--locked', '--release', '--quiet', '--features', 'preview-api', '--target-dir', target],
+      {cwd: root, stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 1 << 26});
+  } catch (error) {
+    throw new Error('The preview Wasm does not build:\n' + cargoError(error).message);
+  }
+  const wasm = readFileSync(join(target, 'wasm32-unknown-unknown/release/game.wasm'));
+  // Another preview may read or build at the same time, so rename it into place.
+  mkdirSync(dir, {recursive: true});
+  for (const old of readdirSync(dir)) if (old.endsWith('.wasm') && join(dir, old) !== file) rmSync(join(dir, old), {force: true});
+  const draft = `${file}.${randomUUID()}`;
+  writeFileSync(draft, wasm);
+  renameSync(draft, file);
+  return wasm;
+}
+
+const load = () => createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
+
+// program: instructions by name, or none for the one the game ships.
+export function previewMaterial({layer, program, channels = []}) {
+  const encoded = program && encode(program);
+  const wasm = load(), bytes = encoded ?? wasm.shippedMaterial(layer);
+  if (!bytes.length) throw new Error(`layer ${layer} (${LAYERS[layer]}) ships no program: pass one`);
+  const named = program ?? decode(bytes);
+  let texels;
+  try {
+    texels = wasm.previewMaterial(bytes, layer);
+  } catch (error) {
+    throw explain(error, named);
+  }
+  return {texels, program: named, bytes: bytes.length, picture: materialPicture(texels),
+    channels: channels.map(name => ({name, picture: materialPicture(texels, name)}))};
+}
+
+const SHARED = ['catalog', 'assemblies', 'finishes'];
+
+// source: whole documents by name that stand in for those in assets/weapons.
+// Node caches assemblies.json for good, so a change to it needs a fresh Worker
+// or process for each call, as tools/mcp.mjs has.
+export async function compileWeapon(weapon, source = {}) {
+  // Keeps src/weapons.js from resolving the catalog on disk as it loads.
+  Object.assign(globalThis, {BUNDLED: true, WEAPON_ROWS: []});
+  if (source.assemblies) {
+    const {default: shared} = await import('../assets/weapons/assemblies.json', {with: {type: 'json'}});
+    for (const key of Object.keys(shared)) delete shared[key];
+    Object.assign(shared, source.assemblies);
+  }
+  const [{readRecipe}, {catalog, resolveModes}, {compileWeapons, glassAxis}, {finishConstants}] = await Promise.all([
+    import('../src/weapon-source.js'), import('../src/weapon-catalog.js'), import('./compile-weapons.mjs'), import('./weapon-finishes.mjs')]);
+  const read = id => Object.hasOwn(source, id) ? structuredClone(source[id]) : readRecipe(id);
+  const listed = read('catalog').modes;
+  if (!Array.isArray(listed)) throw new Error('Invalid weapon field catalog.json modes');
+  // A new weapon needs no catalog entry to be looked at.
+  const modes = listed.includes(weapon) || !Object.hasOwn(source, weapon) ? listed : [...listed, weapon];
+  if (!modes.includes(weapon)) throw new Error(`weapon: unknown ${JSON.stringify(weapon)}, must be one of ${modes.join(', ')}`);
+  const stray = Object.keys(source).find(id => !SHARED.includes(id) && !modes.includes(id));
+  if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${[...SHARED, ...modes].join(', ')}`);
+  const gun = catalog(id => id === 'catalog' ? {...read(id), modes} : read(id));
+  if (![gun.base, ...gun.equipped ?? []].includes(weapon)) gun.equipped = [weapon];
+  const files = compileWeapons(gun);
+  glassAxis(resolveModes(gun));
+  finishConstants(read);
+  const weapons = [gun.base, ...gun.equipped];
+  return {bytes: files['weapons.bin'], omitted: JSON.parse(files['weapons-preview.json']).omitted,
+    weapons, slot: weapons.indexOf(weapon), finishes: read('finishes').finishes};
+}
+
+export async function previewWeapon({weapon, view, source}) {
+  const {bytes, omitted, weapons, slot, finishes} = await compileWeapon(weapon, source);
+  let mesh;
+  try {
+    mesh = load().previewWeapon(bytes, slot, omitted);
+  } catch (error) {
+    // The host has checked the recipe, so Rust only lacks room for its weapons.
+    if (error.status !== -5) throw error;
+    throw new Error(`catalog.equipped: ${weapons.length - 1} weapons are more than assets/weapons/catalog.json has. ` +
+      'Replace one, or edit the file first');
+  }
+  return {mesh, weapons, bytes: bytes.length, picture: weaponPicture(mesh, finishes, view)};
+}
+
+// Each map's budget line from the compiler.
+export function checkMaps() {
+  let built;
+  try {
+    built = compileMaps(root, 'pipe');
+  } catch (error) {
+    throw cargoError(error);
+  }
+  return built.maps.map(id => ({id, budget: /^Budget \{ (.*) \}$/m.exec(readFileSync(join(built.out_dir, id + '.txt'), 'utf8'))[1]}));
+}

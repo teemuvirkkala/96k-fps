@@ -1,0 +1,44 @@
+# ADR-0084 — Let Claude preview recipes through a local MCP server
+
+Accepted (issue #93). Replaces the visual node editor that #93 first asked for. Builds on the
+preview API of #143.
+
+## Context
+
+Materials are byte programs and weapons are JSON, so a change could only be judged by building the
+game and looking for the surface. The preview API ran the generators on any recipe, but returned
+raw texels and vertices, and reported a mistake as a status number.
+
+## Decision
+
+- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has four
+  tools: `list_operators`, `preview_material`, `preview_weapon` and `check_maps`.
+- **No npm packages.** A fresh cloud container has no `node_modules` when the server starts, and
+  the part of the protocol it needs is small.
+- **Read-only.** No tool changes a source file. Claude edits recipes with its file tools, so every
+  change is a diff. Build output goes to `target/`.
+- **One Worker per call.** Node keeps every module and JSON import it has loaded. A new Worker
+  reads them again, so an edited recipe counts at once. The server answers during a build,
+  and a build's output cannot reach stdout, which carries the protocol.
+- **The Wasm is built on the first preview** and kept in `target/preview/` under a hash of the Rust
+  sources. An edited recipe needs no build, and a broken map does not stop a material preview.
+- **One `cargo` runs alone first.** In a fresh container it makes rustup download the toolchain, and
+  first calls made in parallel broke each other's download.
+- **Rust checks the program, Node explains it.** `src/preview.rs` returns the instruction and
+  operand it refused. `tools/operators.mjs` has the names and limits for the message. A test tries
+  the values at and just past every limit, so the two cannot drift apart.
+- **Pictures come from a small renderer in Node**, `tools/picture.mjs`, with one fixed light. They
+  show shape, colour and relief. `npm run shot` remains the check of the real shading.
+- **Pictures and programs are modules of their own**, so a command or #213 can use them.
+
+Two things go beyond the issue. `preview_material` without a program shows the one the game ships
+and lists its instructions, because an author starts from those and the source has them as macros.
+A program without `NORMAL` is drawn flat, where it used to keep the slopes of the preview before it.
+
+## Consequences
+
+- The page is byte for byte the same.
+- A new operator needs a row in `tools/operators.mjs`: a test fails without it.
+- Weapon pictures leave out what `gun.frag` adds: carvings, the display's image and wear.
+- More equipped weapons than `assets/weapons/catalog.json` has cannot be tried without editing that
+  file, since the generator is compiled for its number of slots.

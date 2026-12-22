@@ -1,11 +1,35 @@
-# Development Wasm previews
+# Development previews
+
+## Preview recipes with Claude
+
+[.mcp.json](../.mcp.json) starts a local MCP server in Claude Code. On your own computer it asks
+once whether to trust the server. A cloud session connects by itself, but may ask for permission
+before it runs a tool. Then ask for a change, such as "make the deck rustier, with fewer rivets". Claude tries
+recipes and shows the pictures before it edits a source file.
+
+| Tool | Returns |
+|---|---|
+| `list_operators` | The material operators with their registers, parameters and limits |
+| `preview_material` | A lit picture of one tile, single channels on request, and the byte count. Without a program, the shipped one and its instructions |
+| `preview_weapon` | A shaded picture from one side, the vertex count and the byte count, with changed documents if given |
+| `check_maps` | Each map's budget, or the compiler's errors |
+
+The server needs Node and rustup but no `npm install`. The first preview builds the generators,
+and so does the first one after a change to the Rust sources. No tool changes a source file.
+The pictures show shape, colour and relief, not the game's exact shading: check that with
+`npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+
+Other tools can import the parts: `tools/preview.mjs` runs a recipe, `tools/operators.mjs`
+translates programs between names and bytes, and `tools/picture.mjs` draws.
+
+## The Wasm API
 
 The preview API is an opt-in developer build of the production material VM and
 WRC1 mesh generator. It is not imported by the game build. The JS bridge is a
 Node/browser ES module and `previewCompiledWeapon` calls the same
 `compileWeapons` authoring compiler used by Cargo and the shipping build.
 
-## Build and run the offline sample
+### Build and run the offline sample
 
 Use Node 22+, the pinned Rust toolchain from `rust-toolchain.toml`, and install
 the locked JS dependencies:
@@ -22,7 +46,7 @@ material program. It writes deterministic RGBA material bytes, little-endian
 seven-float vertex records, and `preview.json` counts under `preview-output/`.
 The directory can be removed and regenerated from the same sources.
 
-## ABI
+### ABI
 
 All `usize` values and pointers are Wasm32 `u32` values. Inputs are copied into
 one shared staging buffer before a generation call. Callers must copy outputs
@@ -36,6 +60,8 @@ returns.
 | `preview_stage_ptr() -> *mut u8` | Start of the input staging buffer |
 | `preview_stage_capacity() -> usize` | Input capacity, 65,536 bytes |
 | `preview_material(slot, length) -> i32` | Validate and generate a material program from the first `length` staged bytes |
+| `preview_fault_instruction/operand() -> usize` | Where the last refused material program is wrong, both from 0; the operand counts the registers |
+| `preview_shipped_material(slot) -> usize` | Stage the program the game ships for a slot and return its length, 0 for the empty slot 6 |
 | `preview_material_width/height() -> usize` | Output side: the texture size chosen at `init()` (512 or 1024); 0 until `init()` or the first `preview_material()` |
 | `preview_material_output_for(slot, channel) -> *const u8` | Channel 0 albedo RGBA; channel 1 normal X/Y, metalness, emission RGBA |
 | `preview_omit_ptr() -> *mut usize` | Flat triples `(slot, start, end)` for WRC1 omitted ranges |
@@ -62,9 +88,10 @@ lengths, opcodes, operand bounds, stream structure, generator capacity, and
 omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
-The JS module `tools/preview-api.mjs` exposes `createPreviewApi(instance)` with
-`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, and
-`previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
+The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
+`previewMaterial(bytes, slot)`, `shippedMaterial(slot)` and `previewWeapon(bytes, slot, omitted)`.
+Its errors carry the `status`, and for materials the `instruction` and `operand`.
+`createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
 quantizes, validates graph/vertex limits and compiles WRC1 through the
 production JS compiler before upload.
 
