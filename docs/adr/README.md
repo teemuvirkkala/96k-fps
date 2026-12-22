@@ -71,6 +71,7 @@
 | [ADR-0067](0067-weapon-data-on-the-host.md) | Author weapon finishes as recipes and check recipes only on the host | Accepted; not checked on a real phone |
 | [ADR-0068](0068-partial-contact-bake.md) | Bake the contact map only where footprints change | Accepted; not measured on a real phone |
 | [ADR-0069](0069-shots-leave-at-the-press.md) | Fire a shot from the aim at its timestamp and time cooldowns from it | Accepted; not checked on a real phone |
+| [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

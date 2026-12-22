@@ -130,6 +130,10 @@ solids and sloped support surfaces with a step limit, headroom checks and fallin
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
 `src/movement.rs` holds the one conversion between the two.
 
+Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
+Line of sight, for later enemies, tests the solids and supports instead
+([ADR-0070](../adr/0070-ray-groups.md)).
+
 The host compiles room graphs: rooms with named openings on any face, quarter
 turns, elevations, and corridors, stairs and ramps between them, checked for
 joins, volumes and reachability ([ADR-0039](../adr/0039-room-graph.md)).
