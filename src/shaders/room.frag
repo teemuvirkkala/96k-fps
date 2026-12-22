@@ -238,6 +238,9 @@ void main() {
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
     if (M == 12.) em = vec3(.01, 2., .08);
+    // Even light, so that the cross reads as one.
+    else if (M == 14.) a = b = vec4(1);
+    else if (M == 13.) a = b = vec4(1), em = vec3(.01, .06, .2) * (.7 + .3 * N.y);
     else if (M == 9. && H > 0. && damage == 0.) em = vec3(.01, 1., .03);
     else if (M == 11. || damage > 0.) em = vec3(5., .003, .001);
   }

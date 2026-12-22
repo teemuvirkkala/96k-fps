@@ -19,7 +19,7 @@ pub mod validate;
 #[allow(dead_code)]
 #[path = "src/layout.rs"]
 mod layout;
-use entity::{Kind, Spawn};
+use entity::{Enemy, Kind, Spawn};
 use maps::ObjectKind;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
@@ -65,6 +65,7 @@ pub struct Generated {
 /// place.
 struct Level {
     entities: Vec<Spawn>,
+    enemies: Vec<Enemy>,
     /// The entity of lamp 0; the cargo comes before it.
     lamp: usize,
     parts: Vec<Part>,
@@ -167,14 +168,25 @@ fn level(map: &maps::Compiled) -> Level {
     }
     let lamp = entities.len();
     // Entities after the cargo: the breakable lamps, the lift, the map's door
-    // and its boosts.
+    // and its pickups.
     let table = lamps::table(&hosted(map));
     entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
     entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), g.connectors[lift].start, -1));
     entities.push(Spawn::new(Kind::Slab, door.durability, door.at, -1));
     let slab = entities.len() - 1;
-    entities.extend(kinds(ObjectKind::Boost).map(|o| Spawn::new(Kind::Boost, None, o.at, -1)));
+    for (object, entity) in [(ObjectKind::Boost, Kind::Boost), (ObjectKind::Health, Kind::Health)] {
+        entities.extend(kinds(object).map(|o| Spawn::new(entity, None, o.at, -1)));
+    }
     assert!(entities.len() <= entity::MAX, "entity capacity: {} entities", entities.len());
+
+    let enemies = kinds(ObjectKind::Enemy)
+        .map(|o| Enemy {
+            at: o.at.map(|cm| cm as f32 / 100.),
+            turn: g.rooms[o.index].turn,
+            room: map.hosts[o.index].volume.map(|cm| cm as f32 / 100.),
+            recipe: o.enemy.unwrap(),
+        })
+        .collect();
 
     let mut parts = vec![g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)];
     // The door's status lamp over its frame, red once the door is damaged.
@@ -189,20 +201,21 @@ fn level(map: &maps::Compiled) -> Level {
     let floor = g.rooms[baked].volume();
     let shell = parts[first..].iter().position(|p| p.kind == structure::VAULT && p.arg[3] == 0 && [0, 1, 2].map(|k| p.at[k] as i32) == [floor[0], floor[1], floor[2]]);
     table.number(&mut parts, lamp);
-    Level { entities, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+    Level { entities, enemies, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
 }
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, lamp, parts, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, lamp, parts, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let budget = structure::Count::of(&parts);
     let cap = graph::Budget::CAPACITY;
     assert!(budget.solids <= cap.solids, "collision capacity: {} solids", budget.solids);
     assert!(budget.supports <= cap.supports, "support capacity");
-    // A boost is a box without its bottom.
-    let vertices = budget.vertices + 30 * entities.iter().filter(|e| e.kind == Kind::Boost).count();
+    // A pickup is one box without its bottom, or three (src/world.rs).
+    let boxes = |e: &Spawn| match e.kind { Kind::Boost => 1, Kind::Health => 3, _ => 0 };
+    let vertices = budget.vertices + 30 * entities.iter().map(boxes).sum::<usize>();
     let end = -table.hosts.iter().map(|h| h.volume[4]).max().unwrap();
     // Where the map's own probes light it. Without any, past its end.
     let probed = table.probed().unwrap_or([0, -end, 0, -end]);
@@ -211,6 +224,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
+        /// Every enemy at its post (src/enemy.rs).
+        pub(super) const ENEMIES: [Enemy; {}] = {enemies:?};
+        pub(super) const ENEMY_COUNT: usize = {};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
         /// Where the player's feet start, in gameplay metres.
@@ -245,6 +261,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const PARTS: [Part; {}] = {parts:?};
         ",
         entities.len(),
+        enemies.len(),
+        enemies.len(),
         -probed[1] as f32 / 100.,
         lamps::source(&[&table]),
         b.room,
@@ -280,7 +298,7 @@ mod tests {
     }
 
     #[test]
-    fn the_table_holds_cargo_lamps_the_lift_the_door_and_boosts() {
+    fn the_table_holds_cargo_lamps_the_lift_the_door_and_pickups() {
         let mut map = map("level");
         let crates = |t: &Level| t.entities[..t.lamp].iter().map(|e| (e.at, e.on)).collect::<Vec<_>>();
         let shipped = level(&map);
@@ -297,6 +315,7 @@ mod tests {
             Spawn::new(Kind::Lift, Some(entity::DOOR), [0, 1220, 0], -1),
             Spawn { kind: Kind::Slab, hp: 200, armor: 2, at: [0, 2600, 0], on: -1 },
             Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
+            Spawn::new(Kind::Health, None, [-2000, 5950, 400], -1),
         ]);
         assert_eq!([shipped.parts[0], shipped.parts[1]].map(|p| (p.target, p.mat[0])), [(17, 6), (18, 8)]);
         // crate-a as in #232, crate-b with two crates on it and one on those,
@@ -323,13 +342,13 @@ mod tests {
             Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 11 },
             Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 10 },
         ]);
-        assert_eq!((t.lamp, t.entities.len()), (14, 26));
-        assert_eq!(t.entities[24..], [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
+        assert_eq!((t.lamp, t.entities.len()), (14, 27));
+        assert_eq!(t.entities[24..26], [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
         // Their triangles come in the same order, so a stack is one range.
         let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|t| (0..14).contains(t)).collect();
         assert_eq!(targets, (0..14).collect::<Vec<i8>>());
         // The table holds 64.
-        for _ in 0..39 {
+        for _ in 0..38 {
             map.objects.push(map.objects[a].clone());
         }
         assert!(refusal(&map).starts_with("entity capacity: 65"), "{}", refusal(&map));

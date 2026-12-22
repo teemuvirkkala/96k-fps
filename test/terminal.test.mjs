@@ -15,7 +15,8 @@ const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.
 const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100)]));
 
 // Exercise the actual production Wasm and real collision, not a diagnostics pose.
-test('both terminal routes connect, rejoin and lead back, and the store boost is collected once', () => {
+// The game with both doors open and the player in the first bay.
+function entered() {
   const html = readFileSync(new URL('../dist/index.html', import.meta.url));
   const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
   const payload = inflateRawSync(html.subarray(html.length - n));
@@ -52,6 +53,11 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
     }
     assert.fail(`blocked at ${where()} going to ${x}, ${y}`);
   };
+  return {e, f, feet, step, at, where, go};
+}
+
+test('both terminal routes connect, rejoin and lead back, and the store boost is collected once', () => {
+  const {e, f, feet, step, at, where, go} = entered();
   // Hold a direction for three seconds and return where the feet stopped.
   const push = (x, y) => {
     for (let i = 0; i < 60; i++) step(x, y);
@@ -133,4 +139,20 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   // `before` had the boost but not the broken door's 30 vertices.
   assert.equal(e.init(), before + 30, 'a new game restores the pickup and the breached door');
   assert.equal(e.boost_time(), 0);
+});
+
+test('the maintenance branch leads to the vault without waking the crawler', () => {
+  const {e, f, at, go} = entered();
+  const crawler = new Float32Array(e.memory.buffer, e.ptr(PTR_ENEMIES), 16);
+  let events = 0;
+  const check = () => events |= f[ENEMY_EVENTS];
+  for (const id of ['fork', 'a', 'node', 'b', 'join']) go(at(id), check);
+  go(at('vault', 0, 3), check);
+  const post = () => [crawler[9], -crawler[11] - at('cargo')[1]].map(v => +v.toFixed(3));
+  assert.deepEqual([events, ...post()], [0, 2.5, 3.5]);
+  // Nor does it notice anyone through the door from the vault's side.
+  go(at('join'), check);
+  assert.equal(events, 0);
+  go(at('cargo', 0, 5), check);
+  assert.equal(events, CRAWLER_WARNS);
 });

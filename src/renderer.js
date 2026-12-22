@@ -14,7 +14,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const u = (s) => gl.getUniformLocation(P, s);
   const damage = u('W'), origins = u('T'), impact = u('J'), uV = u('V'), uE = u('E'), uL = u('L'), uH = u('H'), qH = gl.getUniformLocation(Q, 'H');
   const O = compileProgram(gl, PV, PF), uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
-      uK = gl.getUniformLocation(O, 'K');
+      uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
 
   const lamp = u('Y');
   const plasma = compileProgram(gl, BV, BF);
@@ -26,11 +26,22 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);
-  [3, 3, 2, 1].reduce((o, s, i) => {
+  const attributes = () => [3, 3, 2, 1].reduce((o, s, i) => {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i, s, gl.FLOAT, false, VERTEX_STRIDE * 4, o);
     return o + s * 4;
   }, 0);
+  attributes();
+  // What moves on its own (ADR-0090): the enemies' model, which never changes,
+  // and Rust's rows of 16 floats, one per drawn part.
+  const parts = new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 16), model = gl.createVertexArray(), uM = u('K'), uLit = u('Q');
+  const still = () => gl.uniformMatrix4x3fv(uM, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+  still();
+  gl.bindVertexArray(model);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
+  attributes();
+  gl.bindVertexArray(null);
 
   // 8x anisotropic filtering on both arrays, or what the device allows. The
   // detail map gets trilinear filtering but no AF, and no mip bias anywhere:
@@ -171,7 +182,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
     },
     // gun is the overlay with its posed weapon, lit whether the flashlight is
     // on, and projectiles Rust's rows of six floats, one per bolt in flight.
-    draw(w, h, now, zoom, lit, projectiles, gun) {
+    draw(w, h, now, zoom, lit, projectiles, gun, reduced) {
       for (let i = 0; i < LIGHT_COUNT; i++) {
         const row = FRAME_CLIP_START + i * CLIP_STRIDE, light = F[row + 11];
         // Skip an empty slot (-1) and a light without shadows.
@@ -200,7 +211,8 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       }
       gl.depthRange(.01, 1);
       view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
-      for (let k = 0; k < 16; k += 4) view[k] *= zoom, view[k + 1] *= zoom;
+      const [jx, jy] = effects.jolt(now, reduced);
+      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
       gl.uniformMatrix4fv(uV, false, view);
       gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
       gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
@@ -212,6 +224,15 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       gl.uniform2f(damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
       gl.uniform1f(uH, F[DOOR_HEIGHT]);
       gl.drawArrays(gl.TRIANGLES, 0, n);
+      // Moving parts take the room's light and cast no shadow (ADR-0090).
+      gl.bindVertexArray(model);
+      for (let i = 0; i < parts.length; i += 16) {
+        gl.uniformMatrix4x3fv(uM, false, parts, i, 12);
+        gl.uniform2f(uLit, parts[i + 14], parts[i + 15]);
+        gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
+      }
+      gl.bindVertexArray(null);
+      still();
       const {age, at, glass} = effects;
       // Only the colour pass sees the removed objects at the end of the buffer.
       if (age < .65) {
@@ -265,6 +286,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
         pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
         pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
         pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
+        gl.uniform4f(uR, ...effects.ripple(now, reduced), F[DOWN]);
         pass(null, w, h, 6, 7, ...gun.contact, 2);
       }
     },

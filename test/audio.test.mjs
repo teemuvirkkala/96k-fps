@@ -61,6 +61,27 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   assert.equal(starts.length, 25);
 });
 
+test('rapid fire takes the oldest shot, never the crawler\'s warning', t => {
+  const cut = [], audio = createAudio(instance());
+  t.after(() => delete globalThis.AudioContext);
+  globalThis.AudioContext = class {
+    state = 'running';
+    currentTime = 0;
+    createBuffer(_, n) { return {n, copyToChannel() {}}; }
+    createGain() { return {connect() {}, gain: {}}; }
+    createBufferSource() {
+      return {connect(g) { return g; }, start() {}, stop() { cut.push(this.cue); }};
+    }
+  };
+  audio.unlock();
+  audio.shot(12);
+  for (let i = 0; i < 30; i++) audio.shot(0);
+  assert.deepEqual(cut, Array(27).fill(0));
+  // Four events at once: the oldest gives way as before.
+  for (const cue of [13, 14, 9, 7]) audio.shot(cue);
+  assert.deepEqual(cut.slice(27), [0, 0, 0, 12]);
+});
+
 test('unavailable or blocked audio drops cues', t => {
   t.after(() => delete globalThis.AudioContext);
   const a = createAudio(instance());
@@ -121,6 +142,16 @@ test('one loop survives shot bursts, fades on pause and waits for unlock', t => 
   for (let i = 0; i < 20; i++) audio.shot(i % 2 ? 2 : 0);
   assert.equal(nodes.filter(n => !n.stopped).length, 5);
   assert.ok(nodes[0].loop && !nodes[0].stopped);
+  // Low health breathes beside the music and the voices; the lift jumping back
+  // at a restart is silent.
+  audio.frame(0, true);
+  audio.frame(3, true, true);
+  assert.equal(nodes.length, 24);
+  assert.ok(nodes[23].loop && !nodes[23].stopped);
+  audio.frame(3);
+  assert.ok(nodes[23].stopped && !nodes[0].stopped);
+  nodes.pop();
+  audio.frame(0, false, true);
   audio.trigger(8);
   assert.ok(nodes.every(n => n.stopped));
   audio.unlock();

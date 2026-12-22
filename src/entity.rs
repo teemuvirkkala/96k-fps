@@ -20,6 +20,8 @@ pub enum Kind {
     Slab,
     /// A speed boost. `state` is 1 once it is collected.
     Boost,
+    /// A health pickup. `state` as for a boost.
+    Health,
 }
 
 /// How much damage something takes, and the piercing a shot needs to do any.
@@ -29,8 +31,8 @@ pub struct Durability {
     pub armor: u8,
 }
 
-// Defaults the host fills in. A kind added later, such as an enemy, must state
-// its own.
+// Defaults the host fills in. A kind added later must state its own. Enemies
+// have recipes instead.
 pub const CARGO: Durability = Durability { hp: 100, armor: 2 };
 pub const LAMP: Durability = CARGO;
 /// A fresh door. Its cracks show the difference from these hit points.
@@ -58,6 +60,41 @@ impl Spawn {
         let d = durability.unwrap_or(Durability { hp: 0, armor: IMMUNE });
         Spawn { kind, hp: d.hp, armor: d.armor, at: at.map(|v| v as i16), on }
     }
+}
+
+/// How a kind of enemy looks from outside, fights and falls (#273, ADR-0090),
+/// from `assets/enemies/<id>.json`. Metres and ticks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Recipe {
+    /// Width, length and height of the box that shots and walls meet.
+    pub size: [f32; 3],
+    pub hp: u16,
+    pub armor: u8,
+    /// The sensor's box: the centre of its base, right, ahead and up of the
+    /// middle of the body's. A hit on it counts as a head hit.
+    pub sensor_at: [f32; 3],
+    pub sensor_size: [f32; 3],
+    pub sensor_armor: u8,
+    /// Warning pulses and the ticks from one to the next.
+    pub pulses: u32,
+    pub every: u32,
+    pub damage: u32,
+    pub speed: f32,
+    pub reach: f32,
+    /// Ticks it stands still after a charge, and until it gives up looking.
+    pub recover: u32,
+    pub forget: u32,
+}
+
+/// An enemy as the host places it, in gameplay metres.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Enemy {
+    pub at: [f32; 3],
+    /// Quarter turns from facing south, as its room is turned.
+    pub turn: u8,
+    /// Its room's clear volume, low then high corner. It never leaves this.
+    pub room: [f32; 6],
+    pub recipe: Recipe,
 }
 
 /// An entity in play. The runtime's table starts zeroed, so every field must

@@ -8,10 +8,14 @@
 //     plus the glow B, then exposure, ACES and gamma once. K.xy is the
 //     contact radius in screen fractions. T's alpha is 0 on the world and the
 //     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
+//     The suit's broken shield ripples at the edge of the view (ADR-0089): R.xy
+//     is the side of the hit, right and up, and R.z the strength, negative for
+//     a steady tint. R.w is the progress from 0 HP to the restart.
 precision highp float;
 in vec2 U;
 uniform sampler2D T, B;
 uniform vec3 K;
+uniform vec4 R;
 out vec4 o;
 #include tone.glsl
 void main() {
@@ -27,6 +31,10 @@ void main() {
     for (int i = -2; i < 3; i++)
       c += texture(T, U + float(i) * K.xy / vec2(textureSize(T, 0))).rgb * float[](1., 4., 6., 4., 1.)[i + 2] / 16.;
   } else {
+    vec2 e = U * 2. - 1., size = vec2(textureSize(T, 0));
+    float r = length(e), field = abs(R.z) * smoothstep(.7, 1.5, r) * (.2 + .8 * max(dot(e / max(r, .01), R.xy), 0.));
+    float wave = R.z > 0. ? sin(r * 24. + R.z * 26.) : 0.;
+    p = ivec2(clamp(gl_FragCoord.xy + e * wave * field * .03 * size, vec2(0), size - 1.));
     vec4 a = texelFetch(T, p, 0);
     c = a.rgb;
     if (a.a > .036) {
@@ -46,7 +54,8 @@ void main() {
       }
       c = c * (1. - min(.59, ao * .059)) + glow * .022;
     }
-    c = display(c + .08 * texture(B, U).rgb);
+    c += .08 * texture(B, U).rgb + field * (.6 + .4 * wave) * vec3(.01, .11, .16);
+    c = display(c) * (1. - smoothstep(.6, 1., R.w));
   }
   o = vec4(c, 1);
 }

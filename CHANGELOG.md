@@ -2,6 +2,24 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.50.0-alpha
+
+- The first enemy: a cable crawler in the cargo hall that warns with three pulses, charges in a straight line and then stands still (#273, [ADR-0090](docs/adr/0090-simulated-enemies.md)). How to fight it is in [docs/playing.md](docs/playing.md#the-cable-crawler).
+- It is simulated as a rigid body: it skids to a stop, bounces off walls and crates, and bolts push and turn it.
+- Enemies are recipes in `assets/enemies`, and maps place them with the object kind `enemy`. The build refuses a bad recipe and an enemy in a doorway, a wall or cargo.
+- Four new sounds. Rapid fire no longer cuts off the sounds of the crawler and the suit.
+- `npm run shot -- --crawler` shows each state.
+- The page grows by 5,920 bytes to 71,435. A second crawler would add about 240.
+
+## 0.49.0-alpha
+
+- The player has 100 hit points and a shield that absorbs one hit and recharges in eight seconds (#273, [ADR-0089](docs/adr/0089-diegetic-health.md)). The gun's display and the lens show both. Nothing in the level hurts the player yet.
+- At 0 HP the level starts again from its beginning, without generating the textures again.
+- A blue cross at the end of the maintenance route restores 50 hit points, once. Maps place it with the object kind `health`.
+- The build refuses a boost or health pickup in a doorway or on cargo.
+- Five new sounds: the shield breaking and recharging, health lost and restored, and breathing at low health.
+- The page grows by 1,499 bytes.
+
 ## 0.48.1-alpha
 
 - Materials are JSON recipes in `assets/materials`, with named steps instead of registers and bytes (#267, [ADR-0088](docs/adr/0088-material-rows.md)). The build reports a mistake with its file and row, and `preview_material` takes the same rows.

@@ -8,6 +8,7 @@ import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
 import {measureLevel, annotate} from './level-map.mjs';
 import {install} from './capture.mjs';
+import {readLayout} from './layout.mjs';
 
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const out = new URL('../dist/shots/', import.meta.url).pathname;
@@ -86,6 +87,7 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
     ['stairs', [-1.5, -33.5, -Math.PI / 2, -.12]],
     ['upper-tunnel', [-18, -35, 0, .05, 4]],
     ['hidden-store', [-18.5, -45.5, -Math.PI / 2, .1, 4]],
+    ['health', [-17.6, -57, -.75, .2, 4]],
     ['ramp', [-16.5, -57.5, Math.PI / 2, .15, 4]],
     ['join', [0, -55, 0, .05]],
     ['vault', [0, -61, 0, .05]],
@@ -99,7 +101,9 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
     ['beam-far', [0, 10, 0, 0]],
   ] : [['pipe-support-x', [4.15, 2.4, 1.27, 0.82]]];
   const shots = flashlight ? views.flatMap(([name, view]) => [[name + '-off', view], [name + '-on', view]]) : views;
-  for (const [name, view] of shots) {
+  // --view <name> takes one of them.
+  const one = process.argv.indexOf('--view'), chosen = one > 0 ? shots.filter(([name]) => name.startsWith(process.argv[one + 1])) : shots;
+  for (const [name, view] of chosen) {
     const crop = map ? [250, Math.round(height / 2 - 100), 600, 200] : [332, 182, 616, 330];
     const lamp = flashlight && name.endsWith('-on');
     if (lamp) await page.evaluate(() => onkeydown({code: 'KeyF'}));
@@ -118,6 +122,127 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
   server.close();
   if (failed) process.exit(1);
   process.exit(0);
+}
+
+// The game as a player has it on both viewports, on a clock of the check's own:
+// time passes only in `play`, and `wasm` holds the exports by their real names.
+async function perform(run) {
+  // The page's build renames the exports (ADR-0071).
+  const names = JSON.parse(readFileSync(new URL('../target/exports.json', import.meta.url)));
+  await Promise.all([
+    ['desktop', {viewport: {width: 1280, height: 720}}],
+    ['phone', {...devices['Pixel 7 landscape']}],
+  ].map(async ([name, options]) => {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(180000);
+    page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
+    await page.addInitScript(holdFrames);
+    await page.addInitScript((names) => {
+      localStorage.maps = '256';
+      const start = WebAssembly.instantiate;
+      WebAssembly.instantiate = async (...args) => {
+        const made = await start(...args);
+        globalThis.wasm = Object.fromEntries(Object.entries(names).map(([k, short]) => [k, made.instance.exports[short]]));
+        return made;
+      };
+    }, names);
+    await page.goto(base);
+    if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
+    await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
+    await page.evaluate(async () => {
+      await draw(2);
+      let now = performance.now();
+      performance.now = globalThis.held = () => now;
+      // Rust plays at most 250 ms of a gap, so cross it in pieces.
+      globalThis.play = (ms) => {
+        for (const end = now + ms; now < end;) wasm.resume(now = Math.min(now + 200, end));
+        return draw(1);
+      };
+    });
+    const shot = async (state) => {
+      const path = `${out}${state}.png`.replace('*', name);
+      await page.screenshot({path});
+      console.log(path);
+    };
+    await run(page, shot);
+    await page.close();
+  }));
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
+}
+
+// --suit: health and shield on the gun and in the lens, as suit-<viewport>-<state>.png.
+if (process.argv.includes('--suit')) await perform(async (page, shot) => {
+  const key = (code) => page.evaluate((code) => onkeydown({code}), code);
+  const hud = () => page.getByLabel('Show HUD').evaluate((box) => box.click());
+  // From the right and a little ahead of the spawn.
+  const hurt = (damage, ms) => page.evaluate(([damage, ms]) => (wasm.hurt(damage, 5, -8, performance.now()), play(ms)), [damage, ms]);
+  await shot('suit-*-100');
+  await hurt(1, 50);
+  await shot('suit-*-broken');
+  await hurt(70, 50);
+  await shot('suit-*-hit');
+  // The cells go out one frame at a time.
+  await page.evaluate(async () => { for (let i = 0; i < 6; i++) await play(500); });
+  await shot('suit-*-30');
+  await hud();
+  await page.evaluate(() => play(20));
+  await shot('suit-*-30-no-hud');
+  await key('Digit2');
+  await page.evaluate(() => play(1000));
+  await page.evaluate(() => (document.querySelector('canvas').onmousedown({button: 2, preventDefault() {}}), play(500)));
+  await shot('suit-*-30-lens-no-hud');
+  await hud();
+  await page.evaluate(() => play(20));
+  await shot('suit-*-30-lens');
+  await hurt(30, 1000);
+  await shot('suit-*-0');
+  await page.evaluate(() => play(1100));
+  await shot('suit-*-restarted');
+});
+
+// --crawler: the enemy in each state, seen from the hall, as crawler-<viewport>-<state>.png.
+if (process.argv.includes('--crawler')) {
+  const {PTR_FRAME, PTR_ENEMIES} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  await perform(async (page, shot) => {
+    await page.evaluate(([frame, rows]) => {
+      const memory = new Float32Array(wasm.memory.buffer), F = wasm.ptr(frame) / 4, C = wasm.ptr(rows) / 4;
+      let feet = [0, -10], turned = 0, nodded = 0;
+      // Put the feet at gameplay [x, y]. No export does this, so it finds them
+      // in memory, from the spawn on.
+      globalThis.stand = (x, y) => {
+        for (let i = 0; i < memory.length; i++) {
+          if (memory[i] == feet[0] && memory[i + 1] == feet[1] && !memory[i + 2]) memory.set([x, y], i);
+        }
+        feet = [Math.fround(x), Math.fround(y)];
+      };
+      // Look at the middle of the crawler.
+      globalThis.face = () => {
+        const d = [0, 1, 2].map(k => memory[C + 9 + k] - memory[F + 16 + k]);
+        const yaw = Math.atan2(d[0], -d[2]), pitch = Math.atan2(d[1] + .3, Math.hypot(d[0], d[2]));
+        wasm.look(yaw - turned, nodded - pitch, performance.now());
+        turned = yaw, nodded = pitch;
+      };
+      globalThis.scene = async (ms) => {
+        await play(ms);
+        face();
+        await play(0);
+      };
+    }, [PTR_FRAME, PTR_ENEMIES]);
+    // The lights fade in while the player waits in the doorway, unseen.
+    await page.evaluate(() => (stand(0, 39.3), play(1500)));
+    await page.evaluate(() => (stand(1, 45.4), scene(0)));
+    await shot('crawler-*-repair');
+    await page.evaluate(() => scene(1010));
+    await shot('crawler-*-warning');
+    await page.evaluate(() => scene(620));
+    await shot('crawler-*-charge');
+    await page.evaluate(() => scene(900));
+    await shot('crawler-*-recover');
+    await page.evaluate(() => (wasm.shoot(100, 3), scene(900)));
+    await shot('crawler-*-wreck');
+  });
 }
 
 // Aim and inspect captures of every equipped mode: weapon-<viewport>-<slot>-<view>.png.
@@ -164,7 +289,7 @@ function holdFrames() {
   let left = Infinity, held = [], done;
   const request = f => raf(t => {
     left--;
-    try { f(t); } finally { left || done(); } // An error must not hang the check.
+    try { f(globalThis.held?.() ?? t); } finally { left || done(); } // An error must not hang the check.
   });
   requestAnimationFrame = f => { left ? request(f) : held.push(f); };
   globalThis.draw = n => new Promise(resolve => {

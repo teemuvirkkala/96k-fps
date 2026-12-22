@@ -9,7 +9,7 @@ pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 
 use entity::Kind::*;
-use entity::Spawn;
+use entity::{Enemy, Recipe, Spawn};
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
@@ -38,12 +38,24 @@ impl State {
         for p in &PARTS {
             structure::expand(p, self);
         }
-        // The map's boosts (#156), drawn where frame() collects them.
+        // The map's pickups (#156), drawn where step() collects them: a green
+        // box for a boost and a blue cross for health, three bars about one centre.
         for id in 0..TARGETS {
             let e = self.entities[id];
-            if e.kind == Kind::Boost && e.state == 0 {
-                let [x, y, z] = e.at;
-                self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
+            let mut bar = |a: f32, b: f32, c: f32, m: i32| {
+                let [x, y, z] = [e.at[0], e.at[2] + 0.65, -e.at[1]];
+                self.cuboid(x - a, y - b, z - c, x + a, y + b, z + c, m, -1, m, FIT);
+            };
+            match e.kind {
+                _ if e.state != 0 => {}
+                Kind::Boost => bar(0.35, 0.35, 0.35, 12),
+                Kind::Health => {
+                    for i in 0..3 {
+                        let [a, b, c] = [0, 1, 2].map(|k| if k == i { 0.35 } else { 0.11 });
+                        bar(a, b, c, 13);
+                    }
+                }
+                _ => {}
             }
         }
         self.bake_planes(&PARTS[BAKED]);

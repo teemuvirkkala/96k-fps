@@ -19,7 +19,9 @@ unsafe extern "C" {
 mod audio;
 mod clock;
 mod gameplay;
+mod health;
 mod encode;
+mod enemy;
 mod entity;
 mod weapon_mesh;
 mod geometry;
@@ -173,6 +175,13 @@ struct FrameOutput {
     read: bool,
 }
 
+impl FrameOutput {
+    fn report(&mut self, slot: usize, bits: usize) {
+        let v = &mut self.values[slot];
+        *v = (*v as usize | bits) as f32;
+    }
+}
+
 struct State {
     player: Player,
     door: Door,
@@ -187,6 +196,8 @@ struct State {
     keys: u32,
     stick: [f32; 2],
     boost: u32, // ticks of the speed boost left
+    health: health::Health,
+    enemies: enemy::Enemies,
     // The feet and the door's lift one tick ago. Frames draw between them and
     // the present, and nothing else reads them.
     before: (Vec3, f32),
@@ -274,6 +285,8 @@ static mut STATE: State = State {
     keys: 0,
     stick: [0.; 2],
     boost: 0,
+    health: health::Health::NEW,
+    enemies: enemy::Enemies::NEW,
     before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
@@ -286,6 +299,39 @@ impl State {
         for (e, s) in self.entities.iter_mut().zip(&ENTITIES) {
             *e = Entity::new(s);
         }
+    }
+
+    /// Everything play changes, as a new game has it, and the world built
+    /// again. What the player holds stays held, and the clock and the baked
+    /// light are the caller's.
+    fn start(&mut self) {
+        let s = self;
+        // SAFETY: single-threaded, non-reentrant wasm instance; no caller holds
+        // a reference to the weapon or the bolts.
+        unsafe {
+            WEAPON = gameplay::Weapon::new();
+            PROJECTILE_COUNT = 0;
+            PROJECTILE_EVENT_COUNT = 0;
+        }
+        s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: 0., pitch: 0. };
+        s.before = (SPAWN, 0.);
+        s.frame.time = 0.;
+        s.boost = 0;
+        s.health = health::Health::NEW;
+        s.door = Door { lift: 0., opening: false };
+        s.spawn();
+        s.enemies.spawn();
+        s.model();
+        s.lighting.slots = [NO_LIGHT; SLOTS];
+        s.frame.values.fill(0.);
+        // The bay door may start damaged.
+        let hp = ENTITIES[FIXED_DOOR].hp;
+        if hp < DOOR.hp {
+            s.frame.values[DOOR_DAMAGE + 1] = cracks(hp);
+            s.frame.values[DOOR_ORIGINS + 2] = -0.32;
+            s.frame.values[DOOR_ORIGINS + 3] = 1.65;
+        }
+        s.rebuild();
     }
 
     /// A new game's entities, with no world built yet.
@@ -369,33 +415,12 @@ pub extern "C" fn init(size: i32) -> i32 {
         return 0;
     }
     s.materials.generate();
-    unsafe { WEAPON = gameplay::Weapon::new(); }
-    unsafe { PROJECTILE_COUNT = 0; PROJECTILE_EVENT_COUNT = 0; }
-    s.player.pos = SPAWN;
-    s.player.vz = 0.;
-    s.player.airborne = false;
-    s.player.yaw = 0.;
-    s.player.pitch = 0.;
-    s.before = (s.player.pos, 0.);
-    s.frame.time = 0.;
     s.clock = Clock::NEW;
     s.keys = 0;
     s.stick = [0.; 2];
-    s.boost = 0;
-    s.door.lift = 0.;
-    s.door.opening = false;
-    s.spawn();
-    s.frame.values.fill(0.);
-    // The bay door may start damaged.
-    let hp = ENTITIES[FIXED_DOOR].hp;
-    if hp < DOOR.hp {
-        s.frame.values[DOOR_DAMAGE + 1] = cracks(hp);
-        s.frame.values[DOOR_ORIGINS + 2] = -0.32;
-        s.frame.values[DOOR_ORIGINS + 3] = 1.65;
-    }
     // Forget the last game's footprints: a new one bakes the whole map.
     s.collision.nfeet = 0;
-    s.rebuild();
+    s.start();
     for b in 0..3 {
         let (prev, parts) = (&mut s.lighting.prev, &s.lighting.parts);
         prev.copy_from_slice(parts);
@@ -403,7 +428,6 @@ pub extern "C" fn init(size: i32) -> i32 {
     }
     s.lighting.combine([1.; BAKE_PARTS - 1]);
     bake_fill(&mut s.lighting.fill, &s.lighting.level);
-    s.lighting.slots = [NO_LIGHT; SLOTS];
     s.mesh.nv as i32
 }
 
@@ -459,6 +483,8 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
             PTR_BLOCKS => (*s).materials.blocks,
             PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
+            PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
+            PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
             PTR_HEIGHT => (*s).materials.height.ptr(),
@@ -484,6 +510,20 @@ pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     unsafe { trace(&*(&raw const RAY), &gameplay::Hit::NONE, start, end) }
 }
 
+/// Host fixtures hurt the player at `at`, from gameplay (x, y).
+#[unsafe(no_mangle)]
+pub extern "C" fn hurt(damage: u32, x: f32, y: f32, at: f64) {
+    advance_to(at);
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { (*(&raw mut STATE)).hurt(damage, [x, y]) }
+}
+
+/// Whether the player is at 0 HP. Until the restart no control does anything.
+fn down() -> bool {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    unsafe { (*(&raw const STATE)).health.dead() }
+}
+
 /// The overlay's layout: narrow touch screens move the gun in. With the
 /// frame's aspect and Rust's own scope progress it places the equipped
 /// muzzle; it cannot fire anything.
@@ -500,6 +540,9 @@ pub extern "C" fn aim_pose(narrow: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
     let now = advance_to(at);
+    if down() {
+        return;
+    }
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let (s, zoom) = unsafe { (&mut *(&raw mut STATE), (*(&raw const WEAPON)).zoom(now)) };
     s.player.yaw += dyaw / zoom;
@@ -547,7 +590,7 @@ fn launch(shot: &gameplay::Shot, now: f64) {
         ray[FRAME_EYE_START..].copy_from_slice(&eye);
         let right = muzzle_x / (300. * FOCAL * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
         let up = -muzzle_y / (300. * FOCAL * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
-        let range = intersect(s, &ray, 0., 60.).0;
+        let range = nearest(s, &ray, 0., 60.).0;
         let depth = (range * 0.5).min(0.4);
         let mut d = [0.; 3];
         for j in 0..3 {
@@ -637,6 +680,8 @@ fn advance_to(at: f64) -> f64 {
     unsafe {
         if core::mem::take(&mut (*state).frame.read) {
             (*state).frame.values[WORLD_CHANGES] = 0.;
+            (*state).frame.values[SUIT_EVENTS] = 0.;
+            (*state).frame.values[ENEMY_EVENTS] = 0.;
             PROJECTILE_EVENT_COUNT = 0;
         }
         (*state).clock.pass(at);
@@ -683,18 +728,31 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
-    intersect(s, &s.frame.values, 0., 60.).0
+    nearest(s, &s.frame.values, 0., 60.).0
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
 fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
     let s = unsafe { &mut *(&raw mut STATE) };
-    let (nearest, hit) = intersect(s, f, start, end);
-    if hit == s.mesh.nv { return -1; }
+    let (nearest, met) = nearest(s, f, start, end);
+    if met == Met::Nothing {
+        return -1;
+    }
     for j in 0..(HIT_Z - HIT_X + 1) {
         s.frame.values[HIT_X + j] = f[FRAME_EYE_START + j]
             + nearest * f[FRAME_VIEW_START + FRAME_ROW_STRIDE * j + 3];
     }
+    let hit = match met {
+        Met::Enemy(i, head) => {
+            let (eye, dir) = enemy::ray_of(f);
+            let at = [0, 1].map(|k| eye[k] + nearest * dir[k]);
+            let event = s.enemies.units[i].shot(&ENEMIES[i], shot, head, at, [dir[0], dir[1]], &s.player);
+            s.report(ENEMY_EVENTS, event);
+            return 0;
+        }
+        Met::Level(hit) => hit,
+        Met::Nothing => return -1, // returned above
+    };
     for (id, &(start, end)) in s.mesh.targets.iter().enumerate() {
         if start <= hit && hit < end {
             let e = &mut s.entities[id];
@@ -743,7 +801,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             let tail = s.mesh.nv - (stop - start);
             s.mesh.verts.copy_within(start..stop, tail);
             let changes = s.rebuild();
-            s.report(changes);
+            s.report(WORLD_CHANGES, changes);
             return s.mesh.nv as i32;
         }
     }
@@ -780,7 +838,7 @@ pub extern "C" fn interact(at: f64) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     // A damaged lift is stuck.
-    if s.entities[LIFT].hp == DOOR.hp {
+    if s.entities[LIFT].hp == DOOR.hp && !s.health.dead() {
         s.door.interact(&s.player, &s.collision.lift);
     }
 }
@@ -807,12 +865,20 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
 }
 
 impl State {
-    /// One tick of the player, the door and the boost.
+    /// One tick of the player, the door and the pickups.
     fn step(&mut self) {
         let s = self;
+        let (event, restart) = s.health.tick();
+        s.report(SUIT_EVENTS, event);
+        if restart {
+            s.start();
+            s.clock.restart();
+            s.lighting.combine([1.; BAKE_PARTS - 1]);
+            return s.report(WORLD_CHANGES, LIFT_MOVED | WORLD_REBUILT | PROBES_CHANGED | CONTACT_CHANGED | RESTARTED);
+        }
         s.before = (s.player.pos, s.door.lift);
         let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
-        let (strafe, fwd) = (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]);
+        let (strafe, fwd) = if s.health.dead() { (0., 0.) } else { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) };
         let l = strafe * strafe + fwd * fwd;
         let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
         let speed = if s.boost > 0 { 6.75 } else { 4.5 };
@@ -833,19 +899,43 @@ impl State {
         s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], DT);
         for id in 0..TARGETS {
             let e = &mut s.entities[id];
-            if e.kind == Kind::Boost && e.state == 0 && s.player.touches_boost(e.at) {
-                e.state = 1;
-                s.boost = 20 * clock::TICKS as u32;
-                let changes = s.rebuild();
-                s.report(changes);
+            if e.state != 0 || !s.player.touches_pickup(e.at) {
+                continue;
             }
+            match e.kind {
+                Kind::Boost => s.boost = 20 * clock::TICKS as u32,
+                Kind::Health if s.health.restore() => s.frame.report(SUIT_EVENTS, HEALTH_RESTORED),
+                _ => continue,
+            }
+            e.state = 1;
+            let changes = s.rebuild();
+            s.report(WORLD_CHANGES, changes);
+        }
+        s.prowl();
+    }
+
+    /// Hit the player from gameplay (x, y).
+    fn hurt(&mut self, damage: u32, from: [f32; 2]) {
+        let event = self.health.hit(damage);
+        if event == 0 {
+            return;
+        }
+        let (dx, dy) = (from[0] - self.player.pos[0], from[1] - self.player.pos[1]);
+        let l = mx(sqr(dx * dx + dy * dy), 1e-3);
+        let (sy, cy) = (sn(self.player.yaw), cs(self.player.yaw));
+        self.frame.values[HURT_RIGHT] = (dx * cy - dy * sy) / l;
+        self.frame.values[HURT_AHEAD] = (dx * sy + dy * cy) / l;
+        self.report(SUIT_EVENTS, event);
+        if self.health.dead() {
+            // A charge or a held scope ends with the player.
+            // SAFETY: as in start().
+            unsafe { (*(&raw mut WEAPON)).event(EVENT_RESET, self.clock.ms()) };
         }
     }
 
-    /// Add to the changes the next frame reports.
-    fn report(&mut self, changes: usize) {
-        let v = &mut self.frame.values[WORLD_CHANGES];
-        *v = (*v as usize | changes) as f32;
+    /// Add to the changes or events (`slot`) that the next frame reports.
+    fn report(&mut self, slot: usize, bits: usize) {
+        self.frame.report(slot, bits);
     }
 }
 
@@ -887,7 +977,10 @@ impl State {
         let part = s.clock.part();
         let between = |a: f32, b: f32| a + (b - a) * part;
         let ([ax, ay, az], [bx, by, bz]) = (s.before.0, s.player.pos);
-        let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + EYE_HEIGHT]);
+        // At 0 HP the view sinks towards the deck. Only the drawing does.
+        let sinking = s.health.sinking(part);
+        let height = EYE_HEIGHT - 1.3 * smooth(mn(sinking * 1.5, 1.));
+        let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + height]);
         let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
         s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
         let forward = [view[3], view[7], view[11]];
@@ -895,8 +988,12 @@ impl State {
         let lift = gameplay::raised(between(s.before.1, s.door.lift));
         if s.frame.values[DOOR_HEIGHT] != lift {
             s.frame.values[DOOR_HEIGHT] = lift;
-            s.report(LIFT_MOVED);
+            s.report(WORLD_CHANGES, LIFT_MOVED);
         }
+        s.enemies.draw(part);
+        s.frame.values[HEALTH] = s.health.left() as f32;
+        s.frame.values[SHIELD] = s.health.shield();
+        s.frame.values[DOWN] = sinking;
         s.frame.values[DOOR_ACTION] = if s.entities[LIFT].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift) {
             0.
         } else if s.door.opening {
@@ -962,7 +1059,7 @@ impl State {
         // again when one goes dark or comes back, and tell JS to upload them.
         if on != s.lighting.on {
             s.lighting.combine(on);
-            s.report(PROBES_CHANGED);
+            s.report(WORLD_CHANGES, PROBES_CHANGED);
         }
     }
 }

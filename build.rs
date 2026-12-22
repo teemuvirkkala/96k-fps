@@ -22,6 +22,7 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
         "assets/weapons",
+        "assets/enemies",
         "assets/materials",
         "tools/compile-weapons.mjs",
         "tools/compile-materials.mjs",

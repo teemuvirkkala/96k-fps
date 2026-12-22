@@ -125,12 +125,14 @@ export function checkMaps({map, sections = [], source = {}} = {}) {
   }
   const stray = ids.find(id => !known.includes(id));
   if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${known.join(', ')}`);
-  let draft, built;
+  let folder, draft, built;
   try {
     if (ids.length) {
       mkdirSync(join(root, 'target'), {recursive: true});
-      draft = mkdtempSync(join(root, 'target/map-source-'));
-      cpSync(from, draft, {recursive: true});
+      // The compiler reads the enemies' recipes from the folder next to the maps.
+      folder = mkdtempSync(join(root, 'target/map-source-'));
+      draft = join(folder, 'maps');
+      for (const name of ['maps', 'enemies']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
       for (const id of ids) writeFileSync(join(draft, id + '.json'), JSON.stringify(source[id]));
     }
     try {
@@ -144,6 +146,6 @@ export function checkMaps({map, sections = [], source = {}} = {}) {
       return {id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))};
     });
   } finally {
-    if (draft) rmSync(draft, {recursive: true, force: true});
+    if (folder) rmSync(folder, {recursive: true, force: true});
   }
 }

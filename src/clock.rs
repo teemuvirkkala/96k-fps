@@ -43,6 +43,12 @@ impl Clock {
         due
     }
 
+    /// Start again from 0 at the present tick. What passed since it counts.
+    pub(super) fn restart(&mut self) {
+        self.game -= self.tick * SECOND / TICKS;
+        self.tick = 0;
+    }
+
     /// The time played, in milliseconds.
     pub(super) fn ms(&self) -> f64 {
         self.game as f64 / 1000.

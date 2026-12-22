@@ -146,6 +146,7 @@ const options = {
     ...Object.fromEntries(Object.entries(shaderNames).map(([name, file]) => [name, JSON.stringify(shaders[file])])),
     LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
+    ENEMY_PARTS: String(4 * constant('ENEMY_COUNT')),
     CLIP_STRIDE: String(layout.FRAME_CLIP_LEN / lights),
     FILL_SIZE: JSON.stringify(fillSize),
     DIAGNOSTICS: JSON.stringify(diagnostics),
