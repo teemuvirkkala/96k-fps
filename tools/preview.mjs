@@ -3,11 +3,12 @@
 // and never prints. See docs/wasm-preview.md.
 import {execFileSync} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {compileMaps} from './maps.mjs';
-import {LAYERS, decode, encode, explain} from './operators.mjs';
+import {compileRows, shippedMaterial} from './compile-materials.mjs';
+import {budget, compileMaps, section} from './maps.mjs';
+import {LAYERS} from './operators.mjs';
 import {materialPicture, weaponPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
@@ -51,19 +52,13 @@ export function previewWasm() {
 
 const load = () => createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
 
-// program: instructions by name, or none for the one the game ships.
-export function previewMaterial({layer, program, channels = []}) {
-  const encoded = program && encode(program);
-  const wasm = load(), bytes = encoded ?? wasm.shippedMaterial(layer);
-  if (!bytes.length) throw new Error(`layer ${layer} (${LAYERS[layer]}) ships no program: pass one`);
-  const named = program ?? decode(bytes);
-  let texels;
-  try {
-    texels = wasm.previewMaterial(bytes, layer);
-  } catch (error) {
-    throw explain(error, named);
-  }
-  return {texels, program: named, bytes: bytes.length, picture: materialPicture(texels),
+// rows: as in assets/materials/<id>.json, or none for the file of the layer. The
+// file is compiled here, so the Wasm may be older than it.
+export function previewMaterial({layer, rows, channels = []}) {
+  const shipped = rows ? {rows, bytes: compileRows(rows)} : shippedMaterial(layer);
+  if (!shipped) throw new Error(`layer ${layer} (${LAYERS[layer]}) has no material: pass rows`);
+  const texels = load().previewMaterial(shipped.bytes, layer);
+  return {...shipped, texels, picture: materialPicture(texels),
     channels: channels.map(name => ({name, picture: materialPicture(texels, name)}))};
 }
 
@@ -114,13 +109,43 @@ export async function previewWeapon({weapon, view, source}) {
   return {mesh, weapons, bytes: bytes.length, picture: weaponPicture(mesh, finishes, view)};
 }
 
-// Each map's budget line from the compiler.
-export function checkMaps() {
-  let built;
-  try {
-    built = compileMaps(root, 'pipe');
-  } catch (error) {
-    throw cargoError(error);
+// The folder of each list in assets/maps/catalog.json.
+const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
+
+// Compiles every map and returns the budget of each, or of `map` alone with the
+// `sections` of its listing. source: whole documents by path without .json that
+// stand in for those in assets/maps. A new one must be in the source's catalog.
+export function checkMaps({map, sections = [], source = {}} = {}) {
+  if (sections.length && map === undefined) throw new Error('sections: needs map');
+  const from = join(root, 'assets/maps'), ids = Object.keys(source);
+  const known = readdirSync(from, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+  for (const [list, folder] of Object.entries(MAP_FOLDERS)) {
+    const names = source.catalog?.[list];
+    if (Array.isArray(names)) known.push(...names.filter(name => /^[\w-]+$/.test(name)).map(name => folder + name).filter(id => !known.includes(id)));
   }
-  return built.maps.map(id => ({id, budget: /^Budget \{ (.*) \}$/m.exec(readFileSync(join(built.out_dir, id + '.txt'), 'utf8'))[1]}));
+  const stray = ids.find(id => !known.includes(id));
+  if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${known.join(', ')}`);
+  let folder, draft, built;
+  try {
+    if (ids.length) {
+      mkdirSync(join(root, 'target'), {recursive: true});
+      // The compiler reads the enemies' recipes from the folder next to the maps.
+      folder = mkdtempSync(join(root, 'target/map-source-'));
+      draft = join(folder, 'maps');
+      for (const name of ['maps', 'enemies']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
+      for (const id of ids) writeFileSync(join(draft, id + '.json'), JSON.stringify(source[id]));
+    }
+    try {
+      built = compileMaps(root, 'pipe', draft);
+    } catch (error) {
+      throw cargoError(error);
+    }
+    if (map !== undefined && !built.maps.includes(map)) throw new Error(`map: unknown ${JSON.stringify(map)}, must be one of ${built.maps.join(', ')}`);
+    return built.maps.filter(id => map === undefined || id === map).map(id => {
+      const listing = readFileSync(join(built.out_dir, id + '.txt'), 'utf8');
+      return {id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))};
+    });
+  } finally {
+    if (folder) rmSync(folder, {recursive: true, force: true});
+  }
 }

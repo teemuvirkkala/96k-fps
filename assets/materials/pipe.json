@@ -1,0 +1,22 @@
+{"version":1,"id":"pipe","rows":[
+  {"id":"along","op":"stripe","kx":1,"ky":0},
+  {"id":"joints","op":"sb","in":"along","scale":-12,"bias":1},
+  {"id":"grain","op":"noise","cells":16,"octaves":4,"seed":91},
+  {"op":"color","in":"grain","from":[100,87,81],"to":[158,134,113]},
+  {"op":"paint","in":"joints","mask":"joints","from":[70,72,74],"to":[70,72,74]},
+
+  {"id":"underside","op":"stripe","kx":0,"ky":1},
+  {"id":"dust-noise","op":"noise","cells":8,"octaves":3,"seed":92},
+  {"id":"dust-patches","op":"sb","in":"dust-noise","scale":4,"bias":-1.5},
+  {"id":"top","op":"sb","in":"underside","scale":-4,"bias":1.25},
+  {"id":"dust","op":"mul","a":"top","b":"dust-patches"},
+  {"id":"steel-gloss","op":"sb","in":"along","scale":0,"bias":0.59375},
+  {"id":"streaks","op":"sb","in":"grain","scale":2,"bias":-0.5},
+  {"id":"streaked-gloss","op":"to","in":"steel-gloss","mask":"streaks","roughness":0.22},
+  {"id":"jointed-gloss","op":"to","in":"streaked-gloss","mask":"joints","roughness":0.6},
+  {"id":"dusty-gloss","op":"to","in":"jointed-gloss","mask":"dust","roughness":0.85},
+  {"op":"gloss","in":"dusty-gloss"},
+  {"id":"metal","op":"sb","in":"along","scale":0,"bias":0.9},
+  {"op":"metal","in":"metal"},
+  {"op":"normal","in":"joints","strength":10}
+]}

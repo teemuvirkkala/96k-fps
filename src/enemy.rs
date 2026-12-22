@@ -1,4 +1,4 @@
-//! Enemies (#273, ADR-0088). A crawler is one rigid body on the floor of its
+//! Enemies (#273, ADR-0090). A crawler is one rigid body on the floor of its
 //! room: a position, a heading, and the velocity of both. Tracks push it with
 //! limited grip, and walls, crates, the player and bolts push it with impulses.
 //! Its lean, lamp and cutter hang on springs that the body's own acceleration

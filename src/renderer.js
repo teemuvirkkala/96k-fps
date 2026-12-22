@@ -32,7 +32,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
     return o + s * 4;
   }, 0);
   attributes();
-  // What moves on its own (ADR-0088): the enemies' model, which never changes,
+  // What moves on its own (ADR-0090): the enemies' model, which never changes,
   // and Rust's rows of 16 floats, one per drawn part.
   const parts = new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 16), model = gl.createVertexArray(), uM = u('K'), uLit = u('Q');
   const still = () => gl.uniformMatrix4x3fv(uM, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
@@ -224,7 +224,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       gl.uniform2f(damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
       gl.uniform1f(uH, F[DOOR_HEIGHT]);
       gl.drawArrays(gl.TRIANGLES, 0, n);
-      // Moving parts take the room's light and cast no shadow (ADR-0088).
+      // Moving parts take the room's light and cast no shadow (ADR-0090).
       gl.bindVertexArray(model);
       for (let i = 0; i < parts.length; i += 16) {
         gl.uniformMatrix4x3fv(uM, false, parts, i, 12);

@@ -88,8 +88,11 @@
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; real-phone cost is open |
-| [ADR-0087](0087-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
-| [ADR-0088](0088-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
+| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed |
+| [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted |
+| [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
+| [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
-decision with a new one instead of rewriting it.
+decision with a new one instead of rewriting it. A new ADR has at most 300 words: the
+decision and what follows from it. Details and measurements go in the issue or the PR.

@@ -8,7 +8,7 @@
 //     plus the glow B, then exposure, ACES and gamma once. K.xy is the
 //     contact radius in screen fractions. T's alpha is 0 on the world and the
 //     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
-//     The suit's broken shield ripples at the edge of the view (ADR-0087): R.xy
+//     The suit's broken shield ripples at the edge of the view (ADR-0089): R.xy
 //     is the side of the hit, right and up, and R.z the strength, negative for
 //     a steady tint. R.w is the progress from 0 HP to the restart.
 precision highp float;

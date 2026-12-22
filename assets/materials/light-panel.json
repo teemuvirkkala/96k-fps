@@ -1,0 +1,8 @@
+{"version":1,"id":"light-panel","rows":[
+  {"id":"panel","op":"brick","columns":1,"rows":1,"inset":14,"bevel":18},
+  {"op":"color","in":"panel","from":[40,42,46],"to":[255,255,255]},
+  {"op":"emit","in":"panel"},
+  {"id":"half","op":"sb","in":"panel","scale":0,"bias":0.5},
+  {"op":"gloss","in":"half"},
+  {"op":"normal","in":"panel","strength":12}
+]}

@@ -8,6 +8,7 @@ import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
+import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
 import {CHANNELS, VIEWS} from './picture.mjs';
 
@@ -15,28 +16,42 @@ const text = value => ({type: 'text', text: value});
 const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
 const number = value => value.toLocaleString('en-US');
 
+// Sections of a listing in at most `room` bytes and a line for each. The short ones
+// come first in line for it, so only the longest loses records, and says how many.
+function shortened(sections, room) {
+  const size = records => records.reduce((sum, record) => sum + Buffer.byteLength(record) + 1, 0);
+  const texts = new Map();
+  for (const {name, records} of sections.toSorted((a, b) => size(a.records) - size(b.records))) {
+    const kept = records.filter(record => (room -= size([record])) >= 0), left = records.length - kept.length;
+    if (left) kept.push(`(${left} of ${records.length} left out: ask for ${name} alone, or read <dir>/<map>.txt after npm run maps -- <dir>)`);
+    texts.set(name, `\n${name}:\n${kept.join('\n') || 'none'}`);
+  }
+  return sections.map(({name}) => texts.get(name));
+}
+
 const TOOLS = {
   list_operators: {
-    description: 'The material operators with their registers, parameters and limits, how a program is written, and the layers. Read it before writing a program.',
+    description: 'The material operators with their inputs, parameters and limits, how rows are written, and the layers. Read it before writing a material.',
     properties: {},
     run: () => [text(listOperators())],
   },
   preview_material: {
-    description: 'Runs a material program in the game\'s generator and returns a lit picture of one tile and the program\'s size. ' +
-      'Without a program it shows the one the game ships and lists its instructions, a starting point for changes. ' +
-      'The picture shows colour, gloss and relief, not the game\'s exact shading. Changes no file: src/materials.rs holds the shipped programs.',
+    description: 'Runs a material in the game\'s generator and returns a lit picture of one tile and the material\'s size. ' +
+      'Without rows it shows the layer\'s file in assets/materials and lists its rows, a starting point for changes. ' +
+      'The picture shows colour, gloss and relief, not the game\'s exact shading. Changes no file: paste the rows into the file to keep them.',
     properties: {
       layer: {type: 'integer', minimum: 0, maximum: 9, description: 'What the material covers: ' + LAYERS.map((name, i) => `${i} ${name}`).join(', ')},
-      program: {type: 'array', items: {type: 'array'}, description: 'Instructions by name, such as [["BRICK",0,2,2,3,2,0,0],["COLOR",0,84,98,116,132,148,166],["NORMAL",0,12]]'},
+      rows: {type: 'array', items: {type: 'object'}, description: 'Rows as in assets/materials, such as [{"id":"plate","op":"brick","columns":2,"rows":2,"inset":3,"bevel":2},' +
+        '{"op":"color","in":"plate","from":[84,98,116],"to":[132,148,166]},{"op":"normal","in":"plate","strength":12}]'},
       channels: {type: 'array', items: {type: 'string', enum: Object.keys(CHANNELS)}, description: 'Channels to show as separate pictures too'},
     },
     required: ['layer'],
     async run(args) {
       const {previewMaterial} = await import('./preview.mjs');
-      const {program, bytes, picture, channels} = previewMaterial(args);
-      const notes = [`${number(bytes)} bytes, ${program.length} instructions`];
-      if (!program.some(([name]) => name === 'NORMAL')) notes.push('No NORMAL: drawn flat here, but the game needs one in every program.');
-      if (!args.program) notes.push(`The shipped program of layer ${args.layer}, ${LAYERS[args.layer]}:\n${program.map(op => JSON.stringify(op)).join(',\n')}`);
+      const {id, rows, bytes, picture, channels} = previewMaterial(args);
+      const notes = [`${number(bytes.length)} bytes, ${rows.length} rows`];
+      if (!rows.some(({op}) => op === 'normal')) notes.push('No normal: drawn flat here, but the game needs one in every material.');
+      if (id) notes.push(`assets/materials/${id}.json, for layer ${args.layer}, ${LAYERS[args.layer]}:\n${rows.map(row => JSON.stringify(row)).join(',\n')}`);
       return [text(notes.join('\n')), image(picture), ...channels.flatMap(({name, picture}) => [text(name), image(picture)])];
     },
   },
@@ -56,11 +71,19 @@ const TOOLS = {
     },
   },
   check_maps: {
-    description: 'Compiles and validates every map in assets/maps. Returns each map\'s budget, or the compiler\'s errors with file and field.',
-    properties: {},
-    async run() {
+    description: 'Compiles and validates every map in assets/maps. Returns what each map uses of the runtime\'s limits, or the compiler\'s errors with file and field. ' +
+      'Give changed documents in source to try them. Changes no file. Fields: assets/maps/README.md.',
+    properties: {
+      source: {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too'},
+      map: {type: 'string', description: 'Report only this map, such as "level". An error in any map is still reported'},
+      sections: {type: 'array', items: {type: 'string', enum: Object.keys(SECTIONS)}, description: 'Parts of the map\'s listing to show too: rooms with their connections, lights with what they reach, the routes checked on foot, and the theme details skipped for lack of room. Needs map. A reply stays under 10 KB'},
+    },
+    async run(args) {
       const {checkMaps} = await import('./preview.mjs');
-      return [text(checkMaps().map(({id, budget}) => `${id}: ${budget}`).join('\n'))];
+      return [text(checkMaps(args).map(({id, budget, sections}) => [
+        `${id}: ${budget.map(({what, used, limit}) => `${what} ${number(used)}/${number(limit)}`).join(', ')}`,
+        ...shortened(sections, 9000),
+      ].join('\n')).join('\n'))];
     },
   },
 };
@@ -72,7 +95,7 @@ function mistake(value, schema, path) {
   if (!is[schema.type](value)) return `${path}: must be ${/^[aeiou]/.test(schema.type) ? 'an' : 'a'} ${schema.type}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path}: is ${JSON.stringify(value)}, must be one of ${schema.enum.join(', ')}`;
   if (value < schema.minimum || value > schema.maximum) return `${path}: is ${value}, must be ${schema.minimum} to ${schema.maximum}`;
-  // The program names its own mistakes.
+  // The rows name their own mistakes.
   if (schema.items?.enum) return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
 }
 
@@ -125,7 +148,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials and weapons here and show the pictures before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: 'Try changes to materials, weapons and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

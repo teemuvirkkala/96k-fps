@@ -120,11 +120,11 @@ frame rate. Frames draw between the last two ticks. JavaScript tells Rust when t
 and resumes, and its own clock only drives cosmetic effects.
 
 Rust also keeps the player's health and the shield. The page draws them on the gun, never on
-a HUD, and at 0 HP the level starts again in place ([ADR-0087](../adr/0087-diegetic-health.md)).
+a HUD, and at 0 HP the level starts again in place ([ADR-0089](../adr/0089-diegetic-health.md)).
 
 Enemies are recipes in `assets/enemies` that maps place. Rust decides what they do and
 simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
-hands the page one transform per drawn part ([ADR-0088](../adr/0088-simulated-enemies.md)). The
+hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). The
 cable crawler is the first.
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
@@ -217,7 +217,8 @@ Offline authoring (source tables or editor)
   → playable world
 ```
 
-Use the material interpreter as a model for reusing operations. Keep separate formats
+Use the material interpreter as a model for reusing operations. Its programs are JSON rows
+that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)). Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
 static assets at load or rebuild. Sample motion and play synthesized cues on game events.
@@ -380,6 +381,7 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 3. **Operator-graph format.** Byte-coded operator ids, parameters quantised to 8–16 bits,
    references to earlier nodes by index. Separate streams for opcodes and parameters compress
    better.
+   *Proposed: [ADR-0087](../adr/0087-one-asset-graph.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*

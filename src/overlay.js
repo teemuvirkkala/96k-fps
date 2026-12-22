@@ -64,7 +64,7 @@ export function createOverlay(c, e, gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   // Ten cells of 10 HP, red when three or fewer are left, and the shield's wider
   // block: solid when it is ready, else an outline with up to seven of eight
-  // steps (ADR-0087). k is the size of a unit.
+  // steps (ADR-0089). k is the size of a unit.
   function drawSuit(c, x, y, k, cells, shield) {
     const fill = (ink, a, b, w, h) => {
       c.fillStyle = ink;

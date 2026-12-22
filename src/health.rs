@@ -1,4 +1,4 @@
-//! The player's health and the suit's shield (#273, ADR-0087). Only ticks move
+//! The player's health and the suit's shield (#273, ADR-0089). Only ticks move
 //! them, so a pause stops the shield's wait too. A new game is all zeros, which
 //! keeps the static state out of the file.
 use crate::clock::TICKS;

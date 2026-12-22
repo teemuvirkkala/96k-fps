@@ -62,7 +62,7 @@ impl Spawn {
     }
 }
 
-/// How a kind of enemy looks from outside, fights and falls (#273, ADR-0088),
+/// How a kind of enemy looks from outside, fights and falls (#273, ADR-0090),
 /// from `assets/enemies/<id>.json`. Metres and ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Recipe {

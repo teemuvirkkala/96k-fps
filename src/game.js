@@ -115,7 +115,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
         effects.hit(now, boltEvents[i + 3]);
       }
     }
-    // The suit (ADR-0087) and the crawler (ADR-0088): one cue per event, and
+    // The suit (ADR-0089) and the crawler (ADR-0090): one cue per event, and
     // the suit's marks on the view.
     const health = F[HEALTH], suit = F[SUIT_EVENTS], restarted = F[WORLD_CHANGES] & RESTARTED;
     for (let i = 0; i < 4; i++) {

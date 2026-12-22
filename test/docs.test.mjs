@@ -10,6 +10,8 @@ import {posix} from 'node:path';
 const root = new URL('../', import.meta.url).pathname;
 const read = path => readFileSync(root + path, 'utf8');
 const README_LINES = 45, README_WORDS = 230;
+// Decisions before this one are longer and stay as they are.
+const ADR_WORDS = 300, FIRST_SHORT_ADR = 87;
 
 // Line number of an offset in a text.
 const line = (text, at) => text.slice(0, at).split('\n').length;
@@ -85,6 +87,14 @@ export function unlistedAdrs(names, index) {
       .map(name => `docs/adr/${name} has no row in docs/adr/README.md`);
 }
 
+// files: Markdown path -> text.
+export function longAdrs(files) {
+  return Object.entries(files).flatMap(([file, text]) => {
+    const number = /^docs\/adr\/(\d{4})-.*\.md$/.exec(file)?.[1], words = text.split(/\s+/).filter(Boolean).length;
+    return number >= FIRST_SHORT_ADR && words > ADR_WORDS ? [`${file} has ${words} words, the limit is ${ADR_WORDS}`] : [];
+  });
+}
+
 // Tracked files and new ones, without build output and dependencies.
 const paths = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '*.md'], {cwd: root, encoding: 'utf8'})
     .split('\0').filter(path => path && existsSync(root + path));
@@ -140,4 +150,11 @@ test('every ADR has a row in the list', () => {
   none(unlistedAdrs(readdirSync(root + 'docs/adr'), markdown['docs/adr/README.md']));
   assert.deepEqual(unlistedAdrs(['0001-a.md', '0002-b.md', 'README.md'], '| [ADR-0001](0001-a.md) | A | Accepted |'),
     ['docs/adr/0002-b.md has no row in docs/adr/README.md']);
+});
+
+test('new ADRs are short', () => {
+  none(longAdrs(markdown));
+  const text = 'word '.repeat(301);
+  assert.deepEqual(longAdrs({'docs/adr/0086-a.md': text, 'docs/adr/0087-b.md': text, 'docs/adr/0100-c.md': 'word '.repeat(300), 'docs/adr/README.md': text}),
+    ['docs/adr/0087-b.md has 301 words, the limit is 300']);
 });
