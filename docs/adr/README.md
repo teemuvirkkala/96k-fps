@@ -45,7 +45,7 @@
 | [ADR-0041](0041-startup.md) | Offer 256² maps and report startup time | Accepted; one side per load amended by ADR-0044 |
 | [ADR-0042](0042-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 | [ADR-0043](0043-map-sources.md) | Author maps as versioned JSON compiled on the host | Accepted; validated on foot by ADR-0048 |
-| [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted; worker amended by ADR-0056, 2048² added by ADR-0065 |
+| [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted; worker amended by ADR-0056, 2048² added by ADR-0066 |
 | [ADR-0045](0045-system-size.md) | Estimate packed bytes by system | Accepted |
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
@@ -66,7 +66,7 @@
 | [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
 | [ADR-0063](0063-weapon-in-the-room-pass.md) | Draw the weapon in the room's pass with the room's lighting | Accepted; real-phone cost is open |
 | [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted |
-| [ADR-0065](0065-compressed-maps.md) | Offer 2048² maps as ETC2 or BC blocks | Accepted; real phones and GPUs are open |
+| [ADR-0066](0066-compressed-maps.md) | Offer 2048² maps as ETC2 or BC blocks | Accepted; real phones and GPUs are open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

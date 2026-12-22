@@ -6,7 +6,7 @@ compiled to WebAssembly, and drawn with WebGL2. It runs on desktop browsers and 
 phones.
 
 **Version 0.38.0-alpha** offers 2048² material maps on devices with 8 GB of
-memory and ETC2 or BC textures ([ADR-0065](docs/adr/0065-compressed-maps.md)).
+memory and ETC2 or BC textures ([ADR-0066](docs/adr/0066-compressed-maps.md)).
 Choose **2048** under **Pause → Textures (reloads)**. The sharper maps arrive
 later than at 1024²; until then you play with the 256² maps. If 2048 is not
 listed, **About** says what is missing. `npm run test:blocks` checks the

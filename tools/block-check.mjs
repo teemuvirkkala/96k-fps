@@ -1,4 +1,4 @@
-// Decodes the compressed material maps (#200, ADR-0065) with the browser's
+// Decodes the compressed material maps (#200, ADR-0066) with the browser's
 // WebGL2 driver and compares them with the RGBA8 maps, texel by texel. The Rust
 // tests check the encoder with decoders of their own; this checks the formats,
 // channel order and mip layout against an implementation we did not write.

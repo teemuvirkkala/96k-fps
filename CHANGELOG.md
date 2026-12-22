@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.38.0-alpha
 
-- Offer 2048² material maps on devices that report 8 GB of memory and support ETC2 or BC textures (#200, [ADR-0065](docs/adr/0065-compressed-maps.md)). Close walls and decks show finer paint, seams and bevels. Elsewhere the menu does not list 2048 and About says what it needs. The default stays 512².
+- Offer 2048² material maps on devices that report 8 GB of memory and support ETC2 or BC textures (#200, [ADR-0066](docs/adr/0066-compressed-maps.md)). Close walls and decks show finer paint, seams and bevels. Elsewhere the menu does not list 2048 and About says what it needs. The default stays 512².
 - Rust generates each 2048² layer in bands and encodes it with its mips in the worker, which peaks at 34 MiB instead of 70 MiB at 1024². The compressed textures take 120 MiB, against 427 MiB uncompressed. A 2048² set takes about ten times as long as a 1024² one to arrive.
 - `npm run test:blocks` compares the compressed maps, as the browser decodes them, with the RGBA8 maps. `npm run test:worker` and `tools/refine-timing.mjs` cover 2048².
 - Maps up to 1024² are byte for byte the same.

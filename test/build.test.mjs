@@ -210,7 +210,7 @@ for (const side of [256, 512, 1024]) {
   });
 }
 
-// The compressed blocks (ADR-0065) of every layer at 256², and of a wall layer
+// The compressed blocks (ADR-0066) of every layer at 256², and of a wall layer
 // at 2048², where a whole set takes too long for this suite. Update them with
 // GOLDEN, or when the encoder changes on purpose.
 const BLOCK_GOLDEN = {

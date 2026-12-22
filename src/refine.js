@@ -3,7 +3,7 @@
 // instance in a worker, uploaded into a second pair of texture arrays over
 // several frames and swapped in whole. The game instance, its memory and its
 // typed views are never touched, so play continues unchanged. 2048 arrives as
-// compressed blocks (issue #200, ADR-0065), on devices that can hold it.
+// compressed blocks (issue #200, ADR-0066), on devices that can hold it.
 
 // Populated logical layers. Layer 6 stays reserved and empty (zeroed storage).
 export const LAYERS = [0, 1, 2, 3, 4, 5, 7, 8, 9];
@@ -56,7 +56,7 @@ export function blockLayout(side) {
 // into a shared slot, with no world or lighting: the worker keeps one output
 // layer and the scratch planes, not all ten layers. A request with etc, true
 // or false, goes to encode_layer and the reply has one buffer, blocks, in the
-// layout of blockLayout (ADR-0065).
+// layout of blockLayout (ADR-0066).
 export function produce(self) {
   let e, ptrs;
   self.onmessage = ({data: d}) => {

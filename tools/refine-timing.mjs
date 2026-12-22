@@ -4,7 +4,7 @@
 // the packed page. Software WebGL makes absolute times meaningful only for
 // comparing runs on the same machine; measure phones on real hardware.
 //
-// 2048² (ADR-0065) runs as on a device that reports 8 GB of memory.
+// 2048² (ADR-0066) runs as on a device that reports 8 GB of memory.
 //
 //   node tools/refine-timing.mjs [runs] [--sizes 256,512,1024,2048] [--json path]
 import {createRequire} from 'node:module';

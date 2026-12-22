@@ -444,7 +444,7 @@ world, lighting or weapon state, and 69.5 MiB at 1024² instead of 129.5 MiB
 ([ADR-0056](../adr/0056-material-worker.md)). Devices that report 8 GB of memory
 and support ETC2 or BC textures can also choose 2048². The worker generates it in
 bands and encodes it in Rust, in 34 MiB, and the three compressed arrays take
-120 MiB ([ADR-0065](../adr/0065-compressed-maps.md)).
+120 MiB ([ADR-0066](../adr/0066-compressed-maps.md)).
 The two ten-layer RGBA8 arrays use about 6.7 MiB at 256², 26.7 MiB at
 512² (default) or 106.7 MiB at 1024², including mipmaps. Each doubling
 quadruples the texels processed by the Rust generator. Since 0.29.1-alpha the

@@ -388,7 +388,7 @@ pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
 }
 
 // One layer at `size`² with its mips, compressed for the GPU (encode.rs,
-// ADR-0065), also only for a worker's private instance: ETC2 and EAC blocks
+// ADR-0066), also only for a worker's private instance: ETC2 and EAC blocks
 // when `etc` is set, else BC3 and BC5. The albedo, normal and metalness maps
 // follow each other at ptr(PTR_BLOCKS). Returns their byte length, 0 when
 // memory cannot grow, or -1 for a side other than 256, 512, 1024 or 2048 or

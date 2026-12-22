@@ -340,7 +340,7 @@ test('the worker body gives the bytes of direct generation and rejects bad reque
   assert.equal(out[5].albedo.byteLength, 4 * 512 * 512);
 });
 
-// 2048² (#200, ADR-0065): blocks in the ETC2 or BC layout, no RGBA8 and no
+// 2048² (#200, ADR-0066): blocks in the ETC2 or BC layout, no RGBA8 and no
 // generateMipmap. Replies are blank: the encoder has its own tests.
 const packedReply = (m, n = blockLayout(m.side)[1]) => ({...m, blocks: new Uint8Array(n).fill(m.layer + 1).buffer});
 const start = (options, now = () => 0) => {

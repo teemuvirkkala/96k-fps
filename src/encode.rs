@@ -1,4 +1,4 @@
-//! Compressed material maps for 2048² (#200, ADR-0065): one layer and its mip
+//! Compressed material maps for 2048² (#200, ADR-0066): one layer and its mip
 //! chain as GPU blocks of 4 x 4 texels and 16 bytes, one byte per texel.
 //!
 //! Every block is two halves of 8 bytes. A half holds one channel (EAC, or

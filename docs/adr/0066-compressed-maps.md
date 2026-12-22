@@ -1,4 +1,4 @@
-# ADR-0065 — Offer 2048² maps as ETC2 or BC blocks
+# ADR-0066 — Offer 2048² maps as ETC2 or BC blocks
 
 Accepted (#200). Real phones and GPUs are still to be measured (see below).
 Extends [ADR-0044](0044-progressive-maps.md) and the worker of

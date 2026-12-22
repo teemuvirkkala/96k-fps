@@ -18,7 +18,7 @@ const jsonArg = process.argv.indexOf('--json');
 // a prefix that can fail inside the worker.
 function instrument({side, fault, memory = 8}) {
   localStorage.maps = side;
-  // 2048² is only offered from 8 GB up (ADR-0065).
+  // 2048² is only offered from 8 GB up (ADR-0066).
   Object.defineProperty(Navigator.prototype, 'deviceMemory', {get: () => memory});
   const log = globalThis.faultLog = {workers: 0, terminated: 0, urls: [], revoked: [], requests: 0, replies: 0,
     outstanding: 0, maxOutstanding: 0, frames: [], isolated: globalThis.crossOriginIsolated,

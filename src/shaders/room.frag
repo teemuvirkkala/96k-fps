@@ -105,7 +105,7 @@ void main() {
     a = mix(a, ca, bc);
     b = mix(b, cb, bc);
   }
-  // Compressed normals hold x and y only (ADR-0065).
+  // Compressed normals hold x and y only (ADR-0066).
   if (textureSize(surface, 0) != textureSize(B, 0)) b.zw = textureGrad(surface, Q, t1 * w, t2 * w).xy;
   a.rgb *= K;
 
