@@ -50,7 +50,7 @@
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 | [ADR-0048](0048-map-validation.md) | Validate maps on foot at build time | Accepted |
-| [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Accepted |
+| [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Superseded by ADR-0063 |
 | [ADR-0050](0050-freight-terminal-map.md) | Build the freight terminal from a map recipe | Accepted |
 | [ADR-0051](0051-weapon-pbr-finishes.md) | Separate weapon finishes with metallic-roughness shading | Accepted |
 | [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
@@ -61,9 +61,10 @@
 | [ADR-0057](0057-recessed-scope-glass.md) | Recess the scope glass in bored rims and shade it as coated glass | Accepted |
 | [ADR-0058](0058-gpu-material-prototype.md) | Keep Rust material generation while GPU generation is measured on phones | Accepted for the prototype; GPU generation in the page is a proposal |
 | [ADR-0059](0059-weapon-screen.md) | Shade the weapon's display as a lit screen and carve detail in the shader | Accepted; real-phone cost is open |
-| [ADR-0060](0060-room-lit-weapon.md) | Light the weapon from the room's panels | Accepted |
+| [ADR-0060](0060-room-lit-weapon.md) | Light the weapon from the room's panels | Superseded in part by ADR-0063 |
 | [ADR-0061](0061-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
 | [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
+| [ADR-0063](0063-weapon-in-the-room-pass.md) | Draw the weapon in the room's pass with the room's lighting | Accepted; real-phone cost is open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

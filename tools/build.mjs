@@ -19,6 +19,7 @@ import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
+import {shaderSource} from './glsl.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
@@ -69,10 +70,10 @@ execFileSync(at('node_modules/.bin/wasm-opt'), [
 ], {stdio: 'inherit'});
 const wasm = readFileSync(at(output + 'game.wasm'));
 
-// 2. Shaders: drop comments and spaces that GLSL does not need.
+// 2. Shaders: insert #include files, drop comments and spaces that GLSL does not need.
 // Preprocessor lines (#version) keep their own line.
 const glsl = (f) => {
-  const lines = readFileSync(at('src/shaders/' + f), 'utf8')
+  const lines = shaderSource(f)
       .replaceAll('LIGHT_COUNT', String(lights)).replaceAll('LIGHT_ROWS', String(2 * lights))
       .replaceAll('BAY_DEPTH', Number.isInteger(depth) ? depth + '.' : String(depth))
       .replaceAll('TERMINAL_START_Z', terminalStart).replaceAll('TERMINAL', terminal)
@@ -98,7 +99,6 @@ const options = {
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],
     GV: JSON.stringify(glsl('gun.vert')), GF: JSON.stringify(glsl('gun.frag')),
-    GP: JSON.stringify(glsl('gun-post.frag')),
     BV: JSON.stringify(glsl('bolt.vert')), BF: JSON.stringify(glsl('bolt.frag')),
     VS: JSON.stringify(glsl('room.vert')), FS: JSON.stringify(glsl('room.frag')),
     SV: JSON.stringify(glsl('shadow.vert')), SF: JSON.stringify(glsl('shadow.frag')),

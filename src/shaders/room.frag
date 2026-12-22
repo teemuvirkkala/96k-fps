@@ -3,28 +3,24 @@
 #define CUBIC 1.
 precision highp float;
 precision highp sampler2DArray;
-precision highp sampler2DArrayShadow;
-precision highp sampler3D;
 in vec3 P, N;
 in vec2 U;
 flat in float M;
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
-uniform sampler2DArrayShadow S;  // depth from each light (shadow.vert)
-uniform sampler3D I;       // bounce light: 9 x 6 x 13 probes, red, green and blue side by side along x
 uniform sampler2D C;       // contact map, top-down over x -6.4..6.4, z -12.8..12.8 (lib.rs)
 uniform vec3 Y; // flashlight direction, zero when off
 uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
 uniform vec4 J;            // impact position and intensity
 uniform vec4 E;            // eye position, time
-uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, live power)
 uniform float H;
 uniform int brokenMask; // permanently broken fixtures
 uniform vec4 T; // first impacts in slab coordinates
 uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
 out vec4 o;
+#include light.glsl
 
 void main() {
   // Deck and wall panels (layers 0 and 1) break the 2 m repeat: each 1 m panel
@@ -143,31 +139,10 @@ void main() {
   float k = inversesqrt(max(dot(t, t), dot(s, s)));
   n = normalize(mat3(t * k, s * k, n) * vec3(h + micro.xy * .45, sqrt(max(1. - dot(h, h), 0.))));
 
-  // Metallic-roughness PBR. Gloss 0..1 maps to perceptual roughness 1..0.08
-  // (lib.rs's G() is the inverse), before specular anti-aliasing.
-  // Light colours include the factor pi, so diffuse is just the albedo.
-  vec3 v = normalize(E.xyz - P), dn = fwidth(n);
-  vec3 cd = a.rgb * (1. - b.z), f0 = mix(vec3(.04), a.rgb, b.z);
-  float r = 1. - a.a * .92, nv = max(dot(n, v), 1e-4);
-  // Widen the highlight where the normal changes fast within a pixel, so
-  // normal-mapped gloss does not sparkle (Kaplanyan's specular anti-aliasing).
-  float ar = sqrt(min(r * r * r * r + min(dot(dn, dn), .2), 1.));
-
-  // Bounce light: diffuse plus Karis's fit of the split-sum specular term.
-  vec4 e = r * vec4(-1, -.0275, -.572, .022) + vec4(1, .0425, 1.04, -.04);
-  vec2 g = vec2(-1.04, 1.04) * (min(e.x * e.x, exp2(-9.28 * nv)) * e.x + e.y) + e.zw;
-  // The light arriving from direction n is a + b.n per channel: probes baked
-  // in lib.rs, blended by the hardware between the eight around P.
-  vec3 pg = clamp((P - vec3(-6, .3, -12)) / vec3(1.5, 1.18, 2), vec3(0), vec3(8, 5, 12)) + .5;
-  // Extend the hall's cool bounce into the narrower service rooms.
-  // Blend from the lift edge to the central probe slice over the first 5 m.
-  pg = mix(pg, vec3(clamp(P.x + 4.5, .5, 8.5), pg.y, 6.5), smoothstep(12., 17., -P.z));
-  mat3x4 sh;
-  for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * 9, 0, 0)) / vec3(27, 6, 13));
-  vec3 R = reflect(-v, n);
-  vec3 c = cd * max(vec4(1, n) * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
-  // Soft ambient fill for the terminal, outside the corridor's probe grid.
-  if (TERMINAL) c += cd * .095 * smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
+  // Gloss 0..1 maps to perceptual roughness 1..0.08 (lib.rs's G() is the
+  // inverse). light.glsl holds the lighting shared with the weapon.
+  vec3 v = normalize(E.xyz - P);
+  vec3 c = bounce(P, n, v, a.rgb, b.z, 1. - a.a * .92);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
@@ -178,45 +153,15 @@ void main() {
   if (P.z < -12.) y = TERMINAL && P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(4. - abs(P.x), P.z + BAY_DEPTH) : P.y;
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
+  c += panels(P, n, v);
   vec2 fracture = vec2(0);
   vec3 em = vec3(1);  // colour and brightness of the panel this pixel belongs to
-  for (int i = 0; i < LIGHT_COUNT; i++) {
-    vec3 l = L[i].xyz - P;
-    float d = length(l), z = l.y;
-    vec4 light = L[i + LIGHT_COUNT];
+  if (panel >= 0) {
     // Square only the tint to preserve colour through ACES. Scale the
     // diffuser linearly with live power relative to LI in lib.rs.
-    if (d < 1.) em = light.rgb * light.rgb * (light.w / 12.);
-    if (M == 4. && d < 1. && (brokenMask & (1 << i)) != 0) fracture = -l.xz;
-    l /= d;
-    float nl = max(dot(n, l), 0.);
-    // Smooth cut-off at the light's radius. The panels face down and emit
-    // like a flat diffuser: falloff with the cosine of the angle below them.
-    float f = pow(clamp(1. - pow(d / L[i].w, 4.), 0., 1.), 2.) / (d * d + 1.) * max(l.y, 0.) * nl;
-    // No light arrives on the ceiling or on faces turned away: skip the
-    // shadow lookups and the highlight there.
-    if (f <= 0.) continue;
-    // Shadow: project like shadow.vert and compare depths. Four bilinear
-    // comparisons 3 texels apart soften the edge. Outside the map: lit.
-    if (max(abs(l.x), abs(l.z)) * d < 3.9 * z) {
-      float sh = 0.;
-      for (int j = 0; j < 4; j++)
-        sh += texture(S, vec4(-l.xz / l.y / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, i, 1. - .1 / z));
-      f *= sh * .25;
-    }
-    // The panel is a 1.2 x 0.6 m diffuser, not a point. Highlight towards the
-    // point on it nearest the reflected ray (Karis's representative point);
-    // rays that miss its plane take the nearest edge, so nothing pops.
-    // Diffuse light and shadows still come from the centre.
-    vec2 hp = clamp(R.xz * (z / max(R.y, .001)) - l.xz * d, -vec2(.6, .3), vec2(.6, .3));
-    vec3 w = normalize(normalize(l * d + vec3(hp.x, 0, hp.y)) + v);
-    // Keep the energy of the lobe widened by the panel's apparent size: the
-    // peak of al, the shape of ar. Clamp ar a little against fireflies.
-    float a1 = max(ar, .02), al = min(a1 + .2 / d, 1.), a2 = a1 * a1;
-    float nh = max(dot(n, w), 0.), x = nh * nh * (a2 - 1.) + 1.;
-    vec3 F = f0 + (1. - f0) * pow(1. - max(dot(v, w), 0.), 5.);
-    // GGX distribution times pi, and Hammon's height-correlated Smith visibility.
-    c += light.rgb * light.w * f * (cd + F * a2 * a2 / (al * al * x * x) * .5 / mix(2. * nl * nv, nl + nv, al));
+    vec4 light = L[panel + LIGHT_COUNT];
+    em = light.rgb * light.rgb * (light.w / 12.);
+    if (M == 4. && (brokenMask & (1 << panel)) != 0) fracture = P.xz - L[panel].xz;
   }
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
@@ -271,10 +216,7 @@ void main() {
   // colour at the far end of the 24 m corridor. Linear, before exposure.
   c = mix(c, vec3(.004, .025, .032), 1. - exp(-.012 * length(E.xyz - P)));
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
-  // colour. Without it (no float targets): exposure, ACES fit (Narkowicz), gamma.
-  if (X < .5) {
-    c *= 1.8;  // exposure
-    c = pow(clamp(c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14), 0., 1.), vec3(1. / 2.2));
-  }
-  o = vec4(c, 1);
+  // colour. Its alpha is 0 there, which marks the world: see gun.frag.
+  if (X < .5) c = display(c);
+  o = vec4(c, 1. - X);
 }

@@ -237,6 +237,7 @@ npm run map     # top-down connected level, with and without annotations
 npm run shot    # screenshots in headless Chromium (desktop + Pixel 7); needs Playwright
 npm run shot:pipe-support-x  # fixed oblique view of the +X pipe bracket near z=2
 npm run shot:flashlight  # five fixed views, each with the flashlight off and on
+npm run shot:weapon-light  # the weapon in light, in a crate's shadow and at a wall
 ```
 
 The isolated weapon benchmark has a separate setup and troubleshooting guide:
@@ -336,10 +337,10 @@ src/input.js        keyboard, pointer, touch, pause and firing controls
 assets/weapons/        versioned JSON recipes, assemblies and shared gun settings
 src/weapon-catalog.js  host recipe resolution and validation
 src/wrc1.rs         Rust weapon mesh decoder and generator
-src/overlay.js      weapon buffer uploads and overlay drawing
+src/overlay.js      weapon drawing in the room's pass and the 2D overlay
 src/hud.js          page size, download link and error display
 src/render.js       WebGL shader and post-process helpers
-src/shaders/        vertex and fragment shaders
+src/shaders/        vertex and fragment shaders, and the lighting they share
 tools/build.mjs     compile, minify, compress, pack into dist/index.html
 tools/serve.mjs     local server
 tools/shot.mjs      headless browser screenshots

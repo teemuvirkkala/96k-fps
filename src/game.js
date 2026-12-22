@@ -168,7 +168,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const pass = createPostPass(gl, {FB, uT, uB, uK});
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const {overlay, drawGun, relit, probes, select, narrow, accent, hot} = createOverlay(c, e);
+  const {overlay, drawGun, render, contact, select, narrow, accent, hot} = createOverlay(c, e, gl);
   // The weapon on screen and the time its switch began. The scene is drawn
   // through view: the camera with Rust's scope zoom applied.
   let slot = 0, switched = -Infinity;
@@ -282,8 +282,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
-    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || relit(F) || overlay.width != w || overlay.height != h) {
-      drawGun(w, h, input, recoil, reduced.matches, F);
+    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
+      drawGun(w, h, input, recoil, reduced.matches);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
     }
@@ -311,7 +311,6 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     if (changes & PROBES_CHANGED) {
       gl.activeTexture(gl.TEXTURE3);
       gl.texSubImage3D(T3, 0, 0, 0, 0, 27, 6, 13, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_PROBES), 27 * 6 * 13 * 4));
-      probes();
     }
     if (changed & CONTACT) {
       gl.activeTexture(gl.TEXTURE5);
@@ -343,6 +342,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     gl.bindFramebuffer(FB, sceneBuffer);
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    // The weapon takes the nearest hundredth of the depth range, so walls never
+    // cut into it. Drawn first, it saves shading the room behind it.
+    if (!DIAGNOSTICS || globalThis.capture.weapon) {
+      gl.depthRange(0, .01);
+      render(F, hdr ? 1 : 0);
+      gl.useProgram(P);
+    }
+    gl.depthRange(.01, 1);
     gl.uniformMatrix4fv(uV, false, view);
     gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
     gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
@@ -366,7 +373,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       const scale = 1.43 * Math.min(w, h) * zoom;
       gl.uniform2f(pr, scale / w, scale / h);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE);
+      // Leave alpha alone: post.frag reads the weapon's depth there.
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
       gl.depthMask(false);
       const projectiles = new Float32Array(M, e.projectile_ptr(), e.projectile_count() * 6);
       for (let i = 0; i < projectiles.length; i += 6) {
@@ -396,6 +404,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    gl.depthRange(0, 1);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hdr ? targets[0] : null);
     gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     if (hdr) {
@@ -404,7 +413,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
       pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
       pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
-      pass(null, w, h, 6, 7, 0, 0, 2);
+      pass(null, w, h, 6, 7, ...contact, 2);
     }
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     if (starting) {

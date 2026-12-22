@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.36.0-alpha
+
+- Draw the weapon in the room's own pass with the room's lighting ([ADR-0063](docs/adr/0063-weapon-in-the-room-pass.md), #205). It falls into the shadow of crates and buttresses, takes the room's bounce light, and shares its exposure, tone mapping and bloom. `light.glsl` is inserted into both `room.frag` and `gun.frag`, so they cannot drift apart.
+- Weapon reflections follow the player's heading. They followed the position in the room before, with left and right swapped.
+- The second WebGL context, the analytic reflections and the separate contact pass are gone. The weapon is now drawn every frame; its cost on a real phone is not measured yet.
+- `npm run shot:weapon-light` checks that a crate shades the weapon, that walls never cover it, and that both share one tone curve.
+- The page shrinks by 959 bytes to 52,779.
+
 ## 0.35.0-alpha
 
 - Light the weapon from the room ([ADR-0060](docs/adr/0060-room-lit-weapon.md)). `gun.frag` takes the same light rows and live power as `room.frag`, with area highlights from each 1.2 x 0.6 m panel, and the room's bounce-light probes at the weapon in place of a constant ambient. The gun takes the panels' tint and dims in dark stretches.
