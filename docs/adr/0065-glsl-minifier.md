@@ -1,6 +1,6 @@
 # ADR-0065: Minify shaders with our own parser, without touching the arithmetic
 
-**Status:** Accepted. A check on a real Android phone is open.
+**Status:** Accepted, without a check on a real phone.
 
 ## Context
 
@@ -55,5 +55,6 @@ At 0.35.0-alpha, before `room.frag` and `gun.frag` shared their lighting code, t
 - Functions and variables used once are not inlined. With Shader Minifier that was worth 83 bytes
   at 0.35.0-alpha and cost 68 at 0.37.0-alpha, and moving code into a branch can break
   derivatives. Joining statements with commas changed the page by 2 bytes, so it is left out.
-- The comparison ran on SwiftShader. Phone drivers compile the shaders themselves, so compile,
-  frame time and appearance still need a check on a real Android phone (ADR-0001).
+- The comparison ran on SwiftShader. Phone drivers compile the shaders themselves. The check on a
+  real Android phone that #210 asked for was skipped, so if a phone shows shader errors or wrong
+  colours, compare with a `--debug` build, which ships the readable shaders.
