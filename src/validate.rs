@@ -10,7 +10,8 @@
 // 2. The spawn has room to stand. Gates: doors stay closed until a held
 //    weapon pierces their armor; pickups join the loadout once reached. Each
 //    state is searched again until nothing more opens. Every room, secret or
-//    not, must be reached in the last state.
+//    not, must be reached in the last state. A weapon held by then must
+//    pierce each breakable crate. Crates block the way as if they stood.
 // 3. With the gates that opened, every room reaches every other one on foot,
 //    so no connection is one-way.
 // 4. Each connection is closed in turn. What is reachable on foot must equal
@@ -20,7 +21,6 @@
 //    other branches closed.
 // The build script uses only part of this API; tests use the rest.
 #![allow(dead_code)]
-use super::annex::DOOR_ARMOR;
 use super::graph::{rotate, Diagnostic, Graph, WALL};
 use super::maps::{Compiled, ObjectKind};
 use super::structure::{expand, Part, Sink, BOX, SOLID};
@@ -596,8 +596,9 @@ pub fn bounds(g: &Graph) -> [i32; 4] {
     [b[0] - m, b[1] - m, b[2] + m, b[3] + m]
 }
 
-fn armor(c: &Compiled, door: usize) -> u32 {
-    DOOR_ARMOR + c.objects[door].reinforced as u32
+/// Armor of a breakable object: the value compiled into the page.
+fn armor(c: &Compiled, object: usize) -> u32 {
+    c.objects[object].durability.expect("a door or breakable cargo").armor as u32
 }
 
 fn port(g: &Graph, o: usize) -> String {
@@ -966,6 +967,12 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         }
         return Err(e.0);
     }
+    let best = (0..held.len()).filter(|&w| held[w]).map(|w| c.weapons[w].piercing).max().unwrap_or(0);
+    for (i, o) in c.objects.iter().enumerate() {
+        if o.kind == ObjectKind::Cargo && o.durability.is_some() && armor(c, i) > best {
+            e.at(format!("{}.armor", object(i)), format!("breakable cargo `{}` (armor {}) never breaks: the weapons in reach pierce at most {best}", o.id, armor(c, i)));
+        }
+    }
     let shut: Vec<usize> = closed_doors.iter().filter_map(|&d| g.openings[c.objects[d].index].connector).collect();
     let gate_ms = begin.elapsed().as_millis();
     let gate_searches = SEARCHES.load(Ordering::Relaxed);
@@ -1097,6 +1104,7 @@ fn leak_point(g: &Graph, nav: &Nav, path: &[Node], part: &[bool], blocked: &[usi
 mod tests {
     use super::super::graph::Op;
     use super::super::maps::{self, Catalog, ObjectDef};
+    use crate::rooms::entity::Durability;
     use super::*;
     use std::path::Path;
     use std::collections::{HashMap, VecDeque};
@@ -1262,7 +1270,7 @@ mod tests {
     fn a_low_beam_reports_the_obstructed_interval_and_clearance() {
         let mut src = source("freight");
         // A beam 150 cm over bend A's floor, across the head of the stairs.
-        src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100] });
+        src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100], breakable: None });
         let found = rejects(&src, &[], &["`fork` → `a` (fork.w → a.e) is blocked: clearance 150 cm, needs 180 cm, from (-1470,0,390) to (-1800,0,400)"]);
         assert!(found.iter().any(|f| f.starts_with("assets/maps/freight.json: routes[0].branches[1]")), "{found:#?}");
     }
@@ -1318,7 +1326,7 @@ mod tests {
         // Both routes leave the fork through reinforced doors.
         let mut src = source("freight");
         for (id, port) in [("north", "fork.n"), ("west", "fork.w")] {
-            src.add_object(id, ObjectDef::Door { port: port.into(), reinforced: true });
+            src.add_object(id, ObjectDef::Door { port: port.into(), armor: 3 });
         }
         src.loadout = Some(vec!["splitrail".into(), "longrail".into()]);
         // The launcher lies at the spawn: breach both, then reach everything.
@@ -1348,11 +1356,39 @@ mod tests {
         // A plain door opens with High Power shots.
         let mut plain = beyond.clone();
         for o in &mut plain.objects {
-            if let ObjectDef::Door { reinforced, .. } = &mut o.1 {
-                *reinforced = false;
+            if let ObjectDef::Door { armor, .. } = &mut o.1 {
+                *armor = 2;
             }
         }
         assert!(catalog().compile(&plain).is_ok());
+    }
+
+    #[test]
+    fn breakable_cargo_needs_a_weapon_that_pierces_it() {
+        let crate_with = |armor| ObjectDef::Cargo {
+            room: "cargo".into(),
+            at: [-320, 0, 0],
+            size: [120; 3],
+            breakable: Some(Durability { hp: 60, armor }),
+        };
+        // The launcher pierces 3, High Power 2.
+        for (armor, launcher, best) in [(2, false, None), (3, true, None), (3, false, Some(2)), (4, true, Some(3))] {
+            let mut src = source("freight");
+            src.loadout = Some(vec!["splitrail".into(), "longrail".into()]);
+            src.add_object("crate", crate_with(armor));
+            if launcher {
+                // A pickup in reach counts, as it does for doors.
+                src.add_object("launcher", ObjectDef::Weapon { weapon: "launcher".into(), room: "b".into(), at: [0, 0, 0] });
+            }
+            match best {
+                None => assert_eq!(super::armor(&compile(&src, &[]).unwrap(), 0), armor as u32),
+                Some(best) => {
+                    rejects(&src, &[], &[&format!(
+                        "assets/maps/freight.json: objects[0].armor: breakable cargo `crate` (armor {armor}) never breaks: the weapons in reach pierce at most {best}"
+                    )]);
+                }
+            }
+        }
     }
 
     #[test]
@@ -1382,7 +1418,7 @@ mod tests {
     fn spawns_landings_and_routes_are_checked() {
         // A crate on the spawn.
         let mut src = source("freight");
-        src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140] });
+        src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None });
         rejects(&src, &[], &["assets/maps/freight.json: spawn: the spawn at the centre of `fork` (0,0,0) is obstructed: clearance 0 cm, needs 180 cm"]);
         // Branches must be independent and connected.
         let mut src = source("freight");

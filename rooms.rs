@@ -11,6 +11,8 @@ pub mod graph;
 pub mod maps;
 #[path = "src/structure.rs"]
 pub mod structure;
+#[path = "src/entity.rs"]
+pub mod entity;
 #[path = "src/lights.rs"]
 pub mod lights;
 #[path = "src/lamps.rs"]
@@ -18,6 +20,7 @@ pub mod lamps;
 #[path = "src/validate.rs"]
 pub mod validate;
 use annex::{PORT, Run};
+use entity::{Kind, Spawn};
 
 struct ReinforcedExit {
     corridor_cm: i32,
@@ -185,12 +188,14 @@ const SOLIDS: usize = 192;
 const SUPPORTS: usize = 8;
 
 /// A compiled map attached at the chain's far doorway (#156): its parts,
-/// cargo, boost and lights turned and moved so its entry meets the doorway.
+/// cargo, boosts and lights turned and moved so its entry meets the doorway.
 struct Attached {
+    /// Breakable cargo's parts target `entities`, by index.
     parts: Vec<structure::Part>,
+    /// Breakable cargo, each crate followed by those on it, then the boosts.
+    entities: Vec<Spawn>,
     lamps: lamps::Terminal,
-    /// Gameplay centimetres: the boost's base centre and the plan's bounds.
-    boost: [i32; 3],
+    /// The plan's bounds in gameplay centimetres.
     bounds: [i32; 4],
 }
 
@@ -214,16 +219,28 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_hal
     let across = if turn % 2 == 0 { room.size[0] } else { room.size[1] };
     assert!(across + 2 * graph::WALL <= 2 * bay_half, "the entry room is wider than the bay's doorway wall");
     for o in &map.objects {
-        assert!(matches!(o.kind, ObjectKind::Cargo | ObjectKind::Boost), "the page supports cargo and one boost in the terminal, not `{}`", o.id);
+        assert!(matches!(o.kind, ObjectKind::Cargo | ObjectKind::Boost), "the page supports cargo and boosts in the terminal, not `{}`", o.id);
     }
-    let boosts: Vec<_> = map.objects.iter().filter(|o| o.kind == ObjectKind::Boost).map(|o| place(o.at)).collect();
-    assert_eq!(boosts.len(), 1, "the page draws and collects one boost");
     let mut parts = map.parts.clone();
-    // Ground cargo is static in the page, as validated: solid, not a target.
-    for o in map.objects.iter().filter(|o| o.kind == ObjectKind::Cargo) {
+    let crate_part = |o: &maps::Object| {
         let lo = [o.at[0] - o.size[0] / 2, o.at[1] - o.size[1] / 2, o.at[2]];
-        parts.push(Part::new(BOX, lo, o.size, [5, -1, 5], FIT | SOLID));
+        Part::new(BOX, lo, o.size, [5, -1, 5], FIT | SOLID)
+    };
+    // Cargo is static, solid but no entity, unless the map makes it breakable.
+    let fixed = map.objects.iter().filter(|o| o.kind == ObjectKind::Cargo && o.durability.is_none());
+    parts.extend(fixed.map(crate_part));
+    let mut entities = vec![];
+    // The table's order (src/entity.rs): each crate, then whatever stands on it.
+    let mut next: Vec<_> = map.roots().into_iter().rev().map(|o| (o, -1)).collect();
+    while let Some((i, on)) = next.pop() {
+        let o = &map.objects[i];
+        let id = i8::try_from(entities.len()).expect("entity capacity");
+        entities.push(Spawn::new(Kind::Cargo, o.durability, place(o.at), on));
+        parts.push(Part { target: id, ..crate_part(o) });
+        next.extend(map.carried(i).into_iter().rev().map(|o| (o, id)));
     }
+    let boosts = map.objects.iter().filter(|o| o.kind == ObjectKind::Boost);
+    entities.extend(boosts.map(|o| Spawn::new(Kind::Boost, None, place(o.at), -1)));
     for p in &mut parts {
         let at = place(p.at.map(i32::from));
         p.at = at.map(|v| i16::try_from(v).expect("terminal out of range"));
@@ -251,7 +268,7 @@ fn attach(map: &maps::Compiled, exit: [i32; 3], doorway: annex::Opening, bay_hal
         levels: map.levels.iter().map(|z| z + offset[2]).collect(),
         hosts,
     };
-    Attached { parts, lamps, boost: boosts[0], bounds }
+    Attached { parts, entities, lamps, bounds }
 }
 
 /// The level as build.rs generates it, with the catalog's terminal map.
@@ -282,7 +299,7 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
     let (ribs, supports) = PLACEMENTS.compile(sections);
     let mut groups = [String::new(), String::new()];
     let mut panels = Vec::new();
-    let mut masks = vec![0u32; count];
+    let mut cargo = vec![None; count];
     for (i, s) in sections.iter().chain(&plan.sections).enumerate() {
         let [ox, oz] = s.origin;
         let [width, height, depth] = s.opening;
@@ -317,10 +334,9 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         for (index, c) in s.cargo.iter().enumerate() {
             let id = c.id;
             assert!(
-                id < masks.len() && masks[id] == 0,
+                id < cargo.len() && cargo[id].is_none(),
                 "duplicate or invalid cargo ID"
             );
-            masks[id] = 1 << id;
             assert!((0..10).contains(&c.material) && c.material != 6);
             assert!(c.size.iter().all(|n| (1..=2400).contains(n)));
             let [x, y, z] = c.low;
@@ -365,8 +381,8 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
                     .last()
                     .filter(|b| b.id == parent)
                     .expect("missing support");
-                // trace() copies one contiguous dissolve range through the highest ID.
-                assert!(parent < id, "stack IDs must increase");
+                // trace() copies one contiguous dissolve range for the whole stack.
+                assert_eq!(parent + 1, id, "a crate's ID must follow its support's");
                 let [a, b, d] = base.low;
                 assert!(
                     b + base.size[1] == y
@@ -375,15 +391,13 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
                         && d <= z
                         && z + dz <= d + base.size[2]
                 );
-                for mask in &mut masks {
-                    if *mask & (1 << parent) != 0 {
-                        *mask |= 1 << id;
-                    }
-                }
             } else {
                 assert_eq!(y, 0);
                 flags.push_str(" | SOLID");
             }
+            // The centre of its base; render z is gameplay -Y.
+            let at = [ox + x + dx / 2, -(oz + z + dz / 2), y];
+            cargo[id] = Some(Spawn::new(Kind::Cargo, Some(entity::CARGO), at, c.support.map_or(-1, |p| p as i8)));
             let bounds = [ox + x, y, oz + z, ox + x + dx, y + dy, oz + z + dz]
                 .map(|v| format!("{:.2}", v as f64 / 100.))
                 .join(", ");
@@ -395,7 +409,7 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
             .unwrap();
         }
     }
-    assert!(masks.iter().all(|m| *m != 0), "missing cargo ID");
+    let mut entities: Vec<Spawn> = cargo.into_iter().map(|c| c.expect("missing cargo ID")).collect();
     // The terminal map (#156) meets the last bay's far doorway at gameplay
     // Y = -plan.end. Its records follow the chain's.
     let terminal = terminal.filter(|_| !runs.is_empty()).map(|t| {
@@ -418,12 +432,24 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
         &plan.lights.iter().map(|z| -z).collect::<Vec<_>>(),
         terminal.as_ref().map(|t| &t.lamps),
     );
+    // Entities after the cargo: the breakable lamps, the lift, the bay door (or
+    // the sealed one behind the spawn) and the terminal's own.
+    entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
+    entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), [0, 1220, 0], -1));
+    let (slab, z) = plan.slab.unwrap_or((entity::DOOR, 1188));
+    entities.push(Spawn::new(Kind::Slab, Some(slab), [0, -z, 0], -1));
     if let Some(t) = &terminal {
+        let first = entities.len();
+        let on = |on: i8| if on < 0 { on } else { on + first as i8 };
+        assert!(first + t.entities.len() <= entity::MAX, "entity capacity: {first} + {} entities", t.entities.len());
+        entities.extend(t.entities.iter().map(|e| Spawn { on: on(e.on), ..*e }));
+        // A boost is a box without its bottom.
+        vertices += 30 * t.entities.iter().filter(|e| e.kind == Kind::Boost).count();
         let count = structure::Count::of(&t.parts);
         assert!(plan.solids + count.solids <= SOLIDS, "collision capacity: {} + {} solids", plan.solids, count.solids);
         assert!(1 + plan.count.supports + count.supports <= SUPPORTS, "support capacity");
         vertices += count.vertices;
-        parts.extend_from_slice(&t.parts);
+        parts.extend(t.parts.iter().map(|p| structure::Part { target: on(p.target), ..*p }));
     }
     let (start_cm, end_cm) = match &terminal {
         Some(t) => (plan.end, -t.bounds[3]),
@@ -431,28 +457,26 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
     };
     let end = end_cm;
     table.number(&mut parts);
-    let (damage, armor) = (plan.damage, plan.armor);
-    let m = |cm: i32| cm as f32 / 100.;
-    let boost = terminal.as_ref().map_or([0.; 3], |t| t.boost.map(m));
-    let bounds = terminal.as_ref().map_or([0.; 4], |t| t.bounds.map(m));
+    let bounds = terminal.as_ref().map_or([0.; 4], |t| t.bounds.map(|cm| cm as f32 / 100.));
     let mut out = format!(
-        "pub(super) const DESTROY: [u32;{count}] = {masks:?};
+        "/// Every entity as a new game starts it (src/entity.rs).
+        pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
+        /// The entity of lamp 0; the chain's cargo comes before it.
+        pub(super) const LIGHT: usize = {count};
         pub(super) const REAR_LENGTH: f32 = {:.2};
-        pub(super) const BREACH_DAMAGE: u32 = {damage};
-        pub(super) const BREACH_ARMOR: u32 = {armor};
         pub(super) const SERVICE_START: f32 = {:.2};
         pub(super) const BAY_END: f32 = {:.2};
         pub(super) const TERMINAL: bool = {};
         #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:.2};
-        /// Gameplay metres: the boost's base centre, and the terminal's
-        /// [x0, y0, x1, y1] from its rooms and connectors.
-        pub(super) const BOOST: [f32; 3] = {boost:?};
+        /// Gameplay metres: the terminal's [x0, y0, x1, y1] from its rooms and
+        /// connectors.
         #[allow(dead_code)]
         pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
         {}        pub(super) const EXTRA_VERTICES: usize = {};
         pub(super) const PARTS: [Part; {}] = {:?};
         ",
+        entities.len(),
         rear as f64 / 100.,
         start as f64 / 100.,
         end as f64 / 100.,
@@ -492,6 +516,76 @@ pub fn generate_with(sections: &[Section], runs: &[Run], terminal: Option<&maps:
 mod tests {
     use super::*;
 
+    // The entity table of a generated level.
+    fn entities(source: &str) -> &str {
+        source.split_once("ENTITIES: ").unwrap().1.split_once(';').unwrap().1.split_once(";\n").unwrap().0
+    }
+
+    // What each of the first `n` entities stands on.
+    fn supports(source: &str, n: usize) -> Vec<i32> {
+        entities(source).split("on: ").skip(1).take(n).map(|s| s.split_once(' ').unwrap().0.parse().unwrap()).collect()
+    }
+
+    fn terminal() -> maps::Compiled {
+        let catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+        catalog.resolve(catalog.map("terminal").unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_terminal_map_adds_breakable_cargo_and_boosts_to_the_table() {
+        let mut map = terminal();
+        let shipped = attach(&map, [0, 3050, 0], PORT, 400);
+        assert_eq!(shipped.entities, [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1)]);
+        assert!(shipped.parts.iter().all(|p| p.target < 0), "its cargo is static");
+        // crate-a as in #232, crate-b with two crates on it and one on those,
+        // and a second boost.
+        let find = |map: &maps::Compiled, id: &str| map.objects.iter().position(|o| o.id == id).unwrap();
+        let (a, b) = (find(&map, "crate-a"), find(&map, "crate-b"));
+        map.objects[a].durability = Some(entity::Durability { hp: 60, armor: 1 });
+        map.objects[b].durability = Some(entity::CARGO);
+        let first = map.objects.len();
+        for (id, dx, z, on) in [("left", -30, 120, b), ("right", 30, 120, b), ("top", -30, 170, first)] {
+            let mut o = map.objects[b].clone();
+            (o.id, o.size, o.on) = (id.into(), [50; 3], Some(on));
+            (o.at[0], o.at[2]) = (o.at[0] + dx, z);
+            map.objects.push(o);
+        }
+        let mut boost = map.objects[find(&map, "boost")].clone();
+        (boost.id, boost.at) = ("second".into(), [0, 300, 0]);
+        map.objects.push(boost);
+        let t = attach(&map, [0, 3050, 0], PORT, 400);
+        let crate_at = |x, z| [x, 4650, z];
+        assert_eq!(t.entities, [
+            Spawn { kind: Kind::Cargo, hp: 60, armor: 1, at: [-320, 4490, 0], on: -1 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-320, 0), on: -1 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 120), on: 1 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 2 },
+            Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 1 },
+            Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
+            Spawn::new(Kind::Boost, None, [0, 3350, 0], -1),
+        ]);
+        // Their triangles come in the same order, so a stack is one range.
+        let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|&t| t >= 0).collect();
+        assert_eq!(targets, [0, 1, 2, 3, 4]);
+        // In the page they follow the doors.
+        let source = generate_with(&level(), &example(), Some(&map)).0;
+        assert!(source.contains("ENTITIES: [Spawn; 26]"), "{}", entities(&source));
+        assert_eq!(supports(&source, 26)[19..], [-1, -1, 20, 21, 20, -1, -1]);
+        assert!(source.contains("target: 19 }") && source.contains("target: 23 }"));
+        // Doors and pickups of weapons still have no place in the page.
+        for kind in [maps::ObjectKind::Door, maps::ObjectKind::Weapon] {
+            let mut other = map.clone();
+            other.objects[a].kind = kind;
+            let error = std::panic::catch_unwind(|| attach(&other, [0, 3050, 0], PORT, 400).entities).unwrap_err();
+            assert_eq!(error.downcast_ref::<String>().unwrap(), "the page supports cargo and boosts in the terminal, not `crate-a`");
+        }
+        // The table holds 64.
+        for _ in 0..39 {
+            map.objects.push(map.objects[a].clone());
+        }
+        assert!(std::panic::catch_unwind(|| generate_with(&level(), &example(), Some(&map)).0).is_err());
+    }
+
     #[test]
     fn repeat_stores_with_local_stack_ids() {
         let mut runs = example();
@@ -500,7 +594,7 @@ mod tests {
         // The terminal map reaches 37 m past the chain's far doorway.
         assert_eq!(end, -7650);
         assert!(source.contains("BREAKABLE: usize = 10;"));
-        assert!(source.contains("384, 256, 1536, 1024, 6144, 4096]"));
+        assert_eq!(supports(&source, 14), [-1, 0, -1, -1, -1, 4, -1, -1, 7, -1, 9, -1, 11, -1]);
         assert!(source.contains("target(11, 5, -1, -3.30, 0.00, -38.20"));
     }
 
@@ -537,10 +631,9 @@ mod tests {
     fn breaching_fixture_reinforces_only_the_bay_door() {
         let (standard, ..) = generate(&level(), &example());
         let (reinforced, ..) = generate(&level(), &breaching());
-        assert!(standard.contains("BREACH_DAMAGE: u32 = 100;") && standard.contains("BREACH_ARMOR: u32 = 2;"));
-        assert!(reinforced.contains("BREACH_DAMAGE: u32 = 0;") && reinforced.contains("BREACH_ARMOR: u32 = 3;"));
-        let fresh = standard.replace("DAMAGE: u32 = 100;", "DAMAGE: u32 = 0;");
-        assert_eq!(fresh.replace("ARMOR: u32 = 2;", "ARMOR: u32 = 3;"), reinforced);
+        let (damaged, fresh) = ("kind: Slab, hp: 200, armor: 2,", "kind: Slab, hp: 300, armor: 3,");
+        assert!(standard.contains(damaged) && reinforced.contains(fresh));
+        assert_eq!(standard.replace(damaged, fresh), reinforced);
     }
 
     #[test]
@@ -741,7 +834,7 @@ mod tests {
         let source = compile(&layout);
         assert!(source.contains("target(4, 5, -1, -4.00, 0.00, 6.50"));
         assert!(source.contains("target(5, 5, -1, -3.85, 1.20, 6.65"));
-        assert!(source.contains("[3, 2, 4, 8, 48, 32, 64]"));
+        assert_eq!(supports(&source, 7), [-1, 0, -1, -1, -1, 4, -1]);
     }
 
     fn reject(edit: impl FnOnce(&mut Section)) {

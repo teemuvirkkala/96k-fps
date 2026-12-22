@@ -18,6 +18,9 @@ pub(super) const RZ: f32 = 12.;
 pub(super) const DOOR_FRONT: f32 = -12.1;
 pub(super) const DOOR_BACK: f32 = -12.3;
 
+use entity::Kind::*;
+use entity::Spawn;
+
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
 use lights::{Host, Light};
@@ -34,18 +37,17 @@ const COLLAR: Extrusion<5, 1> = Extrusion::new([[535, 295, 20, 20, 2]], [5, 11],
 // The corridor replaces the 192-vertex cap with 108 vertices of walls and deck.
 const REAR_SAVING: usize = if REAR_LENGTH > 0. { 192 - 108 } else { 0 };
 // Maximum with all targets intact, excluding the prefab batch. Checked in recipe tests.
-pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() + BOOST_VERTICES - END_VERTICES;
-// With the terminal, the speed boost's five faces are drawn until it is
-// collected, and the bay's end wall (4 faces) and sign (6) are not.
-const BOOST_VERTICES: usize = if TERMINAL { 30 } else { 0 };
+pub(super) const OTHER_VERTICES: usize = 10680 - REAR_SAVING + EXTRA_VERTICES + PIPES.vertices() + 3 * COLLAR.vertices() - END_VERTICES;
+// The terminal replaces the bay's end wall (4 faces) and sign (6).
 const END_VERTICES: usize = if TERMINAL { 60 } else { 0 };
 
-pub(super) const LIGHT: usize = DESTROY.len();
+// Entities: the chain's cargo, the lamps from LIGHT on, the two doors, and then
+// whatever the terminal map adds.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
 // Layer of light i's diffuser: room.vert draws layer 4 and adds the lamp's glow.
 const LAMP: i32 = 16;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
-pub(super) const TARGETS: usize = FIXED_DOOR + 1;
+pub(super) const TARGETS: usize = ENTITIES.len();
 
 impl State {
     // Draw objects first so depth testing skips hidden shell fragments.
@@ -96,7 +98,7 @@ impl State {
 
     fn target(&mut self, id: usize, mat: i32, bottom: i32, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, flags: i32) {
         let start = self.mesh.nv;
-        if self.destroyed & (1 << id) == 0 {
+        if self.entities[id].hp > 0 {
             self.cuboid(x, y, z, X, Y, Z, mat, bottom, mat, flags);
         }
         self.mesh.targets[id] = (start, self.mesh.nv);
@@ -152,10 +154,14 @@ impl State {
         self.target(LIGHT + 4, 2, LAMP + 4, -0.7, 4.4, -17.35, 0.7, 4.6, -16.65, FIT);
         if !TERMINAL {
             self.cuboid(-2.8, 2.8, BAY_END, 2.8, 3., BAY_END + 0.05, 7, 7, 7, FIT);
-        } else if !self.boost_collected {
-            // The map's boost (#156), drawn where frame() collects it.
-            let [x, y, z] = BOOST;
-            self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
+        }
+        // The map's boosts (#156), drawn where frame() collects them.
+        for id in 0..TARGETS {
+            let e = self.entities[id];
+            if e.kind == Kind::Boost && e.state == 0 {
+                let [x, y, z] = e.at;
+                self.cuboid(x - 0.35, z + 0.3, -y - 0.35, x + 0.35, z + 1., -y + 0.35, 12, -1, 12, FIT);
+            }
         }
         // The connected chain (rooms, doorways, lamps and the breach door),
         // then the terminal map attached at its far doorway: each record
@@ -436,7 +442,7 @@ impl structure::Sink for State {
 
     fn begin(&mut self, target: i8) -> bool {
         self.mesh.mark = self.mesh.nv;
-        self.destroyed & 1 << target == 0
+        self.entities[target as usize].hp > 0
     }
 
     fn end(&mut self, target: i8) {
@@ -522,9 +528,9 @@ mod structures {
         graph::compile(&graph::templates(), map).unwrap()
     }
 
-    fn world(parts: &[host::Part], destroyed: u32) -> Box<State> {
-        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
-        s.destroyed = destroyed;
+    fn world(parts: &[host::Part], destroyed: u64) -> Box<State> {
+        let mut s = State::fresh();
+        s.raze(destroyed);
         for p in parts {
             structure::expand(&convert(p), &mut *s);
         }
@@ -936,8 +942,8 @@ mod terminal {
 
     // The level with the bay door breached, plus an optional blocker.
     fn level(blocker: Option<Solid>) -> Box<State> {
-        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
-        s.destroyed = 1 << FIXED_DOOR;
+        let mut s = State::fresh();
+        s.raze(1 << FIXED_DOOR);
         s.rebuild();
         if let Some(b) = blocker {
             let c = &mut s.collision;
@@ -1032,7 +1038,8 @@ mod terminal {
     #[test]
     fn the_boost_stands_on_the_store_floor() {
         if TERMINAL {
-            assert_eq!(BOOST, room("store"));
+            let boosts: Vec<_> = State::fresh().entities.iter().filter(|e| e.kind == Boost).map(|e| e.at).collect();
+            assert_eq!(boosts, [room("store")]);
         }
     }
 }
@@ -1060,13 +1067,15 @@ mod contact {
         assert!(partial == s.collision.contact, "{what}: differs from a full bake");
     }
 
-    fn mask(id: usize) -> u32 {
-        if id < LIGHT { DESTROY[id] } else { 1 << id }
+    // The entity and all that stands on it.
+    fn mask(id: usize) -> u64 {
+        let last = entity::destroy(&mut State::fresh().entities[..TARGETS], id);
+        (id..=last).map(|i| 1 << i).sum()
     }
 
     #[test]
     fn a_partial_bake_equals_a_full_one() {
-        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        let mut s = State::fresh();
         assert_eq!(baked(&mut s), CW * CH, "a new game bakes the whole map");
         check(&mut s, "new game");
         assert_eq!(baked(&mut s), 0, "nothing changed");
@@ -1074,7 +1083,7 @@ mod contact {
         for id in 0..TARGETS {
             // Alone: destroy it, then put it back.
             for destroyed in [mask(id), 0] {
-                s.destroyed = destroyed;
+                s.raze(destroyed);
                 let n = baked(&mut s);
                 check(&mut s, &format!("target {id}, destroyed {destroyed:#x}"));
                 // Only the hall's crates stand in the map. The widest are
@@ -1089,18 +1098,18 @@ mod contact {
         }
         assert!(crates >= 2 * 4, "{crates} bakes for hall crates");
         for id in 0..TARGETS {
-            s.destroyed |= mask(id);
+            entity::destroy(&mut s.entities[..TARGETS], id);
             baked(&mut s);
             check(&mut s, &format!("targets up to {id}"));
         }
-        s.boost_collected = true;
-        assert_eq!(baked(&mut s), 0, "the boost has no footprint");
+        s.entities.iter_mut().filter(|e| e.kind == Boost).for_each(|e| e.state = 1);
+        assert_eq!(baked(&mut s), 0, "a boost has no footprint");
         check(&mut s, "boost");
     }
 
     #[test]
     fn footprints_compare_as_a_set() {
-        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        let mut s = State::fresh();
         s.rebuild();
         let mut old = s.collision.feet[..s.collision.nfeet].to_vec();
         old.reverse();

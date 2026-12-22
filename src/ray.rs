@@ -41,6 +41,7 @@ impl Mesh {
 // sees: the nearest depth in (start, end] and its first vertex, or `end` and
 // the vertex count. In clip space the ray has x=y=0.
 pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
+    let lift = s.door.height();
     let mut nearest = end;
     let mut hit = s.mesh.nv;
     let mut i = 0;
@@ -68,7 +69,7 @@ pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usi
         TESTED.with(|t| t.set(t.get() + 1));
         let project = |j: usize| {
             let v = &s.mesh.verts[i + j];
-            let y = v[1] + if v[8] == 6. { s.frame.values[DOOR_HEIGHT] } else { 0. };
+            let y = v[1] + if v[8] == 6. { lift } else { 0. };
             let row = |r: usize| {
                 let k = FRAME_VIEW_START + r;
                 f[k] * v[0]
@@ -141,10 +142,11 @@ mod tests {
     fn every_triangle(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
         let mut nearest = end;
         let mut hit = s.mesh.nv;
+        let lift = s.door.height();
         for i in (0..s.mesh.nv).step_by(3) {
             let project = |j: usize| {
                 let v = &s.mesh.verts[i + j];
-                let y = v[1] + if v[8] == 6. { s.frame.values[DOOR_HEIGHT] } else { 0. };
+                let y = v[1] + if v[8] == 6. { lift } else { 0. };
                 let row = |r: usize| f[r] * v[0] + f[r + 4] * y + f[r + 8] * v[2] + f[r + 12];
                 [row(0), row(1), row(3)]
             };
@@ -166,9 +168,9 @@ mod tests {
         camera(yaw, pitch, to_render(eye), 16. / 9.)
     }
 
-    fn level(destroyed: u32) -> Box<State> {
-        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
-        s.destroyed = destroyed;
+    fn level(destroyed: u64) -> Box<State> {
+        let mut s = State::fresh();
+        s.raze(destroyed);
         s.rebuild();
         s
     }
@@ -212,8 +214,8 @@ mod tests {
             }
         };
         let mut s = level(0);
-        for lift in [0., LIFT_HEIGHT / 2., LIFT_HEIGHT] {
-            s.frame.values[DOOR_HEIGHT] = lift;
+        for lift in [0., 0.5, 1.] {
+            s.door.lift = lift;
             check(&s, &format!("lift at {lift}"));
         }
         // The crates, then the doors, then the lamps.

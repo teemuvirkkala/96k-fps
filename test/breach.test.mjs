@@ -17,8 +17,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason == 'build-script-executed');
   const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
-  assert.match(rooms, /BREACH_ARMOR: u32 = 3;/);
-  assert.match(rooms, /BREACH_DAMAGE: u32 = 0;/);
+  assert.match(rooms, /kind: Slab, hp: 300, armor: 3,/);
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
   const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
   const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
