@@ -58,6 +58,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   assert.equal(e.weapon_select(2, 0), 1);
   assert.equal(e.weapon_event(1, 900), 1);
   e.weapon_event(0, 900);
+  e.projectile_advance(0); // the bolt's first frame, at the muzzle
   assert.ok(e.weapon_update(900) & 1 << 21);
   assert.equal(e.weapon_select(0, 950), 1);
   assert.equal(e.weapon_update(950) >>> 29, 0);

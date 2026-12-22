@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.38.3-alpha
+
+- A shot goes where the crosshair was when you fired, at any frame rate (#230, [ADR-0069](docs/adr/0069-shots-leave-at-the-press.md)). Rust launches the bolt when it accepts the input instead of in the next frame.
+- Cooldowns and reloads run from the shot, so weapons recover equally fast on every device. A press just after a reload ends is no longer refused.
+- Two quick Splitrail taps within one frame fire two bolts.
+- Switching, reloading or losing focus still cancels a charge, but no longer a shot that has been fired.
+- The page grows by 288 bytes to 60,300.
+
 ## 0.38.2-alpha
 
 - Breaking a crate, lamp or door, or picking up the speed boost, no longer makes the game stutter (#229, [ADR-0068](docs/adr/0068-partial-contact-bake.md)). Rust bakes the contact map again only around footprints that changed, and JS uploads it only then. Destroying a crate takes about 1.2 ms instead of 52 ms in Node on x86. Phones are not measured.

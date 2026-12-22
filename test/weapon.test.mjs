@@ -58,17 +58,17 @@ test('30 shots, no charge below ten, cooldown survives lost focus', () => {
   assert.equal(frame(3030).ammo,30);
 });
 
-test('focus loss cancels pending shots and charges without restoring ammo', () => {
+test('focus loss cancels a charge but keeps an accepted shot', () => {
   const {event, frame} = setup();
   event(1,0);
   frame(1);
   event(1,10);
   event(8,11);
-  assert.equal(frame(12).shot,false);
+  assert.deepEqual(frame(12),{shot:true,ammo:28,power:0,charge:0});
   event(3,100);
   event(8,2100);
   event(2,4100);
-  assert.deepEqual(frame(4100),{shot:false,ammo:29,power:0,charge:0});
+  assert.deepEqual(frame(4100),{shot:false,ammo:28,power:0,charge:0});
 });
 
 test('Unified taps work below ten rounds and full release spends the last ten', () => {
