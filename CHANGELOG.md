@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.48.1-alpha
+
+- Materials are JSON recipes in `assets/materials`, with named steps instead of registers and bytes (#267, [ADR-0088](docs/adr/0088-material-rows.md)). The build reports a mistake with its file and row, and `preview_material` takes the same rows.
+- The generated content is byte for byte the same.
+- The page shrinks by 27 bytes to 64,016.
+
 ## 0.48.0-alpha
 
 - The rivets and plate seams on the dark steel are drawn per pixel and are equally sharp at every texture setting (#245, [ADR-0086](docs/adr/0086-sharp-rivets-and-seams.md)).

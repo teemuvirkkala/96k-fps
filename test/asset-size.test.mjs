@@ -4,6 +4,7 @@ import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {benchmark, copySources, format, measure} from '../tools/asset-size.mjs';
+import {compileMaterials} from '../tools/compile-materials.mjs';
 
 test('adjacent page differences preserve zero and negative costs across isolated runs', () => {
   const paths = new Set();
@@ -38,6 +39,12 @@ test('reject missing fixtures and clean up after settings drift', () => {
     return {config: {version: version++}, htmlBytes: 100};
   }), /Mismatched build settings/);
   assert.ok(!existsSync(directory));
+});
+
+test('the striped finishes still fit the materials', () => {
+  const {rows} = benchmark('striped-metal', cwd => ({config: {}, htmlBytes: compileMaterials(cwd).length}));
+  // A stripe takes 4 bytes and a paint 9.
+  assert.deepEqual(rows.map(row => row.delta), [null, 0, 13, 13, 0]);
 });
 
 test('a temporary copy holds everything the production build reads', t => {

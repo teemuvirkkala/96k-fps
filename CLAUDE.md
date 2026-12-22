@@ -39,8 +39,8 @@ rule in the layer that owns it:
 
 | Layer | Responsibility |
 |---|---|
-| Versioned JSON | Editable recipes and reusable templates, as in `assets/weapons/` and #153 for maps. |
-| Host Rust with `std` | Map graph resolution, validation and compact outputs through `build.rs`. Host-only weapon compilation and build orchestration stay in Node (`tools/`) where they already are. |
+| Versioned JSON | Editable recipes and reusable templates, as in `assets/weapons/`, `assets/materials/` and #153 for maps. |
+| Host Rust with `std` | Map graph resolution, validation and compact outputs through `build.rs`. Host-only weapon and material compilation and build orchestration stay in Node (`tools/`) where they already are. |
 | `no_std` Rust/Wasm | Deterministic generation, baked lighting, procedural audio samples, and all gameplay: interpreting actions, camera, movement, collision, doors, weapon rules, damage and enemy AI. New map and movement work uses X/Y horizontally and Z up (#148). |
 | Browser JS | Timestamped device events, browser lifecycle (focus, pointer lock, pause), WebGL uploads, HUD and cosmetic overlays, Web Audio playback. |
 | GLSL | Vertex transforms, shading, shadows and visual effects. |

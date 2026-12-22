@@ -1,0 +1,4 @@
+{
+  "version": 1,
+  "layers": ["deck", "wall-panels", "dark-metal", "pipe", "light-panel", "cargo-container", null, "light-strip"]
+}

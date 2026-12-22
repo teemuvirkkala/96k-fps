@@ -7,7 +7,10 @@ const west = `{"op":"prefab","id":"vent-3","anchor":[-1,0,-1],"at":[-100,390,0]}
 const next = '{"op":"prefab","id":"rack-pipes"';
 const vent = (side, y, fins) => [theme, next, `{"op":"prefab","id":"vent-${fins}","anchor":[${side},0,-1],"at":[${side * 100},${y},0],"turn":${1 + side}},
     ` + next];
-const finish = (end, program) => ['src/materials.rs', end, program + '\n  ' + end];
+const stripes = (material, normal, kx) => [`assets/materials/${material}.json`, normal,
+  `{"id":"stripes","op":"stripe","kx":${kx},"ky":0},
+  {"op":"paint","in":"stripes","mask":"stripes","from":[20,54,60],"to":[34,132,140]},
+  ` + normal];
 
 export const fixtures = {
   'wall-panel': {
@@ -22,10 +25,8 @@ export const fixtures = {
     generator: 'Material interpreter already reachable. Existing cargo and pipe slots retain their base coats.',
     baseline: [],
     reachable: [],
-    first: [finish('NORMAL, 4, 30, END,',
-      'STRIPE, 0, 8, 0, PAINT, 0, 0, 20, 54, 60, 34, 132, 140,')],
-    variant: [finish('NORMAL, 1, 10, END,',
-      'STRIPE, 0, 12, 0, PAINT, 0, 0, 20, 54, 60, 34, 132, 140,')],
+    first: [stripes('cargo-container', '{"op":"normal","in":"height","strength":30}', 8)],
+    variant: [stripes('pipe', '{"op":"normal","in":"joints","strength":10}', 12)],
     repeat: [['assets/maps/fixtures/pipe-bracket.json', '"material":"trim"', '"material":"pipe"']],
   },
 };

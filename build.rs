@@ -22,7 +22,10 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
         "assets/weapons",
+        "assets/materials",
         "tools/compile-weapons.mjs",
+        "tools/compile-materials.mjs",
+        "tools/operators.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
         "src/weapon-source.js",
@@ -33,12 +36,14 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
-    let status = std::process::Command::new("node")
-        .arg("tools/compile-weapons.mjs")
-        .arg(&out)
-        .status()
-        .expect("Node is required to compile the weapon catalog");
-    assert!(status.success(), "weapon compilation failed");
+    for (tool, what) in [("tools/compile-weapons.mjs", "weapon"), ("tools/compile-materials.mjs", "material")] {
+        let status = std::process::Command::new("node")
+            .arg(tool)
+            .arg(&out)
+            .status()
+            .expect("Node is required to compile the weapons and materials");
+        assert!(status.success(), "{what} compilation failed");
+    }
     // Compile every map in assets/maps (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
     // src/structure.rs, so a map that overflows the runtime's buffers fails
