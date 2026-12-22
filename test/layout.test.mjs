@@ -12,7 +12,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.deepEqual(Object.fromEntries(pointers), {
     PTR_ALBEDO: 0, PTR_NORMALS: 1, PTR_VERTICES: 2, PTR_FRAME: 3,
     PTR_PROBES: 4, PTR_DETAIL: 5, PTR_CONTACT: 6, PTR_HEIGHT: 7,
-    PTR_LAMPS: 8, PTR_FILL: 9,
+    PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
   assert.equal(layout.FRAME_LEN, 152);

@@ -210,6 +210,24 @@ for (const side of [256, 512, 1024]) {
   });
 }
 
+// The compressed blocks (ADR-0065) of every layer at 256², and of a wall layer
+// at 2048², where a whole set takes too long for this suite. Update them with
+// GOLDEN, or when the encoder changes on purpose.
+const BLOCK_GOLDEN = {
+  ETC2: '2f98d1ad4f60aca614d0f1089b84919732176ae62f339308ab3611a972bc3a4e',
+  BC: '6c7086f1fd6adb475fc5b03510716f38e9da56a35fa49c2ffc6abb4f3ced3ba8',
+};
+for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match their recorded bytes`, () => {
+  const e = load(), hash = createHash('sha256');
+  for (const [side, layer] of [...[0, 1, 2, 3, 4, 5, 7, 8, 9].map(l => [256, l]), [2048, 8]]) {
+    const n = e.encode_layer(side, layer, etc);
+    assert.ok(n > 0);
+    hash.update(new Uint8Array(e.memory.buffer, e.ptr(10), n));
+  }
+  const hex = hash.digest('hex');
+  assert.equal(hex, BLOCK_GOLDEN[name], `compressed content changed: ${hex}`);
+});
+
 test('corridor lights keep their gains when the failing tube flickers', () => {
   const e = load();
   e.init();

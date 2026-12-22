@@ -18,6 +18,7 @@ unsafe extern "C" {
 
 mod audio;
 mod gameplay;
+mod encode;
 mod weapon_mesh;
 mod geometry;
 #[allow(dead_code)]
@@ -140,6 +141,8 @@ struct Lighting {
 
 struct Materials {
     ts: usize, // side of the maps below, 0 before init
+    rows: usize, // rows of each plane: ts, or fewer for a band (encode.rs)
+    top: usize, // the tile row that a band starts at, else 0
     slots: usize, // output layers reserved: NMAT, or 1 for generate_layer
     #[cfg(feature = "diagnostics")]
     height: Layers<f32>,
@@ -153,6 +156,7 @@ struct Materials {
     // generate() runs the wall program three times (#167). Empty otherwise.
     memo: [Option<[u8; 3]>; MEMO_SLOTS],
     memo_on: bool,
+    blocks: *mut u8, // encode_layer's output (PTR_BLOCKS)
     detail: [Texel; 256 * 256],
 }
 
@@ -233,6 +237,8 @@ static mut STATE: State = State {
     },
     materials: Materials {
         ts: 0,
+        rows: 0,
+        top: 0,
         slots: 0,
         #[cfg(feature = "diagnostics")]
         height: Layers::EMPTY,
@@ -243,6 +249,7 @@ static mut STATE: State = State {
         mean: [[0.0; 6]; NMAT],
         memo: [None; MEMO_SLOTS],
         memo_on: false,
+        blocks: core::ptr::null_mut(),
         detail: [[0; 4]; 256 * 256],
     },
     frame: FrameOutput {
@@ -380,6 +387,22 @@ pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
     4 * size * size
 }
 
+// One layer at `size`² with its mips, compressed for the GPU (encode.rs,
+// ADR-0065), also only for a worker's private instance: ETC2 and EAC blocks
+// when `etc` is set, else BC3 and BC5. The albedo, normal and metalness maps
+// follow each other at ptr(PTR_BLOCKS). Returns their byte length, 0 when
+// memory cannot grow, or -1 for a side other than 256, 512, 1024 or 2048 or
+// a layer that generate_layer refuses.
+#[unsafe(no_mangle)]
+pub extern "C" fn encode_layer(size: i32, layer: i32, etc: bool) -> i32 {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut (*(&raw mut STATE)).materials };
+    if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=5 | 7..=9) {
+        return -1;
+    }
+    s.encode(size as usize, layer as usize, etc) as i32
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ptr(i: i32) -> *mut u8 {
     let s = &raw mut STATE;
@@ -392,6 +415,7 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_FRAME => (&raw mut (*s).frame.values).cast(),
             PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
+            PTR_BLOCKS => (*s).materials.blocks,
             PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]

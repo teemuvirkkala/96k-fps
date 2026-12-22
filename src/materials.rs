@@ -299,21 +299,21 @@ impl<T> core::ops::IndexMut<usize> for Layers<T> {
 // Zeroed memory for the maps: fresh wasm pages, or a leaked buffer in host tests.
 // None when the memory cannot grow.
 #[cfg(not(test))]
-fn grow(bytes: usize) -> Option<usize> {
+pub(super) fn grow(bytes: usize) -> Option<usize> {
     let old = core::arch::wasm32::memory_grow(0, bytes.div_ceil(65536));
     (old != usize::MAX).then(|| old * 65536)
 }
 #[cfg(test)]
-fn grow(bytes: usize) -> Option<usize> {
+pub(super) fn grow(bytes: usize) -> Option<usize> {
     Some(Box::leak(vec![0u64; bytes.div_ceil(8)].into_boxed_slice()).as_mut_ptr() as usize)
 }
 
 // Calls f(i, x, y) for every texel in memory order, where xs holds the
-// texel centres of a row.
-fn each(xs: &[f32], mut f: impl FnMut(usize, f32, f32)) {
+// texel centres of a row and row(py) the centre of each of the rows.
+fn each(xs: &[f32], rows: usize, row: impl Fn(usize) -> f32, mut f: impl FnMut(usize, f32, f32)) {
     let ts = xs.len();
-    for py in 0..ts {
-        let y = (py as f32 + 0.5) / ts as f32;
+    for py in 0..rows {
+        let y = row(py);
         for (px, &x) in xs.iter().enumerate() {
             f(py * ts + px, x, y);
         }
@@ -330,10 +330,17 @@ impl Materials {
     }
 
     pub(super) fn reserve(&mut self, ts: usize, slots: usize) -> bool {
-        if self.ts == ts && self.slots == slots {
+        self.reserve_rows(ts, ts, slots)
+    }
+
+    // As reserve, for planes of `rows` rows. Fewer than ts make a band, which
+    // encode.rs moves down the tile with self.top.
+    pub(super) fn reserve_rows(&mut self, ts: usize, rows: usize, slots: usize) -> bool {
+        self.top = 0;
+        if self.ts == ts && self.rows == rows && self.slots == slots {
             return true;
         }
-        let tp = ts * ts;
+        let tp = ts * rows;
         let height = if cfg!(feature = "diagnostics") { slots * 4 } else { 0 };
         // One slot keeps the wall NOISE planes after its albedo (memo_layer).
         let albedo = if slots == 1 { 1 + MEMO_SLOTS } else { slots };
@@ -350,6 +357,7 @@ impl Materials {
             self.height = Layers::carve(&mut base, tp, slots);
         }
         self.ts = ts;
+        self.rows = rows;
         self.slots = slots;
         true
     }
@@ -388,9 +396,15 @@ impl Materials {
     // walk the planes in order. Registers may alias (ADD,3,3,4 or MUL,2,2,2):
     // every loop reads a texel's operands before it writes that texel, through
     // raw pointers rather than overlapping slices.
+    //
+    // The planes hold self.rows rows of the tile from row self.top on. In a
+    // band NORMAL has no neighbours for the first and last row: they are only
+    // there for the rows between them, and the means cover the band alone.
     pub(super) fn run(&mut self, m: usize, bytes: &[u8]) {
         let mut pc = 0;
-        let (ts, tp) = (self.ts, self.ts * self.ts);
+        let (ts, rows, top) = (self.ts, self.rows, self.top);
+        let tp = ts * rows;
+        let row = |py: usize| (((top + py) % ts) as f32 + 0.5) / ts as f32;
         self.col[0].fill([0.5; 3]);
         self.mean[m] = [0.; 6];
         let (albedo, first) = (self.albedo.ptr(), self.memo_layer());
@@ -404,7 +418,7 @@ impl Materials {
         }
         let col = &mut self.col[0];
         // Texel centres along a row, the same for every row and instruction.
-        let mut xs = [0f32; 1024];
+        let mut xs = [0f32; 2048];
         for px in 0..ts {
             xs[px] = (px as f32 + 0.5) / ts as f32;
         }
@@ -440,8 +454,8 @@ impl Materials {
                     unsafe { core::ptr::copy_nonoverlapping(memo(k), d.cast(), tp * 4) }
                 }
                 NOISE => {
-                    for py in 0..ts {
-                        let y = (py as f32 + 0.5) / ts as f32;
+                    for py in 0..rows {
+                        let y = row(py);
                         // SAFETY: as at(); row py of d, which no other reference holds.
                         let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
                         noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32);
@@ -452,12 +466,12 @@ impl Materials {
                         unsafe { core::ptr::copy_nonoverlapping(d.cast(), memo(k), tp * 4) }
                     }
                 }
-                CELLS => each(xs, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
+                CELLS => each(xs, rows, row, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
                 // Keep the vent mask on square plates only.
                 BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
                 BRICK => {
-                    for py in 0..ts {
-                        let y = (py as f32 + 0.5) / ts as f32;
+                    for py in 0..rows {
+                        let y = row(py);
                         // SAFETY: as at(); row py of d, which no other reference holds.
                         let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
                         brick_row(out, xs, y, p);
@@ -503,7 +517,7 @@ impl Materials {
                 GLOSS => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 EMIT => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 METAL => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
-                RELIEF => each(xs, |i, x, y| {
+                RELIEF => each(xs, rows, row, |i, x, y| {
                     // SAFETY: as at(); relief changes texel i only.
                     let h = unsafe { &mut *d.add(i) };
                     relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, h, &mut col[i])
@@ -511,8 +525,8 @@ impl Materials {
                 NORMAL => {
                     // A texel step shrinks as resolution rises. Keep the same slope per tile.
                     let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
-                    for py in 0..ts {
-                        let (up, down) = ((py + 1) % ts * ts, (py + ts - 1) % ts * ts);
+                    for py in 0..rows {
+                        let (up, down) = ((py + 1) % rows * ts, (py + rows - 1) % rows * ts);
                         for px in 0..ts {
                             let i = py * ts + px;
                             #[cfg(feature = "diagnostics")]
@@ -533,12 +547,12 @@ impl Materials {
                     }
                 }
                 // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
-                STRIPE => each(xs, |i, x, y| {
+                STRIPE => each(xs, rows, row, |i, x, y| {
                     let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
                     set(i, 2.0 * mn(t, 1.0 - t))
                 }),
                 // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
-                DOTS => each(xs, |i, x, y| {
+                DOTS => each(xs, rows, row, |i, x, y| {
                     let u = fra(x * a[1] as f32) - 0.5;
                     let v = fra(y * a[1] as f32) - 0.5;
                     set(i, 2.0 * sqr(u * u + v * v))
@@ -872,7 +886,7 @@ impl Materials {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     // Consume exactly one program. Never rely on the runtime's zero padding
@@ -905,9 +919,11 @@ mod tests {
         }
     }
 
-    fn fresh(ts: usize) -> Box<Materials> {
+    pub(crate) fn fresh(ts: usize) -> Box<Materials> {
         let mut m = Box::new(Materials {
             ts: 0,
+            rows: 0,
+            top: 0,
             slots: 0,
             #[cfg(feature = "diagnostics")]
             height: Layers::EMPTY,
@@ -918,6 +934,7 @@ mod tests {
             mean: [[0.0; 6]; NMAT],
             memo: [None; MEMO_SLOTS],
             memo_on: false,
+            blocks: core::ptr::null_mut(),
             detail: [[0; 4]; 256 * 256],
         });
         assert!(m.allocate(ts));

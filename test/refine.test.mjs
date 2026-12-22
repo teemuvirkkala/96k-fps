@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
-import {LAYERS, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
+import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
 const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
@@ -15,13 +15,15 @@ const raw = inflateRawSync(html.subarray(html.length - packed));
 const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength).toString();
 const module = new WebAssembly.Module(raw.subarray(3 + jsLength));
-// PTR_ALBEDO and PTR_NORMALS in the generated layout.
-const PTRS = [0, 1];
+// PTR_ALBEDO, PTR_NORMALS and PTR_BLOCKS in the generated layout.
+const PTRS = [0, 1, 10];
+const ETC2 = {name: 'ETC2', etc: true, formats: [0x9279, 0x9272, 0x9272]};
+const BC = {name: 'BC', etc: false, formats: [0x8C4F, 0x8DBD, 0x8DBD]};
 const TEXTURE0 = 0x84C0, OUT_OF_MEMORY = 0x505;
 
 // Records texture objects and their level-0 bytes. Other constants read as
 // their names and other calls are recorded and ignored.
-function fakeGL({oom = () => false, cost = () => {}} = {}) {
+function fakeGL({oom = () => false, cost = () => {}, extensions = []} = {}) {
   const calls = [], live = new Set(), bound = {};
   let active = TEXTURE0, error = 0, id = 0;
   const target = {
@@ -39,7 +41,9 @@ function fakeGL({oom = () => false, cost = () => {}} = {}) {
     bindTexture: (_, t) => bound[active] = t,
     texStorage3D(_, levels, format, side, h, depth) {
       if (levels == 1) return;
-      Object.assign(bound[active], {levels, format, side, data: new Uint8Array(side * side * depth * 4)});
+      // Compressed arrays keep each level's blocks by layer.
+      Object.assign(bound[active], {levels, format, side}, typeof format == 'number' ? {blocks: {}, depth} :
+        {data: new Uint8Array(side * side * depth * 4)});
       if (oom(side)) error = OUT_OF_MEMORY;
     },
     texSubImage3D(_, level, x, y, z, w, h, d, format, type, data) {
@@ -51,6 +55,22 @@ function fakeGL({oom = () => false, cost = () => {}} = {}) {
       assert.equal(data.length, w * h * d * 4);
       t.data.set(data, ((z * t.side + y) * t.side + x) * 4);
     },
+    // The rules of the extensions: whole blocks, inside the level, in the
+    // format of the storage. Every block may be written once.
+    compressedTexSubImage3D(_, level, x, y, z, w, h, d, format, data) {
+      const t = bound[active], side = t.side >> level, across = Math.ceil(side / 4);
+      cost(h);
+      assert.equal(format, t.format);
+      assert.ok(level < t.levels && z < t.depth && x == 0 && w == side && d == 1 && y % 4 == 0);
+      assert.ok(h % 4 == 0 || y + h == side, 'whole blocks or the edge');
+      assert.ok(y + h <= side);
+      assert.equal(data.length, 16 * across * Math.ceil(h / 4));
+      const at = t.blocks[z + '/' + level] ??= {bytes: Buffer.alloc(16 * across * across), rows: 0};
+      assert.equal(at.rows, y, 'bands follow each other');
+      at.rows += h;
+      at.bytes.set(data, y / 4 * across * 16);
+    },
+    getExtension: name => extensions.includes(name) ? {} : null,
     getError() {
       const e = error;
       error = 0;
@@ -106,8 +126,22 @@ const run = (materials, frames, pump = () => {}) => {
 test('the saved choice maps legacy, missing and blocked storage', () => {
   const read = v => () => v;
   assert.deepEqual(['256', '512', '1024', '1', '0', undefined, '', '2048', 'x'].map(v => savedSide(read(v))),
-      [256, 512, 1024, 1024, 512, 512, 512, 512, 512]);
+      [256, 512, 1024, 1024, 512, 512, 512, 1024, 512]);
   assert.equal(savedSide(() => { throw new Error('SecurityError'); }), 512);
+});
+
+test('2048 is a choice only where it is offered', () => {
+  assert.equal(savedSide(() => '2048', true), 2048);
+  assert.equal(savedSide(() => '2048', false), 1024, 'the largest choice left');
+  assert.equal(savedSide(() => '1024', true), 1024);
+  assert.equal(savedSide(() => undefined, true), 512, 'it stays opt-in');
+  const etc = 'WEBGL_compressed_texture_etc', s3tc = 'WEBGL_compressed_texture_s3tc_srgb', rgtc = 'EXT_texture_compression_rgtc';
+  const offer = (extensions, memory) => compression(fakeGL({extensions}).gl, memory);
+  assert.deepEqual(offer([etc], 8), ETC2);
+  assert.deepEqual(offer([etc, s3tc, rgtc], 32), ETC2);
+  assert.deepEqual(offer([s3tc, rgtc], 8), BC);
+  for (const [extensions, memory] of [[[etc, s3tc, rgtc], 4], [[etc], undefined], [[], 8], [[s3tc], 8], [[rgtc], 8]])
+    assert.equal(offer(extensions, memory), undefined, `${extensions} with ${memory} GB`);
 });
 
 test('refinement requests one layer at a time and swaps both arrays together', () => {
@@ -153,7 +187,8 @@ test('the swap happens at one frame boundary after both mip chains are built', (
     frames.push(calls.map(c => c[0]).filter(k => k != 'activeTexture'));
   }
   const swap = frames.pop(), mip = frames.pop();
-  assert.deepEqual(swap, ['bindTexture', 'bindTexture', 'deleteTexture', 'deleteTexture'], 'both bindings switch together');
+  assert.deepEqual(swap, ['bindTexture', 'bindTexture', 'bindTexture', 'deleteTexture', 'deleteTexture'], 'all bindings switch together');
+  assert.equal(bound[TEXTURE0 + 12], bound[TEXTURE0 + 1], 'the surface unit repeats the RGBA8 normals');
   assert.deepEqual(mip, ['bindTexture', 'generateMipmap', 'bindTexture', 'generateMipmap'], 'mip chains before the swap');
   const uploads = frames.filter(f => f.includes('texSubImage3D'));
   assert.ok(uploads.every(f => f.filter(k => k == 'texSubImage3D').length == 2), 'each band reaches both arrays');
@@ -305,6 +340,127 @@ test('the worker body gives the bytes of direct generation and rejects bad reque
   assert.equal(out[5].albedo.byteLength, 4 * 512 * 512);
 });
 
+// 2048² (#200, ADR-0065): blocks in the ETC2 or BC layout, no RGBA8 and no
+// generateMipmap. Replies are blank: the encoder has its own tests.
+const packedReply = (m, n = blockLayout(m.side)[1]) => ({...m, blocks: new Uint8Array(n).fill(m.layer + 1).buffer});
+const start = (options, now = () => 0) => {
+  const fake = fakeGL(options), p = manual(), m = createMaterials(fake.gl, () => {}, p.make, now);
+  m.fill(256, new Uint8Array(10 * 256 * 256 * 4), new Uint8Array(10 * 256 * 256 * 4));
+  return {...fake, p, m};
+};
+
+test('2048 uploads compressed layers and mips and swaps three arrays', () => {
+  for (const packed of [ETC2, BC]) {
+    const {calls, live, bound, storage, p, m} = start();
+    const initial = bound[TEXTURE0];
+    calls.length = 0;
+    m.refine(2048, packed);
+    for (const layer of LAYERS) {
+      assert.deepEqual(p.log.at(-1), {job: 1, side: 2048, layer, etc: packed.etc});
+      assert.equal(bound[TEXTURE0], initial, 'the 256 maps draw until the swap');
+      p.receive(packedReply(p.log.at(-1)));
+      m.frame();
+    }
+    run(m, 2);
+    assert.equal(m.side, 2048);
+    assert.equal(live.size, 3, 'the 256 pair is released');
+    assert.equal(p.live, 0);
+    assert.deepEqual(storage(), [2048, 2048, 1024]);
+    assert.match(m.text, new RegExp(`^Textures 2048² at 0 ms: ${packed.name}, generation 0 ms, uploads 0 ms, mipmaps 0 ms\\. $`));
+    assert.ok(!calls.some(c => c[0] == 'generateMipmap' || c[0] == 'texSubImage3D'));
+    let bytes = 0;
+    for (const [unit, side, format] of [[0, 2048, packed.formats[0]], [1, 2048, packed.formats[1]], [12, 1024, packed.formats[2]]]) {
+      const t = bound[TEXTURE0 + unit];
+      assert.deepEqual([t.side, t.format, t.levels], [side, format, Math.log2(side) + 1]);
+      for (const layer of LAYERS) for (let level = 0; level < t.levels; level++) {
+        const {bytes: b, rows} = t.blocks[layer + '/' + level];
+        assert.equal(rows, side >> level, 'every row once');
+        assert.ok(b.every(v => v == layer + 1));
+      }
+      assert.equal(Object.keys(t.blocks).length, LAYERS.length * t.levels, 'layer 6 stays empty');
+      for (let level = 0; level < t.levels; level++) bytes += 10 * 16 * Math.ceil((side >> level) / 4) ** 2;
+    }
+    assert.ok(bytes < 121 * 2 ** 20, `${bytes} bytes of textures`);
+  }
+});
+
+test('compressed uploads stop at the budget and go on in the next frame', () => {
+  // A band of 256 rows costs 2 ms: two fit in a frame's 4 ms.
+  let clock = 0;
+  const {calls, p, m} = start({cost: rows => clock += rows / 128}, () => clock);
+  m.refine(2048, ETC2);
+  p.receive(packedReply(p.log.at(-1)));
+  while (p.log.length == 1) {
+    calls.length = 0;
+    const before = clock;
+    m.frame();
+    assert.ok(clock - before < 6, 'at most one band past the budget');
+  }
+  assert.ok(clock >= (2048 * 4 + 1024 * 2 - 3) / 128);
+});
+
+test('2048 failures and stale replies keep the working pair', () => {
+  const cases = {
+    allocation: p => p.receive({...p.log.at(-1), error: 'allocation'}),
+    short: p => p.receive(packedReply(p.log.at(-1), 16)),
+    'uncompressed reply': p => p.receive(reply(p.log.at(-1))),
+    'wrong side': p => p.receive({...packedReply(p.log.at(-1)), side: 1024}),
+    crash: p => p.fail('worker'),
+    'context lost': (p, m) => m.cancel('context lost'),
+  };
+  for (const [name, inject] of Object.entries(cases)) for (const after of [0, 2]) {
+    const {live, bound, storage, p, m} = start();
+    const initial = bound[TEXTURE0];
+    m.refine(2048, BC);
+    for (let i = 0; i < after; i++) p.receive(packedReply(p.log.at(-1))), m.frame();
+    inject(p, m);
+    run(m, 5);
+    p.receive(packedReply({job: 1, side: 2048, layer: LAYERS[after]}));
+    run(m, 5);
+    assert.deepEqual([m.side, bound[TEXTURE0], live.size, p.live, m.rejected], [256, initial, 2, 0, 1], name);
+    assert.match(m.text, /^Textures stay 256² \(.+\)\. $/, name);
+    assert.deepEqual(storage(), after ? [256, 256, 2048, 2048, 1024] : [256, 256], name + ': no smaller retry');
+  }
+  const {live, storage, p, m} = start({oom: side => side == 2048});
+  m.refine(2048, ETC2);
+  p.receive(packedReply(p.log.at(-1)));
+  run(m, 3);
+  assert.equal(m.text, 'Textures stay 256² (allocation). ');
+  assert.equal(live.size, 2);
+  assert.deepEqual(storage(), [256, 256, 2048, 2048, 1024]);
+});
+
+test('the worker body encodes blocks in the layout the page uploads', () => {
+  const out = [], self = {postMessage: (m, transfer) => {
+    assert.deepEqual(transfer, m.error ? undefined : m.blocks ? [m.blocks] : [m.albedo, m.normals]);
+    out.push(m);
+  }};
+  produce(self);
+  self.onmessage({data: {module, ptrs: PTRS}});
+  const ask = (side, layer, etc) => (self.onmessage({data: {job: 1, side, layer, etc}}), out.at(-1));
+  for (const side of [256, 512, 1024]) assert.equal(ask(side, 4, true).blocks.byteLength, blockLayout(side)[1]);
+  const etc = ask(256, 1, true).blocks, bc = ask(256, 1, false).blocks;
+  assert.ok(!Buffer.from(etc).equals(Buffer.from(bc)));
+  // Compressed and plain requests may follow each other on one instance.
+  const plain = ask(256, 1).albedo;
+  assert.ok(Buffer.from(ask(256, 1, true).blocks).equals(Buffer.from(etc)));
+  assert.ok(Buffer.from(ask(256, 1).albedo).equals(Buffer.from(plain)));
+  for (const [side, layer] of [[4096, 0], [128, 0], [2048.5, 0], ['2048', 0], [2048, 6], [2048, 10], [2048, -1], [2048, null]])
+    assert.deepEqual(ask(side, layer, true), {job: 1, side, layer, error: 'request'});
+});
+
+// A whole 2048² layer never exists as RGBA8: the worker holds a band of it.
+test('encode_layer needs less memory at 2048 than generate_layer at 1024', () => {
+  const size = f => {
+    const e = new WebAssembly.Instance(module).exports;
+    f(e);
+    return e.memory.buffer.byteLength;
+  };
+  const packed = size(e => assert.equal(e.encode_layer(2048, 4, 1), blockLayout(2048)[1]));
+  assert.ok(packed < 36 * 2 ** 20, `${packed} bytes`);
+  assert.ok(packed < size(e => e.generate_layer(1024, 4)));
+});
+
 // The worker body over generate_layer (#169): one private instance takes
 // shuffled, repeated layers across size changes, and every reply equals the
 // layer of a direct init at that side. The live game's instance, memory and
@@ -451,8 +607,8 @@ test('the worker producer releases its worker and URL on every path', () => {
 });
 
 // The packed page with a fake Worker that runs the real Blob source.
-function page(maps, script = []) {
-  const {gl, live, bound, storage} = fakeGL();
+function page(maps, script = [], {memory, extensions} = {}) {
+  const {gl, live, bound, storage} = fakeGL({extensions});
   const live0 = new WebAssembly.Instance(module).exports, inits = [], bits = [];
   const e = {...live0,
     init: s => (inits.push(s), live0.init(s)),
@@ -498,7 +654,7 @@ function page(maps, script = []) {
   runInNewContext(js, {
     performance: {now: () => clock}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element,
       createElement: element, body: {append: noop}},
-    URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {}, location: {hash: '', search: ''},
+    URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {deviceMemory: memory}, location: {hash: '', search: ''},
     // Cloned replies arrive as this realm's buffers: the page checks them against this ArrayBuffer.
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
@@ -518,7 +674,8 @@ function page(maps, script = []) {
     if (swapped < 0 && bound[TEXTURE0].side > 256) swapped = at;
   }
   const status = texts.map(t => t.textContent).find(t => /^Ready at/.test(t ?? ''));
-  return {inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at)};
+  return {menu: texts.map(t => t.innerHTML).find(Boolean), text: () => texts.map(t => t.textContent).join(' '),
+    inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at)};
 }
 
 test('each saved choice starts at 256 and requests only its own side', () => {
@@ -531,6 +688,20 @@ test('each saved choice starts at 256 and requests only its own side', () => {
     // The first frame starts the job: the module, then the first layer.
     assert.deepEqual(messages, target ? ['module', {job: 1, side: target, layer: 0}] : [], String(maps));
     assert.deepEqual(p.storage(), [256, 256]);
+  }
+});
+
+test('the page offers 2048 by memory and format and says so when it does not', () => {
+  const etc = ['WEBGL_compressed_texture_etc'], bc = ['WEBGL_compressed_texture_s3tc_srgb', 'EXT_texture_compression_rgtc'];
+  for (const [options, side, format] of [
+    [{memory: 8, extensions: etc}, 2048, {etc: true}], [{memory: 8, extensions: bc}, 2048, {etc: false}],
+    [{memory: 4, extensions: etc}, 1024], [{memory: 8, extensions: []}, 1024], [{extensions: etc}, 1024],
+  ]) {
+    const p = page('2048', [], options);
+    p.tick(1);
+    assert.deepEqual({...p.toWorker[1][1]}, {job: 1, side, layer: 0, ...format});
+    assert.equal(p.menu.includes('<option>2048</option>'), side == 2048);
+    assert.equal(/No 2048² textures: needs/.test(p.text()), side != 2048);
   }
 });
 

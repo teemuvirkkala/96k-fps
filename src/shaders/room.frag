@@ -10,6 +10,7 @@ flat in vec3 glow;  // glow of the lamp or strip this pixel belongs to
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
+uniform sampler2DArray surface;  // metalness, emission at half the side with 2048² maps, else B again
 uniform sampler2D C;       // contact map, top-down over x -6.4..6.4, z -12.8..12.8 (lib.rs)
 uniform vec3 Y; // flashlight direction, zero when off
 uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
@@ -104,6 +105,8 @@ void main() {
     a = mix(a, ca, bc);
     b = mix(b, cb, bc);
   }
+  // Compressed normals hold x and y only (ADR-0065).
+  if (textureSize(surface, 0) != textureSize(B, 0)) b.zw = textureGrad(surface, Q, t1 * w, t2 * w).xy;
   a.rgb *= K;
 
   // Tangent frame from screen-space derivatives: no tangents in the vertices.
