@@ -151,6 +151,8 @@ impl Sink for Collect<'_> {
 
     fn quad(&mut self, _: [[i32; 3]; 4], _: i8) {}
 
+    fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, _: i8) {}
+
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
         self.g.supports.push(Support { lo, hi, z, axis });
     }

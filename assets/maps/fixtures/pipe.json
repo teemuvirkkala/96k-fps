@@ -2,7 +2,7 @@
   "version":1,"id":"pipe","solid":true,
   "boxes":[
     {"at":[0,0,0],"size":[20,360,20],"material":"trim"},
-    {"at":[0,-120,-3],"size":[26,10,26],"material":"steel"},
-    {"at":[0,120,-3],"size":[26,10,26],"material":"steel"}
+    {"at":[0,-120,-3],"size":[26,10,26],"material":"trim"},
+    {"at":[0,120,-3],"size":[26,10,26],"material":"trim"}
   ]
 }

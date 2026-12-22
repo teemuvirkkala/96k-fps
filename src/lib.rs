@@ -106,7 +106,7 @@ struct Door {
 }
 
 // The hand-written level and the map's parts. rooms.rs checks the total.
-const SOLIDS: usize = 208;
+const SOLIDS: usize = 256;
 
 const PROFILE_POINTS: usize = 64;
 

@@ -275,7 +275,7 @@ mod tests {
         let s = level(0);
         let c = &s.collision;
         let (mut free, mut shut) = (0, 0);
-        for i in 0..400 {
+        for i in 0..600 {
             let from = HOSTS[i as usize % HOSTS.len()].volume;
             let a: Vec3 = core::array::from_fn(|k| lerp(from[k] as f32, from[k + 3] as f32, rnd(i, k as i32, 1)) / 100.);
             let b: Vec3 = core::array::from_fn(|k| a[k] + (rnd(i, k as i32, 2) - 0.5) * [16., 16., 4.][k]);

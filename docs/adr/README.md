@@ -80,6 +80,9 @@
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
 | [ADR-0077](0077-game-clock.md) | Run the game on one pausable clock with fixed ticks | Accepted; not checked on a real phone |
 | [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Step 1 accepted; steps 2 to 5 are a proposal |
+| [ADR-0079](0079-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
+| [ADR-0080](0080-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
+| [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

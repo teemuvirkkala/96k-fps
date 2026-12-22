@@ -173,7 +173,7 @@ fn compile(sections: &[Section]) -> String {
 
 /// The runtime's collision capacity (`SOLIDS` and the support array in
 /// src/lib.rs): the handwritten corridor and service bay, then the map.
-const SOLIDS: usize = 208;
+const SOLIDS: usize = 256;
 const SUPPORTS: usize = 8;
 /// Solids of the corridor, the exit behind the spawn, the lift and the
 /// service bay in src/world.rs, floor cargo included.
@@ -619,7 +619,7 @@ mod tests {
             turned.map = graph::transformed(&src.map, turn, offset);
             let c = catalog.resolve(&turned).unwrap();
             let a = attach(&c, [0, 2100, 0], 7);
-            assert_eq!(a.lamps.lights.len(), 14);
+            assert_eq!(a.lamps.lights.len(), 23);
             let entry = &c.graph.openings[c.graph.entry.unwrap()];
             for (l, r) in a.lamps.lights.iter().zip(&c.lights) {
                 // Undo the map's turn: the page's entry faces -Y at (0, 2100).
@@ -628,9 +628,9 @@ mod tests {
                 assert_eq!(l.at, [x, y + 2100, r.at[2] - entry.center[2]], "turn {turn}");
                 assert_eq!((l.rgb, l.intensity, l.radius, l.shadow, l.host, l.cover), (r.rgb, r.intensity, r.radius, r.shadow, r.host, r.cover));
             }
-            // The passages' and first bay's lamps, then the cargo hall's floods.
+            // The passages' and first bay's lamps, then the fork's lamp.
             let at: Vec<_> = a.lamps.lights[..4].iter().map(|l| (l.at, l.intensity)).collect();
-            assert_eq!(at, [([0, 2225, 438], 100), ([0, 2475, 438], 100), ([0, 2825, 438], 100), ([0, 4250, 580], 120)]);
+            assert_eq!(at, [([0, 2225, 438], 100), ([0, 2475, 438], 100), ([0, 2825, 438], 100), ([0, 3350, 430], 60)]);
             assert_eq!(a.lamps.breakable.iter().position(|b| !b), Some(3));
             assert!(table(generate_with(&level(), &c).0) == page, "turn {turn}");
         }

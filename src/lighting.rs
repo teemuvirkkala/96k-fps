@@ -309,15 +309,17 @@ impl Lighting {
 // the upper one, so a plane also holds values where it has no host.
 pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
 // Share of the light arriving at a probe that the room's surfaces return, and
-// the light that reaches every corner after many bounces.
-const RETURNED: f32 = 0.13;
-const REST_LIGHT: Vec3 = [0.009, 0.013, 0.014];
+// the glow of its light strips, which reaches every corner. Both are fitted to
+// the corridor's baked probes, so the terminal's shadows are as dark and teal
+// (ADR-0081): the paint returns little red.
+const RETURNED: Vec3 = [0.0116, 0.0493, 0.0402];
+const REST_LIGHT: Vec3 = [0.0016, 0.0161, 0.0114];
 
 pub(super) fn bake_fill(fill: &mut Fill) {
     // The fourth value counts the pass that filled a probe, 0 while empty.
     *fill = [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
     lights::plane(&HOSTS, &LIGHTS[BREAKABLE..], FILL_LEVELS.len(), FILL_AT, (FILL_COLS, FILL_ROWS), |l, x, y, _, _, c| {
-        let at = |k: usize| c[k] * RETURNED + REST_LIGHT[k];
+        let at = |k: usize| c[k] * RETURNED[k] + REST_LIGHT[k];
         fill[l][y][x] = [at(0), at(1), at(2), 1.];
     });
     for pass in 1..(FILL_COLS + FILL_ROWS) as i32 {
@@ -392,10 +394,10 @@ mod tests {
     #[test]
     fn first_terminal_light_has_the_authored_place_and_power() {
         let i = BREAKABLE;
-        assert_eq!((lpos(i), radius(i)), ([0., 5.8, -42.5], 9.));
-        assert!((steady(i) - 14.4).abs() < 1e-5);
-        assert_eq!(TINTS[i], [1., 170. / 255., 80. / 255.]);
-        assert_eq!(LIGHTS.len(), BREAKABLE + 11);
+        assert_eq!((lpos(i), radius(i)), ([0., 4.3, -33.5], 9.));
+        assert!((steady(i) - 7.2).abs() < 1e-5);
+        assert_eq!(TINTS[i], [9. / 255., 124. / 255., 126. / 255.]);
+        assert_eq!(LIGHTS.len(), BREAKABLE + 20);
     }
 
     // A light shines fully in every host of its mask. Beyond them it spills at
@@ -426,8 +428,9 @@ mod tests {
                 }
             }
         }
-        // Hosts 6 and 20 are the cargo hall and the tunnel 4 m up beside it.
-        for (i, h) in [(8, 20), (9, 21), (10, 6), (11, 6)] {
+        // The cargo hall, host 6, and the tunnels 4 m up beside it, 20 and 21:
+        // the hall's lamps are lights 12 and 13, the tunnels' 26 and 27.
+        for (i, h) in [(13, 20), (12, 21), (26, 6), (27, 6)] {
             assert!(points(&HOSTS[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
         }
     }
@@ -441,6 +444,8 @@ mod tests {
         let eye = |y: f32| [0., 1.65, -y];
         l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
         assert!(l.slots.iter().all(|s| s.fade == 1.));
+        // Steps each light has been short of full in a host it reaches.
+        let mut late = [0; LIGHTS.len()];
         for k in 0..340 {
             // North to the vault, then back.
             let (y, ahead) = if k < 170 { (30. + k as f32 * 0.225, -1.) } else { (68.25 - (k - 170) as f32 * 0.225, 1.) };
@@ -455,26 +460,37 @@ mod tests {
             }
             for (i, light) in LIGHTS.iter().enumerate() {
                 assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
-                // A light is up by the time the player stands in its reach.
-                if light.cover >> host(at(y)) & 1 != 0 {
-                    assert!(l.slots.iter().any(|s| s.light == i && s.fade == 1.), "step {k}: light {i} is late");
-                }
+                // A light is up when the player steps into its reach, or, in a
+                // room that needs every slot, once the lamp left behind has
+                // faded out and it has faded in (ADR-0081).
+                let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
+                late[i] = if light.cover >> host(at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
+                assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
             }
         }
     }
 
+    // The terminal's shadows match the corridor's (ADR-0081): dark teal under
+    // lamps of any colour.
     #[test]
-    fn bounce_light_takes_the_colour_of_each_floor() {
+    fn bounce_light_matches_the_corridor() {
         let mut fill = Box::new([[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()]);
         bake_fill(&mut fill);
-        assert!(fill.iter().flatten().flatten().all(|c| c[3] > 0. && c[0] >= REST_LIGHT[0]), "every probe holds light");
-        let at = |x, y, z| fill_at(&fill, [x, y, z]);
-        // Amber in the hall up to its ceiling, blue in the tunnel, and none
-        // of it before the terminal.
-        for z in [0.1, 3., 5.9] {
-            assert!(at(0., 45., z)[0] > 1.5 * at(0., 45., z)[2], "hall at {z}");
+        for c in fill.iter().flatten().flatten() {
+            assert!(c[3] > 0. && c[0] >= REST_LIGHT[0], "every probe holds light");
+            // At most twice the corridor's brightest probes at head height.
+            assert!(c[0] < 2. * 0.0081 && c[1] < 2. * 0.0403 && c[2] < 2. * 0.0290 && c[1] > 1.5 * c[0], "{c:?}");
         }
-        assert!(at(-18., 40., 5.)[2] > at(-18., 40., 5.)[0]);
+        let at = |x, y, z| fill_at(&fill, [x, y, z]);
+        // The hall's lamps still tint it, up to the ceiling: orange-red in the
+        // south west and cyan in the north east. The tunnel is bluer, and none
+        // of it shows before the terminal.
+        let ratio = |c: [f32; 4], a: usize, b: usize| c[a] / c[b];
+        for z in [0.1, 3., 5.9] {
+            let (south, north) = (at(-2., 43.5, z), at(2., 47.5, z));
+            assert!(ratio(south, 0, 2) > 1.5 * ratio(north, 0, 2), "hall at {z}: {south:?} {north:?}");
+        }
+        assert!(ratio(at(-18., 40., 5.), 2, 1) > ratio(at(2., 47.5, 1.), 2, 1));
         assert_eq!(at(0., 30.5, 1.)[3], 0.);
         assert_eq!(at(0., 34.5, 1.)[3], 1.);
         // Continuous along the walked routes, doorways included.
