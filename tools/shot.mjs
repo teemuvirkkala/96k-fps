@@ -23,7 +23,7 @@ const flashlight = process.argv.includes('--flashlight');
 // --weapon-light: the weapon under a panel, in a crate's shadow and against a wall.
 const weaponLight = process.argv.includes('--weapon-light');
 if (connected || flashlight || weaponLight || process.argv.includes('--pipe-support-x')) {
-  // The diagnostics build treats frame() inputs as an absolute camera pose.
+  // The diagnostics build takes an absolute camera pose (pose() in src/lib.rs).
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {stdio: 'inherit'});
   const generated = JSON.parse(readFileSync(new URL('../dist/diagnostics/layout.json', import.meta.url)));
   const overhead = map ? measureLevel(

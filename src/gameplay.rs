@@ -39,7 +39,7 @@ pub struct Rule {
 
 include!(concat!(env!("OUT_DIR"), "/rules.rs"));
 const SLOTS: usize = RULES.len();
-// The slot and energy must fit their bits in weapon_update.
+// The slot and energy must fit their bits in Weapon::update.
 const _: () = {
     // Base gun plus up to three carried attachments.
     assert!(SLOTS > 0 && SLOTS <= 4 && CAPACITY < 1 << (STATE_SLOT - STATE_ENERGY));
@@ -65,16 +65,18 @@ pub struct Shot {
 /// Scope travel per millisecond: rest to fully raised in 1/7 s.
 const SCOPE_RATE: f32 = 0.007;
 
-/// Weapon timing is independent of rendering and receives every input edge
-/// with its browser timestamp, so a complete tap between frames is retained.
+/// Weapon timing is independent of rendering and ticks: it takes every input
+/// edge at its exact time, so a complete tap between frames is retained. All
+/// times are milliseconds of the game's clock (src/clock.rs), as f64: f32
+/// would lose whole milliseconds in a long session.
 pub struct Weapon {
     slot: usize,
     charging: bool,
-    charge_start: f32,
-    fired: Option<f32>, // power of the last shot weapon_update has not reported
+    charge_start: f64,
+    fired: Option<f32>, // power of the last shot no frame has reported
     energy: u32,
-    ready: f32,
-    next: f32,
+    ready: f64,
+    next: f64,
     // The scope: held on the secondary trigger, latched by the Scope switch,
     // lowered by inspect. `base` is its progress at `since`, the last scope
     // action; `equipped` is when the current mode may raise it.
@@ -82,8 +84,8 @@ pub struct Weapon {
     latched: bool,
     inspect: bool,
     base: f32,
-    since: f32,
-    equipped: f32,
+    since: f64,
+    equipped: f64,
 }
 
 impl Weapon {
@@ -111,33 +113,33 @@ impl Weapon {
 
     /// Scope progress at `at`, from 0 at rest to 1 fully raised. It depends
     /// only on the last scope action, so frame timing never changes it.
-    pub fn scope(&self, at: f32) -> f32 {
+    pub fn scope(&self, at: f64) -> f32 {
         let at = at.max(self.since);
         let up = self.raised();
         // A raised scope keeps lowering until the mode's equip time ends.
         let rise = if up { self.equipped.max(self.since).min(at) } else { at };
-        let p = (self.base - (rise - self.since) * SCOPE_RATE).max(0.);
-        if up { (p + (at - rise) * SCOPE_RATE).min(1.) } else { p }
+        let p = (self.base - (rise - self.since) as f32 * SCOPE_RATE).max(0.);
+        if up { (p + (at - rise) as f32 * SCOPE_RATE).min(1.) } else { p }
     }
 
     /// Magnification at `at`. Look deltas are divided by it.
-    pub fn zoom(&self, at: f32) -> f32 {
+    pub fn zoom(&self, at: f64) -> f32 {
         let p = self.scope(at);
         1. + (RULES[self.slot].zoom - 1.) * p * p
     }
 
-    fn rebase(&mut self, at: f32) {
+    fn rebase(&mut self, at: f64) {
         self.base = self.scope(at);
         self.since = at.max(self.since);
     }
 
-    fn fraction(elapsed: f32, total: f32) -> f32 {
-        (elapsed / total).clamp(0., 1.)
+    fn fraction(elapsed: f64, total: f32) -> f32 {
+        (elapsed as f32 / total).clamp(0., 1.)
     }
 
     /// Complete a reload that is due. A press does it too, so a frame never has
     /// to come between the deadline and the shot.
-    fn refill(&mut self, now: f32) {
+    fn refill(&mut self, now: f64) {
         if self.energy == 0 && now >= self.ready {
             self.energy = CAPACITY;
         }
@@ -145,12 +147,12 @@ impl Weapon {
 
     /// Spend the energy and start the cooldowns at `at`. The caller launches
     /// the bolt, so nothing that happens later can cancel it.
-    fn fire(&mut self, charged: bool, at: f32) -> (usize, Option<Shot>) {
+    fn fire(&mut self, charged: bool, at: f64) -> (usize, Option<Shot>) {
         let rule = &RULES[self.slot];
         // Checked on the press; nothing else can spend during a charge.
         self.energy -= if charged { rule.cost } else { rule.shot };
-        if self.energy == 0 { self.ready = at + RELOAD; }
-        self.next = at + rule.cycle;
+        if self.energy == 0 { self.ready = at + RELOAD as f64; }
+        self.next = at + rule.cycle as f64;
         let power = charged as u32 as f32;
         self.fired = Some(power);
         (ANSWER_ACCEPTED, Some(Shot {
@@ -166,7 +168,7 @@ impl Weapon {
 
     /// The answer (ANSWER_*) to an input edge (EVENT_*), and the shot it fired.
     /// Input presents the answer; it never predicts it.
-    pub fn event(&mut self, kind: usize, at: f32) -> (usize, Option<Shot>) {
+    pub fn event(&mut self, kind: usize, at: f64) -> (usize, Option<Shot>) {
         let rule = &RULES[self.slot];
         if kind >= EVENT_SCOPE {
             self.rebase(at);
@@ -177,7 +179,7 @@ impl Weapon {
             self.charging = false;
             if self.energy > 0 && self.energy < CAPACITY {
                 self.energy = 0;
-                self.ready = at + RELOAD;
+                self.ready = at + RELOAD as f64;
             }
         } else if kind & EVENT_RESET != 0 {
             self.charging = false;
@@ -205,7 +207,7 @@ impl Weapon {
             return self.fire(false, at);
         } else if kind & EVENT_SECONDARY != 0 && self.charging {
             self.charging = false;
-            if kind & EVENT_CANCEL == 0 && at - self.charge_start >= rule.charge {
+            if kind & EVENT_CANCEL == 0 && at - self.charge_start >= rule.charge as f64 {
                 return self.fire(true, at);
             }
             return (ANSWER_CANCELLED, None);
@@ -215,7 +217,7 @@ impl Weapon {
 
     /// Change attachment mode. The next shot waits until the new weapon is in
     /// place; bolts already fired fly on.
-    pub fn select(&mut self, slot: usize, at: f32) -> bool {
+    pub fn select(&mut self, slot: usize, at: f64) -> bool {
         if slot >= SLOTS || slot == self.slot {
             return false;
         }
@@ -224,7 +226,7 @@ impl Weapon {
         self.held = false;
         self.latched = false;
         self.slot = slot;
-        self.next = at + RULES[slot].equip;
+        self.next = at + RULES[slot].equip as f64;
         self.equipped = self.next;
         true
     }
@@ -242,7 +244,7 @@ impl Weapon {
 
     // Packed as STATE_* in src/layout.rs. Shots since the last call are reported
     // once, as one shot with the last one's power.
-    pub fn update(&mut self, now: f32) -> u32 {
+    pub fn update(&mut self, now: f64) -> u32 {
         self.refill(now);
         let rule = &RULES[self.slot];
         let fired = self.fired.take();
@@ -286,33 +288,28 @@ pub fn muzzle(slot: usize, aspect: f32, narrow: bool, scope: f32) -> (f32, f32) 
 /// Takes an EVENT_* kind and returns an ANSWER_* (src/layout.rs). An accepted
 /// shot has launched its bolt from the aim of this moment when this returns.
 #[unsafe(no_mangle)]
-pub extern "C" fn weapon_event(kind: usize, at: f32) -> usize {
+pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
+    let now = advance_to(at);
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
-    let (answer, shot) = unsafe { (&mut *(&raw mut WEAPON)).event(kind, at) };
+    let (answer, shot) = unsafe { (&mut *(&raw mut WEAPON)).event(kind, now) };
     if let Some(shot) = shot {
-        launch(&shot);
+        launch(&shot, now);
     }
     answer
 }
 
-/// The weapon's state for drawing and sound. It fires nothing.
 #[unsafe(no_mangle)]
-pub extern "C" fn weapon_update(now: f32) -> u32 {
-    // SAFETY: the single-threaded wasm instance serializes JS frame calls.
-    unsafe { (&mut *(&raw mut WEAPON)).update(now) }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn weapon_select(slot: usize, at: f32) -> bool {
+pub extern "C" fn weapon_select(slot: usize, at: f64) -> bool {
+    let now = advance_to(at);
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
-    unsafe { (&mut *(&raw mut WEAPON)).select(slot, at) }
+    unsafe { (&mut *(&raw mut WEAPON)).select(slot, now) }
 }
 
-/// Scope progress (field 0) or zoom (field 1) at `at`, for drawing.
+/// Scope progress (field 0) or zoom (field 1) now, for drawing.
 #[unsafe(no_mangle)]
-pub extern "C" fn weapon_scope(at: f32, field: u32) -> f32 {
-    let w = unsafe { &*(&raw const WEAPON) };
-    if field == 0 { w.scope(at) } else { w.zoom(at) }
+pub extern "C" fn weapon_scope(field: u32) -> f32 {
+    let (w, now) = unsafe { (&*(&raw const WEAPON), (*(&raw const STATE)).clock.ms()) };
+    if field == 0 { w.scope(now) } else { w.zoom(now) }
 }
 
 /// Bits 0..7 displayed count, 8..15 displayed capacity.
@@ -375,10 +372,15 @@ impl Player {
     }
 }
 
+/// The slab's height in metres at `lift` of its travel.
+pub(super) fn raised(lift: f32) -> f32 {
+    smooth(lift) * LIFT_HEIGHT
+}
+
 impl Door {
     /// How far the slab is raised, in metres.
     pub(super) fn height(&self) -> f32 {
-        smooth(self.lift) * LIFT_HEIGHT
+        raised(self.lift)
     }
 
     pub(super) fn interact(&mut self, player: &Player, door: &Solid) {
@@ -387,11 +389,12 @@ impl Door {
         }
     }
 
-    pub(super) fn advance(&mut self, player: &Player, door: &Solid, dt: f32) {
+    /// One tick.
+    pub(super) fn advance(&mut self, player: &Player, door: &Solid) {
         if player.under_door(door) {
             self.opening = true;
         }
-        self.lift = sat(self.lift + if self.opening { dt * 1.5 } else { -dt * 1.5 });
+        self.lift = sat(self.lift + if self.opening { DT * 1.5 } else { -DT * 1.5 });
     }
 }
 
@@ -527,12 +530,12 @@ mod tests {
     fn scope_depends_on_actions_not_on_when_it_is_read() {
         // Rapid toggles of the Scope switch, read at two different schedules.
         let script = [(800., 128), (850., 128), (870., 128), (930., 256), (960., 512)];
-        let run = |reads: &[f32]| {
+        let run = |reads: &[f64]| {
             let mut w = longrail();
             let mut out = [0.; 8];
             let (mut i, mut k) = (0, 0);
             for t in (700..1200).step_by(10) {
-                let t = t as f32;
+                let t = t as f64;
                 while i < script.len() && script[i].0 <= t { w.event(script[i].1, script[i].0); i += 1; }
                 if reads.contains(&t) { let _ = w.scope(t); }
                 if t % 100. == 0. { out[k] = w.zoom(t); k += 1; }
@@ -540,7 +543,7 @@ mod tests {
             out
         };
         let sparse = run(&[]);
-        let dense = run(&(700..1200).step_by(10).map(|t| t as f32).collect::<Vec<_>>());
+        let dense = run(&(700..1200).step_by(10).map(|t| t as f64).collect::<Vec<_>>());
         assert_eq!(sparse, dense, "exact: reads never move the scope");
         let mut w = longrail();
         for (t, k) in script { w.event(k, t); }

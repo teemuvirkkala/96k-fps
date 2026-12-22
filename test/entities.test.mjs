@@ -4,6 +4,7 @@ import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
+import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
@@ -14,11 +15,11 @@ const NORMAL = [3, 0], LONGRAIL = [10, 1], CHARGED = [100, 2], HEAVY = [200, 3];
 const DOORWAY = 30.5; // the terminal's entry, 30.5 m north of the spawn's origin
 
 function game(wasm) {
-  const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   e.init(256);
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
   const eye = () => [f[16], -f[18], f[17]]; // gameplay x, y, z
-  const step = (x, y, dt = .05) => e.frame(dt, 0, x, y, 0, 0, 1);
+  const step = (x, y, dt = .05) => e.step(dt, 0, x, y, 0, 0, 1);
   // Walk straight to (x, y), facing north, or stop after `most` frames.
   const go = ([x, y], most = 800) => {
     for (let i = 0; i < most; i++) {
@@ -33,9 +34,9 @@ function game(wasm) {
   const facing = ([x, y, z], act) => {
     const d = [x, y, z].map((v, k) => v - eye()[k]);
     const yaw = Math.atan2(d[0], d[1]), pitch = Math.atan2(d[2], Math.hypot(d[0], d[1]));
-    e.frame(0, 0, 0, 0, yaw, -pitch, 1);
+    e.step(0, 0, 0, 0, yaw, -pitch, 1);
     const result = act();
-    e.frame(0, 0, 0, 0, -yaw, pitch, 1);
+    e.step(0, 0, 0, 0, -yaw, pitch, 1);
     return result;
   };
   return {e, f, eye, step, go, facing};
@@ -92,10 +93,10 @@ test('a map with two boosts and breakable cargo plays through frame and trace', 
   assert.ok(go(at('cargo', -1, 1)));
   facing(crate(1), () => {
     for (let i = 0; i < 12; i++) assert.equal(e.shoot(...LONGRAIL), 0, 'armor 2 stops Longrail');
-    e.weapon_select(2, 0);
-    assert.equal(e.weapon_event(1, 1000), 1);
-    e.projectile_advance(0);
-    e.projectile_advance(1);
+    e.weapon_select(2);
+    assert.equal(e.weapon_event(1, e.now + 1000), 1);
+    e.to(e.now + 1000);
+    e.draw();
     assert.equal(e.projectile_event_count(), 1);
   });
   assert.equal(e.mesh_count(), count -= 60, 'the stack disappears together');
@@ -128,29 +129,24 @@ test('no rule reads the frame output back', () => {
     const {e, f} = game(wasm);
     const log = [];
     const spoil = () => { if (scribble !== undefined) f.fill(scribble); };
-    let now = 0;
     // One frame, then what the player and the renderer can tell from it.
     const step = (x, y, yaw = 0, pitch = 0) => {
-      e.frame(.05, 0, x, y, yaw, pitch, 1);
+      e.step(.05, 0, x, y, yaw, pitch, 1);
       log.push([...f.subarray(0, 20), f[layout.DOOR_HEIGHT], f[layout.DOOR_ACTION],
-        e.mesh_count(), e.broken_lights(), e.boost_time()]);
-      spoil();
-      e.projectile_advance(.05);
-      log.push([e.projectile_count(), e.projectile_event_count(),
+        e.mesh_count(), e.broken_lights(), e.boost_time(), e.projectile_count(), e.projectile_event_count(),
         ...new Float32Array(e.memory.buffer, e.projectile_event_ptr(), 5 * e.projectile_event_count())]);
       spoil();
-      now += 50;
     };
     const steps = (n, ...input) => { for (let i = 0; i < n; i++) step(...input); };
     // A charged shot, then a full reload.
     const shoot = () => {
-      log.push(e.weapon_event(3, now));
+      log.push(e.weapon_event(3));
       spoil();
       steps(61, 0, 0);
-      log.push(e.weapon_event(2, now));
+      log.push(e.weapon_event(2));
       spoil();
       steps(1, 0, 0);
-      e.weapon_event(16, now);
+      e.weapon_event(16);
       steps(61, 0, 0);
     };
     const use = () => { e.interact(); spoil(); };
@@ -169,7 +165,7 @@ test('no rule reads the frame output back', () => {
     steps(16, 0, 0);
     use();
     steps(6, 0, 0);
-    log.push(e.weapon_event(1, now));
+    log.push(e.weapon_event(1));
     spoil();
     steps(30, 0, 0);
     // A damaged lift is stuck shut until it breaks.
@@ -183,7 +179,7 @@ test('no rule reads the frame output back', () => {
     shoot();
     shoot();
     steps(80, 0, 1);
-    return {log, end: [e.broken_lights(), e.mesh_count()], z: log.at(-2)[18]};
+    return {log, end: [e.broken_lights(), e.mesh_count()], z: log.at(-1)[18]};
   };
   const clean = play();
   assert.equal(clean.end[0], 1 << 3, 'the lamp broke');

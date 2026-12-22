@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"rib","solid":true,
+  "boxes":[
+    {"at":[23,0,0],"size":[46,60,"span"],"material":"trim"},
+    {"at":[28,0,0],"size":[56,80,110],"material":"trim"}
+  ]
+}

@@ -1,4 +1,4 @@
-# ADR-0076: Author the level as one map file, moved over in steps
+# ADR-0078: Author the level as one map file, moved over in steps
 
 **Status:** Step 1 accepted (#234). Steps 2 to 5 are a proposal. Not checked on a real phone.
 
@@ -18,7 +18,7 @@ one step at a time until the file holds all of it. The page works after every st
 |---|---|---|
 | 1, done | Passages and first bay. The terminal becomes an [assembly](../../assets/maps/assemblies/terminal.json) in the level | |
 | 2 | Service bay and lift | |
-| 3 | Corridor | #218, #219, #222, #227 |
+| 3 | Corridor | #218, #222, #227 |
 | 4 | Bounds of the probe grid and contact map, from the host | 3 |
 | 5 | Delete the hand-written builders, `Section`, `Placements` and `attach()` | 4 |
 
@@ -76,6 +76,8 @@ The on-foot check would treat it as open, since anyone can raise it.
 - Side walls used to run 10 cm past a shared doorway into a wider room. They now stop at the
   doorway's plane, in every map.
 - The mesh grows from 17,424 to 17,748 vertices (1.9%), because map rooms have closed slabs.
-- The page grows by 83 bytes to 60,814.
+- Those slabs also take 13 more solids. The runtime now holds 208 instead of 192, which keeps the
+  room for decoration that the terminal had.
+- The page grows by 89 bytes to 61,488.
 - The breach map needs the launcher. It names its `loadout`, so a catalog that does not equip the
   launcher still builds.

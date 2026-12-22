@@ -17,6 +17,7 @@ unsafe extern "C" {
 }
 
 mod audio;
+mod clock;
 mod gameplay;
 mod encode;
 mod entity;
@@ -42,6 +43,7 @@ mod preview;
 #[cfg(feature = "bench")]
 mod bench;
 
+use clock::{Clock, DT};
 use entity::{Entity, Kind, DOOR};
 use geometry::*;
 use layout::*;
@@ -104,7 +106,7 @@ struct Door {
 }
 
 // The hand-written level and the map's parts. rooms.rs checks the total.
-const SOLIDS: usize = 192;
+const SOLIDS: usize = 208;
 
 const PROFILE_POINTS: usize = 64;
 
@@ -165,7 +167,9 @@ struct Materials {
 
 struct FrameOutput {
     values: [f32; FRAME_LEN],
-    time: f32,
+    time: f64, // the clock when it was drawn, in milliseconds
+    // JS has read this frame's changes and impacts: the next call starts new ones.
+    read: bool,
 }
 
 struct State {
@@ -177,7 +181,14 @@ struct State {
     lighting: Lighting,
     materials: Materials,
     frame: FrameOutput,
-    boost_time: f32,
+    clock: Clock,
+    // What the player holds: movement bits and the stick, right and forward.
+    keys: u32,
+    stick: [f32; 2],
+    boost: u32, // ticks of the speed boost left
+    // The feet and the door's lift one tick ago. Frames draw between them and
+    // the present, and nothing else reads them.
+    before: (Vec3, f32),
     // The viewport that places the muzzle (see aim_pose).
     aspect: f32,
     narrow: bool,
@@ -255,8 +266,13 @@ static mut STATE: State = State {
     frame: FrameOutput {
         values: [0.; FRAME_LEN],
         time: 0.,
+        read: false,
     },
-    boost_time: 0.,
+    clock: Clock::NEW,
+    keys: 0,
+    stick: [0.; 2],
+    boost: 0,
+    before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
 };
@@ -307,22 +323,24 @@ const PROJECTILE_CAPACITY: usize = 32;
 #[derive(Clone, Copy)]
 struct Projectile {
     ray: [f32; FRAME_EYE_START + 3],
-    distance: f32,
+    fired: f64, // on the game's clock
+    distance: f32, // flown at the last tick, up to where it has been traced
     speed: f32,
     power: f32,
     hit: gameplay::Hit,
     caliber: f32,
-    held: bool, // at the muzzle until the frame that first draws it
 }
 static mut PROJECTILES: [Projectile; PROJECTILE_CAPACITY] = [const { Projectile {
-    ray: [0.; FRAME_EYE_START + 3], distance: 0., speed: 0., power: 0., hit: gameplay::Hit::NONE, caliber: 0., held: false,
+    ray: [0.; FRAME_EYE_START + 3], fired: 0., distance: 0., speed: 0., power: 0., hit: gameplay::Hit::NONE, caliber: 0.,
 } }; PROJECTILE_CAPACITY];
 static mut PROJECTILE_COUNT: usize = 0;
 static mut PROJECTILE_RENDER: [[f32; 6]; PROJECTILE_CAPACITY] = [[0.; 6]; PROJECTILE_CAPACITY];
+// Impacts since the last frame. An energy pool takes longer to refill than any
+// bolt flies, so one pool's shots are the most that land between two frames.
 static mut PROJECTILE_EVENTS: [[f32; 5]; PROJECTILE_CAPACITY] = [[0.; 5]; PROJECTILE_CAPACITY];
 static mut PROJECTILE_EVENT_COUNT: usize = 0;
 // Retained for host diagnostics and trajectory fixture tests. The browser
-// loop uses projectile_spawn/projectile_advance and never reads this buffer.
+// loop never reads this buffer.
 static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
 
 // ---------------------------------------------------------------- exports
@@ -356,8 +374,12 @@ pub extern "C" fn init(size: i32) -> i32 {
     s.player.airborne = false;
     s.player.yaw = 0.;
     s.player.pitch = 0.;
+    s.before = (s.player.pos, 0.);
     s.frame.time = 0.;
-    s.boost_time = 0.;
+    s.clock = Clock::NEW;
+    s.keys = 0;
+    s.stick = [0.; 2];
+    s.boost = 0;
     s.door.lift = 0.;
     s.door.opening = false;
     s.spawn();
@@ -471,11 +493,13 @@ pub extern "C" fn aim_pose(narrow: bool) {
 
 /// Turn by a device-normalized look delta (radians at 1x) received at `at`.
 /// Rust divides it by the scope's zoom at that instant, so the aim depends on
-/// the timestamps alone, never on when frames are drawn.
+/// the timestamps alone, never on when frames are drawn. It turns the view at
+/// once, between ticks.
 #[unsafe(no_mangle)]
-pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f32) {
+pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
+    let now = advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let (s, zoom) = unsafe { (&mut *(&raw mut STATE), (*(&raw const WEAPON)).zoom(at)) };
+    let (s, zoom) = unsafe { (&mut *(&raw mut STATE), (*(&raw const WEAPON)).zoom(now)) };
     s.player.yaw += dyaw / zoom;
     s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch / zoom));
 }
@@ -503,11 +527,11 @@ fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_
     ]
 }
 
-/// Launch an accepted shot from the current aim and the equipped muzzle at
-/// rest. Look moves the aim between frames; the eye, aspect and layout are the
+/// Launch an accepted shot at `now` from the current aim and the equipped
+/// muzzle at rest. The eye is the last tick's, and the aspect and layout are the
 /// last frame's. The ray and all flight parameters are snapshotted here.
 /// At capacity the bolt is dropped; its energy is already spent.
-fn launch(shot: &gameplay::Shot) {
+fn launch(shot: &gameplay::Shot, now: f64) {
     unsafe {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
         let s = &*(&raw const STATE);
@@ -541,30 +565,38 @@ fn launch(shot: &gameplay::Shot) {
             ray[12+i] = -(ray[i]*ray[FRAME_EYE_START] + ray[i+4]*ray[FRAME_EYE_START+1] + ray[i+8]*ray[FRAME_EYE_START+2]);
         }
         let b = &mut *(&raw mut PROJECTILES);
-        b[*count] = Projectile { ray, distance: 0., speed: shot.speed, power: shot.power, hit: shot.hit, caliber: shot.caliber, held: true };
+        b[*count] = Projectile { ray, fired: now, distance: 0., speed: shot.speed, power: shot.power, hit: shot.hit, caliber: shot.caliber };
         *count += 1;
     }
 }
 
-/// Move the bolts by `dt` seconds. A bolt launched since the last frame stays
-/// at the muzzle for its first call, so it never starts a frame ahead.
-#[unsafe(no_mangle)]
-pub extern "C" fn projectile_advance(dt: f32) {
+impl Projectile {
+    /// Metres flown at `ms` on the game's clock. A bolt fired between two ticks
+    /// flies only the rest of that tick.
+    fn flown(&self, ms: f64) -> f32 {
+        ((ms - self.fired).max(0.) as f32 * 0.001 * self.speed).min(60.)
+    }
+}
+
+/// Milliseconds on the game's clock at `tick`.
+fn tick_ms(tick: i64) -> f64 {
+    tick as f64 * 1000. / clock::TICKS as f64
+}
+
+/// Move the bolts to `tick` and hit what they cross.
+fn fly(tick: i64) {
     unsafe {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
         let bolts = &mut *(&raw mut PROJECTILES);
         let events = &mut *(&raw mut PROJECTILE_EVENTS);
         let event_count = &mut *(&raw mut PROJECTILE_EVENT_COUNT);
-        *event_count = 0;
         let mut i = 0;
         while i < *count {
             let b = &mut bolts[i];
             let start = b.distance;
-            if !core::mem::take(&mut b.held) {
-                b.distance = (b.distance + dt.max(0.) * b.speed).min(60.);
-            }
+            b.distance = b.flown(tick_ms(tick));
             let result = if b.distance > start { trace(&b.ray, &b.hit, start, b.distance) } else { -1 };
-            if result >= 0 {
+            if result >= 0 && *event_count < events.len() {
                 let s = &*(&raw const STATE);
                 events[*event_count] = [s.frame.values[HIT_X], s.frame.values[HIT_Y], s.frame.values[HIT_Z], b.hit.damage as f32, result as f32];
                 *event_count += 1;
@@ -574,21 +606,78 @@ pub extern "C" fn projectile_advance(dt: f32) {
                 *count -= 1;
             } else { i += 1; }
         }
+    }
+}
+
+/// Place the bolts for drawing one tick behind the clock, like the eye, so
+/// none is drawn past what it has been traced against.
+fn draw_bolts(now: f64) {
+    unsafe {
         let render = &mut *(&raw mut PROJECTILE_RENDER);
-        for i in 0..*count {
+        let bolts = &*(&raw const PROJECTILES);
+        for i in 0..*(&raw const PROJECTILE_COUNT) {
             let b = &bolts[i];
-            render[i] = [b.ray[FRAME_EYE_START] + b.ray[3]*b.distance,
-                b.ray[FRAME_EYE_START+1] + b.ray[7]*b.distance,
-                b.ray[FRAME_EYE_START+2] + b.ray[11]*b.distance, b.power, b.caliber, b.distance];
+            let d = b.flown(now - tick_ms(1));
+            render[i] = [b.ray[FRAME_EYE_START] + b.ray[3]*d,
+                b.ray[FRAME_EYE_START+1] + b.ray[7]*d,
+                b.ray[FRAME_EYE_START+2] + b.ray[11]*d, b.power, b.caliber, d];
         }
     }
+}
+
+/// Bring the game to `at`, a time of the page's clock in milliseconds, tick by
+/// tick. Every timestamped export starts here. Returns the time on the game's
+/// clock, in milliseconds.
+fn advance_to(at: f64) -> f64 {
+    let state = &raw mut STATE;
+    // SAFETY: single-threaded, non-reentrant wasm instance. No reference into
+    // the state outlives its statement: fly() takes its own.
+    unsafe {
+        if core::mem::take(&mut (*state).frame.read) {
+            (*state).frame.values[WORLD_CHANGES] = 0.;
+            PROJECTILE_EVENT_COUNT = 0;
+        }
+        (*state).clock.pass(at);
+        while (*state).clock.due() {
+            // Captures pose the camera themselves.
+            if !cfg!(feature = "diagnostics") {
+                (*state).step();
+            }
+            fly((*state).clock.tick);
+        }
+        (*state).clock.ms()
+    }
+}
+
+/// Stop the clock at `at`. Nothing advances until resume, reloads included.
+#[unsafe(no_mangle)]
+pub extern "C" fn pause(at: f64) {
+    advance_to(at);
+    unsafe { (*(&raw mut STATE)).clock.paused = true; }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn resume(at: f64) {
+    advance_to(at);
+    unsafe { (*(&raw mut STATE)).clock.paused = false; }
+}
+
+/// What the player holds from `at` on: right, left, forward and back in the
+/// low bits of `keys`, and the stick's deflection right and forward.
+#[unsafe(no_mangle)]
+pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
+    advance_to(at);
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    s.keys = keys;
+    s.stick = [x, y];
 }
 #[unsafe(no_mangle)] pub extern "C" fn projectile_count() -> usize { unsafe { *(&raw const PROJECTILE_COUNT) } }
 #[unsafe(no_mangle)] pub extern "C" fn projectile_ptr() -> *const f32 { (&raw const PROJECTILE_RENDER).cast() }
 #[unsafe(no_mangle)] pub extern "C" fn projectile_event_count() -> usize { unsafe { *(&raw const PROJECTILE_EVENT_COUNT) } }
 #[unsafe(no_mangle)] pub extern "C" fn projectile_event_ptr() -> *const f32 { (&raw const PROJECTILE_EVENTS).cast() }
 
-// Aiming only selects a point. Damage and effects wait for advance().
+// Aiming only selects a point. Damage and effects wait for the bolt.
 #[unsafe(no_mangle)]
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
@@ -652,7 +741,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             let tail = s.mesh.nv - (stop - start);
             s.mesh.verts.copy_within(start..stop, tail);
             let changes = s.rebuild();
-            s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as usize | changes) as f32;
+            s.report(changes);
             return s.mesh.nv as i32;
         }
     }
@@ -674,7 +763,7 @@ pub extern "C" fn light_at(i: usize, axis: usize) -> f32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn boost_time() -> f32 {
-    unsafe { (*(&raw const STATE)).boost_time }
+    unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
 #[unsafe(no_mangle)]
@@ -683,7 +772,8 @@ pub extern "C" fn mesh_count() -> usize {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn interact() {
+pub extern "C" fn interact(at: f64) {
+    advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     // A damaged lift is stuck.
@@ -709,51 +799,25 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     s.player.vz = 0.;
     s.player.airborne = false;
     s.player.yaw = 0.;
+    s.before = (s.player.pos, s.door.lift);
     s.collision.nsolid as i32
 }
 
-// View-projection, eye and time, the light slots, door height and action.
-#[unsafe(no_mangle)]
-pub extern "C" fn frame(
-    dt: f32,
-    keys: u32,
-    stick_x: f32,
-    stick_z: f32,
-    dyaw: f32,
-    dpitch: f32,
-    aspect: f32,
-) -> *const f32 {
-    // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut *(&raw mut STATE) };
-    let dt = mn(dt, 0.1);
-    s.aspect = aspect;
-    let old_lift = s.door.height();
-    let stuck = s.entities[LIFT].hp < DOOR.hp;
-    s.frame.values[WORLD_CHANGES] = 0.;
-    if cfg!(feature = "diagnostics") {
-        // Capture interprets the four input axes as an absolute pose, with the
-        // position in render x and z, and `keys` as the feet's height in
-        // centimetres, for the terminal's upper tunnel (#156).
-        s.player.pos = [stick_x, -stick_z, keys as f32 / 100.];
-        s.player.yaw = dyaw;
-        s.player.pitch = dpitch;
-        s.frame.time = 0.;
-    } else {
-        s.frame.time += dt;
-        s.player.yaw += dyaw;
-        s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch));
-    }
-    if !cfg!(feature = "diagnostics") {
-        let held = |bit: u32| ((keys >> bit) & 1) as f32;
-        let (strafe, fwd) = (held(0) - held(1) + stick_x, held(2) - held(3) + stick_z);
+impl State {
+    /// One tick of the player, the door and the boost.
+    fn step(&mut self) {
+        let s = self;
+        s.before = (s.player.pos, s.door.lift);
+        let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
+        let (strafe, fwd) = (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]);
         let l = strafe * strafe + fwd * fwd;
         let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
-        s.boost_time = mx(0., s.boost_time - dt);
-        let speed = if s.boost_time > 0. { 6.75 } else { 4.5 };
-        let k = speed * dt / if l > 1. { sqr(l) } else { 1. };
+        let speed = if s.boost > 0 { 6.75 } else { 4.5 };
+        s.boost = s.boost.saturating_sub(1);
+        let k = speed * DT / if l > 1. { sqr(l) } else { 1. };
         // Reverse if someone enters the closing door's travel.
-        if !stuck {
-            s.door.advance(&s.player, &s.collision.lift, dt);
+        if s.entities[LIFT].hp == DOOR.hp {
+            s.door.advance(&s.player, &s.collision.lift);
         }
         // The slab's solid rises with it before the move, so the body passes
         // once the underside clears its head.
@@ -763,93 +827,140 @@ pub extern "C" fn frame(
             let r = c.lift;
             c.solid[c.moving] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
         }
-        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], dt);
+        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], DT);
         for id in 0..TARGETS {
             let e = &mut s.entities[id];
             if e.kind == Kind::Boost && e.state == 0 && s.player.touches_boost(e.at) {
                 e.state = 1;
-                s.boost_time = 20.;
-                s.frame.values[WORLD_CHANGES] = s.rebuild() as f32;
+                s.boost = 20 * clock::TICKS as u32;
+                let changes = s.rebuild();
+                s.report(changes);
             }
         }
     }
-    let [ex, ey, ez] = s.player.eye();
-    let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
-    s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
-    let forward = [view[3], view[7], view[11]];
-    let t = s.frame.time;
-    let lift = s.door.height();
-    s.frame.values[DOOR_HEIGHT] = lift;
-    if old_lift != lift {
-        s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
+
+    /// Add to the changes the next frame reports.
+    fn report(&mut self, changes: usize) {
+        let v = &mut self.frame.values[WORLD_CHANGES];
+        *v = (*v as usize | changes) as f32;
     }
-    s.frame.values[DOOR_ACTION] = if stuck || !s.player.in_reach(&s.collision.lift) {
-        0.
-    } else if s.door.opening {
-        -1.
-    } else {
-        1.
-    };
-    // A new game starts with its lights up, and captures jump between poses.
-    let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
-    s.lighting.select(s.player.pos, [ex, ey, ez], forward, dt, cut);
-    let mut on = [1.; BAKE_PARTS - 1];
-    let fr = &mut s.frame.values;
-    fr[FRAME_EYE_START] = ex;
-    fr[FRAME_EYE_START + 1] = ey;
-    fr[FRAME_EYE_START + 2] = ez;
-    fr[FRAME_EYE_START + 3] = t;
-    // Each lamp's diffuser glows with its own tint, squared to keep its hue
-    // through ACES, at its live power.
-    let mut live = [1.; LIGHTS.len()];
-    for i in 0..LIGHTS.len() {
-        // A failing tube goes dark in bursts, panel and light together.
-        if dark(&s.entities, i) || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
-            live[i] = 0.;
+}
+
+/// Pose the camera for a capture: render x and z, yaw, pitch and the feet's
+/// height in metres, for the terminal's upper tunnel (#156).
+#[cfg(feature = "diagnostics")]
+#[unsafe(no_mangle)]
+pub extern "C" fn pose(x: f32, z: f32, yaw: f32, pitch: f32, feet: f32) {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    s.player.pos = [x, -z, feet];
+    s.player.yaw = yaw;
+    s.player.pitch = pitch;
+    s.before = (s.player.pos, s.door.lift);
+}
+
+/// Bring the game to `now` and write what to draw then to ptr(PTR_FRAME):
+/// view-projection, eye and time, the light slots, door height and action. The
+/// eye, the door and the bolts lie between the last two ticks; the aim is the
+/// present one. Returns the weapon's state, packed as STATE_* in src/layout.rs.
+#[unsafe(no_mangle)]
+pub extern "C" fn frame(now: f64, aspect: f32) -> u32 {
+    let now = advance_to(now);
+    draw_bolts(now);
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    s.aspect = aspect;
+    s.view(now, aspect);
+    s.frame.read = true;
+    // SAFETY: as above; the weapon is a static of its own.
+    unsafe { (*(&raw mut WEAPON)).update(now) }
+}
+
+impl State {
+    fn view(&mut self, now: f64, aspect: f32) {
+        let s = self;
+        let dt = (now - s.frame.time) as f32 * 0.001;
+        s.frame.time = now;
+        let part = s.clock.part();
+        let between = |a: f32, b: f32| a + (b - a) * part;
+        let ([ax, ay, az], [bx, by, bz]) = (s.before.0, s.player.pos);
+        let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + EYE_HEIGHT]);
+        let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
+        s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
+        let forward = [view[3], view[7], view[11]];
+        let t = if cfg!(feature = "diagnostics") { 0. } else { (now / 1000.) as f32 };
+        let lift = gameplay::raised(between(s.before.1, s.door.lift));
+        if s.frame.values[DOOR_HEIGHT] != lift {
+            s.frame.values[DOOR_HEIGHT] = lift;
+            s.report(LIFT_MOVED);
         }
-        if i < BAKE_PARTS - 1 {
-            on[i] = live[i];
-        }
-        for j in 0..3 {
-            s.lighting.lamps[i][j] = TINTS[i][j] * TINTS[i][j] * steady(i) * live[i] / lights::OUTPUT;
-        }
-    }
-    // Two equal banks of vec4s: position/radius, then color/intensity. Then
-    // each slot's clip boxes: scale, offset, (floor, shadow, broken, light).
-    const BANK: usize = FRAME_LIGHTS_LEN / 2;
-    for (k, slot) in s.lighting.slots.iter().enumerate() {
-        let pos = FRAME_LIGHTS_START + k * FRAME_ROW_STRIDE;
-        let color = pos + BANK;
-        let clips = FRAME_CLIP_START + k * CLIP_BOXES * 12;
-        let i = slot.light;
-        if i >= LIGHTS.len() {
-            // An empty slot: dark, with a radius to divide by.
-            fr[pos + 3] = 1.;
-            fr[color + 3] = 0.;
-            fr[clips + 11] = -1.;
-            continue;
-        }
-        let p = lpos(i);
-        for j in 0..3 {
-            fr[pos + j] = p[j];
-            fr[color + j] = TINTS[i][j];
-        }
-        fr[pos + 3] = radius(i);
-        fr[color + 3] = steady(i) * live[i] * slot.fade;
-        for (b, (rows, floor)) in CLIPS[i].iter().enumerate() {
-            for (r, row) in rows.iter().enumerate() {
-                fr[clips + b * 12 + r * 4..][..4].copy_from_slice(row);
+        s.frame.values[DOOR_ACTION] = if s.entities[LIFT].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift) {
+            0.
+        } else if s.door.opening {
+            -1.
+        } else {
+            1.
+        };
+        // A new game starts with its lights up, and captures jump between poses.
+        let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
+        s.lighting.select(s.player.pos, [ex, ey, ez], forward, dt, cut);
+        let mut on = [1.; BAKE_PARTS - 1];
+        let fr = &mut s.frame.values;
+        fr[FRAME_EYE_START] = ex;
+        fr[FRAME_EYE_START + 1] = ey;
+        fr[FRAME_EYE_START + 2] = ez;
+        fr[FRAME_EYE_START + 3] = t;
+        // Each lamp's diffuser glows with its own tint, squared to keep its hue
+        // through ACES, at its live power.
+        let mut live = [1.; LIGHTS.len()];
+        for i in 0..LIGHTS.len() {
+            // A failing tube goes dark in bursts, panel and light together.
+            if dark(&s.entities, i) || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
+                live[i] = 0.;
             }
-            fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, dark(&s.entities, i) as u8 as f32, i as f32]);
+            if i < BAKE_PARTS - 1 {
+                on[i] = live[i];
+            }
+            for j in 0..3 {
+                s.lighting.lamps[i][j] = TINTS[i][j] * TINTS[i][j] * steady(i) * live[i] / lights::OUTPUT;
+            }
+        }
+        // Two equal banks of vec4s: position/radius, then color/intensity. Then
+        // each slot's clip boxes: scale, offset, (floor, shadow, broken, light).
+        const BANK: usize = FRAME_LIGHTS_LEN / 2;
+        for (k, slot) in s.lighting.slots.iter().enumerate() {
+            let pos = FRAME_LIGHTS_START + k * FRAME_ROW_STRIDE;
+            let color = pos + BANK;
+            let clips = FRAME_CLIP_START + k * CLIP_BOXES * 12;
+            let i = slot.light;
+            if i >= LIGHTS.len() {
+                // An empty slot: dark, with a radius to divide by.
+                fr[pos + 3] = 1.;
+                fr[color + 3] = 0.;
+                fr[clips + 11] = -1.;
+                continue;
+            }
+            let p = lpos(i);
+            for j in 0..3 {
+                fr[pos + j] = p[j];
+                fr[color + j] = TINTS[i][j];
+            }
+            fr[pos + 3] = radius(i);
+            fr[color + 3] = steady(i) * live[i] * slot.fade;
+            for (b, (rows, floor)) in CLIPS[i].iter().enumerate() {
+                for (r, row) in rows.iter().enumerate() {
+                    fr[clips + b * 12 + r * 4..][..4].copy_from_slice(row);
+                }
+                fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, dark(&s.entities, i) as u8 as f32, i as f32]);
+            }
+        }
+        // Bounce light follows the panels that light it: sum the bake's parts
+        // again when one goes dark or comes back, and tell JS to upload them.
+        if on != s.lighting.on {
+            s.lighting.combine(on);
+            s.report(PROBES_CHANGED);
         }
     }
-    // Bounce light follows the panels that light it: sum the bake's parts
-    // again when one goes dark or comes back, and tell JS to upload them.
-    if on != s.lighting.on {
-        s.lighting.combine(on);
-        fr[WORLD_CHANGES] = (fr[WORLD_CHANGES] as u32 | PROBES_CHANGED as u32) as f32;
-    }
-    fr.as_ptr()
 }
 
 #[cfg(test)]

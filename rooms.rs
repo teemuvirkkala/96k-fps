@@ -173,7 +173,7 @@ fn compile(sections: &[Section]) -> String {
 
 /// The runtime's collision capacity (`SOLIDS` and the support array in
 /// src/lib.rs): the handwritten corridor and service bay, then the map.
-const SOLIDS: usize = 192;
+const SOLIDS: usize = 208;
 const SUPPORTS: usize = 8;
 /// Solids of the corridor, the exit behind the spawn, the lift and the
 /// service bay in src/world.rs, floor cargo included.

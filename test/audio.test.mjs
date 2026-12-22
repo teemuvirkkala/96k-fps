@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createAudio} from '../src/audio.js';
-import './frame.mjs';
+import {drive} from './frame.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
-const instance = () => new WebAssembly.Instance(wasm).exports;
+const instance = () => drive(new WebAssembly.Instance(wasm).exports);
 
 test('mono cues are deterministic, bounded and silent at both ends', () => {
   const e = instance();
@@ -42,7 +42,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   };
   const edge = (kind, ms) => audio.trigger(kind, e.weapon_event(kind, ms) == 2);
   const frame = ms => {
-    const w = e.weapon_update(ms);
+    const w = e.draw(ms);
     if (w & 1 << 21) audio.shot(w >>> 11 & 1023 ? 2 : 0);
   };
   edge(3,0); edge(3,1); edge(2,100);

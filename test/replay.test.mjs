@@ -2,27 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createInput} from '../src/input.js';
-import {frameOf} from './frame.mjs';
+import {drive, frameOf} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
 // or WebGL: a script of timestamped actions goes straight to the Rust exports,
 // and every frame records what Rust decided at that simulation time.
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
-const instance = () => new WebAssembly.Instance(module).exports;
+const instance = (start) => drive(new WebAssembly.Instance(module).exports, start);
 
 // Same bit layout as Weapon::update in src/gameplay.rs: ammo is the shared
 // energy and cooling the reload state.
 const decode = bits => ({slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
   power: (bits >>> 11 & 1023) / 1000, cooling: !!(bits & 1 << 10)});
 
-// Actions: ['event', kind, at], ['select', slot, at], ['frame', at]. A frame
-// also records weapon_hud: displayed shots and capacity of the active mode.
-// An event records Rust's answer: 0 ignored, 1 accepted, 2 charging,
-// 3 cancelled, 4 insufficient energy.
+// Actions: ['event', kind, at], ['select', slot, at], ['look', x, y, at],
+// ['walk', keys, x, y, at], ['interact', at], ['pause', at], ['resume', at] and
+// ['frame', at]. A frame also records weapon_hud: displayed shots and capacity
+// of the active mode. An event records Rust's answer: 0 ignored, 1 accepted,
+// 2 charging, 3 cancelled, 4 insufficient energy.
+const CALLS = {event: 'weapon_event', select: 'weapon_select'};
+const act = (w, [op, ...args]) => w[CALLS[op] ?? op](...args);
+const look = (w, at) => ({at, ...decode(w.draw(at)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]});
 function replay(script, w = instance()) {
-  return script.map(([op, a, b]) => op == 'frame'
-    ? {at: a, ...decode(w.weapon_update(a)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]}
-    : {op, a, at: b, ok: op == 'event' ? w.weapon_event(a, b) : +w.weapon_select(a, b)});
+  return script.map(action => action[0] == 'frame' ? look(w, action[1])
+    : {op: action[0], a: action[1], at: action.at(-1), ok: +act(w, action)});
 }
 const frames = log => log.filter(row => 'ammo' in row);
 
@@ -81,7 +84,7 @@ function browser(t, w = instance()) {
   const canvas = element();
   const env = {
     window: {}, performance: {now: () => time}, localStorage: {}, navigator: {maxTouchPoints: 0}, innerWidth: 1280,
-    document: {createElement: element, body: {append() {}}, fullscreenElement: canvas, pointerLockElement: canvas},
+    document: {createElement: element, body: {append() {}}, fullscreenElement: canvas, pointerLockElement: canvas, exitPointerLock() {}},
   };
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -89,15 +92,15 @@ function browser(t, w = instance()) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   const record = [], log = [];
-  const exports = {...w, interact() {},
-    look: (x, y, at) => (record.push(['look', x, y, at]), w.look(x, y, at)),
-    weapon_event: (kind, at) => (record.push(['event', kind, at]), w.weapon_event(kind, at)),
-    weapon_select: (slot, at) => (record.push(['select', slot, at]), w.weapon_select(slot, at))};
+  const exports = {...w};
+  for (const op of ['look', 'walk', 'interact', 'pause', 'resume', 'event', 'select'])
+    exports[CALLS[op] ?? op] = (...args) => (record.push([op, ...args]), act(w, [op, ...args]));
   const input = createInput(canvas, exports, '0', '', '');
-  // The frame loop in src/game.js reads weapon_update once per frame.
+  // The frame loop in src/game.js calls frame once and stops while paused.
   const frame = () => {
+    if (input.paused) return;
     record.push(['frame', time]);
-    log.push({at: time, ...decode(w.weapon_update(time)), hud: [w.weapon_hud() & 255, w.weapon_hud() >> 8]});
+    log.push(look(w, time));
   };
   return {canvas, record, log, frame, at: ms => time = ms, w};
 }
@@ -127,8 +130,9 @@ test('browser boundary: blur cancels a held trigger through Rust, not the HUD', 
   frame();
   at(10); canvas.onmousedown({button: 2});
   at(500); window.onblur();
+  at(3900); window.onfocus();
   at(4000); window.onmouseup({button: 2}); frame();
-  assert.deepEqual(record.filter(r => r[0] == 'event'), [['event', 3, 10], ['event', 8, 500]]);
+  assert.deepEqual(record.filter(r => r[0] != 'frame'), [['event', 3, 10], ['event', 8, 500], ['pause', 500], ['resume', 3900]]);
   assert.deepEqual([log[1].shot, log[1].ammo], [false, log[0].ammo]);
   assert.deepEqual(frames(replay(record)), log);
 });
@@ -183,12 +187,12 @@ test('browser boundary: mixed modes through mouse input replay identically', t =
 });
 
 // Movement from issue #148: Rust owns the Z-up feet and derives the camera.
-// Frames of [dt, keys] walk forward, then right into the crate beside spawn.
+// Steps of [seconds, keys] walk forward, then right into the crate beside spawn.
 const WALK = [...Array(2).fill([.1, 1 << 2]), ...Array(8).fill([.1, 1 << 0])];
 function walk(script, w = instance()) {
   w.init(0);
   const f = frameOf(w);
-  return script.map(([dt, keys]) => (w.frame(dt, keys, 0, 0, 0, 0, 1), [...f.subarray(16, 19)]));
+  return script.map(([dt, keys]) => (w.step(dt, keys, 0, 0), [...f.subarray(16, 19)]));
 }
 
 test('replay: walking keeps the eye 1.65 m over the deck and stops at cargo', () => {
@@ -198,30 +202,34 @@ test('replay: walking keeps the eye 1.65 m over the deck and stops at cargo', ()
   assert.deepEqual(walk(WALK), eyes, 'deterministic');
 });
 
+// The world moves in ticks of 1/120 s, and a frame at a tick draws the state
+// one tick earlier. This is the first microsecond of tick n after `from` ms.
+const tick = (n, from = 0) => from + Math.ceil(n * 25000 / 3) / 1000;
+
 // Issue #151: the lift slab's solid rises with it. Hold forward into the
-// closed lift, open it, and keep walking: the body passes in the first frame
+// closed lift, open it, and keep walking: the body passes on the first tick
 // whose slab underside clears its 1.8 m height, and not before. The slab
 // travels 1.5 lift units per second, eased by smoothstep up to 3.94 m.
 test('replay: the rising lift door blocks until its underside clears the head', () => {
   const w = instance();
   w.init(0);
   const f = frameOf(w);
-  const step = () => (w.frame(.05, 1 << 2, 0, 0, 0, 0, 1), f[18]);
-  for (let i = 0; i < 120; i++) step();
+  w.walk(1 << 2, 0, 0);
+  w.draw(6000);
   assert.ok(Math.abs(f[18] + 11.75) < .001, 'stopped at the closed slab');
   w.interact();
-  const z = Array.from({length: 30}, step);
-  const underside = k => { const t = Math.min(1, .075 * (k + 1)); return t * t * (3 - 2 * t) * 3.94; };
-  const clear = z.findIndex((_, k) => underside(k) > 1.8);
+  const underside = n => { const t = Math.min(1, n / 80); return t * t * (3 - 2 * t) * 3.94; };
+  const z = Array.from({length: 80}, (_, n) => (w.draw(tick(n + 1, 6000)), f[18]));
+  const clear = z.findIndex((_, n) => underside(n) > 1.8);
   assert.ok(z.slice(0, clear).every(v => Math.abs(v + 11.75) < .001), 'held while the slab was lower');
-  assert.ok(z[clear] < -11.76, `passes at ${underside(clear).toFixed(2)} m`);
+  assert.ok(Math.abs(z[clear] + 11.75 + 4.5 / 120) < .001, `passes at ${underside(clear).toFixed(2)} m`);
 });
 
 // Issue #158: Rust owns the scope, its zoom and aim sensitivity. Look deltas
 // arrive unscaled with their timestamps, so the camera, zoom, aim and hits
 // depend on the action times alone, never on when frames are drawn.
-// Tolerance: yaw, pitch, zoom, eye and aim distance match exactly; hit points
-// within 1e-5 m (a bolt is swept in different segment lengths per schedule).
+// Tolerance: yaw, pitch, zoom, eye, aim distance and hits match exactly. Launches
+// are worked out from two rounded positions.
 // Longrail is slot 1: 10x, 700 ms equip, the scope rises in 1/7 s.
 // Issue #230: no schedule draws a frame at the time of a shot.
 const AIM = [
@@ -244,63 +252,74 @@ const schedule = step => [...new Set([...MATCHED,
   ...Array.from({length: Math.floor(2400 / step)}, (_, i) => i * step)])].sort((a, b) => a - b);
 const STEPS = [5, 7, 16, 33, 50];
 
-// legacy replays the coupling this issue removed: deltas accumulate between
-// frames and are divided by the zoom drawn at frame time. Besides the matched
-// rows it returns Rust's answer to each press, every impact and every launch:
-// the bolt's first position and its direction, read while it flies alone.
+// Collects, frame by frame, every impact and every launch: where a bolt started
+// and its direction, from one place on its way and its impact, while it flies alone.
+function bolts(w) {
+  const hits = [], launches = [];
+  let seen;
+  return {hits, launches, watch() {
+    const events = new Float32Array(w.memory.buffer, w.projectile_event_ptr(), 5 * w.projectile_event_count());
+    for (let i = 0; i < events.length; i += 5) {
+      const hit = [...events.subarray(i, i + 5)];
+      hits.push(hit);
+      if (!seen) continue;
+      const d = [0, 1, 2].map(k => hit[k] - seen[k]), l = Math.hypot(...d);
+      launches.push([...d.map((v, k) => seen[k] - v / l * seen[5]), ...d.map(v => v / l)]);
+      seen = null;
+    }
+    const n = w.projectile_count();
+    if (n != 1) seen = null;
+    else seen ??= [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6)];
+  }};
+}
+
+// legacy replays the coupling that issue removed: deltas accumulate between
+// frames and are divided by the zoom at frame time. Besides the matched
+// rows it returns Rust's answer to each press, every impact and every launch.
 function aim(script, frameTimes, legacy = false) {
   const w = instance();
   w.init(256);
   const F = frameOf(w);
-  const actions = [...script], rows = {}, hits = [], answers = [], launches = [];
-  let last = 0, yaw = 0, pitch = 0, energy, reports = 0, from;
-  const advance = dt => {
-    w.projectile_advance(dt);
-    for (let i = 0; i < w.projectile_event_count() * 5; i += 5)
-      hits.push([...new Float32Array(w.memory.buffer, w.projectile_event_ptr() + i * 4, 5)]);
-    if (w.projectile_count() != 1) return from = null;
-    const row = [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6)];
-    if (!from) from = row;
-    else if (!from.done) {
-      from.done = true;
-      launches.push([...from.slice(0, 3), ...[0, 1, 2].map(k => (row[k] - from[k]) / (row[5] - from[5]))]);
-    }
+  const actions = [...script], rows = {}, answers = [], {hits, launches, watch} = bolts(w);
+  let yaw = 0, pitch = 0, energy, reports = 0;
+  const frame = now => {
+    const state = decode(w.draw(now, 16 / 9));
+    watch();
+    return state;
   };
   for (const now of frameTimes) {
     while (actions.length && actions[0].at(-1) <= now) {
-      const [op, a, b, c] = actions.shift();
-      if (op == 'event') {
-        const answer = w.weapon_event(a, b);
-        if (a & 1) answers.push(answer);
-        if (answer == 1) assert.ok(!frameTimes.includes(b), 'no frame at the shot at ' + b);
-      } else if (op == 'select') w.weapon_select(a, b);
-      else if (legacy) yaw += a, pitch += b;
-      else w.look(a, b, c);
+      const action = actions.shift(), [op, a, b] = action;
+      if (legacy && op == 'look') {
+        yaw += a;
+        pitch += b;
+        continue;
+      }
+      const answer = act(w, action);
+      if (op != 'event') continue;
+      if (a & 1) answers.push(answer);
+      if (answer == 1) assert.ok(!frameTimes.includes(b), 'no frame at the shot at ' + b);
     }
-    const zoom = w.weapon_scope(now, 1);
-    w.frame((now - last) / 1000, 0, 0, 0, yaw / zoom, pitch / zoom, 16 / 9);
+    if (legacy) w.look(yaw, pitch, now);
     yaw = pitch = 0;
-    advance((now - last) / 1000);
-    w.aim_pose(false);
-    const state = decode(w.weapon_update(now));
+    const state = frame(now);
     energy = state.ammo;
     reports += state.shot;
-    last = now;
     if (MATCHED.includes(now)) rows[now] = {forward: [F[3], F[7], F[11]], eye: [...F.subarray(16, 19)],
-      zoom, scope: w.weapon_scope(now, 0), range: w.aim_distance(), energy};
+      zoom: w.weapon_scope(1), scope: w.weapon_scope(0), range: w.aim_distance(), energy};
   }
-  for (let k = 0; k < 200; k++) advance(.01);
+  for (let k = 0; k < 200; k++) frame(w.now + 10);
   return {rows, hits, answers, launches, energy, reports};
 }
 function sameAim(a, b) {
   assert.deepEqual(a.rows, b.rows);
   assert.deepEqual([a.answers, a.energy], [b.answers, b.energy], 'same answers and energy');
-  const near = (what, tolerance) => {
-    assert.equal(a[what].length, b[what].length, 'same ' + what);
-    a[what].forEach((h, i) => h.forEach((v, j) => assert.ok(Math.abs(v - b[what][i][j]) < tolerance, `${what} ${i}.${j}`)));
-  };
-  near('hits', 1e-5);
-  near('launches', 1e-4); // directions come from two rounded positions
+  assert.deepEqual(a.hits, b.hits, 'same hits');
+  near(a.launches, b.launches);
+}
+function near(a, b) {
+  assert.equal(a.length, b.length, 'same launches');
+  a.forEach((l, i) => l.forEach((v, j) => assert.ok(Math.abs(v - b[i][j]) < 1e-4, `launch ${i}.${j}`)));
 }
 
 test('replay: scoped aim, zoom and hits are the same for every render schedule', () => {
@@ -380,9 +399,8 @@ test('replay: a switch, reload or blur cancels a charge but not an accepted shot
   const run = (...script) => {
     const w = instance();
     w.init(0);
-    w.frame(0, 0, 0, 0, 0, 0, 1);
-    const [state] = frames(replay([...script, ['frame', 3300]], w));
-    for (let i = 0; i < 2; i++) w.projectile_advance(.01); // the first holds it at the muzzle
+    w.draw();
+    const [state] = frames(replay([...script, ['frame', 3250]], w));
     const [, , , power, , distance] = new Float32Array(w.memory.buffer, w.projectile_ptr(), 6);
     return {shot: state.shot, ammo: state.ammo, bolts: w.projectile_count(), power, moved: distance > 0};
   };
@@ -396,16 +414,183 @@ test('replay: a switch, reload or blur cancels a charge but not an accepted shot
   }
 });
 
-test('replay: a new bolt waits at the muzzle for its first advance', () => {
+test('replay: a bolt flies from its press, drawn a tick behind', () => {
   const w = instance();
   w.init(0);
-  w.frame(0, 0, 0, 0, 0, 0, 1);
-  const distance = () => new Float32Array(w.memory.buffer, w.projectile_ptr(), 6)[5];
+  w.draw(0);
+  const distance = at => (w.draw(at), new Float32Array(w.memory.buffer, w.projectile_ptr(), 6)[5]);
   w.weapon_event(1, 10);
-  w.projectile_advance(.016);
-  assert.equal(distance(), 0);
-  w.projectile_advance(.016);
-  assert.ok(Math.abs(distance() - 2) < 1e-5, '16 ms at 125 m/s');
+  assert.equal(distance(10), 0);
+  // 125 m/s from 10 ms on, whatever ticks and frames fall between.
+  for (const at of [20, 26, 42, 75.5])
+    assert.ok(Math.abs(distance(at) - .125 * (at - 10 - 1000 / 120)) < 1e-5, 'at ' + at);
+});
+
+// Issue #231: one pausable clock with ticks of 1/120 s. Each script gives the
+// same game on every frame schedule and wherever the page's clock starts.
+const irregular = end => {
+  const times = [];
+  for (let at = 1, seed = 7; at < end; at += 2 + seed / 2 ** 31 * 60) {
+    times.push(Math.round(at * 10) / 10);
+    seed = (seed * 1103515245 + 12345) % 2 ** 31;
+  }
+  return times;
+};
+const FRAMES = [...[7, 16, 33, 50].map(step => end => every(step, end)), irregular];
+
+// Runs `script` with the frames of one schedule and one at each of `times`,
+// where it reads what Rust decided. Times count from `start` on the page's clock.
+function game(script, times, frames, start = 0) {
+  const w = instance(start), log = [];
+  w.init(256);
+  const F = frameOf(w);
+  w.draw(start);
+  const actions = [...script], drawn = new Set([...frames(times.at(-1)), ...times]);
+  const {hits, watch} = bolts(w);
+  for (const at of [...drawn].sort((a, b) => a - b)) {
+    while (actions.length && actions[0].at(-1) <= at) {
+      const action = [...actions.shift()], when = action.pop();
+      act(w, [...action, start + when]);
+    }
+    const state = decode(w.draw(start + at, 16 / 9));
+    watch();
+    if (times.includes(at)) log.push({at, view: [...F.subarray(0, 20)], door: [...F.subarray(68, 70)], ...state, shot: 0,
+      boost: w.boost_time(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())]});
+  }
+  return {log, hits, eye: i => log[i].view.slice(16, 19)};
+}
+function sameGame(script, times) {
+  const reference = game(script, times, FRAMES[0]);
+  for (const [i, frames] of FRAMES.entries()) for (const start of [0, 5 * 3600e3]) {
+    if (!i && !start) continue;
+    const {log, hits} = game(script, times, frames, start);
+    assert.deepEqual(log, reference.log, `schedule ${i} from ${start}`);
+    assert.deepEqual(hits, reference.hits, `hits of schedule ${i} from ${start}`);
+  }
+  return reference;
+}
+
+test('clock: a turning walk ends at the same place, bit for bit', () => {
+  const turns = Array.from({length: 130}, (_, i) => ['look', .012, 0, 3 + i * 23.1]);
+  const {eye, log} = sameGame([['walk', 4, 0, 0, 0], ...turns], [500, 1000.3, 2000, 3000]);
+  assert.ok(Math.hypot(eye(3)[0], eye(3)[2] - 10) > 5, `walked a curve to ${eye(3)}`);
+  assert.equal(log.at(-1).view[19], 3, 'three seconds of play');
+});
+
+test('clock: the stick, keys and shots land between frames', () => {
+  const script = [['walk', 0, .4, .3, 11], ['walk', 0, .9, -.8, 204.7], ['event', 1, 333.3], ['look', .3, .05, 340],
+    ['walk', 1, 0, 0, 512], ['event', 1, 601.9], ['event', 1, 602], ['select', 1, 640], ['walk', 0, 0, 0, 700.1],
+    ['event', 1, 1340], ['event', 16, 1350]];
+  const {log, hits} = sameGame(script, [300, 420, 610.5, 900, 1339, 1400, 1700]);
+  assert.deepEqual([log.at(-1).ammo, hits.length], [0, 4]);
+  assert.ok(log[2].bolts.length, 'compared in flight');
+});
+
+test('clock: a reload waits through a pause', () => {
+  // It started 10 ms before the pause and has 2990 ms to go.
+  const script = [['event', 1, 5], ['event', 16, 10], ['pause', 20], ['resume', 5000]];
+  const {log} = sameGame(script, [19, 4999, 5000, 7989, 7990]);
+  assert.deepEqual(log.map(f => f.cooling), [true, true, true, true, false]);
+  assert.deepEqual(log[1].view, log[2].view, 'nothing moves while paused');
+});
+
+test('clock: the lift lets the body pass on the same tick', () => {
+  // In the lift's way from 4.9 s on. Read every millisecond around the pass.
+  const times = [5000, 5400, ...Array.from({length: 30}, (_, i) => 5800 + i), 6300];
+  const {eye, log} = sameGame([['walk', 4, 0, 0, 0], ['interact', 5500]], times);
+  const pass = log.findIndex((_, i) => eye(i)[2] < -11.76);
+  assert.ok(pass > 2 && pass < times.length - 1, `it passes at ${times[pass]} ms`);
+});
+
+// Everything that runs on the clock at once: a bolt, the opening lift, the
+// player walking and, by slot, a cooldown, a reload or a charge.
+const BUSY = [['walk', 4, 0, 0, 0], ['walk', 8, 0, 0, 5000], ['interact', 5010], ['select', 1, 4000]]
+  .sort((a, b) => a.at(-1) - b.at(-1));
+
+test('clock: a one-second hitch gives every system the same 250 ms', () => {
+  const smooth = [...BUSY, ['event', 1, 5040]], read = w => [...frameOf(w).subarray(0, 20), frameOf(w)[68],
+    w.projectile_count(), ...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())];
+  const upTo = script => {
+    const w = instance();
+    w.init(256);
+    w.draw(0);
+    for (const action of script) act(w, action);
+    w.draw(5050);
+    return w;
+  };
+  const late = upTo(smooth), steady = upTo(smooth);
+  const before = read(late);
+  late.raw.frame(6050, 1); // one second in one call
+  for (let at = 5060; at <= 5300; at += 10) steady.draw(at);
+  const after = read(late);
+  assert.deepEqual(after, read(steady));
+  assert.ok(Math.abs(after[18] - before[18] - 1.125) < 1e-3, 'the player walked 250 ms at 4.5 m/s');
+  assert.ok(after[20] > before[20] && after[20] < 3.94, 'the lift is on its way');
+  // At 5300 the Longrail's 900 ms cycle has 640 ms left, and so it does here.
+  for (const at of [6250, 6450, 6650]) late.raw.frame(at, 1);
+  assert.deepEqual([6689, 6690].map(at => late.raw.weapon_event(1, at)), [0, 1]);
+});
+
+test('clock: a charge, a cooldown, a reload and a door keep their time through a pause', () => {
+  const pause = 5100, length = 4321.5;
+  const scripts = {
+    cooldown: [...BUSY, ['event', 1, 5040], ['event', 1, 5939], ['event', 1, 5940]],
+    reload: [...BUSY, ['event', 1, 5040], ['event', 16, 5050], ['event', 1, 8049], ['event', 1, 8050]],
+    charge: [...BUSY.filter(a => a[0] != 'select'), ['event', 3, 5040], ['event', 2, 8040]],
+    'early charge': [...BUSY.filter(a => a[0] != 'select'), ['event', 3, 5040], ['event', 2, 8039]],
+  };
+  const times = [5090, 5110, 5300, 5941, 6500, 8041, 8051, 8200], later = at => at > pause ? at + length : at;
+  const ends = {cooldown: 24, reload: 27, charge: 20, 'early charge': 30};
+  for (const [name, script] of Object.entries(scripts)) {
+    const played = game(script, times, FRAMES[1]);
+    const at = script.findIndex(a => a.at(-1) > pause);
+    const paused = game([...script.slice(0, at), ['pause', pause], ['resume', pause + length],
+      ...script.slice(at).map(a => [...a.slice(0, -1), later(a.at(-1))])], times.map(later), FRAMES[1]);
+    assert.deepEqual(paused.log.map(f => ({...f, at: 0})), played.log.map(f => ({...f, at: 0})), name);
+    assert.equal(played.log.at(-1).ammo, ends[name], name);
+    assert.ok(played.log[1].door[0] > 0 && played.log[1].door[0] < 1, 'paused while the lift moves');
+  }
+});
+
+test('clock: a frame stamped before the last event does not turn time back', () => {
+  const w = instance();
+  w.init(256);
+  const F = frameOf(w);
+  w.draw(0);
+  w.walk(4, 0, 0, 0);
+  w.look(0, 0, 100);
+  w.raw.frame(95, 1); // requestAnimationFrame's time is the frame's start
+  assert.equal(F[19], Math.fround(.1));
+  w.raw.frame(111, 1);
+  assert.equal(F[19], Math.fround(.111));
+});
+
+test('browser boundary: movement, the door and pauses reach Rust once with their times and replay identically', t => {
+  const w = instance();
+  w.init(256);
+  const {record, log, frame, at} = browser(t, w), F = frameOf(w), views = [];
+  const draw = ms => { at(ms); frame(); views.push([...F.subarray(0, 20)]); };
+  const menu = () => window.onkeydown({code: 'Escape', preventDefault() {}});
+  draw(0);
+  at(3); window.onkeydown({code: 'KeyW'});
+  at(9); window.onkeydown({code: 'KeyW', repeat: true});
+  draw(50); draw(200);
+  at(210); window.onkeydown({code: 'KeyD'});
+  at(215); window.onkeydown({code: 'KeyE'});
+  draw(300);
+  at(310); menu();
+  draw(320); draw(4000);
+  at(4100); menu();
+  draw(4110);
+  at(4120); window.onkeydown({code: 'KeyA'});
+  draw(4200);
+  assert.deepEqual(record.filter(r => r[0] != 'frame'), [['walk', 4, 0, 0, 3], ['walk', 5, 0, 0, 210], ['interact', 215],
+    ['walk', 0, 0, 0, 310], ['event', 8, 310], ['pause', 310], ['resume', 4100], ['walk', 2, 0, 0, 4120]]);
+  assert.deepEqual(views[4], views[3].with(19, views[4][19]), 'no frame while the menu is open');
+  const again = instance();
+  again.init(256);
+  assert.deepEqual(frames(replay(record, again)), log);
+  assert.deepEqual([...frameOf(again).subarray(0, 20)], views.at(-1), 'the same view');
 });
 
 // The browser path: the real handlers in src/input.js and the page's frame
@@ -418,20 +603,15 @@ function scopedSession(t, {reduced, step, touch}) {
   page.init(256);
   const {canvas, record, at, w} = browser(t, page);
   const F = frameOf(w);
-  const shown = [], launches = [];
-  let last = 0;
+  const shown = [], {launches, watch} = bolts(w);
   const frame = now => {
     at(now);
-    page.frame((now - last) / 1000, 0, 0, 0, 0, 0, 16 / 9);
-    page.projectile_advance((now - last) / 1000);
-    const bolts = new Float32Array(w.memory.buffer, page.projectile_ptr(), page.projectile_count() * 6);
-    if (bolts.length && !bolts[5]) launches.push([...bolts]);
+    page.draw(now, 16 / 9);
+    watch();
     page.aim_pose(false);
-    page.weapon_update(now);
-    const scope = page.weapon_scope(now, 0);
+    const scope = page.weapon_scope(0);
     shown.push(reduced ? +(scope == 1) : scope); // the overlay's pose, never sent back
-    last = now;
-    return {forward: [F[3], F[7], F[11]], zoom: page.weapon_scope(now, 1)};
+    return {forward: [F[3], F[7], F[11]], zoom: page.weapon_scope(1)};
   };
   // Actions keep their own times; the shot never falls on a frame.
   const actions = new Map();
@@ -466,7 +646,7 @@ for (const touch of [false, true]) {
     const [reference] = runs;
     for (const run of runs.slice(1)) {
       assert.deepEqual(run.rows, reference.rows, 'yaw, pitch and zoom');
-      assert.deepEqual(run.launches, reference.launches, 'the bolt starts at the same point');
+      near(run.launches, reference.launches);
       assert.deepEqual(run.record.filter(r => r[0] != 'frame'), reference.record.filter(r => r[0] != 'frame'));
     }
     assert.equal(reference.launches.length, 1);

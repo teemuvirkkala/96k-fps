@@ -1,6 +1,6 @@
 # ADR 0030 – Snap repeated modules to the service bay
 
-Accepted. Extends [ADR 0020](0020-room-sections.md). [ADR-0076](0076-level-map-file.md) replaced the runs of
+Accepted. Extends [ADR 0020](0020-room-sections.md). [ADR-0078](0078-level-map-file.md) replaced the runs of
 `src/connected.rs` and `src/annex.rs` described here with [level.json](../../assets/maps/level.json).
 
 ## Play the example
