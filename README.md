@@ -140,10 +140,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 51,279 | 21,585 |
-| wasm | 60,505 | 31,268 |
-| Payload (JS + wasm together) | 111,787 | 54,662 |
-| **dist/index.html** | | **55,426 (56.4% of the budget)** |
+| JS + shaders | 51,318 | 21,524 |
+| wasm | 59,899 | 30,954 |
+| Payload (JS + wasm together) | 111,220 | 54,302 |
+| **dist/index.html** | | **55,066 (56.0% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -337,7 +337,7 @@ src/lighting.rs     baked probe lighting and the choice of lights per frame
 src/gameplay.rs    collision and player state
 src/game.js         game entry point and frame loop
 src/input.js        keyboard, pointer, touch, pause and firing controls
-assets/weapons/        versioned JSON recipes, assemblies and shared gun settings
+assets/weapons/        versioned JSON recipes, assemblies, finishes and shared gun settings
 src/weapon-catalog.js  host recipe resolution and validation
 src/wrc1.rs         Rust weapon mesh decoder and generator
 src/overlay.js      weapon drawing in the room's pass and the 2D overlay
@@ -346,6 +346,7 @@ src/render.js       WebGL shader and post-process helpers
 src/shaders/        vertex and fragment shaders, and the lighting they share
 tools/build.mjs     compile, minify, compress, pack into dist/index.html
 tools/glsl-min.mjs  standalone GLSL minifier used by the build
+tools/weapon-finishes.mjs  weapon finishes and grooves from JSON to GLSL
 tools/serve.mjs     local server
 tools/shot.mjs      headless browser screenshots
 tools/shader-compare.mjs  pixel comparison of readable and minified shaders

@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.37.2-alpha
+
+- Move the weapon's finishes, grooves and carved screws from `gun.frag` to `assets/weapons/finishes.json` (#208, [ADR-0066](docs/adr/0066-weapon-data-on-the-host.md)). The build checks them, names the bad file and field, and takes the screens' centres from the display blocks. The gun's pixels are unchanged.
+- Skip the runtime checks of the embedded weapon recipe in the page. Tests and the preview API keep them.
+- Add a `screw` row for the three tubes of each modelled screw, and share the shader's stripe filter.
+- Remove a block that was listed twice on each side: 99,696 of 100,000 vertices.
+- The page shrinks by 360 bytes to 55,066.
+
 ## 0.37.1-alpha
 
 - Minify the shaders in the build with the in-repo `tools/glsl-min.mjs` (#210, [ADR-0065](docs/adr/0065-glsl-minifier.md)). It renames everything the page does not look up, respells numbers, folds exact constants, removes unused code and merges declarations. It never regroups arithmetic. This replaces part 1 of #208.
