@@ -548,8 +548,8 @@ test('the worker reports allocation failure, a missing module and a failed insta
   produce(idle);
   idle.onmessage({data: {job: 1, side: 512, layer: 0}});
   assert.match(missing[0].error, /TypeError/);
-  // An instance that cannot grow its memory: generate_layer returns 0.
-  const tiny = {generate_layer: () => 0, memory: {buffer: new ArrayBuffer(0)}, ptr: () => 0};
+  // An instance that cannot grow its memory: both exports return 0.
+  const tiny = {generate_layer: () => 0, encode_layer: () => 0, memory: {buffer: new ArrayBuffer(0)}, ptr: () => 0};
   const out = [], self = {postMessage: m => out.push(m)};
   const Instance = WebAssembly.Instance;
   WebAssembly.Instance = function () { return {exports: tiny}; };
@@ -557,10 +557,11 @@ test('the worker reports allocation failure, a missing module and a failed insta
     produce(self);
     self.onmessage({data: {module, ptrs: PTRS}});
     self.onmessage({data: {job: 2, side: 1024, layer: 8}});
+    self.onmessage({data: {job: 3, side: 2048, layer: 2, etc: true}});
   } finally {
     WebAssembly.Instance = Instance;
   }
-  assert.deepEqual(out, [{job: 2, side: 1024, layer: 8, error: 'allocation'}]);
+  assert.deepEqual(out, [{job: 2, side: 1024, layer: 8, error: 'allocation'}, {job: 3, side: 2048, layer: 2, error: 'allocation'}]);
   // A module that will not instantiate (it imports a memory) throws in the
   // worker, which the page sees as an error event.
   const importing = new WebAssembly.Module(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 2, 8, 1, 1, 97, 1, 98, 2, 0, 1]));
@@ -574,7 +575,13 @@ test('the worker producer releases its worker and URL on every path', () => {
   const made = [], revoked = [], workers = [];
   let mode;
   globalThis.Blob = class { constructor(parts) { this.text = parts.join(''); } };
-  globalThis.URL = {createObjectURL: () => made[made.push('blob:' + made.length) - 1], revokeObjectURL: u => revoked.push(u)};
+  globalThis.URL = {
+    createObjectURL() {
+      if (mode == 'blob') throw new DOMException('blocked', 'SecurityError');
+      return made[made.push('blob:' + made.length) - 1];
+    },
+    revokeObjectURL: u => revoked.push(u),
+  };
   globalThis.Worker = class {
     constructor(url) {
       if (mode == 'denied') throw new DOMException('denied', 'SecurityError');
@@ -588,7 +595,7 @@ test('the worker producer releases its worker and URL on every path', () => {
     terminate() { this.terminated++; }
   };
   try {
-    for (mode of ['denied', 'clone']) {
+    for (mode of ['blob', 'denied', 'clone']) {
       assert.throws(() => workerProducer(module, PTRS)(() => {}, () => {}), DOMException, mode);
       assert.deepEqual(revoked, made, mode + ': the object URL is revoked');
       assert.ok(workers.every(w => w.terminated == 1), mode + ': a started worker is terminated');

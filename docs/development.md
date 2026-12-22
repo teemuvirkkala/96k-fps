@@ -39,7 +39,7 @@ build, so run `npm run build` first.
 | Command | What it does |
 |---|---|
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
-| `npm run test:worker` | Injects faults into the texture worker |
+| `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
 | `npm run shot -- --connected` | Fixed views through the level |

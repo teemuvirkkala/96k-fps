@@ -3,12 +3,13 @@
 // case loads a fresh page that saves 512, 1024 or 2048 maps, injects one fault and
 // checks the outcome the pause menu reports, that frame callbacks continued,
 // that at most one layer was outstanding, that the worker and its object URL
-// were released and that no worker script was fetched. Instrumentation lives
-// here, not in the page.
+// were released, that no worker script was fetched and that WebGL reports no
+// error. Instrumentation lives here, not in the page.
 //
-//   node tools/worker-faults.mjs [--only fault,...] [--shard 1/2] [--json path]
+//   node tools/worker-faults.mjs [--all] [--only fault,...] [--json path]
 //
-// --shard runs every second case, so CI can run the halves at the same time.
+// Runs the four cases that need a browser. --all adds those that
+// test/refine.test.mjs also covers; --only picks faults from all of them.
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
@@ -105,31 +106,33 @@ function instrument({side, fault, memory = 8, names}) {
   };
 }
 
-const only = process.argv.indexOf('--only');
+// What only a real browser can show: ordinary and compressed maps from a real
+// worker on real WebGL, a worker's error event and a lost context.
 const CASES = [
   {fault: 'none', side: 512, expect: /Textures 512² at \d+ ms/},
+  {fault: 'none', side: 2048, expect: /Textures 2048² at \d+ ms: ETC2/},
+  {fault: 'crash', side: 512, expect: /Textures stay 256² \(worker\)/},
+  {fault: 'cancel', side: 1024, expect: /Textures stay 256² \(context lost\)/},
+];
+// test/refine.test.mjs covers these on every run, without a browser.
+const MORE = [
   {fault: 'none', side: 1024, expect: /Textures 1024² at \d+ ms/},
+  {fault: 'none', side: 2048, memory: 4, expect: /No 2048² textures.*Textures 1024² at \d+ ms/},
   {fault: 'stale', side: 512, expect: /Textures 512² at \d+ ms/},
   {fault: 'denied', side: 512, expect: /Textures stay 256² \(worker\)/, workers: 0},
   {fault: 'blob', side: 512, expect: /Textures stay 256² \(worker\)/, workers: 0},
   {fault: 'clone', side: 512, expect: /Textures stay 256² \(worker\)/},
-  {fault: 'crash', side: 512, expect: /Textures stay 256² \(worker\)/},
   {fault: 'allocation', side: 1024, expect: /Textures stay 256² \(allocation\)/},
-  {fault: 'malformed', side: 512, expect: /Textures stay 256² \(malformed\)/},
-  {fault: 'none', side: 2048, expect: /Textures 2048² at \d+ ms: ETC2/},
-  {fault: 'none', side: 2048, memory: 4, expect: /No 2048² textures.*Textures 1024² at \d+ ms/},
   {fault: 'allocation', side: 2048, expect: /Textures stay 256² \(allocation\)/},
+  {fault: 'malformed', side: 512, expect: /Textures stay 256² \(malformed\)/},
   {fault: 'malformed', side: 2048, expect: /Textures stay 256² \(malformed\)/},
-  {fault: 'cancel', side: 1024, expect: /Textures stay 256² \(context lost\)/},
 ];
 
-if (only > 0) CASES.splice(0, CASES.length, ...CASES.filter(c => process.argv[only + 1].split(',').includes(c.fault)));
-const shardArg = process.argv.indexOf('--shard');
-if (shardArg > 0) {
-  const [, part, parts] = /^(\d+)\/(\d+)$/.exec(process.argv[shardArg + 1]) || [];
-  if (!(part >= 1 && +part <= +parts)) throw Error('Usage: --shard <part>/<parts>');
-  CASES.splice(0, CASES.length, ...CASES.filter((_, i) => i % parts == part - 1));
-}
+const onlyArg = process.argv.indexOf('--only');
+const only = onlyArg > 0 && (process.argv[onlyArg + 1] ?? '').split(',');
+if (only || process.argv.includes('--all')) CASES.push(...MORE);
+if (only) CASES.splice(0, CASES.length, ...CASES.filter(c => only.includes(c.fault)));
+if (!CASES.length) throw Error('Usage: --only <fault>,...');
 await new Promise(r => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
@@ -156,7 +159,9 @@ for (const c of CASES) {
   // Frames keep coming after the job ends, and nothing more is requested.
   const after = await page.evaluate(() => faultLog.frames.length);
   await page.waitForTimeout(300);
-  const log = await page.evaluate(() => ({...faultLog, frames: faultLog.frames.length}));
+  // A failed upload or draw only sets WebGL's error flag; the menu cannot tell.
+  const log = await page.evaluate(() => ({...faultLog, frames: faultLog.frames.length,
+    glError: document.querySelector('canvas').getContext('webgl2').getError()}));
   const checks = {
     outcome: c.expect.test(text),
     'no isolation': !log.isolated && !headers['cross-origin-opener-policy'] && !headers['cross-origin-embedder-policy'],
@@ -169,7 +174,8 @@ for (const c of CASES) {
     'no fetches but the page': requests.every(u => u == base || log.urls.includes(u)),
     'blob workers only': workerUrls.every(u => u.startsWith('blob:')),
     'no page errors': errors.length == 0,
-    ...c.fault == 'cancel' ? {'cancelled while busy': log.cancelledBusy} : {},
+    // A lost context reports itself as an error.
+    ...c.fault == 'cancel' ? {'cancelled while busy': log.cancelledBusy} : {'no WebGL error': !log.glError},
   };
   const failed = Object.keys(checks).filter(k => !checks[k]);
   if (!checks['no fetches but the page']) failed.push(...new Set(requests.filter(u => u != base && !log.urls.includes(u))));
