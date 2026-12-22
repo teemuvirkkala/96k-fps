@@ -1,8 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {benchmark, format} from '../tools/asset-size.mjs';
+import {benchmark, copySources, format, measure} from '../tools/asset-size.mjs';
 
 test('adjacent page differences preserve zero and negative costs across isolated runs', () => {
   const paths = new Set();
@@ -36,4 +37,11 @@ test('reject missing fixtures and clean up after settings drift', () => {
     return {config: {version: version++}, htmlBytes: 100};
   }), /Mismatched build settings/);
   assert.ok(!existsSync(directory));
+});
+
+test('a temporary copy holds everything the production build reads', t => {
+  const cwd = mkdtempSync(join(tmpdir(), '96k-asset-'));
+  t.after(() => rmSync(cwd, {recursive: true, force: true}));
+  copySources(cwd);
+  assert.equal(measure(cwd).htmlBytes, readFileSync('dist/index.html').length);
 });

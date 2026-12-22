@@ -1,5 +1,6 @@
 // Host-only chain. Each run snaps its near anchor to the previous far opening.
 // Coordinates are centimetres, +Z points back toward the lift.
+use super::entity::{self, Durability};
 use super::structure::{self, Count, Part, BOX, FIT, SOLID, WALL};
 use super::{Cargo, Section};
 
@@ -8,10 +9,6 @@ pub struct Opening {
     pub half: i32,
     pub height: i32,
 }
-/// Armor rating of a fresh door slab; a reinforced one adds one. Shots need
-/// at least this much piercing. The map validator (#155) checks gates with it.
-pub const DOOR_ARMOR: u32 = 2;
-
 pub const PORT: Opening = Opening {
     half: 150,
     height: 370,
@@ -25,7 +22,7 @@ pub struct Run {
     pub length: i32,
     // A breachable slab at the entrance of the first copy, with the hit
     // points (of 300) it has already lost. Some(0) is an intact door.
-    pub breach_damage: Option<u32>,
+    pub breach_damage: Option<u16>,
     // A reinforced slab has armor rating 3 instead of 2.
     pub reinforced: bool,
     pub near: Opening,
@@ -37,9 +34,8 @@ pub struct Plan {
     pub sections: Vec<Section>,
     pub lights: Vec<i32>,
     pub end: i32,
-    pub damage: u32,
-    // The slab's armor rating: shots need at least this much piercing.
-    pub armor: u32,
+    /// The breach door: hit points left, armor and render z.
+    pub slab: Option<(Durability, i32)>,
     pub vertices: usize,
     /// Structural records in gameplay centimetres (render z is -Y).
     pub parts: Vec<Part>,
@@ -59,23 +55,20 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         sections: vec![],
         lights: vec![],
         end: start,
-        damage: 0,
-        armor: DOOR_ARMOR,
+        slab: None,
         vertices: 0,
         parts: vec![],
         count: Count::default(),
         solids: 0,
     };
-    // Lamps and the breach door take target IDs after all cargo.
+    // Lamps and the breach door are entities after all cargo.
     let mut lamps = vec![];
     let mut door = None;
     let mut ids = std::collections::BTreeSet::new();
     let mut anchor = (start, PORT);
-    let mut breach = false;
     // Runtime indices are dense. A recipe addresses a box by run ID,
     // copy index and local ID, independent of preceding runs.
     const BASE_CARGO: usize = 7;
-    const BASE_LIGHTS_AND_DOORS: usize = 7;
     let mut next = BASE_CARGO;
     // Static shell, bulkheads, lift and end walls outside the chain.
     let mut solids = 25 + if runs.is_empty() { 2 } else { 4 };
@@ -94,11 +87,10 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
         }
         assert!(!run.reinforced || run.breach_damage.is_some(), "reinforcement needs a breach door");
         if let Some(damage) = run.breach_damage {
-            assert!(!breach, "only one breach door fits the frame");
-            breach = true;
-            assert!(damage < 300, "invalid initial door damage");
-            plan.damage = damage;
-            plan.armor = DOOR_ARMOR + run.reinforced as u32;
+            assert!(plan.slab.is_none(), "only one breach door fits the frame");
+            assert!(damage < entity::DOOR.hp, "invalid initial door damage");
+            let armor = if run.reinforced { entity::REINFORCED } else { entity::DOOR.armor };
+            plan.slab = Some((Durability { hp: entity::DOOR.hp - damage, armor }, anchor.0));
             let (z, half, height) = (anchor.0, run.near.half, run.near.height);
             door = Some(plan.parts.len());
             plan.parts.push(render_box(BOX, [-half, 0, z - 10], [half, height, z + 10], [8, -1, 8], FIT | SOLID));
@@ -114,10 +106,6 @@ pub fn expand(runs: &[Run], start: i32) -> Plan {
             // The low-Z end is the local origin. Transform both opening planes
             // and keep the wider of the two approaches clear through the room.
             let width = run.near.half.max(run.far.half);
-            assert!(
-                next + run.cargo.len() + plan.lights.len() + 1 + BASE_LIGHTS_AND_DOORS <= 31,
-                "target capacity"
-            );
             let mut cargo = run.cargo.clone();
             solids += cargo.iter().filter(|c| c.support.is_none()).count();
             for c in &mut cargo {

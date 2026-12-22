@@ -1,8 +1,9 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
-//   src/lib.rs  --cargo-->  wasm  --wasm-opt -Oz-->  wasm
+//   src/lib.rs  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
 //   src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
+//   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
 //   dist/index.html = small HTML + boot script + <plaintext> + payload
 //
@@ -23,6 +24,7 @@ import {fillLayout, glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
 import {shaderSource} from './glsl.mjs';
+import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
@@ -74,10 +76,11 @@ const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), c
 const fillLevel = (y) => fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, ${y})`).join(' + ') || '0.';
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
-  '-Oz', '--strip-debug', '--strip-producers', '--strip-target-features',
+  ...OPTIMIZE, ...STRIP,
   at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', at(output + 'game.wasm'),
 ], {stdio: 'inherit'});
-const wasm = readFileSync(at(output + 'game.wasm'));
+const readableWasm = readFileSync(at(output + 'game.wasm'));
+const exported = exportNames(readableWasm);
 
 // 2. Shaders: insert #include files, fill in the constants, then minify (glsl-min.mjs, ADR-0065).
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
@@ -109,11 +112,16 @@ const shaders = debug || diagnostics ? plainShaders : smallShaders;
 writeFileSync(at('target/shaders.json'), JSON.stringify({plain: plainShaders, small: smallShaders}, null, 1) + '\n');
 
 // 3. Bundle the game modules into the single inline script, with shaders inlined.
+// The page renames the Wasm exports (ADR-0071): esbuild shortens every property
+// with an export's name, so no export may share its name with a browser API that
+// the game uses. Debug and diagnostics builds and dist/game.wasm keep the names.
+const rename = !debug && !diagnostics;
 const options = {
   entryPoints: [at('src/game.js')],
   bundle: true,
   write: false,
   minify: !debug,
+  ...rename && {mangleProps: new RegExp(`^(?:${exported.join('|')})$`), mangleCache: {}},
   format: 'iife',
   target: 'es2022',
   define: {
@@ -132,6 +140,10 @@ const options = {
 };
 const result = buildSync(options);
 const jsBytes = Buffer.from(result.outputFiles[0].contents);
+const names = rename ? shortNames(exported, result.mangleCache) : Object.fromEntries(exported.map((name) => [name, name]));
+const wasm = renameExports(readableWasm, names);
+// For the tests and tools that look into the page.
+if (!diagnostics) writeFileSync(at('target/exports.json'), JSON.stringify(names, null, 1) + '\n');
 
 // 4. Payload.
 const raw = Buffer.concat([

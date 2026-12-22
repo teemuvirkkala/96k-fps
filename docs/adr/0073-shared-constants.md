@@ -1,4 +1,4 @@
-# ADR-0071: Share constants through `src/layout.rs` and split the page's main module
+# ADR-0073: Share constants through `src/layout.rs` and split the page's main module
 
 **Status:** Accepted (#235).
 
@@ -35,7 +35,7 @@ function of 414 lines.
   a 1% change to any one gun constant on one side fails.
 - `test/layout.test.mjs` pins the event codes, answers and state bits, so renumbering them is a
   deliberate change.
-- The Wasm and the minified shaders are byte for byte the same. The page grows by 12 bytes for
+- The Wasm and the minified shaders are byte for byte the same. The page grows by 33 bytes for
   the calls between the modules.
 - The order of the imports in `src/game.js` decides how well the page packs. The two modules
   with `light.glsl` in their shaders stay next to each other.

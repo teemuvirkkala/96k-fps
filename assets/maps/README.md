@@ -121,10 +121,22 @@ Turn and move an assembly in place of a mirrored copy. `mirror` is not supported
 
 | Kind | Fields |
 |---|---|
-| `door` | `port` (a connected `room.port`), optional `reinforced` |
+| `door` | `port` (a connected `room.port`), optional `armor` (0–15, default 2) or `reinforced` (armor 3) |
 | `boost` | `room`, `at` |
-| `cargo` | `room`, `at` (centre of its base), `size` |
+| `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2) |
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
+
+Cargo is static unless it is breakable. A hit does full damage if its piercing is at least
+the armor and none otherwise ([ADR-0072](../../docs/adr/0072-entity-table.md)). This crate
+breaks after six Longrail hits (damage 10, piercing 1), and Normal shots (piercing 0) never
+break it:
+
+```json
+{"id":"crate-a","kind":"cargo","room":"cargo","at":[-320,-60,0],"size":[120,120,120],"breakable":true,"hp":60,"armor":1}
+```
+
+Cargo that stands on a breakable crate breaks with it, so it must be breakable too and fit
+on the crate's top.
 
 `at` is local to the room's floor centre and turns with it. Objects must stay inside the
 room. A map `seed` (default 0) and an optional room `seed` (0–65535) drive decoration. A
@@ -232,9 +244,11 @@ The build then walks each map with the player's 35 cm radius, 180 cm height and
 - room to stand at the spawn room's centre;
 - a landing under every connected doorway: no sill above the step limit;
 - every room, secrets included, reachable once the gates have opened. A door
-  opens if a weapon in hand pierces its armor: 2, or 3 if `reinforced`. You hold
+  opens if a weapon in hand pierces its armor. You hold
   the map's `loadout` (default: the modes `assets/weapons` equips) and each `weapon` pickup in a room
   you reached;
+- a weapon in hand by then that pierces each breakable crate. The walk goes around
+  the crates as if they stood;
 - every room reachable from every other room, so no connection is one-way;
 - with any one connection closed, exactly the rooms the graph still connects:
   no leaks through walls or floors, no blocked doorways or low ceilings;
@@ -304,7 +318,7 @@ open to the level:
 The entry must be an unconnected floor-level opening alone on its face, and
 the room emits no wall there. The build turns and moves the map so the entry
 meets the cargo bay's far doorway and checks that the two match (300 × 370 cm).
-The page takes cargo and one boost from it. `npm run plan` draws its plans at
+The page takes cargo and any number of boosts from it, but no doors or weapons yet. `npm run plan` draws its plans at
 Z=0 and Z=400 cm and a section of both routes.
 
 ## A second layout from data alone

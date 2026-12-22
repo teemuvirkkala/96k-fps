@@ -2,12 +2,25 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.38.5-alpha
+## 0.39.1-alpha
 
-- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0071](docs/adr/0071-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
+- Share the probe grid, contact map size, vertex limit, focal length, resting gun pose, weapon event codes and packed state bits through `src/layout.rs` (#235, [ADR-0073](docs/adr/0073-shared-constants.md)). The build writes them into Rust, JS and GLSL, so a change can no longer reach one language and miss another.
 - A test compares the muzzle Rust fires from with the one the overlay draws, for every weapon on wide and narrow screens.
 - Split `src/game.js`: `src/renderer.js` draws and `src/effects.js` holds the state of the short effects. Nothing changes on screen or in play, and the Wasm is byte for byte the same.
-- The page grows by 12 bytes to 60,702.
+- The page grows by 33 bytes to 60,276.
+## 0.39.0-alpha
+
+- Maps can hold several speed boosts and breakable cargo with its own hit points and armor (#232, [ADR-0072](docs/adr/0072-entity-table.md)). Cargo takes `"breakable": true` with optional `hp` and `armor`, and doors take `armor` in place of `reinforced`. Bad values, and crates that no weapon in reach can break, fail the build with file and field.
+- Crates, lamps, doors and boosts share one table in Rust, which is their only state. No rule reads the frame output back any more.
+- The shipped level plays the same.
+- The page grows by 309 bytes to 60,243.
+
+## 0.38.5-alpha
+
+- Shrink the Wasm ([ADR-0071](docs/adr/0071-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.
+- Fix `npm run asset-size`, which did not copy the recipes in `assets/`. A test now builds the page from its copy.
+- The generated content is byte for byte the same.
+- The page shrinks by 756 bytes to 59,934.
 
 ## 0.38.4-alpha
 

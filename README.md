@@ -147,10 +147,10 @@ compression and inlining make the breakdown approximate. See
 | Part | Raw bytes | Compressed |
 |---|---:|---:|
 | HTML + boot script | 764 | 764 |
-| JS + shaders | 52,881 | 22,138 |
-| wasm | 69,645 | 36,025 |
-| Payload (JS + wasm together) | 122,529 | 59,938 |
-| **dist/index.html** | | **60,702 (61.7% of the budget)** |
+| JS + shaders | 52,440 | 22,021 |
+| wasm | 69,556 | 35,572 |
+| Payload (JS + wasm together) | 121,999 | 59,512 |
+| **dist/index.html** | | **60,276 (61.3% of the budget)** |
 
 For the first comparison, save the base revision's packed page outside `dist/` because it
 does not have a JSON report yet. Keep Node, rustup, npm dependencies and build options the
@@ -359,6 +359,7 @@ src/render.js       WebGL shader and post-process helpers
 src/shaders/        vertex and fragment shaders, and the lighting they share
 tools/build.mjs     compile, minify, compress, pack into dist/index.html
 tools/glsl-min.mjs  standalone GLSL minifier used by the build
+tools/wasm.mjs      wasm-opt passes and short export names
 tools/weapon-finishes.mjs  weapon finishes and grooves from JSON to GLSL
 tools/serve.mjs     local server
 tools/shot.mjs      headless browser screenshots

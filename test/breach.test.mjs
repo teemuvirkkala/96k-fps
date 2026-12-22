@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+import {readable} from './page.mjs';
 import {readLayout} from '../tools/layout.mjs';
 import {frameOf} from './frame.mjs';
 // Shot profiles from the recipes: [damage, piercing].
@@ -18,8 +19,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason == 'build-script-executed');
   const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
-  assert.match(rooms, /BREACH_ARMOR: u32 = 3;/);
-  assert.match(rooms, /BREACH_DAMAGE: u32 = 0;/);
+  assert.match(rooms, /kind: Slab, hp: 300, armor: 3,/);
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
   const wasm = readFileSync(target + '/wasm32-unknown-unknown/release/game.wasm');
   const e = new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports;
@@ -94,7 +94,7 @@ test('the default bay door starts at 200 HP: one heavy or two charged hits break
   const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
   const payload = inflateRawSync(html.subarray(html.length - n));
   const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-  const e = new WebAssembly.Instance(new WebAssembly.Module(payload.subarray(3 + js))).exports;
+  const e = new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports;
   for (const [shot, hits] of [[HEAVY, 1], [CHARGED, 2]]) {
     const count = e.init();
     const f = frameOf(e);

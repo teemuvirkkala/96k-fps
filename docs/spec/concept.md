@@ -50,8 +50,8 @@ single short level?
   of JavaScript and saves roughly 10–20% of the payload. That pays for itself once the payload is
   over about 20 KB, so at 96 KB it is worth it.
 - **Toolchains add bloat.** Emscripten's runtime and Rust's standard library are too heavy.
-  Use `no_std` Rust, then `wasm-opt -Oz`. Prefer small shared functions to
-  inlining and keep data in tables, because that compresses better.
+  Use `no_std` Rust, then `wasm-opt` ([ADR-0071](../adr/0071-smaller-wasm.md)). Prefer small
+  shared functions to inlining and keep data in tables, because that compresses better.
 
 ## Rough budget
 
@@ -112,7 +112,7 @@ memory. JavaScript reads those buffers through typed arrays and updates GPU reso
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 `src/game.js` makes every gameplay call, `src/renderer.js` only reads that memory, and
 values that two languages need are literals in `src/layout.rs`
-([ADR-0071](../adr/0071-shared-constants.md)).
+([ADR-0073](../adr/0073-shared-constants.md)).
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
@@ -246,10 +246,12 @@ Start at 30. Fire Longrail: 27 energy, 9 shown. Fire the launcher: 12 energy,
 Power charge: 2 shown. Another charge is refused; two standard shots empty the
 pool and start cooling.
 
-Targets have hit points and an armor rating. A shot whose piercing is below the
-armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
+Crates, lamps, doors and pickups are entities in one fixed table in Rust
+([ADR-0072](../adr/0072-entity-table.md)). The host states the hit points and armor
+of each. A shot whose piercing is below the armor deals nothing. Fresh doors have 300 HP, armor 2 or 3 when reinforced. Three
 High Power hits or two launcher hits break a normal door. Only the launcher pierces a
-reinforced one. Cargo and light fixtures have 100 HP and armor 2.
+reinforced one. Cargo and light fixtures have 100 HP and armor 2,
+and a map can give each breakable crate its own.
 
 **Composition**
 
@@ -335,7 +337,8 @@ candidate with the same toolchain and production settings. Report both byte coun
 (98,304 bytes), including the loader.
 
 The [packer](../../tools/build.mjs) minifies the shaders
-([ADR-0065](../adr/0065-glsl-minifier.md)), then compresses JavaScript, inlined shaders and Wasm
+([ADR-0065](../adr/0065-glsl-minifier.md)), optimises the Wasm and shortens its export names
+([ADR-0071](../adr/0071-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
 together. Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of
 new exports and JavaScript glue in the comparison. If both versions meet the requirements,

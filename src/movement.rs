@@ -306,7 +306,7 @@ mod level {
 
     #[test]
     fn level_surfaces_respect_the_limits() {
-        let s = &mut *unsafe { Box::<crate::State>::new_zeroed().assume_init() };
+        let s = &mut *crate::State::fresh();
         s.rebuild();
         let c = &s.collision;
         assert!(c.support[..c.nsupport].iter().all(walkable));
@@ -341,9 +341,9 @@ mod level {
 
     #[test]
     fn walls_from_level_data_keep_the_player_inside() {
-        let s = &mut *unsafe { Box::<crate::State>::new_zeroed().assume_init() };
+        let s = &mut *crate::State::fresh();
         // Breach the door so the walk reaches the chain and the terminal.
-        s.destroyed = 1 << crate::FIXED_DOOR;
+        s.raze(1 << crate::FIXED_DOOR);
         s.rebuild();
         let open = s.collision.lift;
         let (mut seed, mut far) = (7u32, 0f32);

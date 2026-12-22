@@ -19,6 +19,7 @@ unsafe extern "C" {
 mod audio;
 mod gameplay;
 mod encode;
+mod entity;
 mod weapon_mesh;
 mod geometry;
 #[allow(dead_code)]
@@ -41,6 +42,7 @@ mod preview;
 #[cfg(feature = "bench")]
 mod bench;
 
+use entity::{Entity, Kind, DOOR};
 use geometry::*;
 use layout::*;
 use lighting::*;
@@ -97,7 +99,7 @@ impl Materials {
 // Keep static storage zeroed so the linker can omit the large buffers.
 // An initial value for even one field would put the whole struct in the file.
 struct Door {
-    lift: f32,
+    lift: f32, // progress from closed at 0 to open at 1
     opening: bool,
 }
 
@@ -109,7 +111,7 @@ const PROFILE_POINTS: usize = 64;
 
 struct Mesh {
     verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
-    targets: [(usize, usize); TARGETS], // triangle ranges for destructible objects
+    targets: [(usize, usize); TARGETS], // each entity's triangles, empty without any
     nv: usize,
     bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/ray.rs
     pr: [Pt; PROFILE_POINTS],
@@ -170,16 +172,13 @@ struct FrameOutput {
 struct State {
     player: Player,
     door: Door,
-    destroyed: u32, // one bit per mesh target
-    broken: u32, // one bit per light, including vaporized fixtures
+    entities: [Entity; entity::MAX], // ENTITIES in play, then unused ones
     mesh: Mesh,
     collision: Collision,
     lighting: Lighting,
     materials: Materials,
     frame: FrameOutput,
-    boost_collected: bool,
     boost_time: f32,
-    hp: [u32; TARGETS], // hit points left per mesh target
     // The viewport that places the muzzle (see aim_pose).
     aspect: f32,
     narrow: bool,
@@ -197,8 +196,7 @@ static mut STATE: State = State {
         lift: 0.,
         opening: false,
     },
-    destroyed: 0,
-    broken: 0,
+    entities: [Entity::NONE; entity::MAX],
     mesh: Mesh {
         verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
         targets: [(0, 0); TARGETS],
@@ -259,25 +257,45 @@ static mut STATE: State = State {
         values: [0.; FRAME_LEN],
         time: 0.,
     },
-    boost_collected: false,
     boost_time: 0.,
-    hp: [0; TARGETS],
     aspect: 0.,
     narrow: false,
 };
 
-const DOOR_HP: u32 = 300;
-
-/// Hit points and armor rating of a fresh target: doors take 300, cargo and
-/// light fixtures 100. Only the fixed door's armor comes from level data.
-fn durability(id: usize) -> (u32, u32) {
-    if id == FIXED_DOOR {
-        (DOOR_HP, BREACH_ARMOR)
-    } else if id == LIFT {
-        (DOOR_HP, 2)
-    } else {
-        (100, 2)
+impl State {
+    /// Put every entity back as the level data states it.
+    fn spawn(&mut self) {
+        for (e, s) in self.entities.iter_mut().zip(&ENTITIES) {
+            *e = Entity::new(s);
+        }
     }
+
+    /// A new game's entities, with no world built yet.
+    #[cfg(test)]
+    fn fresh() -> Box<State> {
+        // SAFETY: every field is valid as zeros.
+        let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        s.spawn();
+        s
+    }
+
+    /// Destroy exactly the entities in `mask`, one bit each.
+    #[cfg(test)]
+    fn raze(&mut self, mask: u64) {
+        for (i, e) in self.entities.iter_mut().enumerate() {
+            e.hp = if mask >> i & 1 != 0 { 0 } else { ENTITIES.get(i).map_or(0, |s| s.hp) };
+        }
+    }
+}
+
+/// Whether light `i` has been shot out. The terminal's lights cannot be.
+fn dark(entities: &[Entity], i: usize) -> bool {
+    i < BREAKABLE && entities[LIGHT + i].state != 0
+}
+
+/// Damage to a door as the shader draws its cracks: units of 100 hit points.
+fn cracks(hp: u16) -> f32 {
+    (DOOR.hp - hp) as f32 / 100.
 }
 
 static mut WEAPON: gameplay::Weapon = gameplay::Weapon::new();
@@ -340,20 +358,15 @@ pub extern "C" fn init(size: i32) -> i32 {
     s.player.yaw = 0.;
     s.player.pitch = 0.;
     s.frame.time = 0.;
-    s.boost_collected = false;
     s.boost_time = 0.;
     s.door.lift = 0.;
     s.door.opening = false;
-    s.destroyed = 0;
-    s.broken = 0;
+    s.spawn();
     s.frame.values.fill(0.);
-    for id in 0..TARGETS {
-        s.hp[id] = durability(id).0;
-    }
-    // Level data states any damage the fixed door starts with.
-    s.hp[FIXED_DOOR] -= BREACH_DAMAGE;
-    if BREACH_DAMAGE > 0 {
-        s.frame.values[DOOR_DAMAGE + 1] = BREACH_DAMAGE as f32 / 100.;
+    // The bay door may start damaged.
+    let hp = ENTITIES[FIXED_DOOR].hp;
+    if hp < DOOR.hp {
+        s.frame.values[DOOR_DAMAGE + 1] = cracks(hp);
         s.frame.values[DOOR_ORIGINS + 2] = -0.32;
         s.frame.values[DOOR_ORIGINS + 3] = 1.65;
     }
@@ -594,9 +607,11 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
     }
     for (id, &(start, end)) in s.mesh.targets.iter().enumerate() {
         if start <= hit && hit < end {
-            if (LIGHT..LIFT).contains(&id) {
+            let e = &mut s.entities[id];
+            if e.kind == Kind::Lamp {
+                // Any hit darkens a lamp, whatever its armor.
+                e.state = 1;
                 let i = id - LIGHT;
-                s.broken |= 1 << i;
                 for (k, slot) in s.lighting.slots.iter().enumerate() {
                     if slot.light == i {
                         s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + k * FRAME_ROW_STRIDE + 3] = 0.;
@@ -605,24 +620,25 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             }
             // Piercing below the target's armor deals nothing. No current
             // target has a head zone, so every hit counts as a body hit.
-            let dealt = shot.against(durability(id).1, false);
-            let before = s.hp[id];
+            let dealt = shot.against(e.armor as u32, false);
+            let before = e.hp;
             if dealt == 0 || before == 0 {
                 return 0;
             }
-            let left = before.saturating_sub(dealt);
-            s.hp[id] = left;
-            if id >= LIFT {
-                let door = id - LIFT;
+            let left = (before as u32).saturating_sub(dealt) as u16;
+            e.hp = left;
+            let lift = e.kind == Kind::Lift;
+            if lift || e.kind == Kind::Slab {
+                // The frame has two damage slots: the lift, then the slab.
+                let door = !lift as usize;
                 let frame = &mut s.frame.values;
-                if frame[DOOR_DAMAGE + door] == 0. {
+                if before == DOOR.hp {
                     let origin = DOOR_ORIGINS + 2 * door;
                     frame[origin] = frame[HIT_X];
-                    frame[origin + 1] = frame[HIT_Y] - if id == LIFT { frame[DOOR_HEIGHT] } else { 0. };
+                    frame[origin + 1] = frame[HIT_Y] - if lift { s.door.height() } else { 0. };
                 }
-                // The shader draws cracks in units of 100 hit points.
-                frame[DOOR_DAMAGE + door] = (DOOR_HP - left) as f32 / 100.;
-                if id == LIFT {
+                frame[DOOR_DAMAGE + door] = cracks(left);
+                if lift {
                     frame[DOOR_ACTION] = 0.;
                 }
             }
@@ -632,12 +648,10 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             }
             // Keep the removed triangles after the rebuilt mesh for the dissolve.
             // Stacked crates are emitted together, bottom first.
-            let mask = if id < LIGHT { DESTROY[id] } else { 1 << id };
-            let last = (mask.ilog2()) as usize;
+            let last = entity::destroy(&mut s.entities[..TARGETS], id);
             let stop = s.mesh.targets[last].1;
             let tail = s.mesh.nv - (stop - start);
             s.mesh.verts.copy_within(start..stop, tail);
-            s.destroyed |= mask;
             let changes = s.rebuild();
             s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as usize | changes) as f32;
             return s.mesh.nv as i32;
@@ -649,7 +663,8 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn broken_lights() -> u32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { (*(&raw const STATE)).broken }
+    let s = unsafe { &*(&raw const STATE) };
+    (0..BREAKABLE).map(|i| (dark(&s.entities, i) as u32) << i).sum()
 }
 
 /// Coordinate `axis` of light `i` in render metres, for the glass it sheds.
@@ -672,7 +687,8 @@ pub extern "C" fn mesh_count() -> usize {
 pub extern "C" fn interact() {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    if s.frame.values[DOOR_DAMAGE] == 0. {
+    // A damaged lift is stuck.
+    if s.entities[LIFT].hp == DOOR.hp {
         s.door.interact(&s.player, &s.collision.lift);
     }
 }
@@ -712,7 +728,8 @@ pub extern "C" fn frame(
     let s = unsafe { &mut *(&raw mut STATE) };
     let dt = mn(dt, 0.1);
     s.aspect = aspect;
-    let old_lift = s.frame.values[DOOR_HEIGHT];
+    let old_lift = s.door.height();
+    let stuck = s.entities[LIFT].hp < DOOR.hp;
     s.frame.values[WORLD_CHANGES] = 0.;
     if cfg!(feature = "diagnostics") {
         // Capture interprets the four input axes as an absolute pose, with the
@@ -736,22 +753,25 @@ pub extern "C" fn frame(
         let speed = if s.boost_time > 0. { 6.75 } else { 4.5 };
         let k = speed * dt / if l > 1. { sqr(l) } else { 1. };
         // Reverse if someone enters the closing door's travel.
-        if s.frame.values[DOOR_DAMAGE] == 0. {
+        if !stuck {
             s.door.advance(&s.player, &s.collision.lift, dt);
         }
         // The slab's solid rises with it before the move, so the body passes
         // once the underside clears its head.
-        let lift = smooth(s.door.lift) * LIFT_HEIGHT;
+        let lift = s.door.height();
         let c = &mut s.collision;
         if c.moving < c.nsolid {
             let r = c.lift;
             c.solid[c.moving] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
         }
         s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], dt);
-        if TERMINAL && !s.boost_collected && s.player.touches_boost() {
-            s.boost_collected = true;
-            s.boost_time = 20.;
-            s.frame.values[WORLD_CHANGES] = s.rebuild() as f32;
+        for id in 0..TARGETS {
+            let e = &mut s.entities[id];
+            if e.kind == Kind::Boost && e.state == 0 && s.player.touches_boost(e.at) {
+                e.state = 1;
+                s.boost_time = 20.;
+                s.frame.values[WORLD_CHANGES] = s.rebuild() as f32;
+            }
         }
     }
     let [ex, ey, ez] = s.player.eye();
@@ -759,11 +779,12 @@ pub extern "C" fn frame(
     s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
     let forward = [view[3], view[7], view[11]];
     let t = s.frame.time;
-    s.frame.values[DOOR_HEIGHT] = smooth(s.door.lift) * LIFT_HEIGHT;
-    if old_lift != s.frame.values[DOOR_HEIGHT] {
+    let lift = s.door.height();
+    s.frame.values[DOOR_HEIGHT] = lift;
+    if old_lift != lift {
         s.frame.values[WORLD_CHANGES] = (s.frame.values[WORLD_CHANGES] as u32 | LIFT_MOVED as u32) as f32;
     }
-    s.frame.values[DOOR_ACTION] = if s.frame.values[DOOR_DAMAGE] > 0. || !s.player.in_reach(&s.collision.lift) {
+    s.frame.values[DOOR_ACTION] = if stuck || !s.player.in_reach(&s.collision.lift) {
         0.
     } else if s.door.opening {
         -1.
@@ -784,7 +805,7 @@ pub extern "C" fn frame(
     let mut live = [1.; LIGHTS.len()];
     for i in 0..LIGHTS.len() {
         // A failing tube goes dark in bursts, panel and light together.
-        if s.broken & (1 << i) != 0 || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
+        if dark(&s.entities, i) || i == 3 && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
             live[i] = 0.;
         }
         if i < BAKE_PARTS - 1 {
@@ -820,7 +841,7 @@ pub extern "C" fn frame(
             for (r, row) in rows.iter().enumerate() {
                 fr[clips + b * 12 + r * 4..][..4].copy_from_slice(row);
             }
-            fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, (s.broken >> i & 1) as f32, i as f32]);
+            fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, dark(&s.entities, i) as u8 as f32, i as f32]);
         }
     }
     // Bounce light follows the panels that light it: sum the bake's parts
