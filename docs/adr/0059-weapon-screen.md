@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted. The frame cost on a real phone is open.
+Accepted. The frame cost on a real phone is open. Since
+[ADR-0066](0066-weapon-data-on-the-host.md) the cuts are recipe data and the
+build takes the screen centres from the display blocks.
 
 ## Context
 

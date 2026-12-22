@@ -269,7 +269,9 @@ owns trigger acceptance, timing and energy.
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber fixed metallic-roughness responses while keeping broad
 surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). It is drawn in
+remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
+carved grooves are [recipe data](../../assets/weapons/finishes.json)
+([ADR-0066](../adr/0066-weapon-data-on-the-host.md)). It is drawn in
 the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Its cost on a real phone

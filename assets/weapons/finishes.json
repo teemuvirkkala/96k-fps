@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "finishes": {
+    "0": {"color": [0.063, 0.11, 0.118], "metalness": 0.9, "roughness": 0.28},
+    "1": {"color": [0.161, 0.247, 0.259], "metalness": 1, "roughness": 0.2},
+    "2": {"color": [0.181, 0.296, 0.301], "metalness": 0.9, "roughness": 0.28},
+    "3": {"color": [0.038, 0.066, 0.071], "metalness": 0, "roughness": 0.78},
+    "4": {"color": [0.78, 0.439, 0.212], "metalness": 1, "roughness": 0.24},
+    "5": {"color": [0.208, 0.443, 0.424], "metalness": 0, "roughness": 0.58},
+    "8": {"color": [0, 0, 0], "metalness": 0, "roughness": 0.06},
+    "9": {"color": [0.063, 0.11, 0.118], "metalness": 0, "roughness": 0.45}
+  },
+  "carvings": [
+    {
+      "face": "back", "material": 2, "x": [null, -1.2], "y": [0.88, null],
+      "grooves": [{"center": [0, 0.965], "half": [0.262, 0.03], "radius": 0.03, "width": 0.012}],
+      "screws": [{"center": [0, 0.958], "offset": [0.315, 0], "radius": 0.03}]
+    },
+    {
+      "face": "top", "x": [null, -1.2], "y": [null, 0.45],
+      "grooves": [{"center": [-1.7, 0], "half": [0.47, 0.165], "radius": 0.04, "width": 0.013}],
+      "screws": [{"center": [-1.75, 0], "offset": [0.3, 0.23], "radius": 0.028}]
+    },
+    {
+      "face": "top", "x": [-1.36, -1.16], "y": [0.77, 0.9],
+      "grooves": [{"center": [-1.3, 0], "half": [0.014, 0.24], "radius": 0.014, "width": 0.014}],
+      "screws": [{"center": [-1.3, 0], "offset": [0, 0.31], "radius": 0.026}]
+    },
+    {
+      "face": "top", "x": [-1.36, -1.16], "y": [0.9, 1.03],
+      "grooves": [{"center": [-1.22, 0], "half": [0.014, 0.24], "radius": 0.014, "width": 0.014}],
+      "screws": [{"center": [-1.22, 0], "offset": [0, 0.31], "radius": 0.026}]
+    },
+    {
+      "face": "side", "material": 1, "x": [null, 0.95], "z": [0.5, null],
+      "grooves": [{"center": [0.58, 0.02], "half": [0.2, 0.11], "radius": 0.04, "width": 0.014}]
+    }
+  ]
+}

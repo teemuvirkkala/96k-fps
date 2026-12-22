@@ -3,7 +3,9 @@
 Accepted for [#127](https://github.com/teemuvirkkala/96k-fps/issues/127).
 Supersedes the hand-maintained join and browser mesh generation in
 [ADR-0031](0031-weapon-table.md). The [one-gun rules](../spec/concept.md#one-gun-and-its-attachments)
-still govern energy and switching.
+still govern energy and switching. Since
+[ADR-0066](0066-weapon-data-on-the-host.md) the page no longer validates its
+embedded stream at load.
 
 ## Decision
 

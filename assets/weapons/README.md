@@ -46,13 +46,25 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   are bored, with the glass (material 8) sunk inside them. All glass must
   share one axis along X: the build passes it to `gun.frag`
   ([ADR-0057](../../docs/adr/0057-recessed-scope-glass.md)). Material 9 is a
-  screen: `gun.frag` holds the centres of the two display blocks, so move both
-  together ([ADR-0059](../../docs/adr/0059-weapon-screen.md)). A repeat is
+  screen: one centred block faces the player and one sits on the left flank.
+  The build passes their centres to `gun.frag`
+  ([ADR-0059](../../docs/adr/0059-weapon-screen.md)). A repeat is
   `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
   bevels or tubes, starting at offset zero. A ring is
   `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.
   A screw is `["screw", x, y, z, radius]`: a hex socket screw on a side face,
   pointing away from z = 0. The host expands it to three tubes.
+- [finishes.json](finishes.json) gives each material its display `color`,
+  `metalness` and `roughness` (0 to 1). Materials 6 and 7 only glow, so they
+  have none. `carvings` cuts grooves and screw heads into flat faces without
+  geometry. `face` is `back`, `top` or `side` (both flanks). `material` and the
+  `x`, `y` and `z` ranges choose the surfaces that carry it: `null` leaves an
+  end open, and `z` is the distance from the centre plane. Points are in base
+  coordinates, before warps, across and up the face: z, y on the back, x, z on
+  top and x, y on the sides. A groove runs along a rounded box with `center`,
+  `half` size, corner `radius` and half-`width`. A screw's `offset` repeats it
+  on both sides of its `center`. Carvings do not move with a part: move both
+  ([ADR-0066](../../docs/adr/0066-weapon-data-on-the-host.md)).
 - [Longrail](longrail.json) applies ordered warps to the base, then mounts
   an optic and brake. Each mount selects an existing builder by name and
   supplies its parameters. Coordinates are forward, up and left in 10 cm
