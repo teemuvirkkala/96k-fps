@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.46.1-alpha
+
+- Each level's lights ship as one packed stream that Rust unpacks at load (#227, [ADR-0083](docs/adr/0083-lights-as-recipes.md)). The page still has one level. The build names the level that has too many lights.
+- The generated content is byte for byte the same, and so are the lights in every frame.
+- The page grows by 120 bytes to 64,192.
+
 ## 0.46.0-alpha
 
 - The starting corridor's four lamps and the service bay's are a recipe, `assets/maps/lights/start.json` (#227, [ADR-0083](docs/adr/0083-lights-as-recipes.md)). Every lamp of the level can now be edited in JSON.

@@ -176,7 +176,8 @@ budgets with it. Everything past the service bay is one map file,
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The starting corridor and
 service bay are still hand-written and move into it in later steps
 ([ADR-0078](../adr/0078-level-map-file.md)). Its lights and their probes
-light the page ([ADR-0064](../adr/0064-one-light-table.md)). Contact is not in
+light the page ([ADR-0064](../adr/0064-one-light-table.md)), packed as one stream per
+level ([ADR-0083](../adr/0083-lights-as-recipes.md)). Contact is not in
 the page yet.
 
 ### Procedural asset target

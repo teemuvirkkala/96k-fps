@@ -19,6 +19,7 @@ fn main() {
         "structure",
         "entity",
         "lights",
+        "light_pack",
         "lamps",
         "limits",
         "validate",
@@ -125,7 +126,11 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let (source, boxes, end) = rooms::generate_with(&rooms::level(), &catalog.start, &level);
+    let rooms::Generated { mut source, lights, boxes, end } = rooms::generate_with(&rooms::level(), &catalog.start, &level);
+    // Each level's lights, packed (#227). The page has one level so far.
+    let stream = out.join("level.lights");
+    std::fs::write(&stream, lights).unwrap();
+    source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
     // slots and each box past the first.

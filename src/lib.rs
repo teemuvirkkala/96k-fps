@@ -30,6 +30,7 @@ mod layout {
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
 mod lights;
+mod light_pack;
 mod materials;
 mod math;
 mod movement;
@@ -140,7 +141,8 @@ struct Lighting {
     prev: [Grid; BAKE_PARTS],
     on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
     slots: [Slot; SLOTS],
-    lamps: [Vec3; LIGHTS.len()], // each diffuser's glow (PTR_LAMPS)
+    level: Level, // hosts, lights and clip boxes, unpacked by spawn()
+    lamps: [Vec3; MAX_LIGHTS], // each diffuser's glow (PTR_LAMPS)
     fill: Fill, // the terminal's bounce light (PTR_FILL)
 }
 
@@ -243,7 +245,8 @@ static mut STATE: State = State {
         prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         on: [0.; BAKE_PARTS - 1],
         slots: [NO_LIGHT; SLOTS],
-        lamps: [[0.; 3]; LIGHTS.len()],
+        level: Level::EMPTY,
+        lamps: [[0.; 3]; MAX_LIGHTS],
         fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
     },
     materials: Materials {
@@ -278,8 +281,9 @@ static mut STATE: State = State {
 };
 
 impl State {
-    /// Put every entity back as the level data states it.
+    /// Put the lights and every entity back as the level data states them.
     fn spawn(&mut self) {
+        self.lighting.level.unpack(LEVELS[0]);
         for (e, s) in self.entities.iter_mut().zip(&ENTITIES) {
             *e = Entity::new(s);
         }
@@ -400,7 +404,7 @@ pub extern "C" fn init(size: i32) -> i32 {
         s.lighting.gather(b != 0, &s.materials.mean);
     }
     s.lighting.combine([1.; BAKE_PARTS - 1]);
-    bake_fill(&mut s.lighting.fill);
+    bake_fill(&mut s.lighting.fill, &s.lighting.level);
     s.lighting.slots = [NO_LIGHT; SLOTS];
     s.mesh.nv as i32
 }
@@ -758,7 +762,8 @@ pub extern "C" fn broken_lights() -> u32 {
 /// Coordinate `axis` of light `i` in render metres, for the glass it sheds.
 #[unsafe(no_mangle)]
 pub extern "C" fn light_at(i: usize, axis: usize) -> f32 {
-    lpos(i)[axis]
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    lpos(unsafe { &(&(*(&raw const STATE)).lighting.level.lights)[i] })[axis]
 }
 
 #[unsafe(no_mangle)]
@@ -912,18 +917,18 @@ impl State {
         fr[FRAME_EYE_START + 3] = t;
         // Each lamp's diffuser glows with its own tint, squared to keep its hue
         // through ACES, at its live power.
-        let mut live = [1.; LIGHTS.len()];
-        for i in 0..LIGHTS.len() {
+        let mut live = [1.; MAX_LIGHTS];
+        for (i, l) in s.lighting.level.lights.iter().enumerate() {
             // A failing tube goes dark in bursts, panel and light together.
-            if dark(&s.entities, i) || LIGHTS[i].flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
+            if dark(&s.entities, i) || l.flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
                 live[i] = 0.;
             }
             if i < BAKE_PARTS - 1 {
                 on[i] = live[i];
             }
-            let tint = LIGHTS[i].tint();
+            let tint = l.tint();
             for j in 0..3 {
-                s.lighting.lamps[i][j] = tint[j] * tint[j] * steady(i) * live[i] / lights::OUTPUT;
+                s.lighting.lamps[i][j] = tint[j] * tint[j] * steady(l) * live[i] / lights::OUTPUT;
             }
         }
         // Two equal banks of vec4s: position/radius, then color/intensity. Then
@@ -934,25 +939,25 @@ impl State {
             let color = pos + BANK;
             let clips = FRAME_CLIP_START + k * CLIP_BOXES * 12;
             let i = slot.light;
-            if i >= LIGHTS.len() {
+            if i >= MAX_LIGHTS {
                 // An empty slot: dark, with a radius to divide by.
                 fr[pos + 3] = 1.;
                 fr[color + 3] = 0.;
                 fr[clips + 11] = -1.;
                 continue;
             }
-            let (p, tint) = (lpos(i), LIGHTS[i].tint());
+            let l = &s.lighting.level.lights[i];
+            let (p, tint) = (lpos(l), l.tint());
             for j in 0..3 {
                 fr[pos + j] = p[j];
                 fr[color + j] = tint[j];
             }
-            fr[pos + 3] = radius(i);
-            fr[color + 3] = steady(i) * live[i] * slot.fade;
-            for (b, (rows, floor)) in CLIPS[i].iter().enumerate() {
-                for (r, row) in rows.iter().enumerate() {
-                    fr[clips + b * 12 + r * 4..][..4].copy_from_slice(row);
-                }
-                fr[clips + b * 12 + 8..][..4].copy_from_slice(&[*floor, LIGHTS[i].shadow as u8 as f32, dark(&s.entities, i) as u8 as f32, i as f32]);
+            fr[pos + 3] = radius(l);
+            fr[color + 3] = steady(l) * live[i] * slot.fade;
+            for (b, rows) in s.lighting.level.clips[i].iter().enumerate() {
+                let out = &mut fr[clips + b * 12..][..12];
+                out.copy_from_slice(rows);
+                out[10] = dark(&s.entities, i) as u8 as f32;
             }
         }
         // Bounce light follows the panels that light it: sum the bake's parts

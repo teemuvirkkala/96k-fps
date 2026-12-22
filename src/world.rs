@@ -23,7 +23,6 @@ use entity::Spawn;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
-use lights::{Host, Light};
 use structure::Part;
 
 use recipe::Extrusion;
@@ -144,7 +143,7 @@ impl State {
         }
         self.cuboid(-4., -0.1, SERVICE_START, 4., 0., -RZ, -1, -1, 0, 0);
         self.cuboid(-4., 4.6, SERVICE_START, 4., 4.7, -12.4, -1, 2, -1, 0);
-        let [x, _, z] = lpos(4);
+        let [x, _, z] = lpos(&self.lighting.level.lights[4]);
         self.target(LIGHT + 4, 2, LAMP + 4, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.6, z + 0.35, FIT);
         // The map's boosts (#156), drawn where frame() collects them.
         for id in 0..TARGETS {
@@ -230,7 +229,7 @@ impl State {
         }
         for i in 0..4 {
             // light fixtures, hung from the vault
-            let [x, _, z] = lpos(i);
+            let [x, _, z] = lpos(&self.lighting.level.lights[i]);
             self.target(LIGHT + i, 2, LAMP + i as i32, x - 0.7, 4.4, z - 0.35, x + 0.7, 4.5, z + 0.35, FIT);
             self.cuboid(
                 x - 0.6,

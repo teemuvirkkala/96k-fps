@@ -1,4 +1,5 @@
 use crate::*;
+use lights::Light;
 
 // ---------------------------------------------------------------- bounce light
 //
@@ -21,18 +22,30 @@ pub(super) type Vec3 = [f32; 3];
 const ORG: Vec3 = [PROBE_AT_X, PROBE_AT_Y, PROBE_AT_Z];
 const STP: Vec3 = [PROBE_STEP_X, PROBE_STEP_Y, PROBE_STEP_Z];
 
-// Every light of the page is a row of LIGHTS (src/lamps.rs): the corridor's
-// four panels, the bay's, then the map's, breakable ones first.
+// Every light of the level in play (src/light_pack.rs): the corridor's four
+// panels, the bay's, then the map's, breakable ones first.
+pub(super) type Level = light_pack::Level<MAX_HOSTS, MAX_LIGHTS, CLIP_BOXES>;
+
+/// The level the page starts with, for tests that need no world.
+#[cfg(test)]
+pub(super) fn shipped() -> &'static Level {
+    static LEVEL: std::sync::OnceLock<Level> = std::sync::OnceLock::new();
+    LEVEL.get_or_init(|| {
+        let mut level = Level::EMPTY;
+        level.unpack(LEVELS[0]);
+        level
+    })
+}
 
 // Bake the steady output. Only the live light and diffuser flicker.
-pub(super) fn steady(i: usize) -> f32 {
-    lights::OUTPUT * (LIGHTS[i].intensity as f32 / 100.)
+pub(super) fn steady(l: &Light) -> f32 {
+    lights::OUTPUT * (l.intensity as f32 / 100.)
 }
-pub(super) fn lpos(i: usize) -> Vec3 {
-    to_render(LIGHTS[i].at.map(|v| v as f32 / 100.))
+pub(super) fn lpos(l: &Light) -> Vec3 {
+    to_render(l.at.map(|v| v as f32 / 100.))
 }
-pub(super) fn radius(i: usize) -> f32 {
-    LIGHTS[i].radius as f32 / 100.
+pub(super) fn radius(l: &Light) -> f32 {
+    l.radius as f32 / 100.
 }
 
 // Panels 0-3 light the corridor's bounce; each gets its own part of the
@@ -40,23 +53,23 @@ pub(super) fn radius(i: usize) -> f32 {
 // live power by summing the parts (combine).
 pub(super) const BAKE_PARTS: usize = 5;
 
-// Add panel i's light as in room.frag, without shadows.
-fn direct(i: usize, h: &Vec3, n: &Vec3, out: &mut Vec3) {
-    let mut l = lpos(i);
+// Add a panel's light as in room.frag, without shadows.
+fn direct(light: &Light, h: &Vec3, n: &Vec3, out: &mut Vec3) {
+    let mut l = lpos(light);
     let mut d2 = 0.;
     for k in 0..3 {
         l[k] -= h[k];
         d2 += l[k] * l[k];
     }
-    let r = d2 / (radius(i) * radius(i));
+    let r = d2 / (radius(light) * radius(light));
     let d = sqr(d2);
     let mut nl = 0.;
     for k in 0..3 {
         nl += n[k] * l[k] / d;
     }
     let w = sat(1. - r * r);
-    let s = steady(i) * w * w / (d2 + 1.) * mx(l[1] / d, 0.) * mx(nl, 0.);
-    let tint = LIGHTS[i].tint();
+    let s = steady(light) * w * w / (d2 + 1.) * mx(l[1] / d, 0.) * mx(nl, 0.);
+    let tint = light.tint();
     for j in 0..3 {
         out[j] += s * tint[j];
     }
@@ -166,7 +179,7 @@ impl Lighting {
                         for (i, acc) in acc.iter_mut().enumerate() {
                             let mut e = [0.; 3];
                             if i < BAKE_PARTS - 1 {
-                                direct(i, &h, &n, &mut e);
+                                direct(&self.level.lights[i], &h, &n, &mut e);
                             }
                             if bounce {
                                 cube(&self.prev[i], &h, &n, &mut e);
@@ -222,10 +235,10 @@ pub(super) struct Slot {
 pub(super) const NO_LIGHT: Slot = Slot { light: EMPTY, fade: 0. };
 
 /// The host at gameplay point `p`, or the nearest one.
-fn host(p: [f32; 3]) -> usize {
+fn host(hosts: &[lights::Host], p: [f32; 3]) -> usize {
     let p = p.map(|v| (v * 100.) as i32);
     let mut best = (i64::MAX, 0);
-    for (h, host) in HOSTS.iter().enumerate() {
+    for (h, host) in hosts.iter().enumerate() {
         let d = lights::distance2(p, &host.volume);
         if d < best.0 {
             best = (d, h);
@@ -238,10 +251,10 @@ impl Lighting {
     /// Advance the slots by `dt` for feet at `feet` (gameplay), an eye at
     /// `eye` looking along `ahead` (render). `cut` skips the fades.
     pub(super) fn select(&mut self, feet: [f32; 3], eye: Vec3, ahead: Vec3, dt: f32, cut: bool) {
-        let h = host(feet);
+        let h = host(self.level.hosts(), feet);
         let mut want = 0u64;
         let mut count = 0;
-        for (i, l) in LIGHTS.iter().enumerate() {
+        for (i, l) in self.level.lights.iter().enumerate() {
             if l.cover >> h & 1 != 0 {
                 want |= 1 << i;
                 count += 1;
@@ -249,13 +262,13 @@ impl Lighting {
         }
         while count < SLOTS {
             let mut best = (0., EMPTY);
-            for (i, l) in LIGHTS.iter().enumerate() {
-                if l.cover & NEAR[h] == 0 || want >> i & 1 != 0 {
+            for (i, l) in self.level.lights.iter().enumerate() {
+                if l.cover & self.level.near[h] == 0 || want >> i & 1 != 0 {
                     continue;
                 }
-                let l = lpos(i);
-                let d = [l[0] - eye[0], l[1] - eye[1], l[2] - eye[2]];
-                let mut v = steady(i) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 1.);
+                let p = lpos(l);
+                let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
+                let mut v = steady(l) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 1.);
                 // Its pool of light lies behind the player.
                 if d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2] < -4. {
                     v *= 0.1;
@@ -291,7 +304,7 @@ impl Lighting {
         // A light without a free slot waits for one to fade out. Those that
         // reach the player's host go first.
         for own in [true, false] {
-            for (i, l) in LIGHTS.iter().enumerate() {
+            for (i, l) in self.level.lights.iter().enumerate() {
                 if want >> i & 1 != 0 && (l.cover >> h & 1 != 0) == own {
                     if let Some(s) = self.slots.iter_mut().find(|s| s.light == EMPTY) {
                         *s = Slot { light: i, fade: step };
@@ -316,10 +329,10 @@ pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
 const RETURNED: Vec3 = [0.0116, 0.0493, 0.0402];
 const REST_LIGHT: Vec3 = [0.0016, 0.0161, 0.0114];
 
-pub(super) fn bake_fill(fill: &mut Fill) {
+pub(super) fn bake_fill(fill: &mut Fill, level: &Level) {
     // The fourth value counts the pass that filled a probe, 0 while empty.
     *fill = [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
-    lights::plane(&HOSTS, &LIGHTS[BREAKABLE..], FILL_LEVELS.len(), FILL_AT, (FILL_COLS, FILL_ROWS), |l, x, y, _, _, c| {
+    lights::plane(level.hosts(), level.fixed(), FILL_LEVELS.len(), FILL_AT, (FILL_COLS, FILL_ROWS), |l, x, y, _, _, c| {
         let at = |k: usize| c[k] * RETURNED[k] + REST_LIGHT[k];
         fill[l][y][x] = [at(0), at(1), at(2), 1.];
     });
@@ -367,15 +380,16 @@ mod tests {
     fn lighting() -> Box<Lighting> {
         let mut l = unsafe { Box::<Lighting>::new_zeroed().assume_init() };
         l.slots = [NO_LIGHT; SLOTS];
+        l.level = shipped().clone();
         l
     }
 
     // The clip test of light.glsl at gameplay point `p`.
     fn inside(i: usize, p: [f32; 3]) -> f32 {
         let q = to_render(p);
-        CLIPS[i].iter().fold(0., |best, (rows, floor)| {
-            let w: f32 = [q[0], q[2], -q[0], -q[2]].iter().enumerate().map(|(k, v)| sat(v * rows[0][k] + rows[1][k])).product();
-            mx(best, if q[1] >= floor - 0.1 { w } else { 0. })
+        shipped().clips[i].iter().fold(0., |best, rows| {
+            let w: f32 = [q[0], q[2], -q[0], -q[2]].iter().enumerate().map(|(k, v)| sat(v * rows[k] + rows[k + 4])).product();
+            mx(best, if q[1] >= rows[8] - 0.1 { w } else { 0. })
         })
     }
 
@@ -394,20 +408,21 @@ mod tests {
 
     #[test]
     fn first_terminal_light_has_the_authored_place_and_power() {
-        let i = BREAKABLE;
-        assert_eq!((lpos(i), radius(i)), ([0., 4.3, -33.5], 9.));
-        assert!((steady(i) - 7.2).abs() < 1e-5);
-        assert_eq!(LIGHTS[i].tint(), [9. / 255., 124. / 255., 126. / 255.]);
-        assert_eq!(LIGHTS.len(), BREAKABLE + 20);
+        let l = &shipped().lights[BREAKABLE];
+        assert_eq!((lpos(l), radius(l)), ([0., 4.3, -33.5], 9.));
+        assert!((steady(l) - 7.2).abs() < 1e-5);
+        assert_eq!(l.tint(), [9. / 255., 124. / 255., 126. / 255.]);
+        assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 20, 20));
     }
 
     // A light shines fully in every host of its mask. Beyond them it spills at
     // most a metre through an open end, and never onto another floor.
     #[test]
     fn lights_stay_in_the_hosts_they_reach() {
-        for (i, l) in LIGHTS.iter().enumerate() {
-            let covered: Vec<_> = (0..HOSTS.len()).filter(|h| l.cover >> h & 1 != 0).collect();
-            for (h, host) in HOSTS.iter().enumerate() {
+        let hosts = shipped().hosts();
+        for (i, l) in shipped().lights.iter().enumerate() {
+            let covered: Vec<_> = (0..hosts.len()).filter(|h| l.cover >> h & 1 != 0).collect();
+            for (h, host) in hosts.iter().enumerate() {
                 for p in points(host) {
                     let w = inside(i, p);
                     if covered.contains(&h) {
@@ -417,7 +432,7 @@ mod tests {
                     let cm = p.map(|v| (v * 100.).round() as i32);
                     // Shadows bound a spill to its doorway; without them it
                     // must stay within a metre of a host the light reaches.
-                    let mut bounds = covered.iter().map(|&c| HOSTS[c].volume).collect::<Vec<_>>();
+                    let mut bounds = covered.iter().map(|&c| hosts[c].volume).collect::<Vec<_>>();
                     if l.shadow {
                         let side = |k: usize, f: fn(i32, i32) -> i32| bounds.iter().map(|v| v[k]).reduce(f).unwrap();
                         bounds = vec![[side(0, i32::min), side(1, i32::min), side(2, i32::min), side(3, i32::max), side(4, i32::max), side(5, i32::max)]];
@@ -432,7 +447,7 @@ mod tests {
         // The cargo hall, host 6, and the tunnels 4 m up beside it, 20 and 21:
         // the hall's lamps are lights 12 and 13, the tunnels' 26 and 27.
         for (i, h) in [(13, 20), (12, 21), (26, 6), (27, 6)] {
-            assert!(points(&HOSTS[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
+            assert!(points(&hosts[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
         }
     }
 
@@ -446,7 +461,7 @@ mod tests {
         l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
         assert!(l.slots.iter().all(|s| s.fade == 1.));
         // Steps each light has been short of full in a host it reaches.
-        let mut late = [0; LIGHTS.len()];
+        let mut late = [0; MAX_LIGHTS];
         for k in 0..340 {
             // North to the vault, then back.
             let (y, ahead) = if k < 170 { (30. + k as f32 * 0.225, -1.) } else { (68.25 - (k - 170) as f32 * 0.225, 1.) };
@@ -459,16 +474,60 @@ mod tests {
                     assert!((a.light == EMPTY || a.fade <= 0.1251) && b.fade <= 0.1251, "step {k}: {} to {}", a.light, b.light);
                 }
             }
-            for (i, light) in LIGHTS.iter().enumerate() {
+            for (i, light) in shipped().lights.iter().enumerate() {
                 assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
                 // A light is up when the player steps into its reach, or, in a
                 // room that needs every slot, once the lamp left behind has
                 // faded out and it has faded in (ADR-0081).
                 let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
-                late[i] = if light.cover >> host(at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
+                late[i] = if light.cover >> host(shipped().hosts(), at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
                 assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
             }
         }
+    }
+
+    // Any level fits these, so a second one can be loaded over the first.
+    type Roomy = light_pack::Level<64, 64, 4>;
+
+    fn unpacked(data: &[u8]) -> Box<Roomy> {
+        let mut level = Box::new(Roomy::EMPTY);
+        level.unpack(data);
+        level
+    }
+
+    // The page's unpacker against the host's table, for the shipped level and
+    // a second one (#227).
+    #[test]
+    fn every_level_unpacks_to_the_hosts_table() {
+        for t in crate::rooms::light_levels() {
+            let l = unpacked(&t.pack());
+            let n = t.lights.len();
+            assert_eq!((l.hosts().len(), l.fixed().len()), (t.hosts.len(), n - t.breakable));
+            for (a, b) in l.hosts().iter().zip(&t.hosts) {
+                assert_eq!((a.volume, a.level), (b.volume, b.level));
+            }
+            assert_eq!(l.near[..t.hosts.len()], t.near);
+            for (i, (a, b)) in l.lights.iter().zip(&t.lights).enumerate() {
+                assert_eq!((a.at, a.colour, a.intensity, a.radius), (b.at, b.colour, b.intensity, b.radius), "{} light {i}", t.id);
+                assert_eq!((a.shadow, a.flicker, a.host, a.cover), (b.shadow, b.flicker, b.host, b.cover), "{} light {i}", t.id);
+                let boxes = &t.clips[i];
+                for (k, rows) in l.clips[i].iter().enumerate() {
+                    assert_eq!(*rows, boxes[k.min(boxes.len() - 1)].rows(b.shadow, i), "{} light {i} box {k}", t.id);
+                }
+            }
+            assert!(l.lights[n..].iter().all(|l| l.cover == 0 && l.intensity == 0));
+        }
+    }
+
+    #[test]
+    fn a_level_loads_over_another() {
+        let [first, second] = crate::rooms::light_levels().map(|t| t.pack());
+        let alone = unpacked(&first);
+        let mut level = unpacked(&second);
+        assert!(level != alone);
+        level.unpack(&first);
+        assert!(level == alone);
+        assert_eq!(first, LEVELS[0]);
     }
 
     // The terminal's shadows match the corridor's (ADR-0081): dark teal under
@@ -476,7 +535,7 @@ mod tests {
     #[test]
     fn bounce_light_matches_the_corridor() {
         let mut fill = Box::new([[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()]);
-        bake_fill(&mut fill);
+        bake_fill(&mut fill, shipped());
         for c in fill.iter().flatten().flatten() {
             assert!(c[3] > 0. && c[0] >= REST_LIGHT[0], "every probe holds light");
             // At most twice the corridor's brightest probes at head height.
