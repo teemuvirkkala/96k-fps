@@ -73,6 +73,7 @@
 | [ADR-0069](0069-shots-leave-at-the-press.md) | Fire a shot from the aim at its timestamp and time cooldowns from it | Accepted; not checked on a real phone |
 | [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 | [ADR-0071](0071-smaller-wasm.md) | Flatten the Wasm before optimising it and shorten its export names | Accepted; not checked on a real phone |
+| [ADR-0072](0072-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; real-phone cost is open |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it.

@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.39.0-alpha
+
+- Dark steel and pipes show brushed streaks, scratches and hard-edged wear instead of cloudy reflections ([ADR-0072](docs/adr/0072-sharp-metal-finish.md)). `room.frag` works them out per pixel, so they are equally sharp at every texture size. Phones are not measured.
+- The generated content is byte for byte the same.
+- The page grows by 476 bytes to 60,410.
+
 ## 0.38.5-alpha
 
 - Shrink the Wasm ([ADR-0071](docs/adr/0071-smaller-wasm.md)): flatten it before `wasm-opt -Oz` and give its exports one-letter names in the page. `dist/game.wasm` and the diagnostics build keep the readable names.
