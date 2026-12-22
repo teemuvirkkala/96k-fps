@@ -5,7 +5,7 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 
 **[Play it](https://teemuvirkkala.github.io/96k-fps/)** in a desktop browser or on an Android phone.
 
-<img src="docs/views/play.webp" alt="The starting corridor and the Splitrail" width="480">
+<img src="docs/views/corridor.webp" alt="The starting corridor" width="480">
 
 ## How it works
 
