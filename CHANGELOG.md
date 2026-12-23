@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.50.1-alpha
+
+- Only what shows is shaded. The level and the gun lay down their depth first, so rooms behind walls and the gun's hidden parts no longer cost pixels ([ADR-0091](docs/adr/0091-depth-first.md)). In software rendering a frame takes 31 to 48% less time. Phones are not measured; `#nodepth` in the address turns it off to compare.
+- The door and lift indicators keep their colour under a lamp. The damaged bay door's red strip turned white as the player came closer.
+- The page grows by 213 bytes to 71,648.
+
 ## 0.50.0-alpha
 
 - The first enemy: a cable crawler in the cargo hall that warns with three pulses, charges in a straight line and then stands still (#273, [ADR-0090](docs/adr/0090-simulated-enemies.md)). How to fight it is in [docs/playing.md](docs/playing.md#the-cable-crawler).

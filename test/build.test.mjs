@@ -564,7 +564,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(arrays, [[9, 256], [9, 256]]);
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
-  assert.equal(gunDraws, 1);
+  assert.equal(gunDraws, 2, 'the weapon draws its depth, then its shading (ADR-0091)');
   // The crawler's four parts draw its whole model once, in the colour pass only.
   assert.equal(crawlerDraws.length, 4);
   assert.equal(crawlerDraws.reduce((end, [first, count]) => (assert.equal(first, end), end + count), 0) * 9, model.length);

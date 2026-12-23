@@ -309,7 +309,9 @@ carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
 the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
-([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Its cost on a real phone
+([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
+its depth first, so that only what shows is shaded
+([ADR-0091](../adr/0091-depth-first.md)). Its cost on a real phone
 is still open. Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap

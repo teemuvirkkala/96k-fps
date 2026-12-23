@@ -38,6 +38,11 @@ test('the issue\'s example keeps its meaning', () => {
   'void main(){float $e=$f(1.-facing);vec3 $c=vec3(0);$c+=$e*tint;o=vec4($c,1);}', 'x');
 });
 
+test('an invariant built-in is declared as written', () => {
+  assert.equal(one('in vec3 p;\ninvariant gl_Position; // for two programs\nvoid main(){gl_Position=vec4(p,1.);}'),
+    'in vec3 p;invariant gl_Position;void main(){gl_Position=vec4(p,1);}');
+});
+
 test('numbers get their shortest exact spelling', () => {
   for (const [from, to] of [['0.063', '.063'], ['1.0', '1.'], ['0.0', '0.'], ['1.50', '1.5'], ['.0001', '1e-4'],
     ['.001', '.001'], ['100.', '1e2'], ['10.', '10.'], ['43758.', '43758.'], ['100000.', '1e5'], ['1.e-4', '1e-4'], ['12.340e2', '1234.'], ['2.f', '2.']]) {

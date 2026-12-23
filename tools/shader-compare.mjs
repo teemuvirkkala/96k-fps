@@ -54,18 +54,20 @@ function shim({plain, small, want}) {
     if (!this.getShaderParameter(shader, this.COMPILE_STATUS)) errors.push(this.getShaderInfoLog(shader));
   };
   // force['uniform2f W'] = [..] sets that uniform of the room's program for
-  // each draw and then puts the page's value back.
+  // each draw and then puts the page's value back. The program of its depth
+  // pass, the last with room.vert, gets those it has too (ADR-0091).
   const programs = {};
   proto.attachShader = function (program, shader) {
     attachShader.call(this, program, shader);
     if (names.has(shader)) programs[names.get(shader)] = program;
   };
   function forced(gl, draw) {
-    const room = programs['room.frag'], undo = [];
-    if (gl.getParameter(gl.CURRENT_PROGRAM) == room) for (const [k, values] of Object.entries(force)) {
-      const [fn, name] = k.split(' '), at = gl.getUniformLocation(room, name);
-      if (!at) throw Error('room.frag has no uniform ' + name);
-      const old = gl.getUniform(room, at);
+    const room = programs['room.frag'], now = gl.getParameter(gl.CURRENT_PROGRAM), undo = [];
+    if (now == room || now == programs['room.vert']) for (const [k, values] of Object.entries(force)) {
+      const [fn, name] = k.split(' '), at = gl.getUniformLocation(now, name);
+      if (!at && now == room) throw Error('room.frag has no uniform ' + name);
+      if (!at) continue;
+      const old = gl.getUniform(now, at);
       gl[fn](at, ...values);
       undo.push(() => gl[fn](at, ...(old.length ? old : [old])));
     }

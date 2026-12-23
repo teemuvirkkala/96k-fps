@@ -332,6 +332,12 @@ function parse(body, macros) {
       expect(';');
       return {k: 'precision', text};
     }
+    // A built-in keeps its name, so the statement passes through like precision.
+    if (peek() == 'invariant' && peek(1)?.startsWith('gl_')) {
+      const text = `${next()} ${next()}`;
+      expect(';');
+      return {k: 'precision', text};
+    }
     const head = typed() ?? fail('expected a declaration');
     if (peek(1) != '(') return declaration(head);
     const name = next();

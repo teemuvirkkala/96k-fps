@@ -53,8 +53,9 @@ build, so run `npm run build` first.
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
 
 To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to the address.
-`#shadows` redraws the shadow maps every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)) and
-`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)).
+`#shadows` redraws the shadow maps every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
+`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
+`#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
 
 ### Top-down map
 

@@ -13,6 +13,7 @@ out vec3 P, N;
 out vec2 U;
 flat out float M;
 flat out vec3 glow;
+invariant gl_Position;  // the depth pass must match
 void main() {
   P = K * vec4(p, 1); N = mat3(K) * n; U = u; M = m; glow = vec3(1);
   // Diffusers carry their lamp's index above the material layers.

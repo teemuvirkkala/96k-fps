@@ -11,6 +11,24 @@ export function compileProgram(gl, vs, fs) {
   return p;
 }
 
+// Lay down the depth of what draw() draws with `depth`, the vertex shader alone,
+// then shade with `program` only the pixels that show (ADR-0091). #nodepth in the
+// address leaves the first pass out, to measure on a device what it saves.
+export function drawVisible(gl, depth, program, draw) {
+  if (location.hash != '#nodepth') {
+    gl.useProgram(depth);
+    gl.colorMask(false, false, false, false);
+    draw();
+    gl.colorMask(true, true, true, true);
+    gl.depthMask(false);
+    gl.depthFunc(gl.LEQUAL);
+  }
+  gl.useProgram(program);
+  draw();
+  gl.depthMask(true);
+  gl.depthFunc(gl.LESS);
+}
+
 export function createPostPass(gl, {FB, uT, uB, uK}) {
   return (f, w, h, t, b, x, y, mode) => {
     gl.bindFramebuffer(FB, f);
