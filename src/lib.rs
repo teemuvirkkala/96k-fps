@@ -35,6 +35,7 @@ mod lights;
 mod light_pack;
 mod materials;
 mod math;
+mod mesh;
 mod movement;
 mod ray;
 mod scatter;

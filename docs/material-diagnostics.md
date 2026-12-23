@@ -115,4 +115,4 @@ in a temporary diagnostic build and compare 10 × 6 little-endian f32
 values after init. All bytes matched, including the unused layer.
 The lighting pass receives identical diffuse and emission means.
 See [ADR-0021](adr/0021-wall-relief.md) for the recipe and byte costs of then, and
-[ADR-0099](adr/0099-wall-relief-from-rows.md) for what replaced it.
+[ADR-0100](adr/0100-wall-relief-from-rows.md) for what replaced it.

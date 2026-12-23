@@ -126,6 +126,7 @@ const TOOLS = {
       state: {type: 'string', enum: STATES, description: 'The state to pose it in: "repair" by default. One with legs has only "repair" and "dead"'},
       view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left, and "angle-right" from behind on the right'},
       source: {type: 'object', description: 'A changed recipe to try, whole. A new one needs an "id" like enemy'},
+      meshes: {type: 'object', description: 'Changed or new recipes of assets/meshes that its "mesh" rows name, whole and by id'},
     },
     required: ['enemy'],
     async run(args) {
@@ -133,6 +134,21 @@ const TOOLS = {
       const {mesh, bytes, refused, picture} = previewEnemy(args);
       const note = `${number(mesh.count)} vertices in ${mesh.rows.length / 16} parts, ${number(bytes)} bytes for the model`;
       return [text(refused ? `${note}\nThe maps refuse it:\n${refused}` : note), image(picture)];
+    },
+  },
+  preview_mesh: {
+    description: 'Compiles a mesh recipe with the game\'s own checks, builds it with the game\'s code and returns a picture, its vertex count and its compiled size. ' +
+      'Each material is one flat colour. Changes no file. Fields: assets/meshes/README.md. To see one on an enemy, use preview_enemy.',
+    properties: {
+      mesh: {type: 'string', description: 'The mesh\'s id, such as "crate"'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left, and "angle-right" from behind on the right'},
+      source: {type: 'object', description: 'A changed recipe to try, whole. A new one needs an "id" like mesh'},
+    },
+    required: ['mesh'],
+    async run(args) {
+      const {previewMesh} = await import('./preview.mjs');
+      const {mesh, bytes, picture} = previewMesh(args);
+      return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes`), image(picture)];
     },
   },
   preview_map: {
@@ -258,7 +274,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials, weapons, enemies and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: 'Try changes to materials, weapons, meshes, enemies and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

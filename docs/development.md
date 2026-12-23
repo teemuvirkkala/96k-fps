@@ -82,54 +82,79 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
+Two rows try cheaper drawing that the game does not do, so a minus is what it would save. **Bloom alone**
+keeps the bright picture and its format, which `#ldr` drops as well. **2 of the 4 samples** makes edges
+rougher, and fails on a device that has no 2 samples. No phone has measured them.
+
+The last row, **Health: …**, stands in front of the health pickup instead of at the start of the level.
+Only two of the six lamps reach anything in view there, against five at the start. Its change is
+against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
+other four before any work on them, with the same picture. The game does not do that, so a minus is
+the most that a list of lamps per room could save (#313).
+
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
-1024² textures, took 30.8, 30.9 and 30.9 ms per frame in three tests (0.51.0-alpha twice, #290, and
-0.52.3-alpha, #293). The change when one thing is off:
+1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
+and 0.52.3-alpha took 30.8 to 30.9 ms (#290). Two later tests of 0.52.7-alpha took 20.9 and 21.0 ms,
+and their rows agree with the table within 0.6 ms, apart from the frame of 149 ms below. The change when
+one thing is off:
 
-| Switched off | Test 1, ms | Test 2, ms | Test 3, ms |
+| Switched off | 0.52.3-alpha, ms | 0.52.7-alpha, test 1 | Test 2 |
 |---|---:|---:|---:|
-| All room shading | -14.3 | -14.3 | -14.1 |
-| Fine metal finish, cubic filter | -12.5 | -12.4 | -12.3 |
-| Fine metal finish | – | – | -12.1 |
-| Fine metal finish, code kept but unused | – | – | -3.2 |
-| Cubic filter | – | – | -1.0 |
-| Half of the pixels | -12.2 | -12.1 | -12.2 |
-| All lamps | -10.5 | -10.5 | -10.8 |
-| 4x multisampling | -6.6 | -6.6 | -7.0 |
-| Bloom, HDR and gun contact shade | -4.3 | -4.8 | -4.6 |
-| Shadow lookups | -3.8 | -3.5 | -4.1 |
-| Gun | -2.4 | -2.2 | -2.4 |
-| Lamps 5 and 6, behind the door | -0.8 | -1.0 | -1.2 |
-| Depth-first drawing | +6.6 | +6.5 | +6.0 |
-| Gun contact shade | -0.7 | noise | noise |
+| All room shading | -14.1 or more | -4.4 or more | -4.4 or more |
+| Half of the pixels | -12.2 | -4.4 or more | -4.5 or more |
+| All lamps | -10.8 | -4.3 or more | -4.4 or more |
+| 4x multisampling | -7.0 | -4.3 or more | -4.4 or more |
+| Bloom, HDR and gun contact shade | -4.6 | -4.1 | -4.2 |
+| Fine metal finish, cubic filter | -12.3 | -3.2 | -3.3 |
+| Fine metal finish | -12.1 | -2.0 | -3.3 |
+| Gun | -2.4 | -2.2 | -1.9 |
+| Shadow lookups | -4.1 | -1.3 | -1.3 |
+| Lamps 5 and 6, behind the door | -1.2 | -0.8 | -0.8 |
+| Gun contact shade | noise | -0.6 | -0.6 |
+| Cubic filter | -1.0 | noise | noise |
 | Lamp flicker uploads, buttons and crosshair | noise | noise | noise |
+| Highlight of lamps in full shadow | – | noise | noise |
+| 2 or 3 of the 4 shadow reads | – | noise | noise |
+| Flashlight skipped while off | – | noise | noise |
+| Other surfaces' code out of metal | – | +1.3 | +1.5 |
+| 16-bit lighting | – | +1.9 | +2.1 |
+| Depth-first drawing | +6.0 | +3.6 | +3.7 |
+| Separate program for the metal finish | – | +5.6 | +5.8 |
 
-- The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)).
+- The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)). About 4.3 ms are left.
+- **16.6 ms is a step, not a cost.** Frames last whole refreshes of the display, 8.3 ms each. A row at
+  16.5 to 16.6 ms with no frame over 16.7 showed every frame for two refreshes, so its GPU time lies
+  somewhere between 8.3 and 16.7 ms and it saves at least what the table says. The test cannot rank
+  such rows. That goes for the 16.6 ms without room shading in ADR-0095 too: it is not a floor.
 - The rows overlap, so they do not add up.
 - Pixels limit the frame.
-- **Code costs a phone time even where it does not run.** Running the finish took 3.2 ms, on the 27% of
-  the room's pixels that have it. Having its code in the shader took about 9 ms more, on all of them.
-  So `src/renderer.js` compiles `room.frag` twice, and only the metal's program holds the finish. Keep
-  heavy code that few pixels need out of the shader that all of them use.
-- These tests are from before that split. The row **Separate program for the metal finish** now puts the
-  code back in the other program, so what it adds is what the split saves.
-- The row **Other surfaces' code out of metal** puts the walls', lamps' and indicators'
-  code back in the metal's program, and **Flashlight skipped while off** works it out for
-  every pixel again (0.52.6-alpha). What they add is what the shaders save. No phone has measured them.
-- Three rows try cheaper shadows, which the game does not have yet, so a minus is what they would
-  save. **Highlight of lamps in full shadow** keeps the picture. **2 of the 4 shadow reads** and
-  **3 of the 4 shadow reads** leave 2 and 1, with slightly different and harder shadow edges.
+- **Code costs a phone time even where it does not run.** In 0.52.3-alpha, running the finish took
+  3.2 ms, on the 27% of the room's pixels that have it. Having its code in the shader took about 9 ms
+  more, on all of them. So `src/renderer.js` compiles `room.frag` twice, and only the metal's program
+  holds the finish. Keep heavy code that few pixels need out of the shader that all of them use.
+- What a plus adds is what the game saves by having that thing. The split saves 5.7 ms, 16-bit lighting
+  ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
+  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable,
+  so the test no longer has that row.
+- Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
+  measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
+  rows.
+- **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
+  the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
+  test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
+  room, and leaving out two saves 0.6 to 1.0 ms. The rooms in between are not measured.
+- Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
+  and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
   bounce light and contact shade that it replaces.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
   costs the others.
-- Lighting and colours are `mediump`, which a phone can work out in 16 bits (0.52.5-alpha). The row
-  **16-bit lighting** puts them back in 32, so what it adds is what 16 saves. No phone has measured
-  it yet. [How to check a `mediump`](#16-bit-arithmetic).
 - The gun is cheap, though its vertices are most of the frame's.
-- Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
-  cause them: no lamp flickered during the normal runs. The cause is open (#307). Each row now shows
-  its own long frames, over 1.6 times its median, its worst frame and its longest JS and Wasm time.
+- **Long frames come from missing two refreshes** (#307). A long frame takes over 1.6 times the median.
+  In four tests the normal runs at the start had 158 in 3,106 frames, up to 49.8 ms. The runs that hold
+  16.6 ms, whichever part was off, and those at the health pickup had one in about 3,600. So no single
+  part causes them, and the browser and the phone on their own hardly ever do. They should all but go
+  once the frame meets the target. Uploads do not cause them: no lamp flickered during the normal runs.
 
 ### 16-bit arithmetic
 
@@ -252,7 +277,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials, weapons, enemies and maps](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout
@@ -261,6 +286,7 @@ serve it over HTTP. It does not run when opened as a file.
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 assets/maps/           map recipes
 assets/enemies/        enemy recipes
+assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 src/lib.rs             Wasm exports and static storage
@@ -269,6 +295,7 @@ src/clock.rs           the game's clock: pauses, hitches and ticks
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
+src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/movement.rs        walking, falling and collision
 src/limits.rs          the player's body and movement limits, shared with the map checks
@@ -284,6 +311,7 @@ src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           music and sound effects
 src/maps.rs            host: reads the map recipes
+src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports

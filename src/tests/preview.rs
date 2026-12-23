@@ -52,6 +52,26 @@ fn refuses_a_malformed_enemy() {
 }
 
 #[test]
+fn refuses_a_malformed_mesh() {
+    let block = [mesh::HULL, 2, 0, 9, 0, 9, 0, 0, 9, 0, 9, 9];
+    let with = |more: &[i8]| check_mesh(&[&block[..], more].concat());
+    assert_eq!(with(&[]), Ok(6));
+    assert_eq!(with(&[mesh::SELECT, 63, mesh::INSET, 1]), Ok(30));
+    assert_eq!(with(&[mesh::SELECT, 63, mesh::INSET, 1, mesh::EXTRUDE, 1, mesh::EXTRUDE, 1, mesh::EXTRUDE, 1]), Err(-8));
+    for bad in [&[mesh::SELECT][..], &[5, 0], &[-1, 0], &block[..11]] {
+        assert_eq!(with(bad), Err(-5), "{bad:?}");
+    }
+    assert_eq!((check_mesh(&[]), check_mesh(&[mesh::SELECT, 1])), (Err(-5), Err(-5)));
+    // As a row of an enemy: its length and stream follow it.
+    let record = |faces: u8, length: u8| {
+        let row = [(entity::MESH + entity::COPY) as u8, 0, 0, 0, 0, faces, 0, 0, 0, 0, 0, 0];
+        [&[0, 1, 0, 0, 0, 0, 0, 6 * faces, 0][..], &[0; 120], &row, &[length, 0], &block.map(|b| b as u8)].concat()
+    };
+    let make = |bytes: &[u8]| enemy(&mut State::fresh(), Record(bytes), 0, &mut [[0.; 16]; ROWS]);
+    assert_eq!([make(&record(6, 12)), make(&record(7, 12)), make(&record(6, 13))], [Ok(1), Err(-5), Err(-1)]);
+}
+
+#[test]
 fn checks_map_records() {
     let bytes = |parts: &[[i16; RECORD_WORDS]]| parts.iter().flatten().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
     // A wall with a doorway: a jamb on each side and a lintel over it.

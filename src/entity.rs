@@ -105,17 +105,23 @@ pub const STATES: [&str; 6] = ["repair", "search", "warning", "charge", "recover
 /// then lengths in centimetres right, ahead and up. HULL is a block between two
 /// level rectangles: x0, x1, y0, y1 and z of the bottom and of the top. DRUM is
 /// a cylinder across, given by the box around it. BLOCK is a hull with vertical
-/// sides and lengths in half centimetres.
+/// sides and lengths in half centimetres. MESH is a mesh of `assets/meshes`: which
+/// one in place of the material, then where its origin goes and its faces.
 pub type Shape = [i8; 12];
 pub const HULL: i8 = 0;
 pub const DRUM: i8 = 1;
 pub const BLOCK: i8 = 2;
+pub const MESH: i8 = 3;
 pub const TWIN: i8 = 4;
 pub const COPY: i8 = 8;
 
 /// Vertices that a row makes.
 pub fn vertices(row: &Shape) -> usize {
-    let one = if row[0] % TWIN == DRUM { DRUM_VERTICES } else { 36 };
+    let one = match row[0] % TWIN {
+        DRUM => DRUM_VERTICES,
+        MESH => 6 * row[5].max(0) as usize,
+        _ => 36,
+    };
     one * (row[0].max(0) / COPY) as usize * if row[0] & TWIN != 0 { 2 } else { 1 }
 }
 

@@ -27,6 +27,18 @@ pub(super) const FIXED_DOOR: usize = LIFT + 1;
 pub(super) const TARGETS: usize = ENTITIES.len();
 
 impl State {
+    /// A flat face with its corners in gameplay centimetres.
+    pub(super) fn face(&mut self, c: mesh::Corners, mat: i8) {
+        let p = c.map(|q| to_render(q.map(|cm| cm / 100.)));
+        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        // World-space UVs on the two axes the face spans most.
+        let a = if ab(n[0]) >= mx(ab(n[1]), ab(n[2])) { 0 } else if ab(n[1]) >= ab(n[2]) { 1 } else { 2 };
+        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
+        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
+    }
+
     // Expand the level's records (src/structure.rs). The host lists objects
     // before the shells, so depth testing skips hidden fragments.
     // Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map
@@ -132,14 +144,7 @@ impl structure::Sink for State {
     }
 
     fn quad(&mut self, c: [[i32; 3]; 4], mat: i8) {
-        let p = c.map(|q| to_render(q.map(|cm| cm as f32 / 100.)));
-        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
-        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        // World-space UVs on the two axes the face spans most.
-        let a = if ab(n[0]) >= mx(ab(n[1]), ab(n[2])) { 0 } else if ab(n[1]) >= ab(n[2]) { 1 } else { 2 };
-        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
-        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
+        self.face(c.map(|q| q.map(|cm| cm as f32)), mat);
     }
 
     // Swept along render z like the corridor's pipes. One along X is swept

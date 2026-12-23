@@ -92,7 +92,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -395,6 +395,39 @@ test('an enemy recipe has a picture in every state, and the maps can try it', as
   assert.match((await maps({'enemies/../x': MITE})).error, /^source: unknown document "enemies\/\.\.\/x", must be one of .*enemies\/crawler, enemies\/strider/);
   assert.deepEqual(previews(), cached, 'a changed recipe needs no Wasm build');
   assert.deepEqual(state(), before, 'no tool writes outside target/');
+});
+
+test('a mesh recipe has a picture, alone and on an enemy', async t => {
+  const {call} = connect(t, '.');
+  const show = args => call('preview_mesh', args), json = file => JSON.parse(readFileSync(file));
+  const crate = change => {
+    const recipe = json('assets/meshes/crate.json');
+    change?.(recipe);
+    return recipe;
+  };
+  const [plain, front, deeper, lid] = await Promise.all([show({mesh: 'crate'}), show({mesh: 'crate', view: 'front'}),
+    show({mesh: 'crate', source: crate(r => r.rows[3].by = -20)}), show({mesh: 'lid', source: crate(r => { r.id = 'lid'; r.rows.length = 1; })})]);
+  assert.deepEqual([plain.error, plain.texts, lid.texts], [undefined, ['228 vertices, 18 bytes'], ['36 vertices, 12 bytes']]);
+  assert.ok(!plain.pictures[0].equals(front.pictures[0]) && !plain.pictures[0].equals(deeper.pictures[0]));
+  // Its rim and panel face the same way, so from straight ahead they have one shade.
+  const {width, height, pixel} = read(front.pictures[0]), row = Array.from({length: width - 40}, (_, x) => pixel(x + 20, height >> 1).join());
+  assert.equal(new Set(row).size, 1);
+
+  for (const [args, message] of [
+    [{}, 'mesh: missing'],
+    [{mesh: 'barrel'}, 'mesh: unknown "barrel", must be one of cover, crate'],
+    [{mesh: '../x', source: crate()}, 'mesh: "../x" is not an ID'],
+    [{mesh: 'crate', source: crate(r => r.rows[2].by = 60)}, 'assets/meshes/crate.json: rows[2].by: 60 cm leaves nothing of the back face'],
+    [{mesh: 'crate', source: crate(r => r.rows.splice(1, 1))}, /^assets\/meshes\/crate\.json: rows\[1\]: an empty selection/],
+  ]) {
+    const {error} = await show(args);
+    typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
+  }
+  // An enemy can try a mesh that is not saved.
+  const mite = {...MITE, shapes: [...MITE.shapes, {op: 'mesh', part: 'body', mesh: 'lid', at: [0, 0, 1]}]};
+  const lidded = await call('preview_enemy', {enemy: 'mite', source: mite, meshes: {lid: crate(r => { r.id = 'lid'; r.rows.length = 1; })}});
+  assert.match(lidded.texts?.[0] ?? lidded.error, /^396 vertices in 3 parts/);
+  assert.match((await call('preview_enemy', {enemy: 'mite', source: mite})).error, /shapes\[4\]\.mesh: unknown mesh `lid`: cover, crate/);
 });
 
 test('previews hold the texels and vertices that the page generates', async () => {

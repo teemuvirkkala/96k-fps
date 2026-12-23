@@ -1,4 +1,4 @@
-# ADR-0099: Build the wall relief from ordinary rows
+# ADR-0100: Build the wall relief from ordinary rows
 
 **Status:** Accepted (#269). Supersedes [ADR-0021](0021-wall-relief.md). Step 3 of
 [ADR-0087](0087-one-asset-graph.md).

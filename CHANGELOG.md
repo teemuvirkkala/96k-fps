@@ -4,21 +4,18 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.53.0-alpha
 
-- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0099](docs/adr/0099-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
+- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0100](docs/adr/0100-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
 - The plates look the same. No colour differs by more than 8 of 255, and slopes differ by 0.4 of 255 at most on average. The largest difference is where the braces cross, a few texels wide.
-- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
-- The page shrinks by 37 bytes to 71,554.
-
-## 0.52.9-alpha
-
-- A material's value can be blurred, for soft shadows and grime out of focus (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.
+- A material's pattern can be warped, so its edges wander and its grime streaks, and a value can be blurred, for soft shadows ([how](assets/materials/README.md#rows)). No shipped material uses either yet.
 - The bands that make 2048² maps are as much wider as a material's blurs need. Without a blur they are as before.
-- The page grows by 16 bytes to 71,591.
+- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
+- The page grows by 15 bytes to 71,575.
 
 ## 0.52.8-alpha
 
-- A material's pattern can be warped: read at places that other values move, so its edges wander and its grime streaks (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.
-- The page shrinks by 1 byte to 71,575.
+- Meshes can be sculpted in JSON (#271): start with a block, select faces, inset and extrude them ([how](assets/meshes/README.md)). An enemy's shape can name one, and `preview_mesh` shows it.
+- The game looks as before. In the trial that #271 asked for, a sculpted cover for the crawler added 757 bytes to the page and one from plain blocks 145, with nearly the same picture. So no enemy uses a mesh yet, and the page leaves the code out ([ADR-0099](docs/adr/0099-sculpted-meshes.md)).
+- The page shrinks by 16 bytes to 71,560.
 
 ## 0.52.7-alpha
 

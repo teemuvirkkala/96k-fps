@@ -1,0 +1,5 @@
+{"version":1,"id":"crate","rows":[
+  {"op":"box","size":[120,120,120],"material":"cargo-container"},
+  {"op":"select","faces":"sides"},
+  {"op":"inset","by":10},
+  {"op":"extrude","by":-4}]}

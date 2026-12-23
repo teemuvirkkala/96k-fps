@@ -52,7 +52,7 @@ that some material uses, so an unused one costs nothing and a row that needs it 
 by number, so a new material can only replace a listed one. Layer 6 is empty.
 
 The walls are three materials: `wall-panels` with four square plates, `tall-wall-plates` with two and
-`full-wall-plate` with one ([ADR-0099](../../docs/adr/0099-wall-relief-from-rows.md)). Their wear is the
+`full-wall-plate` with one ([ADR-0100](../../docs/adr/0100-wall-relief-from-rows.md)). Their wear is the
 same rows, so change it in all three, and keep the `cells`, `octaves` and `seed` of their noise alike:
 the engine then makes it once for all of them.
 
