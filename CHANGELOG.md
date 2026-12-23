@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.2-alpha
+
+- The page holds only the material operators that some material uses (#268). `cells` is the one left out, and a row that uses it brings it back. The maps are the same to the byte.
+- The page shrinks by 308 bytes to 71,328.
+
 ## 0.52.1-alpha
 
 - The gun has one screen, the one that faces the player. The second one on its left side is gone, and both sides now match.

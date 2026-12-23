@@ -29,7 +29,8 @@ the change first with [Claude's preview tool](../../docs/wasm-preview.md#preview
 - Every material needs a `normal`, with `strength` 0 if it is flat.
 
 [tools/operators.mjs](../../tools/operators.mjs) describes every operator with its fields and
-limits. The preview tool `list_operators` prints the same list.
+limits. The preview tool `list_operators` prints the same list. The page keeps only the operators
+that some material uses, so an unused one costs nothing and a row that needs it brings it back.
 
 ## Files
 

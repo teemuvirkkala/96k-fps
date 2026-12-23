@@ -393,7 +393,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
-   of every part in CI.
+   of every part in CI. *Material operators and structural record kinds that nothing uses are
+   compiled out.*
 6. **Game.** Choose the genre only after steps 2–5 show the real budget.
 
 ### Lighting
