@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.53.0-alpha
+
+- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0100](docs/adr/0100-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
+- The plates look the same. No colour differs by more than 8 of 255, and slopes differ by 0.4 of 255 at most on average. The largest difference is where the braces cross, a few texels wide.
+- A material's pattern can be warped, so its edges wander and its grime streaks, and a value can be blurred, for soft shadows ([how](assets/materials/README.md#rows)). No shipped material uses either yet.
+- The bands that make 2048² maps are as much wider as a material's blurs need. Without a blur they are as before.
+- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
+- The page grows by 15 bytes to 71,575.
+
 ## 0.52.8-alpha
 
 - Meshes can be sculpted in JSON (#271): start with a block, select faces, inset and extrude them ([how](assets/meshes/README.md)). An enemy's shape can name one, and `preview_mesh` shows it.

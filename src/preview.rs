@@ -30,7 +30,8 @@ pub extern "C" fn preview_omit_capacity() -> usize {
 }
 
 // Why a program was refused: the status, the instruction and the operand in it,
-// registers included, both from 0.
+// registers included, both from 0. A WARP counts as part of the pattern after it,
+// as in the rows that tools/compile-materials.mjs reads.
 type Fault = (i32, usize, usize);
 static mut FAULT: (usize, usize) = (0, 0);
 
@@ -58,7 +59,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
         let registers = match op {
             materials::MIX => 4,
             materials::ADD | materials::MUL => 3,
-            materials::SB | materials::PAINT | materials::TO => 2,
+            materials::SB | materials::PAINT | materials::TO | materials::WARP | materials::BLUR => 2,
             _ => 1,
         };
         // tools/operators.mjs names these limits for authors.
@@ -66,7 +67,9 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             // run() would wrap a register past the last one without a word.
             _ if k < registers => 0..=7,
             (materials::NOISE | materials::CELLS | materials::DOTS, 1) | (materials::BRICK, 1 | 2) => 1..=128,
+            (materials::RECT, 3 | 4) | (materials::DISC, 3) => 1..=255,
             (materials::NOISE, 2) => 1..=8,
+            (materials::BLUR, 2) => 0..=4,
             (materials::CELLS, 2) => 0..=2,
             (materials::BRICK, 6) => 0..=1,
             _ => 0..=255,
@@ -75,7 +78,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             return Err((-3, instruction, k));
         }
         at = end;
-        instruction += 1;
+        instruction += (op != materials::WARP) as usize;
     }
     Ok(())
 }

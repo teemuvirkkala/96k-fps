@@ -11,8 +11,8 @@ const target = new URL('../target/layout-diagnostics/', import.meta.url).pathnam
 // SHA-256 of the diagnostic height layers, recorded in #167 from the
 // interpreter that dispatched per texel. Update them when GOLDEN changes.
 const HEIGHTS = {
-  512: '3863033943ba79e132d8bb165129afb58fbf4b82224ad0857d4135d62c0f0dbe',
-  1024: '32a820df741252d8edd4060bb7dfa99ab2b3782b52756706c402a9daa5245108',
+  512: '7e51aa474013ab2899fba4df80834fd77550343c2271ab9919f14e82b1d6542e',
+  1024: '48112e57dd0ef915a9b67b65abe2975b2b731770072f173bf2f93e4d6dc0e11d',
 };
 
 for (const [feature, side] of [['diagnostics', 512], ['large-maps', 1024]]) {

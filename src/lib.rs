@@ -65,13 +65,12 @@ fn material_end(mut pc: usize) -> usize {
     pc
 }
 
-// The program of logical layer m in MATERIALS, END included. Layers 8 and 9
-// reuse the wall program (layer 1); layer 6 has none.
+// The program of logical layer m in MATERIALS, END included. Layer 6 has none.
 fn material_program(m: usize) -> &'static [u8] {
     let mut p = 0;
-    for k in [0, 1, 2, 3, 4, 5, 7] {
+    for k in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
         let end = material_end(p);
-        if k == m || (k == 1 && m >= 8) {
+        if k == m {
             return &MATERIALS[p..=end];
         }
         p = end + 1;
@@ -91,8 +90,8 @@ impl Materials {
         self.memo_on = false;
     }
 
-    // Every populated layer, then the detail tile. The wall program runs for
-    // two tall plates (8) and one full plate (9) before the panels (1).
+    // Every populated layer, then the detail tile. The walls come first: two
+    // tall plates (8), one full plate (9) and the panels (1).
     // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
     fn generate(&mut self) {
         for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
@@ -163,7 +162,7 @@ struct Materials {
     // Per material, linear: average diffuse colour, average emitted light.
     mean: [[f32; 6]; NMAT],
     // NOISE planes kept for the next wall layer, by parameters, while
-    // generate() runs the wall program three times (#167). Empty otherwise.
+    // generate() makes three wall layers from the same noise (#167). Empty otherwise.
     memo: [Option<[u8; 3]>; MEMO_SLOTS],
     memo_on: bool,
     blocks: *mut u8, // encode_layer's output (PTR_BLOCKS)

@@ -74,8 +74,8 @@ steel, pipe, panel light, cargo, hazard and light strip. Each PNG uses opaque
 - Normal RGB encodes signed XYZ as `0.5 + 0.5 * n`. XY comes from array 1,
   Z is `sqrt(max(0, 1 - x*x - y*y))`. Metalness and emission are its B and A.
 - Height is the register read by NORMAL before reuse. The raw `.f32` file is
-  row-major little-endian float32 in recipe units. The preview maps 0–1.5 to
-  0–255 with clipping. The generator multiplies central differences by
+  row-major little-endian float32 in recipe units. The preview maps 0 to
+  the layer's highest value, at least 1.5, to 0–255. Compare layers in the raw file. The generator multiplies central differences by
   `-(opcode strength / 8) * side / 256` before normalizing with Z = 1.
 - The shared 256² detail PNG preserves RGB from pointer 5. Subtract 0.5 from
   normalized RG for slopes and from B for the height variation used in shading.
@@ -114,4 +114,5 @@ tile. To include lighting inputs, expose the address of Materials.mean
 in a temporary diagnostic build and compare 10 × 6 little-endian f32
 values after init. All bytes matched, including the unused layer.
 The lighting pass receives identical diffuse and emission means.
-See [ADR-0021](adr/0021-wall-relief.md) for the recipe and byte costs.
+See [ADR-0021](adr/0021-wall-relief.md) for the recipe and byte costs of then, and
+[ADR-0100](adr/0100-wall-relief-from-rows.md) for what replaced it.
