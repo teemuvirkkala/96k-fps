@@ -89,12 +89,14 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         if (mode == 'roughness') change('o=vec4(c,1.-X);', 'o=vec4(vec3(1.-a.a*.92),1.-X);');
         if (mode == 'fine-only' || mode == 'large-fine-only') change('micro.xy+=mid*', 'micro.xy+=0.*mid*');
         if (mode == 'no-detail') change('if(M==4.||M>=7.)micro=vec3(0);', 'micro=vec3(0);');
+        if (mode == 'count') change('o=vec4(c,1.-X);', 'o=vec4(1,0,0,0);');
         const bias = sampling.bias;
         if (bias) {
           for (const t of ['A', 'B']) change('texture(' + t + ',Q)', 'texture(' + t + ',Q,' + bias + ')');
           change('t1*w,t2*w', 't1*w*exp2(' + bias + '),t2*w*exp2(' + bias + ')');
         }
       }
+      if (mode == 'count' && s.includes('o=X<.5?')) change('o=X<.5?vec4(display(col),1):vec4(col,.6+.115*dot(P.xz,K.xy));', 'o=vec4(0,1,0,0);');
       if (s.includes('uniform sampler2D T,B')) {
         if (mode == 'no-bloom') change('.08*texture(B,U)', '0.*texture(B,U)');
         if (mode == 'unlit') change('o=vec4(c,1);',
@@ -130,14 +132,27 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       check(F[FRAME_EYE_START] == Math.fround(pose[0]) && Math.abs(F[FRAME_EYE_START + 1] - feet - 1.65) < 1e-5 &&
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
       if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
+      this.frame = Array.from(F);
       lights = Array.from(F.slice(FRAME_LIGHTS_START, FRAME_LIGHTS_START + FRAME_LIGHTS_LEN));
       return weapon;
     },
     ready(loop, gl, hdr) {
-      const expected = {overhead: 4, unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1};
+      const expected = {overhead: 4, unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1, count: 2};
       check(changes == (expected[mode] ?? 0) + (sampling.bias ? 3 : 0), 'Missing shader variant for ' + mode);
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+      // The resolved linear scene (unit 6), four floats a pixel, the bottom row first.
+      const readScene = () => {
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, scene = new Float32Array(w * h * 4);
+        gl.activeTexture(gl.TEXTURE6);
+        const f = gl.createFramebuffer();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, scene);
+        gl.deleteFramebuffer(f);
+        return scene;
+      };
+      // Without a crop, only the full picture.
       this.draw = ({view, crop}) => {
         pose = view;
         loop(0);
@@ -148,10 +163,10 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         full.drawImage(gl.canvas, 0, 0, w, h);
         const images = {full: png(full)};
         if (scale == 2) images.original = gl.canvas.toDataURL().split(',')[1];
-        const [x, y, cw, ch] = crop;
+        const [x, y, cw, ch] = crop ?? [0, 0, w, h];
         const pixels = full.getImageData(x, y, cw, ch).data;
         check(pixels.some((v, i) => v != pixels[i % 4]), 'Blank crop');
-        for (const zoom of [1, 3]) {
+        for (const zoom of crop ? [1, 3] : []) {
           const ctx = canvas(cw * zoom, ch * zoom);
           ctx.imageSmoothingEnabled = false;
           ctx.drawImage(full.canvas, x, y, cw, ch, 0, 0, cw * zoom, ch * zoom);
@@ -182,16 +197,10 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         this.weapon = true;
         const {images} = this.draw({view, crop: [0, 0, 1280, 720]});
         this.weapon = false;
-        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, scene = new Float32Array(w * h * 4);
-        const shown = new Uint8Array(w * h * 4);
+        const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, shown = new Uint8Array(w * h * 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, shown);
-        gl.activeTexture(gl.TEXTURE6);
-        const f = gl.createFramebuffer();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0);
-        gl.readPixels(0, 0, w, h, gl.RGBA, gl.FLOAT, scene);
-        gl.deleteFramebuffer(f);
+        const scene = readScene();
         let pixels = 0, sum = 0, n = 0;
         const tone = [[], []];
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -208,6 +217,46 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         check(n, 'No weapon in the crop');
         return {pixels, luminance: sum / n, image: images.full,
           tone: tone.map(t => t.sort((a, b) => a - b)[t.length >> 1])};
+      };
+      // How often each pixel is shaded, in `count` mode: the shaders write 1, red
+      // for the room and green for the gun, and blending adds them up after the
+      // depth test. The room is drawn without the gun in front. Multisampling
+      // counts an edge by the share of the pixel it covers. The room's mean is
+      // over the screen, the gun's over the pixels it touches. Each heat map
+      // goes from black (0) through blue (1), green (2) and yellow (3) to white
+      // (4 or more).
+      this.count = ({view}) => {
+        const heat = [[0, 0, 0], [40, 60, 160], [30, 150, 110], [240, 200, 40], [255, 255, 255]];
+        const means = {}, maps = {};
+        pose = view;
+        for (const [channel, name] of ['room', 'gun'].entries()) {
+          this.weapon = !!channel;
+          gl.enable(gl.BLEND);
+          gl.blendFunc(gl.ONE, gl.ONE);
+          loop(0);
+          gl.disable(gl.BLEND);
+          // The page's first frame sizes the canvas.
+          const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+          check(hdr(), 'RGBA16F HDR required');
+          check(w == 1280 * scale && h == 720 * scale, 'Resolution mismatch');
+          const scene = readScene(), ctx = canvas(w, h), image = ctx.createImageData(w, h);
+          let sum = 0, touched = 0;
+          for (let i = 0; i < w * h; i++) {
+            const n = scene[i * 4 + channel], low = Math.min(3, Math.floor(n)), part = Math.min(1, n - low);
+            const at = ((h - 1 - Math.floor(i / w)) * w + i % w) * 4;
+            sum += n;
+            touched += n > 0;
+            for (let k = 0; k < 3; k++) image.data[at + k] = heat[low][k] + (heat[low + 1][k] - heat[low][k]) * part;
+            image.data[at + 3] = 255;
+          }
+          ctx.putImageData(image, 0, 0);
+          means[name] = sum / (channel ? touched || 1 : w * h);
+          maps[name] = png(ctx);
+        }
+        this.weapon = false;
+        const error = gl.getError();
+        check(!error && !gl.isContextLost(), 'WebGL error ' + error);
+        return {means, maps};
       };
       // Temporal instability over a slow camera path. Smooth motion changes a
       // pixel almost linearly from frame to frame, so the second difference of

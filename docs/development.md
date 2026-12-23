@@ -52,6 +52,8 @@ build, so run `npm run build` first.
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
 | `npm run shot:materials` | The weapon finishes under a sweep of light |
+| `npm run view -- --at x,z,yaw,pitch` | The picture, lamps and shading cost [from any place](#from-any-place) |
+| `npm run test:view` | Checks `npm run view` around the damaged bay door: its lamps, its counts and that counting leaves the picture alone |
 | `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
 | `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
@@ -60,6 +62,25 @@ To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to
 `#shadows` redraws the shadow maps every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
 `#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
 `#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
+
+### From any place
+
+`npm run view` draws the built level with the gun, as the game does, and lists the lamps that Rust
+lights from there with their power. This compares both sides of the damaged bay door:
+
+```sh
+npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
+```
+
+| Option | Meaning |
+|---|---|
+| `--at x,z,yaw,pitch[,feet]` | The camera in render metres and radians, and the height of the feet. Repeat it to compare places |
+| `--count` | How often each pixel is shaded, for the room without the gun and for the gun, with heat maps: black is 0, blue 1, green 2, yellow 3 and white 4 or more |
+| `--time` | The median frame time. Only comparable on one machine |
+| `--hash nodepth` | Opens the page with that switch, or with `bilinear` or `shadows` |
+
+The counts follow the depth test. A phone GPU that shades before that test shades more, so they do
+not replace a measurement on a phone.
 
 ### Top-down map
 
