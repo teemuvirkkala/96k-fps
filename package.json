@@ -9,6 +9,7 @@
     "build": "node tools/build.mjs",
     "system-size": "node tools/build.mjs --systems",
     "preview:sample": "node tools/preview-sample.mjs",
+    "fit": "node tools/fit.mjs",
     "compare-size": "node tools/compare-size.mjs",
     "asset-size": "node tools/asset-size.mjs",
     "maps": "node tools/maps.mjs",

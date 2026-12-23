@@ -46,6 +46,7 @@ source file.
 | Level and map content | `assets/maps/` and its README | `check_maps` or `npm run maps` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
+| Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl` | `test/lights.test.mjs` |
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
