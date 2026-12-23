@@ -47,7 +47,7 @@ source file.
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl` | `test/lights.test.mjs` |
-| Frame rate | [Where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | `npm run view -- --time` |
+| Frame rate | [Where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
 | Sound | `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |

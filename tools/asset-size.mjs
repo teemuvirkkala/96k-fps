@@ -36,7 +36,7 @@ export function measure(cwd) {
 // Everything a build reads. Whole directories, so a new tool or recipe is never missed.
 export function copySources(cwd) {
   for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json',
-    'build.rs', 'rooms.rs', 'src', 'tools', 'assets']) {
+    'build.rs', 'rooms.rs', 'src', 'tools', 'assets', 'bench/frame']) {
     cpSync(join(root, path), join(cwd, path), {recursive: true});
   }
   symlinkSync(join(root, 'node_modules'), join(cwd, 'node_modules'), 'junction');
