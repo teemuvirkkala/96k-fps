@@ -1,8 +1,8 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-/* global GV, GF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
+/* global GV, GF, SF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
 /* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
-import {compileProgram} from './render.js';
+import {compileProgram, drawVisible} from './render.js';
 
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
 // render draws the posed weapon with gl, the room's own context (ADR-0063).
@@ -13,7 +13,7 @@ export function createOverlay(c, e, gl) {
   c.after(overlay);
   const accent = '#FFC66B',
     hot = '#FF5433';
-  const program = compileProgram(gl, GV, GF);
+  const program = compileProgram(gl, GV, GF), depth = compileProgram(gl, GV, SF);
   gl.useProgram(program);
   const u = (k) => gl.getUniformLocation(program, k);
   // The shadow maps and probes game.js binds for room.frag, and the display.
@@ -48,7 +48,9 @@ export function createOverlay(c, e, gl) {
   }
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
-  const [view, projection, camera, energy, lamp, morph, roomLights, eye, linear, clips] = [...'KJVqlTLEXO'].map(u);
+  const [camera, lamp, roomLights, eye, linear, clips] = [...'VlLEXO'].map(u);
+  // What places the vertices, for both programs.
+  const posed = [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]);
   // The pose drawGun left for render; visible is false behind the scope.
   let visible, pose, place, spread, light, change;
   // The gun's two screens (material 9) share this texture. It has mipmaps, and
@@ -116,12 +118,14 @@ export function createOverlay(c, e, gl) {
   // camera and panels. hdr is 1 to write linear colour, as room.frag's X.
   function render(frame, hdr) {
     if (!visible) return;
-    gl.useProgram(program);
     gl.bindVertexArray(vertices);
-    gl.uniform1f(morph, change);
-    gl.uniform4fv(view, pose);
-    gl.uniform4fv(projection, place);
-    gl.uniform1f(energy, spread);
+    for (const [p, morph, view, projection, energy] of posed) {
+      gl.useProgram(p);
+      gl.uniform1f(morph, change);
+      gl.uniform4fv(view, pose);
+      gl.uniform4fv(projection, place);
+      gl.uniform1f(energy, spread);
+    }
     gl.uniform1f(lamp, light);
     gl.uniform1f(linear, hdr);
     gl.uniformMatrix4fv(camera, false, frame, FRAME_VIEW_START, FRAME_VIEW_LEN);
@@ -130,7 +134,7 @@ export function createOverlay(c, e, gl) {
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
     // Mirrored parts and the switch's blend do not keep one winding.
     gl.disable(gl.CULL_FACE);
-    gl.drawArrays(gl.TRIANGLES, 0, count);
+    drawVisible(gl, depth, program, () => gl.drawArrays(gl.TRIANGLES, 0, count));
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }

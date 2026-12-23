@@ -20,7 +20,7 @@ function overlay(t) {
   const noop = () => {};
   const gl = new Proxy({getProgramParameter: () => true}, {get: (o, k) => o[k] ?? noop});
   const element = () => ({style: {}, after: noop, getContext: () => gl});
-  const env = {GV: '', GF: '', DIAGNOSTICS: false, WEAPON_ANCHORS: anchors(weapons), navigator: {}, innerWidth: 0,
+  const env = {GV: '', GF: '', SF: '', DIAGNOSTICS: false, WEAPON_ANCHORS: anchors(weapons), navigator: {}, innerWidth: 0,
     document: {createElement: element}};
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);

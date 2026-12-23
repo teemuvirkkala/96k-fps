@@ -237,6 +237,9 @@ void main() {
   if (M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
+    // Indicators reflect nothing: their paint is teal, so a lamp close by would
+    // turn their red white.
+    if (M < 12.) c = vec3(0);
     if (M == 12.) em = vec3(.01, 2., .08);
     // Even light, so that the cross reads as one.
     else if (M == 14.) a = b = vec4(1);

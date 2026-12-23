@@ -14,6 +14,7 @@ out vec3 P,N,Q;
 flat out mat3 B;
 out float G;
 flat out float M;
+invariant gl_Position; // the depth pass must match
 void main(){
  float s=clamp(T*1.6-clamp((p.x+2.7)*.18,0.,1.)*.6,0.,1.);
  G=s*(1.-s)*4.;

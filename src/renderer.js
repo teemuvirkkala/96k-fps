@@ -1,6 +1,6 @@
 import {createMaterials, workerProducer} from './refine.js';
 import {boltRadius} from './bolt.js';
-import {compileProgram, createPostPass} from './render.js';
+import {compileProgram, createPostPass, drawVisible} from './render.js';
 /* global VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
 
 // Programs, textures, targets and passes. It reads Wasm memory M at the
@@ -20,6 +20,8 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const plasma = compileProgram(gl, BV, BF);
   const pw = gl.getUniformLocation(plasma, 'W'), pv = gl.getUniformLocation(plasma, 'V'), pg = gl.getUniformLocation(plasma, 'G'),
       pr = gl.getUniformLocation(plasma, 'R');
+  // room.vert again for the depth alone.
+  const Z = compileProgram(gl, VS, SF), zV = gl.getUniformLocation(Z, 'V'), zH = gl.getUniformLocation(Z, 'H'), zK = gl.getUniformLocation(Z, 'K');
   const vapor = u('Z'), uO = u('O'), uG = u('G');
 
   stage('Shaders');
@@ -35,8 +37,11 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   // What moves on its own (ADR-0090): the enemies' model, which never changes,
   // and Rust's rows of 16 floats, one per drawn part.
   const parts = new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 16), model = gl.createVertexArray(), uM = u('K'), uLit = u('Q');
-  const still = () => gl.uniformMatrix4x3fv(uM, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
-  still();
+  const still = (at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
+  gl.useProgram(Z);
+  still(zK);
+  gl.useProgram(P);
+  still(uM);
   gl.bindVertexArray(model);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
@@ -207,12 +212,15 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       if (!DIAGNOSTICS || globalThis.capture.weapon) {
         gl.depthRange(0, .01);
         gun.render(F, hdr ? 1 : 0);
-        gl.useProgram(P);
       }
       gl.depthRange(.01, 1);
       view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
       const [jx, jy] = effects.jolt(now, reduced);
       for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
+      gl.useProgram(Z);
+      gl.uniformMatrix4fv(zV, false, view);
+      gl.uniform1f(zH, F[DOOR_HEIGHT]);
+      gl.useProgram(P);
       gl.uniformMatrix4fv(uV, false, view);
       gl.uniform4fv(uE, F, FRAME_EYE_START, FRAME_EYE_LEN);
       gl.uniform4fv(uL, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
@@ -223,7 +231,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
       gl.uniform4fv(origins, F, DOOR_ORIGINS, 4);
       gl.uniform2f(damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
       gl.uniform1f(uH, F[DOOR_HEIGHT]);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
+      drawVisible(gl, Z, P, () => gl.drawArrays(gl.TRIANGLES, 0, n));
       // Moving parts take the room's light and cast no shadow (ADR-0090).
       gl.bindVertexArray(model);
       for (let i = 0; i < parts.length; i += 16) {
@@ -232,7 +240,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
         gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
       }
       gl.bindVertexArray(null);
-      still();
+      still(uM);
       const {age, at, glass} = effects;
       // Only the colour pass sees the removed objects at the end of the buffer.
       if (age < .65) {
