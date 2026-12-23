@@ -80,14 +80,17 @@ const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
 
 // frames: {at, js, upload} in milliseconds, one per animation frame. A long
-// frame takes over 1.5 times the median; blamed counts those that a texture
-// upload started, in the frame before the gap or the one before that.
+// frame takes over 1.6 times the median. Frames last whole refreshes of the
+// display, so at 1.5 a median of two or four would put the limit on a refresh,
+// where rounding decides. blamed counts those that a texture upload started, in
+// the frame before the gap or the one before that.
 export function summarise(frames) {
   const gaps = frames.slice(1).map((f, i) => f.at - frames[i].at), typical = median(gaps), long = [];
-  gaps.forEach((ms, i) => ms > 1.5 * typical && long.push({at: frames[i + 1].at, blamed: frames[i].upload || !!frames[i - 1]?.upload}));
+  gaps.forEach((ms, i) => ms > 1.6 * typical && long.push({at: frames[i + 1].at, blamed: frames[i].upload || !!frames[i - 1]?.upload}));
   const between = long.slice(1).map((l, i) => l.at - long[i].at);
   return {
-    ms: mean(gaps), median: typical, worst: Math.max(...gaps), js: mean(frames.map((f) => f.js)), time: frames.at(-1).at - frames[0].at,
+    ms: mean(gaps), median: typical, worst: Math.max(...gaps), frames: gaps.length,
+    js: mean(frames.map((f) => f.js)), longestJs: Math.max(...frames.map((f) => f.js)), time: frames.at(-1).at - frames[0].at,
     long: long.length, blamed: long.filter((l) => l.blamed).length, every: between.length ? median(between) : 0,
     uploads: frames.filter((f) => f.upload).length,
   };
@@ -111,16 +114,18 @@ export function compare(results) {
 }
 
 // The report, as text to copy: two heading lines, the rows and the long frames.
+export const COLUMNS = ['Switched off', 'ms per frame', 'change', 'long frames', 'worst ms', 'longest JS ms'];
+
 export function report(results, about) {
   const {normal, noise, rows} = compare(results), f = (x) => x.toFixed(1);
   const head = [about];
   if (normal.length) {
-    const ms = normal.map((r) => r.ms), sum = (k) => normal.reduce((n, r) => n + r[k], 0);
-    head.push(`Normal ${f(mean(ms))} ms (${ms.map(f).join(', ')}), JS and Wasm ${f(mean(normal.map((r) => r.js)))} ms`);
-    head.push(`Long frames: ${sum('long')} in ${f(sum('time') / 1000)} s, worst ${f(Math.max(...normal.map((r) => r.worst)))} ms, ` +
+    const ms = normal.map((r) => r.ms), sum = (k) => normal.reduce((n, r) => n + r[k], 0), most = (k) => f(Math.max(...normal.map((r) => r[k])));
+    head.push(`Normal ${f(mean(ms))} ms (${ms.map(f).join(', ')}), JS and Wasm ${f(mean(normal.map((r) => r.js)))} ms, longest ${most('longestJs')} ms`);
+    head.push(`Long frames: ${sum('long')} of ${sum('frames')} in ${f(sum('time') / 1000)} s, worst ${most('worst')} ms, ` +
       `about ${f(median(normal.map((r) => r.every)) / 1000)} s apart; ${sum('blamed')} right after one of ${sum('uploads')} lamp flickers`);
   }
   const table = rows.map((r) => r.error ? [r.name, 'failed', r.error] :
-    [r.name, f(r.ms), `${r.change > 0 ? '+' : ''}${f(r.change)}${r.clear ? '' : ' (noise)'}`]);
-  return {head, table, clear: rows.map((r) => !!r.clear), noise, text: [...head, ...table.map((r) => r.join(' | '))].join('\n')};
+    [r.name, f(r.ms), `${r.change > 0 ? '+' : ''}${f(r.change)}${r.clear ? '' : ' (noise)'}`, `${r.long} of ${r.frames}`, f(r.worst), f(r.longestJs)]);
+  return {head, table, clear: rows.map((r) => !!r.clear), noise, text: [...head, COLUMNS.join(' | '), ...table.map((r) => r.join(' | '))].join('\n')};
 }

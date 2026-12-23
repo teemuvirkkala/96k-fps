@@ -120,7 +120,8 @@ A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the le
   it yet. [How to check a `mediump`](#16-bit-arithmetic).
 - The gun is cheap, though its vertices are most of the frame's.
 - Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
-  cause them: no lamp flickered during the normal runs. The cause is open.
+  cause them: no lamp flickered during the normal runs. The cause is open (#307). Each row now shows
+  its own long frames, over 1.6 times its median, its worst frame and its longest JS and Wasm time.
 
 ### 16-bit arithmetic
 

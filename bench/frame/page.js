@@ -3,7 +3,7 @@
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
 /* global SHADERS */
-import {RUNS, editShaders, report, schedule, summarise, switches, unpackPage} from './runs.js';
+import {COLUMNS, RUNS, editShaders, report, schedule, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -119,6 +119,7 @@ function saved(key) {
 
 function show({head, table, clear, text}) {
   $('head').replaceChildren(...head.map((line) => Object.assign(document.createElement('p'), {textContent: line})));
+  $('columns').replaceChildren(...COLUMNS.map((name) => Object.assign(document.createElement('th'), {textContent: name})));
   $('rows').replaceChildren(...table.map((cells, i) => {
     const row = document.createElement('tr');
     row.className = clear[i] ? 'clear' : '';
@@ -128,9 +129,11 @@ function show({head, table, clear, text}) {
   $('copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      $('copy').textContent = 'Copied';
+      $('copy').textContent = 'Done';
     } catch {
-      $('copy').textContent = 'Not allowed here: take a screenshot';
+      // In the button, this would cover the table.
+      $('copy').remove();
+      $('head').append(Object.assign(document.createElement('p'), {textContent: 'Copying is not allowed here: take a screenshot'}));
     }
   };
 }
