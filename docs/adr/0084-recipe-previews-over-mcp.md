@@ -1,6 +1,6 @@
 # ADR-0084 — Let Claude preview recipes through a local MCP server
 
-Accepted (issue #93, unsaved maps in #262). Replaces the visual node editor that #93 first asked
+Accepted (issue #93, unsaved maps in #262, pictures of maps in #263). Replaces the visual node editor that #93 first asked
 for. Builds on the preview API of #143.
 
 ## Context
@@ -11,8 +11,8 @@ raw texels and vertices, and reported a mistake as a status number.
 
 ## Decision
 
-- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has four
-  tools: `list_operators`, `preview_material`, `preview_weapon` and `check_maps`.
+- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has five
+  tools: `list_operators`, `preview_material`, `preview_weapon`, `preview_map` and `check_maps`.
 - **No npm packages.** A fresh cloud container has no `node_modules` when the server starts, and
   the part of the protocol it needs is small.
 - **Read-only.** No tool changes a source file. Claude edits recipes with its file tools, so every
@@ -37,6 +37,14 @@ raw texels and vertices, and reported a mistake as a status number.
   read their own.
 - **The limits come from Rust**, in a `Limits` line after each listing's `Budget`. Node only picks
   records out of the listing. A reply stays under 10 KB: the longest section is cut and says so.
+- **Maps are drawn from the compiler's records** (#263). `preview_map` reads them from the listing
+  and passes them to the preview Wasm as data, so an edited map needs no Wasm build. The page's own
+  code expands them, and a test finds every triangle in the page's mesh.
+- **The picture shows shape and placement**: a flat colour per material and one fixed light. From
+  above, faces seen from behind are left out, and the ceilings with them. Node adds the tops of the
+  walls, which the mesh lacks, lines at steps, and the names.
+- **`inside` looks from the edge of the floor**, not from its centre as #263 proposed. From the
+  centre, half the room is behind the eye: the service bay's east crate would not show.
 - **Pictures and programs are modules of their own**, so a command or #213 can use them.
 
 Two things go beyond the issue. `preview_material` without a program shows the one the game ships
@@ -49,5 +57,8 @@ A program without `NORMAL` is drawn flat, where it used to keep the slopes of th
 - A new operator needs a row in `tools/operators.mjs`: a test fails without it.
 - The first unsaved map compiles the build script once more, for its own target folder.
 - Weapon pictures leave out what `gun.frag` adds: carvings, the display's image and wear.
+- Map pictures leave out the slabs of doors and the lift, pickups and enemies, which are not in the
+  records. Node repeats two small rules of the host: the box of a crate and where the player
+  starts. The tests compare both with the page.
 - More equipped weapons than `assets/weapons/catalog.json` has cannot be tried without editing that
   file, since the generator is compiled for its number of slots.

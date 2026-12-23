@@ -43,7 +43,7 @@ source file.
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `preview_weapon` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
-| Level and map content | `assets/maps/` and its README | `check_maps` or `npm run maps` |
+| Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
