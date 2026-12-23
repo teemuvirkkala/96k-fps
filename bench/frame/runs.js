@@ -15,6 +15,11 @@ const NO_FINISH = finish('false'), FINISH_EVERYWHERE = finish('METAL||layer<0.')
 const OTHERS_IN_METAL = ['bool side=!METAL&&', 'if(!METAL&&dot(', 'if(!METAL&&M==4.', 'if(!METAL&&M>=9.', 'if(!METAL&&fracture']
   .map((test) => [['room.frag'], test, test.replace('!METAL&&', '')]);
 
+// Cheaper shadows. The game does none of this yet: a minus is what it would save.
+const SHADOW = 'for(int j=0;j<4;j++)sh+=texture(S,vec4(-l.xz/q/8.+.5+(vec2(j&1,j/2)-.5)*.003,i,1.-.1/q));';
+const TWO_READS = SHADOW.replace('j<4', 'j<2').replace('sh+=', 'sh+=2.*').replace('vec2(j&1,j/2)', 'vec2(j)');
+const ONE_READ = SHADOW.replace('j<4', 'j<1').replace('sh+=', 'sh+=4.*').replace('+(vec2(j&1,j/2)-.5)*.003', '');
+
 // skip: draw nothing with programs that hold this shader. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
 export const RUNS = [
@@ -24,6 +29,9 @@ export const RUNS = [
   {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
   {name: '4x multisampling', samples: 0},
   {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
+  {name: 'Highlight of lamps in full shadow', edits: [[LIT, 'f*=sh*.25;', 'if(sh<=0.)continue;f*=sh*.25;']]},
+  {name: '2 of the 4 shadow reads', edits: [[LIT, SHADOW, TWO_READS]]},
+  {name: '3 of the 4 shadow reads', edits: [[LIT, SHADOW, ONE_READ]]},
   {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},

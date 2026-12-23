@@ -116,6 +116,9 @@ A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the le
 - The row **Other surfaces' code out of metal** puts the walls', lamps' and indicators'
   code back in the metal's program, and **Flashlight skipped while off** works it out for
   every pixel again (0.52.6-alpha). What they add is what the shaders save. No phone has measured them.
+- Three rows try cheaper shadows, which the game does not have yet, so a minus is what they would
+  save. **Highlight of lamps in full shadow** keeps the picture. **2 of the 4 shadow reads** and
+  **3 of the 4 shadow reads** leave 2 and 1, with slightly different and harder shadow edges.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
   bounce light and contact shade that it replaces.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code

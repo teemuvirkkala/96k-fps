@@ -13,6 +13,8 @@
 //     is the side of the hit, right and up, and R.z the strength, negative for
 //     a steady tint. R.w is the progress from 0 HP to the restart.
 precision highp float;
+// The scene is brighter than the 2 that lowp, a sampler2D's default, must hold.
+precision highp sampler2D;
 in vec2 U;
 uniform sampler2D T, B;
 uniform vec3 K;
