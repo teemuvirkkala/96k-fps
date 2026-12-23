@@ -184,7 +184,7 @@ const head = '<!doctype html><meta name=viewport content="width=device-width,ini
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);
 // The phone test page beside it runs these exact bytes (bench/frame/).
-if (!debug && !diagnostics) writeFrameBench({plain: plainShaders, small: smallShaders});
+if (!debug && !diagnostics) writeFrameBench({plain: plainShaders, small: smallShaders}, names, layout);
 
 if (diagnostics) process.exit(0);
 

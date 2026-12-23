@@ -82,6 +82,12 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
+The last rows, **Health: …**, stand in front of the health pickup instead of at the start of the level.
+Only two of the six lamps reach anything in view there, against five at the start. Their change is
+against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
+other four before any work on them, with the same picture. The game does not do that yet, so a minus is
+the most that a list of lamps per room could save (#313). No phone has measured these rows.
+
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
 and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
@@ -124,7 +130,8 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
   ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
   metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable.
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
-  measurable. Even without any lookup the frame is only 1.3 ms shorter.
+  measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
+  rows.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading

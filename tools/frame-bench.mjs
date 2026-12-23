@@ -7,11 +7,15 @@ import {buildSync} from 'esbuild';
 
 const at = (path) => new URL('../' + path, import.meta.url).pathname;
 
-// shaders holds the texts in the game ({small}) and the readable ones ({plain}).
-export function writeFrameBench(shaders) {
+// shaders holds the texts in the game ({small}) and the readable ones ({plain}),
+// exports the short name of each Wasm export, layout the values of src/layout.rs.
+export function writeFrameBench(shaders, exports, layout) {
   const {outputFiles: [script]} = buildSync({
     entryPoints: [at('bench/frame/page.js')], bundle: true, write: false, minify: true, format: 'iife', target: 'es2022',
-    define: {SHADERS: JSON.stringify(shaders)},
+    define: {
+      SHADERS: JSON.stringify(shaders), EXPORTS: JSON.stringify(exports),
+      ...Object.fromEntries(['PTR_FRAME', 'FRAME_EYE_START'].map((name) => [name, String(layout[name])])),
+    },
   });
   mkdirSync(at('dist/bench'), {recursive: true});
   writeFileSync(at('dist/bench/index.html'), readFileSync(at('bench/frame/page.html'), 'utf8')
