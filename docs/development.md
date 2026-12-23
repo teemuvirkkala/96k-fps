@@ -20,6 +20,7 @@ npm run serve      # serves dist/ on port 8000
 - `node --test --test-reporter=dot test/input.test.mjs` runs one file against the last build.
 - `node tools/build.mjs --debug` keeps the JS readable.
 - `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
+- `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
 - [Page size](size.md) tells how to compare two builds.
 
 CI runs the tests and the first three browser checks below on every pull request. `main` is
@@ -48,6 +49,7 @@ build, so run `npm run build` first.
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
 | `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
 | `npm run shot -- --crawler` | The crawler at work, warning, charging, recovering and as a wreck |
+| `npm run shot -- --walker` | The strider on the floor, the stairs and the ramp, and as a wreck. Needs a build with `WALKER=1` |
 | `npm run shot -- --connected` | Fixed views through the level |
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
@@ -139,6 +141,7 @@ src/clock.rs           the game's clock: pauses, hitches and ticks
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
+src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/movement.rs        walking, falling and collision
 src/limits.rs          the player's body and movement limits, shared with the map checks
 src/math.rs            maths without the standard library

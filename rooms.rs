@@ -19,7 +19,7 @@ pub mod validate;
 #[allow(dead_code)]
 #[path = "src/layout.rs"]
 mod layout;
-use entity::{Enemy, Kind, Spawn};
+use entity::{Enemy, Gait, Kind, Recipe, Spawn};
 use maps::ObjectKind;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
@@ -59,13 +59,20 @@ pub struct Generated {
     pub boxes: usize,
     /// The level's far end.
     pub end: i32,
+    /// Vertices of its walkers' models, which size the enemies' buffer.
+    #[cfg_attr(test, allow(dead_code))]
+    pub walkers: usize,
 }
 
 /// The parts and entities of a map, with nothing left for the runtime to
 /// place.
 struct Level {
     entities: Vec<Spawn>,
+    /// The crawlers, then the walkers.
     enemies: Vec<Enemy>,
+    /// What each kind of walker is, and each walker's kind and route.
+    kinds: Vec<(Recipe, Gait)>,
+    walkers: Vec<(usize, Vec<[f32; 2]>)>,
     /// The entity of lamp 0; the cargo comes before it.
     lamp: usize,
     parts: Vec<Part>,
@@ -179,12 +186,27 @@ fn level(map: &maps::Compiled) -> Level {
     }
     assert!(entities.len() <= entity::MAX, "entity capacity: {} entities", entities.len());
 
-    let enemies = kinds(ObjectKind::Enemy)
+    let (standing, walking): (Vec<_>, Vec<_>) = kinds(ObjectKind::Enemy).partition(|o| o.gait.is_none());
+    let enemies = standing
+        .iter()
+        .chain(&walking)
         .map(|o| Enemy {
             at: o.at.map(|cm| cm as f32 / 100.),
             turn: g.rooms[o.index].turn,
-            room: map.hosts[o.index].volume.map(|cm| cm as f32 / 100.),
+            room: if o.gait.is_some() { [-1e4, -1e4, -1e4, 1e4, 1e4, 1e4] } else { map.hosts[o.index].volume.map(|cm| cm as f32 / 100.) },
             recipe: o.enemy.unwrap(),
+        })
+        .collect();
+    let mut species = vec![];
+    let walkers = walking
+        .iter()
+        .map(|o| {
+            let kind = (o.enemy.unwrap(), o.gait.unwrap());
+            let at = species.iter().position(|k| *k == kind).unwrap_or_else(|| {
+                species.push(kind);
+                species.len() - 1
+            });
+            (at, o.route.iter().map(|p| p.map(|cm| cm as f32 / 100.)).collect())
         })
         .collect();
 
@@ -201,12 +223,12 @@ fn level(map: &maps::Compiled) -> Level {
     let floor = g.rooms[baked].volume();
     let shell = parts[first..].iter().position(|p| p.kind == structure::VAULT && p.arg[3] == 0 && [0, 1, 2].map(|k| p.at[k] as i32) == [floor[0], floor[1], floor[2]]);
     table.number(&mut parts, lamp);
-    Level { entities, enemies, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+    Level { entities, enemies, kinds: species, walkers, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
 }
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, enemies, lamp, parts, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, kinds, walkers, lamp, parts, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let budget = structure::Count::of(&parts);
@@ -221,12 +243,22 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let probed = table.probed().unwrap_or([0, -end, 0, -end]);
     let bounds = probed.map(|cm| cm as f32 / 100.);
     let spawn = map.start.map(|cm| cm as f32 / 100.);
+    let model = |(_, g): &(Recipe, Gait)| entity::LIMBS[0] + g.count * (entity::LIMBS[1] + entity::LIMBS[2]);
+    let limbs: usize = walkers.iter().map(|w| 1 + 2 * kinds[w.0].1.count).sum();
+    let routes: Vec<_> = walkers.iter().map(|(kind, route)| format!("Walker {{ kind: {kind}, route: &{route:?} }}")).collect();
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
         /// Every enemy at its post (src/enemy.rs).
         pub(super) const ENEMIES: [Enemy; {}] = {enemies:?};
         pub(super) const ENEMY_COUNT: usize = {};
+        /// The last enemies walk (src/walker.rs), and take this many parts.
+        pub(super) const WALKERS: [Walker; {}] = [{}];
+        pub(super) const WALKER_KINDS: [(Recipe, Gait); {}] = {kinds:?};
+        pub(super) const WALKER_PARTS: usize = {limbs};
+        /// Parts of all enemies, for the page.
+        #[allow(dead_code)]
+        pub(super) const ENEMY_PARTS: usize = {};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
         /// Where the player's feet start, in gameplay metres.
@@ -263,6 +295,10 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         entities.len(),
         enemies.len(),
         enemies.len(),
+        walkers.len(),
+        routes.join(", "),
+        kinds.len(),
+        4 * (enemies.len() - walkers.len()) + limbs,
         -probed[1] as f32 / 100.,
         lamps::source(&[&table]),
         b.room,
@@ -274,7 +310,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         b.sides,
         parts.len(),
     );
-    Generated { source, lights: table.pack(), boxes: table.boxes(), end }
+    Generated { source, lights: table.pack(), boxes: table.boxes(), end, walkers: kinds.iter().map(model).sum() }
 }
 
 #[cfg(test)]

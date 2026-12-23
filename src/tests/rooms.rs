@@ -117,3 +117,19 @@ fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
     assert_eq!((&a[..18], a[18].at, b.len()), (&b[..18], b[18].at, 19));
     assert!(breach.source.contains("const TERMINAL_START: f32 = -30.5;"), "nowhere has probes");
 }
+
+#[test]
+fn walkers_come_last_and_share_their_kind() {
+    let mut map = map("walker");
+    let mut twin = map.objects[find(&map, "strider")].clone();
+    (twin.id, twin.route) = ("twin".into(), vec![]);
+    map.objects.insert(0, twin);
+    let t = level(&map);
+    assert_eq!(t.enemies.iter().map(|e| e.recipe.hp).collect::<Vec<_>>(), [45, 60, 60]);
+    assert_eq!((t.kinds.len(), t.walkers[0].0, t.walkers[1].0), (1, 0, 0));
+    assert!(t.walkers[0].1.is_empty() && t.walkers[1].1.len() > 10);
+    let g = generate(&map);
+    assert_eq!(g.walkers, entity::LIMBS[0] + 2 * (entity::LIMBS[1] + entity::LIMBS[2]));
+    assert!(g.source.contains("ENEMY_PARTS: usize = 14;") && g.source.contains("WALKER_PARTS: usize = 10;"));
+    assert_eq!(generate(&self::map("level")).walkers, 0);
+}

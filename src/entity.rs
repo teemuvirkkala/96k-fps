@@ -4,6 +4,7 @@
 //!
 //! An entity's index is also the target ID of its triangles, if it has any.
 #![allow(dead_code)]
+use super::structure::{PIPE_CAP, PIPE_SIDES};
 
 /// Entities a level may hold: the size of the runtime's table.
 pub const MAX: usize = 64;
@@ -92,9 +93,48 @@ pub struct Enemy {
     pub at: [f32; 3],
     /// Quarter turns from facing south, as its room is turned.
     pub turn: u8,
-    /// Its room's clear volume, low then high corner. It never leaves this.
+    /// Its room's clear volume, low then high corner. It never leaves this. A
+    /// walker's has no bounds.
     pub room: [f32; 6],
     pub recipe: Recipe,
+}
+
+/// Legs an enemy may have.
+pub const MAX_LEGS: usize = 8;
+
+/// One leg, in metres: its hip, right, ahead and up of the middle of the body's
+/// base, and its two limbs. Legs of one group step together.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Leg {
+    pub hip: [f32; 3],
+    pub upper: f32,
+    pub lower: f32,
+    pub group: u8,
+}
+
+/// How an enemy with legs walks (#215, ADR-0092). Metres and ticks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gait {
+    pub legs: [Leg; MAX_LEGS],
+    pub count: usize,
+    pub speed: f32,
+    /// A foot this far from below its hip steps, this high, for so long.
+    pub trigger: f32,
+    pub height: f32,
+    pub ticks: u32,
+}
+
+/// Radius of a foot, whose middle the lower limb ends in, in centimetres.
+pub const FOOT: i32 = 5;
+const DRUM: usize = 6 * (PIPE_SIDES + 2 * PIPE_CAP) as usize;
+/// Vertices of a walker's body, upper limb and lower limb (src/walker.rs).
+pub const LIMBS: [usize; 3] = [4 * 36, 36 + DRUM, 36 + 2 * DRUM];
+
+/// A walker of the level: its row in `WALKER_KINDS`, and the points it passes, again
+/// and again. None if it stands.
+pub struct Walker {
+    pub kind: usize,
+    pub route: &'static [[f32; 2]],
 }
 
 /// An entity in play. The runtime's table starts zeroed, so every field must

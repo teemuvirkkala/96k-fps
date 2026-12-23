@@ -22,7 +22,7 @@ Claude can also [try a change](../../docs/wasm-preview.md#preview-recipes-with-c
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes`, `baked` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout` |
+| `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout`. Or [`extends`](#extending-a-map) |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
@@ -34,6 +34,12 @@ assets/maps/freight.json: connections[3][0]: unknown port `a.x` (room `a` has n,
 ```
 
 `spawnAt` is where the player's feet start, in the spawn room's frame (default its centre).
+
+### Extending a map
+
+`"extends":"level"` makes a map of another one that the catalog lists before it. It takes the
+other's rooms and everything else, and adds its own `objects`. It may also give a new `spawn` and
+`spawnAt`, and nothing else. [walker.json](walker.json) is one.
 
 ### Templates
 
@@ -148,7 +154,7 @@ at most 32 rooms. Assemblies cannot contain assemblies or be mirrored.
 |---|---|
 | `door` | `port` (a connected `room.port`), optional `hp` (1–300, default 300) and `armor` (0–15, default 2) or `reinforced` (armor 3) |
 | `boost`, `health` | `room`, `at` |
-| `enemy` | `enemy` (a recipe in [`assets/enemies`](../enemies/README.md)), `room`, `at` (centre of its base; it faces south in the room's frame) |
+| `enemy` | `enemy` (a recipe in [`assets/enemies`](../enemies/README.md)), `room`, `at` (centre of its base; it faces south in the room's frame), optional `route` for one with [legs](../enemies/README.md#legs): the rooms it walks through before it returns to its own, each connected to the one before. It does not walk around cargo or open doors |
 | `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2), optional `bevel` (0 or 2 cm off its vertical edges, default 0) |
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
@@ -365,3 +371,4 @@ in `start.json`. Walls, crates, lamp and lift follow:
 | [gantry.json](gantry.json) | An [assembly](assemblies/gantry.json) of stairs, landings, a catwalk and a ramp, placed twice |
 | [crossing.json](crossing.json) | Stacked corridors that do not light each other |
 | [breach.json](breach.json) | The first rooms behind a reinforced door. `BREACH=1 npm run build` builds the page with it |
+| [walker.json](walker.json) | The level with a strider on a route over stairs and a ramp. `WALKER=1 npm run build` builds the page with it |

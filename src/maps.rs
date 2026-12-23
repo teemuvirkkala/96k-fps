@@ -9,7 +9,7 @@ use super::graph::{
     self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, Ribs, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
-use super::entity::{self, Durability, Recipe};
+use super::entity::{self, Durability, Gait, Leg, Recipe, MAX_LEGS};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
@@ -393,6 +393,11 @@ impl<'a> Obj<'a> {
         if self.fields.iter().any(|(k, _)| k == key) { self.id(key, e).map(Some) } else { Some(None) }
     }
 
+    /// As `id_opt`, for any string.
+    fn string_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
+        if self.fields.iter().any(|(k, _)| k == key) { self.string(key, e).map(Some) } else { Some(None) }
+    }
+
     fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>> {
         match self.get("seed") {
             None => Some(None),
@@ -501,8 +506,9 @@ pub enum ObjectDef {
     Boost { room: String, at: [i32; 3] },
     /// A health pickup.
     Health { room: String, at: [i32; 3] },
-    /// An enemy of `assets/enemies`, facing south in its room's frame.
-    Enemy { enemy: String, room: String, at: [i32; 3] },
+    /// An enemy of `assets/enemies`, facing south in its room's frame. One with
+    /// legs walks through the rooms of `route` and back to its own.
+    Enemy { enemy: String, room: String, at: [i32; 3], route: Vec<String> },
     /// A cargo box standing on `at` with its [X, Y, Z] size. Without a
     /// durability it is static. `bevel` chamfers its vertical edges.
     Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability>, bevel: bool },
@@ -768,6 +774,8 @@ pub struct Assembly {
 pub struct MapSource {
     pub map: Map,
     pub file: String,
+    /// The files of the maps it extends.
+    pub bases: Vec<String>,
     /// Optional decoration seed of the map (default 0) and of each room.
     pub seed: u16,
     pub seeds: Vec<Option<u16>>,
@@ -804,7 +812,7 @@ pub struct Catalog {
     /// `weapons.txt`. Empty until the caller sets it.
     pub weapons: Vec<Weapon>,
     /// The recipes of `assets/enemies` by ID, in alphabetical order.
-    pub enemies: Vec<(String, Recipe)>,
+    pub enemies: Vec<(String, Recipe, Option<Gait>)>,
     file: String,
     template_files: BTreeMap<String, String>,
     template_decor: BTreeMap<String, TemplateDecor>,
@@ -935,7 +943,7 @@ fn ticks(o: &mut Obj, key: &'static str, e: &mut Errors) -> Option<u32> {
 }
 
 /// Every recipe in the `enemies` directory next to `dir`, the maps'.
-fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<(String, Recipe)> {
+fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<(String, Recipe, Option<Gait>)> {
     let dir = dir.with_file_name("enemies");
     let label = Path::new(label).with_file_name("enemies");
     let mut ids: Vec<String> = std::fs::read_dir(&dir)
@@ -947,13 +955,67 @@ fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<(String, Recipe)> {
     let mut out = vec![];
     for id in ids {
         if let Some((file, v)) = read(&dir, &label.to_string_lossy(), &format!("{id}.json"), e) {
-            out.extend(enemy(&file, &v, &id, e).map(|r| (id, r)));
+            out.extend(enemy(&file, &v, &id, e).map(|(r, gait)| (id, r, gait)));
         }
     }
     out
 }
 
-fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Recipe> {
+/// The `legs` and `step` of an enemy that walks (#215).
+fn gait(file: &str, legs: &Json, o: &mut Obj, e: &mut Errors) -> Option<Gait> {
+    let before = e.0.len();
+    let m = |cm: i32| cm as f32 / 100.;
+    let items = array(file, "legs", legs, e);
+    if !(2..=MAX_LEGS).contains(&items.len()) {
+        e.at(file, "legs", format!("{} legs: it needs 2 to {MAX_LEGS}", items.len()));
+    }
+    let mut found = vec![];
+    for (i, v) in items.iter().enumerate() {
+        let Some(mut l) = Obj::new(file, format!("legs[{i}]"), v, e) else { continue };
+        let leg = (l.triple("hip", e), l.int("upper", (5, 150), e), l.int("lower", (5, 150), e), l.int("group", (0, 3), e));
+        l.finish(e);
+        if let (Some(hip), Some(upper), Some(lower), Some(group)) = leg {
+            found.push((hip, upper, lower, group));
+        }
+    }
+    let step = o.need("step", e).and_then(|v| Obj::new(file, "step".into(), v, e)).and_then(|mut s| {
+        let found = (s.int("speed", (10, 400), e), s.int("trigger", (5, 100), e), s.int("height", (0, 60), e), ticks(&mut s, "ms", e));
+        s.finish(e);
+        Some((found.0?, found.1?, found.2?, found.3?))
+    });
+    let (speed, trigger, height, ticks) = step?;
+    let mut groups: Vec<_> = found.iter().map(|l| l.3).collect();
+    groups.sort();
+    groups.dedup();
+    if groups.len() < 2 {
+        e.at(file, "legs", "all are of one group, so nothing stands while they step");
+    }
+    // A foot lands ahead and leaves behind by about the trigger, and meanwhile
+    // every other group takes its step.
+    let ms = ticks as i32 * 25 / 3;
+    if speed * ms * (groups.len() as i32 - 1) > 1500 * trigger {
+        e.at(file, "step.ms", format!("{ms} ms is too slow for {} groups at {speed} cm/s: they cannot all step within {trigger} cm", groups.len()));
+    }
+    for (i, &([_, _, up], upper, lower, _)) in found.iter().enumerate() {
+        let up = up - entity::FOOT;
+        let (reach, needed) = (upper + lower, ((up * up + trigger * trigger) as f64).sqrt().ceil() as i32);
+        if up <= (upper - lower).abs() {
+            e.at(file, &format!("legs[{i}].hip"), "too low for limbs of these lengths to fold");
+        } else if needed > reach {
+            e.at(file, &format!("legs[{i}]"), format!("the limbs reach {reach} cm, and a step of {trigger} cm from this hip needs {needed}"));
+        }
+    }
+    if e.0.len() > before {
+        return None;
+    }
+    let mut legs = [Leg { hip: [0.; 3], upper: 0., lower: 0., group: 0 }; MAX_LEGS];
+    for (to, &(hip, upper, lower, group)) in legs.iter_mut().zip(&found) {
+        *to = Leg { hip: hip.map(m), upper: m(upper), lower: m(lower), group: group as u8 };
+    }
+    Some(Gait { legs, count: found.len(), speed: m(speed), trigger: m(trigger), height: m(height), ticks })
+}
+
+fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Recipe, Option<Gait>)> {
     let mut o = header(file, v, Some(id), e)?;
     let before = e.0.len();
     let m = |cm: i32| cm as f32 / 100.;
@@ -965,18 +1027,22 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Recipe> {
         s.finish(e);
         Some((found.0?, found.1?, found.2?))
     });
-    let warning = o.need("warning", e).and_then(|v| Obj::new(file, "warning".into(), v, e)).and_then(|mut w| {
+    // One with legs walks its route and does nothing else yet, so the fields of
+    // the crawler's attack are unknown to it.
+    let gait = o.get("legs").map(|legs| gait(file, legs, &mut o, e));
+    let walks = gait.is_some();
+    let warning = if walks { Some((0, 0)) } else { o.need("warning", e).and_then(|v| Obj::new(file, "warning".into(), v, e)).and_then(|mut w| {
         let found = (w.int("pulses", (1, 9), e), ticks(&mut w, "every", e));
         w.finish(e);
         Some((found.0?, found.1?))
-    });
-    let attack = o.need("attack", e).and_then(|v| Obj::new(file, "attack".into(), v, e)).and_then(|mut a| {
+    }) };
+    let attack = if walks { Some((0, 0, 0)) } else { o.need("attack", e).and_then(|v| Obj::new(file, "attack".into(), v, e)).and_then(|mut a| {
         // A tick at the highest speed moves it by a third of its shortest side.
         let found = (a.int("damage", (1, 1000), e), a.int("speed", (50, 1200), e), a.int("reach", (50, 3000), e));
         a.finish(e);
         Some((found.0?, found.1?, found.2?))
-    });
-    let (recover, forget) = (ticks(&mut o, "recover", e), ticks(&mut o, "forget", e));
+    }) };
+    let (recover, forget) = if walks { (Some(0), Some(0)) } else { (ticks(&mut o, "recover", e), ticks(&mut o, "forget", e)) };
     o.finish(e);
     for (path, size) in [("size", size), ("sensor.size", sensor.map(|s| s.1))] {
         if size.is_some_and(|s| s.iter().any(|n| !(1..=300).contains(n))) {
@@ -994,7 +1060,7 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Recipe> {
         return None;
     }
     let ((pulses, every), (damage, speed, reach)) = (warning?, attack?);
-    Some(Recipe {
+    let recipe = Recipe {
         size: size.map(m),
         hp: hp? as u16,
         armor: armor? as u8,
@@ -1008,7 +1074,8 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Recipe> {
         reach: m(reach),
         recover: recover?,
         forget: forget?,
-    })
+    };
+    Some((recipe, gait.flatten()))
 }
 
 /// Load assets/maps (or another directory with the same layout). `label`
@@ -1099,7 +1166,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     }
     for id in &map_ids {
         if let Some((file, v)) = read(dir, label, &format!("{id}.json"), &mut e) {
-            if let Some(m) = map(&file, &v, id, &catalog.assemblies, &mut e) {
+            if let Some(m) = map(&file, &v, id, &catalog.assemblies, &catalog.maps, &mut e) {
                 let named = m.themes.iter().zip(&m.rooms_at).map(|(t, at)| (t, format!("{at}.theme")));
                 let routes = m.connection_themes.iter().zip(&m.connections_at).map(|(t, at)| (t, format!("{at}[2].theme")));
                 for (th, at) in named.chain(routes).chain([(&m.theme, format!("{file}: theme"))]) {
@@ -1812,6 +1879,14 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
             }
         }
     }
+    b.objects = objects(o, e);
+    b
+}
+
+/// The `objects` of a map or an assembly, with where each is written.
+fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
+    let file = o.file;
+    let mut out = vec![];
     if let Some(v) = o.get("objects") {
         for (i, ov) in array(file, "objects", v, e).iter().enumerate() {
             let path = format!("objects[{i}]");
@@ -1844,8 +1919,15 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
                     let enemy = p.string("enemy", e);
                     let room = p.string("room", e);
                     let at = p.triple("at", e);
-                    match (enemy, room, at) {
-                        (Some(enemy), Some(room), Some(at)) => Some(ObjectDef::Enemy { enemy, room, at }),
+                    let route = match p.get("route") {
+                        None => Some(vec![]),
+                        Some(v) => {
+                            let path = p.field("route");
+                            array(file, &path, v, e).iter().enumerate().map(|(i, r)| str_of(r, file, &format!("{path}[{i}]"), e)).collect()
+                        }
+                    };
+                    match (enemy, room, at, route) {
+                        (Some(enemy), Some(room), Some(at), Some(route)) => Some(ObjectDef::Enemy { enemy, room, at, route }),
                         _ => None,
                     }
                 }
@@ -1893,11 +1975,11 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
             };
             p.finish(e);
             if let (Some(id), Some(object)) = (id, object) {
-                b.objects.push((id, object, format!("{file}: {path}")));
+                out.push((id, object, format!("{file}: {path}")));
             }
         }
     }
-    b
+    out
 }
 
 fn array<'a>(file: &str, path: &str, v: &'a Json, e: &mut Errors) -> &'a [Json] {
@@ -1982,8 +2064,11 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
     op.map(|op| (op, theme))
 }
 
-fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) -> Option<MapSource> {
+fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSource], e: &mut Errors) -> Option<MapSource> {
     let mut o = header(file, v, Some(id), e)?;
+    if o.get("extends").is_some() {
+        return extended(file, id, &mut o, maps, e);
+    }
     let spawn = o.string("spawn", e);
     let exit = o.string("exit", e);
     let start = o.triple_opt("spawnAt", e);
@@ -2077,6 +2162,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
             connections: body.connections.iter().map(|c| c.0.clone()).collect(),
         },
         file: file.into(),
+        bases: vec![],
         seed: seed as u16,
         seeds: body.rooms.iter().map(|r| r.seed).collect(),
         theme,
@@ -2091,6 +2177,46 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], e: &mut Errors) 
         connections_at: body.connections.into_iter().map(|c| c.1).collect(),
         objects_at,
     })
+}
+
+/// A map that is another one, listed before it, with more objects and perhaps
+/// another start.
+fn extended(file: &str, id: &str, o: &mut Obj, maps: &[MapSource], e: &mut Errors) -> Option<MapSource> {
+    let base = o.id("extends", e);
+    let spawn = o.string_opt("spawn", e);
+    let start = o.triple_opt("spawnAt", e);
+    let added = objects(o, e);
+    for (k, _) in o.fields {
+        if !o.known.contains(&k.as_str()) {
+            e.at(file, k, "unknown field in a map that extends another");
+        }
+    }
+    let (base, spawn, start) = (base?, spawn?, start?);
+    let Some(from) = maps.iter().find(|m| m.map.id == base) else {
+        // A base with mistakes of its own has reported them.
+        if e.0.is_empty() {
+            e.at(file, "extends", format!("the catalog lists no map `{base}` before this one"));
+        }
+        return None;
+    };
+    let mut m = from.clone();
+    m.bases.push(core::mem::replace(&mut m.file, file.into()));
+    m.map.id = id.into();
+    if let Some(spawn) = spawn {
+        (m.map.spawn, m.start) = (spawn, [0; 3]);
+    }
+    m.start = start.unwrap_or(m.start);
+    for (oid, object, at) in added {
+        if m.objects.iter().any(|(k, _)| *k == oid) {
+            e.at(&format!("{at}.id"), "", format!("duplicate object ID `{oid}`"));
+        }
+        m.objects.push((oid, object));
+        m.objects_at.push(at);
+    }
+    if m.objects.len() > MAX_OBJECTS {
+        e.at(file, "objects", format!("{} objects exceed {MAX_OBJECTS}", m.objects.len()));
+    }
+    Some(m)
 }
 
 /// `[{"id", "branches": [[room, ...], ...]}]`: each branch lists the rooms
@@ -2193,7 +2319,9 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
             ObjectDef::Door { port: p, durability } => ObjectDef::Door { port: port(p), durability: *durability },
             ObjectDef::Boost { room, at } => ObjectDef::Boost { room: name(room), at: *at },
             ObjectDef::Health { room, at } => ObjectDef::Health { room: name(room), at: *at },
-            ObjectDef::Enemy { enemy, room, at } => ObjectDef::Enemy { enemy: enemy.clone(), room: name(room), at: *at },
+            ObjectDef::Enemy { enemy, room, at, route } => {
+                ObjectDef::Enemy { enemy: enemy.clone(), room: name(room), at: *at, route: route.iter().map(|r| name(r)).collect() }
+            }
             ObjectDef::Cargo { room, at, size, breakable, bevel } => {
                 ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable, bevel: *bevel }
             }
@@ -2233,6 +2361,9 @@ pub struct Object {
     /// A weapon pickup's mode index in `Compiled::weapons`.
     pub weapon: Option<usize>,
     pub enemy: Option<Recipe>,
+    /// How it walks, and the points of its route in centimetres.
+    pub gait: Option<Gait>,
+    pub route: Vec<[i32; 2]>,
     /// Whether cargo has 2 cm chamfers on its vertical edges.
     pub bevel: bool,
 }
@@ -2581,7 +2712,7 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, bevel: false }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, gait: None, route: vec![], bevel: false }
                         }
                     }
                 }
@@ -2590,7 +2721,7 @@ impl Catalog {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
                     };
-                    let mut enemy = None;
+                    let (mut enemy, mut gait) = (None, None);
                     let (kind, size, durability, weapon) = match def {
                         ObjectDef::Cargo { size, breakable, .. } => (ObjectKind::Cargo, *size, *breakable, None),
                         ObjectDef::Weapon { weapon, .. } => match weapon_of(weapon) {
@@ -2601,9 +2732,9 @@ impl Catalog {
                             }
                         },
                         ObjectDef::Enemy { enemy: id, .. } => {
-                            enemy = self.enemies.iter().find(|(name, _)| name == id).map(|(_, r)| *r);
+                            (enemy, gait) = self.enemies.iter().find(|(name, ..)| name == id).map(|&(_, r, gait)| (r, gait)).unzip();
                             let Some(r) = enemy else {
-                                let known: Vec<_> = self.enemies.iter().map(|(name, _)| name.as_str()).collect();
+                                let known: Vec<_> = self.enemies.iter().map(|(name, ..)| name.as_str()).collect();
                                 e.at(&field("enemy"), "", format!("unknown enemy `{id}` (assets/enemies: {})", known.join(", ")));
                                 continue;
                             };
@@ -2623,7 +2754,22 @@ impl Catalog {
                         continue;
                     }
                     let bevel = matches!(def, ObjectDef::Cargo { bevel: true, .. });
-                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, bevel }
+                    let gait = gait.flatten();
+                    let mut route = vec![];
+                    if let ObjectDef::Enemy { enemy, route: names, .. } = def && !names.is_empty() {
+                        if gait.is_none() {
+                            e.at(&field("route"), "", format!("`{enemy}` has no legs to walk it"));
+                            continue;
+                        }
+                        match tour(&graph, r, world, names) {
+                            Ok(points) => route = points,
+                            Err((i, why)) => {
+                                e.at(&format!("{}[{i}]", field("route")), "", why);
+                                continue;
+                            }
+                        }
+                    }
+                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, gait, route, bevel }
                 }
             };
             objects.push(object);
@@ -3230,6 +3376,33 @@ pub fn neighbours(graph: &Graph, h: usize) -> Vec<usize> {
         out.extend([c.from, c.to].map(|o| graph.openings[o].room));
     }
     out
+}
+
+/// The points from `post` in room `start` through the middles of the rooms
+/// `names`, in order, and back: both openings of each connection, then the
+/// room. Fails with the index of a name and what is wrong there.
+fn tour(graph: &Graph, start: usize, post: [i32; 3], names: &[String]) -> Result<Vec<[i32; 2]>, (usize, String)> {
+    let mut out: Vec<[i32; 2]> = vec![];
+    let mut from = start;
+    for i in 0..=names.len() {
+        let to = match names.get(i) {
+            Some(name) => graph.rooms.iter().position(|r| r.id == *name).ok_or_else(|| (i, format!("unknown room `{name}`")))?,
+            None => start,
+        };
+        let ends = graph.connectors.iter().map(|c| [c.from, c.to]).flat_map(|[a, b]| [[a, b], [b, a]]);
+        let Some(ends) = ends.into_iter().find(|e| e.map(|o| graph.openings[o].room) == [from, to]) else {
+            let [a, b] = [from, to].map(|r| &graph.rooms[r].id);
+            return Err((i.min(names.len() - 1), format!("no connection leads from `{a}` to `{b}`")));
+        };
+        let end = if i < names.len() { graph.rooms[to].origin } else { post };
+        for p in ends.map(|o| graph.openings[o].center).into_iter().chain([end]) {
+            if out.last() != Some(&[p[0], p[1]]) {
+                out.push([p[0], p[1]]);
+            }
+        }
+        from = to;
+    }
+    Ok(out)
 }
 
 pub use lights::distance2;
