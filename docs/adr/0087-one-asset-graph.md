@@ -3,7 +3,7 @@
 **Status:** Proposed. Each step can be accepted alone.
 
 Materials, weapons and map fixtures are separate recipe formats that cannot refer to each other,
-and the shapes of enemies were Rust constants. So a new material, a sculpted crate or
+and the shapes of enemies are Rust constants. So a new material, a sculpted crate or
 another body for an enemy means changing engine code.
 
 ## Decision
@@ -25,7 +25,7 @@ another body for an enemy means changing engine code.
 2. #268: only the operators in use
 3. #269: warp and blur, and the wall relief from operators
 4. #270: materials by name
-5. #277: enemy shapes as rows. Done in [ADR-0090](0090-simulated-enemies.md). Then #271: mesh operators in the same rows, once something needs them
+5. #277: enemy shapes as rows. Then #271: mesh operators in the same rows, once something needs them
 6. #272: meshes as map fixtures
 
 The prototype of #292 follows #277 and does not wait for the other steps.

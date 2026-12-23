@@ -1,6 +1,6 @@
 # ADR-0084 — Let Claude preview recipes through a local MCP server
 
-Accepted (issue #93, unsaved maps in #262, enemies in #277). Replaces the visual node editor that #93 first asked
+Accepted (issue #93, unsaved maps in #262). Replaces the visual node editor that #93 first asked
 for. Builds on the preview API of #143.
 
 ## Context
@@ -11,8 +11,8 @@ raw texels and vertices, and reported a mistake as a status number.
 
 ## Decision
 
-- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has five
-  tools: `list_operators`, `preview_material`, `preview_weapon`, `preview_enemy` and `check_maps`.
+- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has four
+  tools: `list_operators`, `preview_material`, `preview_weapon` and `check_maps`.
 - **No npm packages.** A fresh cloud container has no `node_modules` when the server starts, and
   the part of the protocol it needs is small.
 - **Read-only.** No tool changes a source file. Claude edits recipes with its file tools, so every
@@ -32,10 +32,6 @@ raw texels and vertices, and reported a mistake as a status number.
 - **Unsaved maps compile from a copy** (#262). `check_maps` writes the given documents over a copy
   of `assets/maps` in `target/` and names it to `build.rs` in `MAPS_DIR`. The same compiler checks
   it, and errors still say `assets/maps/`. The copy is removed afterwards.
-- **Enemies take the same way** (#277). The map compiler checks the recipe in such a copy and writes
-  it as a record of a few hundred bytes, and the preview Wasm builds and poses that with the game's
-  code. So a changed recipe needs no Wasm build. If only a map refuses the enemy, the picture still
-  comes, with the map's error.
 - **Such a run has its own target folder**, `target/map-draft`, and skips the map cache, so no
   other build can pick up a tried map. The listings go into the copy, so calls made in parallel
   read their own.

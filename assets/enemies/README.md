@@ -3,7 +3,8 @@
 One JSON file per enemy, named after its `id`. Maps place it with the object kind
 [`enemy`](../maps/README.md#objects-and-seeds). Lengths are in centimetres, times in milliseconds
 and multiples of 25. The build checks every field and names the file and field that is wrong.
-Why it works this way is in [ADR-0090](../../docs/adr/0090-simulated-enemies.md).
+Why it works this way is in [ADR-0090](../../docs/adr/0090-simulated-enemies.md) and
+[ADR-0097](../../docs/adr/0097-enemy-shapes-as-rows.md).
 
 | Field | Meaning |
 |---|---|

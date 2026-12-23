@@ -4,9 +4,9 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.52.0-alpha
 
-- Enemy recipes hold shapes, moving parts, poses and driving, so a new kind of machine is JSON alone (#277, [ADR-0090](docs/adr/0090-simulated-enemies.md)). The build names the file and field of a mistake.
+- Enemy recipes hold shapes, moving parts, poses and driving, so a new kind of machine is JSON alone (#277, [ADR-0097](docs/adr/0097-enemy-shapes-as-rows.md)). The build names the file and field of a mistake.
 - The crawler's mesh is the same to the byte. Its poses and turning are now in whole degrees, less than half a degree from before.
-- `preview_enemy` in the recipe server shows an enemy in any state, also from a recipe that is not saved, and `check_maps` tries changed enemies ([ADR-0084](docs/adr/0084-recipe-previews-over-mcp.md)).
+- `preview_enemy` in the recipe server shows an enemy in any state, also from a recipe that is not saved, and `check_maps` tries changed enemies ([how](docs/wasm-preview.md)).
 - The page shrinks by 30 bytes to 71,658. Another crawler adds about 180. A test's enemy of another shape adds about 450, and a second one of it about 50.
 
 ## 0.51.1-alpha
