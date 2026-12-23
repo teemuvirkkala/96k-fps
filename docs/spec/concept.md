@@ -164,6 +164,8 @@ records, so a turned copy needs no runtime branch
 fixtures and details by anchors, repeats and seeded scatter, keep doorways
 and walking space clear, and give each light a coverage mask so stacked
 passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
+Once a level scatters enough copies, Wasm expands them from a seed
+([ADR-0092](../adr/0092-scatter-runs.md)).
 A theme can also fill walls and ceilings with parts that fit the room's size
 ([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
 corridor's round pipes, light strips and bevels

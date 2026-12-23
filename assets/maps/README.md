@@ -244,7 +244,8 @@ fixture in that frame.
 overlap earlier details and run into a vault's arch.
 
 **Rules.** An explicit placement that breaks one is an error. A scatter copy is drawn again, up to
-8 times.
+8 times. The build chooses whether the page stores the copies or one rule for them
+([ADR-0092](../../docs/adr/0092-scatter-runs.md)).
 
 - Stay inside the clear volume, which in a vault reaches the flared walls.
 - Keep out of the 100 cm in front of each connected doorway and at either end of a corridor.
