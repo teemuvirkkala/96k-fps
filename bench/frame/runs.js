@@ -30,15 +30,19 @@ const ONLY_REACHING = [
   [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
 ];
 
-// skip: draw nothing with programs that hold this shader. hash: a switch of the
+// skip: draw nothing with programs that hold this shader. offscreen: leave out
+// only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
 // at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
   {name: 'Depth-first drawing (#nodepth)', hash: '#nodepth'},
   {name: 'Bloom, HDR and gun contact shade (#ldr)', hash: '#ldr'},
+  // The bright picture stays, with its format and its last pass. #ldr drops those too.
+  {name: 'Bloom alone', skip: 'post.frag', offscreen: true, edits: [[['post.frag'], 'c+=.08*texture(B,U).rgb+', 'c+=']]},
   {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
   {name: '4x multisampling', samples: 0},
+  {name: '2 of the 4 samples', samples: 2},
   {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
   {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
@@ -47,7 +51,6 @@ export const RUNS = [
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
   {name: 'Cubic filter', edits: [NO_FILTER]},
-  {name: 'Flashlight skipped while off', edits: [[['room.frag'], '&&Y!=vec3(0)', '']]},
   // Off, every value is worked out in 32 bits, as positions always are.
   {name: '16-bit lighting', edits: [[LIT, /mediump /g, 'highp ']]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
@@ -56,7 +59,6 @@ export const RUNS = [
   {name: 'Half of the pixels', pixels: .5},
   // The game does not do this yet: a minus is what it would save.
   {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
-  {name: 'All lamps', at: HEALTH, edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
 ];
 
 // One list per place, in the order the places come in.

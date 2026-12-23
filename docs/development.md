@@ -82,8 +82,12 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
-The last rows, **Health: …**, stand in front of the health pickup instead of at the start of the level.
-Only two of the six lamps reach anything in view there, against five at the start. Their change is
+Two rows try cheaper drawing that the game does not do, so a minus is what it would save. **Bloom alone**
+keeps the bright picture and its format, which `#ldr` drops as well. **2 of the 4 samples** makes edges
+rougher, and fails on a device that has no 2 samples. No phone has measured them.
+
+The last row, **Health: …**, stands in front of the health pickup instead of at the start of the level.
+Only two of the six lamps reach anything in view there, against five at the start. Its change is
 against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
 other four before any work on them, with the same picture. The game does not do that, so a minus is
 the most that a list of lamps per room could save (#313).
@@ -130,14 +134,15 @@ one thing is off:
   holds the finish. Keep heavy code that few pixels need out of the shader that all of them use.
 - What a plus adds is what the game saves by having that thing. The split saves 5.7 ms, 16-bit lighting
   ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
-  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable.
+  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable,
+  so the test no longer has that row.
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
   rows.
-- **Lamps per room are not worth building** (#313). In front of the health pickup, where they could save
-  the most, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. The frame is
-  too long at the start of the level, but there only one of the six lamps does not reach the room, and
-  leaving out two saves 0.6 to 1.0 ms. The rooms between those two are not measured.
+- **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
+  the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
+  test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
+  room, and leaving out two saves 0.6 to 1.0 ms. The rooms in between are not measured.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
