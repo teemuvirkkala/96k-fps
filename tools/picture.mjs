@@ -111,6 +111,7 @@ function shrink(big, width, height) {
 // and the picture's up.
 export const VIEWS = {
   angle: [unit([-.55, .5, .8]), [0, 1, 0]], // from behind on the left, as the player holds it
+  'angle-right': [unit([-.55, .5, -.8]), [0, 1, 0]], // the same from the right
   left: [[0, 0, 1], [0, 1, 0]],
   right: [[0, 0, -1], [0, 1, 0]],
   top: [[0, 1, 0], [0, 0, 1]],

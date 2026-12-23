@@ -198,7 +198,7 @@ test('the placeholder is on the rear screen and nowhere else', async () => {
       const [on, off] = [own, {...own, screen: undefined}].map(weapon => read(weaponPicture(weapon, view)));
       const spots = [];
       count(on, (p, x, y) => other(p, off.pixel(x, y)) && spots.push([x, y]));
-      if (!['angle', 'back'].includes(view)) assert.equal(spots.length, 0, `${weapon} ${view}`);
+      if (!['angle', 'angle-right', 'back'].includes(view)) assert.equal(spots.length, 0, `${weapon} ${view}`);
       else assert.ok(spots.length > 500, `${weapon} ${view}`);
       if (view !== 'back') continue;
       // It fills the image and leaves the bezel around it.

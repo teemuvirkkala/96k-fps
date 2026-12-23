@@ -80,7 +80,7 @@ const TOOLS = {
     properties: {
       weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
       weapons: {type: 'array', items: {type: 'string'}, description: 'Several ids, in place of weapon'},
-      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left, and "angle-right" from behind on the right'},
       views: {type: 'array', items: {type: 'string', enum: Object.keys(VIEWS)}, description: 'Several sides, in place of view'},
       changes: WEAPON_CHANGES,
       source: WEAPON_SOURCE,
@@ -124,7 +124,7 @@ const TOOLS = {
     properties: {
       enemy: {type: 'string', description: 'The enemy\'s id, such as "crawler"'},
       state: {type: 'string', enum: STATES, description: 'The state to pose it in: "repair" by default. One with legs has only "repair" and "dead"'},
-      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left, and "angle-right" from behind on the right'},
       source: {type: 'object', description: 'A changed recipe to try, whole. A new one needs an "id" like enemy'},
     },
     required: ['enemy'],
