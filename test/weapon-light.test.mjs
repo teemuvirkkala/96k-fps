@@ -14,12 +14,12 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
   // and that the page holds their minified versions.
   const {plain, small} = JSON.parse(read('target/shaders.json'));
   for (const [file, text] of Object.entries(small)) assert(js.includes(text), file);
-  const lighting = s => /vec3 cd,f0,R;.*?\}vec3 panels\(.*?return c;\}/.exec(s)?.[0];
+  const lighting = s => /mediump vec3 cd,f0,R;.*?\}mediump vec3 panels\(.*?return c;\}/.exec(s)?.[0];
   const lit = Object.values(plain).filter(lighting);
   assert.equal(lit.length, 2, 'room.frag and gun.frag');
   assert.equal(lighting(lit[0]), lighting(lit[1]));
   // The same names in both, too: the second copy then packs to almost nothing.
-  const packed = s => /vec3 \w+,\w+,\w+;float \w+,\w+;int \w+=-1;vec3 \w+\(.*?\}vec3 \w+\(vec3 [^)]*\)\{.*?return \w+;\}/.exec(s)[0];
+  const packed = s => /mediump vec3 \w+,\w+,\w+;mediump float \w+,\w+;int \w+=-1;mediump vec3 \w+\(.*?\}mediump vec3 \w+\(vec3 [^)]*\)\{.*?return \w+;\}/.exec(s)[0];
   assert(packed(small['room.frag']).length > 1500);
   assert.equal(packed(small['room.frag']), packed(small['gun.frag']));
   const room = lit.find(s => s.includes('uniform sampler2DArray A;')), gun = lit.find(s => s.includes('uniform vec4 K;'));

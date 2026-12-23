@@ -26,6 +26,8 @@ export const RUNS = [
   {name: 'Fine metal finish', edits: [NO_FINISH]},
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Cubic filter', edits: [NO_FILTER]},
+  // Off, every value is worked out in 32 bits, as positions always are.
+  {name: '16-bit lighting', edits: [[LIT, /mediump /g, 'highp ']]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
   {name: 'Lamp flicker uploads', uploads: false},
   {name: 'Buttons and crosshair', bare: true},

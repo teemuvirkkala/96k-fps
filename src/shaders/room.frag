@@ -5,11 +5,11 @@
 // the metal finish, false for the rest, which then hold none of its code.
 #define METAL true
 precision highp float;
-precision highp sampler2DArray;
+precision mediump sampler2DArray;
 in vec3 P, N;
 in vec2 U;
 flat in float M;
-flat in vec3 glow;  // glow of the lamp or strip this pixel belongs to
+flat in mediump vec3 glow;  // glow of the lamp or strip this pixel belongs to
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
@@ -86,7 +86,8 @@ void main() {
   vec2 t1 = dFdx(U), t2 = dFdy(U), w = vec2(1), q = U, G = floor(U * 2.);
   // Slabs (6,8) use steel. Their indicators (9,10) use strip lights.
   bool slab = METAL && (M == 6. || M == 8.);
-  float K = 1., layer = slab ? 2. : M >= 9. ? 7. : M;
+  mediump float K = 1.;
+  float layer = slab ? 2. : M >= 9. ? 7. : M;
   bool side = M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
@@ -125,7 +126,7 @@ void main() {
       * (1. + (side ? .05 : .08) * wave);
   }
   vec3 Q = vec3(q, layer);
-  vec4 a = texture(A, Q), b = texture(B, Q);
+  mediump vec4 a = texture(A, Q), b = texture(B, Q);
   // Where q jumps within a 2 x 2 block of pixels (at seams), the hardware would
   // pick the smallest mip level. Sample again there with the gradients of the
   // unshuffled coordinates; textureGrad everywhere costs much more.
@@ -143,7 +144,7 @@ void main() {
     // Six times the B-spline weights: w0 = e³, w1, w2, w3 = f³.
     vec2 w1 = 3. * f * f * f - 6. * f * f + 4., w3 = f * f * f, g0 = e * e * e + w1;
     vec2 s0 = (i - .5 + w1 / g0) / ts, s1 = (i + 1.5 + w3 / (6. - g0)) / ts;
-    vec4 ca = vec4(0), cb = vec4(0);
+    mediump vec4 ca = vec4(0), cb = vec4(0);
     for (int j = 0; j < 4; j++) {
       vec2 h = vec2(j & 1, j >> 1), g = mix(g0, 6. - g0, h) / 6.;
       vec3 s = vec3(mix(s0, s1, h), layer);
@@ -156,19 +157,19 @@ void main() {
   // Compressed normals hold x and y only (ADR-0066).
   if (textureSize(surface, 0) != textureSize(B, 0)) b.zw = textureGrad(surface, Q, t1 * w, t2 * w).xy;
   a.rgb *= K;
-  float gw = fwidth(a.a);
+  mediump float gw = fwidth(a.a);
 
   // Tangent frame from screen-space derivatives: no tangents in the vertices.
   vec3 n = normalize(N), d1 = dFdx(P), d2 = dFdy(P);
-  vec2 h = (b.xy * 2. - 1.) * w;
+  mediump vec2 h = (b.xy * 2. - 1.) * w;
   // Sample before divergent branches. Keep both luminous materials clean.
   // A cargo face spans about 1 m, most other tiles span 2 m.
   float repeats = M == 5. ? 4. : 8.;
-  vec3 micro = texture(D, U * repeats).rgb - .5;
+  mediump vec3 micro = texture(D, U * repeats).rgb - .5;
   // Half-frequency scores stay continuous across shuffled panels. Stretch
   // along pipe axes (U.x) and transform slopes back into the tangent frame.
   vec2 scale = M == 3. ? vec2(.25, 1) : vec2(1);
-  vec2 mid = texture(D, (U * scale).yx * (repeats * .5) + vec2(.37, .13)).yx - .5;
+  mediump vec2 mid = texture(D, (U * scale).yx * (repeats * .5) + vec2(.37, .13)).yx - .5;
   micro.xy += mid * scale * (M == 0. ? .35 : .65);
   if (M == 4. || M >= 7.) micro = vec3(0);
   a.rgb *= 1. + micro.z * .85;
@@ -176,7 +177,7 @@ void main() {
   // Layers 2 and 3. room.vert picks their surfaces: keep the two in step.
   if (METAL) {
     vec2 px = max(abs(t1), abs(t2)), F = U;
-    vec4 relief = layer == 2. ? plate(U, t1, t2) : vec4(0, 0, 1, 0);
+    mediump vec4 relief = layer == 2. ? plate(U, t1, t2) : vec4(0, 0, 1, 0);
     // A rivet's head is brushed across the plate's grain and more finely, so
     // that no streak or scratch runs on over its edge.
     bool turned = relief.w > .5;
@@ -184,14 +185,14 @@ void main() {
     // The map's gloss is soft noise. Keep a hint of it, and cut worn patches
     // out of it at a level, which gives them an edge as sharp as the screen.
     // Nothing wears the floor of a groove, which the shade marks.
-    float g = a.a + .16 * streaks(F, vec2(24, 90), px) + .14 * streaks(F, vec2(90, 260), px), e = max(gw, .01);
-    float worn = relief.z * smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
-    float fine = streaks(F, vec2(5, 500), px), broad = streaks(F + 3., vec2(2, 170), px);
-    vec3 cuts = scratch(F, 7., max(px.x, px.y)) + scratch(F.yx, 19., max(px.x, px.y)).yxz;
+    mediump float g = a.a + .16 * streaks(F, vec2(24, 90), px) + .14 * streaks(F, vec2(90, 260), px), e = max(gw, .01);
+    mediump float worn = relief.z * smoothstep(-e, e, g - (layer == 2. ? .77 : .8));
+    mediump float fine = streaks(F, vec2(5, 500), px), broad = streaks(F + 3., vec2(2, 170), px);
+    mediump vec3 cuts = scratch(F, 7., max(px.x, px.y)) + scratch(F.yx, 19., max(px.x, px.y)).yxz;
     a.a = mix(a.a, .56, .75) + .26 * fine + .1 * broad + .13 * worn + .3 * cuts.z + .2 * relief.w;
     a.a = clamp(a.a, 0., .9);
     a.rgb *= relief.z * (1. + .25 * worn + .3 * fine + .1 * broad + 1.2 * cuts.z + .6 * relief.w);
-    vec2 marks = cuts.xy * .9 + vec2(0, .28 * fine + .05 * broad);
+    mediump vec2 marks = cuts.xy * .9 + vec2(0, .28 * fine + .05 * broad);
     micro.xy += turned ? marks.yx : marks;
     h += relief.xy;
   }
@@ -216,11 +217,11 @@ void main() {
   // Gloss 0..1 maps to perceptual roughness 1..0.08 (lib.rs's G() is the
   // inverse). light.glsl holds the lighting shared with the weapon.
   vec3 v = normalize(E.xyz - P);
-  vec3 c = bounce(P, n, v, a.rgb, b.z, 1. - a.a * .92);
+  mediump vec3 c = bounce(P, n, v, a.rgb, b.z, 1. - a.a * .92);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
-  vec3 m = texture(C, (P.xz + N.xz * .05 - CONTACT_AT) / CONTACT_SIZE).rgb;
+  mediump vec3 m = texture(C, (P.xz + N.xz * .05 - CONTACT_AT) / CONTACT_SIZE).rgb;
   float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
   // The rooms past the baked one lie outside its contact map. Those with
   // probes of their own take no contact darkening.
@@ -230,7 +231,7 @@ void main() {
   c += panels(P, n, v);
   vec2 fracture = vec2(0);
   // glow is the lamp this pixel belongs to. A broken one shows its fracture.
-  vec3 em = glow;
+  mediump vec3 em = glow;
   if (M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (M >= 9.) {
@@ -289,7 +290,8 @@ void main() {
   c += PLASMA_IDLE * J.w / (1. + 55. * dot(hit, hit));
   // Distance haze: a dim tint that takes a quarter of the
   // colour at the far end of the 24 m corridor. Linear, before exposure.
-  c = mix(c, vec3(.004, .025, .032), 1. - exp(-.012 * length(E.xyz - P)));
+  mediump float haze = 1. - exp(-.012 * length(E.xyz - P));
+  c = mix(c, vec3(.004, .025, .032), haze);
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
   // colour. Its alpha is 0 there, which marks the world: see gun.frag.
   if (X < .5) c = display(c);

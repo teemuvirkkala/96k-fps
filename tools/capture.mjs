@@ -9,7 +9,9 @@ export const layout = readLayout(readFileSync(new URL('../src/layout.rs', import
 // `sampling` overrides the filtering of the two arrays and the detail map:
 // {detail: 'nearest' | 'linear' (texels within each mip level), detailAF,
 // arrayAF, bias}. Unset: as shipped (trilinear detail, 8x AF on the arrays).
-export function install({mode, side, scale, exportMaps, sampling, layout, overhead}) {
+// `size` is the picture of draw(), in CSS pixels. `swaps` holds shaders to compile
+// in place of the page's own, by the page's text; `swapped` counts them.
+export function install({mode, side, scale, exportMaps, sampling, layout, overhead, size = {width: 1280, height: 720}, swaps = {}}) {
   const {PTR_ALBEDO, PTR_NORMALS, PTR_HEIGHT, PTR_DETAIL, FRAME_EYE_START,
     FRAME_LIGHTS_START, FRAME_LIGHTS_LEN} = layout;
   sampling ??= {
@@ -70,7 +72,9 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       ctx.putImageData(image, 0, 0);
       return png(ctx);
     },
+    swapped: 0,
     shader(s) {
+      if (Object.hasOwn(swaps, s)) return this.swapped++, swaps[s];
       function change(from, to) {
         check(s.includes(from), 'Missing shader hook ' + from);
         changes++;
@@ -157,7 +161,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       this.draw = ({view, crop}) => {
         pose = view;
         loop(0);
-        const {width: w, height: h} = overhead ?? {width: 1280, height: 720};
+        const {width: w, height: h} = overhead ?? size;
         check(hdr(), 'RGBA16F HDR required');
         check(gl.drawingBufferWidth == w * scale && gl.drawingBufferHeight == h * scale, 'Resolution mismatch');
         const full = canvas(w, h);

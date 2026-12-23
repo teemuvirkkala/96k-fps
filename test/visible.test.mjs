@@ -58,5 +58,5 @@ test('the two room programs share out every material, by the same list', () => {
   const finished = Array.from({length: 45}, (_, m) => m).filter((m) => picks(m));
   assert.deepEqual(finished, [2, 3, 6, 8]);
   assert.match(plain['room.frag'], /#define METAL true\n/);
-  assert.match(plain['room.frag'], /bool slab=METAL&&\(M==6\.\|\|M==8\.\);float K=1\.,layer=slab\?2\.:M>=9\.\?7\.:M;/);
+  assert.match(plain['room.frag'], /bool slab=METAL&&\(M==6\.\|\|M==8\.\);mediump float K=1\.;float layer=slab\?2\.:M>=9\.\?7\.:M;/);
 });

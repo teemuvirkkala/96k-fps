@@ -60,6 +60,7 @@ build, so run `npm run build` first.
 | `npm run test:view` | Checks `npm run view` around the damaged bay door: its lamps, its counts and that counting leaves the picture alone |
 | `npm run test:frame-bench` | Runs every step of the [frame test](#where-the-time-goes) briefly. Its times mean nothing here |
 | `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
+| `npm run test:precision` | Draws fixed views as written and with every `mediump` step rounded to 16 bits, and fails if they differ visibly. Run it after changing `room.frag`, `gun.frag` or `light.glsl` ([limits](#16-bit-arithmetic)). Builds its own page |
 | `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
 
@@ -114,9 +115,29 @@ A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the le
   code back in the other program, so what it adds is what the split saves.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
   costs the others.
+- Lighting and colours are `mediump`, which a phone can work out in 16 bits (0.52.5-alpha). The row
+  **16-bit lighting** puts them back in 32, so what it adds is what 16 saves. No phone has measured
+  it yet. [How to check a `mediump`](#16-bit-arithmetic).
 - The gun is cheap, though its vertices are most of the frame's.
 - Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
   cause them: no lamp flickered during the normal runs. The cause is open.
+
+### 16-bit arithmetic
+
+Desktops and SwiftShader work out `mediump` in 32 bits, so `npm run shot` cannot show a value that
+needed them. `src/shaders/light.glsl` says which values do. `npm run test:precision` rewrites the
+shaders so that every `mediump` step is rounded (`tools/glsl-half.mjs`). It compares the pictures
+and saves them to `dist/shots/precision/`. Each run also draws one view with everything in 16 bits
+and fails if that passes.
+
+```sh
+npm run test:precision -- --at 1,-38,-.5,-.5 --size 1280x720   # one place, another size
+```
+
+- It assumes the least that GLSL allows, so a phone may be more exact but not less. The one
+  exception is `mediump` integers: it keeps them in 32 bits.
+- It covers the room and the gun, not the bloom and tone mapping in `post.frag`.
+- It says nothing about speed. Only a phone does.
 
 ### From any place
 

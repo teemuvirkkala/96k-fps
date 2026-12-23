@@ -20,14 +20,14 @@ function overlay(t) {
   const noop = () => {};
   const gl = new Proxy({getProgramParameter: () => true}, {get: (o, k) => o[k] ?? noop});
   const element = () => ({style: {}, after: noop, getContext: () => gl});
-  const env = {GV: '', GF: '', SF: '', DIAGNOSTICS: false, WEAPON_ANCHORS: anchors(weapons), navigator: {}, innerWidth: 0,
+  const env = {WEAPON_ANCHORS: anchors(weapons), navigator: {}, innerWidth: 0,
     document: {createElement: element}};
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  return createOverlay(element(), e, gl);
+  return createOverlay(element(), e, gl, {});
 }
 
 // The muzzle Rust fired from, read back from the new bolt's place: launch()
