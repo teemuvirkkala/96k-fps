@@ -10,7 +10,7 @@ import {applyChanges} from './changes.mjs';
 import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {budget, compileMaps, section} from './maps.mjs';
 import {LAYERS} from './operators.mjs';
-import {STATES, enemyPicture, mapPicture, materialPicture, weaponPicture, weaponSheet} from './picture.mjs';
+import {STATES, enemyPicture, mapPicture, meshRecipePicture, materialPicture, weaponPicture, weaponSheet} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
@@ -187,8 +187,8 @@ function compileDraft(documents, use) {
   mkdirSync(join(root, 'target'), {recursive: true});
   const folder = mkdtempSync(join(root, 'target/map-source-')), draft = join(folder, 'maps');
   try {
-    // The compiler reads the enemies' recipes from the folder next to the maps.
-    for (const name of ['maps', 'enemies']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
+    // The compiler reads the enemies' and meshes' recipes from folders next to the maps.
+    for (const name of ['maps', 'enemies', 'meshes']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
     for (const [id, document] of Object.entries(documents)) writeFileSync(join(folder, id + '.json'), JSON.stringify(document));
     return use({draft, ...compiled(draft)});
   } finally {
@@ -196,16 +196,41 @@ function compileDraft(documents, use) {
   }
 }
 
-const ENEMY = /^[a-z][a-z0-9_-]{0,31}$/;
+const ID = /^[a-z][a-z0-9_-]{0,31}$/;
 const enemies = () => jsonFiles('assets/enemies');
+
+// Refuses an ID that a new recipe cannot have, or that no file has.
+function checkId(kind, id, known, source) {
+  if (source ? !ID.test(id) : !known.includes(id))
+    throw new Error(source ? `${kind}: ${JSON.stringify(id)} is not an ID` : `${kind}: unknown ${JSON.stringify(id)}, must be one of ${known.join(', ')}`);
+}
+
+// source: a whole recipe that stands in for assets/meshes/<mesh>.json, or a new one.
+// The game's own compiler checks it. corners: those of its triangles as the host has
+// them, three numbers each in centimetres.
+export function previewMesh({mesh: id, view, source}) {
+  checkId('mesh', id, jsonFiles('assets/meshes'), source);
+  const {bytes, corners} = compileDraft(source ? {['meshes/' + id]: source} : {}, ({draft, error}) => {
+    const file = join(draft, id + '.mesh');
+    if (!existsSync(file)) throw error;
+    return {bytes: readFileSync(file), corners: new Float32Array(new Uint8Array(readFileSync(join(draft, id + '.corners'))).buffer)};
+  });
+  const mesh = load().previewMesh(bytes);
+  return {mesh, bytes: bytes.length, corners, picture: meshRecipePicture(mesh, view)};
+}
 
 // source: a whole recipe that stands in for assets/enemies/<enemy>.json, or a new
 // one. The game's own compiler checks it. If only a map refuses the result, such as
-// for its size, `refused` says why.
-export function previewEnemy({enemy, state = 'repair', view, source}) {
-  if (source ? !ENEMY.test(enemy) : !enemies().includes(enemy))
-    throw new Error(source ? `enemy: ${JSON.stringify(enemy)} is not an ID` : `enemy: unknown ${JSON.stringify(enemy)}, must be one of ${enemies().join(', ')}`);
-  const {bytes, refused} = compileDraft(source ? {['enemies/' + enemy]: source} : {}, ({draft, error}) => {
+// for its size, `refused` says why. meshes: whole recipes by ID that stand in for
+// those in assets/meshes, or new ones.
+export function previewEnemy({enemy, state = 'repair', view, source, meshes = {}}) {
+  checkId('enemy', enemy, enemies(), source);
+  const documents = Object.fromEntries(Object.entries(meshes).map(([id, mesh]) => {
+    checkId('meshes', id, [], true);
+    return ['meshes/' + id, mesh];
+  }));
+  if (source) documents['enemies/' + enemy] = source;
+  const {bytes, refused} = compileDraft(documents, ({draft, error}) => {
     const file = join(draft, enemy + '.enemy');
     if (!existsSync(file)) throw error;
     return {bytes: readFileSync(file), refused: error?.message};
@@ -219,7 +244,7 @@ export function previewEnemy({enemy, state = 'repair', view, source}) {
 // The folder of each list in assets/maps/catalog.json.
 const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 
-const isEnemy = id => id.startsWith('enemies/') && ENEMY.test(id.slice(8));
+const isEnemy = id => id.startsWith('enemies/') && ID.test(id.slice(8));
 const readMap = id => readDocument(isEnemy(id) ? id : 'maps/' + id);
 const knownMaps = () => [...jsonFiles('assets/maps'), ...enemies().map(id => 'enemies/' + id)];
 

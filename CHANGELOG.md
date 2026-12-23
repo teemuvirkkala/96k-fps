@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.8-alpha
+
+- Meshes can be sculpted in JSON (#271): start with a block, select faces, inset and extrude them ([how](assets/meshes/README.md)). An enemy's shape can name one, and `preview_mesh` shows it.
+- The game looks as before. In the trial that #271 asked for, a sculpted cover for the crawler added 757 bytes to the page and one from plain blocks 145, with nearly the same picture. So no enemy uses a mesh yet, and the page leaves the code out ([ADR-0099](docs/adr/0099-sculpted-meshes.md)).
+- The page shrinks by 16 bytes to 71,560.
+
 ## 0.52.7-alpha
 
 - The bloom and the gun's contact shade read the bright scene in full precision. Their shader named none, and GLSL then promises only values up to 2. No phone is known to have shown a fault.

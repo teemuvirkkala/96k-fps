@@ -224,7 +224,7 @@ fn a_row_can_be_mirrored_repeated_and_in_half_centimetres() {
     let mut s = State::fresh();
     let mut points = |row: Shape| {
         s.mesh.nv = 0;
-        s.shapes(&[row]);
+        s.shapes(&[row], &[]);
         s.mesh.verts[..s.mesh.nv].iter().map(|v| [v[0], -v[2], v[1]].map(|m| (m * 200.).round() as i32)).collect::<Vec<_>>()
     };
     let bounds = |p: &[[i32; 3]]| [0, 1, 2].map(|k| (p.iter().map(|p| p[k]).min().unwrap(), p.iter().map(|p| p[k]).max().unwrap()));
@@ -283,5 +283,22 @@ fn the_model_fills_the_recipes_box() {
         let [u, v] = [1, 2].map(|i| [0, 1, 2].map(|k| t[i][k] - t[0][k]));
         let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         assert!((0..3).map(|k| n[k] * t[0][3 + k]).sum::<f32>() > 0., "{t:?}");
+    }
+}
+
+#[test]
+fn the_mesh_builder_makes_the_same_hulls() {
+    // Tests and previews build a hull's row as a mesh of one block, and a page
+    // without meshes as it always did.
+    for row in MODELS[E.model].shapes.iter().filter(|row| row[0] % TWIN == HULL) {
+        let [mut a, mut b] = [0, 1].map(|_| State::fresh());
+        a.mesh.nv = 0;
+        b.mesh.nv = 0;
+        a.shapes(&[*row], &[]);
+        for side in if row[0] & TWIN != 0 { &[1, -1][..] } else { &[1] } {
+            b.hull(core::array::from_fn(|k| row[2 + k] as i32), row[1], *side);
+        }
+        let bits = |s: &State| s.mesh.verts[..s.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>();
+        assert!(!bits(&a).is_empty() && bits(&a) == bits(&b), "{row:?}");
     }
 }

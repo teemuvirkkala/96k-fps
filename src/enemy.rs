@@ -5,7 +5,7 @@
 //! drives. They are drawn and nothing else: shots and sight use the recipe's
 //! boxes. Everything moves in whole ticks and starts as zeros.
 use crate::*;
-use entity::{Enemy, Model, Pose, Shape, Walker, COPY, DRUM, HULL, MAX_PARTS, TWIN};
+use entity::{Enemy, Model, Pose, Shape, Walker, COPY, DRUM, HULL, MAX_PARTS, MESH, TWIN};
 use walker::Walk;
 
 #[path = "walker.rs"]
@@ -529,7 +529,7 @@ impl State {
     pub(super) fn model(&mut self) {
         self.mesh.nv = 0;
         for m in &MODELS {
-            self.shapes(m.shapes);
+            self.shapes(m.shapes, &MESHES);
         }
         for (recipe, gait) in &WALKER_KINDS {
             self.walker_model(recipe, gait);
@@ -537,9 +537,13 @@ impl State {
         self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
     }
 
-    /// Build the rows of a model.
-    pub(super) fn shapes(&mut self, rows: &[Shape]) {
-        for &[op, mat, ref lengths @ ..] in rows {
+    /// Build the rows of a model. `meshes` are the streams (src/mesh.rs) that MESH
+    /// rows name.
+    pub(super) fn shapes(&mut self, rows: &[Shape], meshes: &[&[i8]]) {
+        // The page has no code for operators that no mesh in it uses.
+        const OPS: u8 = if cfg!(any(test, feature = "preview-api")) { !0 } else { MESH_OPS };
+        for row in rows {
+            let [op, mat, lengths @ ..] = *row;
             let v = lengths.map(i32::from);
             let copies = op / COPY;
             for i in 0..copies {
@@ -551,6 +555,13 @@ impl State {
                     let [x0, x1, y0, y1, z0, .., z1] = v;
                     let (x0, x1) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
                     match op % TWIN {
+                        // A hull's row is a stream of one block.
+                        o @ (HULL | MESH) if OPS != 0 => {
+                            let mut hull = *row;
+                            hull[0] = mesh::HULL;
+                            let (stream, at) = if o == HULL { (&hull[..], [0; 3]) } else { (meshes[mat as usize], [v[0], v[1], v[2]]) };
+                            mesh::build::<OPS>(stream, |c, mat| self.sculpted(c, at, mat, side));
+                        }
                         HULL => self.hull(v, mat, side),
                         DRUM => structure::Sink::pipe(self, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
                         _ => {
@@ -575,19 +586,37 @@ impl State {
         }
     }
 
-    /// A block between two level rectangles: x0, x1, y0, y1 and z of its bottom
-    /// and then of its top. With a `side` of -1 it is mirrored to the left.
+    /// A block between two level rectangles (`mesh::corner`). With a `side` of -1 it
+    /// is mirrored to the left.
     #[inline(always)]
     fn hull(&mut self, v: [i32; 10], mat: i8, side: i32) {
-        let corner = |i: usize| {
-            let b = if i < 4 { &v[..5] } else { &v[5..] };
-            [side * b[(i + 1) / 2 % 2], b[2 + i / 2 % 2], b[4]]
-        };
-        for f in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
+        for f in mesh::SIDES {
             // A twin is a mirror image, so its corners run backwards.
             let f = if side > 0 { f } else { [f[3], f[2], f[1], f[0]] };
-            structure::Sink::quad(self, f.map(corner), mat);
+            structure::Sink::quad(self, f.map(|i| {
+                let [x, y, z] = mesh::corner(&v, i);
+                [side * x, y, z]
+            }), mat);
         }
+    }
+
+    /// A face of a mesh with its origin `at` a place in centimetres, mirrored as
+    /// `hull` does it.
+    #[inline(never)]
+    fn sculpted(&mut self, c: &mesh::Corners, at: [i32; 3], mat: i8, side: i32) {
+        let mut out = *c;
+        for i in 0..4 {
+            let from = c[if side > 0 { i } else { i ^ 3 }];
+            let to = &mut out[i];
+            for k in 0..3 {
+                to[k] = from[k] + at[k] as f32;
+            }
+            if side < 0 {
+                // Zero stays positive.
+                to[0] = 0. - to[0];
+            }
+        }
+        self.face(out, mat);
     }
 
     /// One tick of the enemies, after the player's.
@@ -629,9 +658,9 @@ pub(super) mod portrait {
 
     impl State {
         /// An enemy with these shapes at rest in a state, at the start of it.
-        pub fn pose(&mut self, shapes: &[Shape], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
+        pub fn pose(&mut self, shapes: &[Shape], meshes: &[&[i8]], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
             self.mesh.nv = 0;
-            self.shapes(shapes);
+            self.shapes(shapes, meshes);
             let (e, mut body) = alone(PLAIN, mode);
             body.rest(&poses[mode]);
             body.draw(&e, &Model { first: 0, shapes, parts, poses }, 1., rows);

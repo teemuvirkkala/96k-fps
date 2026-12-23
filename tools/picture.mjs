@@ -216,7 +216,20 @@ export const STATES = ['repair', 'search', 'warning', 'charge', 'recover', 'dead
 // An enemy from previewEnemy() with the boxes that shots meet: white for the body
 // and yellow for the sensor, fainter where the model hides them. size and sensor:
 // as in its recipe.
-export function enemyPicture({vertices, stride, rows}, {size, sensor}, view) {
+export function enemyPicture(mesh, {size, sensor}, view) {
+  const box = ([x, y, z], [w, l, h], colour) => {
+    const corner = i => [y + (i & 1 ? l : -l) / 2, z + (i & 2 ? h : 0), -x + (i & 4 ? w : -w) / 2].map(cm => cm / 100);
+    return [0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => [1, 2, 4].filter(bit => !(i & bit)).map(bit => ({from: corner(i), to: corner(i | bit), colour})));
+  };
+  return partsPicture(mesh, view, [...box([0, 0, 0], size, BODY), ...box(sensor.at, sensor.size, SENSOR)]);
+}
+
+// A mesh from previewMesh(), with a lens half lit.
+export const meshRecipePicture = ({vertices, count, stride}, view) =>
+  partsPicture({vertices, stride, rows: Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, count, .5, 0)}, view, []);
+
+// Moving parts in place: 16 numbers in `rows` for each, as previewEnemy() has them.
+function partsPicture({vertices, stride, rows}, view, lines) {
   const parts = Array.from({length: rows.length / 16}, (_, i) => rows.subarray(16 * i, 16 * i + 16));
   const count = parts.reduce((sum, row) => sum + row[13], 0), placed = new Float32Array(count * 7);
   let at = 0;
@@ -234,11 +247,7 @@ export function enemyPicture({vertices, stride, rows}, {size, sensor}, view) {
     const [glow, red] = parts[Math.floor(material / 100)].subarray(14);
     return {glow: AMBER.map((v, k) => Math.sqrt(Math.min(1, .01 + glow * glow * (v + (RED[k] - v) * red))))};
   };
-  const box = ([x, y, z], [w, l, h], colour) => {
-    const corner = i => [y + (i & 1 ? l : -l) / 2, z + (i & 2 ? h : 0), -x + (i & 4 ? w : -w) / 2].map(cm => cm / 100);
-    return [0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => [1, 2, 4].filter(bit => !(i & bit)).map(bit => ({from: corner(i), to: corner(i | bit), colour})));
-  };
-  return meshPicture({vertices: placed, count, stride: 7}, look, view, [...box([0, 0, 0], size, BODY), ...box(sensor.at, sensor.size, SENSOR)]);
+  return meshPicture({vertices: placed, count, stride: 7}, look, view, lines);
 }
 
 // A mesh without perspective, fitted to the picture. look(material) gives its base

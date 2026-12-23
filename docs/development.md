@@ -266,7 +266,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials, weapons, enemies and maps](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout
@@ -275,6 +275,7 @@ serve it over HTTP. It does not run when opened as a file.
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 assets/maps/           map recipes
 assets/enemies/        enemy recipes
+assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 src/lib.rs             Wasm exports and static storage
@@ -283,6 +284,7 @@ src/clock.rs           the game's clock: pauses, hitches and ticks
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
+src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/movement.rs        walking, falling and collision
 src/limits.rs          the player's body and movement limits, shared with the map checks
@@ -298,6 +300,7 @@ src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           music and sound effects
 src/maps.rs            host: reads the map recipes
+src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports
