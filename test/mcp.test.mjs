@@ -13,7 +13,7 @@ import {MITE} from './mite.mjs';
 import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
-import {LAYERS, OPERATORS} from '../tools/operators.mjs';
+import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
 import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
 import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
@@ -148,7 +148,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[8].texts[0], /\nassets\/materials\/wall-panels\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[8].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -507,11 +507,11 @@ test('the operator list has every operator and limit in Rust', () => {
   const source = readFileSync('src/materials.rs', 'utf8');
   const codes = [...source.matchAll(/^(?:pub\(super\) )?const ([A-Z]+): u8 = (\d+);/gm)].map(([, name, code]) => [name, +code]);
   const counts = JSON.parse(/PARAM_COUNT: \[u8; \d+\] = (\[[^\]]+\])/.exec(source)[1]);
-  // Rust's other u8 constants are panel widths, listed after the operators.
-  const operators = codes.slice(0, counts.length);
-  assert.deepEqual(operators.map(([, code]) => code), counts.map((_, code) => code));
-  assert.deepEqual(Object.entries(OPERATORS).map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
-    operators.slice(1).map(([name, code]) => [name, code, counts[code]]));
+  // A warp is a field of a row, and an instruction of its own in Rust.
+  const all = Object.entries({...OPERATORS, warp: WARP}).sort(([, a], [, b]) => a.code - b.code);
+  assert.deepEqual(codes.map(([, code]) => code), counts.map((_, code) => code));
+  assert.deepEqual(all.map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
+    codes.slice(1).map(([name, code]) => [name, code, counts[code]]));
 
   // Rust refuses exactly the values outside the listed limits.
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -523,7 +523,7 @@ test('the operator list has every operator and limit in Rust', () => {
       return error.status === -3 ? `refused ${error.instruction} ${error.operand}` : error.message;
     }
   };
-  for (const [name, {code, operands}] of Object.entries(OPERATORS)) {
+  for (const [name, {code, operands}] of all) {
     // All at their least, then all at their most.
     for (const end of ['min', 'max']) assert.equal(status([code, ...operands.map(o => o[end]), 0]), 'accepted', `${name} ${end}`);
     operands.forEach(({name: operand, min, max}, k) => {

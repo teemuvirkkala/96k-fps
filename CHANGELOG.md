@@ -7,7 +7,16 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0101](docs/adr/0101-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
 - Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
 - Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
-- The page grows by 1,651 bytes to 73,211.
+- The page grows by 1,613 bytes to 73,188.
+
+## 0.53.0-alpha
+
+- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0100](docs/adr/0100-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
+- The plates look the same. No colour differs by more than 8 of 255, and slopes differ by 0.4 of 255 at most on average. The largest difference is where the braces cross, a few texels wide.
+- A material's pattern can be warped, so its edges wander and its grime streaks, and a value can be blurred, for soft shadows ([how](assets/materials/README.md#rows)). No shipped material uses either yet.
+- The bands that make 2048² maps are as much wider as a material's blurs need. Without a blur they are as before.
+- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
+- The page grows by 15 bytes to 71,575.
 
 ## 0.52.8-alpha
 

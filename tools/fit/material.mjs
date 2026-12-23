@@ -1,7 +1,7 @@
 // Materials for tools/fit.mjs: how two tiles differ, and how a list of rows changes.
 import {deflateRawSync} from 'node:zlib';
 import {compileRows, readCatalog, shippedMaterial} from '../compile-materials.mjs';
-import {OPERATORS} from '../operators.mjs';
+import {OPERATORS, isPattern, readsOf} from '../operators.mjs';
 
 // What a target picture can show, and its bytes in the generator's two maps.
 export const MAPS = {
@@ -187,17 +187,18 @@ function changeNumber(rows, random, free) {
   return rows.with(i, row);
 }
 
-const readsOf = row => OPERATORS[row.op].inputs;
+const inputsOf = row => OPERATORS[row.op].inputs;
 const renamed = (row, from, to) => {
   const copy = {...row};
-  for (const input of readsOf(row)) if (copy[input] === from) copy[input] = to;
+  for (const input of inputsOf(row)) if (copy[input] === from) copy[input] = to;
+  if (copy.warp) copy.warp = copy.warp.map(value => value === from ? to : value);
   return copy;
 };
 
 // Without the rows whose value nothing reads.
 function used(rows) {
   for (;;) {
-    const left = rows.filter((row, i) => row.id === undefined || rows.some((other, k) => k > i && readsOf(other).some(input => other[input] === row.id)));
+    const left = rows.filter((row, i) => row.id === undefined || rows.some((other, k) => k > i && readsOf(other).includes(row.id)));
     if (left.length === rows.length) return rows;
     rows = left;
   }
@@ -208,14 +209,12 @@ function removeRow(rows, random, free) {
   if (!free(row)) return rows;
   if (row.id === undefined) return used(rest);
   // Its readers get what it read, or another value if it read none.
-  const others = rows.slice(0, i).map(({id}) => id).filter(Boolean), reads = readsOf(row).map(input => row[input]);
+  const others = rows.slice(0, i).map(({id}) => id).filter(Boolean), reads = readsOf(row);
   const instead = random.pick(reads.length ? reads : others);
   return instead === undefined ? rows : used(rest.map((other, k) => k < i ? other : renamed(other, row.id, instead)));
 }
 
-const GENERATORS = ['noise', 'cells', 'brick', 'stripe', 'dots'], PAIRED = ['add', 'mul'];
-// relief only fits the wall layers, right before a normal (assets/materials/README.md).
-const ADDED = Object.keys(OPERATORS).filter(op => op !== 'relief');
+const ADDED = Object.keys(OPERATORS), GENERATORS = ADDED.filter(op => isPattern(OPERATORS[op])), PAIRED = ['add', 'mul'];
 
 // A row of an operator, with the numbers of `like` where it has the same ones.
 function newRow(op, id, values, random, like = {}) {
@@ -227,6 +226,7 @@ function newRow(op, id, values, random, like = {}) {
     const value = like[name] ?? (size === 1 ? draw() : Array.from({length: size}, draw));
     if (value !== param.fallback) row[name] = value;
   }
+  if (like.warp) row.warp = like.warp;
   return row;
 }
 
@@ -243,7 +243,7 @@ function addRow(rows, random) {
   const row = newRow(op, freeId(rows, op), values, random), next = rows.toSpliced(at, 0, row);
   if (row.id === undefined) return next;
   // One later input reads the new value.
-  const readers = next.flatMap((other, k) => k > at ? readsOf(other).map(input => [k, input]) : []);
+  const readers = next.flatMap((other, k) => k > at ? inputsOf(other).map(input => [k, input]) : []);
   if (!readers.length) return rows;
   const [k, input] = random.pick(readers);
   return used(next.with(k, {...next[k], [input]: row.id}));
@@ -257,7 +257,7 @@ function swapOperator(rows, random, free) {
 }
 
 function changeInput(rows, random, free) {
-  const places = rows.flatMap((row, i) => free(row) ? readsOf(row).map(input => [i, input]) : []);
+  const places = rows.flatMap((row, i) => free(row) ? inputsOf(row).map(input => [i, input]) : []);
   if (!places.length) return rows;
   const [i, input] = random.pick(places), values = rows.slice(0, i).map(({id}) => id).filter(Boolean);
   return used(rows.with(i, {...rows[i], [input]: random.pick(values)}));

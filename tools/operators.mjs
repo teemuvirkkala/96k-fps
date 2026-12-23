@@ -20,6 +20,10 @@ const op = (code, result, inputs, params, about) => ({code, result, inputs, para
   operands: [...result === 'new' ? ['id'] : [], ...inputs].map(name => ({name, min: 0, max: 7}))
     .concat(params.flatMap(({name, min, max, anyByte, size}) => Array(size).fill(anyByte ? {name, min: 0, max: 255} : {name, min, max})))});
 
+// How far the blurs of one material may reach together, in 1/256 tile. A 2048² map is made
+// in bands, and a reach of 4 doubles the rows that each band needs (src/encode.rs).
+export const MAX_BLUR = 4;
+
 export const OPERATORS = {
   noise: op(1, 'new', [], [whole('cells', 1, 128), whole('octaves', 1, 8), whole('seed')], 'Tileable value noise from 0 to 1.'),
   cells: op(2, 'new', [], [whole('cells', 1, 128), whole('mode', 0, 2, '0 distance to the nearest point, 1 distance to the cell edge, 2 cell id'), whole('seed')],
@@ -42,13 +46,29 @@ export const OPERATORS = {
     'Lines where kx * x + ky * y is whole, x and y from 0 to 1 over the tile: 0 on a line, 1 halfway.'),
   dots: op(16, 'new', [], [whole('count', 1, 128)], 'count x count dots: 0 at the centre of each, 1 halfway to the next.'),
   to: op(17, 'changed', ['in', 'mask'], [roughness], 'Moves the gloss in in towards the gloss of a roughness where mask is 1.'),
-  relief: op(18, 'changed', ['in'], [whole('border', 0, 255, '1/256 tile; the tests want 7 to 54')],
-    'Sculpts the wall faces into the height in in and the colour. Only for layers 1, 8 and 9, right before the normal that reads it.'),
+  rect: op(18, 'new', [], [whole('x', 0, 255, 'the centre, 1/256 tile'), whole('y', 0, 255, 'the centre'), whole('width', 1, 255, '1/256 tile'),
+    whole('height', 1, 255, '1/256 tile'), whole('bevel', 0, 255, '1/256 tile, plus one, inside the outline')], 'A rectangle: 1 inside, 0 outside. It may lie across the edge of the tile.'),
+  blur: op(20, 'new', ['in'], [whole('radius', 0, MAX_BLUR, `1/256 tile; all the blurs of a material together at most ${MAX_BLUR}`)],
+    'The average of a square around each texel, radius to every side, across the edges of the tile. 0 is in itself.'),
+  disc: op(21, 'new', [], [whole('x', 0, 255, 'the centre, 1/256 tile'), whole('y', 0, 255, 'the centre'), whole('diameter', 1, 255, '1/256 tile'),
+    whole('bevel', 0, 255, '1/256 tile, plus one, inside the outline')], 'A disc: 1 inside, 0 outside. A bevel as wide as the radius makes a cone.'),
 };
+
+// A row that makes a value without an input is a pattern, and may have a `warp`:
+// two values and a distance, which become this instruction before the pattern's own.
+export const isPattern = ({result, inputs}) => result === 'new' && !inputs.length;
+export const WARP = op(19, '', ['dx', 'dy'], [decimal('amount', -.5, .49609375, 'steps of 1/256', v => Math.trunc(v * 256) & 255)],
+  'Moves where a pattern reads.');
+
+// The ids of the values that a row reads, in the order of its bytes.
+export const readsOf = row => [...OPERATORS[row.op].inputs.map(input => row[input]), ...row.warp?.slice(0, 2) ?? []];
 
 export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'empty',
   'light strip', 'tall wall plates', 'full wall plate'];
 export const MAX_ROWS = 256, REGISTERS = 8;
+// Warped octaves of noise in one material. A warped texel cannot share its work with the
+// row, so an octave takes seven times as long: four of them, as long as a whole wall layer.
+export const MAX_WARPED = 4;
 
 export const range = ({min, max}) => `${min} to ${max}`;
 
@@ -66,5 +86,8 @@ export function listOperators() {
     'Below, the id and the inputs come first, then the parameters. scale, bias and roughness take decimals, the others whole numbers. ' +
     'A row takes one byte, one more for its id if it makes a new value, one for each input and parameter and three for a colour. ' +
     'The end takes one. A tile is 2 m wide on most surfaces.\n\n' +
+    `${Object.entries(OPERATORS).filter(([, o]) => isPattern(o)).map(([name]) => name).join(', ')} also take "warp":["dx","dy",amount] for four more bytes. ` +
+    'The pattern is then read at x + (dx - 0.5) * amount and y + (dy - 0.5) * amount, where dx and dy are earlier values and may be the same one. ' +
+    `amount is in tiles, ${range(WARP.params[0])} (${WARP.params[0].note}). Warped noise is slow: a material may warp at most ${MAX_WARPED} octaves of it.\n\n` +
     `Layers: ${LAYERS.map((name, i) => `${i} ${name}`).join(', ')}.\n\n${lines.join('\n')}`;
 }
