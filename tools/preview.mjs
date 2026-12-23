@@ -6,10 +6,11 @@ import {createHash, randomUUID} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {applyChanges} from './changes.mjs';
 import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {budget, compileMaps, section} from './maps.mjs';
 import {LAYERS} from './operators.mjs';
-import {STATES, enemyPicture, mapPicture, materialPicture, weaponPicture} from './picture.mjs';
+import {STATES, enemyPicture, mapPicture, materialPicture, weaponPicture, weaponSheet} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
@@ -63,21 +64,31 @@ export function previewMaterial({layer, rows, channels = []}) {
 }
 
 const SHARED = ['catalog', 'assemblies', 'finishes'];
+const WEAPON = /^[a-z][a-z0-9_-]*$/;
+const jsonFiles = folder => readdirSync(join(root, folder), {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+const readDocument = file => JSON.parse(readFileSync(join(root, 'assets', file + '.json'), 'utf8'));
+
+// The list of base assemblies that src/splitrail.js took from assemblies.json as it
+// loaded. It keeps this one, so another recipe's names go into it.
+let names;
 
 // source: whole documents by name that stand in for those in assets/weapons.
-// Node caches assemblies.json for good, so a change to it needs a fresh Worker
-// or process for each call, as tools/mcp.mjs has.
+// parts: its rows, as tools/weapon-parts.mjs has them.
 export async function compileWeapon(weapon, source = {}) {
   // Keeps src/weapons.js from resolving the catalog on disk as it loads.
   Object.assign(globalThis, {BUNDLED: true, WEAPON_ROWS: []});
-  if (source.assemblies) {
-    const {default: shared} = await import('../assets/weapons/assemblies.json', {with: {type: 'json'}});
-    for (const key of Object.keys(shared)) delete shared[key];
-    Object.assign(shared, source.assemblies);
-  }
-  const [{readRecipe}, {catalog, resolveModes}, {compileWeapons, glassAxis}, {finishConstants}] = await Promise.all([
-    import('../src/weapon-source.js'), import('../src/weapon-catalog.js'), import('./compile-weapons.mjs'), import('./weapon-finishes.mjs')]);
+  const [{default: shared}, {readRecipe}, {catalog, resolveModes}, {compileWeapons, glassAxis}, {finishConstants}, {rowsOf}] = await Promise.all([
+    import('../assets/weapons/assemblies.json', {with: {type: 'json'}}), import('../src/weapon-source.js'), import('../src/weapon-catalog.js'),
+    import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('./weapon-parts.mjs')]);
   const read = id => Object.hasOwn(source, id) ? structuredClone(source[id]) : readRecipe(id);
+  // Node keeps the file as it first read it, and another call may have changed that.
+  names ??= shared.order;
+  for (const key of Object.keys(shared)) delete shared[key];
+  Object.assign(shared, read('assemblies'));
+  if (Array.isArray(shared.order)) {
+    names.splice(0, names.length, ...shared.order);
+    shared.order = names;
+  }
   const listed = read('catalog').modes;
   if (!Array.isArray(listed)) throw new Error('Invalid weapon field catalog.json modes');
   // A new weapon needs no catalog entry to be looked at.
@@ -89,24 +100,75 @@ export async function compileWeapon(weapon, source = {}) {
   if (![gun.base, ...gun.equipped ?? []].includes(weapon)) gun.equipped = [weapon];
   const files = compileWeapons(gun);
   glassAxis(resolveModes(gun));
-  finishConstants(read);
+  const screen = +finishConstants(read).REAR_SCREEN_Y;
   const weapons = [gun.base, ...gun.equipped];
   return {bytes: files['weapons.bin'], omitted: JSON.parse(files['weapons-preview.json']).omitted,
-    weapons, slot: weapons.indexOf(weapon), finishes: read('finishes').finishes};
+    weapons, slot: weapons.indexOf(weapon), finishes: read('finishes').finishes, screen, parts: rowsOf(gun, read('assemblies'), read)};
 }
 
-export async function previewWeapon({weapon, view, source}) {
-  const {bytes, omitted, weapons, slot, finishes} = await compileWeapon(weapon, source);
-  let mesh;
+// The documents of a call: `source` with the changes on top. Only what differs from
+// assets/weapons.
+const weaponDocuments = ({source, changes}) => applyChanges(changes, {source, known: jsonFiles('assets/weapons'),
+  read: id => readDocument('weapons/' + id), isNew: id => WEAPON.test(id)});
+
+// What compileWeapon() gives, with the mesh and the length of the bytes in their place.
+async function weaponMesh(api, weapon, documents) {
+  const compiled = await compileWeapon(weapon, documents), {bytes, omitted, weapons, slot} = compiled;
   try {
-    mesh = load().previewWeapon(bytes, slot, omitted);
+    return {...compiled, weapon, bytes: bytes.length, mesh: api.previewWeapon(bytes, slot, omitted)};
   } catch (error) {
     // The host has checked the recipe, so Rust only lacks room for its weapons.
     if (error.status !== -5) throw error;
     throw new Error(`catalog.equipped: ${weapons.length - 1} weapons are more than assets/weapons/catalog.json has. ` +
       'Replace one, or edit the file first');
   }
-  return {mesh, weapons, bytes: bytes.length, picture: weaponPicture(mesh, finishes, view)};
+}
+
+// One value or a list of them, from two arguments of which a call has one.
+function listOf(one, many, name) {
+  if (one !== undefined && many) throw new Error(`${name}s: not together with ${name}`);
+  if (many && !many.length) throw new Error(`${name}s: must have at least one`);
+  return many ? [...new Set(many)] : [one];
+}
+
+// The weapons with their meshes and one picture: a sheet if there are more cells
+// than one. changes: as for applyChanges(). before: the files on disk too, in
+// `before` of each weapon. highlight: paths of rows, found on each side by itself.
+export async function previewWeapon({weapon, weapons, view, views, source = {}, changes = [], before = false, highlight}) {
+  if (weapon === undefined && !weapons) throw new Error('weapon: missing');
+  const shown = listOf(weapon, weapons, 'weapon'), sides = listOf(view ?? (views ? undefined : 'angle'), views, 'view');
+  if (before && !changes.length && !Object.keys(source).length) throw new Error('before: needs changes or source');
+  const documents = weaponDocuments({source, changes}), api = load(), found = new Set(), results = [];
+  const marked = async (id, tried) => {
+    const result = await weaponMesh(api, id, tried);
+    if (!highlight) return result;
+    const {drawnBy} = result.parts, {findRows, describe} = await import('./weapon-parts.mjs');
+    const own = drawnBy(result.slot), hits = highlight.map(path => findRows(own, path));
+    hits.forEach(({rows}, i) => { if (rows.length) found.add(i); });
+    return {...result, highlight: hits.flatMap(({ranges}) => ranges), lit: hits.flatMap(({rows}) => rows.map(row => describe(result.mesh, row)))};
+  };
+  for (const id of shown) {
+    const after = await marked(id, documents);
+    results.push({...after, before: before ? await marked(id, {}).catch(error => { throw new Error('before: ' + error.message); }) : undefined});
+  }
+  const lost = highlight?.findIndex((_, i) => !found.has(i)) ?? -1;
+  if (lost >= 0) throw new Error(`highlight[${lost}]: ${JSON.stringify(highlight[lost])} names no row of ${shown.join(' or ')}`);
+  const cells = results.flatMap(after => sides.flatMap(side => [...before ? [[after.before, ' before']] : [], [after, before ? ' after' : '']]
+    .map(([weapon, note]) => ({weapon, view: side, name: `${after.weapon} ${side}${note}`}))));
+  return {weapons: results, cells: cells.map(({name}) => name),
+    picture: cells.length === 1 ? weaponPicture(cells[0].weapon, cells[0].view) : weaponSheet(cells, cells.length / results.length, before ? 2 : 1)};
+}
+
+// One weapon without a picture. source, changes: as for previewWeapon().
+export const generateWeapon = ({weapon, source, changes}) => weaponMesh(load(), weapon, weaponDocuments({source, changes}));
+
+// The rows of a weapon in the order of the mesh, one line each by assembly, and how
+// many it has. assembly, material, box: as for selectRows().
+export async function listParts({weapon, source, changes, ...only}) {
+  const {mesh, slot, parts} = await generateWeapon({weapon, source, changes});
+  const {describe, selectRows} = await import('./weapon-parts.mjs'), rows = parts.drawnBy(slot);
+  const groups = Map.groupBy(selectRows(mesh, rows, only), ({group}) => group);
+  return {count: rows.length, assemblies: [...groups].map(([name, rows]) => ({name, records: rows.map(row => describe(mesh, row))}))};
 }
 
 // The map compiler's output, or its error.
@@ -135,7 +197,7 @@ function compileDraft(documents, use) {
 }
 
 const ENEMY = /^[a-z][a-z0-9_-]{0,31}$/;
-const enemies = () => readdirSync(join(root, 'assets/enemies')).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+const enemies = () => jsonFiles('assets/enemies');
 
 // source: a whole recipe that stands in for assets/enemies/<enemy>.json, or a new
 // one. The game's own compiler checks it. If only a map refuses the result, such as
@@ -148,7 +210,7 @@ export function previewEnemy({enemy, state = 'repair', view, source}) {
     if (!existsSync(file)) throw error;
     return {bytes: readFileSync(file), refused: error?.message};
   });
-  const recipe = source ?? JSON.parse(readFileSync(join(root, 'assets/enemies', enemy + '.json'), 'utf8'));
+  const recipe = source ?? readDocument('enemies/' + enemy);
   if (recipe.legs && !['repair', 'dead'].includes(state)) throw new Error(`state: ${enemy} has legs and only walks, must be one of repair, dead`);
   const mesh = load().previewEnemy(bytes, STATES.indexOf(state));
   return {mesh, bytes: bytes.length, refused, picture: enemyPicture(mesh, recipe, view)};
@@ -157,21 +219,25 @@ export function previewEnemy({enemy, state = 'repair', view, source}) {
 // The folder of each list in assets/maps/catalog.json.
 const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 
+const isEnemy = id => id.startsWith('enemies/') && ENEMY.test(id.slice(8));
+const readMap = id => readDocument(isEnemy(id) ? id : 'maps/' + id);
+const knownMaps = () => [...jsonFiles('assets/maps'), ...enemies().map(id => 'enemies/' + id)];
+
+// The documents of a call: `source` with the changes on top.
+const mapDocuments = ({source, changes}) => applyChanges(changes, {source, known: knownMaps(), read: readMap,
+  isNew: id => isEnemy(id) || Object.values(MAP_FOLDERS).some(folder => id.startsWith(folder) && /^[\w-]+$/.test(id.slice(folder.length)))});
+
 // Compiles every map and returns each listing by its map's id, or that of `map`
 // alone. source: whole documents by path without .json that stand in for those in
 // assets/maps, where a new one must be in the source's catalog, or for
 // assets/enemies as enemies/<id>, where a new one just counts.
 function compileListings(map, source) {
-  const from = join(root, 'assets/maps'), ids = Object.keys(source);
-  const known = readdirSync(from, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+  const ids = Object.keys(source), known = knownMaps();
   for (const [list, folder] of Object.entries(MAP_FOLDERS)) {
     const names = source.catalog?.[list];
     if (Array.isArray(names)) known.push(...names.filter(name => /^[\w-]+$/.test(name)).map(name => folder + name).filter(id => !known.includes(id)));
   }
-  const recipes = enemies().map(id => 'enemies/' + id);
-  known.push(...recipes);
   known.sort();
-  const isEnemy = id => id.startsWith('enemies/') && ENEMY.test(id.slice(8));
   const stray = ids.find(id => !known.includes(id) && !isEnemy(id));
   if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${known.join(', ')}`);
   const report = ({built, error}) => {
@@ -184,9 +250,10 @@ function compileListings(map, source) {
 }
 
 // The budget of every map, or of `map` alone with the `sections` of its listing.
-export function checkMaps({map, sections = [], source = {}} = {}) {
+// changes: as for applyChanges(), on top of `source`.
+export function checkMaps({map, sections = [], source, changes} = {}) {
   if (sections.length && map === undefined) throw new Error('sections: needs map');
-  return [...compileListings(map, source)].map(([id, listing]) =>
+  return [...compileListings(map, mapDocuments({source, changes}))].map(([id, listing]) =>
     ({id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))}));
 }
 
@@ -235,11 +302,11 @@ function wallTops(records, floors) {
 }
 
 // A picture of a map, or of one room: from above without ceilings, or from inside
-// the room. source: as for checkMaps.
-export function previewMap({map, room, view = 'above', turn, source = {}}) {
+// the room. source, changes: as for checkMaps.
+export function previewMap({map, room, view = 'above', turn, source, changes}) {
   if (view === 'inside' && room === undefined) throw new Error('view: inside needs room');
   if (view !== 'inside' && turn !== undefined) throw new Error('turn: needs view inside');
-  const listing = compileListings(map, source).get(map), rooms = places(listing, 'ROOM');
+  const documents = mapDocuments({source, changes}), listing = compileListings(map, documents).get(map), rooms = places(listing, 'ROOM');
   const shown = rooms.find(({id}) => id === room);
   if (room !== undefined && !shown) throw new Error(`room: unknown ${JSON.stringify(room)}, must be one of ${rooms.map(({id}) => id).join(', ')}`);
   const records = mapRecords(listing), mesh = load().previewMap(records.flat());
@@ -252,7 +319,7 @@ export function previewMap({map, room, view = 'above', turn, source = {}}) {
     const back = turned([0, -shown.size[turn % 2 ? 0 : 1] / 2], turn ?? 0);
     if (view === 'inside') eye = metres([x + back[0], y + back[1], z + EYE]);
   }
-  const read = id => source[id] ?? JSON.parse(readFileSync(join(root, 'assets/maps', id + '.json'), 'utf8'));
+  const read = id => documents[id] ?? readMap(id);
   const first = rooms[+/^SPAWN +(\d+)/m.exec(listing)[1]], start = turned(spawnAt(map, read), first.turn).map((v, k) => first.at[k] + v);
   const marks = [{kind: 'start', text: 'start', at: start}, ...places(listing, 'LIFT').map(({at}) => ({kind: 'lift', text: 'lift', at})),
     ...places(listing, 'DOOR').map(({id, at}) => ({kind: 'door', text: id, at}))].map(mark => ({...mark, at: metres(mark.at)}));

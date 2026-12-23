@@ -112,6 +112,7 @@ function shrink(big, width, height) {
 // and the picture's up.
 export const VIEWS = {
   angle: [unit([-.55, .5, .8]), [0, 1, 0]], // from behind on the left, as the player holds it
+  'angle-right': [unit([-.55, .5, -.8]), [0, 1, 0]], // the same from the right
   left: [[0, 0, 1], [0, 1, 0]],
   right: [[0, 0, -1], [0, 1, 0]],
   top: [[0, 1, 0], [0, 0, 1]],
@@ -122,14 +123,84 @@ const WIDTH = 1024, HEIGHT = 768, MARGIN = 16, SAMPLES = 2, BACKGROUND = .09;
 // The parts that glow, as gun.frag's idle and hot plasma.
 const GLOW = {6: PLASMA.idle, 7: PLASMA.hot};
 
-// A mesh from previewWeapon(). finishes: as in assets/weapons/finishes.json.
-export function weaponPicture(mesh, finishes, view) {
+// The screen's image is a canvas of the page, so a fixed one stands in for it: the
+// size in gun.frag, up from the back, with a 30 as big as the page's.
+const SCREEN = 9, IMAGE = [.7, .3], DIGIT = .03, LIT = [1, .776, .42], UNLIT = [.03, .09, .13];
+function placeholder(height) {
+  const text = '30', [w, h] = [text.length * LETTER[0] - 1, LETTER[1]];
+  return ([, y, z], back) => {
+    // From behind, the weapon's left is on the left.
+    const right = -z, up = y - height;
+    if (!back || Math.abs(right) > IMAGE[0] / 2 || Math.abs(up) > IMAGE[1] / 2) return;
+    const x = Math.floor(right / DIGIT + w / 2), row = Math.floor(h / 2 - up / DIGIT);
+    const lit = x >= 0 && x < w && row >= 0 && row < h && x % LETTER[0] < 5 && parseInt(FONT[text[Math.floor(x / LETTER[0])]][row], 32) >> 4 - x % LETTER[0] & 1;
+    return lit ? LIT : UNLIT;
+  };
+}
+
+const MARKED = 100, DIMMED = 200, MARK = {base: [1, .02, .42], metalness: 0, roughness: .6}, DIM = .25;
+// A weapon's vertices with MARKED added to the material of those in the ranges and
+// DIMMED to that of the others. ranges: [first, past the last].
+export function markVertices({vertices, count, stride}, ranges) {
+  const marked = vertices.slice(), add = (from, to, more) => { for (let i = from; i < to; i++) marked[i * stride + 6] = vertices[i * stride + 6] % 10 + more; };
+  add(0, count, DIMMED);
+  for (const [from, to] of ranges) add(from, to, MARKED);
+  return marked;
+}
+
+// mesh: from previewWeapon(). finishes: as in assets/weapons/finishes.json. screen:
+// the height of the screen's centre, for a placeholder on it. highlight: ranges of
+// vertices to draw in one bright colour, with the rest dimmed.
+function weaponLooks({mesh, finishes, screen, highlight}) {
   // The finishes are dark: the game's exposure lifts them about as much.
   const looks = Object.fromEntries(Object.entries(finishes).map(([id, {color, metalness, roughness}]) =>
     [id, {base: color.map(v => 2.5 * v * v), metalness, roughness}]));
   for (const [id, glow] of Object.entries(GLOW)) looks[id] = {glow};
+  if (screen !== undefined) looks[SCREEN].image = placeholder(screen);
   // The tens digit of a vertex's material says how the part moves.
-  return meshPicture(mesh, material => looks[material % 10], view);
+  if (!highlight) return {mesh, look: material => looks[material % 10]};
+  const dim = colour => colour?.map(v => v * DIM);
+  return {mesh: {...mesh, vertices: markVertices(mesh, highlight)}, look: material => {
+    if (material < DIMMED) return MARK;
+    const {base, glow, image} = looks[material - DIMMED];
+    return {base: dim(base), metalness: 0, roughness: 1, glow: dim(glow), image: image && ((...at) => dim(image(...at)))};
+  }};
+}
+
+export function weaponPicture(weapon, view) {
+  const {mesh, look} = weaponLooks(weapon);
+  return meshPicture(mesh, look, view);
+}
+
+const SHEET = 1536, GAP = 4; // the longest side of a sheet and the line between cells
+
+// One picture of several: {weapon, view, name} each, as many in a row as gives the
+// largest cells. group: how many belong together, and share the rows they need.
+// pair: how many next to each other have one scale and one place.
+export function weaponSheet(cells, group, pair = 1) {
+  const size = columns => Math.floor(Math.min(SHEET / columns, SHEET / Math.ceil(cells.length / columns) * WIDTH / HEIGHT));
+  const columns = cells.map((_, i) => i + 1).filter(n => n % pair === 0 && (n % group === 0 || group % n === 0))
+    .reduce((best, n) => size(n) > size(best) ? n : best);
+  const width = size(columns), height = Math.floor(width * HEIGHT / WIDTH), top = (LETTER[1] + 4) * ZOOM;
+  const W = columns * width, rgb = new Uint8Array(W * Math.ceil(cells.length / columns) * height * 3);
+  for (let i = 0; i < rgb.length; i++) rgb[i] = VOID[i % 3];
+  for (let first = 0; first < cells.length; first += pair) {
+    const drawn = cells.slice(first, first + pair).map(({weapon, view}) => {
+      const {mesh, look} = weaponLooks(weapon);
+      return {flat: flatten(mesh, view), look};
+    });
+    const box = drawn.map(({flat}) => flat.box).reduce((a, b) => a.map((v, k) => k < 2 ? Math.min(v, b[k]) : Math.max(v, b[k])));
+    const inner = [width - GAP, height - GAP], room = [inner[0] - 2 * MARGIN, inner[1] - top - MARGIN];
+    const scale = Math.min(room[0] / (box[2] - box[0]), room[1] / (box[3] - box[1]));
+    const corner = [MARGIN + (room[0] - (box[2] - box[0]) * scale) / 2, top + (room[1] - (box[3] - box[1]) * scale) / 2];
+    drawn.forEach(({flat, look}, i) => {
+      const cell = draw(flat, look, {box, scale, corner, width: inner[0], height: inner[1]});
+      write(cell, inner[0], 2 * ZOOM, 2 * ZOOM, cells[first + i].name, [255, 255, 255]);
+      const x = (first + i) % columns * width, y = Math.floor((first + i) / columns) * height;
+      for (let row = 0; row < inner[1]; row++) rgb.set(cell.subarray(row * inner[0] * 3, (row + 1) * inner[0] * 3), ((y + row) * W + x) * 3);
+    });
+  }
+  return png(W, rgb.length / W / 3, rgb);
 }
 
 // A flat colour for each material of an enemy, about the mean of its texture.
@@ -171,8 +242,18 @@ export function enemyPicture({vertices, stride, rows}, {size, sensor}, view) {
 }
 
 // A mesh without perspective, fitted to the picture. look(material) gives its base
-// colour, metalness and roughness, or how it glows. lines: {from, to, colour}.
-function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []) {
+// colour, metalness and roughness, or how it glows, or an image(place, back) that
+// glows where it has a colour. lines: {from, to, colour}.
+function meshPicture(mesh, look, view, lines) {
+  const flat = flatten(mesh, view, lines), {box} = flat;
+  const scale = Math.min((WIDTH - 2 * MARGIN) / (box[2] - box[0]), (HEIGHT - 2 * MARGIN) / (box[3] - box[1]));
+  const [width, height] = [2, 3].map(k => Math.ceil((box[k] - box[k - 2]) * scale) + 2 * MARGIN);
+  return png(width, height, draw(flat, look, {box, scale, corner: [MARGIN, MARGIN], width, height}));
+}
+
+// The mesh and the lines as they lie in the picture, and the box they fill there.
+function flatten(mesh, view = 'angle', lines = []) {
+  const {vertices, count, stride} = mesh;
   const [eye, top] = VIEWS[view];
   // Weapon space is left-handed, so right is eye x up.
   const right = unit([eye[1] * top[2] - eye[2] * top[1], eye[2] * top[0] - eye[0] * top[2], eye[0] * top[1] - eye[1] * top[0]]);
@@ -199,13 +280,17 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
     box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
     box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
   }
-  const scale = Math.min((WIDTH - 2 * MARGIN) / (box[2] - box[0]), (HEIGHT - 2 * MARGIN) / (box[3] - box[1]));
-  const [width, height] = [2, 3].map(k => Math.ceil((box[k] - box[k - 2]) * scale) + 2 * MARGIN);
+  return {mesh, corner, drawn, ends, box};
+}
+
+// The pixels of a picture whose `corner` is where the top left of `box` goes.
+function draw({mesh: {vertices, stride}, corner, drawn, ends}, look, {box, scale, corner: [left, top], width, height}) {
   const W = width * SAMPLES, H = height * SAMPLES, s = scale * SAMPLES;
   // First the nearest triangle at each sample and where in it, then the shading.
   const depth = new Float64Array(W * H).fill(-Infinity), nearest = new Int32Array(W * H).fill(-1);
   const second = new Float32Array(W * H), third = new Float32Array(W * H);
-  const screenX = c => (corner[c] - box[0]) * s + MARGIN * SAMPLES, screenY = c => (box[3] - corner[c + 1]) * s + MARGIN * SAMPLES;
+  const placeX = x => (x - box[0]) * s + left * SAMPLES, placeY = y => (box[3] - y) * s + top * SAMPLES;
+  const screenX = c => placeX(corner[c]), screenY = c => placeY(corner[c + 1]);
   for (const t of drawn) {
     const ax = screenX(t), ay = screenY(t), bx = screenX(t + 6), by = screenY(t + 6), cx = screenX(t + 12), cy = screenY(t + 12);
     const az = corner[t + 2], bz = corner[t + 8], cz = corner[t + 14];
@@ -222,7 +307,12 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
     if (t < 0) continue;
     const material = vertices[t / 6 * stride + 6], v = second[at], w = third[at], u = 1 - v - w;
     if (!looks.has(material)) looks.set(material, look(material));
-    const {glow, base, metalness, roughness} = looks.get(material);
+    const {base, metalness, roughness, image} = looks.get(material);
+    let {glow} = looks.get(material);
+    if (image) {
+      const mix = k => [0, 1, 2].reduce((sum, c) => sum + [u, v, w][c] * vertices[(t / 6 + c) * stride + k], 0);
+      glow = image([0, 1, 2].map(mix), mix(3) < -.95);
+    }
     if (glow) {
       for (let k = 0; k < 3; k++) big[at * 3 + k] = 255 * glow[k];
       continue;
@@ -234,7 +324,7 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
     shade(big, at * 3, base, metalness, roughness, nx / l, ny / l, nz / l);
   }
   for (const {colour, ends: [a, b]} of ends) {
-    const [ax, bx] = [a, b].map(p => (p[0] - box[0]) * s + MARGIN * SAMPLES), [ay, by] = [a, b].map(p => (box[3] - p[1]) * s + MARGIN * SAMPLES);
+    const [ax, bx] = [a, b].map(p => placeX(p[0])), [ay, by] = [a, b].map(p => placeY(p[1]));
     const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1));
     for (let i = 0; i <= steps; i++) {
       const f = i / steps, x = Math.floor(ax + f * (bx - ax)), y = Math.floor(ay + f * (by - ay)), z = a[2] + f * (b[2] - a[2]);
@@ -244,7 +334,7 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
       }
     }
   }
-  return png(width, height, shrink(big, width, height));
+  return shrink(big, width, height);
 }
 
 // A flat colour for each material layer of src/structure.rs's records, and for
@@ -268,7 +358,7 @@ const FONT = {
   o: '00ehhhe', p: '00uhugg', q: '00djf11', r: '00mpggg', s: '00ege1u', t: '88s8896', u: '00hhhjd',
   v: '00hhha4', w: '00hhlla', x: '00ha4ah', y: '00hhf1e', z: '00v248v', 0: 'ehjlphe', 1: '4c4444e',
   2: 'eh1248v', 3: 'v2421he', 4: '26aiv22', 5: 'vgu11he', 6: '68guhhe', 7: 'v124888', 8: 'ehhehhe',
-  9: 'ehhf12c', '-': '000v000', '_': '000000v', '/': '01248g0',
+  9: 'ehhf12c', ' ': '0000000', '-': '000v000', '_': '000000v', '/': '01248g0',
 };
 const LETTER = [6, 7], ZOOM = 2;
 

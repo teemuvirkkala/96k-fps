@@ -144,7 +144,7 @@ function encodeRow([name, ...args], owner) {
   const body = new Writer();
   if (owner === undefined) primitive(body, name, args);
   else part(body, owner, name, args);
-  parseSequence(body.bytes, 0, body.bytes.length, 0, {slots: 4});
+  body.vertices = parseSequence(body.bytes, 0, body.bytes.length, 0, {slots: 4}).vertices;
   return body;
 }
 
@@ -171,13 +171,15 @@ function stepOf(first, second) {
 // covers a run whose second half is the first with z negated, such as the
 // two sides of the receiver. REPEAT covers copies of a run moved by a
 // constant step. Bodies are compacted the same way. Repeat whole PART
-// records so each missing ring collapses independently.
+// records so each missing ring collapses independently. The mesh keeps the order
+// of the rows. Returns the vertices of each.
 function emitRows(writer, rows, path, owner, compact) {
   const encoded = rows.map((row, i) => {
     try { return encodeRow(row, owner); } catch (e) { throw new Error(path + '[' + i + '] ' + e.message); }
   });
   const flipped = compact ? rows.map(row => encodeRow(mirrored(row), owner)) : [];
   emitRuns(writer, encoded, flipped, compact);
+  return encoded.map(row => row.vertices);
 }
 
 function emitRuns(writer, encoded, flipped, compact) {
@@ -214,7 +216,7 @@ function emitRuns(writer, encoded, flipped, compact) {
   }
 }
 
-function compilePayload(modes, compact, ranges) {
+function compilePayload(modes, compact, rows, ranges) {
   if (modes.flatMap(m => m.warps).length > 32) throw new Error('too many warps');
   const writer = new Writer();
   // TRANSFORM is the ordered, configuration-specific base warp table. It is
@@ -223,30 +225,31 @@ function compilePayload(modes, compact, ranges) {
     writer.op(OPS.TRANSFORM); writer.raw(config, kind, axis, along);
     writer.q(from); writer.q(to); writer.q(amount);
   }));
-  const baseAssemblies = splitrail(ring);
   let start = 0;
-  baseAssemblies.forEach((assembly, i) => {
-    const offset = writer.bytes.length;
-    emitRows(writer, assembly, 'base[' + i + ']', undefined, compact);
-    const {vertices} = parseSequence(writer.bytes, offset, writer.bytes.length, 0, {});
-    ranges.push([start, start + vertices]);
-    start += vertices;
+  const place = counts => rows.push(counts.map(vertices => [start, start += vertices]));
+  splitrail(ring).forEach((assembly, i) => {
+    const from = start;
+    place(emitRows(writer, assembly, 'base[' + i + ']', undefined, compact));
+    ranges.push([from, start]);
   });
-  modes.forEach((mode, owner) => emitRows(writer, mode.parts, mode.id + '.parts', owner, compact));
+  modes.forEach((mode, owner) => place(emitRows(writer, mode.parts, mode.id + '.parts', owner, compact)));
   if (writer.bytes.length >= 65535) throw new Error('recipe exceeds u16');
   writer.op(OPS.END);
   return Uint8Array.from(writer.bytes);
 }
 
+// ranges: the first vertex of each base assembly and the one past its last. rows:
+// the same for each expanded row, in a list for each base assembly and then for the
+// parts of each mode.
 export function compile({modes, compact = true}) {
-  const ranges = [];
-  const payload = compilePayload(modes, compact, ranges);
+  const rows = [], ranges = [];
+  const payload = compilePayload(modes, compact, rows, ranges);
   const out = new Uint8Array(8 + payload.length);
   out.set(MAGIC, 0); out[4] = VERSION; out[5] = MAX_DEPTH;
   new DataView(out.buffer).setUint16(6, payload.length, true);
   out.set(payload, 8);
   const report = validate(out, modes.length);
-  return {bytes: out, report, ranges};
+  return {bytes: out, report, rows, ranges};
 }
 
 function reader(bytes, start, end) {

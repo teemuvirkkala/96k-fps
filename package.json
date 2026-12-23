@@ -12,6 +12,7 @@
     "fit": "node tools/fit.mjs",
     "compare-size": "node tools/compare-size.mjs",
     "compare-level": "node tools/compare-level.mjs",
+    "compare-weapons": "node tools/compare-weapons.mjs",
     "asset-size": "node tools/asset-size.mjs",
     "maps": "node tools/maps.mjs",
     "plan": "node tools/terminal-plan.mjs",
