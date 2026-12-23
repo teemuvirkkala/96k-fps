@@ -1,5 +1,6 @@
 import {readRecipe} from './weapon-source.js';
-import {tracks, cues, accessories} from './weapon-data.js';
+import {tracks, accessories} from './weapon-data.js';
+import {cues} from './sound-cues.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
 import {positional} from './weapon-rows.js';

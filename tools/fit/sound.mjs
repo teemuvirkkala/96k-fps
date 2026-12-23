@@ -1,69 +1,48 @@
 // Sounds for tools/fit.mjs: running a cue in the game's synth, how two sounds
 // differ, and how a cue changes.
+import {readFileSync} from 'node:fs';
 import {deflateRawSync} from 'node:zlib';
-import {cues} from '../../src/weapon-data.js';
+import {CUE, KINDS, cueRows, cues} from '../../src/sound-cues.js';
+import {readLayout} from '../layout.mjs';
 
-export const RATE = 16000;
-const LONGEST = 12000; // ms, the synth's buffer.
-// As src/weapon-data.js lists them. Times and pitches change by a share of
-// themselves and are kept to three digits, gain and noise by hundredths.
-export const FIELDS = [
-  {name: 'duration', min: 20, max: LONGEST, unit: 1},
-  {name: 'start', min: 20, max: 7900, unit: 1},
-  {name: 'end', min: 20, max: 7900, unit: 1},
-  {name: 'attack', min: 1, max: LONGEST, unit: 1},
-  {name: 'release', min: 1, max: LONGEST, unit: 1},
-  {name: 'gain', min: .01, max: 1, unit: .01},
-  {name: 'noise', min: 0, max: 1, unit: .01},
-];
+export const RATE = readLayout(readFileSync(new URL('../../src/layout.rs', import.meta.url), 'utf8')).CUE_RATE;
 
-const NUMBERS = FIELDS.length, ROW = NUMBERS * 4;
+const floats = rows => Buffer.from(Float32Array.from(rows.flat()).buffer);
+// The rows of CUES and LAYERS in src/audio.rs for whole cues in this order, as
+// they lie in Wasm memory.
+const tables = list => [floats(list.map(({cue}) => cue)), floats(list.flatMap(({layers}, id) => layers.map(row => [id, ...row])))];
+const own = Object.entries(cues).map(([id, cue]) => cueRows(cue, id));
+const HEAD = own[0].cue.length * 4, ROW = (own[0].layers[0].length + 1) * 4;
 
-// A row of CUES in src/audio.rs as it lies in Wasm memory.
-function encode(cue) {
-  const row = Buffer.alloc(ROW);
-  row.writeUInt32LE(cue[0]);
-  cue.slice(1).forEach((v, k) => row.writeFloatLE(v, 4 + k * 4));
-  return row;
-}
+// The cue's bytes, its row of CUES and then its layers as cue 0, or an error if the
+// synth cannot play it. A recipe is a cue as in assets/sounds/cues.json.
+export const compile = cue => Buffer.concat(tables([cueRows(cue, 'cue')]));
 
-// The cue's bytes, or an error if the synth cannot play it.
-export function compile(cue) {
-  if (!Array.isArray(cue) || cue.length !== NUMBERS) throw new Error(`cue: must be ${NUMBERS} numbers: ${FIELDS.map(({name}) => name).join(', ')}`);
-  FIELDS.forEach(({name, min, max}, k) => {
-    if (!Number.isFinite(cue[k]) || cue[k] < min || cue[k] > max) throw new Error(`cue: ${name} is ${JSON.stringify(cue[k])}, must be ${min} to ${max}`);
-  });
-  if (!Number.isInteger(cue[0])) throw new Error(`cue: duration is ${cue[0]}, must be a whole number`);
-  for (const k of [3, 4]) if (cue[k] > cue[0]) throw new Error(`cue: ${FIELDS[k].name} is ${cue[k]}, longer than the duration ${cue[0]}`);
-  return encode(cue);
-}
-
-// Attacks under 10 ms sweep fast at first (src/audio.rs).
-const fast = cue => cue[3] < 10;
-
-// The game's own synth for any cue. It reads its cues from a table in memory, so
-// this writes the cue over one of them there: src/audio.rs needs no change. The
-// compiler has worked out for each place in the table whether its attack is fast,
-// so a cue goes where one of its own kind was.
+// The game's own synth for any cue. It reads its cues from two tables in memory, so
+// this writes the cue there as number 0, before layers that no cue has:
+// src/audio.rs needs no change.
 export function createSynth(exports) {
-  const memory = () => Buffer.from(exports.memory.buffer), own = Object.values(cues), table = Buffer.concat(own.map(encode));
-  const at = memory().indexOf(table), places = [true, false].map(kind => own.findIndex(cue => fast(cue) === kind));
+  const memory = () => Buffer.from(exports.memory.buffer), [heads, layers] = tables(own), places = [heads, layers].map(table => memory().indexOf(table));
+  const unused = floats(Array.from({length: layers.length / ROW}, () => [0xffff, ...Array(ROW / 4 - 1).fill(0)]));
   const play = id => {
     const length = exports.cue_len(id);
     return new Float32Array(exports.memory.buffer, exports.synth(id), length).slice();
   };
-  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES in src/audio.rs');
-  if (at < 0 || memory().indexOf(table, at + 1) >= 0 || places.includes(-1)) throw lost();
+  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES and LAYERS in src/audio.rs');
+  if (places.some((at, k) => at < 0 || memory().indexOf([heads, layers][k], at + 1) >= 0)) throw lost();
   const synth = bytes => {
-    const place = places[fast([, , , bytes.readFloatLE(12)]) ? 0 : 1];
-    memory().set(bytes, at + place * ROW);
-    const pcm = play(place);
-    memory().set(table, at);
+    const rows = bytes.subarray(HEAD);
+    memory().set(bytes.subarray(0, HEAD), places[0]);
+    memory().set(rows, places[1]);
+    memory().set(unused.subarray(rows.length), places[1] + rows.length);
+    const pcm = play(0);
+    memory().set(heads, places[0]);
+    memory().set(layers, places[1]);
     return pcm;
   };
   // Each cue must sound the same there as in its own place, or the compiler has
-  // worked out something else as well.
-  if (!own.every((cue, id) => Buffer.from(synth(encode(cue)).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
+  // worked out something about the tables.
+  if (!own.every((rows, id) => Buffer.from(synth(Buffer.concat(tables([rows]))).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
   return synth;
 }
 
@@ -89,7 +68,7 @@ function fourier(re, im) {
   }
 }
 
-const LOWEST = 50, BANDS = 24, WINDOWS = [256, 1024];
+const LOWEST = 50, BANDS = 24, WINDOWS = [512, 2048];
 
 // The power in each of 24 bands, equally wide to the ear, every `hop` samples.
 export function spectrum(pcm, window, hop = window / 2) {
@@ -142,22 +121,29 @@ export function difference(target, other) {
   return (apart / (sum || 1) + (spectra[0] + spectra[1]) / 2) / 2;
 }
 
-// The packed size of the cue table, with `bytes` for cue `id`.
+// The packed size of both tables, with `bytes` for cue `id`.
 export function packedSize(id) {
-  const table = Object.values(cues).map(encode), slot = Object.keys(cues).indexOf(id);
-  return bytes => deflateRawSync(Buffer.concat(table.with(slot, bytes)), {level: 9}).length;
+  const slot = Object.keys(cues).indexOf(id), before = own.slice(0, slot), after = own.slice(slot + 1);
+  const [heads, layers] = [before, after].map(tables).reduce((a, b) => [[a[0], b[0]], [a[1], b[1]]]);
+  return bytes => deflateRawSync(Buffer.concat([heads[0], bytes.subarray(0, HEAD), heads[1], layers[0], bytes.subarray(HEAD), layers[1]]), {level: 9}).length;
 }
 
-// One to three changed numbers. compile() decides whether the synth can play it.
+// The size of one step for the numbers that do not change by a share of themselves.
+const STEPS = {gain: .01, drive: .05, echo: .01, noise: .01, bright: .01, count: 1, at: 5, low: 50};
+
+// One to three changed numbers of those that the cue names: its own or a layer's.
+// The rest keeps its kind and its order. compile() decides whether the synth can
+// play it.
 export function change(cue, random) {
-  cue = [...cue];
+  cue = {...cue, layers: cue.layers.map(layer => ({...layer}))};
+  const numbers = [cue, ...cue.layers].flatMap(owner => Object.entries(owner.kind ? KINDS[owner.kind] : CUE).filter(([name]) => Object.hasOwn(owner, name)).map(([name, range]) => [owner, name, range]));
   for (let left = 1 + random.below(3); left; left--) {
-    const k = random.below(NUMBERS), {min, max, unit} = FIELDS[k], free = random.next() < .1;
+    const [owner, name, [min, max]] = random.pick(numbers), step = STEPS[name], free = random.next() < .1;
     let next;
-    if (unit === 1) next = free ? min * (max / min) ** random.next() : cue[k] * Math.exp(random.steps(100) / 100);
-    else next = free ? min + (max - min) * random.next() : cue[k] + random.steps(30) * unit;
+    if (step) next = free ? min + (max - min) * random.next() : owner[name] + random.steps(30) * step;
+    else next = free ? min * (max / min) ** random.next() : owner[name] * Math.exp(random.steps(100) / 100);
     next = Math.min(max, Math.max(min, next));
-    cue[k] = unit === 1 ? Math.round(+next.toPrecision(3)) : +next.toFixed(2);
+    owner[name] = step ? +(Math.round(next / step) * step).toFixed(2) : Math.round(+next.toPrecision(3));
   }
   return cue;
 }

@@ -1,4 +1,4 @@
-/* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD */
+/* global CUE_RATE, EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD */
 export function createAudio(e) {
   let height = 0, direction = 0, context, buffers, charging, muted = false;
   // The music and the breathing play beside the four voices.
@@ -66,7 +66,7 @@ export function createAudio(e) {
         if (!context) {
           context = new AudioContext();
           buffers = Array.from({length: e.cue_count() + 1}, (_, id) => {
-            const n = e.cue_len(id), buffer = context.createBuffer(1, n, 16000);
+            const n = e.cue_len(id), buffer = context.createBuffer(1, n, id < e.cue_count() ? CUE_RATE : 16000);
             buffer.copyToChannel(new Float32Array(e.memory.buffer, e.synth(id), n), 0);
             return buffer;
           });

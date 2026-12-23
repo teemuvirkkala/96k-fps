@@ -7,7 +7,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - Lamps down a corridor light it from farther away. A frame still shades six lamps, but one behind the player no longer keeps its place when one ahead adds more to the view. Walking north, the red lamp past the fork comes on at 13.7 m instead of 10.6 m. Looking back from the fork, the passage is lit.
 - In 150 random views the average difference from shading every lamp falls from 0.17 to 0.10 of 255, and the largest from 2.8 to 1.1. 29 views are closer and 7 are farther off. The small blue lamp on the fork's west side is among the losses: from the corridor it now comes on later.
 - When several lamps wait for a place, the one that adds most goes first.
-- The page shrinks by 16 bytes to 71,559.
+- The page grows by 21 bytes to 73,209.
+
+## 0.54.0-alpha
+
+- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0101](docs/adr/0101-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
+- Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
+- Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
+- The page grows by 1,613 bytes to 73,188.
 
 ## 0.53.0-alpha
 
