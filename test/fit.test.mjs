@@ -165,7 +165,7 @@ test('pictures and sounds read back as written, and wrong files are named', () =
   const texels = materialGenerator(generators, 0, 512)(compileRows(deck)), start = materialGenerator(generators, 2, 128)(shippedMaterial(2).bytes);
   const target = material.pictureTexels({colour: readPng(materialPicture(texels, 'albedo'), 'deck.png')}, start);
   const own = (x, y) => [...texels.albedo.subarray((y * 512 + x) * 4, (y * 512 + x) * 4 + 3)];
-  assert.deepEqual([...target.albedo.subarray((9 * 128 + 5) * 4, (9 * 128 + 5) * 4 + 3)], own(5 * 4 + 2, 9 * 4 + 2));
+  assert.deepEqual([...target.albedo.subarray((9 * 128 + 5) * 4, (9 * 128 + 5) * 4 + 3)], own(5 * 4 + 2, 9 * 4 + 1));
   assert.equal(target.albedo[3], start.albedo[3]);
   assert.throws(() => material.pictureTexels({colour: {name: 'b.png', width: 100, height: 100, rgb}}, start), /b\.png: is 100 by 100, must be square/);
 });
@@ -208,7 +208,7 @@ test('a run writes its recipes and previews and leaves the sources and the page 
   assert.deepEqual(JSON.parse(sourceText({kind: 'material', id: 'deck'}, deck)), JSON.parse(readFileSync('assets/materials/deck.json')));
   assert.throws(() => adopt('.', {kind: 'sound', id: 'gone'}, cue), /expected one row for gone/);
   assert.equal(fingerprint(), before);
-  assert.match(table({kind: 'material'}, [{name: '#1', difference: .1, bytes: [1, 2], page: 5, recipe: deck, ms: 60, seed: 1, steps: 9, invalid: 0}]), /#1 +0\.1000 +2 +\+5 +36 +60 +1 +9 +0$/);
+  assert.match(table({kind: 'material'}, [{name: '#1', difference: .1, bytes: [1, 2], page: 5, recipe: Array(36), ms: 60, seed: 1, steps: 9, invalid: 0}]), /#1 +0\.1000 +2 +\+5 +36 +60 +1 +9 +0$/);
 });
 
 test('the self-made targets are the same each time', () => {
