@@ -154,10 +154,10 @@ async function perform(run) {
       let now = performance.now();
       performance.now = globalThis.held = () => now;
       // Rust plays at most 250 ms of a gap, so cross it in pieces.
-      globalThis.play = (ms) => {
+      globalThis.pass = (ms) => {
         for (const end = now + ms; now < end;) wasm.resume(now = Math.min(now + 200, end));
-        return draw(1);
       };
+      globalThis.play = (ms) => (pass(ms), draw(1));
     });
     const shot = async (state) => {
       const path = `${out}${state}.png`.replace('*', name);
@@ -242,6 +242,59 @@ if (process.argv.includes('--crawler')) {
     await shot('crawler-*-recover');
     await page.evaluate(() => (wasm.shoot(100, 3), scene(900)));
     await shot('crawler-*-wreck');
+  });
+}
+
+// --walker: the walker on its way over the floor, the stairs and the ramp, hit and as a wreck,
+// as walker-<viewport>-<place>.png. Needs a build with WALKER=1.
+if (process.argv.includes('--walker')) {
+  const {PTR_FRAME, PTR_ENEMIES} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  await perform(async (page, shot) => {
+    const found = await page.evaluate(([frame, rows]) => {
+      const memory = new Float32Array(wasm.memory.buffer), F = wasm.ptr(frame) / 4;
+      // Its rows follow the crawler's four. The first is its body.
+      const C = wasm.ptr(rows) / 4 + 4 * 16;
+      let turned = 0, nodded = 0;
+      // Put the feet at gameplay [x, y, z]. As --crawler, it finds them in
+      // memory by the spawn, but only once: on a slope they do not stay put.
+      const feet = [];
+      for (let i = 0; i < memory.length; i++) {
+        if (memory[i] == 1.5 && memory[i + 1] == 32 && !memory[i + 2]) feet.push(i);
+      }
+      globalThis.stand = (...at) => feet.forEach((i) => memory.set(at, i));
+      globalThis.walker = () => [memory[C + 9], -memory[C + 11], memory[C + 10]];
+      globalThis.face = () => {
+        const d = [0, 1, 2].map(k => memory[C + 9 + k] - memory[F + 16 + k]);
+        const yaw = Math.atan2(d[0], -d[2]), pitch = Math.atan2(d[1] + .7, Math.hypot(d[0], d[2]));
+        wasm.look(yaw - turned, nodded - pitch, performance.now());
+        turned = yaw, nodded = pitch;
+      };
+      // Stand off the walker once it is at gameplay x, y or beyond in `along`.
+      globalThis.meet = async (along, to, sign, off) => {
+        // Only Rust's half of a frame, which moves its rows.
+        for (let i = 0; i < 2000 && sign * (walker()[along] - to) < 0; i++) pass(50), wasm.frame(performance.now(), 1);
+        const [x, y, z] = walker();
+        stand(x + off[0], y + off[1], z + off[2]);
+        await play(700);
+        face();
+        await play(0);
+        return walker();
+      };
+      return memory[C + 13];
+    }, [PTR_FRAME, PTR_ENEMIES]);
+    if (!found) throw new Error('No walker in this build: use WALKER=1 npm run build');
+    await page.evaluate(() => onkeydown({code: 'KeyF'}));
+    const at = (...place) => page.evaluate(p => meet(...p), place);
+    await at(0, -1, -1, [-1.3, -2, 0]);
+    await shot('walker-*-floor');
+    await at(0, -8, -1, [1.6, 1, -.2]);
+    await shot('walker-*-stairs');
+    // Round by the upper rooms to the head of the ramp, then down it.
+    await at(1, 57, 1, [0, -2, 0]);
+    await at(0, -10, 1, [3.4, .9, -.8]);
+    await shot('walker-*-ramp');
+    await page.evaluate(async () => { for (let i = 0; i < 8 && !(wasm.shoot(100, 3), 0); i++) await play(60); await play(1200); face(); await play(0); });
+    await shot('walker-*-wreck');
   });
 }
 

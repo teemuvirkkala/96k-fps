@@ -5,7 +5,14 @@
 //! drives. They are drawn and nothing else: shots and sight use the recipe's
 //! boxes. Everything moves in whole ticks and starts as zeros.
 use crate::*;
-use entity::Enemy;
+use entity::{Enemy, Walker};
+use walker::Walk;
+
+#[path = "walker.rs"]
+mod walker;
+
+/// The first enemies are crawlers and the rest walkers (src/walker.rs).
+const CRAWLERS: usize = ENEMY_COUNT - WALKERS.len();
 
 /// The most the tracks can accelerate or brake it, in m/s².
 const GRIP: f32 = 16.;
@@ -504,7 +511,25 @@ const fn count() -> usize {
     }
     n
 }
-const _: () = assert!(count() == ENEMY_VERTICES, "ENEMY_VERTICES in src/layout.rs is not the model's vertex count");
+const _: () = assert!(count() + walkers() == ENEMY_VERTICES, "ENEMY_VERTICES in src/layout.rs is not the model's vertex count");
+
+/// Vertices of the walkers' models, which follow the crawler's.
+const fn walkers() -> usize {
+    let (mut n, mut i) = (0, 0);
+    while i < WALKER_KINDS.len() {
+        n += entity::LIMBS[0] + WALKER_KINDS[i].1.count * (entity::LIMBS[1] + entity::LIMBS[2]);
+        i += 1;
+    }
+    n
+}
+
+/// Rows of transform, first vertex, vertices, glow and heat (PTR_ENEMIES): the
+/// crawlers' parts, then the walkers'.
+#[repr(C)]
+pub(super) struct Rows {
+    crawlers: [[[f32; 16]; PARTS_EACH]; CRAWLERS],
+    walkers: [[f32; 16]; WALKER_PARTS],
+}
 
 pub(super) struct Enemies {
     pub(super) units: [Crawler; ENEMY_COUNT],
@@ -512,8 +537,8 @@ pub(super) struct Enemies {
     /// starts in it.
     pub(super) mesh: [[f32; VERTEX_STRIDE]; ENEMY_VERTICES],
     first: [usize; PARTS_EACH + 1],
-    /// Rows of transform, first vertex, vertices, glow and heat (PTR_ENEMIES).
-    pub(super) parts: [[[f32; 16]; PARTS_EACH]; ENEMY_COUNT],
+    pub(super) parts: Rows,
+    walks: [Walk; WALKERS.len()],
 }
 
 impl Enemies {
@@ -521,12 +546,16 @@ impl Enemies {
         units: [Crawler::NONE; ENEMY_COUNT],
         mesh: [[0.; VERTEX_STRIDE]; ENEMY_VERTICES],
         first: [0; PARTS_EACH + 1],
-        parts: [[[0.; 16]; PARTS_EACH]; ENEMY_COUNT],
+        parts: Rows { crawlers: [[[0.; 16]; PARTS_EACH]; CRAWLERS], walkers: [[0.; 16]; WALKER_PARTS] },
+        walks: [Walk::NONE; WALKERS.len()],
     };
 
     pub(super) fn spawn(&mut self) {
         for (u, e) in self.units.iter_mut().zip(&ENEMIES) {
             *u = Crawler::new(e);
+        }
+        for (i, w) in self.walks.iter_mut().enumerate() {
+            *w = Walk::new(&ENEMIES[CRAWLERS + i], &WALKER_KINDS[WALKERS[i].kind].1);
         }
     }
 
@@ -538,7 +567,9 @@ impl Enemies {
         for (i, u) in self.units.iter().enumerate() {
             let end = found.map_or(end, |f| f.0);
             // A wreck stops nothing.
-            if u.hp > 0 && let Some((depth, head)) = u.meet(&ENEMIES[i], eye, dir, start, end) {
+            let walker = if i < CRAWLERS { None } else { self.walks.get(i - CRAWLERS) };
+            let e = walker.map_or(ENEMIES[i], |w| w.place(&ENEMIES[i]));
+            if u.hp > 0 && let Some((depth, head)) = u.meet(&e, eye, dir, start, end) {
                 found = Some((depth, i, head));
             }
         }
@@ -546,8 +577,18 @@ impl Enemies {
     }
 
     pub(super) fn draw(&mut self, part: f32) {
-        for (i, u) in self.units.iter().enumerate() {
-            u.draw(&ENEMIES[i], part, &self.first, &mut self.parts[i]);
+        for (i, rows) in self.parts.crawlers.iter_mut().enumerate() {
+            self.units[i].draw(&ENEMIES[i], part, &self.first, rows);
+        }
+        let mut row = 0;
+        for (i, w) in self.walks.iter().enumerate() {
+            let kind = WALKERS[i].kind;
+            let gait = &WALKER_KINDS[kind].1;
+            // The models before its own.
+            let first = WALKER_KINDS[..kind].iter().fold(count(), |n, k| n + entity::LIMBS[0] + k.1.count * (entity::LIMBS[1] + entity::LIMBS[2]));
+            let end = row + 1 + 2 * gait.count;
+            w.draw(&self.units[CRAWLERS + i], gait, part, first, &mut self.parts.walkers[row..end]);
+            row = end;
         }
     }
 }
@@ -571,15 +612,8 @@ impl State {
                     if v[0] & 7 != part as i32 || side < 0 && h[0] & TWIN == 0 {
                         continue;
                     }
-                    let corner = |i: usize| {
-                        let b = if i < 4 { &v[2..7] } else { &v[7..12] };
-                        [side * b[(i + 1) / 2 % 2], b[2 + i / 2 % 2], b[4]]
-                    };
-                    for f in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
-                        // A twin is a mirror image, so its corners run backwards.
-                        let f = if side > 0 { f } else { [f[3], f[2], f[1], f[0]] };
-                        Sink::quad(self, f.map(corner), h[1]);
-                    }
+                    let [_, _, b @ ..] = v;
+                    self.hull(b, h[1], side);
                 }
             }
             for d in &DRUMS {
@@ -606,12 +640,35 @@ impl State {
             }
         }
         self.enemies.first[PARTS_EACH] = self.mesh.nv;
+        for (recipe, gait) in &WALKER_KINDS {
+            self.walker_model(recipe, gait);
+        }
         self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
+    }
+
+    /// A block between two level rectangles: x0, x1, y0, y1 and z of its bottom
+    /// and then of its top. With a `side` of -1 it is mirrored to the left.
+    #[inline(always)]
+    fn hull(&mut self, v: [i32; 10], mat: i8, side: i32) {
+        let corner = |i: usize| {
+            let b = if i < 4 { &v[..5] } else { &v[5..] };
+            [side * b[(i + 1) / 2 % 2], b[2 + i / 2 % 2], b[4]]
+        };
+        for f in [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]] {
+            // A twin is a mirror image, so its corners run backwards.
+            let f = if side > 0 { f } else { [f[3], f[2], f[1], f[0]] };
+            structure::Sink::quad(self, f.map(corner), mat);
+        }
     }
 
     /// One tick of the enemies, after the player's.
     pub(super) fn prowl(&mut self) {
-        for i in 0..ENEMY_COUNT {
+        let s = &mut self.enemies;
+        for (i, w) in s.walks.iter_mut().enumerate() {
+            let (n, Walker { kind, route }) = (CRAWLERS + i, &WALKERS[i]);
+            w.tick(&mut s.units[n], &ENEMIES[n], &WALKER_KINDS[*kind].1, route, &self.collision, &self.player);
+        }
+        for i in 0..CRAWLERS {
             let u = &mut self.enemies.units[i];
             let (event, rams) = u.tick(&ENEMIES[i], &self.collision, &self.player, !self.health.dead());
             let at = u.position();

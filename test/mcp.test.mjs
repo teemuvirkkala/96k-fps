@@ -212,7 +212,8 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     assert.deepEqual([...reply.matchAll(/^(\w+):$/gm)].map(([, name]) => name), chosen);
     assert.ok(Buffer.byteLength(reply) <= 10_000, `${map} ${chosen}: ${Buffer.byteLength(reply)} bytes`);
     const left = reply.match(/^\((\d+) of (\d+) left out: /m);
-    assert.equal(!!left, map === 'level' && chosen === sections, `${map} ${chosen}`);
+    // The walker's map is the level with one more enemy.
+    assert.equal(!!left, ['level', 'walker'].includes(map) && chosen === sections, `${map} ${chosen}`);
     if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
   }
 
@@ -241,7 +242,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{map: 'levle'}, `map: unknown "levle", must be one of ${mapIds.join(', ')}`],
     [{sections: ['rooms']}, 'sections: needs map'],
     [{map: 'level', sections: ['parts']}, `sections[0]: is "parts", must be one of ${sections.join(', ')}`],
-    [{source: {'rooms/spare': spare}}, /^source: unknown document "rooms\/spare", must be one of assemblies\/gantry, .*, themes\/service-lamp$/],
+    [{source: {'rooms/spare': spare}}, /^source: unknown document "rooms\/spare", must be one of assemblies\/gantry, .*, themes\/service-lamp, walker$/],
     [{source: {catalog: {...more, templates: ['../../../src/x']}, 'rooms/../../../src/x': {}}}, /^source: unknown document/],
   ]) {
     const {error} = await call('check_maps', args);

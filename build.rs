@@ -72,14 +72,15 @@ fn main() {
     let cache = build_cache::MapCache::new(&out, &weapons);
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
     // The map the page plays (#234). BREACH=1 builds the small test map with a
-    // reinforced door instead.
+    // reinforced door instead, and WALKER=1 the level with a walker (#215).
     println!("cargo:rerun-if-env-changed=BREACH");
-    let chosen = if std::env::var("BREACH").as_deref() == Ok("1") { "breach" } else { "level" };
+    println!("cargo:rerun-if-env-changed=WALKER");
+    let chosen = [("BREACH", "breach"), ("WALKER", "walker")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
     let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();
         let name = &source.map.id;
-        let key = cache.key(&source.file);
+        let key = cache.key(&source.file, &source.bases);
         if draft.is_none() && cache.restore(name, &key, &out) {
             // The runtime generator needs the level's lowered parts even
             // when its successful validation and outputs come from cache.
@@ -131,20 +132,25 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end } = rooms::generate(&level);
+    let rooms::Generated { mut source, lights, boxes, end, walkers } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
-    // slots and each box past the first.
+    // slots and each box past the first. The enemies' model ends in the walkers.
     let mut layout = String::new();
     for line in include_str!("src/layout.rs").lines() {
         let name = line.split_whitespace().nth(2);
-        if boxes > 1 && matches!(name, Some("FRAME_LEN:" | "FRAME_CLIP_LEN:")) {
+        let more = match name {
+            Some("FRAME_LEN:" | "FRAME_CLIP_LEN:") => (boxes - 1) * 12 * rooms::lamps::SLOTS,
+            Some("ENEMY_VERTICES:") => walkers,
+            _ => 0,
+        };
+        if more > 0 {
             let (name, value) = line.split(';').next().unwrap().split_once(" = ").unwrap();
-            let n = value.parse::<usize>().unwrap() + (boxes - 1) * 12 * rooms::lamps::SLOTS;
+            let n = value.parse::<usize>().unwrap() + more;
             layout.push_str(&format!("{name} = {n};"));
         } else {
             layout.push_str(line);
