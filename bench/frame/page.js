@@ -19,7 +19,7 @@ function hook(win, run, log) {
     G[name] = function(...args) { return f.call(this, real, args); };
   };
   const held = new WeakMap(); // the file of a shader, and the files of a program
-  let current = [];
+  let current = [], target = null; // the files of the program in use, and where it draws
   wrap('shaderSource', function(real, [shader, text]) {
     const {built, set} = switches(text), file = files.get(built);
     if (!file) throw Error('The test page and the game are from different builds');
@@ -35,11 +35,16 @@ function hook(win, run, log) {
     real.call(this, program);
   });
   if (run.skip) wrap('drawArrays', function(real, args) {
-    if (!current.includes(run.skip)) real.apply(this, args);
+    if (!current.includes(run.skip) || run.offscreen && !target) real.apply(this, args);
     else log.skipped++;
   });
-  if (run.samples != null) wrap('renderbufferStorageMultisample', function(real, [target, , ...rest]) {
-    real.call(this, target, run.samples, ...rest);
+  wrap('bindFramebuffer', function(real, [where, to]) {
+    if (where != this.READ_FRAMEBUFFER) target = to;
+    real.call(this, where, to);
+  });
+  if (run.samples != null) wrap('renderbufferStorageMultisample', function(real, [buffer, , ...rest]) {
+    real.call(this, buffer, run.samples, ...rest);
+    log.samples = this.getRenderbufferParameter(buffer, this.RENDERBUFFER_SAMPLES);
   });
   // After the first frame only the bounce light that follows a lamp comes this way.
   wrap('texSubImage3D', function(real, args) {
@@ -112,6 +117,8 @@ async function play(page, run) {
     const start = performance.now();
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
+    // WebGL takes the next larger number where the device lacks one.
+    if (run.samples != null && log.samples != run.samples) throw Error(`${log.samples} samples`);
     const canvas = doc.querySelector('canvas'), gl = canvas.getContext('webgl2'), error = gl.getError();
     if (error) throw Error('WebGL error ' + error);
     const info = gl.getExtension('WEBGL_debug_renderer_info');

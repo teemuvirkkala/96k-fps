@@ -39,7 +39,8 @@ if (import.meta.url == `file://${process.argv[1]}`) {
     await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 120000});
     const {text, table} = await page.evaluate(() => globalThis.report ?? {text: document.querySelector('#say').textContent, table: []});
     console.log(text);
-    if (!table.length || table.some((row) => row[1] == 'failed')) failed = true;
+    // Software rendering has no 2 samples per pixel, and the page must say so.
+    if (!table.length || table.some((row) => row[1] == 'failed' && row[2] != '4 samples')) failed = true;
     mkdirSync(at('dist/shots'), {recursive: true});
     // The table as the phone of docs/development.md shows it. It must fit the
     // screen, and the button must not cover a value.
