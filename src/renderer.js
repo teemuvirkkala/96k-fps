@@ -1,6 +1,6 @@
 import {createMaterials, workerProducer} from './refine.js';
 import {boltRadius} from './bolt.js';
-import {compileProgram, createPostPass, drawVisible} from './render.js';
+import {compileProgram, createPostPass, drawVisible, resolveScene} from './render.js';
 /* global VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
 
 // Programs, textures, targets and passes. It reads Wasm memory M at the
@@ -286,8 +286,7 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
         gl.disable(gl.BLEND);
       }
       gl.depthRange(0, 1);
-      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, hdr ? targets[0] : null);
-      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      resolveScene(gl, hdr ? targets[0] : null, w, h);
       if (hdr) {
         const qw = w + 3 >> 2, qh = h + 3 >> 2;
         gl.useProgram(O);

@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.50.2-alpha
+
+- The page tells the GPU that it can drop the multisampled picture and its depth once each frame is resolved. A phone may otherwise write both to memory every frame. The picture is the same. Phones are not measured.
+- The page grows by 58 bytes to 71,706.
+
 ## 0.50.1-alpha
 
 - Only what shows is shaded. The level and the gun lay down their depth first, so rooms behind walls and the gun's hidden parts no longer cost pixels ([ADR-0091](docs/adr/0091-depth-first.md)). In software rendering a frame takes 31 to 48% less time. Phones are not measured; `#nodepth` in the address turns it off to compare.
