@@ -1,8 +1,8 @@
 //! Opt-in development API. All calls reuse the shipping generator routines.
-use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
-use crate::layout::{MAX_VERTICES, VERTEX_STRIDE};
 use crate::enemy::portrait::PLAIN;
-use crate::{materials, State, PARAM_COUNT, STATE, NMAT, DEFAULT_SIZE};
+use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
+use crate::structure::{self, Count, Part, Sink};
+use crate::{materials, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
@@ -283,6 +283,94 @@ pub extern "C" fn preview_enemy_output() -> *const f32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_enemy_stride() -> usize { VERTEX_STRIDE }
+
+// Words of a structural record as build.rs writes them: kind, turn, place, size,
+// arguments, layers, flags and target.
+const RECORD_WORDS: usize = 17;
+
+fn records(bytes: &[u8]) -> impl Iterator<Item = Part> {
+    bytes.chunks_exact(2 * RECORD_WORDS).map(|record| {
+        let w = |k: usize| i16::from_le_bytes([record[2 * k], record[2 * k + 1]]);
+        Part {
+            kind: w(0) as u8,
+            turn: w(1) as u8,
+            at: [w(2), w(3), w(4)],
+            size: [w(5), w(6), w(7)],
+            arg: [w(8), w(9), w(10), w(11)],
+            mat: [w(12) as i8, w(13) as i8, w(14) as i8],
+            flags: w(15) as u8,
+            target: w(16) as i8,
+        }
+    })
+}
+
+// How many vertices the records make, or why they are refused.
+fn check_map(bytes: &[u8]) -> Result<usize, i32> {
+    if bytes.is_empty() || bytes.len() % (2 * RECORD_WORDS) != 0 {
+        return Err(-1);
+    }
+    let mut count = Count::default();
+    for p in records(bytes) {
+        if p.kind > structure::VAULT {
+            return Err(-3);
+        }
+        structure::expand(&p, &mut count);
+        if count.vertices > MAX_VERTICES {
+            return Err(-8);
+        }
+    }
+    Ok(count.vertices)
+}
+
+/// The page's own mesh of any map: every kind of record, each target intact,
+/// and no collision, which has room for the level only.
+struct Drawn<'a>(&'a mut State);
+
+impl Sink for Drawn<'_> {
+    fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
+        self.0.block(lo, hi, mat, flags & !(structure::SOLID | structure::REST));
+    }
+    fn quad(&mut self, corners: [[i32; 3]; 4], mat: i8) {
+        Sink::quad(self.0, corners, mat);
+    }
+    fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8) {
+        self.0.pipe(lo, hi, across, mat, cap);
+    }
+    fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]) {
+        self.0.vault(lo, hi, across, spring, flare, rib, mat);
+    }
+    fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {}
+}
+
+// Expands the structural records in the first `length` staged bytes into the
+// page's vertex buffer. Returns the vertex count or a negative status.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_map(length: usize) -> i32 {
+    if length > STAGE_CAPACITY {
+        return -1;
+    }
+    // SAFETY: single-threaded module; the host stages bytes before calling.
+    let bytes = unsafe { &(&*(&raw const STAGE))[..length] };
+    if let Err(status) = check_map(bytes) {
+        return status;
+    }
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let state = unsafe { &mut *(&raw mut STATE) };
+    state.mesh.nv = 0;
+    for p in records(bytes) {
+        structure::expand(&p, &mut Drawn(state));
+    }
+    state.mesh.nv as i32
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_map_output() -> *const f32 {
+    // SAFETY: the pointer stays valid; the next generation overwrites what it points at.
+    unsafe { (&raw const STATE.mesh.verts).cast() }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_map_stride() -> usize { VERTEX_STRIDE }
 
 #[cfg(test)]
 #[path = "tests/preview.rs"]

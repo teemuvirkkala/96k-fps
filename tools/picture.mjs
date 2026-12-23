@@ -84,6 +84,29 @@ export function materialPicture({width, height, albedo, normalMetalEmission}, ch
   return png(width, height, rgb);
 }
 
+// Calls hit(sample, v, w) for every sample of a W by H picture inside a triangle.
+// v and w are the weights of its second and third corner.
+function cover(W, H, ax, ay, bx, by, cx, cy, hit) {
+  const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+  const x0 = Math.max(0, Math.floor(Math.min(ax, bx, cx))), x1 = Math.min(W, Math.max(ax, bx, cx)), y1 = Math.min(H, Math.max(ay, by, cy));
+  for (let y = Math.max(0, Math.floor(Math.min(ay, by, cy))); y < y1; y++) for (let x = x0; x < x1; x++) {
+    const px = x + .5 - ax, py = y + .5 - ay;
+    const v = (px * (cy - ay) - py * (cx - ax)) / area, w = ((bx - ax) * py - (by - ay) * px) / area;
+    if (v >= 0 && w >= 0 && v + w <= 1) hit(y * W + x, v, w);
+  }
+}
+
+// The picture of width by height pixels whose SAMPLES² samples each `big` has.
+function shrink(big, width, height) {
+  const rgb = new Uint8Array(width * height * 3), W = width * SAMPLES;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++) {
+    let sum = 0;
+    for (let j = 0; j < SAMPLES; j++) for (let i = 0; i < SAMPLES; i++) sum += big[((y * SAMPLES + j) * W + x * SAMPLES + i) * 3 + k];
+    rgb[(y * width + x) * 3 + k] = sum / SAMPLES ** 2;
+  }
+  return rgb;
+}
+
 // Weapon space is forward, up and left. Each view has the direction to the eye
 // and the picture's up.
 export const VIEWS = {
@@ -184,16 +207,12 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
   const screenX = c => (corner[c] - box[0]) * s + MARGIN * SAMPLES, screenY = c => (box[3] - corner[c + 1]) * s + MARGIN * SAMPLES;
   for (const t of drawn) {
     const ax = screenX(t), ay = screenY(t), bx = screenX(t + 6), by = screenY(t + 6), cx = screenX(t + 12), cy = screenY(t + 12);
-    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), az = corner[t + 2], bz = corner[t + 8], cz = corner[t + 14];
-    const x0 = Math.floor(Math.min(ax, bx, cx)), x1 = Math.max(ax, bx, cx), y1 = Math.max(ay, by, cy);
-    for (let y = Math.floor(Math.min(ay, by, cy)); y < y1; y++) for (let x = x0; x < x1; x++) {
-      const px = x + .5 - ax, py = y + .5 - ay;
-      const v = (px * (cy - ay) - py * (cx - ax)) / area, w = ((bx - ax) * py - (by - ay) * px) / area;
-      if (v < 0 || w < 0 || v + w > 1) continue;
-      const z = az + v * (bz - az) + w * (cz - az), at = y * W + x;
-      if (z <= depth[at]) continue;
+    const az = corner[t + 2], bz = corner[t + 8], cz = corner[t + 14];
+    cover(W, H, ax, ay, bx, by, cx, cy, (at, v, w) => {
+      const z = az + v * (bz - az) + w * (cz - az);
+      if (z <= depth[at]) return;
       depth[at] = z; nearest[at] = t; second[at] = v; third[at] = w;
-    }
+    });
   }
   const big = new Uint8Array(W * H * 3).fill(255 * Math.sqrt(BACKGROUND));
   const looks = new Map();
@@ -224,11 +243,160 @@ function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []
       }
     }
   }
-  const rgb = new Uint8Array(width * height * 3);
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++) {
-    let sum = 0;
-    for (let j = 0; j < SAMPLES; j++) for (let i = 0; i < SAMPLES; i++) sum += big[((y * SAMPLES + j) * W + x * SAMPLES + i) * 3 + k];
-    rgb[(y * width + x) * 3 + k] = sum / SAMPLES ** 2;
+  return png(width, height, shrink(big, width, height));
+}
+
+// A flat colour for each material layer of src/structure.rs's records, and for
+// the walls that the view from above cuts through.
+const CUT = 'cut';
+const PAINT = {
+  0: [92, 104, 118], 1: [128, 146, 162], 2: [70, 74, 82], 3: [164, 106, 66], 4: [255, 240, 200], 5: [196, 142, 58], 7: [150, 226, 240],
+  9: [96, 214, 120], 11: [226, 60, 48], [CUT]: [222, 228, 234],
+}, OTHER = [170, 120, 190];
+const VOID = [16, 20, 26];
+export const MARKS = {start: [110, 240, 120], door: [255, 170, 60], lift: [90, 200, 255]};
+const ABOVE = 1400, ABOVE_SCALE = 100; // the longest side in pixels, and the most per metre
+const STEP = .1; // metres
+const INSIDE = [1200, 600], FOCAL = 1.43, NEAR = .05; // the game's focal length, over half the height
+const SUN = unit([.35, -.5, .8]);
+
+// Letters of 5 by 7 pixels: a digit in base 32 for each row, the top one first.
+const FONT = {
+  a: '00e1fhf', b: 'ggmphhu', c: '00egghe', d: '11djhhf', e: '00ehvge', f: '698s888', g: '00fhf1e',
+  h: 'ggmphhh', i: '40c444e', j: '20622ic', k: 'ggikoki', l: 'c44444e', m: '00qllhh', n: '00mphhh',
+  o: '00ehhhe', p: '00uhugg', q: '00djf11', r: '00mpggg', s: '00ege1u', t: '88s8896', u: '00hhhjd',
+  v: '00hhha4', w: '00hhlla', x: '00ha4ah', y: '00hhf1e', z: '00v248v', 0: 'ehjlphe', 1: '4c4444e',
+  2: 'eh1248v', 3: 'v2421he', 4: '26aiv22', 5: 'vgu11he', 6: '68guhhe', 7: 'v124888', 8: 'ehhehhe',
+  9: 'ehhf12c', '-': '000v000', '_': '000000v', '/': '01248g0',
+};
+const LETTER = [6, 7], ZOOM = 2;
+
+function write(rgb, width, x, y, text, color) {
+  const height = rgb.length / width / 3;
+  const fill = (x0, y0, w, h, c) => {
+    for (let j = Math.max(0, y0); j < Math.min(height, y0 + h); j++) for (let i = Math.max(0, x0); i < Math.min(width, x0 + w); i++) rgb.set(c, (j * width + i) * 3);
+  };
+  fill(x - ZOOM, y - ZOOM, (text.length * LETTER[0] + 1) * ZOOM, (LETTER[1] + 2) * ZOOM, VOID);
+  [...text].forEach((letter, n) => [...FONT[letter]].forEach((row, j) => {
+    for (let i = 0; i < 5; i++) if (parseInt(row, 32) >> 4 - i & 1) fill(x + (n * LETTER[0] + i) * ZOOM, y + j * ZOOM, ZOOM, ZOOM, color);
+  }));
+}
+
+// Each name where it asks to be, or the next free place above or below it. taken:
+// [left, top, right] of the lines of text and marks that are there already.
+function writeNames(rgb, width, height, names, taken) {
+  const line = (LETTER[1] + 3) * ZOOM;
+  for (const {x, y, text, color} of names) {
+    const w = text.length * LETTER[0] * ZOOM, left = Math.round(Math.max(ZOOM, Math.min(width - w - ZOOM, x)));
+    const free = top => top >= ZOOM && top + line <= height && taken.every(([l, t, r]) => left >= r || left + w <= l || Math.abs(top - t) >= line);
+    const wanted = Math.round(y - line / 2), tops = Array.from({length: 40}, (_, i) => wanted + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * line);
+    const top = tops.find(free) ?? wanted;
+    taken.push([left, top, left + w + 2 * ZOOM]);
+    write(rgb, width, left, top, text, color);
   }
-  return png(width, height, rgb);
+}
+
+// The part of a flat polygon where every plane's `normal · p >= offset`.
+function clip(polygon, planes) {
+  for (const [normal, offset] of planes) {
+    const side = polygon.map(p => p[0] * normal[0] + p[1] * normal[1] + p[2] * normal[2] - offset);
+    if (side.every(d => d >= 0)) continue;
+    polygon = polygon.flatMap((p, i) => {
+      const j = (i + 1) % polygon.length, q = polygon[j], cut = side[i] / (side[i] - side[j]);
+      return [...side[i] >= 0 ? [p] : [], ...side[i] < 0 !== side[j] < 0 ? [p.map((v, k) => v + cut * (q[k] - v))] : []];
+    });
+    if (polygon.length < 3) return [];
+  }
+  return polygon;
+}
+
+// A mesh from previewMap() in flat colours, from straight above or from a point
+// inside. Places are in metres, X east, Y north and Z up. Faces show only their
+// front, as in the game, so a ceiling does not hide its room from above.
+//   box: [x0, y0, z0, x1, y1, z1], to draw only what is in it
+//   eye, turn: the point to look from and the quarter turns counterclockwise from
+//     north. Without eye, from above, with
+//   cuts: [x0, y0, x1, y1, z] of the walls' tops, which the mesh leaves out, and
+//   rooms, marks: names with their places, a mark's `kind` one of MARKS
+// Returns the picture and the vertices of the triangles in the box.
+export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts = [], rooms = [], marks = []} = {}) {
+  const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn], ahead = [-s, c, 0];
+  const planes = box ? [0, 1, 2].flatMap(k => [1, -1].map(sign => [[0, 1, 2].map(i => i === k ? sign : 0), sign * box[sign > 0 ? k : k + 3]])) : [];
+  const faces = [];
+  let drawn = 0;
+  const add = (corners, layer) => {
+    const [a, b, d] = corners, u = b.map((v, k) => v - a[k]), v = d.map((v, k) => v - a[k]);
+    const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const shape = clip(corners, planes);
+    if (shape.length) drawn += 3;
+    if (!(eye ? n[0] * (eye[0] - a[0]) + n[1] * (eye[1] - a[1]) + n[2] * (eye[2] - a[2]) > 0 : n[2] > 1e-9)) return;
+    const seen = eye ? clip(shape, [[ahead, ahead[0] * eye[0] + ahead[1] * eye[1] + NEAR]]) : shape;
+    const m = unit(n), light = .62 + .38 * (m[0] * SUN[0] + m[1] * SUN[1] + m[2] * SUN[2]);
+    if (seen.length) faces.push({seen, color: (PAINT[layer] ?? OTHER).map(v => v * light)});
+  };
+  for (let t = 0; t < count; t += 3) {
+    const corners = [t, t + 1, t + 2].map(i => [vertices[i * stride], -vertices[i * stride + 2], vertices[i * stride + 1]]);
+    // The page numbers each lamp's diffuser from 16.
+    add(corners, vertices[t * stride + 8] > 15 ? 4 : vertices[t * stride + 8]);
+  }
+  const inMesh = drawn;
+  for (const [x0, y0, x1, y1, top] of cuts) {
+    const z = box ? Math.min(top, box[5]) : top;
+    add([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], CUT);
+  }
+
+  // Where a point is in the picture, in pixels, and how near: more is nearer.
+  let width, height, project;
+  if (eye) {
+    [width, height] = INSIDE;
+    project = ([x, y, z]) => {
+      const near = 1 / ((x - eye[0]) * ahead[0] + (y - eye[1]) * ahead[1]), scale = height / 2 * FOCAL * near;
+      return [width / 2 + ((x - eye[0]) * c + (y - eye[1]) * s) * scale, height / 2 - (z - eye[2]) * scale, near];
+    };
+  } else {
+    const all = box ? [box.slice(0, 2), box.slice(3, 5)] : faces.flatMap(({seen}) => seen);
+    const [x0, y0, x1, y1] = [[Math.min, 0], [Math.min, 1], [Math.max, 0], [Math.max, 1]].map(([least, k]) => all.reduce((v, p) => least(v, p[k]), all[0][k]));
+    const scale = Math.min(ABOVE_SCALE, (ABOVE - 2 * MARGIN) / Math.max(x1 - x0, y1 - y0));
+    [width, height] = [x1 - x0, y1 - y0].map(v => Math.ceil(v * scale) + 2 * MARGIN);
+    project = ([x, y, z]) => [(x - x0) * scale + MARGIN, (y1 - y) * scale + MARGIN, z];
+  }
+  const W = width * SAMPLES, H = height * SAMPLES, depth = new Float64Array(W * H).fill(-Infinity), big = new Uint8Array(W * H * 3);
+  for (let at = 0; at < big.length; at++) big[at] = VOID[at % 3];
+  for (const {seen, color} of faces) {
+    const [a, ...rest] = seen.map(project).map(([x, y, near]) => [x * SAMPLES, y * SAMPLES, near]);
+    for (let i = 1; i < rest.length; i++) {
+      const b = rest[i - 1], d = rest[i];
+      cover(W, H, a[0], a[1], b[0], b[1], d[0], d[1], (at, v, w) => {
+        const near = a[2] + v * (b[2] - a[2]) + w * (d[2] - a[2]);
+        if (near <= depth[at]) return;
+        depth[at] = near;
+        for (let k = 0; k < 3; k++) big[at * 3 + k] = color[k];
+      });
+    }
+  }
+  // From above every top has the same colour: a dark line at its foot shows a step.
+  if (!eye) for (let at = 0; at < W * H; at++) {
+    const x = at % W, higher = (there, inside) => inside && depth[there] > depth[at] + STEP;
+    if (higher(at - 1, x > 0) || higher(at + 1, x < W - 1) || higher(at - W, at >= W) || higher(at + W, at < W * (H - 1)))
+      for (let k = 0; k < 3; k++) big[at * 3 + k] *= .4;
+  }
+  const rgb = shrink(big, width, height);
+  if (!eye) {
+    const taken = [];
+    const names = marks.map(({kind, text, at}) => {
+      const [x, y] = project([...at, 0]), color = MARKS[kind];
+      for (let j = -6; j <= 6; j++) for (let i = -6; i <= 6; i++) {
+        const px = Math.round(x) + i, py = Math.round(y) + j;
+        if (px >= 0 && px < width && py >= 0 && py < height) rgb.set(Math.max(Math.abs(i), Math.abs(j)) > 4 ? VOID : color, (py * width + px) * 3);
+      }
+      taken.push([x - 6, Math.round(y) - 10, x + 7]);
+      return {x: x + 12, y, text, color};
+    });
+    names.push(...rooms.map(({text, at}) => {
+      const [x, y] = project([...at, 0]);
+      return {x: x - text.length * LETTER[0] * ZOOM / 2, y, text, color: [255, 255, 255]};
+    }));
+    writeNames(rgb, width, height, names, taken);
+  }
+  return {picture: png(width, height, rgb), drawn: inMesh};
 }

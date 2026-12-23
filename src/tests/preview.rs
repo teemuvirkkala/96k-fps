@@ -48,3 +48,23 @@ fn refuses_a_malformed_enemy() {
     assert_eq!(make(&[9; 400]), Err(-5));
     assert_eq!(make(&[0, 9]), Err(-5));
 }
+
+#[test]
+fn checks_map_records() {
+    let bytes = |parts: &[[i16; RECORD_WORDS]]| parts.iter().flatten().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+    // A wall with a doorway: a jamb on each side and a lintel over it.
+    let wall = [1, 3, -200, 40, -20, 400, 20, 340, 100, 200, 0, 300, 1, 2, -1, 4, -1];
+    let part = Part { turn: 3, arg: [100, 200, 0, 300], ..Part::new(structure::WALL, [-200, 40, -20], [400, 20, 340], [1, 2, -1], structure::SOLID) };
+    assert_eq!(records(&bytes(&[wall])).collect::<Vec<_>>(), [part]);
+    assert_eq!(check_map(&bytes(&[wall, wall])), Ok(2 * (24 + 24 + 30)));
+    // A box of 24 vertices drawn `copies` more times.
+    let tower = |copies| [0, 0, 0, 0, 0, 10, 10, 10, copies, 0, 0, 10, 1, -1, -1, 0, -1];
+    let most = (MAX_VERTICES / 24) as i16;
+    assert_eq!(check_map(&bytes(&[tower(most - 1)])), Ok(24 * most as usize));
+    assert_eq!(check_map(&bytes(&[tower(most)])), Err(-8));
+    let mut unknown = wall;
+    unknown[0] = 7;
+    assert_eq!(check_map(&bytes(&[wall, unknown])), Err(-3));
+    assert_eq!(check_map(&[]), Err(-1));
+    assert_eq!(check_map(&bytes(&[wall])[1..]), Err(-1));
+}

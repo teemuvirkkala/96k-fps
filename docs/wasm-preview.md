@@ -13,13 +13,31 @@ recipes and shows the pictures before it edits a source file.
 | `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
 | `preview_weapon` | A shaded picture from one side, the vertex count and the byte count, with changed documents if given |
 | `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given |
+| `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with changed documents if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with changed documents if given, enemy recipes included. For one map, its rooms, lights, routes and skipped details on request |
 
 The server needs Node and rustup but no `npm install`. The first preview builds the generators,
-and so does the first one after a change to the Rust sources. An edited material, weapon or enemy
-needs no build. No tool changes a source file.
+and so does the first one after a change to the Rust sources. An edited recipe or map needs no
+Wasm build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+
+In pictures of enemies:
+
+- The map compiler checks the recipe in a copy of the sources and writes it as a compact record
+  (`Species::record` in `src/maps.rs`). The preview Wasm builds and poses that with the
+  game's code, so the picture cannot drift from the game.
+- If only a map refuses the enemy, the picture still comes, with the map's error.
+- `warning` shows the first pulse, when the lamp is brightest.
+
+In pictures of maps:
+
+- The records come from the map compiler and the page's own code expands them. A test finds every
+  triangle of the level in the page's mesh.
+- From above, faces seen from behind are left out, and the ceilings with them. `tools/picture.mjs`
+  adds the tops of the walls, which the mesh lacks, and dark lines at steps.
+- `inside` looks from the edge of the floor. From its centre, half the room is behind the eye.
+- The slabs of doors and the lift, pickups and enemies are not in the records, so they do not show.
 
 Other tools can import the parts: `tools/preview.mjs` runs a recipe,
 `tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.
@@ -74,6 +92,9 @@ returns.
 | `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_ENEMIES` has them |
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_ENEMY_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
+| `preview_map(length) -> i32` | Expand the staged structural records, 17 little-endian `i16` each as in `<id>.parts`, and return the vertex count, or a negative status |
+| `preview_map_output() -> *const f32` | The page's vertex buffer |
+| `preview_map_stride() -> usize` | Vertex stride, 9 floats: position, normal, UV and material layer |
 
 Each material instruction is an opcode, its registers (0–7, the destination
 first) and then its own parameters. `tools/operators.mjs` lists them.
@@ -88,15 +109,18 @@ Material calls return `0` on success. Negative statuses are `-1` malformed or
 truncated input/length, `-2` unsupported opcode, `-3` invalid dimensions or
 parameters, `-4` invalid material slot, and `-7` more than 256 instructions.
 Weapon calls return a positive vertex count or `-1` invalid length, `-5`
-malformed stream or slot, and `-6` too many omitted ranges. Enemy calls return `-1` for a record
-of the wrong length, `-4` unknown state, `-5` malformed record and `-6` too many shapes. The map
-compiler writes the record (`Species::record` in `src/maps.rs`). Rust checks
+malformed stream or slot, and `-6` too many omitted ranges. Enemy calls return a
+positive number of parts or `-1` for a record of the wrong length, `-4` unknown state,
+`-5` malformed record, and `-6` too many shapes. Map calls return a
+positive vertex count or `-1` invalid length, `-3` unknown kind of record, and
+`-8` more vertices than the page has room for. Rust checks
 lengths, opcodes, operand bounds, stream structure, generator capacity, and
 omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
 The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
-`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)` and `previewEnemy(bytes, state)`.
+`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)` and
+`previewMap(records)`.
 Its errors carry the `status`, and for materials the `instruction` and `operand`.
 `createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
 quantizes, validates graph/vertex limits and compiles WRC1 through the
