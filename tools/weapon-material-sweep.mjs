@@ -3,19 +3,18 @@
 import {createRequire} from 'node:module';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {layout} from './capture.mjs';
-import {shaderSource} from './glsl.mjs';
-import {fillLayout} from './layout.mjs';
+import {fillShader} from './glsl.mjs';
 import {finishConstants} from './weapon-finishes.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
-const shader = Object.entries(finishConstants()).reduce((text, [name, value]) => text.replaceAll(name, value), fillLayout(shaderSource('gun.frag'), layout))
-  .replaceAll('GLASS_AXIS', 'vec2(0)')
-  .replaceAll('LIGHT_COUNT', '1').replaceAll('LIGHT_ROWS', '2')
-  .replaceAll('CLIP_ROWS', '3').replaceAll('CLIP_BOXES', '1')
-  .replaceAll('FILL_LEVEL(P.y)', '0.').replaceAll('FILL_AT', 'vec2(0)').replaceAll('FILL_SIZE', 'vec3(1)')
-  .replaceAll('TERMINAL_START_Z', '-1e9').replaceAll('BAKED_FAR', '-1e8').replaceAll('BAKED_X', '4.5')
-  .replaceAll('PROBE_AT', 'vec3(-6, .3, -12)').replaceAll('PROBE_STEP', 'vec3(1.5, 1.18, 2)');
+const shader = fillShader('gun.frag', layout, {
+  ...finishConstants(), GLASS_AXIS: 'vec2(0)',
+  LIGHT_COUNT: '1', LIGHT_ROWS: '2', CLIP_ROWS: '3', CLIP_BOXES: '1',
+  FILL_LEVEL: '0.', FILL_AT: 'vec2(0)', FILL_SIZE: 'vec3(1)',
+  TERMINAL_START_Z: '-1e9', BAKED_FAR: '-1e8', BAKED_X: '4.5',
+  PROBE_AT: 'vec3(-6, .3, -12)', PROBE_STEP: 'vec3(1.5, 1.18, 2)',
+});
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,
   args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 try {

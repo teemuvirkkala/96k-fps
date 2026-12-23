@@ -82,33 +82,38 @@ The build writes the page to `dist/bench/`, and the game itself holds no code fo
 extend `RUNS` in `bench/frame/runs.js`.
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
-1024² textures, took 30.8 and 30.9 ms per frame in two tests (0.51.0-alpha, #290). The change when
-one thing is off:
+1024² textures, took 30.8, 30.9 and 30.9 ms per frame in three tests (0.51.0-alpha twice, #290, and
+0.52.3-alpha, #293). The change when one thing is off:
 
-| Switched off | Test 1, ms | Test 2, ms |
-|---|---:|---:|
-| All room shading | -14.3 | -14.3 |
-| Fine metal finish, cubic filter | -12.5 | -12.4 |
-| Half of the pixels | -12.2 | -12.1 |
-| All lamps | -10.5 | -10.5 |
-| 4x multisampling | -6.6 | -6.6 |
-| Bloom, HDR and gun contact shade | -4.3 | -4.8 |
-| Shadow lookups | -3.8 | -3.5 |
-| Gun | -2.4 | -2.2 |
-| Lamps 5 and 6, behind the door | -0.8 | -1.0 |
-| Depth-first drawing | +6.6 | +6.5 |
-| Gun contact shade | -0.7 | noise |
-| Lamp flicker uploads, buttons and crosshair | noise | noise |
+| Switched off | Test 1, ms | Test 2, ms | Test 3, ms |
+|---|---:|---:|---:|
+| All room shading | -14.3 | -14.3 | -14.1 |
+| Fine metal finish, cubic filter | -12.5 | -12.4 | -12.3 |
+| Fine metal finish | – | – | -12.1 |
+| Fine metal finish, code kept but unused | – | – | -3.2 |
+| Cubic filter | – | – | -1.0 |
+| Half of the pixels | -12.2 | -12.1 | -12.2 |
+| All lamps | -10.5 | -10.5 | -10.8 |
+| 4x multisampling | -6.6 | -6.6 | -7.0 |
+| Bloom, HDR and gun contact shade | -4.3 | -4.8 | -4.6 |
+| Shadow lookups | -3.8 | -3.5 | -4.1 |
+| Gun | -2.4 | -2.2 | -2.4 |
+| Lamps 5 and 6, behind the door | -0.8 | -1.0 | -1.2 |
+| Depth-first drawing | +6.6 | +6.5 | +6.0 |
+| Gun contact shade | -0.7 | noise | noise |
+| Lamp flicker uploads, buttons and crosshair | noise | noise | noise |
 
 - The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)).
 - The rows overlap, so they do not add up.
-- Pixels limit the frame. The finish and filter cost nearly as much as all room shading, though in
-  that view the finish covers 27% of the room's pixels and the filter none.
-- The test now also takes the finish and the filter apart, which is not measured yet (#293). **Code kept
-  but unused** leaves the finish in the shader, where no pixel runs it. If that saves much less than
-  removing it, the code costs every pixel, and a second program without it helps. If both save the
-  same, the finish itself has to get cheaper. With 1024² textures no pixel runs the filter there, so
-  its row shows only what its code costs the others.
+- Pixels limit the frame.
+- **Code costs a phone time even where it does not run.** Running the finish took 3.2 ms, on the 27% of
+  the room's pixels that have it. Having its code in the shader took about 9 ms more, on all of them.
+  So `src/renderer.js` compiles `room.frag` twice, and only the metal's program holds the finish. Keep
+  heavy code that few pixels need out of the shader that all of them use.
+- These tests are from before that split. The row **Separate program for the metal finish** now puts the
+  code back in the other program, so what it adds is what the split saves.
+- With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
+  costs the others.
 - The gun is cheap, though its vertices are most of the frame's.
 - Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
   cause them: no lamp flickered during the normal runs. The cause is open.

@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.4-alpha
+
+- The room is drawn with two programs, and only the one for dark steel and pipes holds the code of the metal finish (#293). On a OnePlus 8T that code took about 9 of 31 ms, mostly in pixels that never ran it ([numbers](docs/development.md#where-the-time-goes)). What the split saves there is not measured yet. It costs 192 bytes.
+- The page holds each shader once, all side by side. The vertex shaders of the room and the gun were in it twice (#211).
+- `room.frag` and `gun.frag` lose code that repeated itself or had no effect. The cubic filter's blend no longer relies on a `smoothstep` with its edges reversed, which GLSL leaves undefined. The compared frames are the same to the byte in Chromium. Phones are not measured.
+- The page shrinks by 64 bytes to 71,264.
+
 ## 0.52.3-alpha
 
 - Weapon shapes are named JSON rows, like those of enemies (#292, [ADR-0098](docs/adr/0098-one-mesh-builder.md)). One row can add its mirror image, and the build names the file, row and field of a mistake ([fields](assets/weapons/README.md#rows)).

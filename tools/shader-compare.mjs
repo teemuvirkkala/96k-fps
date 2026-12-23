@@ -39,33 +39,35 @@ function shim({plain, small, want}) {
   const compiled = new Set(), errors = [], force = {}, names = new WeakMap();
   const proto = WebGL2RenderingContext.prototype, {shaderSource, compileShader, attachShader} = proto;
   proto.shaderSource = function (shader, source) {
-    // #bilinear changes one macro at run time.
-    const off = source.includes('CUBIC 0');
-    const swap = swaps.get(off ? source.replace('CUBIC 0', 'CUBIC 1') : source);
+    // The page sets two macros of room.frag at run time: one with #bilinear,
+    // the other in the program for surfaces without the metal finish.
+    const off = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false']].filter(([, to]) => source.includes('#define ' + to));
+    const swap = swaps.get(off.reduce((s, [from, to]) => s.replace(to, from), source));
     if (!swap) errors.push('unknown shader ' + source.slice(0, 80));
     else {
       compiled.add(swap[0]);
       names.set(shader, swap[0]);
     }
-    shaderSource.call(this, shader, swap ? off ? swap[1].replace('CUBIC 1', 'CUBIC 0') : swap[1] : source);
+    shaderSource.call(this, shader, swap ? off.reduce((s, [from, to]) => s.replace(from, to), swap[1]) : source);
   };
   proto.compileShader = function (shader) {
     compileShader.call(this, shader);
     if (!this.getShaderParameter(shader, this.COMPILE_STATUS)) errors.push(this.getShaderInfoLog(shader));
   };
-  // force['uniform2f W'] = [..] sets that uniform of the room's program for
+  // force['uniform2f W'] = [..] sets that uniform of the room's programs for
   // each draw and then puts the page's value back. The program of its depth
   // pass, the last with room.vert, gets those it has too (ADR-0091).
-  const programs = {};
+  const programs = {}, rooms = [];
   proto.attachShader = function (program, shader) {
     attachShader.call(this, program, shader);
     if (names.has(shader)) programs[names.get(shader)] = program;
+    if (names.get(shader) == 'room.frag') rooms.push(program);
   };
   function forced(gl, draw) {
-    const room = programs['room.frag'], now = gl.getParameter(gl.CURRENT_PROGRAM), undo = [];
-    if (now == room || now == programs['room.vert']) for (const [k, values] of Object.entries(force)) {
+    const now = gl.getParameter(gl.CURRENT_PROGRAM), undo = [];
+    if (rooms.includes(now) || now == programs['room.vert']) for (const [k, values] of Object.entries(force)) {
       const [fn, name] = k.split(' '), at = gl.getUniformLocation(now, name);
-      if (!at && now == room) throw Error('room.frag has no uniform ' + name);
+      if (!rooms.some((p) => gl.getUniformLocation(p, name))) throw Error('room.frag has no uniform ' + name);
       if (!at) continue;
       const old = gl.getUniform(now, at);
       gl[fn](at, ...values);

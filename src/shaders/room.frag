@@ -1,6 +1,9 @@
 #version 300 es
 // 1. for cubic magnification of the material maps, 0. with #bilinear (game.js).
 #define CUBIC 1.
+// The page compiles this shader twice (renderer.js): true for the surfaces with
+// the metal finish, false for the rest, which then hold none of its code.
+#define METAL true
 precision highp float;
 precision highp sampler2DArray;
 in vec3 P, N;
@@ -82,24 +85,20 @@ void main() {
   // Seams stay in place.
   vec2 t1 = dFdx(U), t2 = dFdy(U), w = vec2(1), q = U, G = floor(U * 2.);
   // Slabs (6,8) use steel. Their indicators (9,10) use strip lights.
-  bool slab = M == 6. || M == 8.;
+  bool slab = METAL && (M == 6. || M == 8.);
   float K = 1., layer = slab ? 2. : M >= 9. ? 7. : M;
   bool side = M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
   bool service = floor(bay * .25) == (P.x > 0. ? 0. : -1.);
-  if (M < 2.) {
+  if (!METAL && M < 2.) {
     // Both walls, the vault and the end walls share coordinates: tell them apart.
     uvec2 c = uvec2(G + 64. + 128. * step(vec2(0, .001), vec2(P.x, -N.y)) + vec2(256. * step(0., N.z), 0));
     // Keep straight-wall reinforcements on the ribs' 8 m grid; hash only
     // after merging cells so each complete plate has one mirror and tone.
     if (side) {
-      uint layoutId = slot == 0. ? 3u : (service && slot == 1. ? 2u : 0u);
-      if (layoutId >= 2u) {
-        layer = 6. + float(layoutId);
-        c.y &= ~1u;
-        if (layoutId == 3u) c.x &= ~1u;
-      }
+      if (slot == 0.) layer = 9., c &= ~1u;
+      else if (service && slot == 1.) layer = 8., c.y &= ~1u;
     }
     uint i = c.x * 0x9e3779b1u ^ c.y * 0x85ebca6bu;
     i ^= i >> 15; i *= 0x2c1b3c6du; i ^= i >> 12;
@@ -107,19 +106,16 @@ void main() {
     // The lowest wall panels take the tile's lower row, which is dirtier.
     vec2 o = vec2(i >> 2 & 1u, abs(N.x) > .9 && P.y < 2.16 ? 1u : i >> 3 & 1u);
     if (side) {
+      // The left and right wall UVs run in opposite vertical directions.
       w = vec2(1., -sign(N.x));
-      if (layer == 1.) {
-        bool vent = service && slot == 2. && mod(G.x, 2.) == 0. && P.y >= 2.16;
-        o = vent ? vec2(0.) : vec2(1.);
-      }
+      // The tile's first panel is the vent, its last the plain one.
+      if (layer == 1.) o = vec2(!(service && slot == 2. && mod(G.x, 2.) == 0. && P.y >= 2.16));
     }
     // Pair one ribbed plate with one hatch in each tall bay.
     if (layer == 8.) o.x = mod(G.x, 2.);
     q = (o + .5 + w * (U * 2. - G - .5)) * .5;
     if (layer >= 8.) {
-      // The left and right wall UVs run in opposite vertical directions.
-      w.y = -sign(N.x);
-      if (layer == 9.) q.x = U.x * w.x;
+      if (layer == 9.) q.x = U.x;
       q.y = U.y * w.y;
     }
     float tint = float((i >> 8) & 255u) / 127.5 - 1.;
@@ -141,7 +137,7 @@ void main() {
   // shows its grid, most of all in normal-mapped highlights. From 1 to 1.7
   // pixels per texel, blend in a cubic B-spline built from four bilinear taps
   // per map (GPU Gems 2, ch. 20). #bilinear in the address turns it off.
-  float ts = float(textureSize(A, 0).x), bc = smoothstep(1., .6, ts * max(length(t1), length(t2))) * CUBIC;
+  float ts = float(textureSize(A, 0).x), bc = (1. - smoothstep(.6, 1., ts * max(length(t1), length(t2)))) * CUBIC;
   if (bc > 0.) {
     vec2 x = q * ts - .5, f = fract(x), e = 1. - f, i = x - f;
     // Six times the B-spline weights: w0 = e³, w1, w2, w3 = f³.
@@ -177,7 +173,8 @@ void main() {
   if (M == 4. || M >= 7.) micro = vec3(0);
   a.rgb *= 1. + micro.z * .85;
   a.a = clamp(a.a + micro.z * .45, 0., 1.);
-  if (layer == 2. || layer == 3.) {
+  // Layers 2 and 3. room.vert picks their surfaces: keep the two in step.
+  if (METAL) {
     vec2 px = max(abs(t1), abs(t2)), F = U;
     vec4 relief = layer == 2. ? plate(U, t1, t2) : vec4(0, 0, 1, 0);
     // A rivet's head is brushed across the plate's grain and more finely, so
@@ -270,7 +267,7 @@ void main() {
     c += smoothstep(.945, .989, dot(-v, Y)) * 14. / (1. + .11 * dot(delta, delta)) *
         (cd * mu + f0 * (.25 * a2 / (x * x * mix(mu, 1., a1))));
   }
-  if (any(notEqual(fracture, vec2(0)))) {
+  if (fracture != vec2(0)) {
     vec2 p = fracture + vec2(.08,-.03);
     float a = atan(p.y,p.x), r = length(p);
     float edge = r - .19 - .06 * sin(7.*a) - .035 * cos(17.*a);
@@ -289,7 +286,7 @@ void main() {
     c += vec3(4., 1.1, .07) * (1. - smoothstep(0., .22, edge));
   }
   vec3 hit = P - J.xyz;
-  c += vec3(1.0,0.776,0.42) * J.w / (1. + 55. * dot(hit, hit));
+  c += PLASMA_IDLE * J.w / (1. + 55. * dot(hit, hit));
   // Distance haze: a dim tint that takes a quarter of the
   // colour at the far end of the 24 m corridor. Linear, before exposure.
   c = mix(c, vec3(.004, .025, .032), 1. - exp(-.012 * length(E.xyz - P)));

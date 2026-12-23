@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {RUNS, compare, editShaders, report, schedule, summarise, unpackPage} from '../bench/frame/runs.js';
+import {RUNS, compare, editShaders, report, schedule, summarise, switches, unpackPage} from '../bench/frame/runs.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const {plain, small} = JSON.parse(read('target/shaders.json'));
@@ -14,6 +14,15 @@ test('every shader edit still fits the shaders', () => {
     for (const file in plain) assert.equal(edited[file] != plain[file], touched.has(file), `${name}: ${file}`);
   }
   assert.throws(() => editShaders(plain, [[['room.frag'], 'no such text', '']]), /room\.frag has no/);
+});
+
+test('an edited shader keeps the switches the page set', () => {
+  const metal = small['room.frag'], rest = metal.replace('METAL true', 'METAL false').replace('CUBIC 1', 'CUBIC 0');
+  assert.notEqual(rest, metal);
+  assert.equal(switches(metal).built, metal);
+  assert.equal(switches(metal).set(plain['room.frag']), plain['room.frag']);
+  assert.equal(switches(rest).built, metal);
+  assert.match(switches(rest).set(plain['room.frag']), /CUBIC 0\.\n#define METAL false\n/);
 });
 
 test('a run left out by its shader names one that exists', () => {

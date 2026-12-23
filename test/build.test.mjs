@@ -39,6 +39,11 @@ test('attachment builders and assembly names stay on the host', () => {
   assert.doesNotMatch(js, /invalid vent rings|invalid launcher bands|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
 });
 
+test('the page holds each shader once, although the depth passes share some', () => {
+  const {small} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
+  for (const [file, text] of Object.entries(small)) assert.equal(js.split('`' + text + '`').length, 2, file);
+});
+
 test('#bilinear can switch off cubic magnification in room.frag', () => {
   // renderer.js replaces this exact text (ADR-0055); the shader must keep it once.
   assert.equal(js.split('#define CUBIC 1.').length, 2);
@@ -565,8 +570,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(gunDraws, 2, 'the weapon draws its depth, then its shading (ADR-0091)');
-  // The crawler's four parts draw its whole model once, in the colour pass only.
-  assert.equal(crawlerDraws.length, 4);
+  // The crawler's four parts draw its whole model in the colour pass only, once
+  // with the metal finish's program and once with the other (#293).
+  assert.equal(crawlerDraws.length, 8);
+  assert.deepEqual(crawlerDraws.splice(4), crawlerDraws);
   assert.equal(crawlerDraws.reduce((end, [first, count]) => (assert.equal(first, end), end + count), 0) * 9, model.length);
   // Check the production weapon shader without restricting procedural room textures.
   const finish = gunShaders.find(source => source.includes('flat in mat3 B;'));
@@ -622,13 +629,13 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(meshUploads, 0, "launch leaves the crate intact");
   assert.equal(dissolves, 0);
   tick(t + 4202);
-  assert.equal(dissolves, 1, 'cargo remains visible at impact');
+  assert.equal(dissolves, 2, 'cargo remains visible at impact, a draw for each room program');
   tick(t + 4402);
-  assert.equal(dissolves, 2);
+  assert.equal(dissolves, 4);
   assert.ok(steam > 0, 'steam rises during the dissolve');
   steam = 0;
   tick(t + 4902);
-  assert.equal(dissolves, 2, 'the dissolve ends before the steam');
+  assert.equal(dissolves, 4, 'the dissolve ends before the steam');
   assert.ok(steam > 0);
   steam = 0;
   tick(t + 5302);
