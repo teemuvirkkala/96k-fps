@@ -145,8 +145,8 @@ pub type Pose = [f32; 5];
 pub struct Model<'a> {
     /// Its first vertex in the buffer that all models share.
     pub first: usize,
-    /// In the order of the parts they belong to.
-    pub shapes: &'a [Shape],
+    /// For src/wrc1.rs, in the order of the parts they belong to.
+    pub shapes: &'a [u8],
     pub parts: &'a [Joint],
     /// One for each of STATES.
     pub poses: [Pose; STATES.len()],

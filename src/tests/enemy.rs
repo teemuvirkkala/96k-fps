@@ -222,20 +222,22 @@ fn recipes_name_the_states_and_poses_in_the_order_of_the_code() {
 #[test]
 fn a_row_can_be_mirrored_repeated_and_in_half_centimetres() {
     let mut s = State::fresh();
-    let mut points = |row: Shape| {
+    let mut points = |row: entity::Shape| {
+        use crate::rooms::{entity::Joint, maps::Look};
+        let part = Joint { at: [0; 3], on: 0, moves: 0, vertices: entity::vertices(&row) as u16 };
         s.mesh.nv = 0;
-        s.shapes(&[row]);
+        s.shapes(&Look { shapes: vec![row], parts: vec![part], poses: [[0.; 5]; 6] }.stream());
         s.mesh.verts[..s.mesh.nv].iter().map(|v| [v[0], -v[2], v[1]].map(|m| (m * 200.).round() as i32)).collect::<Vec<_>>()
     };
     let bounds = |p: &[[i32; 3]]| [0, 1, 2].map(|k| (p.iter().map(|p| p[k]).min().unwrap(), p.iter().map(|p| p[k]).max().unwrap()));
     // In half centimetres: right, ahead and up.
-    let hull = points([HULL + COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
+    let hull = points([entity::HULL + entity::COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
     assert_eq!((hull.len(), bounds(&hull)), (36, [(20, 40), (0, 12), (0, 8)]));
-    let twin = points([HULL + TWIN + COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
+    let twin = points([entity::HULL + entity::TWIN + entity::COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
     assert_eq!((&twin[..36], bounds(&twin[36..])), (&hull[..], [(-40, -20), (0, 12), (0, 8)]));
-    let drum = points([DRUM + TWIN + COPY, 2, 10, 12, -4, 4, 6, 0, 0, 0, 0, 14]);
+    let drum = points([entity::DRUM + entity::TWIN + entity::COPY, 2, 10, 12, -4, 4, 6, 0, 0, 0, 0, 14]);
     assert_eq!((drum.len(), bounds(&drum[..108])[0], bounds(&drum[108..])[0]), (216, (20, 24), (-24, -20)));
-    let block = points([entity::BLOCK + 4 * COPY, 2, -3, 3, -7, 7, 20, 0, 0, 0, 0, 31]);
+    let block = points([entity::BLOCK + 4 * entity::COPY, 2, -3, 3, -7, 7, 20, 0, 0, 0, 0, 31]);
     assert_eq!((block.len(), bounds(&block[..36])), (144, [(-3, 3), (-7, 7), (20, 31)]));
     // A quarter turn about the joint takes up to behind it, and then below.
     assert_eq!([1, 2, 3].map(|i| bounds(&block[36 * i..][..36])), [

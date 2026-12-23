@@ -17,6 +17,10 @@ const MIRROR: u8 = 7;
 const REPEAT: u8 = 8;
 const PART: u8 = 9;
 const BEVEL: u8 = 10;
+// Of enemies only (#292), whose vertices LEVEL sends to the level's mesh: a block
+// between two level rectangles, and copies of a body around its part's axis.
+const HULL: u8 = 11;
+const TURN: u8 = 12;
 
 // The includer sets CHECK. Without it the bytes must come from
 // tools/wrc1.mjs, which has made the same checks: nothing is checked again
@@ -69,6 +73,9 @@ struct Ctx {
     sign: f32,
     offset: [f32; 3],
 }
+
+const NO_WARP: Warp = Warp { config: 0, kind: 0, axis: 0, along: 0, from: 0., to: 1., amount: 0. };
+const START: Ctx = Ctx { material: 0, group: 0, sign: 1., offset: [0.; 3] };
 
 // Both passes of a checked generator follow the same instruction stream. Only the second may write.
 struct Pass {
@@ -242,6 +249,7 @@ unsafe fn emit_plate(m: f32, p: &[[f32; 2]; 64], q: &[[f32; 2]; 64], hole: bool,
     let mut b = [[0.; 3]; 64];
     for i in 0..n {
         a[i] = at(p[i][0], p[i][1], z - d / 2. + e);
+        let p = if hole { p } else { q };
         b[i] = at(p[i][0], p[i][1], z + d / 2. - e);
     }
     bridge(m, &a, 0, &b, n, n, walls);
@@ -314,7 +322,9 @@ unsafe fn walk(
     mut ctx: Ctx,
     pass: &mut Pass,
 ) -> Result<(), ()> {
-    check(depth <= bytes[5])?;
+    if CHECK && !LEVEL {
+        check(depth <= bytes[5])?;
+    }
     let mut r = Stream {
         bytes,
         at: start,
@@ -326,7 +336,8 @@ unsafe fn walk(
         check(pass.operations <= 65535)?;
         let op = r.raw();
         match op {
-            MATERIAL..=55 => {
+            MATERIAL.. => {
+                check(op <= 55 || LEVEL)?;
                 ctx.material = (op - MATERIAL) >> 2;
                 ctx.group = op & 3;
             }
@@ -353,7 +364,7 @@ unsafe fn walk(
                 pass.warps[pass.transforms] = w;
                 pass.transforms += 1;
             }
-            PLATE | BLOCK | TUBE | BEVEL => {
+            PLATE | BLOCK | TUBE | BEVEL | HULL => {
                 let mut xy = [[0.; 2]; 64];
                 let mut inner = xy;
                 let mut hole = false;
@@ -363,7 +374,18 @@ unsafe fn walk(
                 let mut walls = HARD;
                 let z;
                 let d;
-                if op == PLATE {
+                let rect = |a: f32, b: f32, i: f32, j: f32| [[a, i], [b, i], [b, j], [a, j]];
+                if op == HULL {
+                    // Whole centimetres in a byte each.
+                    let mut r = || r.raw() as i8 as f32 / 100.;
+                    let low = r();
+                    d = r() - low;
+                    z = low + d / 2.;
+                    axis = 0;
+                    for end in [&mut xy, &mut inner] {
+                        end[..4].copy_from_slice(&rect(r(), r(), r() * ctx.sign, r() * ctx.sign));
+                    }
+                } else if op == PLATE {
                     n = r.raw() as usize;
                     z = r.q() * ctx.sign;
                     d = r.q();
@@ -384,8 +406,7 @@ unsafe fn walk(
                     e = r.q();
                     check(w > 0. && h > 0.)?;
                     if op == BLOCK {
-                        let (a, b, i, j) = (x - w / 2., x + w / 2., y - h / 2., y + h / 2.);
-                        xy[..4].copy_from_slice(&[[a, i], [b, i], [b, j], [a, j]]);
+                        xy[..4].copy_from_slice(&rect(x - w / 2., x + w / 2., y - h / 2., y + h / 2.));
                     } else {
                         // Corners cut by e from the box at (x, y), with a shallower edge bevel.
                         let (a, b, i, j) = (x + w, x + w - e, y + h, y + h - e);
@@ -430,11 +451,17 @@ unsafe fn walk(
                     }
                     z = c[axis as usize];
                 }
+                if !hole && op != HULL {
+                    inner = xy;
+                }
                 check(!r.bad && d > 0. && e >= 0.)?;
                 add(pass, plate_vertices(n, e > 0., hole))?;
                 if drawing(pass) {
                     let m = ctx.material as f32 + ctx.group as f32 * 10.;
                     emit_plate(m, &xy, &inner, hole, n, z, d, e, axis, walls, ctx);
+                    if LEVEL {
+                        level(n);
+                    }
                 }
             }
             CABLE => {
@@ -452,7 +479,7 @@ unsafe fn walk(
                     emit_cable(ctx.material as f32 + ctx.group as f32 * 10., rad, keys, ctx);
                 }
             }
-            MIRROR | REPEAT | PART => {
+            MIRROR | REPEAT | PART | TURN => {
                 // MIRROR walks its body again with authored z negated.
                 let arg = if op == MIRROR { 2 } else { r.raw() };
                 let mut child = ctx;
@@ -468,6 +495,7 @@ unsafe fn walk(
                         }
                         step[2] *= ctx.sign;
                     }
+                    TURN => check(LEVEL && arg > 0)?,
                     _ => check((arg as usize) < SLOTS)?,
                 }
                 let len = r.u16();
@@ -485,6 +513,13 @@ unsafe fn walk(
                         child.sign = -ctx.sign;
                     }
                     walk(bytes, r.at, next, depth + 1, child, pass)?;
+                }
+                if op == TURN {
+                    let body = pass.vertices - start;
+                    if drawing(pass) {
+                        around(arg, body);
+                    }
+                    add(pass, body * (arg as usize - 1))?;
                 }
                 if drawing(pass) && op == PART {
                     normals(start, pass.vertices);
@@ -644,23 +679,9 @@ unsafe fn run(bytes: &[u8], config: usize, draw: bool) -> Result<Pass, ()> {
         vertices: 0,
         operations: 0,
         transforms: 0,
-        warps: [Warp {
-            config: 0,
-            kind: 0,
-            axis: 0,
-            along: 0,
-            from: 0.,
-            to: 1.,
-            amount: 0.,
-        }; MAX_TRANSFORMS],
+        warps: [NO_WARP; MAX_TRANSFORMS],
     };
-    let ctx = Ctx {
-        material: 0,
-        group: 0,
-        sign: 1.,
-        offset: [0.; 3],
-    };
-    walk(bytes, 8, end, 0, ctx, &mut pass)?;
+    walk(bytes, 8, end, 0, START, &mut pass)?;
     Ok(pass)
 }
 

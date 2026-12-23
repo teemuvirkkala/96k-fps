@@ -143,12 +143,12 @@ fn enemies_that_look_alike_share_a_model() {
     let look = slim.look.as_mut().unwrap();
     look.shapes.truncate(8);
     look.parts.truncate(1);
-    look.parts[0].vertices = 72;
+    look.parts[0].vertices = look.shapes.iter().map(entity::vertices).sum::<usize>() as u16;
     map.objects.extend([slim, tough]);
     let t = level(&map);
     assert_eq!((t.models.len(), t.enemies.iter().map(|e| (e.model, e.recipe.hp)).collect::<Vec<_>>()), (2, vec![(0, 45), (1, 45), (0, 90)]));
     let g = generate(&map);
-    assert_eq!(g.enemies, 1656 + 72);
+    assert_eq!(g.enemies, 1656 + 12 * 36);
     assert!(g.source.contains("ENEMY_PARTS: usize = 9;") && g.source.contains("Model { first: 1656, shapes: "));
 }
 

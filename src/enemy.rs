@@ -5,7 +5,7 @@
 //! drives. They are drawn and nothing else: shots and sight use the recipe's
 //! boxes. Everything moves in whole ticks and starts as zeros.
 use crate::*;
-use entity::{Enemy, Model, Pose, Shape, Walker, COPY, DRUM, HULL, MAX_PARTS, TWIN};
+use entity::{Enemy, Model, Pose, Walker, MAX_PARTS};
 use walker::Walk;
 
 #[path = "walker.rs"]
@@ -537,42 +537,9 @@ impl State {
         self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
     }
 
-    /// Build the rows of a model.
-    pub(super) fn shapes(&mut self, rows: &[Shape]) {
-        for &[op, mat, ref lengths @ ..] in rows {
-            let v = lengths.map(i32::from);
-            let copies = op / COPY;
-            for i in 0..copies {
-                let start = self.mesh.nv;
-                for side in [1, -1] {
-                    if side < 0 && op & TWIN == 0 {
-                        continue;
-                    }
-                    let [x0, x1, y0, y1, z0, .., z1] = v;
-                    let (x0, x1) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
-                    match op % TWIN {
-                        HULL => self.hull(v, mat, side),
-                        DRUM => structure::Sink::pipe(self, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
-                        _ => {
-                            let m = |half: i32| half as f32 / 200.;
-                            let mat = mat as i32;
-                            self.cuboid(m(x0), m(z0), m(-y1), m(x1), m(z1), m(-y0), mat, mat, mat, 0);
-                        }
-                    }
-                }
-                if copies > 1 {
-                    let angle = i as f32 * 2. * PI / copies as f32;
-                    let (s, c) = (sn(angle), cs(angle));
-                    for v in &mut self.mesh.verts[start..self.mesh.nv] {
-                        for k in [1, 4] {
-                            // As a whole matrix would, down to the sign of a zero.
-                            let x = v[k - 1] * 0.;
-                            (v[k], v[k + 1]) = (x + v[k] * c - v[k + 1] * s, x + v[k] * s + v[k + 1] * c);
-                        }
-                    }
-                }
-            }
-        }
+    /// Build the shapes of a model.
+    pub(super) fn shapes(&mut self, stream: &[u8]) {
+        weapon_mesh::model(&mut self.mesh, stream);
     }
 
     /// A block between two level rectangles: x0, x1, y0, y1 and z of its bottom
@@ -629,7 +596,7 @@ pub(super) mod portrait {
 
     impl State {
         /// An enemy with these shapes at rest in a state, at the start of it.
-        pub fn pose(&mut self, shapes: &[Shape], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
+        pub fn pose(&mut self, shapes: &[u8], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
             self.mesh.nv = 0;
             self.shapes(shapes);
             let (e, mut body) = alone(PLAIN, mode);

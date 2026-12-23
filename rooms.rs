@@ -276,7 +276,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let mut tracked = 0;
     let looks: Vec<_> = models
         .iter()
-        .map(|Look { shapes, parts, poses }| {
+        .map(|look| {
+            let (Look { parts, poses, .. }, shapes) = (look, look.stream());
             let first = tracked;
             tracked += parts.iter().map(|p| p.vertices as usize).sum::<usize>();
             format!("Model {{ first: {first}, shapes: &{shapes:?}, parts: &{parts:?}, poses: {poses:?} }}")
