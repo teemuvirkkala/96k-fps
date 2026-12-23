@@ -2,7 +2,8 @@
 
 Accepted (issue #154). Extends the map sources of
 [ADR-0043](0043-map-sources.md) and lowers into the structural records of
-[ADR-0042](0042-structural-records.md).
+[ADR-0042](0042-structural-records.md). [ADR-0092](0092-scatter-runs.md) can store a scatter's
+copies as one run.
 
 ## Decision
 

@@ -10,6 +10,7 @@ use super::graph::{
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
 use super::entity::{self, Durability, Recipe};
+use super::scatter::{self, Run, Stream};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
@@ -2291,6 +2292,8 @@ pub struct Compiled {
     /// The graph's parts without the lamps of rooms that bring their own
     /// lights, then every placed detail.
     pub parts: Vec<Part>,
+    /// The scatters that `pack` can store as runs, in order.
+    pub scatters: Vec<Scatter>,
     pub budget: Budget,
     /// Validation inputs (#155): secret rooms, the modes held at the spawn,
     /// every weapon mode, and the declared routes.
@@ -2447,20 +2450,55 @@ fn overlaps(a: &[i32; 6], b: &[i32; 6]) -> bool {
     (0..3).all(|k| a[k] < b[k + 3] && b[k] < a[k + 3])
 }
 
-/// Seeded draws for `scatter`: one stream per host.
-struct Rng(u32);
+/// A scatter whose copies one run of src/scatter.rs makes: they follow each
+/// other from record `at` on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Scatter {
+    pub at: usize,
+    pub run: Run,
+}
 
-impl Rng {
-    fn new(seed: u16) -> Rng {
-        Rng((seed as u32).wrapping_mul(0x9e37_79b9) ^ 0x5eed)
+impl Scatter {
+    fn end(&self) -> usize {
+        self.at + self.run.len as usize * self.run.offsets().count()
     }
 
-    /// A multiple of 10 in ±spread.
-    fn offset(&mut self, spread: i32) -> i32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        let steps = spread / 10;
-        ((self.0 >> 8) % (2 * steps as u32 + 1)) as i32 * 10 - spread
+    /// The records before they move.
+    fn originals(&self, parts: &[Part]) -> Vec<Part> {
+        let back = self.run.offsets().next().expect("a scatter has copies").map(|d| -d);
+        parts[self.at..][..self.run.len as usize].iter().map(|p| scatter::moved(p, back)).collect()
     }
+
+    /// Whether the run makes exactly these records. Under a vault a copy can
+    /// differ in height, and a light's record names its own lamp.
+    fn repeats(&self, parts: &[Part]) -> bool {
+        let mut made = vec![];
+        scatter::expand(&self.originals(parts), &[self.run], |p| made.push(*p));
+        parts[self.at..self.end()] == made && made.iter().all(|p| p.flags & LIGHT == 0)
+    }
+}
+
+/// `parts` with the copies of each scatter stored once, and the runs that make
+/// them again: the inverse of `scatter::expand`.
+pub fn pack(parts: &[Part], scatters: &[Scatter]) -> (Vec<Part>, Vec<Run>) {
+    if scatters.is_empty() {
+        return (parts.to_vec(), vec![]);
+    }
+    let (mut out, mut runs, mut next) = (vec![], vec![], 0);
+    let plain = |out: &mut Vec<Part>, runs: &mut Vec<Run>, from: usize, to: usize| {
+        if to > from {
+            out.extend(&parts[from..to]);
+            runs.push(Run::plain((to - from) as u16));
+        }
+    };
+    for s in scatters {
+        plain(&mut out, &mut runs, next, s.at);
+        out.extend(s.originals(parts));
+        runs.push(s.run);
+        next = s.end();
+    }
+    plain(&mut out, &mut runs, next, parts.len());
+    (out, runs)
 }
 
 /// A fixture placed while a theme expands: its boxes and emitter in world
@@ -2763,17 +2801,19 @@ impl Catalog {
         let mut placements: Vec<Placement> = vec![];
         let mut skipped: Vec<Skipped> = vec![];
         let mut details: Vec<Part> = vec![];
+        let mut scatters: Vec<Scatter> = vec![];
         let mut lit = vec![false; rooms];
         let mut themed = vec![];
         for (h, theme, at, seed) in jobs {
             let frame = self.frame(&graph, &objects, h);
-            let mut rng = Rng::new(seed);
+            let mut rng = Stream::new(seed);
             let mut placed: Vec<Placed> = vec![];
+            let mut found: Vec<Scatter> = vec![];
             for (i, node) in theme.items.iter().enumerate() {
                 let mut left = vec![];
                 let result = match &node.item {
                     Item::Fill { .. } => self.fill(&frame, node, &theme.items[..i], &mut placed, &mut left),
-                    _ => self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed),
+                    _ => self.expand_node(&frame, node, [0; 3], &mut rng, &mut placed, &mut found),
                 };
                 skipped.extend(left.into_iter().map(|why| Skipped { host: h, source: format!("{}: {}", node.file, node.path), why }));
                 if let Err(Miss { path, message, .. }) = result {
@@ -2782,6 +2822,8 @@ impl Catalog {
                 }
             }
             themed.push((h, theme.chain.clone(), seed));
+            // Where each placed fixture's records start, and where they end.
+            let mut starts = vec![details.len()];
             for p in placed {
                 let light = p.fixture.light.map(|l| {
                     let Item::Place { rgb, intensity, flicker, .. } = &p.node.item else { unreachable!() };
@@ -2831,6 +2873,15 @@ impl Catalog {
                     light,
                     source: format!("{}: {}", p.node.file, p.node.path),
                 });
+                starts.push(details.len());
+            }
+            // From fixtures to records.
+            for Scatter { at, run } in found {
+                let (from, to) = (starts[at], starts[at + run.len as usize]);
+                let s = Scatter { at: from, run: Run { len: (to - from) as u16, ..run } };
+                if s.repeats(&details) {
+                    scatters.push(s);
+                }
             }
         }
         if !e.0.is_empty() {
@@ -2868,6 +2919,7 @@ impl Catalog {
         let mut parts = graph.parts_lit(|i| !lit[i]);
         let structure = parts.len();
         parts.extend(details);
+        scatters.iter_mut().for_each(|s| s.at += structure);
         let n = Count::of(&parts);
         let budget = Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices };
         let cap = Budget::CAPACITY;
@@ -2899,6 +2951,7 @@ impl Catalog {
             placements,
             skipped,
             parts,
+            scatters,
             budget,
             secret: vec![],
             loadout: vec![],
@@ -3037,8 +3090,9 @@ impl Catalog {
     }
 
     /// Expand one item into `out`. A scatter copy that does not fit is drawn
-    /// again.
-    fn expand_node<'a>(&'a self, f: &Frame, node: &'a Node, off: [i32; 3], rng: &mut Rng, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
+    /// again. `found` takes each innermost scatter, whose `at` and `len` count
+    /// placed fixtures here.
+    fn expand_node<'a>(&'a self, f: &Frame, node: &'a Node, off: [i32; 3], rng: &mut Stream, out: &mut Vec<Placed<'a>>, found: &mut Vec<Scatter>) -> Result<(), Miss> {
         match &node.item {
             Item::Place { fixture, at, anchor, turn, .. } => {
                 let fx = self.fixture(fixture).expect("checked at load");
@@ -3050,23 +3104,29 @@ impl Catalog {
             }
             Item::Repeat { count, offset, item } => {
                 for k in 0..*count {
-                    self.expand_node(f, item, [0, 1, 2].map(|i| off[i] + k * offset[i]), rng, out)?;
+                    self.expand_node(f, item, [0, 1, 2].map(|i| off[i] + k * offset[i]), rng, out, found)?;
                 }
                 Ok(())
             }
             Item::Scatter { count, spread, item } => {
+                let (first, inner, state) = (out.len(), found.len(), rng.0);
+                let spread = spread.map(|s| s as i16);
+                let (mut skip, mut draws) = (0u64, 0);
                 for k in 0..*count {
                     let mut last = None;
                     for _ in 0..SCATTER_TRIES {
-                        let d = [0, 1, 2].map(|i| off[i] + rng.offset(spread[i]));
-                        let mark = out.len();
-                        match self.expand_node(f, item, d, rng, out) {
+                        let d = rng.offset(spread);
+                        let (mark, kept) = (out.len(), found.len());
+                        draws += 1;
+                        match self.expand_node(f, item, [0, 1, 2].map(|i| off[i] + d[i]), rng, out, found) {
                             Ok(()) => {
                                 last = None;
                                 break;
                             }
                             Err(miss) => {
                                 out.truncate(mark);
+                                found.truncate(kept);
+                                skip |= 1u64.checked_shl(draws - 1).unwrap_or(0);
                                 last = Some(miss.message);
                             }
                         }
@@ -3075,6 +3135,10 @@ impl Catalog {
                         let message = format!("copy {k} found no free place in {SCATTER_TRIES} tries; the last: {m}");
                         return Err(Miss { path: node.path.clone(), message, blocked: false });
                     }
+                }
+                if *count > 1 && found.len() == inner && draws as usize <= scatter::MAX_DRAWS {
+                    let len = (out.len() - first) / *count as usize;
+                    found.push(Scatter { at: first, run: Run { state, skip, spread, len: len as u16, draws: draws as u8, turn: f.turn } });
                 }
                 Ok(())
             }

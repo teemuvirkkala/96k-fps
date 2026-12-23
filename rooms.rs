@@ -6,6 +6,8 @@ pub mod graph;
 pub mod maps;
 #[path = "src/structure.rs"]
 pub mod structure;
+#[path = "src/scatter.rs"]
+pub mod scatter;
 #[path = "src/entity.rs"]
 pub mod entity;
 #[path = "src/lights.rs"]
@@ -20,12 +22,20 @@ pub mod validate;
 #[path = "src/layout.rs"]
 mod layout;
 use entity::{Enemy, Kind, Spawn};
-use maps::ObjectKind;
+use maps::{ObjectKind, Scatter};
+use scatter::Run;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
 /// Lights whose bounce the runtime bakes apart, so that it follows their live
 /// power (`BAKE_PARTS` in src/lighting.rs).
 const BAKED_LIGHTS: usize = 4;
+
+/// Records that `scatters` runs must save before they make the page smaller:
+/// the code that expands them costs as much as 40 records, and each run as
+/// much as 3 (measured for ADR-0092).
+const fn break_even(scatters: usize) -> usize {
+    40 + 3 * scatters
+}
 
 /// The hosts and lights of a map (#154), for the page's light table.
 fn hosted(map: &maps::Compiled) -> lamps::Map {
@@ -68,7 +78,9 @@ struct Level {
     enemies: Vec<Enemy>,
     /// The entity of lamp 0; the cargo comes before it.
     lamp: usize,
+    /// Every record, the copies of `scatters` included.
     parts: Vec<Part>,
+    scatters: Vec<Scatter>,
     /// The baked room's shell in `parts`.
     baked: usize,
     bounds: Bounds,
@@ -194,6 +206,7 @@ fn level(map: &maps::Compiled) -> Level {
     parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
     // Objects before the shells: depth testing then skips hidden fragments.
     let (shells, details) = map.parts.split_at(map.structure);
+    let scatters = map.scatters.iter().map(|s| Scatter { at: s.at - map.structure + parts.len(), ..*s }).collect();
     parts.extend(details);
     parts.extend(crates);
     let first = parts.len();
@@ -201,12 +214,19 @@ fn level(map: &maps::Compiled) -> Level {
     let floor = g.rooms[baked].volume();
     let shell = parts[first..].iter().position(|p| p.kind == structure::VAULT && p.arg[3] == 0 && [0, 1, 2].map(|k| p.at[k] as i32) == [floor[0], floor[1], floor[2]]);
     table.number(&mut parts, lamp);
-    Level { entities, enemies, lamp, parts, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+    Level { entities, enemies, lamp, parts, scatters, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+}
+
+/// The records and runs the page stores: each copy on its own unless runs
+/// save enough of them.
+fn stored(parts: Vec<Part>, scatters: &[Scatter]) -> (Vec<Part>, Vec<Run>) {
+    let (packed, runs) = maps::pack(&parts, scatters);
+    if parts.len() - packed.len() < break_even(scatters.len()) { (parts, vec![]) } else { (packed, runs) }
 }
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, enemies, lamp, parts, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, lamp, parts, scatters, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let budget = structure::Count::of(&parts);
@@ -221,6 +241,10 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let probed = table.probed().unwrap_or([0, -end, 0, -end]);
     let bounds = probed.map(|cm| cm as f32 / 100.);
     let spawn = map.start.map(|cm| cm as f32 / 100.);
+    // The shells come after every scatter, so only records before them go.
+    let all = parts.len();
+    let (parts, runs) = stored(parts, &scatters);
+    let baked = baked + parts.len() - all;
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
@@ -259,6 +283,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         #[allow(dead_code)]
         pub(super) const DARK_SIDES: [f32; 2] = {:?};
         pub(super) const PARTS: [Part; {}] = {parts:?};
+        /// How many copies `PARTS` stand for. None: one each.
+        pub(super) const RUNS: [Run; {}] = {runs:?};
         ",
         entities.len(),
         enemies.len(),
@@ -273,6 +299,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         b.lift_half,
         b.sides,
         parts.len(),
+        runs.len(),
     );
     Generated { source, lights: table.pack(), boxes: table.boxes(), end }
 }

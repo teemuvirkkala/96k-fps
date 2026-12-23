@@ -37,6 +37,7 @@ mod materials;
 mod math;
 mod movement;
 mod ray;
+mod scatter;
 mod simd;
 mod structure;
 mod world;
@@ -846,7 +847,41 @@ pub extern "C" fn interact(at: f64) {
 // Development API (feature `map-walk`, #155): the structural records of each
 // catalog map, in catalog order, written by build.rs.
 #[cfg(feature = "map-walk")]
-include!(concat!(env!("OUT_DIR"), "/map_parts.rs"));
+mod map_walk {
+    use crate::{scatter::Run, structure::Part};
+    include!(concat!(env!("OUT_DIR"), "/map_parts.rs"));
+    /// Words of one record: its kind, turn, place, size, arguments, layers,
+    /// flags and target.
+    pub const WORDS: usize = 17;
+    pub static mut RECORDS: [i16; 1024 * WORDS] = [0; 1024 * WORDS];
+
+    /// Write every record of map `map` and return their number (#212).
+    pub fn records(map: usize) -> usize {
+        // SAFETY: single-threaded, non-reentrant wasm instance.
+        let out = unsafe { &mut *(&raw mut RECORDS) };
+        let mut n = 0;
+        crate::scatter::expand(MAPS[map].0, MAPS[map].1, |p| {
+            let ([x, y, z], [w, l, h], [a, b, c, d], [side, bottom, top]) = (p.at, p.size, p.arg, p.mat.map(i16::from));
+            let words = [p.kind as i16, p.turn as i16, x, y, z, w, l, h, a, b, c, d, side, bottom, top, p.flags as i16, p.target as i16];
+            out[n * WORDS..][..WORDS].copy_from_slice(&words);
+            n += 1;
+        });
+        n
+    }
+}
+
+/// The records the wasm expands for map `map`: how many, and where they are.
+#[cfg(feature = "map-walk")]
+#[unsafe(no_mangle)]
+pub extern "C" fn map_records(map: usize) -> usize {
+    map_walk::records(map)
+}
+
+#[cfg(feature = "map-walk")]
+#[unsafe(no_mangle)]
+pub extern "C" fn map_records_at() -> *const i16 {
+    (&raw const map_walk::RECORDS).cast()
+}
 
 /// Replace the world's collision with map `map` and put the feet at gameplay
 /// `(x, y, z)` in metres, facing +Y. Returns the solid count.
@@ -855,7 +890,7 @@ include!(concat!(env!("OUT_DIR"), "/map_parts.rs"));
 pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    s.load_map(MAP_PARTS[map]);
+    s.load_map(map_walk::MAPS[map]);
     s.player.pos = [x, y, z];
     s.player.vz = 0.;
     s.player.airborne = false;

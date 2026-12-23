@@ -9,6 +9,7 @@ fn main() {
         "layout",
         "graph",
         "maps",
+        "scatter",
         "structure",
         "entity",
         "lights",
@@ -104,7 +105,8 @@ fn main() {
         if let Some(draft) = &draft {
             std::fs::write(draft.join(format!("{name}.txt")), &listing).unwrap();
         }
-        // The lowered parts for the development wasm (feature `map-walk`).
+        // Every lowered part, copies included. A test compares these with what
+        // the development wasm (feature `map-walk`) makes of the runs below.
         let records: Vec<i16> = map
             .parts
             .iter()
@@ -117,13 +119,15 @@ fn main() {
             })
             .collect();
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
+        let (parts, runs) = rooms::maps::pack(&map.parts, &map.scatters);
+        std::fs::write(out.join(format!("{name}.records")), format!("(&{parts:?}, &{runs:?})")).unwrap();
         if draft.is_none() { cache.save(name, &key, &out); }
         if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
-    let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include_bytes!({:?})", out.join(format!("{}.parts", m.map.id)))).collect();
+    let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include!({:?})", out.join(format!("{}.records", m.map.id)))).collect();
     std::fs::write(
         out.join("map_parts.rs"),
-        format!("const MAP_PARTS: [&[u8]; {}] = [{}];\n", includes.len(), includes.join(", ")),
+        format!("pub const MAPS: [(&[Part], &[Run]); {}] = [{}];\n", includes.len(), includes.join(", ")),
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
