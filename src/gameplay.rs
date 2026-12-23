@@ -358,9 +358,9 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
 
 // Volumes around the lift door's solid at rest (gameplay coordinates).
 impl Player {
-    /// Inside the slab's travel, across the whole width, up to its lintel.
+    /// Inside the slab's travel and up to 1 m beside it, up to its lintel.
     pub(super) fn under_door(&self, d: &Solid) -> bool {
-        self.within([-1e3, d[1] - PLAYER_RADIUS, d[2]], [1e3, d[4] + PLAYER_RADIUS, d[5]])
+        self.within([d[0] - 1., d[1] - PLAYER_RADIUS, d[2]], [d[3] + 1., d[4] + PLAYER_RADIUS, d[5]])
     }
 
     /// Within 2.4 m of either face and 40 cm of either side.

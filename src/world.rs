@@ -24,6 +24,9 @@ const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over 
 // then its boosts.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
+/// The lift doors: the baked room's and, with an island, the exit's.
+pub(super) const DOORS: usize = 1 + ISLAND as usize;
+pub(super) const LIFTS: [usize; 2] = [LIFT, FIXED_DOOR + 1];
 pub(super) const TARGETS: usize = ENTITIES.len();
 
 impl State {
@@ -49,7 +52,7 @@ impl State {
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
-        self.collision.moving = SOLIDS;
+        self.collision.moving = [SOLIDS; DOORS];
         scatter::expand(&PARTS, &RUNS, |p| structure::expand(p, self));
         // The map's pickups (#156), drawn where step() collects them: a green
         // box for a boost and a blue cross for health, three bars about one centre.
@@ -86,7 +89,7 @@ impl State {
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
-        self.collision.moving = SOLIDS;
+        self.collision.moving = [SOLIDS; DOORS];
         scatter::expand(parts, runs, |p| structure::expand(p, self));
         self.mesh.bound();
     }
@@ -211,16 +214,21 @@ impl structure::Sink for State {
         let intact = self.entities[target as usize].hp > 0;
         // The lift's solid follows its slab: frame() raises it with the door
         // before movement.
-        if target as usize == LIFT && intact {
-            self.collision.moving = self.collision.nsolid;
+        for i in 0..DOORS {
+            if target as usize == LIFTS[i] && intact {
+                self.collision.moving[i] = self.collision.nsolid;
+            }
         }
         intact
     }
 
     fn end(&mut self, target: i8) {
         self.mesh.targets[target as usize] = (self.mesh.mark, self.mesh.nv);
-        if self.collision.moving < self.collision.nsolid {
-            self.collision.lift = self.collision.solid[self.collision.moving];
+        let c = &mut self.collision;
+        for i in 0..DOORS {
+            if c.moving[i] < c.nsolid {
+                c.lift[i] = c.solid[c.moving[i]];
+            }
         }
     }
 }

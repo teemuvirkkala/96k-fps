@@ -957,7 +957,7 @@ fn filled_frames_line_up_and_leave_doorways_clear() {
             }
         }
     }
-    assert_eq!(m.themed.len(), 12);
+    assert_eq!(m.themed.len(), 13);
     assert!(framed > 20, "{framed}");
     // Nothing disappears silently.
     let listing = m.listing();
@@ -987,12 +987,12 @@ fn a_fill_without_spacing_covers_each_free_stretch() {
     // the pipes, so they stop 100 cm short.
     assert_eq!(runs("node"), [[48, 100, 200], [48, 400, 500], [328, 100, 500]]);
     assert_eq!(runs("cargo"), [[48, 0, 1200], [928, 0, 1200]]);
-    // Ends stop short of the corner by the pipe's reach.
+    // Ends stop short of the corner by the pipe's reach, and of the doorway.
     let (c, src) = dressed(&pipes.replace("sides", "walls"));
     let src = only(src, "vault");
     let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
     let north = m.placements.last().unwrap().boxes[0];
-    assert_eq!(north[3] - north[0], 800 - 2 * 72);
+    assert_eq!(north[3] - north[0], (800 - 300) / 2 - 72);
     assert_eq!(stretches([0, 100], &[[40, 60], [50, 70], [-10, 5], [90, 200]]), [[5, 40], [70, 90]]);
     assert_eq!(stretches([0, 100], &[[-10, 200]]), [[0; 2]; 0]);
 }
@@ -1129,7 +1129,7 @@ fn diagnose_fills_and_spans() {
     fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
     // A span that its own offset uses up.
     rejects(&[("assemblies/terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
-        "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[1] → maps/assemblies/terminal.json: connections[4][2].theme)");
+        "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[1] → maps/assemblies/terminal.json: connections[5][2].theme)");
 
     // Mistakes in the sources, found before any host is known.
     let duct = |to: &str, expected: &str| rejects(&[("themes/duct.json", "{\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", to)], &format!("maps/themes/duct.json: items[1]{expected}"));
@@ -1249,7 +1249,7 @@ fn diagnose_pipes_and_bevels() {
         assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
     };
     // The plate is 30 cm wide and the pipes reach 180 cm either way.
-    fails("[{\"op\":\"prefab\",\"id\":\"pipe-pair\",\"at\":[0,250,210]}]", "test.json: items[0]: `pipe-pair` at [0, 250, 210] leaves the clear volume in room `vault`");
+    fails("[{\"op\":\"prefab\",\"id\":\"pipe-pair\",\"at\":[0,250,210]}]", "test.json: items[0]: `pipe-pair` at [0, 250, 210] leaves the clear volume in room `store`");
     fails("[{\"op\":\"prefab\",\"id\":\"parts\",\"at\":[0,0,0]}]", "test.json: items[0]: `parts`: nothing defines the Y span of boxes[0]");
 }
 
@@ -1397,7 +1397,7 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     let c = compiled("level");
     let names = |i: std::ops::Range<usize>| i.map(|h| c.host_name(h)).collect::<Vec<_>>();
     assert_eq!(names(0..6), ["start/corridor", "start/service-bay", "start/passage-a", "start/passage-b", "start/first-bay", "terminal/fork"]);
-    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (13, 1));
+    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (14, 1));
     assert_eq!((c.start, c.baked), ([0, -1000, 0], Some(0)));
     // Four joins cut each wall once, in steel; the service bay keeps
     // panels beside its doorway and puts steel over it.
@@ -1411,7 +1411,9 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     // probes; the doorway into the fork does.
     assert_eq!(c.breakable, [&[true; 8][..], &[false; 20]].concat());
     assert!(c.hosts[..5].iter().all(|h| h.level == lights::NO_LEVEL));
-    assert!(c.hosts[5..c.graph.rooms.len()].iter().all(|h| h.level < 2));
+    // Nor does the platform outside, in the sky's light.
+    let inside = |h: usize| if c.graph.rooms[h].platform.is_some() { lights::NO_LEVEL..=lights::NO_LEVEL } else { 0..=1 };
+    assert!((5..c.graph.rooms.len()).all(|h| inside(h).contains(&c.hosts[h].level)));
     assert_eq!(c.levels, [0, 400]);
     let listing = c.listing();
     assert_eq!(listing.matches("  breakable=1").count(), 8, "{listing}");

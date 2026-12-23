@@ -23,7 +23,7 @@ picture of it before it is saved.
 | [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes`, `baked` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
-| `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout`. Or [`extends`](#extending-a-map) |
+| `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout`, `island`. Or [`extends`](#extending-a-map) |
 | `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
@@ -74,7 +74,7 @@ openings. Platform ports have no `sill`, `wall` or `lintel`.
 
 `probes` (default true) says whether the rooms take bounce-light probes of their own. Rooms
 without them keep the [baked room's](#the-baked-room) bounce light and must lie before the first
-room with probes.
+room with probes. A platform outdoors takes the sky's light and can lie anywhere.
 
 #### Vaults
 
@@ -127,7 +127,8 @@ face each other, line up and be as wide as the connection. Clearance is the smal
 | `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` |
 
 A lift brings its own frame and bulkhead, as large as the larger room. So it is alone on its
-face, stands on the floor and takes no `door` object. The checks on foot treat it as open.
+face, stands on the floor and takes no `door` object. One of its rooms may be a platform: the
+bulkhead then faces open air. The checks on foot treat it as open.
 
 ### Assemblies
 
@@ -350,6 +351,13 @@ Declare routes by the rooms each branch passes. Branches share only their first 
 [terminal](assemblies/terminal.json), whose plan `npm run plan` draws. The page needs exactly one
 lift, written from south to north, one [baked room](#the-baked-room) and one door on a north or
 south face. It has no weapon pickups yet.
+
+`"island":{"seed":42}` grows an [island](../../src/island.rs) outside the map's `exit`, from a seed
+of 1–65535. The exit is then a platform at Z = 0 behind a second lift, again written from south to
+north. The platform is the sill: make it as wide as the hill's cutting and taller than the hill,
+because the bulkhead behind it holds the hill up. The hill is shaped to cover the shipped terminal,
+and a test fails if a room sticks out. The checks on foot end at the platform: the ground is
+tested on its own, for several seeds.
 
 To move the service bay 50 cm north, lengthen the corridor and shorten the passage behind the bay
 in `start.json`. Walls, crates, lamp and lift follow:

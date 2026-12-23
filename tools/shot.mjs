@@ -14,7 +14,7 @@ const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const out = new URL('../dist/shots/', import.meta.url).pathname;
 mkdirSync(out, {recursive: true});
 await new Promise((r) => server.listen(0, r));
-const base = `http://localhost:${server.address().port}/`;
+let base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 let failed = false;
 
@@ -201,6 +201,52 @@ if (process.argv.includes('--suit')) await perform(async (page, shot) => {
   await page.evaluate(() => play(1100));
   await shot('suit-*-restarted');
 });
+
+// --island: the exit and the island from fixed places, as island-<viewport>-<place>.png.
+// --seed picks another island than the map's.
+if (process.argv.includes('--island')) {
+  const seedAt = process.argv.indexOf('--seed');
+  if (seedAt > 0) base += '?seed=' + process.argv[seedAt + 1];
+  const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8')), exit = 67.5;
+  await perform(async (page, shot) => {
+    await page.evaluate(([E, H, l]) => {
+      const memory = new Float32Array(wasm.memory.buffer);
+      E = wasm.ptr(E) / 4 + l.FRAME_EYE_START, H = wasm.ptr(H) / 4;
+      let turned = 0, nodded = 0;
+      const eye = () => [memory[E], -memory[E + 2], memory[E + 1]], feet = [], [x, y] = eye();
+      // As --walker, find the feet in memory once, by the spawn.
+      for (let i = 0; i < memory.length; i++) if (memory[i] == x && memory[i + 1] == y && !memory[i + 2]) feet.push(i);
+      // Put them at gameplay [x, y], on the ground if no height follows, and look along yaw and pitch.
+      globalThis.stand = async ([x, y, z], yaw, pitch) => {
+        const cell = Math.round(x / l.ISLAND_STEP) + l.ISLAND_SIDE / 2 + (Math.round((y - l.exit) / l.ISLAND_STEP) + l.ISLAND_ROW) * l.ISLAND_SIDE;
+        for (const i of feet) memory.set([x, y, z ?? memory[H + cell * 4] + .8], i);
+        wasm.look(yaw - turned, nodded - pitch, performance.now());
+        turned = yaw, nodded = pitch;
+        await play(1500);
+        return eye().map((v) => +v.toFixed(2));
+      };
+    }, [layout.PTR_FRAME, layout.PTR_ISLAND, {...layout, exit}]);
+    const stand = async (...where) => console.log('eye', await page.evaluate((where) => stand(...where), where));
+    await stand([0, 65.3, 0], 0, 0);
+    await shot('island-*-closed');
+    await page.evaluate(() => (wasm.interact(performance.now() - 60000), play(400)));
+    await shot('island-*-opening');
+    await page.evaluate(() => play(1000));
+    await shot('island-*-open');
+    await stand([0, 64, 0], 0, 0);
+    await shot('island-*-door');
+    await stand([0, 70, 0], 0, -.05);
+    await shot('island-*-sill');
+    await stand([3, 90], Math.PI + .1, .1);
+    await shot('island-*-back');
+    await stand([0, 190], .5, -.05);
+    await shot('island-*-slope');
+    await stand([-60, 240], 2.6, .05);
+    await shot('island-*-inland');
+    await stand([0, 300], .9, 0);
+    await shot('island-*-beach');
+  });
+}
 
 // --crawler: the enemy in each state, seen from the hall, as crawler-<viewport>-<state>.png.
 if (process.argv.includes('--crawler')) {

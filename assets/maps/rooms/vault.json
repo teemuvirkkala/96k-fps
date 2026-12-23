@@ -1,4 +1,7 @@
 {
   "version":1,"id":"vault","size":[800,700,460],
-  "ports":{"s":{"face":"-Y","width":300,"height":300}}
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300}
+  }
 }

@@ -631,6 +631,43 @@ Next, roughly in order of effect:
    and walls done in 0.3.6-alpha.*
 2. **Sweeps along any axis:** vertical pipes, curved corners, door frames.
 
+### The island
+
+The prototype of #157: a lift at the end of the first level opens onto a jungle island with
+mountains, beaches and a sea, all from one seed. It answers what an outdoor place costs and looks
+like. It has no goal, enemies or sounds of its own yet.
+
+- **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
+  cannot disagree. `src/island.rs` fills it: a falling coast, ridged noise for mountains, and a hill
+  with a cutting that hides the facility and frames the first view.
+- **The page keeps only rules**, no heights. So a second island costs a seed, and its size in metres
+  or in trees costs nothing. What costs bytes is each new kind of thing.
+- **The seed** is in the map recipe, and `?seed=` in the page's address overrides it. Tests walk several
+  seeds from the door to the beach and into the hills.
+- **Every plant is six pieces of one primitive:** six triangles between a ring and its tips. A full
+  ring makes a trunk or a crown, a narrow one leaves, roots or vines. `island.vert` holds one row of
+  six numbers per piece, so another species is six rows. A plant on the map is four numbers.
+- **Undergrowth is trees sunk into the ground** up to their crowns: a palm becomes a fern and a tiered
+  tree a leafy bush, with no shapes of their own.
+- **Light** outdoors is one sun and the sky. The shade of mountains and of the giant trees is baked
+  per vertex of the ground. The weapon and the bulkhead take the same sun and sky without shadows
+  (`light.glsl`).
+
+Plants behind the player and undergrowth far away are not drawn. All of the ground is. None of it has
+been timed on a phone, so it may miss the [target](../adr/0095-frame-rate-target.md). The phone's
+[frame test](../development.md#where-the-time-goes) has a place on the island for that.
+
+Next, roughly in this order:
+
+1. Time it on a phone. If it is too slow: fewer pieces for trees far away, the ground in blocks that
+   can be left out, then cheaper noise in `island.frag`.
+2. Landmarks as recipes: a mast, a shore camp or a river, each placed by a rule such as "on the
+   highest point that can be reached", so that they fit any seed.
+3. Species and rules for what grows where (height, slope, distance to water) as recipes in JSON, with
+   a preview tool, like the materials.
+4. Sounds: surf, birds and insects, and steps on sand and leaves.
+5. Bolts that stop at trunks. They fly through all plants now.
+
 ## Testing on an Android phone
 
 See [Try it on an Android phone](../development.md#try-it-on-an-android-phone) for the steps.

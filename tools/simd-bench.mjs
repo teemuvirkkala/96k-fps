@@ -216,7 +216,7 @@ function pageBytes(wasm, script = js) {
   return head.replace(`slice(-${payloadLength})`, `slice(-${packed})`).length + packed;
 }
 
-// Content hash of test/build.test.mjs: textures, detail, vertices, probes, contact.
+// Content hash of test/build.test.mjs: textures, detail, vertices, probes, contact, island.
 function contentHash(e, nv, side) {
   const mem = new Uint8Array(e.memory.buffer), textureBytes = 10 * side * side * 4;
   return createHash('sha256')
@@ -227,6 +227,9 @@ function contentHash(e, nv, side) {
       .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
       .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
       .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4))
+      .update(mem.subarray(e.ptr(13), e.ptr(13) + 256 * 256 * 4 * 4))
+      .update(mem.subarray(e.ptr(14), e.ptr(14) + e.island_count(0) * 6 * 2))
+      .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(1) * 4 * 4))
       .digest('hex');
 }
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex').slice(0, 16);

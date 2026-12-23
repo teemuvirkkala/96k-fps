@@ -12,7 +12,7 @@ const shader = fillShader('gun.frag', layout, {
   ...finishConstants(), GLASS_AXIS: 'vec2(0)',
   LIGHT_COUNT: '1', LIGHT_ROWS: '2', CLIP_ROWS: '3', CLIP_BOXES: '1',
   FILL_LEVEL: '0.', FILL_AT: 'vec2(0)', FILL_SIZE: 'vec3(1)',
-  TERMINAL_START_Z: '-1e9', BAKED_FAR: '-1e8', BAKED_X: '4.5',
+  TERMINAL_START_Z: '-1e9', EXIT_Z: '-1e9', BAKED_FAR: '-1e8', BAKED_X: '4.5',
   PROBE_AT: 'vec3(-6, .3, -12)', PROBE_STEP: 'vec3(1.5, 1.18, 2)',
 });
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM,

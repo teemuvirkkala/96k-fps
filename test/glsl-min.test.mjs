@@ -190,7 +190,7 @@ test('unknown syntax is an error with the file name', () => {
 
 test('production shaders: stable and still worth it', () => {
   const {plain, small} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
-  assert.equal(Object.keys(plain).length, 10);
+  assert.equal(Object.keys(plain).length, 12);
   assert.deepEqual(minify(plain), small);
   const text = (shaders) => Object.values(shaders).join('');
   const pack = (shaders) => deflateRawSync(text(shaders), {level: 9}).length;
@@ -201,4 +201,5 @@ test('production shaders: stable and still worth it', () => {
   for (const f in plain) assert.deepEqual(uniforms(small[f]), uniforms(plain[f]), f);
   const page = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
   assert(page.includes("FS.replace('CUBIC 1'") && small['room.frag'].includes('#define CUBIC 1.\n'));
+  assert(page.includes("IV.replace('PART 0'") && ['island.vert', 'island.frag'].every((f) => small[f].includes('#define PART 0\n')));
 });

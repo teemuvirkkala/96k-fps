@@ -135,7 +135,8 @@ fn bounds(map: &maps::Compiled, baked: usize, lift: usize) -> Bounds {
     // The lowest probes float over the deck.
     let lo = [clear[0], deck[2] + 30, -far];
     let hi = [clear[3], deck[5], -deck[1]];
-    let dark = || others().filter(|h| h.level == lights::NO_LEVEL);
+    let open = |h: &lights::Host| map.graph.rooms.iter().any(|r| r.platform.is_some() && r.volume() == h.volume);
+    let dark = || others().filter(|h| h.level == lights::NO_LEVEL && !open(h));
     Bounds {
         room: [deck[0], -far, deck[3], -deck[1]].map(m),
         probe_at: lo.map(m),
@@ -159,16 +160,22 @@ fn level(map: &maps::Compiled) -> Level {
     let [door] = doors[..] else { panic!("the page needs exactly one door, found {}", doors.len()) };
     assert!(g.openings[door.index].face.normal()[0] == 0, "the page draws damage only on doors across Y: `{}`", door.id);
     let lifts: Vec<_> = (0..g.connectors.len()).filter(|&c| g.connectors[c].kind == graph::Kind::Lift).collect();
-    let [lift] = lifts[..] else { panic!("the page needs exactly one lift, found {}", lifts.len()) };
-    assert!(g.connectors[lift].dir == [0, 1], "the page moves only a lift that is written from south to north");
+    assert!(lifts.len() == 1 + map.island.is_some() as usize, "the page needs exactly one lift, and one more as the exit to an island, found {}", lifts.len());
+    assert!(lifts.iter().all(|&l| g.connectors[l].dir == [0, 1]), "the page moves only a lift that is written from south to north");
     let baked = map.baked.expect("the page needs one baked room");
+    // The exit's lift leads to the map's exit, which is open ground.
+    let (exits, inner): (Vec<usize>, Vec<usize>) = lifts.iter().copied().partition(|&l| map.island.is_some() && g.openings[g.connectors[l].to].room == g.exit);
+    let [lift] = inner[..] else { panic!("the lift to an island must lead to the map's exit") };
+    if let Some(&l) = exits.first() {
+        assert!(g.connectors[l].start[2] == 0, "the exit to an island must lie at Z = 0");
+    }
     let lit = |breakable: bool| map.lights.iter().zip(&map.breakable).filter(|(l, b)| l.host as usize == baked && **b == breakable).count();
     assert!((lit(true), lit(false)) == (BAKED_LIGHTS, 0), "baked room `{}` needs exactly {BAKED_LIGHTS} lights, all breakable", g.rooms[baked].id);
     // The shader changes from the baked room's bounce light to the map's
-    // probes across one plane.
+    // probes across one plane. The sky lights the exit to an island.
     if let Some(start) = map.hosts.iter().filter(|h| h.level != lights::NO_LEVEL).map(|h| h.volume[1]).min() {
         for (r, h) in g.rooms.iter().zip(&map.hosts) {
-            assert!(h.level != lights::NO_LEVEL || h.volume[4] <= start, "room `{}` has no probes: it must lie before every room that has them", r.id);
+            assert!(h.level != lights::NO_LEVEL || r.platform.is_some() || h.volume[4] <= start, "room `{}` has no probes: it must lie before every room that has them", r.id);
         }
     }
 
@@ -197,6 +204,7 @@ fn level(map: &maps::Compiled) -> Level {
     entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), g.connectors[lift].start, -1));
     entities.push(Spawn::new(Kind::Slab, door.durability, door.at, -1));
     let slab = entities.len() - 1;
+    entities.extend(exits.iter().map(|&l| Spawn::new(Kind::Lift, Some(entity::Durability { hp: entity::DOOR.hp, armor: entity::IMMUNE }), g.connectors[l].start, -1)));
     for (object, entity) in [(ObjectKind::Boost, Kind::Boost), (ObjectKind::Health, Kind::Health)] {
         entities.extend(kinds(object).map(|o| Spawn::new(entity, None, o.at, -1)));
     }
@@ -234,6 +242,7 @@ fn level(map: &maps::Compiled) -> Level {
         .collect();
 
     let mut parts = vec![g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)];
+    parts.extend(exits.iter().map(|&l| g.lift(l, slab as i8 + 1)));
     // The door's status lamp over its frame, red once the door is damaged.
     let (w, d) = (140, door.size[1] + 4);
     parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
@@ -262,6 +271,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let Level { entities, enemies, models, kinds, walkers, lamp, parts, scatters, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
+    let exit = map.graph.connectors.iter().filter(|c| c.kind == graph::Kind::Lift && map.graph.openings[c.to].room == map.graph.exit).map(|c| c.start).next();
+    let exit = exit.unwrap_or_default().map(|cm| cm as f32 / 100.);
     let budget = structure::Count::of(&parts);
     let cap = graph::Budget::CAPACITY;
     assert!(budget.solids <= cap.solids, "collision capacity: {} solids", budget.solids);
@@ -324,6 +335,11 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const LIGHT: usize = {lamp};
         /// Where the player's feet start, in gameplay metres.
         pub(super) const SPAWN: [f32; 3] = {spawn:?};
+        /// Whether an island lies outside (src/island.rs), its seed and the
+        /// middle of the exit's sill.
+        pub(super) const ISLAND: bool = {};
+        pub(super) const ISLAND_SEED: u32 = {};
+        pub(super) const EXIT: [f32; 3] = {exit:?};
         /// Where the map's own probes take over from the baked room's.
         #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:?};
@@ -367,6 +383,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         routes.join(", "),
         kinds.len(),
         enemies[..enemies.len() - walkers.len()].iter().map(|e| models[e.model].parts.len()).sum::<usize>() + limbs,
+        map.island.is_some(),
+        map.island.unwrap_or(0),
         -probed[1] as f32 / 100.,
         lamps::source(&[&table]),
         b.room,

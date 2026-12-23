@@ -25,6 +25,7 @@ mod enemy;
 mod entity;
 mod weapon_mesh;
 mod geometry;
+mod island;
 #[allow(dead_code)]
 mod layout {
     include!(concat!(env!("OUT_DIR"), "/layout.rs"));
@@ -109,6 +110,10 @@ struct Door {
     opening: bool,
 }
 
+impl Door {
+    const NEW: Door = Door { lift: 0., opening: false };
+}
+
 // The hand-written level and the map's parts. rooms.rs checks the total.
 const SOLIDS: usize = 256;
 
@@ -126,14 +131,16 @@ struct Mesh {
 
 struct Collision {
     solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/movement.rs
-    support: [Support; 8],  // walkable floors and slopes
+    support: [Support; 9],  // walkable floors and slopes, and the island's ground
     nsupport: usize,
     feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
     contact: [Texel; CW * CH],
     nsolid: usize,
     nfeet: usize,
-    lift: Solid,   // the lift slab at rest, for its solid and reach volumes
-    moving: usize, // index of the slab's solid, SOLIDS while it is destroyed
+    // Per lift door: its slab at rest, for its solid and reach volumes, and the
+    // index of the slab's solid, SOLIDS while it is destroyed.
+    lift: [Solid; DOORS],
+    moving: [usize; DOORS],
 }
 
 struct Lighting {
@@ -186,7 +193,8 @@ impl FrameOutput {
 
 struct State {
     player: Player,
-    door: Door,
+    doors: [Door; DOORS],
+    near: usize, // the one of them that the page draws
     entities: [Entity; entity::MAX], // ENTITIES in play, then unused ones
     mesh: Mesh,
     collision: Collision,
@@ -200,6 +208,7 @@ struct State {
     boost: u32, // ticks of the speed boost left
     health: health::Health,
     enemies: enemy::Enemies,
+    island: island::Island,
     // The feet and the door's lift one tick ago. Frames draw between them and
     // the present, and nothing else reads them.
     before: (Vec3, f32),
@@ -216,10 +225,8 @@ static mut STATE: State = State {
         yaw: 0.,
         pitch: 0.,
     },
-    door: Door {
-        lift: 0.,
-        opening: false,
-    },
+    doors: [Door::NEW; DOORS],
+    near: 0,
     entities: [Entity::NONE; entity::MAX],
     mesh: Mesh {
         verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
@@ -240,14 +247,14 @@ static mut STATE: State = State {
     },
     collision: Collision {
         solid: [[0.; 6]; SOLIDS],
-        support: [[0.; 7]; 8],
+        support: [[0.; 7]; 9],
         nsupport: 0,
         feet: [[0.; 6]; 32],
         contact: [[0; 4]; CW * CH],
         nsolid: 0,
         nfeet: 0,
-        lift: [0.; 6],
-        moving: 0,
+        lift: [[0.; 6]; DOORS],
+        moving: [0; DOORS],
     },
     lighting: Lighting {
         pl: [[0.; 6]; 48],
@@ -289,6 +296,7 @@ static mut STATE: State = State {
     boost: 0,
     health: health::Health::NEW,
     enemies: enemy::Enemies::NEW,
+    island: island::Island::NEW,
     before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
@@ -320,7 +328,8 @@ impl State {
         s.frame.time = 0.;
         s.boost = 0;
         s.health = health::Health::NEW;
-        s.door = Door { lift: 0., opening: false };
+        s.doors = [Door::NEW; DOORS];
+        s.near = 0;
         s.spawn();
         s.enemies.spawn();
         s.model();
@@ -404,9 +413,10 @@ pub extern "C" fn texture_size() -> usize {
 }
 
 // Unspecified sizes use the build default, including large-map diagnostics.
+// `seed` grows another island than the map's, unless it is 0.
 // Returns the vertex count or zero on allocation failure.
 #[unsafe(no_mangle)]
-pub extern "C" fn init(size: i32) -> i32 {
+pub extern "C" fn init(size: i32, seed: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     let side = match size {
@@ -430,6 +440,9 @@ pub extern "C" fn init(size: i32) -> i32 {
     }
     s.lighting.combine([1.; BAKE_PARTS - 1]);
     bake_fill(&mut s.lighting.fill, &s.lighting.level);
+    if ISLAND {
+        s.island.generate(if seed == 0 { ISLAND_SEED } else { seed });
+    }
     s.mesh.nv as i32
 }
 
@@ -487,6 +500,9 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
             PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
             PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
+            PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
+            PTR_ISLAND_CELLS => (&raw mut (*s).island.cells).cast(),
+            PTR_ISLAND_PLANTS => (&raw mut (*s).island.plants).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
             PTR_HEIGHT => (*s).materials.height.ptr(),
@@ -557,7 +573,7 @@ fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_
     let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
     let (rx, rz) = (cy, sy);
     let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
-    let (f, n, far) = (FOCAL, 0.05, 60.);
+    let (f, n, far) = (FOCAL, 0.05, if ISLAND { 5000. } else { 60. });
     let (fa, fb) = if aspect < 1. {
         (f, f * aspect)
     } else {
@@ -745,6 +761,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             + nearest * f[FRAME_VIEW_START + FRAME_ROW_STRIDE * j + 3];
     }
     let hit = match met {
+        Met::Ground => return 0,
         Met::Enemy(i, head) => {
             let (eye, dir) = enemy::ray_of(f);
             let at = [0, 1].map(|k| eye[k] + nearest * dir[k]);
@@ -785,7 +802,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
                 if before == DOOR.hp {
                     let origin = DOOR_ORIGINS + 2 * door;
                     frame[origin] = frame[HIT_X];
-                    frame[origin + 1] = frame[HIT_Y] - if lift { s.door.height() } else { 0. };
+                    frame[origin + 1] = frame[HIT_Y] - if lift { s.doors[0].height() } else { 0. };
                 }
                 frame[DOOR_DAMAGE + door] = cracks(left);
                 if lift {
@@ -829,6 +846,14 @@ pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
+/// The island's drawn cells (0) or its plants (1).
+#[unsafe(no_mangle)]
+pub extern "C" fn island_count(plants: bool) -> usize {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let s = unsafe { &(*(&raw const STATE)).island };
+    if plants { s.nplants } else { s.ncells }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn mesh_count() -> usize {
     unsafe { (*(&raw const STATE)).mesh.nv }
@@ -840,8 +865,8 @@ pub extern "C" fn interact(at: f64) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     // A damaged lift is stuck.
-    if s.entities[LIFT].hp == DOOR.hp && !s.health.dead() {
-        s.door.interact(&s.player, &s.collision.lift);
+    if s.entities[LIFTS[s.near]].hp == DOOR.hp && !s.health.dead() {
+        s.doors[s.near].interact(&s.player, &s.collision.lift[s.near]);
     }
 }
 
@@ -896,7 +921,7 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     s.player.vz = 0.;
     s.player.airborne = false;
     s.player.yaw = 0.;
-    s.before = (s.player.pos, s.door.lift);
+    s.before = (s.player.pos, s.doors[s.near].lift);
     s.collision.nsolid as i32
 }
 
@@ -932,7 +957,12 @@ impl State {
             s.lighting.combine([1.; BAKE_PARTS - 1]);
             return s.report(WORLD_CHANGES, LIFT_MOVED | WORLD_REBUILT | PROBES_CHANGED | CONTACT_CHANGED | RESTARTED);
         }
-        s.before = (s.player.pos, s.door.lift);
+        // The page draws one lift: the nearer. Nobody sees both.
+        if ISLAND {
+            s.near = (2. * s.player.pos[1] > EXIT[1]) as usize;
+            s.frame.values[DOOR_DAMAGE] = cracks(s.entities[LIFTS[s.near]].hp);
+        }
+        s.before = (s.player.pos, s.doors[s.near].lift);
         let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
         let (strafe, fwd) = if s.health.dead() { (0., 0.) } else { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) };
         let l = strafe * strafe + fwd * fwd;
@@ -941,18 +971,27 @@ impl State {
         s.boost = s.boost.saturating_sub(1);
         let k = speed * DT / if l > 1. { sqr(l) } else { 1. };
         // Reverse if someone enters the closing door's travel.
-        if s.entities[LIFT].hp == DOOR.hp {
-            s.door.advance(&s.player, &s.collision.lift);
-        }
-        // The slab's solid rises with it before the move, so the body passes
-        // once the underside clears its head.
-        let lift = s.door.height();
         let c = &mut s.collision;
-        if c.moving < c.nsolid {
-            let r = c.lift;
-            c.solid[c.moving] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
+        for (i, door) in s.doors.iter_mut().enumerate() {
+            let r = c.lift[i];
+            if s.entities[LIFTS[i]].hp == DOOR.hp {
+                door.advance(&s.player, &r);
+            }
+            // The slab's solid rises with it before the move, so the body passes
+            // once the underside clears its head.
+            let lift = door.height();
+            if c.moving[i] < c.nsolid {
+                c.solid[c.moving[i]] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
+            }
         }
-        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k], DT);
+        let mut d = [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k];
+        if ISLAND {
+            // The ground where the step ends, as one more level support.
+            let [x, y, _] = s.player.pos;
+            let z = s.island.tread(s.player.pos, &mut d);
+            c.support[c.nsupport] = [x - 1., y - 1., x + 1., y + 1., z, z, 0.];
+        }
+        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport + ISLAND as usize], d, DT);
         for id in 0..TARGETS {
             let e = &mut s.entities[id];
             if e.state != 0 || !s.player.touches_pickup(e.at) {
@@ -1005,7 +1044,7 @@ pub extern "C" fn pose(x: f32, z: f32, yaw: f32, pitch: f32, feet: f32) {
     s.player.pos = [x, -z, feet];
     s.player.yaw = yaw;
     s.player.pitch = pitch;
-    s.before = (s.player.pos, s.door.lift);
+    s.before = (s.player.pos, s.doors[s.near].lift);
 }
 
 /// Bring the game to `now` and write what to draw then to ptr(PTR_FRAME):
@@ -1041,7 +1080,7 @@ impl State {
         s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
         let forward = [view[3], view[7], view[11]];
         let t = if cfg!(feature = "diagnostics") { 0. } else { (now / 1000.) as f32 };
-        let lift = gameplay::raised(between(s.before.1, s.door.lift));
+        let lift = gameplay::raised(between(s.before.1, s.doors[s.near].lift));
         if s.frame.values[DOOR_HEIGHT] != lift {
             s.frame.values[DOOR_HEIGHT] = lift;
             s.report(WORLD_CHANGES, LIFT_MOVED);
@@ -1050,9 +1089,9 @@ impl State {
         s.frame.values[HEALTH] = s.health.left() as f32;
         s.frame.values[SHIELD] = s.health.shield();
         s.frame.values[DOWN] = sinking;
-        s.frame.values[DOOR_ACTION] = if s.entities[LIFT].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift) {
+        s.frame.values[DOOR_ACTION] = if s.entities[LIFTS[s.near]].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift[s.near]) {
             0.
-        } else if s.door.opening {
+        } else if s.doors[s.near].opening {
             -1.
         } else {
             1.

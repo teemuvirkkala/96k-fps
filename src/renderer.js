@@ -1,13 +1,14 @@
 import {createMaterials, workerProducer} from './refine.js';
 import {boltRadius} from './bolt.js';
+import {createIsland} from './island.js';
 import {createPostPass, drawVisible, resolveScene} from './render.js';
-/* global DIAGNOSTICS */
+/* global ISLAND, DIAGNOSTICS */
 
 // Programs, textures, targets and passes. It reads Wasm memory M at the
 // addresses ptr gives, and the frame F that Rust wrote there; game.js makes
 // every call into gameplay. programs come from startPrograms, already checked.
 // n is the mesh's vertex count, side the maps' size.
-export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage) {
+export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage, plants) {
   const {rooms, shadow: Q, post: O, bolt: plasma, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q');
   // Both room programs take every uniform: u finds the two locations of one, and
   // both(fn) calls fn(i) with program i in use.
@@ -103,6 +104,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   sampler('probes', 11);
   const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_COUNT * 3);
 
+  const island = ISLAND && createIsland(gl, programs.island, M, ptr, plants);
   stage('Uploads');
   // Shadow maps: one depth layer per light slot, sampled with hardware comparison.
   // The light's projection mirrors the image, so back-face culling keeps the
@@ -259,6 +261,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
           gl.uniform4f(vapor[p], 0, 0, 0, 0);
         }
       });
+      if (ISLAND) island(F, view, hdr);
       if (projectiles.length || age < 1 || glass.length) {
         gl.useProgram(plasma);
         gl.uniformMatrix4fv(pv, false, view);

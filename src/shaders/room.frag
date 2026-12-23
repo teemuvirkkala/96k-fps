@@ -296,8 +296,9 @@ void main() {
   c += PLASMA_IDLE * J.w / (1. + 55. * dot(hit, hit));
   // Distance haze: a dim tint that takes a quarter of the
   // colour at the far end of the 24 m corridor. Linear, before exposure.
-  mediump float haze = 1. - exp(-.012 * length(E.xyz - P));
-  c = mix(c, vec3(.004, .025, .032), haze);
+  // From outside it is the island's.
+  mediump float day = outside(E.z), haze = 1. - exp(mix(-.012, -.0012, day) * length(E.xyz - P));
+  c = mix(c, mix(vec3(.004, .025, .032), vec3(.35, .4, .43), day), haze);
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
   // colour. Its alpha is 0 there, which marks the world: see gun.frag.
   if (X < .5) c = display(c);

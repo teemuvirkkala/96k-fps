@@ -45,12 +45,12 @@ fn walls_from_level_data_keep_the_player_inside() {
     // Breach the door so the walk reaches the first bay and the terminal.
     s.raze(1 << crate::FIXED_DOOR);
     s.rebuild();
-    let open = s.collision.lift;
+    let open = s.collision.lift[0];
     let (mut seed, mut far) = (7u32, 0f32);
     for raised in [0., 3.94] {
         // The lift's solid at rest, then raised with the slab.
         let c = &mut s.collision;
-        c.solid[c.moving] = [open[0], open[1], open[2] + raised, open[3], open[4], open[5] + raised];
+        c.solid[c.moving[0]] = [open[0], open[1], open[2] + raised, open[3], open[4], open[5] + raised];
         let mut p = Player { pos: [0., -10., 0.], vz: 0., airborne: false, yaw: 0., pitch: 0. };
         let mut dir = [0., 1.];
         for i in 0..60000 {

@@ -1,4 +1,4 @@
-/* global GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
+/* global GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, IV, IF, ISLAND, DIAGNOSTICS */
 
 // Starts every program without waiting for one, so that the driver compiles them
 // side by side and while Wasm generates the level. Asking anything about a
@@ -28,6 +28,8 @@ export function startPrograms(gl) {
     shadow: start(SV, SF),
     post: start(PV, PF),
     bolt: start(BV, BF),
+    // Ground, plants, sea and sky.
+    island: ISLAND ? [0, 1, 2, 3].map((part) => start(IV.replace('PART 0', 'PART ' + part), IF.replace('PART 0', 'PART ' + part))) : [],
   };
   // Without this the browser may hold the work back until the first question.
   gl.flush();
