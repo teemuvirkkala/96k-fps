@@ -129,9 +129,27 @@ fn walkers_come_last_and_share_their_kind() {
     assert_eq!((t.kinds.len(), t.walkers[0].0, t.walkers[1].0), (1, 0, 0));
     assert!(t.walkers[0].1.is_empty() && t.walkers[1].1.len() > 10);
     let g = generate(&map);
-    assert_eq!(g.walkers, entity::LIMBS[0] + 2 * (entity::LIMBS[1] + entity::LIMBS[2]));
-    assert!(g.source.contains("ENEMY_PARTS: usize = 14;") && g.source.contains("WALKER_PARTS: usize = 10;"));
-    assert_eq!(generate(&self::map("level")).walkers, 0);
+    assert_eq!(g.enemies, 1656 + entity::LIMBS[0] + 2 * (entity::LIMBS[1] + entity::LIMBS[2]));
+    assert!(g.source.contains("ENEMY_PARTS: usize = 14;") && g.source.contains("WALKER_VERTEX: usize = 1656;"));
+    assert_eq!(generate(&self::map("level")).enemies, 1656);
+}
+
+#[test]
+fn enemies_that_look_alike_share_a_model() {
+    let mut map = map("level");
+    let first = map.objects.iter().position(|o| o.look.is_some()).unwrap();
+    let (mut tough, mut slim) = (map.objects[first].clone(), map.objects[first].clone());
+    tough.enemy.as_mut().unwrap().hp = 90;
+    let look = slim.look.as_mut().unwrap();
+    look.shapes.truncate(8);
+    look.parts.truncate(1);
+    look.parts[0].vertices = 72;
+    map.objects.extend([slim, tough]);
+    let t = level(&map);
+    assert_eq!((t.models.len(), t.enemies.iter().map(|e| (e.model, e.recipe.hp)).collect::<Vec<_>>()), (2, vec![(0, 45), (1, 45), (0, 90)]));
+    let g = generate(&map);
+    assert_eq!(g.enemies, 1656 + 72);
+    assert!(g.source.contains("ENEMY_PARTS: usize = 9;") && g.source.contains("Model { first: 1656, shapes: "));
 }
 
 #[test]

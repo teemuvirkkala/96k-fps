@@ -124,8 +124,9 @@ a HUD, and at 0 HP the level starts again in place ([ADR-0089](../adr/0089-diege
 
 Enemies are recipes in `assets/enemies` that maps place. Rust decides what they do and
 simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
-hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). The
-cable crawler is the first. Enemies with legs can walk a route through several rooms and over stairs
+hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). A recipe
+also holds the enemy's shapes, parts, poses and driving, so another machine with the same behaviour
+needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. Enemies with legs can walk a route through several rooms and over stairs
 ([ADR-0093](../adr/0093-walkers.md)), but no level has one yet.
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the

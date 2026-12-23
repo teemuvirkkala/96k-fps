@@ -88,16 +88,17 @@
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
-| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed |
+| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 5 begun by ADR-0097 |
 | [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
-| [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
+| [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype, recipes amended by ADR-0097; not checked on a real phone |
 | [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; confirmed on a phone by ADR-0096 |
 | [ADR-0092](0092-scatter-runs.md) | Store a scatter as a run once that saves bytes | Accepted; no level uses it yet |
 | [ADR-0093](0093-walkers.md) | Walk on legs that are only drawn | Accepted for the prototype; not checked on a real phone |
 | [ADR-0094](0094-recipe-fitting.md) | Fit recipes to a target as an aid, not an author | Accepted |
 | [ADR-0095](0095-frame-rate-target.md) | Aim for 60 fps on a phone | Accepted; not met yet |
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
+| [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
 
 ## Rules
 

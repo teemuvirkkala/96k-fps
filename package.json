@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.51.2-alpha",
+  "version": "0.52.1-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -11,6 +11,7 @@
     "preview:sample": "node tools/preview-sample.mjs",
     "fit": "node tools/fit.mjs",
     "compare-size": "node tools/compare-size.mjs",
+    "compare-level": "node tools/compare-level.mjs",
     "asset-size": "node tools/asset-size.mjs",
     "maps": "node tools/maps.mjs",
     "plan": "node tools/terminal-plan.mjs",

@@ -9,9 +9,9 @@ pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 
 use entity::Kind::*;
-use entity::{Enemy, Gait, Recipe, Spawn, Walker};
-#[allow(unused_imports)] // Only a level with walkers has legs.
-use entity::Leg;
+use entity::{Enemy, Gait, Model, Recipe, Spawn, Walker};
+#[allow(unused_imports)] // Not every level has enemies, and with legs.
+use entity::{Joint, Leg};
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 

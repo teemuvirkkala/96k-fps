@@ -85,6 +85,71 @@ pub struct Recipe {
     /// Ticks it stands still after a charge, and until it gives up looking.
     pub recover: u32,
     pub forget: u32,
+    /// The most it can accelerate or brake, in m/s², and turn, in rad/s.
+    pub grip: f32,
+    pub turn: f32,
+    /// The share of its speed that a collision gives back, and the friction of
+    /// its sides along what it hits.
+    pub bounce: f32,
+    pub scrape: f32,
+    /// A bolt changes its speed by this times the root of the bolt's damage.
+    pub push: f32,
+}
+
+/// The states of an enemy as recipes name them, in the order of `Mode` in
+/// src/enemy.rs.
+pub const STATES: [&str; 6] = ["repair", "search", "warning", "charge", "recover", "dead"];
+
+/// A row of a model (#277): the operator, plus TWIN for a mirror image on the
+/// left, plus COPY for each copy around the part's joint; then the material;
+/// then lengths in centimetres right, ahead and up. HULL is a block between two
+/// level rectangles: x0, x1, y0, y1 and z of the bottom and of the top. DRUM is
+/// a cylinder across, given by the box around it. BLOCK is a hull with vertical
+/// sides and lengths in half centimetres.
+pub type Shape = [i8; 12];
+pub const HULL: i8 = 0;
+pub const DRUM: i8 = 1;
+pub const BLOCK: i8 = 2;
+pub const TWIN: i8 = 4;
+pub const COPY: i8 = 8;
+
+/// Vertices that a row makes.
+pub fn vertices(row: &Shape) -> usize {
+    let one = if row[0] % TWIN == DRUM { DRUM_VERTICES } else { 36 };
+    one * (row[0].max(0) / COPY) as usize * if row[0] & TWIN != 0 { 2 } else { 1 }
+}
+
+/// What turns a part about its joint, as recipes name it.
+pub const MOTIONS: [&str; 4] = ["fixed", "lamp", "arm", "spin"];
+/// Parts a model may have.
+pub const MAX_PARTS: usize = 8;
+
+/// A part of a model.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Joint {
+    /// Where it turns, in centimetres right, ahead and up of the origin of the
+    /// part it is on: 0 for the body, else that part's number from 1.
+    pub at: [i8; 3],
+    pub on: u8,
+    /// Its place in MOTIONS.
+    pub moves: u8,
+    pub vertices: u16,
+}
+
+/// The angles of the lamp and the arm in radians, the blade's speed in rad/s,
+/// the lamp's glow and how red it is.
+pub type Pose = [f32; 5];
+
+/// How a kind of enemy without legs looks, from its recipe.
+#[derive(Clone, Copy)]
+pub struct Model<'a> {
+    /// Its first vertex in the buffer that all models share.
+    pub first: usize,
+    /// In the order of the parts they belong to.
+    pub shapes: &'a [Shape],
+    pub parts: &'a [Joint],
+    /// One for each of STATES.
+    pub poses: [Pose; STATES.len()],
 }
 
 /// An enemy as the host places it, in gameplay metres.
@@ -97,6 +162,8 @@ pub struct Enemy {
     /// walker's has no bounds.
     pub room: [f32; 6],
     pub recipe: Recipe,
+    /// Its row in `MODELS`. A walker has none.
+    pub model: usize,
 }
 
 /// Legs an enemy may have.
@@ -126,9 +193,9 @@ pub struct Gait {
 
 /// Radius of a foot, whose middle the lower limb ends in, in centimetres.
 pub const FOOT: i32 = 5;
-const DRUM: usize = 6 * (PIPE_SIDES + 2 * PIPE_CAP) as usize;
+pub const DRUM_VERTICES: usize = 6 * (PIPE_SIDES + 2 * PIPE_CAP) as usize;
 /// Vertices of a walker's body, upper limb and lower limb (src/walker.rs).
-pub const LIMBS: [usize; 3] = [4 * 36, 36 + DRUM, 36 + 2 * DRUM];
+pub const LIMBS: [usize; 3] = [4 * 36, 36 + DRUM_VERTICES, 36 + 2 * DRUM_VERTICES];
 
 /// A walker of the level: its row in `WALKER_KINDS`, and the points it passes, again
 /// and again. None if it stands.

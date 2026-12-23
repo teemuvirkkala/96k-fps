@@ -10,7 +10,7 @@ fn strider() -> (Enemy, Gait, Vec<[f32; 2]>) {
     let o = map.objects.iter().find(|o| o.id == "strider").unwrap();
     let (r, g) = (o.enemy.unwrap(), o.gait.unwrap());
     let recipe = entity::Recipe { size: r.size, hp: r.hp, armor: r.armor, sensor_at: r.sensor_at, sensor_size: r.sensor_size, sensor_armor: r.sensor_armor, ..E.recipe };
-    let e = Enemy { at: o.at.map(|cm| cm as f32 / 100.), turn: 0, room: [-1e4, -1e4, -1e4, 1e4, 1e4, 1e4], recipe };
+    let e = Enemy { at: o.at.map(|cm| cm as f32 / 100.), turn: 0, room: [-1e4, -1e4, -1e4, 1e4, 1e4, 1e4], recipe, model: 0 };
     let legs = g.legs.map(|l| entity::Leg { hip: l.hip, upper: l.upper, lower: l.lower, group: l.group });
     let gait = Gait { legs, count: g.count, speed: g.speed, trigger: g.trigger, height: g.height, ticks: g.ticks };
     (e, gait, o.route.iter().map(|p| p.map(|cm| cm as f32 / 100.)).collect())

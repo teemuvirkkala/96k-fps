@@ -15,6 +15,9 @@ simd = []
 # Development only: load a compiled map's structural records in place of the
 # level, so tests walk it through `frame` (#155). Never in the page.
 map-walk = []
+# Development only: the level's solids and supports, for tools/compare-level.mjs
+# (#264). Never in the page.
+level-data = []
 
 [lib]
 crate-type = ["cdylib"]

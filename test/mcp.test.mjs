@@ -9,13 +9,14 @@ import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {inflateSync} from 'node:zlib';
-import {drive, layout} from './frame.mjs';
+import {drive, layout, starter} from './frame.mjs';
+import {MITE} from './mite.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS} from '../tools/operators.mjs';
-import {MARKS, VIEWS, materialPicture} from '../tools/picture.mjs';
+import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
-import {compileWeapon, mapRecords, previewMap, previewWasm} from '../tools/preview.mjs';
+import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
 
 const PLATE = {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2}, NORMAL = {op: 'normal', in: 'plate', strength: 12};
 const EXAMPLE = [PLATE, {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]}, NORMAL];
@@ -111,7 +112,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_map', 'check_maps']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -217,6 +218,9 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
   }
 
+  // This copy has no history. test/compare-level.test.mjs compares in one that has.
+  assert.equal((await call('compare_level', {})).error, 'compare_level needs a git clone');
+
   // Maps that are not saved: the service bay 50 cm north, behind a longer corridor.
   const mapDocument = path => JSON.parse(readFileSync(join(cwd, `assets/maps/${path}.json`)));
   const wasm = () => createHash('sha256').update(readFileSync(join(cwd, 'target/wasm32-unknown-unknown/release/game.wasm'))).digest('hex');
@@ -311,6 +315,74 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.ok(material.pictures[0].equals(first.pictures[0]));
 });
 
+test('an enemy recipe has a picture in every state, and the maps can try it', async t => {
+  // In the repository itself, where previews may write to target/ alone.
+  const folders = ['assets', 'src', 'tools'], state = () => folders.map(snapshot), before = state();
+  const {call} = connect(t, '.');
+  const show = args => call('preview_enemy', args);
+  const recipe = change => {
+    const crawler = JSON.parse(readFileSync('assets/enemies/crawler.json'));
+    change?.(crawler);
+    return crawler;
+  };
+  const same = await show({enemy: 'crawler'});
+  assert.deepEqual([same.error, same.texts], [undefined, ['1,656 vertices in 4 parts, 390 bytes for the model']]);
+  // The build is done, so nothing below may need another.
+  const previews = () => readdirSync('target/preview').map(file => [file, statSync(join('target/preview', file)).mtimeMs]), cached = previews();
+  const poses = await Promise.all(STATES.map(state => show({enemy: 'crawler', state})));
+  assert.ok(poses[0].pictures[0].equals(same.pictures[0]), 'the same picture every time, at rest by default');
+  assert.equal(new Set(poses.map(({pictures}) => pictures[0].toString('base64'))).size, STATES.length);
+  const front = read((await show({enemy: 'crawler', state: 'warning', view: 'front'})).pictures[0]);
+  let red = 0;
+  for (let y = 0; y < front.height; y += 16) for (let x = 0; x < front.width; x += 16) {
+    const [r, g, b] = front.pixel(x, y);
+    red += r > 240 && g < 90 && b < 90;
+  }
+  assert.ok(red > 50, `the lamp is lit red in ${red} places`);
+
+  // Changed, new and walking enemies.
+  const [raised, mite, strider, dead] = await Promise.all([
+    show({enemy: 'crawler', source: recipe(r => r.poses.repair.arm += 20)}), show({enemy: 'mite', state: 'charge', source: MITE}),
+    show({enemy: 'strider'}), show({enemy: 'strider', state: 'dead'})]);
+  assert.equal(raised.texts[0], same.texts[0]);
+  assert.ok(!raised.pictures[0].equals(same.pictures[0]));
+  assert.match(mite.texts[0], /^360 vertices in 3 parts, \d+ bytes for the model$/);
+  assert.match(strider.texts[0], /^936 vertices in \d+ parts, 77 bytes for the model$/);
+  assert.ok(!strider.pictures[0].equals(dead.pictures[0]));
+  assert.ok((await show({enemy: 'crawler'})).pictures[0].equals(same.pictures[0]), 'a tried change does not stay');
+
+  // Mistakes name the file and the field.
+  const bent = recipe(r => r.shapes[0].top = [0, 0, 0]);
+  for (const [args, message] of [
+    [{}, 'enemy: missing'],
+    [{enemy: 'spider'}, 'enemy: unknown "spider", must be one of crawler, strider'],
+    [{enemy: '../x', source: MITE}, 'enemy: "../x" is not an ID'],
+    [{enemy: 'crawler', state: 'asleep'}, `state: is "asleep", must be one of ${STATES.join(', ')}`],
+    [{enemy: 'strider', state: 'warning'}, 'state: strider has legs and only walks, must be one of repair, dead'],
+    [{enemy: 'crawler', source: bent}, /^assets\/enemies\/crawler\.json: shapes\[0\]\.top: /],
+    [{enemy: 'crawler', source: recipe(r => r.parts[1].at = [0, 0, 900])}, /^assets\/enemies\/crawler\.json: parts\[1\]\.at/],
+    [{enemy: 'crawler', source: recipe(r => delete r.poses.dead)}, /^assets\/enemies\/crawler\.json: poses\.dead/],
+    [{enemy: 'mite', source: recipe()}, /^assets\/enemies\/mite\.json: id: /],
+  ]) {
+    const {error} = await show(args);
+    typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
+  }
+  // One that only a map refuses still has a picture: a route is for legs.
+  const {texts: [lost], pictures} = await show({enemy: 'strider', source: recipe(r => r.id = 'strider')});
+  assert.match(lost, /^1,656 vertices .*\nThe maps refuse it:\nassets\/maps\/walker\.json: .*route/);
+  assert.ok(pictures[0].equals(same.pictures[0]));
+
+  const maps = source => call('check_maps', {map: 'level', source});
+  const [plain, tried, refused] = await Promise.all([maps({}),
+    maps({'enemies/crawler': recipe(r => r.poses.dead.lamp = 0), 'enemies/mite': MITE}), maps({'enemies/crawler': bent})]);
+  assert.match(plain.texts[0], /^level: /);
+  assert.deepEqual(tried, plain);
+  assert.match(refused.error ?? '', /^assets\/enemies\/crawler\.json: shapes\[0\]\.top: /);
+  assert.match((await maps({'enemies/../x': MITE})).error, /^source: unknown document "enemies\/\.\.\/x", must be one of .*enemies\/crawler, enemies\/strider/);
+  assert.deepEqual(previews(), cached, 'a changed recipe needs no Wasm build');
+  assert.deepEqual(state(), before, 'no tool writes outside target/');
+});
+
 test('previews hold the texels and vertices that the page generates', async () => {
   const page = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -330,6 +402,15 @@ test('previews hold the texels and vertices that the page generates', async () =
     assert.equal(page.weapon_generate(slot), count);
     assert.ok(pageBytes(page.weapon_ptr(), count * 28).equals(Buffer.from(vertices.buffer)), weapon);
   }
+  // The crawler is the level's first enemy, so its vertices come first.
+  const w = starter(new WebAssembly.Module(readFileSync('dist/game.wasm')))(256), {mesh} = previewEnemy({enemy: 'crawler', state: 'warning'});
+  assert.equal(mesh.stride, layout.VERTEX_STRIDE);
+  assert.ok(Buffer.from(w.memory.buffer, w.ptr(layout.PTR_ENEMY_MESH), mesh.vertices.byteLength).equals(Buffer.from(mesh.vertices.buffer)), 'crawler');
+  // It is drawn as the recipe says, at the first pulse: the lamp level and lit red.
+  const lamp = mesh.rows.subarray(16, 32), {warning} = JSON.parse(readFileSync('assets/enemies/crawler.json')).poses;
+  assert.ok(Math.abs(Math.asin(-lamp[7]) * 180 / Math.PI - warning.lamp) < .1);
+  assert.deepEqual([...lamp.subarray(14)].map(v => Math.round(v * 100)), [100, warning.red]);
+  assert.deepEqual(JSON.parse(/ STATES: \[&str; \d+\] = (\[[^\]]+\])/.exec(readFileSync('src/entity.rs', 'utf8'))[1]), STATES);
 });
 
 // The page adds what rooms.rs makes for it alone: the lift's slab, the door with

@@ -46,6 +46,19 @@ export function createPreviewWasm(instance) {
     return {vertices, count, stride, compiledBytes: length};
   }
 
+  // bytes: a record of src/maps.rs. state: its place in STATES. Returns the
+  // vertices about each part's own origin, and per part 16 numbers: the columns
+  // of its transform, its first vertex, vertices, glow and redness.
+  function previewEnemy(bytes, state = 0) {
+    const length = stage(bytes);
+    const parts = wasm.preview_enemy(length, state);
+    if (parts < 0) throw Object.assign(new Error(`enemy preview failed with status ${parts}`), {status: parts});
+    const rows = new Float32Array(wasm.memory.buffer, wasm.preview_enemy_rows(), parts * 16).slice();
+    const count = rows.at(-4) + rows.at(-3), stride = wasm.preview_enemy_stride();
+    const vertices = new Float32Array(wasm.memory.buffer, wasm.preview_enemy_output(), count * stride).slice();
+    return {vertices, count, stride, rows, compiledBytes: length};
+  }
+
   // records: structural records of 17 numbers each, one after the other, as
   // build.rs writes them to <id>.parts.
   function previewMap(records) {
@@ -56,5 +69,5 @@ export function createPreviewWasm(instance) {
     return {vertices: new Float32Array(wasm.memory.buffer, wasm.preview_map_output(), count * stride).slice(), count, stride};
   }
 
-  return {previewMaterial, previewWeapon, previewMap};
+  return {previewMaterial, previewWeapon, previewEnemy, previewMap};
 }

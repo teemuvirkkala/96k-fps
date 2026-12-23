@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {budget, compileMaps, section} from './maps.mjs';
 import {LAYERS} from './operators.mjs';
-import {mapPicture, materialPicture, weaponPicture} from './picture.mjs';
+import {STATES, enemyPicture, mapPicture, materialPicture, weaponPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
@@ -109,12 +109,58 @@ export async function previewWeapon({weapon, view, source}) {
   return {mesh, weapons, bytes: bytes.length, picture: weaponPicture(mesh, finishes, view)};
 }
 
+// The map compiler's output, or its error.
+function compiled(draft) {
+  try {
+    return {built: compileMaps(root, 'pipe', draft)};
+  } catch (error) {
+    return {error: cargoError(error)};
+  }
+}
+
+// Runs the map compiler on a copy of its sources and gives use() the folder that
+// holds it, with the output and the error if there was one. documents: by path
+// under assets, without .json.
+function compileDraft(documents, use) {
+  mkdirSync(join(root, 'target'), {recursive: true});
+  const folder = mkdtempSync(join(root, 'target/map-source-')), draft = join(folder, 'maps');
+  try {
+    // The compiler reads the enemies' recipes from the folder next to the maps.
+    for (const name of ['maps', 'enemies']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
+    for (const [id, document] of Object.entries(documents)) writeFileSync(join(folder, id + '.json'), JSON.stringify(document));
+    return use({draft, ...compiled(draft)});
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
+  }
+}
+
+const ENEMY = /^[a-z][a-z0-9_-]{0,31}$/;
+const enemies = () => readdirSync(join(root, 'assets/enemies')).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
+
+// source: a whole recipe that stands in for assets/enemies/<enemy>.json, or a new
+// one. The game's own compiler checks it. If only a map refuses the result, such as
+// for its size, `refused` says why.
+export function previewEnemy({enemy, state = 'repair', view, source}) {
+  if (source ? !ENEMY.test(enemy) : !enemies().includes(enemy))
+    throw new Error(source ? `enemy: ${JSON.stringify(enemy)} is not an ID` : `enemy: unknown ${JSON.stringify(enemy)}, must be one of ${enemies().join(', ')}`);
+  const {bytes, refused} = compileDraft(source ? {['enemies/' + enemy]: source} : {}, ({draft, error}) => {
+    const file = join(draft, enemy + '.enemy');
+    if (!existsSync(file)) throw error;
+    return {bytes: readFileSync(file), refused: error?.message};
+  });
+  const recipe = source ?? JSON.parse(readFileSync(join(root, 'assets/enemies', enemy + '.json'), 'utf8'));
+  if (recipe.legs && !['repair', 'dead'].includes(state)) throw new Error(`state: ${enemy} has legs and only walks, must be one of repair, dead`);
+  const mesh = load().previewEnemy(bytes, STATES.indexOf(state));
+  return {mesh, bytes: bytes.length, refused, picture: enemyPicture(mesh, recipe, view)};
+}
+
 // The folder of each list in assets/maps/catalog.json.
 const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 
 // Compiles every map and returns each listing by its map's id, or that of `map`
 // alone. source: whole documents by path without .json that stand in for those in
-// assets/maps. A new one must be in the source's catalog.
+// assets/maps, where a new one must be in the source's catalog, or for
+// assets/enemies as enemies/<id>, where a new one just counts.
 function compileListings(map, source) {
   const from = join(root, 'assets/maps'), ids = Object.keys(source);
   const known = readdirSync(from, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
@@ -122,28 +168,19 @@ function compileListings(map, source) {
     const names = source.catalog?.[list];
     if (Array.isArray(names)) known.push(...names.filter(name => /^[\w-]+$/.test(name)).map(name => folder + name).filter(id => !known.includes(id)));
   }
-  const stray = ids.find(id => !known.includes(id));
+  const recipes = enemies().map(id => 'enemies/' + id);
+  known.push(...recipes);
+  known.sort();
+  const isEnemy = id => id.startsWith('enemies/') && ENEMY.test(id.slice(8));
+  const stray = ids.find(id => !known.includes(id) && !isEnemy(id));
   if (stray !== undefined) throw new Error(`source: unknown document ${JSON.stringify(stray)}, must be one of ${known.join(', ')}`);
-  let folder, draft, built;
-  try {
-    if (ids.length) {
-      mkdirSync(join(root, 'target'), {recursive: true});
-      // The compiler reads the enemies' recipes from the folder next to the maps.
-      folder = mkdtempSync(join(root, 'target/map-source-'));
-      draft = join(folder, 'maps');
-      for (const name of ['maps', 'enemies']) cpSync(join(root, 'assets', name), join(folder, name), {recursive: true});
-      for (const id of ids) writeFileSync(join(draft, id + '.json'), JSON.stringify(source[id]));
-    }
-    try {
-      built = compileMaps(root, 'pipe', draft);
-    } catch (error) {
-      throw cargoError(error);
-    }
+  const report = ({built, error}) => {
+    if (error) throw error;
     if (map !== undefined && !built.maps.includes(map)) throw new Error(`map: unknown ${JSON.stringify(map)}, must be one of ${built.maps.join(', ')}`);
     return new Map(built.maps.filter(id => map === undefined || id === map).map(id => [id, readFileSync(join(built.out_dir, id + '.txt'), 'utf8')]));
-  } finally {
-    if (folder) rmSync(folder, {recursive: true, force: true});
-  }
+  };
+  if (ids.length) return compileDraft(Object.fromEntries(ids.map(id => [isEnemy(id) ? id : 'maps/' + id, source[id]])), report);
+  return report(compiled());
 }
 
 // The budget of every map, or of `map` alone with the `sections` of its listing.
