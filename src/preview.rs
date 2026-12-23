@@ -59,7 +59,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
         let registers = match op {
             materials::MIX => 4,
             materials::ADD | materials::MUL => 3,
-            materials::SB | materials::PAINT | materials::TO | materials::WARP => 2,
+            materials::SB | materials::PAINT | materials::TO | materials::WARP | materials::BLUR => 2,
             _ => 1,
         };
         // tools/operators.mjs names these limits for authors.
@@ -68,6 +68,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             _ if k < registers => 0..=7,
             (materials::NOISE | materials::CELLS | materials::DOTS, 1) | (materials::BRICK, 1 | 2) => 1..=128,
             (materials::NOISE, 2) => 1..=8,
+            (materials::BLUR, 2) => 0..=4,
             (materials::CELLS, 2) => 0..=2,
             (materials::BRICK, 6) => 0..=1,
             _ => 0..=255,

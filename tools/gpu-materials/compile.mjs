@@ -29,9 +29,9 @@
 //     neighbours too (no intermediate target).
 
 const END = 0, NOISE = 1, CELLS = 2, BRICK = 3, ADD = 4, MUL = 5, MIX = 6, SB = 7, COLOR = 8, PAINT = 9,
-  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RELIEF = 18, WARP = 19;
-export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RELIEF, WARP};
-export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3];
+  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RELIEF = 18, WARP = 19, BLUR = 20;
+export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RELIEF, WARP, BLUR};
+export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3];
 const NAMES = Object.fromEntries(Object.entries(OPCODES).map(([k, v]) => [v, k]));
 const RECIPE_SIZE = 256;
 const f32 = Math.fround;
@@ -39,7 +39,7 @@ const i8 = (b) => b << 24 >> 24;
 
 // Decodes the program into instructions with the operand array a[0..8] that
 // run() builds (bytes past the end read as zeros). Throws on what the GPU
-// prototype does not cover: RELIEF (per-layer code), the wall layers' memo
+// prototype does not cover: RELIEF (per-layer code), BLUR (other texels), the wall layers' memo
 // and panel tweaks (m >= 8, m == 1), registers read before any write (Rust
 // keeps them from the previous layer), and more than one NORMAL.
 export function decode(bytes, layer = 0) {
@@ -54,6 +54,7 @@ export function decode(bytes, layer = 0) {
     const op = bytes[pc];
     if (op >= PARAM_COUNT.length) throw new Error(`invalid opcode ${op} at byte ${pc}`);
     if (op == RELIEF) throw new Error('RELIEF is not supported on the GPU prototype');
+    if (op == BLUR) throw new Error('BLUR is not supported on the GPU prototype');
     if (pc + PARAM_COUNT[op] >= bytes.length) throw new Error(`truncated ${NAMES[op]} at byte ${pc}`);
     const a = Array.from({length: 8}, (_, k) => bytes[pc + 1 + k] ?? 0);
     const d = a[0] & 7;

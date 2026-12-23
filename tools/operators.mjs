@@ -20,6 +20,10 @@ const op = (code, result, inputs, params, about) => ({code, result, inputs, para
   operands: [...result === 'new' ? ['id'] : [], ...inputs].map(name => ({name, min: 0, max: 7}))
     .concat(params.flatMap(({name, min, max, anyByte, size}) => Array(size).fill(anyByte ? {name, min: 0, max: 255} : {name, min, max})))});
 
+// How far the blurs of one material may reach together, in 1/256 tile. A 2048² map is made
+// in bands, and a reach of 4 doubles the rows that each band needs (src/encode.rs).
+export const MAX_BLUR = 4;
+
 export const OPERATORS = {
   noise: op(1, 'new', [], [whole('cells', 1, 128), whole('octaves', 1, 8), whole('seed')], 'Tileable value noise from 0 to 1.'),
   cells: op(2, 'new', [], [whole('cells', 1, 128), whole('mode', 0, 2, '0 distance to the nearest point, 1 distance to the cell edge, 2 cell id'), whole('seed')],
@@ -44,6 +48,8 @@ export const OPERATORS = {
   to: op(17, 'changed', ['in', 'mask'], [roughness], 'Moves the gloss in in towards the gloss of a roughness where mask is 1.'),
   relief: op(18, 'changed', ['in'], [whole('border', 0, 255, '1/256 tile; the tests want 7 to 54')],
     'Sculpts the wall faces into the height in in and the colour. Only for layers 1, 8 and 9, right before the normal that reads it.'),
+  blur: op(20, 'new', ['in'], [whole('radius', 0, MAX_BLUR, `1/256 tile; all the blurs of a material together at most ${MAX_BLUR}`)],
+    'The average of a square around each texel, radius to every side, across the edges of the tile. 0 is in itself.'),
 };
 
 // A row that makes a value without an input is a pattern, and may have a `warp`:

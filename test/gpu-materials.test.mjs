@@ -64,7 +64,7 @@ test('the deck matches the page module', () => {
 });
 
 test('unsupported programs are refused', () => {
-  const {END, ADD, NORMAL, NOISE, RELIEF} = OPCODES;
+  const {END, ADD, NORMAL, NOISE, RELIEF, BLUR} = OPCODES;
   const b = bench();
   assert.throws(() => decode(program(b, 1), 0), /RELIEF/);
   assert.throws(() => decode(program(b, 0), 8), /wall layers/);
@@ -73,6 +73,7 @@ test('unsupported programs are refused', () => {
   assert.throws(() => decode([NOISE, 0, 4, 2, 9, END]), /no NORMAL/);
   assert.throws(() => decode([NOISE, 0, 4, 2, 9, NORMAL, 0, 8, NORMAL, 0, 8, END]), /one NORMAL/);
   assert.throws(() => decode([RELIEF, 6, 12, END]), /RELIEF/);
+  assert.throws(() => decode([NOISE, 0, 4, 2, 9, BLUR, 0, 0, 3, NORMAL, 0, 8, END]), /BLUR/);
   assert.throws(() => decode([NOISE, 0, 4]), /truncated/);
 });
 

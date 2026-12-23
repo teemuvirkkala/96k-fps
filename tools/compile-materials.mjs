@@ -7,7 +7,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {LAYERS, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
+import {LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const FOLDER = 'assets/materials';
@@ -40,7 +40,7 @@ export function compileRows(rows) {
   if (rows.length > MAX_ROWS) throw new Error(`rows: has ${rows.length} rows, the limit is ${MAX_ROWS}`);
   // First what each row reads and makes, so that a value's last use is known.
   const values = new Map();
-  let warped = 0;
+  let warped = 0, reach = 0;
   const steps = rows.map((row, i) => {
     if (!isObject(row)) throw new Error(`rows[${i}]: is ${show(row)}, must be an object`);
     if (typeof row.op !== 'string' || !Object.hasOwn(OPERATORS, row.op))
@@ -66,6 +66,8 @@ export function compileRows(rows) {
     const amount = warp && parameter({...WARP.params[0], name: 'warp[2]'}, warp[2], where);
     if (warp && row.op === 'noise' && (warped += row.octaves) > MAX_WARPED)
       throw new Error(`${where}: the material has ${warped} warped octaves of noise, the limit is ${MAX_WARPED}`);
+    if (row.op === 'blur' && (reach += row.radius) > MAX_BLUR)
+      throw new Error(`${where}: the blurs of the material reach ${reach} together, the limit is ${MAX_BLUR}`);
     let made;
     if (result) {
       if (!validId(row.id)) throw new Error(`${where}: id is ${show(row.id)}, must be 1 to 32 lowercase letters, digits, _ or - and start with a letter`);

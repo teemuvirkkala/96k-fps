@@ -31,6 +31,7 @@ pub(super) const DOTS: u8 = 16;
 pub(super) const TO: u8 = 17;
 const RELIEF: u8 = 18; // height register, border inset in recipe units
 pub(super) const WARP: u8 = 19; // moves the coordinates that the pattern after it reads
+pub(super) const BLUR: u8 = 20;
 
 // Bytes for the tests' programs, as tools/operators.mjs converts them: SB scale in
 // 1/8 steps, bias in 1/32 steps, and the gloss byte for perceptual roughness r.
@@ -190,7 +191,7 @@ fn mn2(a: f32, b: f32) -> f32 {
     if a < b { a } else { b }
 }
 
-pub(super) const PARAM_COUNT: [u8; 20] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3];
+pub(super) const PARAM_COUNT: [u8; 21] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3];
 
 // One bit per operator in a run of programs, for USED.
 const fn operators(programs: &[u8]) -> u32 {
@@ -207,7 +208,25 @@ const fn operators(programs: &[u8]) -> u32 {
 // from outside keep all of them.
 const USED: u32 = if cfg!(any(test, feature = "preview-api", feature = "bench")) { !0 } else { operators(MATERIALS) };
 
-const fn used(op: u8) -> bool {
+// How far the BLURs of one program read together, in recipe units: the most
+// of a run of programs. Bands need that many more rows (encode.rs).
+pub(super) const fn reach(programs: &[u8]) -> usize {
+    let (mut most, mut sum, mut pc) = (0, 0, 0);
+    while pc < programs.len() {
+        match programs[pc] {
+            END => sum = 0,
+            BLUR => sum += programs[pc + 3] as usize,
+            _ => {}
+        }
+        if sum > most {
+            most = sum;
+        }
+        pc += PARAM_COUNT[programs[pc] as usize] as usize + 1;
+    }
+    most
+}
+
+pub(super) const fn used(op: u8) -> bool {
     USED & 1 << op != 0
 }
 
@@ -280,6 +299,26 @@ fn relief(m: usize, border: f32, x: f32, y: f32, h: &mut f32, colour: &mut [f32;
     }
     for channel in colour {
         *channel *= tone;
+    }
+}
+
+// Averages each of n values, `step` apart, with `radius` more on both sides,
+// around the ends. The sum runs along in integers, so it is the same wherever
+// it starts: f32 would round differently in every band.
+// SAFETY: p holds those values, at most 2048 and more than radius.
+unsafe fn blur(p: *mut f32, n: usize, step: usize, radius: usize) {
+    const ONE: f32 = 1048576.0;
+    let mut line = [0; 2048];
+    for (i, v) in line[..n].iter_mut().enumerate() {
+        *v = (unsafe { *p.add(i * step) } * ONE) as i32;
+    }
+    let (mut first, mut next) = (n - radius, radius + 1);
+    let mut sum: i64 = line[first..n].iter().chain(&line[..next]).map(|&v| v as i64).sum();
+    let share = (2 * radius + 1) as f32 * ONE;
+    for i in 0..n {
+        unsafe { *p.add(i * step) = sum as f32 / share };
+        sum += (line[next % n] - line[first % n]) as i64;
+        (first, next) = (first + 1, next + 1);
     }
 }
 
@@ -457,8 +496,9 @@ impl Materials {
     // raw pointers rather than overlapping slices.
     //
     // The planes hold self.rows rows of the tile from row self.top on. In a
-    // band NORMAL has no neighbours for the first and last row: they are only
-    // there for the rows between them, and the means cover the band alone.
+    // band NORMAL has no neighbours for the first and last row, and BLUR for more:
+    // they are only there for the rows between them (margin() in encode.rs), and
+    // the means cover the band alone.
     pub(super) fn run(&mut self, m: usize, bytes: &[u8]) {
         let mut pc = 0;
         let (ts, rows, top) = (self.ts, self.rows, self.top);
@@ -533,6 +573,17 @@ impl Materials {
                 // Keep the vent mask on square plates only.
                 BRICK if used(BRICK) && m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
                 BRICK if used(BRICK) => unsafe { lines(d, xs, rows, row, bent, |out, xs, y| brick_row(out, xs, y, p)) },
+                BLUR if used(BLUR) => {
+                    let radius = a[2] as usize * ts / RECIPE_SIZE as usize;
+                    // SAFETY: as at(); the source may be d itself. Rows, then columns.
+                    unsafe {
+                        core::ptr::copy(r1, d, tp);
+                        if radius > 0 {
+                            (0..rows).for_each(|py| blur(d.add(py * ts), ts, 1, radius));
+                            (0..ts).for_each(|px| blur(d.add(px), rows, ts, radius));
+                        }
+                    }
+                }
                 // simd:: kernels (#168, opt-in) do the four-lane blocks and
                 // return how many texels they did; the page build's stubs return 0.
                 ADD if used(ADD) => (simd::add(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
@@ -726,6 +777,20 @@ impl Materials {
             let bent = warp.take();
             if op == WARP {
                 warp = Some((d, r1, a[2] as i8 as f32 / 256.0));
+            }
+            if op == BLUR {
+                // The window of each texel added up by itself, first along x.
+                let radius = a[2] as usize * ts / 256;
+                let source = reg[r1].to_vec();
+                reg[d].copy_from_slice(&source);
+                for (dx, dy) in if radius > 0 { vec![(1, 0), (0, 1)] } else { vec![] } {
+                    let from: Vec<i64> = reg[d].iter().map(|v| (v * 1048576.0) as i32 as i64).collect();
+                    for i in 0..tp {
+                        let at = |k: usize| from[(i / ts + dy * k) % ts * ts + (i % ts + dx * k) % ts];
+                        let sum: i64 = (ts - radius..=ts + radius).map(at).sum();
+                        reg[d][i] = sum as f32 / ((2 * radius + 1) as f32 * 1048576.0);
+                    }
+                }
             }
             for i in 0..tp {
                 let (px, py) = (i % ts, i / ts);

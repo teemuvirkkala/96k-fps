@@ -30,13 +30,16 @@ the change first with [Claude's preview tool](../../docs/wasm-preview.md#preview
   `"warp":["dx","dy",amount]`: the pattern is read at `x + (dx - 0.5) * amount`, and the same for `y`.
   `dx` and `dy` are earlier values and `amount` is in tiles. The tile still has no seam. Warped noise
   takes seven times as long as plain noise, so a material may warp four octaves of it.
+- **`blur` softens a value**, for example the shadow in a recess. All blurs of a material together
+  reach at most 4/256 of a tile. The largest maps are made in bands, and that doubles the rows of each.
 - Every material needs a `normal`, with `strength` 0 if it is flat.
 
-Grime with wandering edges:
+Grime that streaks, a little out of focus:
 
 ```json
 {"id":"drift","op":"noise","cells":4,"octaves":2,"seed":11},
-{"id":"streak","op":"noise","cells":16,"octaves":3,"seed":12,"warp":["drift","drift",0.1]}
+{"id":"streak","op":"noise","cells":16,"octaves":3,"seed":12,"warp":["drift","drift",0.1]},
+{"id":"soft","op":"blur","in":"streak","radius":3}
 ```
 
 [tools/operators.mjs](../../tools/operators.mjs) describes every operator with its fields and

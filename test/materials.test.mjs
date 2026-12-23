@@ -80,6 +80,14 @@ test('a warp goes before its pattern', () => {
   ]) assert.throws(() => compileRows(rows), {message});
 });
 
+test('the blurs of a material have a limit together', () => {
+  const blur = (id, from, radius) => ({id, op: 'blur', in: from, radius});
+  assert.deepEqual(compile(dots('a'), blur('b', 'a', 3), add('c', 'a', 'b'), blur('d', 'c', 1), normal('d')),
+    [16, 0, 4, 20, 1, 0, 3, 4, 0, 0, 1, 20, 0, 0, 1, 13, 0, 12, 0]);
+  assert.throws(() => compileRows([dots('a'), blur('b', 'a', 3), blur('c', 'a', 2)]),
+    {message: 'rows[2] blur: the blurs of the material reach 5 together, the limit is 4'});
+});
+
 test('mistakes name the row and the field', () => {
   const nine = [...'abcdefghi'].map(dots);
   for (const [rows, message] of [

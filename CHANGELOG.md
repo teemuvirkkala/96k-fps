@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.9-alpha
+
+- A material's value can be blurred, for soft shadows and grime out of focus (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.
+- The bands that make 2048² maps are as much wider as a material's blurs need. Without a blur they are as before.
+- The page grows by 16 bytes to 71,591.
+
 ## 0.52.8-alpha
 
 - A material's pattern can be warped: read at places that other values move, so its edges wander and its grime streaks (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.

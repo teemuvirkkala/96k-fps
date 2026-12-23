@@ -12,6 +12,7 @@ fn scan(mut bytes: &[u8], wall: bool) -> Option<&[u8]> {
             MIX => 4,
             ADD | MUL => 3,
             SB | PAINT | TO => 2,
+            BLUR => 2,
             WARP if matches!(tail, [NOISE | CELLS | BRICK | STRIPE | DOTS, ..]) => 2,
             NOISE if a[1] > 0 && (1..=30).contains(&a[2])
                 && (a[1] as i64) << a[2] <= i32::MAX as i64 => 1,
@@ -201,6 +202,7 @@ fn aliased_operands_match_reference() {
                 DOTS => a[1] = 1 + a[1] % 32,
                 STRIPE if a[1] == 0 && a[2] == 0 => a[1] = 1,
                 RELIEF => a[1] = 7 + a[1] % 48,
+                BLUR => a[2] %= 20,
                 _ => {}
             }
             p.push(op as u8);
@@ -286,6 +288,50 @@ fn warped_patterns_tile() {
     assert_eq!(moved(0.25, 0.0, 1.0), 0.75);
 }
 
+#[test]
+fn a_blur_of_nothing_changes_nothing() {
+    for ts in [37, 64, 256] {
+        for pattern in PATTERNS {
+            let plain = register(ts, 2, &[pattern]);
+            assert!(bits(&plain) == bits(&register(ts, 3, &[pattern, &[BLUR, 3, 2, 0]])), "{pattern:?} at {ts}");
+        }
+    }
+}
+
+// Every texel is the average of the square around it, at each size of the same
+// part of the tile, and the tile keeps its average.
+#[test]
+fn a_blur_averages_a_square() {
+    for ts in [256usize, 512] {
+        let (sharp, soft) = (register(ts, 2, &[PATTERNS[2]]), register(ts, 2, &[PATTERNS[2], &[BLUR, 2, 2, 3]]));
+        let radius = 3 * ts / 256;
+        for (x, y) in [(0, 0), (ts - 1, ts / 3), (ts / 3 + 1, ts / 4), (ts / 2, ts - 1)] {
+            let mut sum = 0f64;
+            for j in ts - radius..=ts + radius {
+                for i in ts - radius..=ts + radius {
+                    sum += sharp[(y + j) % ts * ts + (x + i) % ts] as f64;
+                }
+            }
+            let side = (2 * radius + 1) as f64;
+            assert!((soft[y * ts + x] as f64 - sum / side / side).abs() < 1e-5, "{x}, {y} at {ts}");
+        }
+        let average = |v: &[f32]| v.iter().map(|&v| v as f64).sum::<f64>() / v.len() as f64;
+        assert!((average(&sharp) - average(&soft)).abs() < 1e-5);
+    }
+}
+
+// The example of #269: opposite edges are no further apart than other neighbours.
+#[test]
+fn a_warped_and_blurred_tile_has_no_seam() {
+    for ts in [256, 512] {
+        let streak = [&DRIFT[..5], &[WARP, 0, 0, 25, NOISE, 2, 16, 3, 12]].concat();
+        for blur in [0, 3, 4] {
+            let (inside, across) = steps(&register(ts, 2, &[&streak, &[BLUR, 2, 2, blur]]), ts);
+            assert!(inside > 0.005 && across <= inside, "radius {blur} at {ts}: {across} across, {inside} inside");
+        }
+    }
+}
+
 // A warped NOISE has the same bytes as a wall's shared plane, and is not it.
 #[test]
 fn warped_noise_is_not_shared() {
@@ -313,6 +359,13 @@ fn material_programs() {
         bytes = rest;
     }
     assert!(bytes.is_empty());
+}
+
+#[test]
+fn reach_is_that_of_the_program_that_blurs_most() {
+    let (none, two, three) = (&[NOISE, BLUR, BLUR, 9, 9, END][..], &[BLUR, 0, 0, 2, END][..], &[BLUR, 0, 0, 1, SHADE, 0, BLUR, 1, 0, 2, END][..]);
+    assert_eq!([none, two, three].map(reach), [0, 2, 3]);
+    assert_eq!(reach(&[two, three, none, two].concat()), 3);
 }
 
 // operators() decides what the page keeps (USED). The scan here goes program
