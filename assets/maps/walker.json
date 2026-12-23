@@ -1,0 +1,7 @@
+{
+  "version":1, "id":"walker", "extends":"level", "spawn":"terminal/fork", "spawnAt":[150,-150,0],
+  "objects":[
+    {"id":"strider","kind":"enemy","enemy":"strider","room":"terminal/fork","at":[0,100,0],
+     "route":["terminal/a","terminal/node","terminal/b","terminal/join","terminal/cargo"]}
+  ]
+}
