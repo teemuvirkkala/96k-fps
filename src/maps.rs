@@ -9,7 +9,7 @@ use super::graph::{
     self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, Ribs, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
-use super::entity::{self, Durability, Gait, Leg, Recipe, MAX_LEGS};
+use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX_LEGS, MAX_PARTS, MOTIONS, STATES};
 use super::scatter::{self, Run, Stream};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
@@ -813,7 +813,7 @@ pub struct Catalog {
     /// `weapons.txt`. Empty until the caller sets it.
     pub weapons: Vec<Weapon>,
     /// The recipes of `assets/enemies` by ID, in alphabetical order.
-    pub enemies: Vec<(String, Recipe, Option<Gait>)>,
+    pub enemies: Vec<Species>,
     file: String,
     template_files: BTreeMap<String, String>,
     template_decor: BTreeMap<String, TemplateDecor>,
@@ -943,8 +943,32 @@ fn ticks(o: &mut Obj, key: &'static str, e: &mut Errors) -> Option<u32> {
     Some(ms as u32 / 25 * 3)
 }
 
+/// What an enemy without legs looks like: a `Model` before it has a place in
+/// the buffer.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Look {
+    pub shapes: Vec<Shape>,
+    pub parts: Vec<Joint>,
+    pub poses: [Pose; STATES.len()],
+}
+
+/// A recipe of `assets/enemies`. One with legs has no look of its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Species {
+    pub id: String,
+    pub recipe: Recipe,
+    pub gait: Option<Gait>,
+    pub look: Option<Look>,
+}
+
+/// Vertices a look may have. Measure a phone before raising it.
+pub const LOOK_VERTICES: usize = 2400;
+/// The render layers a shape may have, named as in `assets/materials`, and the
+/// lens, which glows as the pose says.
+pub const SHAPE_MATERIALS: [(&str, i8); 4] = [("dark-metal", 2), ("pipe", 3), ("cargo-container", 5), ("lens", 14)];
+
 /// Every recipe in the `enemies` directory next to `dir`, the maps'.
-fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<(String, Recipe, Option<Gait>)> {
+fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<Species> {
     let dir = dir.with_file_name("enemies");
     let label = Path::new(label).with_file_name("enemies");
     let mut ids: Vec<String> = std::fs::read_dir(&dir)
@@ -956,7 +980,7 @@ fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<(String, Recipe, Opti
     let mut out = vec![];
     for id in ids {
         if let Some((file, v)) = read(&dir, &label.to_string_lossy(), &format!("{id}.json"), e) {
-            out.extend(enemy(&file, &v, &id, e).map(|(r, gait)| (id, r, gait)));
+            out.extend(enemy(&file, &v, &id, e));
         }
     }
     out
@@ -1016,7 +1040,198 @@ fn gait(file: &str, legs: &Json, o: &mut Obj, e: &mut Errors) -> Option<Gait> {
     Some(Gait { legs, count: found.len(), speed: m(speed), trigger: m(trigger), height: m(height), ticks })
 }
 
-fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Recipe, Option<Gait>)> {
+/// `N` lengths in centimetres, as half centimetres.
+fn lengths<const N: usize>(v: &Json, names: &str, file: &str, path: &str, e: &mut Errors) -> Option<[i32; N]> {
+    let items = match v {
+        Json::Array(items) if items.len() == N => items,
+        _ => {
+            e.at(file, path, format!("expected {names} in centimetres"));
+            return None;
+        }
+    };
+    let mut out = [0; N];
+    for (i, (to, v)) in out.iter_mut().zip(items).enumerate() {
+        let halves = match v {
+            Json::Int(n) => (2 * n.clamp(&-1000, &1000)) as f64,
+            Json::Decimal(s) => 2. * s.parse::<f64>().unwrap(),
+            _ => f64::NAN,
+        };
+        if halves.fract() != 0. || halves.abs() > 254. {
+            e.at(file, &format!("{path}[{i}]"), "expected whole or half centimetres in -127..=127");
+            return None;
+        }
+        *to = halves as i32;
+    }
+    Some(out)
+}
+
+/// The place of `name` in a list of names.
+fn one_of<'a>(o: &mut Obj, key: &'static str, what: &str, names: impl Iterator<Item = &'a str>, e: &mut Errors) -> Option<usize> {
+    let (name, names) = (o.string(key, e)?, names.collect::<Vec<_>>());
+    let found = names.iter().position(|n| *n == name);
+    if found.is_none() {
+        e.at(o.file, &o.field(key), format!("unknown {what} `{name}`: {}", names.join(", ")));
+    }
+    found
+}
+
+/// One of an enemy's `shapes`: its part, its row and its vertices.
+fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, usize)> {
+    let before = e.0.len();
+    let file = o.file;
+    let op = one_of(&mut o, "op", "operator", ["hull", "drum"].into_iter(), e)?;
+    let part = one_of(&mut o, "part", "part", parts.iter().map(String::as_str), e);
+    let material = one_of(&mut o, "material", "material", SHAPE_MATERIALS.iter().map(|m| m.0), e);
+    let twin = o.flag("mirror", e)?;
+    let copies = match o.get("repeat") {
+        None => Some(1),
+        Some(v) => int_of(v, (2, 12), file, &o.field("repeat"), e),
+    };
+    let mut v = [0; 10];
+    let vertices = if op == 0 {
+        for (at, key) in [(0, "bottom"), (5, "top")] {
+            let path = o.field(key);
+            let Some([x0, x1, y0, y1, z]) = o.need(key, e).and_then(|v| lengths(v, "[x0, x1, y0, y1, z]", file, &path, e)) else { continue };
+            if x0 >= x1 || y0 >= y1 {
+                e.at(file, &path, "x1 and y1 must be more than x0 and y0");
+            }
+            v[at..at + 5].copy_from_slice(&[x0, x1, y0, y1, z]);
+        }
+        if e.0.len() == before && v[9] <= v[4] {
+            e.at(file, &o.field("top"), "the top must be above the bottom");
+        }
+        36
+    } else {
+        let paths = ["across", "at"].map(|key| o.field(key));
+        let across = o.need("across", e).and_then(|v| lengths(v, "[x0, x1]", file, &paths[0], e));
+        let at = o.need("at", e).and_then(|v| lengths(v, "[y, z]", file, &paths[1], e));
+        let r = o.int("radius", (1, 100), e);
+        if let (Some([x0, x1]), Some([y, z]), Some(r)) = (across, at, r) {
+            if x0 >= x1 {
+                e.at(file, &paths[0], "x1 must be more than x0");
+            }
+            v = [x0, x1, y - 2 * r, y + 2 * r, z - 2 * r, 0, 0, 0, 0, z + 2 * r];
+            if v.iter().any(|n| n.abs() > 254) {
+                e.at(file, &o.path, "outside -127..=127 cm");
+            }
+        }
+        entity::DRUM_VERTICES
+    };
+    if twin && (v[0] < 0 || op == 0 && v[5] < 0) {
+        e.at(file, &o.field("mirror"), "a mirrored shape must lie on the right: x0 is below 0");
+    }
+    let half = v.iter().any(|n| n % 2 != 0);
+    if half && e.0.len() == before && (op != 0 || v[..4] != v[5..9] || v.iter().any(|n| n.abs() > 127)) {
+        e.at(file, &o.path, "only a hull with vertical sides, within 63 cm of its part's origin, may have half centimetres");
+    }
+    o.finish(e);
+    if e.0.len() > before {
+        return None;
+    }
+    let mut row = [0; 12];
+    let (copies, material) = (copies?, SHAPE_MATERIALS[material?].1);
+    row[0] = if half { entity::BLOCK } else if op == 0 { entity::HULL } else { entity::DRUM };
+    row[0] += if twin { entity::TWIN } else { 0 } + copies as i8 * entity::COPY;
+    row[1] = material;
+    for (to, n) in row[2..].iter_mut().zip(v) {
+        *to = (if half { n } else { n / 2 }) as i8;
+    }
+    Some((part?, row, vertices * copies as usize * if twin { 2 } else { 1 }))
+}
+
+/// The `parts`, `shapes` and `poses` of an enemy without legs (#277).
+fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
+    let before = e.0.len();
+    let file = o.file;
+    let none = Json::Array(vec![]);
+    let mut list = |key, e: &mut Errors| array(file, key, o.need(key, e).unwrap_or(&none), e).to_vec();
+    let (part_rows, shape_rows) = (list("parts", e), list("shapes", e));
+    if !(1..=MAX_PARTS).contains(&part_rows.len()) && e.0.len() == before {
+        e.at(file, "parts", format!("{} parts: it needs 1 to {MAX_PARTS}", part_rows.len()));
+    }
+    let (mut ids, mut parts) = (vec![], vec![]);
+    for (i, v) in part_rows.iter().enumerate() {
+        let Some(mut p) = Obj::new(file, format!("parts[{i}]"), v, e) else { continue };
+        let id = p.id("id", e);
+        let moves = one_of(&mut p, "moves", "motion", MOTIONS.into_iter(), e);
+        let on = if p.fields.iter().any(|(k, _)| k == "on") { one_of(&mut p, "on", "earlier part", ids.iter().map(String::as_str), e).map(|on| on + 1) } else { Some(0) };
+        // What never turns may do without a joint.
+        let at = if moves == Some(0) { p.triple_opt("at", e).map(|at| at.unwrap_or([0; 3])) } else { p.triple("at", e) };
+        if at.is_some_and(|at| at.iter().any(|n| n.abs() > 127)) {
+            e.at(file, &p.field("at"), "outside -127..=127 cm");
+        }
+        let path = p.field("id");
+        p.finish(e);
+        if id.as_ref().is_some_and(|id| ids.contains(id)) {
+            e.at(file, &path, format!("duplicate part `{}`", id.as_ref().unwrap()));
+        }
+        // A broken one keeps its place, so that later ones are checked against it.
+        ids.push(id.unwrap_or_default());
+        parts.push(Joint { at: at.unwrap_or_default().map(|n| n as i8), on: on.unwrap_or(0) as u8, moves: moves.unwrap_or(0) as u8, vertices: 0 });
+    }
+    let mut found = vec![];
+    for (i, v) in shape_rows.iter().enumerate() {
+        found.extend(Obj::new(file, format!("shapes[{i}]"), v, e).and_then(|o| shape(o, &ids, e)));
+    }
+    // The runtime takes each part's vertices as one run.
+    found.sort_by_key(|s| s.0);
+    let total: usize = found.iter().map(|s| s.2).sum();
+    if total > LOOK_VERTICES {
+        e.at(file, "shapes", format!("{total} vertices exceed {LOOK_VERTICES}"));
+    }
+    if e.0.len() == before {
+        for (i, part) in parts.iter_mut().enumerate() {
+            part.vertices = found.iter().filter(|s| s.0 == i).map(|s| s.2).sum::<usize>() as u16;
+            if part.vertices == 0 {
+                e.at(file, &format!("parts[{i}]"), format!("no shape belongs to `{}`", ids[i]));
+            }
+        }
+    }
+    let mut poses = [[0.; 5]; STATES.len()];
+    // Degrees, turns per minute and percent.
+    const RAD: f32 = std::f32::consts::PI / 180.;
+    if let Some(mut p) = o.need("poses", e).and_then(|v| Obj::new(file, "poses".into(), v, e)) {
+        for (pose, state) in poses.iter_mut().zip(STATES) {
+            let path = p.field(state);
+            let Some(mut s) = p.need(state, e).and_then(|v| Obj::new(file, path, v, e)) else { continue };
+            for (to, (key, range, unit)) in pose.iter_mut().zip([("lamp", (-180, 180), RAD), ("arm", (-180, 180), RAD), ("blade", (-1200, 1200), 6. * RAD), ("glow", (0, 100), 0.01), ("red", (0, 100), 0.01)]) {
+                *to = s.int(key, range, e).unwrap_or(0) as f32 * unit;
+            }
+            s.finish(e);
+        }
+        p.finish(e);
+    }
+    (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), parts, poses })
+}
+
+impl Species {
+    /// What `preview_enemy` gives to src/preview.rs: one byte, 0 for a look or
+    /// the number of legs, and then the numbers of the model.
+    pub fn record(&self) -> Vec<u8> {
+        let floats = |v: &[f32]| v.iter().flat_map(|f| f.to_le_bytes()).collect::<Vec<_>>();
+        if let Some(g) = &self.gait {
+            let r = &self.recipe;
+            let mut out = vec![g.count as u8];
+            out.extend(floats(&[r.size, r.sensor_at, r.sensor_size].concat()));
+            for l in &g.legs[..g.count] {
+                out.extend(floats(&[l.hip[0], l.hip[1], l.hip[2], l.upper, l.lower]));
+            }
+            return out;
+        }
+        let b = self.look.as_ref().unwrap();
+        let mut out = vec![0, b.parts.len() as u8];
+        for p in &b.parts {
+            out.extend(p.at.map(|n| n as u8));
+            out.extend([p.on, p.moves]);
+            out.extend(p.vertices.to_le_bytes());
+        }
+        out.extend(b.poses.iter().flatten().flat_map(|n| n.to_le_bytes()));
+        out.extend(b.shapes.iter().flatten().map(|&n| n as u8));
+        out
+    }
+}
+
+fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Species> {
     let mut o = header(file, v, Some(id), e)?;
     let before = e.0.len();
     let m = |cm: i32| cm as f32 / 100.;
@@ -1044,6 +1259,12 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Recipe, Opti
         Some((found.0?, found.1?, found.2?))
     }) };
     let (recover, forget) = if walks { (Some(0), Some(0)) } else { (ticks(&mut o, "recover", e), ticks(&mut o, "forget", e)) };
+    let drive = o.need("body", e).and_then(|v| Obj::new(file, "body".into(), v, e)).and_then(|mut b| {
+        let found = (b.int("grip", (100, 5000), e), b.int("turn", (10, 720), e), b.int("bounce", (0, 100), e), b.int("scrape", (0, 100), e), b.int("push", (0, 200), e));
+        b.finish(e);
+        Some([found.0?, found.1?, found.2?, found.3?, found.4?].map(m))
+    });
+    let look = if walks { None } else { Some(look(&mut o, e)) };
     o.finish(e);
     for (path, size) in [("size", size), ("sensor.size", sensor.map(|s| s.1))] {
         if size.is_some_and(|s| s.iter().any(|n| !(1..=300).contains(n))) {
@@ -1061,6 +1282,7 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Recipe, Opti
         return None;
     }
     let ((pulses, every), (damage, speed, reach)) = (warning?, attack?);
+    let [grip, turn, bounce, scrape, push] = drive?;
     let recipe = Recipe {
         size: size.map(m),
         hp: hp? as u16,
@@ -1075,8 +1297,13 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Recipe, Opti
         reach: m(reach),
         recover: recover?,
         forget: forget?,
+        grip,
+        turn: turn * std::f32::consts::PI / 1.8,
+        bounce,
+        scrape,
+        push,
     };
-    Some((recipe, gait.flatten()))
+    Some(Species { id: id.into(), recipe, gait: gait.flatten(), look: look.flatten() })
 }
 
 /// Load assets/maps (or another directory with the same layout). `label`
@@ -2365,6 +2592,8 @@ pub struct Object {
     /// How it walks, and the points of its route in centimetres.
     pub gait: Option<Gait>,
     pub route: Vec<[i32; 2]>,
+    /// What one without legs looks like.
+    pub look: Option<Look>,
     /// Whether cargo has 2 cm chamfers on its vertical edges.
     pub bevel: bool,
 }
@@ -2750,7 +2979,7 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, gait: None, route: vec![], bevel: false }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, gait: None, route: vec![], look: None, bevel: false }
                         }
                     }
                 }
@@ -2759,7 +2988,7 @@ impl Catalog {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
                     };
-                    let (mut enemy, mut gait) = (None, None);
+                    let (mut enemy, mut gait, mut look) = (None, None, None);
                     let (kind, size, durability, weapon) = match def {
                         ObjectDef::Cargo { size, breakable, .. } => (ObjectKind::Cargo, *size, *breakable, None),
                         ObjectDef::Weapon { weapon, .. } => match weapon_of(weapon) {
@@ -2770,12 +2999,13 @@ impl Catalog {
                             }
                         },
                         ObjectDef::Enemy { enemy: id, .. } => {
-                            (enemy, gait) = self.enemies.iter().find(|(name, ..)| name == id).map(|&(_, r, gait)| (r, gait)).unzip();
-                            let Some(r) = enemy else {
-                                let known: Vec<_> = self.enemies.iter().map(|(name, ..)| name.as_str()).collect();
+                            let Some(s) = self.enemies.iter().find(|s| s.id == *id) else {
+                                let known: Vec<_> = self.enemies.iter().map(|s| s.id.as_str()).collect();
                                 e.at(&field("enemy"), "", format!("unknown enemy `{id}` (assets/enemies: {})", known.join(", ")));
                                 continue;
                             };
+                            let r = s.recipe;
+                            (enemy, gait, look) = (Some(r), s.gait, s.look.clone());
                             let size = r.size.map(|m| (m * 100.).round() as i32);
                             (ObjectKind::Enemy, size, Some(Durability { hp: r.hp, armor: r.armor }), None)
                         }
@@ -2792,7 +3022,6 @@ impl Catalog {
                         continue;
                     }
                     let bevel = matches!(def, ObjectDef::Cargo { bevel: true, .. });
-                    let gait = gait.flatten();
                     let mut route = vec![];
                     if let ObjectDef::Enemy { enemy, route: names, .. } = def && !names.is_empty() {
                         if gait.is_none() {
@@ -2807,7 +3036,7 @@ impl Catalog {
                             }
                         }
                     }
-                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, gait, route, bevel }
+                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, gait, route, look, bevel }
                 }
             };
             objects.push(object);

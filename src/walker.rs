@@ -102,7 +102,7 @@ impl Walk {
         body.drive(speed, &above, world, if dead { None } else { Some(player) });
         // It leans into a turn.
         body.rate[ROLL] -= 6. * body.rate[YAW] * speed * DT;
-        body.sway();
+        body.sway(&[0.; 5]);
         let [x, y] = body.position();
         let (solids, supports) = (&world.solid[..world.nsolid], &world.support[..world.nsupport]);
         let (floor, _) = movement::probe(solids, supports, [x, y, self.z], self.z + STEP_HEIGHT);

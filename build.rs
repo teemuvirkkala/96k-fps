@@ -132,20 +132,20 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end, walkers } = rooms::generate(&level);
+    let rooms::Generated { mut source, lights, boxes, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
-    // slots and each box past the first. The enemies' model ends in the walkers.
+    // slots and each box past the first. ENEMY_VERTICES starts at 0.
     let mut layout = String::new();
     for line in include_str!("src/layout.rs").lines() {
         let name = line.split_whitespace().nth(2);
         let more = match name {
             Some("FRAME_LEN:" | "FRAME_CLIP_LEN:") => (boxes - 1) * 12 * rooms::lamps::SLOTS,
-            Some("ENEMY_VERTICES:") => walkers,
+            Some("ENEMY_VERTICES:") => enemies,
             _ => 0,
         };
         if more > 0 {

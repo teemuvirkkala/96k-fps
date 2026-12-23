@@ -14,11 +14,46 @@ Why it works this way is in [ADR-0090](../../docs/adr/0090-simulated-enemies.md)
 | `attack` | `damage` per charge, `speed` in cm/s and `reach`, the longest charge |
 | `recover` | How long it stands still after a charge |
 | `forget` | How long it looks for a player it no longer sees |
+| `body` | How it drives: `grip` is the most it speeds up or brakes in cm/s², and `turn` the fastest it turns in degrees a second. `bounce` is the share of its speed that a collision gives back and `scrape` the friction along a wall, both in percent. `push` is the speed in cm/s that a bolt of 1 damage gives it, which grows with the root of the damage |
+
+## Shapes, parts and poses
+
+An enemy without legs also says what it looks like. [crawler.json](crawler.json) is the example.
+Lengths are right, ahead and up, in whole centimetres from -127 to 127.
+
+`parts` are the rigid pieces that move, 1 to 8:
+
+| Field | Meaning |
+|---|---|
+| `id` | The name that shapes use |
+| `moves` | What turns it about its joint: `fixed`, `lamp`, `arm` or `spin` (the blade) |
+| `at` | Its joint, from the origin of the part it is on. A `fixed` part may leave it out |
+| `on` | An earlier part that carries it. Without this it is on the body |
+
+`shapes` are measured from the joint of their `part`:
+
+| Field | Meaning |
+|---|---|
+| `op` | `hull`, a block between two level rectangles, or `drum`, a cylinder across |
+| `part`, `material` | Its part, and `dark-metal`, `pipe`, `cargo-container` or `lens`, which glows as the pose says |
+| `bottom`, `top` | Of a hull: `[x0, x1, y0, y1, z]` of each rectangle |
+| `across`, `at`, `radius` | Of a drum: `[x0, x1]`, and `[y, z]` of its axis. Its ends are `dark-metal` |
+| `mirror` | `true` adds its mirror image on the left |
+| `repeat` | 2 to 12 copies, evenly around the part's joint, such as a blade's teeth |
+
+A hull with vertical sides, within 63 cm of its joint, may have half centimetres.
+
+`poses` has every state: `repair`, `search`, `warning`, `charge`, `recover` and `dead`. Each gives the
+angles of the `lamp` and the `arm` in degrees up, the `blade`'s turns per minute, and the lens's
+`glow` and how `red` it is in percent. Springs carry the parts from one pose to the next.
+
+Shots and sight use only `size` and `sensor`, never the shapes. The states themselves are code.
 
 ## Legs
 
 An enemy with `legs` walks the `route` its map gives it, and does nothing else yet. It takes no
-`warning`, `attack`, `recover` or `forget`. [strider.json](strider.json) is one, and
+`warning`, `attack`, `recover` or `forget`, and no `parts`, `shapes` or `poses`: its model follows from
+its sizes, in `src/walker.rs`. [strider.json](strider.json) is one, and
 [ADR-0093](../../docs/adr/0093-walkers.md) says how it works.
 
 | Field | Meaning |
@@ -34,7 +69,6 @@ An enemy with `legs` walks the `route` its map gives it, and does nothing else y
 The build refuses legs too short for their steps on a level floor, and steps too slow for the speed.
 Leave some length to spare for stairs.
 
-The crawler's model, the springs and the grip are constants in `src/enemy.rs`. A walker's model
-follows from its recipe's sizes, in `src/walker.rs`. After a change, `npm test` replays the
+The springs are constants in `src/enemy.rs`. After a change, `npm test` replays the
 fight in `test/replay.test.mjs`, and `npm run shot -- --crawler` shows each state.
 `WALKER=1 npm run build` and then `npm run shot -- --walker` show the strider.

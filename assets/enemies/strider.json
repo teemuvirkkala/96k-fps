@@ -1,5 +1,6 @@
 {"version":1,"id":"strider","size":[60,80,125],"hp":60,"armor":1,
  "sensor":{"at":[0,40,90],"size":[26,12,14],"armor":0},
+ "body":{"grip":1600,"turn":286,"bounce":25,"scrape":40,"push":32},
  "legs":[{"hip":[-25,0,70],"upper":45,"lower":50,"group":0},
          {"hip":[25,0,70],"upper":45,"lower":50,"group":1}],
  "step":{"speed":120,"trigger":30,"height":12,"ms":225}}

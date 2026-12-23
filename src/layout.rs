@@ -55,7 +55,7 @@ pub const PTR_ENEMIES: usize = 11; // per drawn part: transform (12), first vert
 pub const PTR_ENEMY_MESH: usize = 12;
 pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
-pub const ENEMY_VERTICES: usize = 1656; // the enemies' model; build.rs adds the walkers'
+pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).
 pub const PROBE_X: usize = 9;

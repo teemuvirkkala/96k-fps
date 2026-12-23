@@ -467,6 +467,7 @@ fn walkers_state_sound_legs_and_a_route_that_connects() {
     recipe("\"upper\":45", "\"upper\":4", "enemies/strider.json: legs[0].upper: 4 is outside 5..=150");
     recipe("\"ms\":225", "\"ms\":400", "enemies/strider.json: step.ms: 400 ms is too slow for 2 groups at 120 cm/s");
     recipe("\"ms\":225", "\"ms\":230", "enemies/strider.json: step.ms: 230 ms is not a multiple of 25 ms");
+    recipe("\"legs\"", "\"poses\":{},\"legs\"", "enemies/strider.json: poses: unknown field");
     recipe("\"height\":12,", "", "enemies/strider.json: step.height: missing field");
     recipe("\"height\":12", "\"height\":12,\"hop\":1", "enemies/strider.json: step.hop: unknown field");
     recipe("\"hp\":60", "\"hp\":60,\"recover\":1500", "enemies/strider.json: recover: unknown field");
@@ -528,6 +529,57 @@ fn enemies_state_a_sound_recipe_and_stand_clear() {
     rejected("[300,100,0]", ".at: `foe` overlaps object `crate`: it needs 80 × 140 × 60 cm");
     rejects(&[("depot.json", "\"objects\":[", &enemy("[0,0,0]").replace("\"crawler\"", "\"runner\""))], "maps/depot.json: objects[0].enemy: unknown enemy `runner` (assets/enemies: crawler, strider)");
     assert_eq!(edited(&[("depot.json", "\"objects\":[", &enemy("[0,0,0]"))]), Vec::<String>::new());
+}
+
+#[test]
+fn enemies_state_a_sound_body() {
+    let c = catalog();
+    let look = c.enemies.iter().find(|s| s.id == "crawler").unwrap().look.clone().unwrap();
+    assert_eq!(look.parts.iter().map(|p| (p.on, p.moves, p.vertices)).collect::<Vec<_>>(), [(0, 0, 1188), (0, 1, 180), (0, 2, 72), (3, 3, 216)]);
+    assert_eq!((look.shapes.len(), look.shapes[0], look.shapes[19]), (20, [12, 3, 25, 38, -52, 50, 0, 25, 38, -68, 66, 15], [26, 2, -3, 3, -7, 7, 20, -3, 3, -7, 7, 31]));
+    assert!(c.enemies.iter().find(|s| s.id == "strider").unwrap().look.is_none());
+
+    let recipe = |from: &str, to: &str, expected: &str| {
+        let found = loaded(&[("../enemies/crawler.json", from, to)]).err().unwrap_or_default();
+        assert!(found.iter().any(|e| e.starts_with(&format!("enemies/crawler.json: {expected}"))), "expected `{expected}` in {found:#?}");
+    };
+    // How it drives.
+    recipe("\"grip\":1600,", "", "body.grip: missing field");
+    recipe("\"turn\":286", "\"turn\":0", "body.turn: 0 is outside 10..=720");
+    recipe("\"push\":32", "\"push\":32,\"skid\":1", "body.skid: unknown field");
+    // Its parts.
+    let lamp = "{\"id\":\"lamp\",\"moves\":\"lamp\",\"at\":[0,58,55]}";
+    recipe(lamp, "{\"id\":\"lamp\",\"moves\":\"lamp\"}", "parts[1].at: missing field");
+    recipe(lamp, "{\"id\":\"lamp\",\"moves\":\"wing\",\"at\":[0,58,55]}", "parts[1].moves: unknown motion `wing`: fixed, lamp, arm, spin");
+    recipe("[0,58,55]", "[0,158,55]", "parts[1].at: outside -127..=127 cm");
+    recipe("\"on\":\"arm\"", "\"on\":\"blade\"", "parts[3].on: unknown earlier part `blade`: chassis, lamp, arm");
+    recipe("\"id\":\"arm\"", "\"id\":\"lamp\"", "parts[2].id: duplicate part `lamp`");
+    recipe("\"parts\":[", "\"parts\":[{\"id\":\"tail\",\"moves\":\"fixed\"},", "parts[0]: no shape belongs to `tail`");
+    let many: String = (0..5).map(|i| format!("{{\"id\":\"p{i}\",\"moves\":\"fixed\"}},")).collect();
+    recipe("\"parts\":[", &format!("\"parts\":[{many}"), "parts: 9 parts: it needs 1 to 8");
+    recipe("\"parts\"", "\"limbs\"", "parts: missing field");
+    // Its shapes.
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66,-15]", "shapes[0].top: the top must be above the bottom");
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[38,25,-68,66,15]", "shapes[0].top: x1 and y1 must be more than x0 and y0");
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66]", "shapes[0].top: expected [x0, x1, y0, y1, z] in centimetres");
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66.2,15]", "shapes[0].top[3]: expected whole or half centimetres in -127..=127");
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,166,15]", "shapes[0].top[3]: expected whole or half centimetres in -127..=127");
+    recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66.5,15]", "shapes[0]: only a hull with vertical sides");
+    recipe("\"bottom\":[25,38,-52,50,0]", "\"bottom\":[-25,38,-52,50,0]", "shapes[0].mirror: a mirrored shape must lie on the right");
+    recipe("\"op\":\"hull\"", "\"op\":\"ball\"", "shapes[0].op: unknown operator `ball`: hull, drum");
+    recipe("\"part\":\"chassis\"", "\"part\":\"tail\"", "shapes[0].part: unknown part `tail`: chassis, lamp, arm, blade");
+    recipe("\"material\":\"pipe\"", "\"material\":\"gold\"", "shapes[0].material: unknown material `gold`: dark-metal, pipe, cargo-container, lens");
+    recipe("\"radius\":9", "\"radius\":90", "shapes[8]: outside -127..=127 cm");
+    recipe("\"radius\":9", "\"radius\":9,\"top\":1", "shapes[8].top: unknown field");
+    recipe("\"across\":[-17,17]", "\"across\":[17,-17]", "shapes[8].across: x1 must be more than x0");
+    recipe("\"repeat\":3", "\"repeat\":13", "shapes[19].repeat: 13 is outside 2..=12");
+    let more: String = (0..21).map(|_| "{\"op\":\"hull\",\"part\":\"lamp\",\"material\":\"pipe\",\"bottom\":[0,1,0,1,0],\"top\":[0,1,0,1,1]},").collect();
+    recipe("\"shapes\":[", &format!("\"shapes\":[{more}"), "shapes: 2412 vertices exceed 2400");
+    // Its poses.
+    recipe("\"warning\":{\"lamp\"", "\"alarm\":{\"lamp\"", "poses.warning: missing field");
+    recipe("\"warning\":{\"lamp\"", "\"alarm\":{\"lamp\"", "poses.alarm: unknown field");
+    recipe("\"lamp\":6,", "", "poses.warning.lamp: missing field");
+    recipe("\"blade\":430", "\"blade\":4300", "poses.warning.blade: 4300 is outside -1200..=1200");
 }
 
 #[test]
