@@ -1,14 +1,42 @@
-export function compileProgram(gl, vs, fs) {
-  const p = gl.createProgram();
-  [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([t, s]) => {
-    const o = gl.createShader(t);
-    gl.shaderSource(o, DIAGNOSTICS ? globalThis.capture.shader(s) : s);
-    gl.compileShader(o);
-    gl.attachShader(p, o);
-  });
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p);
-  return p;
+/* global GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
+
+// Starts every program without waiting for one, so that the driver compiles them
+// side by side and while Wasm generates the level. Asking anything about a
+// program, even a uniform's location, waits for it: call checkPrograms first.
+export function startPrograms(gl) {
+  const start = (vs, fs) => {
+    const p = gl.createProgram();
+    [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([t, s]) => {
+      const o = gl.createShader(t);
+      gl.shaderSource(o, DIAGNOSTICS ? globalThis.capture.shader(s) : s);
+      gl.compileShader(o);
+      gl.attachShader(p, o);
+    });
+    gl.linkProgram(p);
+    return p;
+  };
+  const programs = {
+    // room.frag twice, with and without the metal finish: on a phone its code
+    // slows down every pixel of a shader that holds it, used or not (#293).
+    // #bilinear in the address leaves out cubic magnification (ADR-0055).
+    rooms: [true, false].map((metal) => start(VS,
+        FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')).replace('METAL true', 'METAL ' + metal))),
+    // room.vert again for the depth alone.
+    depth: start(VS, SF),
+    gun: start(GV, GF),
+    gunDepth: start(GV, SF),
+    shadow: start(SV, SF),
+    post: start(PV, PF),
+    bolt: start(BV, BF),
+  };
+  // Without this the browser may hold the work back until the first question.
+  gl.flush();
+  return programs;
+}
+
+export function checkPrograms(gl, programs) {
+  for (const p of Object.values(programs).flat())
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p);
 }
 
 // Lay down the depth of what draw() draws with `depth`, the vertex shader alone,

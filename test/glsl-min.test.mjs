@@ -199,6 +199,6 @@ test('production shaders: stable and still worth it', () => {
   // Uniforms are looked up by name; a missing one fails silently in WebGL.
   const uniforms = (s) => [...s.matchAll(/uniform (?:highp )?\w+ ([^;]+);/g)].flatMap((m) => m[1].split(',')).sort();
   for (const f in plain) assert.deepEqual(uniforms(small[f]), uniforms(plain[f]), f);
-  const page = readFileSync(new URL('../src/renderer.js', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/render.js', import.meta.url), 'utf8');
   assert(page.includes("FS.replace('CUBIC 1'") && small['room.frag'].includes('#define CUBIC 1.\n'));
 });

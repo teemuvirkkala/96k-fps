@@ -1,20 +1,16 @@
 import {createMaterials, workerProducer} from './refine.js';
 import {boltRadius} from './bolt.js';
-import {compileProgram, createPostPass, drawVisible, resolveScene} from './render.js';
-/* global VS, FS, SV, SF, PV, PF, BV, BF, DIAGNOSTICS */
+import {createPostPass, drawVisible, resolveScene} from './render.js';
+/* global DIAGNOSTICS */
 
 // Programs, textures, targets and passes. It reads Wasm memory M at the
 // addresses ptr gives, and the frame F that Rust wrote there; game.js makes
-// every call into gameplay. n is the mesh's vertex count, side the maps' size.
-export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
-  const Q = compileProgram(gl, SV, SF), uQ = gl.getUniformLocation(Q, 'Q');
-  // room.frag twice, with and without the metal finish: on a phone its code
-  // slows down every pixel of a shader that holds it, used or not (#293).
-  // #bilinear in the address leaves out cubic magnification (ADR-0055).
-  const rooms = [true, false].map((metal) => compileProgram(gl, VS,
-      FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')).replace('METAL true', 'METAL ' + metal)));
-  // Both take every uniform: u finds the two locations of one, and both(fn)
-  // calls fn(i) with program i in use.
+// every call into gameplay. programs come from startPrograms, already checked.
+// n is the mesh's vertex count, side the maps' size.
+export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage) {
+  const {rooms, shadow: Q, post: O, bolt: plasma, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q');
+  // Both room programs take every uniform: u finds the two locations of one, and
+  // both(fn) calls fn(i) with program i in use.
   const u = (s) => rooms.map((p) => gl.getUniformLocation(p, s));
   const both = (fn) => rooms.forEach((p, i) => {
     gl.useProgram(p);
@@ -23,18 +19,15 @@ export function createRenderer(gl, module, M, ptr, F, n, side, effects, stage) {
   const uF = u('F');
   both((i) => gl.uniform1f(uF[i], i ? -1 : 1));
   const damage = u('W'), origins = u('T'), impact = u('J'), uV = u('V'), uE = u('E'), uL = u('L'), uH = u('H'), qH = gl.getUniformLocation(Q, 'H');
-  const O = compileProgram(gl, PV, PF), uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
+  const uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
       uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
 
   const lamp = u('Y');
-  const plasma = compileProgram(gl, BV, BF);
   const pw = gl.getUniformLocation(plasma, 'W'), pv = gl.getUniformLocation(plasma, 'V'), pg = gl.getUniformLocation(plasma, 'G'),
       pr = gl.getUniformLocation(plasma, 'R');
-  // room.vert again for the depth alone.
-  const Z = compileProgram(gl, VS, SF), zV = gl.getUniformLocation(Z, 'V'), zH = gl.getUniformLocation(Z, 'H'), zK = gl.getUniformLocation(Z, 'K');
+  const zV = gl.getUniformLocation(Z, 'V'), zH = gl.getUniformLocation(Z, 'H'), zK = gl.getUniformLocation(Z, 'K');
   const vapor = u('Z'), uO = u('O'), uG = u('G'), uX = u('X');
 
-  stage('Shaders');
   const meshBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);

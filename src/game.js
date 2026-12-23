@@ -6,6 +6,7 @@ import {weapons} from './weapons.js';
 import {compression, savedSide} from './refine.js';
 import {createRenderer} from './renderer.js';
 import {createOverlay} from './overlay.js';
+import {checkPrograms, startPrograms} from './render.js';
 import {createHud} from './hud.js';
 import {createInput} from './input.js';
 import {createEffects} from './effects.js';
@@ -28,6 +29,7 @@ const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialia
 if (!gl) throw 'WebGL2 is not available';
 
 stage('WebGL');
+const programs = startPrograms(gl);
 WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Wasm');
   // The game always starts at 256²; a larger selection follows in the
@@ -45,13 +47,16 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const M = e.memory.buffer;
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
 
+  // What is left of the shaders' compiling.
+  checkPrograms(gl, programs);
+  stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, module, M, e.ptr, F, n, side, effects, stage), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 
   // Device input and weapon feedback are independent modules bundled into this page.
-  const gun = createOverlay(c, e, gl), {overlay, drawGun, select, narrow, accent, hot} = gun;
+  const gun = createOverlay(c, e, gl, programs), {overlay, drawGun, select, narrow, accent, hot} = gun;
   // The weapon on screen, the milliseconds since its switch began, pauses left
   // out, and Rust's bits of broken lamps.
   let slot = 0, equipping = Infinity, broken = 0;

@@ -1,19 +1,19 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-/* global GV, GF, SF, WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
+/* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
 /* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
-import {compileProgram, drawVisible} from './render.js';
+import {drawVisible} from './render.js';
 
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
-// render draws the posed weapon with gl, the room's own context (ADR-0063).
-export function createOverlay(c, e, gl) {
+// render draws the posed weapon with gl, the room's own context (ADR-0063), and
+// its two programs.
+export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
   const overlay = document.createElement('canvas'),
     g = overlay.getContext('2d');
   overlay.style.cssText = 'inset:0;pointer-events:none';
   c.after(overlay);
   const accent = '#FFC66B',
     hot = '#FF5433';
-  const program = compileProgram(gl, GV, GF), depth = compileProgram(gl, GV, SF);
   gl.useProgram(program);
   const u = (k) => gl.getUniformLocation(program, k);
   // The shadow maps and probes game.js binds for room.frag, and the display.
