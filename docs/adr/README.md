@@ -74,7 +74,7 @@
 | [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 | [ADR-0071](0071-smaller-wasm.md) | Flatten the Wasm before optimising it and shorten its export names | Accepted; not checked on a real phone |
 | [ADR-0072](0072-entity-table.md) | Keep crates, lamps, doors and pickups in one entity table | Accepted; not checked on a real phone |
-| [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; real-phone cost is open |
+| [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; expensive on a real phone |
 | [ADR-0074](0074-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
@@ -92,7 +92,7 @@
 | [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
-| [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; not measured on a real phone |
+| [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted; saves time on a real phone |
 | [ADR-0092](0092-scatter-runs.md) | Store a scatter as a run once that saves bytes | Accepted; no level uses it yet |
 | [ADR-0093](0093-walkers.md) | Walk on legs that are only drawn | Accepted for the prototype; not checked on a real phone |
 

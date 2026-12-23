@@ -1,6 +1,6 @@
 # ADR-0073: Work out the metal finish per pixel in the shader
 
-**Status:** Accepted for the prototype. Frame time on a real phone is still open.
+**Status:** Accepted for the prototype. It is expensive on a real phone.
 
 ## Context
 
@@ -39,6 +39,8 @@ Frame time did not change beyond the noise of the software renderer.
 ## Consequences
 
 - The page grows by 477 bytes to 60,720.
-- Pixels of steel and pipe evaluate four value noises and two scratches more. Check the frame
-  time on a phone close to a wall before extending this to the painted walls and the deck.
+- Pixels of steel and pipe evaluate four value noises and two scratches more. On an Adreno 650
+  the finish, with the cubic filter's code, takes about 12 ms of a 31 ms frame
+  ([measurements](../development.md#where-the-time-goes)). Do not extend it to the painted walls
+  and the deck before that cost is down.
 - The finish is cosmetic. The bounce light still uses the mean colour of the maps.

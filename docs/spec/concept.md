@@ -314,8 +314,8 @@ the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
 its depth first, so that only what shows is shaded
-([ADR-0091](../adr/0091-depth-first.md)). Its cost on a real phone
-is still open. Rust smooths
+([ADR-0091](../adr/0091-depth-first.md)). It is a small part of a
+[phone's frame](../development.md#where-the-time-goes). Rust smooths
 the normals after the warps by role: flat faces and caps stay flat, tubes and
 cables shade round, and chamfers roll from face to cap
 ([ADR-0053](../adr/0053-smoothed-weapon-normals.md)).
