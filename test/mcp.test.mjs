@@ -112,7 +112,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_enemy', 'preview_map', 'check_maps']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -217,6 +217,9 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     assert.equal(!!left, ['level', 'walker'].includes(map) && chosen === sections, `${map} ${chosen}`);
     if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
   }
+
+  // This copy has no history. test/compare-level.test.mjs compares in one that has.
+  assert.equal((await call('compare_level', {})).error, 'compare_level needs a git clone');
 
   // Maps that are not saved: the service bay 50 cm north, behind a longer corridor.
   const mapDocument = path => JSON.parse(readFileSync(join(cwd, `assets/maps/${path}.json`)));

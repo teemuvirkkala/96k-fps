@@ -122,6 +122,18 @@ const TOOLS = {
       ].join('\n')).join('\n'))];
     },
   },
+  compare_level: {
+    description: 'Builds the working tree and a git revision apart, and returns what differs in the level: triangles, texture mapping, solids, supports, entities, lights, ' +
+      'bounce light, contact map, budget and page size. Use it after a refactor or a map edit to see that only the intended things moved. ' +
+      'Takes about half a minute, less for a revision it has seen. Changes no file, index or branch.',
+    properties: {
+      revision: {type: 'string', description: 'A commit, branch or tag. Where the branch left main, as last fetched, if not given'},
+    },
+    async run(args) {
+      const {compareLevel} = await import('./compare-level.mjs');
+      return [text(await compareLevel(args))];
+    },
+  },
 };
 
 // The part of JSON Schema that the tools above use. Returns the first mistake.
