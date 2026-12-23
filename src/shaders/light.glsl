@@ -43,8 +43,9 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
   // Blend from its far wall to the central probe slice over the first 5 m.
   // The dot after PROBE_X and PROBE_Z makes the count a float.
   pg = mix(pg, vec3(clamp(P.x + (BAKED_X), .5, PROBE_X. - .5), pg.y, .5 * PROBE_Z.), smoothstep(-(BAKED_FAR), -(BAKED_FAR) + 5., -P.z));
-  mediump mat3x4 sh;
-  for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * PROBE_X, 0, 0)) / vec3(3 * PROBE_X, PROBE_Y, PROBE_Z));
+  mediump mat3x4 sh = mat3x4(0);
+  // Not where the terminal's own probes below have replaced them.
+  if (P.z > TERMINAL_START_Z - 4.) for (int i = 0; i < 3; i++) sh[i] = texture(I, (pg + vec3(i * PROBE_X, 0, 0)) / vec3(3 * PROBE_X, PROBE_Y, PROBE_Z));
   if (P.z < TERMINAL_START_Z) {
     // Past the bay, the probes of the map's own lamps, even in every direction.
     // Sample inside the room rather than on its wall.
@@ -63,8 +64,9 @@ mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
   for (int i = 0; i < LIGHT_COUNT; i++) {
     vec3 l = L[i].xyz - P;
     mediump vec4 light = L[i + LIGHT_COUNT];
-    mediump vec3 u = normalize(l);
-    mediump float d = length(l), s = d / L[i].w, nl = max(dot(N, u), 0.);
+    float far = length(l);
+    mediump vec3 u = l / far;
+    mediump float d = far, s = d / L[i].w, nl = max(dot(N, u), 0.);
     if (d < 1.) panel = i;
     // Smooth cut-off at the light's radius. The panels face down and emit
     // like a flat diffuser: falloff with the cosine of the angle below them.
@@ -103,8 +105,10 @@ mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
     // Keep the energy of the lobe widened by the panel's apparent size: the
     // peak of al, the shape of ar. Clamp ar a little against fireflies.
     mediump float a1 = max(ar, .02), al = min(a1 + .2 / d, 1.), a2 = a1 * a1, nh = dot(N, w);
+    // Schlick's Fresnel term, (1 - v.h) to the fifth.
+    mediump float x = 1. - max(dot(V, w), 0.), x2 = x * x;
     // 1 - nh * nh loses the highlight's shape in 16 bits. The cross product keeps it.
-    mediump vec3 k = cross(N, w), F = f0 + (1. - f0) * pow(1. - max(dot(V, w), 0.), 5.);
+    mediump vec3 k = cross(N, w), F = f0 + (1. - f0) * (x2 * x2 * x);
     // The root of the GGX distribution times pi, squared only below: it is too
     // small to square first. Then Hammon's height-correlated Smith visibility.
     mediump float D = a2 / (dot(k, k) + nh * nh * a2) / al;

@@ -113,6 +113,11 @@ A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the le
   heavy code that few pixels need out of the shader that all of them use.
 - These tests are from before that split. The row **Separate program for the metal finish** now puts the
   code back in the other program, so what it adds is what the split saves.
+- The row **Other surfaces' code out of metal** puts the walls', lamps' and indicators'
+  code back in the metal's program, and **Flashlight skipped while off** works it out for
+  every pixel again (0.52.6-alpha). What they add is what the shaders save. No phone has measured them.
+- The test stands at the start of the level, so it cannot show what the terminal saves by not reading
+  bounce light and contact shade that it replaces.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
   costs the others.
 - Lighting and colours are `mediump`, which a phone can work out in 16 bits (0.52.5-alpha). The row

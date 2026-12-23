@@ -2,7 +2,9 @@
 // 1. for cubic magnification of the material maps, 0. with #bilinear (game.js).
 #define CUBIC 1.
 // The page compiles this shader twice (renderer.js): true for the surfaces with
-// the metal finish, false for the rest, which then hold none of its code.
+// the metal finish, false for the rest, which then hold none of its code. The
+// compiler cannot know which M a program draws, so start a test for other
+// surfaces with !METAL.
 #define METAL true
 precision highp float;
 precision mediump sampler2DArray;
@@ -88,7 +90,7 @@ void main() {
   bool slab = METAL && (M == 6. || M == 8.);
   mediump float K = 1.;
   float layer = slab ? 2. : M >= 9. ? 7. : M;
-  bool side = M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
+  bool side = !METAL && M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
   bool service = floor(bay * .25) == (P.x > 0. ? 0. : -1.);
@@ -130,7 +132,7 @@ void main() {
   // Where q jumps within a 2 x 2 block of pixels (at seams), the hardware would
   // pick the smallest mip level. Sample again there with the gradients of the
   // unshuffled coordinates; textureGrad everywhere costs much more.
-  if (dot(fwidth(q) - fwidth(U), vec2(1)) > .1) {
+  if (!METAL && dot(fwidth(q) - fwidth(U), vec2(1)) > .1) {
     a = textureGrad(A, Q, t1 * w, t2 * w);
     b = textureGrad(B, Q, t1 * w, t2 * w);
   }
@@ -221,20 +223,23 @@ void main() {
   // Contact darkening of the bounce light, strongest where a crate, buttress,
   // rib or wall meets the surface. Faces turned up read the distance to the
   // nearest contact, the others their height above the surface they stand on.
-  mediump vec3 m = texture(C, (P.xz + N.xz * .05 - CONTACT_AT) / CONTACT_SIZE).rgb;
-  float y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
   // The rooms past the baked one lie outside its contact map. Those with
   // probes of their own take no contact darkening.
+  float y;
   if (P.z < BAKED_FAR) y = P.z < TERMINAL_START_Z ? 1. : N.y > .9 ? min(min(P.x - (DARK_LOW), DARK_HIGH - P.x), P.z + BAY_DEPTH) : P.y;
+  else {
+    mediump vec3 m = texture(C, (P.xz + N.xz * .05 - CONTACT_AT) / CONTACT_SIZE).rgb;
+    y = N.y > .9 ? (P.y < .3 ? m.r : m.g) * .64 - .32 : P.y - m.b * 2.55;
+  }
   if (y >= 0.) c *= mix(.3, 1., smoothstep(0., .2, y));
 
   c += panels(P, n, v);
   vec2 fracture = vec2(0);
   // glow is the lamp this pixel belongs to. A broken one shows its fracture.
   mediump vec3 em = glow;
-  if (M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
+  if (!METAL && M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
-  if (M >= 9.) {
+  if (!METAL && M >= 9.) {
     // Indicators reflect nothing: their paint is teal, so a lamp close by would
     // turn their red white.
     if (M < 12.) c = vec3(0);
@@ -260,15 +265,16 @@ void main() {
   }
   // Flashlight: a point at the eye, so l = h = v, Fresnel is f0 (v.h = 1)
   // and n.h = n.v. The room lights' GGX and visibility times n.l reduce to
-  // .25 / mix(n.v, 1, alpha). Back-facing normals (n.v <= 0) take no light.
+  // .25 / mix(n.v, 1, alpha). Back-facing normals (n.v <= 0) take no light, and
+  // Y is zero while it is off.
   vec3 delta = P - E.xyz;
   float mu = dot(n, v);
-  if (mu > 0.) {
+  if (mu > 0. && Y != vec3(0)) {
     float a1 = max(ar, .02), a2 = a1 * a1, x = mu * mu * (a2 - 1.) + 1.;
     c += smoothstep(.945, .989, dot(-v, Y)) * 14. / (1. + .11 * dot(delta, delta)) *
         (cd * mu + f0 * (.25 * a2 / (x * x * mix(mu, 1., a1))));
   }
-  if (fracture != vec2(0)) {
+  if (!METAL && fracture != vec2(0)) {
     vec2 p = fracture + vec2(.08,-.03);
     float a = atan(p.y,p.x), r = length(p);
     float edge = r - .19 - .06 * sin(7.*a) - .035 * cos(17.*a);

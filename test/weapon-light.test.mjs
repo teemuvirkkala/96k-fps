@@ -42,7 +42,8 @@ test('the weapon has no lighting or tone curve of its own', () => {
   assert.match(read('src/shaders/room.frag'), /o = vec4\(c, 1\. - X\);/);
   assert.equal(shaderSource('post.frag').match(/= display\(/g).length, 1);
   // It lies in the world through the whole camera basis, so it follows the heading.
-  assert.match(read('src/shaders/gun.vert'), /mat3 R=transpose\(mat3\(V\)\);/);
+  assert.match(read('src/shaders/gun.vert'), /Q=E\+B\*/);
+  assert.match(read('src/overlay.js'), /uniformMatrix3fv\(axes,/);
 });
 
 test('world and weapon share one WebGL context', () => {

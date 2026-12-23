@@ -576,7 +576,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(crawlerDraws.splice(4), crawlerDraws);
   assert.equal(crawlerDraws.reduce((end, [first, count]) => (assert.equal(first, end), end + count), 0) * 9, model.length);
   // Check the production weapon shader without restricting procedural room textures.
-  const finish = gunShaders.find(source => source.includes('flat in mat3 B;'));
+  const finish = gunShaders.find(source => source.includes('flat in float M;uniform vec4 K;'));
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   assert.deepEqual(uploads.splice(0), expected);

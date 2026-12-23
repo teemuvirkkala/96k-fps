@@ -11,6 +11,10 @@ const LAMPS = /for\(int i=0;i<\d+;i\+\+\)(?=\{vec3 l=L\[i\])/;
 const finish = (test) => [['room.frag'], 'if(METAL){vec2 px', `if(${test}){vec2 px`];
 const NO_FINISH = finish('false'), FINISH_EVERYWHERE = finish('METAL||layer<0.'), NO_FILTER = [['room.frag'], 'if(bc>0.){', 'if(false){'];
 
+// Code for other surfaces, back in the program for the metal finish.
+const OTHERS_IN_METAL = ['bool side=!METAL&&', 'if(!METAL&&dot(', 'if(!METAL&&M==4.', 'if(!METAL&&M>=9.', 'if(!METAL&&fracture']
+  .map((test) => [['room.frag'], test, test.replace('!METAL&&', '')]);
+
 // skip: draw nothing with programs that hold this shader. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
 export const RUNS = [
@@ -25,7 +29,9 @@ export const RUNS = [
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
   {name: 'Fine metal finish', edits: [NO_FINISH]},
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
+  {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
   {name: 'Cubic filter', edits: [NO_FILTER]},
+  {name: 'Flashlight skipped while off', edits: [[['room.frag'], '&&Y!=vec3(0)', '']]},
   // Off, every value is worked out in 32 bits, as positions always are.
   {name: '16-bit lighting', edits: [[LIT, /mediump /g, 'highp ']]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},

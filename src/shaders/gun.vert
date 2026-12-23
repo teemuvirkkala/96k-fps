@@ -8,10 +8,9 @@ layout(location=3) in vec3 p2;
 layout(location=4) in vec3 n2;
 uniform vec4 K,J;
 uniform float q,T;
-uniform mat4 V; // the room's view-projection without scope zoom
+uniform mat3 B; // weapon axes to world axes (overlay.js)
 uniform vec3 E; // eye position
 out vec3 P,N,Q;
-flat out mat3 B;
 out float G;
 flat out float M;
 invariant gl_Position; // the depth pass must match
@@ -35,10 +34,7 @@ void main(){
  vec3 c=vec3(vec2(dot(P.xz,vec2(-K.y,K.x)),P.y-GUN_TILT*d)+J.xy,z);
  c.y+=K.z*z;
  gl_Position=vec4(c.xy*J.zw,-d,z);
- // The camera's axes are the rows of V. The weapon lies in the world where it
- // shows on screen, so it takes the light and the shadows that fall there.
- mat3 R=transpose(mat3(V));
- R=mat3(normalize(R[0]),normalize(R[1]),normalize(R[2]));
- Q=E+R*c*.1;
- B=R*mat3(-K.y,0,-K.x, 0,1,0, K.x,0,-K.y);
+ // The weapon lies in the world where it shows on screen, so it takes the light
+ // and the shadows that fall there: c turned back into weapon axes, then by B.
+ Q=E+B*vec3(-K.y*c.x-K.x*z,c.y,K.x*c.x-K.y*z)*.1;
 }
