@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "map-cache-v1";
-const EXTENSIONS: [&str; 5] = ["graph", "objects", "decor", "txt", "parts"];
+const EXTENSIONS: [&str; 6] = ["graph", "objects", "decor", "txt", "parts", "records"];
 
 #[derive(Clone, Copy)]
 struct Digest(u128);

@@ -92,6 +92,23 @@ function route(g, stops) {
   }
 }
 
+// Themes' scatters reach the wasm as runs (ADR-0092). What it makes of them
+// must be what the host placed and checked, record for record.
+test('the wasm expands every catalog map to the host\'s records', () => {
+  const e = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(join(target, 'wasm32-unknown-unknown/release/game.wasm')))).exports;
+  let runs = 0;
+  for (const [i, id] of maps.entries()) {
+    const host = readFileSync(join(out_dir, id + '.parts')), bytes = 34;
+    for (let run = 0; run < 2; run++) {
+      const n = e.map_records(i);
+      assert.equal(n * bytes, host.length, id);
+      assert.ok(host.equals(Buffer.from(e.memory.buffer, e.map_records_at(), n * bytes)), id);
+    }
+    runs += readFileSync(join(out_dir, id + '.records'), 'utf8').split('Run {').length - 1;
+  }
+  assert.ok(runs > 0, 'some catalog map has a run');
+});
+
 test('freight: both routes up and down the stairs and the ramp, in both directions', () => {
   const g = game('freight');
   // The map's own walls confine the body: fork's east opening is sealed.

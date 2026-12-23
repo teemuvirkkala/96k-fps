@@ -4,11 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.51.0-alpha
 
-- Enemies can have legs: planted feet that step over floors, stairs and ramps, bent by inverse kinematics (#215, [ADR-0092](docs/adr/0092-walkers.md)). They walk a route through several rooms, and their boxes for shots follow the ground. They do not attack yet.
+- Enemies can have legs: planted feet that step over floors, stairs and ramps, bent by inverse kinematics (#215, [ADR-0093](docs/adr/0093-walkers.md)). They walk a route through several rooms, and their boxes for shots follow the ground. They do not attack yet.
 - No level has one yet, so play is unchanged. `WALKER=1 npm run build` builds the level with the first, a strider, and `npm run shot -- --walker` shows it.
 - Enemy recipes take `legs` and `step`, and maps a `route`. The build refuses legs that cannot reach, steps that are too slow and routes through rooms that are not connected.
 - A map can extend another with more objects and another start.
-- The page shrinks by 3 bytes to 71,703. A walker would add about 3,900, and a second next to nothing.
+- The page shrinks by 4 bytes to 71,701. A walker would add about 3,900, and a second next to nothing.
 
 ## 0.50.2-alpha
 

@@ -112,7 +112,7 @@ pub struct Leg {
     pub group: u8,
 }
 
-/// How an enemy with legs walks (#215, ADR-0092). Metres and ticks.
+/// How an enemy with legs walks (#215, ADR-0093). Metres and ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Gait {
     pub legs: [Leg; MAX_LEGS],

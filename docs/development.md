@@ -166,6 +166,7 @@ src/maps.rs            host: reads the map recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports
+src/scatter.rs         seeded copies of records, placed by the host and expanded in Wasm
 src/lights.rs          light coverage and probes per elevation of a room graph
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level
 src/light_pack.rs      a level's packed lights, unpacked at load

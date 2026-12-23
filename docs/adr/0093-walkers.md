@@ -1,4 +1,4 @@
-# ADR-0092: Walk on legs that are only drawn
+# ADR-0093: Walk on legs that are only drawn
 
 **Status:** Accepted for the prototype (#215). Not checked on a real phone, and no level has a walker yet.
 

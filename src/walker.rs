@@ -1,4 +1,4 @@
-//! Enemies with legs (#215, ADR-0092). A walker's body is the crawler's rigid
+//! Enemies with legs (#215, ADR-0093). A walker's body is the crawler's rigid
 //! body (src/enemy.rs), lifted to the ground below it, so its boxes follow
 //! stairs and ramps. It walks its route and nothing else yet.
 //!

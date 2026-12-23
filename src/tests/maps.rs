@@ -1532,3 +1532,73 @@ fn diagnose_themes_and_fixtures() {
         "room `cargo` is reached by 6 shadow-casting lights; phones keep at most 5 shadow maps",
     );
 }
+
+/// What the runtime makes of the packed form of `c`.
+fn unpacked(c: &Compiled) -> (usize, Vec<Part>) {
+    let (parts, runs) = pack(&c.parts, &c.scatters);
+    let mut made = vec![];
+    scatter::expand(&parts, &runs, |p| made.push(*p));
+    (parts.len(), made)
+}
+
+#[test]
+fn a_scatter_is_stored_once_and_expands_to_the_same_records() {
+    // The issue's 24 copies, at a height where a panel fits under the ceiling.
+    let item = |count: i32, embed: bool| format!(r#"[{{"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230],"solid":false}},
+        {{"op":"scatter","count":{count},"spread":[250,200,0],"item":{{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-70],"embed":{embed}}}}}]"#);
+    let (c, src) = dressed(&item(24, true));
+    let hall = only(src, "cargo");
+    // At every quarter turn, since a turned host turns the offsets.
+    for turn in 0..4 {
+        let mut moved = hall.clone();
+        moved.map = graph::transformed(&hall.map, turn, [700, -300, 100]);
+        let m = c.compile(&moved).unwrap();
+        let [s] = m.scatters[..] else { panic!("{:?}", m.scatters) };
+        assert_eq!((s.at, s.run.len, s.run.draws.into(), s.run.turn), (m.structure + 1, 1, 24 + s.run.skip.count_ones(), turn));
+        let (stored, made) = unpacked(&m);
+        assert_eq!((stored, made), (m.parts.len() - 23, m.parts.clone()), "turn {turn}");
+    }
+    // Without `embed` copies must not overlap, so some draws have no room.
+    let (c, src) = dressed(&item(12, false));
+    let m = c.compile(&only(src, "cargo")).unwrap();
+    let run = m.scatters[0].run;
+    assert!(run.skip != 0 && run.draws as u32 == 12 + run.skip.count_ones(), "{run:?}");
+    assert_eq!(unpacked(&m).1, m.parts);
+}
+
+#[test]
+fn nested_scatters_and_every_catalog_map_expand_to_the_same_records() {
+    let nested = r#"[{"op":"repeat","count":2,"offset":[0,200,0],"item":{"op":"scatter","count":3,"spread":[100,50,0],"item":
+            {"op":"repeat","count":2,"offset":[0,0,-70],"item":{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,-100,-70],"embed":true}}}},
+        {"op":"scatter","count":2,"spread":[50,50,0],"item":{"op":"scatter","count":2,"spread":[50,50,0],"item":
+            {"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-220],"embed":true}}},
+        {"op":"scatter","count":2,"spread":[0,100,0],"item":{"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"embed":true}}]"#;
+    let (c, src) = dressed(nested);
+    let m = c.compile(&only(src, "cargo")).unwrap();
+    // Two runs of three pairs and, inside the outer scatter, two of two. The
+    // lights keep their records: each names its own lamp.
+    assert_eq!(m.scatters.iter().map(|s| (s.run.len, s.run.offsets().count())).collect::<Vec<_>>(), [(2, 3), (2, 3), (1, 2), (1, 2)]);
+    assert_eq!(unpacked(&m), (m.parts.len() - 10, m.parts.clone()));
+    let c = catalog();
+    let mut runs = 0;
+    for source in &c.maps {
+        let m = c.resolve(source).unwrap();
+        runs += m.scatters.len();
+        assert_eq!(unpacked(&m).1, m.parts, "{}", m.graph.id);
+    }
+    assert!(runs > 0);
+}
+
+#[test]
+fn a_seed_moves_only_its_own_host() {
+    let (c, mut src) = dressed(r#"[{"op":"scatter","count":6,"spread":[50,50,0],"item":{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-70],"embed":true}}]"#);
+    // Rooms only: a corridor may lie within the space kept at its ends.
+    src.connection_themes.iter_mut().for_each(|t| *t = None);
+    let base = c.compile(&src).unwrap();
+    assert_eq!(c.compile(&src).unwrap(), base, "the same seed gives the same records");
+    let mut other = src.clone();
+    other.seeds[1] = Some(5);
+    let m = c.compile(&other).unwrap();
+    let moved: Vec<_> = base.placements.iter().zip(&m.placements).filter(|(a, b)| a != b).map(|(a, _)| a.host).collect();
+    assert!(!moved.is_empty() && moved.iter().all(|&h| h == 1), "{moved:?}");
+}

@@ -19,7 +19,7 @@ Why it works this way is in [ADR-0090](../../docs/adr/0090-simulated-enemies.md)
 
 An enemy with `legs` walks the `route` its map gives it, and does nothing else yet. It takes no
 `warning`, `attack`, `recover` or `forget`. [strider.json](strider.json) is one, and
-[ADR-0092](../../docs/adr/0092-walkers.md) says how it works.
+[ADR-0093](../../docs/adr/0093-walkers.md) says how it works.
 
 | Field | Meaning |
 |---|---|
