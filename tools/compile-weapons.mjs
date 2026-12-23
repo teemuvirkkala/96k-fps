@@ -3,7 +3,8 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {warp} from '../src/weapons.js';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
-import {cues, tracks} from '../src/weapon-data.js';
+import {cues, cueRows} from '../src/sound-cues.js';
+import {tracks} from '../src/weapon-data.js';
 import {compile, MAX_VERTICES} from './wrc1.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.
@@ -43,8 +44,8 @@ export function compileWeapons(source = catalog(), compact = true) {
   const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
-  const sounds = Object.values(cues).map(([duration, ...values]) =>
-    '(' + [duration, ...values.map(x => Number.isInteger(x) ? x + '.' : x)].join(',') + ')');
+  const sounds = Object.entries(cues).map(([id, cue]) => cueRows(cue, id));
+  const table = (name, rows) => `const ${name}: [[f32; ${rows[0].length}]; ${rows.length}] = [${rows.map(row => `[${row.map(float)}]`)}];\n`;
   return {
     'weapons.bin': bytes,
     'weapons.json': JSON.stringify(rows),
@@ -69,7 +70,7 @@ const OMIT: &[(usize,usize,usize)] = &[${omitted.join(',')}];
       const [{piercing, charged}] = resolveModes({...source, base: id, equipped: []});
       return `${id} ${Math.max(piercing, charged?.piercing ?? 0)} ${+[source.base, ...source.equipped].includes(id)}\n`;
     }).join(''),
-    'cues.rs': `const CUES: [(usize,f32,f32,f32,f32,f32,f32); ${sounds.length}] = [${sounds.join(',')}];\n`,
+    'cues.rs': table('CUES', sounds.map(({cue}) => cue)) + table('LAYERS', sounds.flatMap(({layers}, id) => layers.map(row => [id, ...row]))),
   };
 }
 

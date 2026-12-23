@@ -2,13 +2,36 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.53.0-alpha
+## 0.55.0-alpha
 
 - A second lift, at the end of the vault, opens onto a jungle island (#157, prototype): mountains, beaches, a sea and clouds, giant trees with vines, palms, tiered trees, ferns and bushes ([how it works](docs/spec/concept.md#the-island)). You can walk almost everywhere but into deep water or up steep rock. Nothing lives there yet, and bolts fly through the plants.
 - It grows from a seed in the map recipe. `?seed=7` in the address gives another island.
 - `npm run island -- 1 2 3` draws the islands of these seeds from above, and `npm run shot -- --island` shows one from the ground. The frame test has a [page for the island](https://teemuvirkkala.github.io/96k-fps/bench/?island). No phone has measured it yet.
-- Without its plants the page would be 1,456 bytes smaller, and without the sea 209. Generation takes about a quarter longer in Node on a cloud machine.
-- The page grows by 5,144 bytes to 76,704.
+- Without its plants the page would be about 1,460 bytes smaller, and without the sea about 210. Generation takes about a quarter longer in Node on a cloud machine.
+- The page grows by 5,154 bytes to 78,363.
+
+## 0.54.1-alpha
+
+- Lamps down a corridor light it from farther away. A frame still shades six lamps, but one behind the player no longer keeps its place when one ahead adds more to the view. Walking north, the red lamp past the fork comes on at 13.7 m instead of 10.6 m. Looking back from the fork, the passage is lit.
+- In 150 random views the average difference from shading every lamp falls from 0.17 to 0.10 of 255, and the largest from 2.8 to 1.1. 29 views are closer and 7 are farther off. The small blue lamp on the fork's west side is among the losses: from the corridor it now comes on later.
+- When several lamps wait for a place, the one that adds most goes first.
+- The page grows by 21 bytes to 73,209.
+
+## 0.54.0-alpha
+
+- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0101](docs/adr/0101-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
+- Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
+- Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
+- The page grows by 1,613 bytes to 73,188.
+
+## 0.53.0-alpha
+
+- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0100](docs/adr/0100-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
+- The plates look the same. No colour differs by more than 8 of 255, and slopes differ by 0.4 of 255 at most on average. The largest difference is where the braces cross, a few texels wide.
+- A material's pattern can be warped, so its edges wander and its grime streaks, and a value can be blurred, for soft shadows ([how](assets/materials/README.md#rows)). No shipped material uses either yet.
+- The bands that make 2048² maps are as much wider as a material's blurs need. Without a blur they are as before.
+- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
+- The page grows by 15 bytes to 71,575.
 
 ## 0.52.8-alpha
 

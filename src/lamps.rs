@@ -8,8 +8,8 @@ use super::light_pack::{self, Clip, SPILL};
 use super::lights::{self, distance2, Host, Light};
 use super::structure::{Part, LIGHT};
 
-/// Lights one frame shades. A host's own lights always get a slot, so no
-/// more than this may reach it.
+/// Lights one frame shades. No more than this may reach a host, so a room's
+/// own lights always fit.
 pub const SLOTS: usize = lights::HOST_LIGHTS;
 /// Layer of a lamp's diffuser in map parts, and of light 0's in the page's
 /// mesh: a diffuser carries its light's index as LAMP + index.

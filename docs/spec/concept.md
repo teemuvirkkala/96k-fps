@@ -224,11 +224,14 @@ Offline authoring (source tables or editor)
 ```
 
 Use the material interpreter as a model for reusing operations. Its programs are JSON rows
-that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)). Keep separate formats
+that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)), and the wall plates
+need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
-static assets at load or rebuild. Sample motion and play synthesized cues on game events.
+static assets at load or rebuild. Sample motion and play synthesized cues,
+each a sum of [layers](../../assets/sounds/README.md), on game events. Struck sounds are decaying
+tones and noise ([ADR-0101](../adr/0101-struck-sounds.md)).
 
 #### Mesh blueprint
 
@@ -411,7 +414,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    four lights; since 0.2.2-alpha drawn only when the scene changes
    ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).* Since 0.37.0-alpha every light of the
    level is in one table, and Rust picks the six near the player, each with its own shadow map
-   ([ADR-0064](../adr/0064-one-light-table.md)). Still to do: once objects move, cache the static depth and redraw
+   ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.54.1-alpha a lamp of the player's own
+   room gives way when it is behind them and one ahead adds more to the view
+   ([the rule](../../src/lighting.rs)). Still to do: once objects move, cache the static depth and redraw
    only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since

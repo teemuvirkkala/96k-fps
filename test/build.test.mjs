@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '71c4ed16c204a4561c3e678a7ad3fe5b941d00cf3615deb03046f33b5d8cb368';
+const GOLDEN = 'bb33d4e78b31385260e096697dcbd1b5adcccb5dd9590cf557bd5c3ced998142';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '6685b29a6cba583f0cfd092f4c88f90ed463f737b9ad0b9462243ca83c6e3d48',
+  256: 'faf7c7286b565af01f1af4c04e2bbd4e9769b48f7f53e216673d2500116c9876',
   512: GOLDEN,
-  1024: 'a4fb46b9294fe2c4941fb73ee00c463886fb19da3842e312869386cab15d2b59',
+  1024: 'aa1165f09c2d1d00744ea5509e397310629dc9cfd63c44a55c29f216dac5fa2e',
 };
 
 const contentHash = (e, nv, side) => {
@@ -235,8 +235,8 @@ for (const side of [256, 512, 1024]) {
 // at 2048², where a whole set takes too long for this suite. Update them with
 // GOLDEN, or when the encoder changes on purpose.
 const BLOCK_GOLDEN = {
-  ETC2: '8129d73d3cc483056f22fb540155f89122dfbcf2b1354f42f4bdd350c6dbb9fc',
-  BC: 'b0b448bf6416b54a99695cb3493e964014268ed69834f4ed6ff4e3e545fc5b4e',
+  ETC2: 'bcc272ae14061e724331874f1b762e67f0dbca68d335ef2509053244c67ff888',
+  BC: '768f36f44588ec0a54f65b2fe86c76249091a97f44f1a83eab2b00c255f19e9e',
 };
 for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match their recorded bytes`, () => {
   const e = load(), hash = createHash('sha256');
@@ -600,20 +600,22 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(contactUploads, 0, 'a shot that changes no geometry does not upload contacts');
   for (let i = 0; i < 60; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   tick(e.now + 50);
-  assert.deepEqual(uploads, []);
+  // At the bay door the second passage lamp has the slot of the tube far behind.
+  const passage = [0, y, -24.75], atDoor = expected.with(3, passage);
+  assert.deepEqual(uploads.splice(0), [passage], 'only a new light draws its shadows');
   assert.equal(meshUploads, 0, 'movement does not upload the mesh');
   assert.equal(contactUploads, 0, 'movement does not upload contacts');
   e.interact();
   tick(e.now + 100);
   assert.ok(frameOf(e)[68] > 0);
-  assert.deepEqual(uploads, expected);
+  assert.deepEqual(uploads, atDoor);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);
   location.hash = '#shadows';
   uploads.splice(0);
   tick(e.now + 1);
-  assert.deepEqual(uploads, expected, '#shadows keeps refreshing shadows every frame');
+  assert.deepEqual(uploads, atDoor, '#shadows keeps refreshing shadows every frame');
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);
   location.hash = '';

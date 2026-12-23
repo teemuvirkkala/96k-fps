@@ -34,6 +34,14 @@ const ONLY_REACHING = [
 export const ISLAND = {name: 'Island', feet: [0, 190, -4.5], look: [.5, .05]};
 const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
 
+// Metal streaks and scratches that cannot show, left before their hashes: a streak
+// faded to nothing, and a cell without a scratch. The picture stays the same. The
+// game does not do this yet either: a minus is what it would save.
+const NO_HIDDEN_MARKS = [
+  [['room.frag'], 'vec2 px){p*=f;', 'vec2 px){if(px.y*f.y>=1.)return 0.;p*=f;'],
+  [['room.frag'], 'float r=hash(i),a=', 'float r=hash(i);if(r<.35)return vec3(0);float a='],
+];
+
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
@@ -52,6 +60,7 @@ export const RUNS = [
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
   {name: 'Fine metal finish', edits: [NO_FINISH]},
+  {name: 'Hidden metal streaks, scratches', edits: NO_HIDDEN_MARKS},
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
   {name: 'Cubic filter', edits: [NO_FILTER]},

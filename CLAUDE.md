@@ -56,7 +56,7 @@ source file.
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
-| Sound | `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
+| Sound | `assets/sounds/` and its README, `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
 The names with underscores are tools of the `recipes` MCP server. Run one page test with

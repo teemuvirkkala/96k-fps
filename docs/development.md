@@ -146,6 +146,9 @@ one thing is off:
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
   rows.
+- **Hidden metal streaks, scratches** is not measured yet. At the start of the level 78% of the streaks
+  on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
+  leaves them out, and the cells without a scratch. The picture stays the same.
 - **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
   the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
   test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
@@ -282,6 +285,7 @@ serve it over HTTP. It does not run when opened as a file.
 
 - [Adding an attachment](adr/0033-compiled-weapons.md#add-an-attachment)
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
+- [Editing the sound effects](../assets/sounds/README.md)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
 - [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
@@ -296,6 +300,7 @@ assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
+assets/sounds/         the numbers of every sound effect
 src/lib.rs             Wasm exports and static storage
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/clock.rs           the game's clock: pauses, hitches and ticks
@@ -335,7 +340,8 @@ src/tests/             Rust unit tests, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
-src/weapon-data.js     host: motion tracks, sounds and accessories that recipes name
+src/weapon-data.js     host: motion tracks and accessories that recipes name
+src/sound-cues.js      host: reads and checks the sound effects
 src/splitrail.js       host: builds the parts of the base gun
 src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode

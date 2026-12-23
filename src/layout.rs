@@ -60,6 +60,8 @@ pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
 pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them
 
+pub const CUE_RATE: usize = 32000; // samples of a sound effect per second; the music has 16000
+
 // Bounce light: probes along each axis. The build places them (rooms.rs).
 pub const PROBE_X: usize = 9;
 pub const PROBE_Y: usize = 6;

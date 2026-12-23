@@ -173,19 +173,27 @@ fn decoded_layers_stay_near_the_maps() {
     }
 }
 
-// The bands join into the texels of generate(), NORMAL's wrap across the
-// tile's top and bottom edges included.
+const EMPTY: usize = 6; // The layer without a program.
+const BLURRED: &[u8] = &[
+    NOISE, 0, 4, 2, 11, WARP, 0, 0, 90, NOISE, 1, 16, 3, 12, BLUR, 1, 1, 3, BRICK, 2, 3, 5, 4, 1, 0, 0, MUL, 1, 1, 2, BLUR, 3, 1, 1,
+    COLOR, 1, 9, 60, 90, 255, 200, 180, SHADE, 3, GLOSS, 1, METAL, 3, NORMAL, 3, 90, END,
+];
+
+// The bands join into the texels of generate(), the wrap of NORMAL and BLUR
+// across the tile's top and bottom edges included.
 #[test]
 fn banded_layers_match() {
     for ts in [256, 512] {
         let (mut full, mut one) = (fresh(ts), fresh(256));
         full.generate();
-        for l in LAYERS {
-            assert!(one.reserve_rows(ts, BAND + 2, 1));
+        // Two blurs in a row, up to the limit, over a warp that reads anywhere.
+        full.run(EMPTY, BLURRED);
+        // Space for the widest margin, which programs that read less leave unused.
+        assert!(one.reserve_rows(ts, BAND + 2 * margin(ts, 4), 1));
+        for l in LAYERS.into_iter().chain([EMPTY]) {
             for y in (0..ts).step_by(BAND) {
-                one.top = (y + ts - 1) % ts;
-                one.run(l, material_program(l));
-                let (band, inner) = (y * ts..(y + BAND) * ts, ts..(BAND + 1) * ts);
+                let first = one.band(y, l, if l == EMPTY { BLURRED } else { material_program(l) }) * ts;
+                let (band, inner) = (y * ts..(y + BAND) * ts, first..first + BAND * ts);
                 assert!(one.albedo[0][inner.clone()] == full.albedo[l][band.clone()], "albedo {l} at {ts}, row {y}");
                 assert!(one.normals[0][inner] == full.normals[l][band], "normals {l} at {ts}, row {y}");
             }

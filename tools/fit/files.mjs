@@ -108,7 +108,7 @@ export function sideBySide(tiles) {
 // Sounds next to each other over one time scale: low bands at the bottom, 60 dB
 // from black to white.
 export function spectrumPicture(sounds) {
-  const BANDS = 24, TALL = 8, WIDE = 320, powers = sounds.map(pcm => spectrum(pcm, 1024, 128));
+  const BANDS = 24, TALL = 8, WIDE = 320, powers = sounds.map(pcm => spectrum(pcm, 2048, 256));
   const longest = Math.max(...powers.map(power => power.length / BANDS)), peak = powers.flatMap(power => [...power]).reduce((a, b) => Math.max(a, b), 1e-12);
   const width = sounds.length * (WIDE + GAP) - GAP, height = BANDS * TALL, rgb = new Uint8Array(width * height * 3).fill(64);
   powers.forEach((power, k) => {

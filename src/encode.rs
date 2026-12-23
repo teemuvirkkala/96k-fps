@@ -15,11 +15,19 @@
 //! The layer is generated in bands, so a 2048² layer needs no 2048² plane.
 use crate::*;
 
-const BAND: usize = 64; // Rows encoded at a time, plus one on each side for NORMAL.
+const BAND: usize = 64; // Rows encoded at a time, plus a margin on each side.
+// The most that a shipped program blurs.
+const REACH: usize = reach(MATERIALS);
 // Channels of each map's halves: 0-3 are the albedo's, 4-7 the normals'.
 const CARRY: i32 = 100; // Limit of blocks()' carry, 16 times a level: edges must not smear.
 const COLOUR: usize = 8; // red, green and blue of the albedo
 const MAPS: [(usize, usize); 3] = [(3, COLOUR), (4, 5), (6, 7)];
+
+// Rows on each side of a band of ts texels that a program reads but leaves
+// wrong: those within its blurs, and one for NORMAL.
+fn margin(ts: usize, reach: usize) -> usize {
+    reach * ts / RECIPE_SIZE as usize + 1
+}
 
 // Block bytes of a map of this side with all its mips.
 fn chain(mut side: usize) -> usize {
@@ -283,14 +291,26 @@ unsafe fn blocks(from: [*const Texel; 2], (a, b): (usize, usize), w: usize, h: u
 }
 
 impl Materials {
+    // Runs a program for BAND rows of the tile from row y on, in the space of a
+    // larger band. Returns how many rows come before them.
+    fn band(&mut self, y: usize, m: usize, bytes: &[u8]) -> usize {
+        let margin = margin(self.ts, if used(BLUR) { reach(bytes) } else { 0 });
+        self.rows = BAND + 2 * margin;
+        self.top = (y + self.ts - margin) % self.ts;
+        self.run(m, bytes);
+        margin
+    }
+
     // Layer m at ts² as blocks at self.blocks: the three maps of MAPS, each
     // from its largest mip to 1 x 1. Returns their bytes, 0 when memory
     // cannot grow. The texels are those of generate(): banded_layers_match.
     pub(super) fn encode(&mut self, ts: usize, m: usize, etc2: bool) -> usize {
         let (map, half) = (chain(ts), ts * ts / 4);
         let len = 2 * map + chain(ts / 2);
-        if self.ts != ts || self.rows != BAND + 2 {
-            let Some(base) = grow(len + half * 8).filter(|_| self.reserve_rows(ts, BAND + 2, 1)) else {
+        // Space for the widest margin, so that no layer reserves again.
+        let rows = BAND + 2 * margin(ts, REACH);
+        if self.ts != ts || self.rows != rows {
+            let Some(base) = grow(len + half * 8).filter(|_| self.reserve_rows(ts, rows, 1)) else {
                 return 0;
             };
             self.blocks = base as *mut u8;
@@ -298,12 +318,11 @@ impl Materials {
         // The blocks, then mip 1 of both maps, which the smaller mips overwrite.
         let mut out = [0, map, 2 * map].map(|at| self.blocks.wrapping_add(at));
         let mips = [0, half].map(|at| self.blocks.wrapping_add(len).cast::<Texel>().wrapping_add(at));
-        // SAFETY: the sizes above; a band's texels start after its first row.
+        // SAFETY: the sizes above; a band's texels start after its margin.
         unsafe {
             for y in (0..ts).step_by(BAND) {
-                self.top = (y + ts - 1) % ts;
-                self.run(m, material_program(m));
-                let from = [&self.albedo, &self.normals].map(|l| l.ptr().cast::<Texel>().add(ts).cast_const());
+                let first = self.band(y, m, material_program(m)) * ts;
+                let from = [&self.albedo, &self.normals].map(|l| l.ptr().cast::<Texel>().add(first).cast_const());
                 for k in 0..2 {
                     blocks(from, MAPS[k], ts, BAND, etc2, &mut out[k]);
                     halve(from[k], mips[k].add(y * ts / 4), ts, BAND, k == 0);
@@ -320,6 +339,7 @@ impl Materials {
                 side /= 2;
             }
         }
+        self.rows = rows; // as reserved
         len
     }
 }
