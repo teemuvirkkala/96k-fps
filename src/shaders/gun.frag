@@ -50,11 +50,11 @@ void main(){
  bool back=f.x>.95,side=f.z>.95,top=f.y>.95;
  vec3 U=back?vec3(0,0,1):vec3(1,0,0),W=top?vec3(0,0,1):vec3(0,1,0);
  // Names in capitals come from assets/weapons (tools/weapon-finishes.mjs).
- // Both screens show one 0.70 x 0.30 image, centred in their blocks.
- vec2 at=back?P.zy-vec2(0,REAR_SCREEN_Y):P.xy-SIDE_SCREEN;
+ // The screen shows a 0.70 x 0.30 image, centred in its block.
+ vec2 at=P.zy-vec2(0,REAR_SCREEN_Y);
  vec3 image=pow(texture(D,vec2(.5,.5)-at*vec2(1./.7,1./.3)).rgb,vec3(2.2));
  float glass=0.,rim=0.;
- if(M==9.&&!top){
+ if(M==9.&&back){
   vec2 e=abs(at)-vec2(.35,.15)+.03;
   rim=.03-length(max(e,0.))-min(max(e.x,e.y),0.);
   glass=smoothstep(-px*.5,px*.5,rim);

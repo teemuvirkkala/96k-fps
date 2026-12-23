@@ -100,14 +100,12 @@ function carve({face, material, grooves = [], screws = [], ...ranges}) {
       `screw(vec2(${mirrored(u, center[0], offset[0])},${mirrored(v, center[1], offset[1])}),${float(radius)});`).join('') + '}';
 }
 
-// The display is two material 9 blocks: the rear one in the middle and the one
-// on the left flank.
-function screens({assemblies}) {
+// The display is one material 9 block in the middle of the rear.
+function screen({assemblies}) {
   const blocks = Object.values(assemblies).flat().filter(([op, material]) => op === 'block' && material === SCREEN);
-  const rear = blocks.filter(([, , , , z]) => z === 0), side = blocks.filter(([, , , , z]) => z > 0);
-  if (blocks.length !== 2 || rear.length !== 1 || side.length !== 1)
-    throw new Error('Invalid assemblies.json: the display needs one centred and one left block of material 9');
-  return {REAR_SCREEN_Y: float(rear[0][3]), SIDE_SCREEN: vector(side[0].slice(2, 4))};
+  if (blocks.length !== 1 || blocks[0][4] !== 0)
+    throw new Error('Invalid assemblies.json: the display needs one centred block of material 9');
+  return {REAR_SCREEN_Y: float(blocks[0][3])};
 }
 
 // Placeholders in gun.frag and what the build writes there.
@@ -122,6 +120,6 @@ export function finishConstants(read = readRecipe) {
     COPPER_COLOR: vector(finishes[COPPER].color),
     GLASS_ROUGHNESS: float(finishes[GLASS].roughness),
     CARVINGS: carvings.map(carve).join(''),
-    ...screens(read('assemblies')),
+    ...screen(read('assemblies')),
   };
 }

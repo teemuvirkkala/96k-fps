@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.1-alpha
+
+- The gun has one screen, the one that faces the player. The second one on its left side is gone, and both sides now match.
+- The page shrinks by 22 bytes to 71,636.
+
 ## 0.52.0-alpha
 
 - Enemy recipes hold shapes, moving parts, poses and driving, so a new kind of machine is JSON alone (#277, [ADR-0097](docs/adr/0097-enemy-shapes-as-rows.md)). The build names the file and field of a mistake.

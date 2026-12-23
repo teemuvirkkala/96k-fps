@@ -53,8 +53,8 @@ export function createOverlay(c, e, gl) {
   const posed = [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]);
   // The pose drawGun left for render; visible is false behind the scope.
   let visible, pose, place, spread, light, change;
-  // The gun's two screens (material 9) share this texture. It has mipmaps, and
-  // is redrawn only when its content changes.
+  // The image on the gun's screen (material 9). It has mipmaps, and is redrawn
+  // only when its content changes.
   const panel = document.createElement('canvas'), p = panel.getContext('2d');
   panel.width = 448;
   panel.height = 192;

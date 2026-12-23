@@ -63,25 +63,24 @@ test('the production Wasm matches both reference meshes, slots and anchors', () 
   assert.ok(Math.abs(plasma[1][2] - .514596) < 1e-10);
 });
 
-test('gun.frag takes the screens\' centres from the display and every mode leaves them there', () => {
+test('gun.frag takes the screen\'s centre from the display and every mode leaves it there', () => {
   const read = change => id => {
     const doc = JSON.parse(readFileSync('assets/weapons/' + id + '.json'));
     if (id === 'assemblies') change(doc.assemblies.display.filter(([, material]) => material === 9));
     return doc;
   };
-  let screens;
-  assert.equal(finishConstants(read(blocks => screens = blocks)).REAR_SCREEN_Y, '0.61');
+  let screen;
+  assert.equal(finishConstants(read(blocks => [screen] = blocks)).REAR_SCREEN_Y, '0.61');
   // [block, material, x, y, z, length, height, width]
-  const [[, , , , , , rearH, rearW], [, , sideX, sideY, , sideL, sideH]] = screens;
-  const moved = finishConstants(read(([rear, side]) => { rear[3] = .5; side[2] = -.4; }));
-  assert.deepEqual([moved.REAR_SCREEN_Y, moved.SIDE_SCREEN], ['0.5', 'vec2(-0.4,0.075)']);
+  const [, , x, y, , length, height, width] = screen;
+  assert.equal(finishConstants(read(([rear]) => rear[3] = .5)).REAR_SCREEN_Y, '0.5');
   assert.throws(() => finishConstants(read(([rear]) => rear[4] = .1)), /assemblies.json: the display/);
   // The 0.70 x 0.30 image leaves room for a bezel.
-  for (const [w, h] of [[rearW, rearH], [sideL, sideH]]) assert.ok(w > .72 && h > .32);
+  assert.ok(width > .72 && height > .32);
   for (const mode of resolveModes(catalog())) {
-    // Warps leave the screens in place, so gun.frag can use one position.
-    for (const p of [[sideX - sideL / 2, sideY, .5], [sideX + sideL / 2, sideY, .5]])
-      assert.deepEqual(warp(0, p, [mode]), p);
+    // Warps may slide the screen along X, but gun.frag reads one height and width.
+    for (const z of [-width / 2, width / 2])
+      assert.deepEqual(warp(0, [x - length / 2, y, z], [mode]).slice(1), [y, z]);
   }
 });
 
