@@ -11,10 +11,11 @@ recipes and shows the pictures before it edits a source file.
 |---|---|
 | `list_operators` | The material operators with their inputs, parameters and limits |
 | `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
-| `preview_weapon` | A shaded picture from one side, the vertex count and the byte count, with changed documents if given |
+| `preview_weapon` | A shaded picture, the vertex count and the byte count, with [changes](#small-changes) if given. Several weapons or sides, or `before` for the files on disk next to the changes, make one sheet. `highlight` shows where rows are |
+| `list_parts` | The rows of a weapon by assembly, with path, operator, materials, centre and size. It can keep one assembly, one material or the rows that reach into a box |
 | `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given |
-| `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with changed documents if given |
-| `check_maps` | What each map uses of the limits, or the compiler's errors, with changed documents if given, enemy recipes included. For one map, its rooms, lights, routes and skipped details on request |
+| `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
+| `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_level` | What differs between the [built level](development.md#compare-the-level) and the one of a git revision |
 
 The server needs Node and rustup but no `npm install`: `compare_level` brings the packages it
@@ -22,6 +23,36 @@ needs. The first preview builds the generators, and so does the first one after 
 Rust sources. An edited recipe or map needs no Wasm build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+
+### Small changes
+
+`preview_weapon`, `list_parts`, `preview_map` and `check_maps` take `changes`: a list of `add`,
+`remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902), applied in order
+to the files on disk, or to whole documents in `source`. This shows the gun with and without the
+ribs on its display:
+
+```json
+{"weapon": "splitrail", "before": true,
+ "changes": [{"op": "remove", "path": "/assemblies/assemblies/display/6"}]}
+```
+
+- A path starts with the document. Here that is `assemblies.json`, and the second `assemblies` is a
+  field in it. `/assemblies/start/objects/0` is in a map's `assemblies/start.json`.
+- `list_parts` gives the paths of a weapon's rows, and `highlight` takes them, or a whole assembly's.
+- Removing a row moves the ones after it up, for the changes that follow and for `highlight`. With
+  `before`, each side finds a highlighted path in its own files. The reply lists the rows it found.
+- A path that does not exist is an error that names it, and no file changes.
+
+In pictures of weapons:
+
+- The 30 on the screen is a fixed stand-in, placed as in `gun.frag`. The page draws the real image
+  in a browser: `npm run shot -- --weapons` shows it.
+- Places are in the weapon as it is drawn, after its warps. The Splitrail has none, so its places are
+  those in the shared rows.
+- A repeat or a mount is one row with all that it makes. `/3/<n>` after a repeat's path is one row
+  within it.
+- `compile()` in `tools/wrc1.mjs` gives the vertices of each expanded row, and `tools/weapon-parts.mjs`
+  the recipe's row behind them. `tools/changes.mjs` applies the changes.
 
 In pictures of enemies:
 

@@ -8,6 +8,7 @@ import {spawn} from 'node:child_process';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
+import {OPERATIONS} from './changes.mjs';
 import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
 import {CHANNELS, STATES, VIEWS} from './picture.mjs';
@@ -16,20 +17,35 @@ const text = value => ({type: 'text', text: value});
 const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
 const number = value => value.toLocaleString('en-US');
 
+const step = (from, to) => from === to ? number(to) : `${number(from)} → ${number(to)} (${to > from ? '+' : ''}${number(to - from)})`;
+
 // Sections of a listing in at most `room` bytes and a line for each. The short ones
 // come first in line for it, so only the longest loses records, and says how many.
-function shortened(sections, room) {
+// more(name): how to see the rest of one.
+function shortened(sections, room, more) {
   const size = records => records.reduce((sum, record) => sum + Buffer.byteLength(record) + 1, 0);
-  const texts = new Map();
+  const lists = new Map();
   for (const {name, records} of sections.toSorted((a, b) => size(a.records) - size(b.records))) {
     const kept = records.filter(record => (room -= size([record])) >= 0), left = records.length - kept.length;
-    if (left) kept.push(`(${left} of ${records.length} left out: ask for ${name} alone, or read <dir>/<map>.txt after npm run maps -- <dir>)`);
-    texts.set(name, `\n${name}:\n${kept.join('\n') || 'none'}`);
+    if (left) kept.push(`(${left} of ${records.length} left out: ${more(name)})`);
+    lists.set(name, kept);
   }
-  return sections.map(({name}) => texts.get(name));
+  return sections.map(({name}) => ({name, records: lists.get(name)}));
 }
 
+// The rows that a highlight lit on one side of a weapon, in a few lines.
+const LIT_LINES = 8;
+const litRows = (lit, note) => lit && [`highlighted${note}: ${lit.length ? '' : 'none, no path names a row of it'}`.trim(),
+  ...lit.slice(0, LIT_LINES), ...lit.length > LIT_LINES ? [`and ${lit.length - LIT_LINES} more rows`] : []].join('\n  ');
+
 const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'};
+const WEAPON_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'};
+// tools/changes.mjs names the mistakes in one.
+const changes = example => ({type: 'array', description: `Small changes to try, in order, on top of source and the files on disk, as in JSON Patch: ${JSON.stringify(example)}. ` +
+  'A path starts with the document, as source names it. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
+  items: {type: 'object', properties: {op: {type: 'string', enum: OPERATIONS}, path: {type: 'string'}, value: {description: 'For add and replace'}}, required: ['op', 'path']}});
+const WEAPON_CHANGES = changes([{op: 'remove', path: '/assemblies/assemblies/display/6'}, {op: 'replace', path: '/finishes/finishes/0/color', value: [.2, .2, .25]}]);
+const MAP_CHANGES = changes([{op: 'replace', path: '/assemblies/start/objects/0/at/0', value: 150}]);
 
 const TOOLS = {
   list_operators: {
@@ -58,18 +74,48 @@ const TOOLS = {
     },
   },
   preview_weapon: {
-    description: 'Compiles the weapon recipes in assets/weapons, generates one weapon\'s mesh and returns a shaded picture, its vertex count and the recipe\'s size. ' +
-      'Shows shape and finishes, but not carvings, the display\'s image or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
+    description: 'Compiles the weapon recipes in assets/weapons, generates a weapon\'s mesh and returns a shaded picture, its vertex count and the recipe\'s size. ' +
+      'With several weapons or views, or with before, it is one sheet with a name on each cell. ' +
+      'Shows shape and finishes with a fixed 30 on the screen, but not carvings or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
     properties: {
       weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
+      weapons: {type: 'array', items: {type: 'string'}, description: 'Several ids, in place of weapon'},
       view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
-      source: {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'},
+      views: {type: 'array', items: {type: 'string', enum: Object.keys(VIEWS)}, description: 'Several sides, in place of view'},
+      changes: WEAPON_CHANGES,
+      source: WEAPON_SOURCE,
+      before: {type: 'boolean', description: 'With changes or source: show the files on disk next to them, at the same scale'},
+      highlight: {type: 'array', items: {type: 'string'}, description: 'Paths of rows, as list_parts gives them, to draw in one bright colour with the rest dimmed. ' +
+        'A path to a whole assembly works too. Paths count after the changes, and with before also in the files on disk, where the same path may name another row'},
+    },
+    async run(args) {
+      const {previewWeapon} = await import('./preview.mjs');
+      const {weapons, cells, picture} = await previewWeapon(args);
+      const notes = weapons.flatMap(({weapon, weapons: gun, mesh, bytes, lit, before}) => [
+        `${weapons.length > 1 ? weapon + ': ' : ''}${step((before?.mesh ?? mesh).count, mesh.count)} vertices, ` +
+          `${step(before?.bytes ?? bytes, bytes)} bytes for the recipe of ${gun.join(', ')} together`,
+        ...before?.lit ? [litRows(before.lit, ' before')] : [], ...lit ? [litRows(lit, before ? ' after' : '')] : []]);
+      return [text([...notes, ...cells.length > 1 ? [`cells: ${cells.join(', ')}`] : []].join('\n')), image(picture)];
+    },
+  },
+  list_parts: {
+    description: 'Lists the rows that make up a weapon, by assembly: the path of each, as changes and highlight of preview_weapon take it, its operator, materials, centre and size. ' +
+      'Use it to find the row behind something in a picture. Places are forward, up and left in the weapon as drawn, so the warps of its recipe count. ' +
+      'A repeat is one row with all its copies: add /3/<n> to its path for one row within it. A reply stays under 10 KB, so narrow it down.',
+    properties: {
+      weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
+      assembly: {type: 'string', description: 'Only this assembly, such as "display", or "parts" or "additions" for what the weapon adds of its own'},
+      material: {type: 'integer', minimum: 0, maximum: 9, description: 'Only rows with this material'},
+      box: {type: 'array', items: {type: 'number'}, minItems: 6, maxItems: 6, description: 'Only rows that reach into this box: [x, y, z] of its low corner, then of the high one'},
+      changes: WEAPON_CHANGES,
+      source: WEAPON_SOURCE,
     },
     required: ['weapon'],
     async run(args) {
-      const {previewWeapon} = await import('./preview.mjs');
-      const {mesh, weapons, bytes, picture} = await previewWeapon(args);
-      return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes for the recipe of ${weapons.join(', ')} together`), image(picture)];
+      const {listParts} = await import('./preview.mjs');
+      const {count, assemblies} = await listParts(args), found = assemblies.reduce((sum, {records}) => sum + records.length, 0);
+      return [text([`${number(found)} of ${number(count)} rows of ${args.weapon}`,
+        ...shortened(assemblies, 9000, name => `ask for assembly ${name} alone, a material or a box`).flatMap(({records}) => records)].join('\n'))];
     },
   },
   preview_enemy: {
@@ -97,6 +143,7 @@ const TOOLS = {
       room: {type: 'string', description: 'Show only this room, such as "start/service-bay"'},
       view: {type: 'string', enum: ['above', 'inside'], description: '"above", the default, has north up and no ceilings. "inside" needs room and looks across it at eye height, from the middle of the side behind'},
       turn: {type: 'integer', minimum: 0, maximum: 3, description: 'For "inside", which way to look in quarter turns counterclockwise: 0 north (+Y), the default, 1 west, 2 south, 3 east'},
+      changes: MAP_CHANGES,
       source: MAP_SOURCE,
     },
     required: ['map'],
@@ -108,8 +155,9 @@ const TOOLS = {
   },
   check_maps: {
     description: 'Compiles and validates every map in assets/maps. Returns what each map uses of the runtime\'s limits, or the compiler\'s errors with file and field. ' +
-      'Give changed documents in source to try them. Changes no file. Fields: assets/maps/README.md.',
+      'Give changes, or changed documents in source, to try them. Changes no file. Fields: assets/maps/README.md.',
     properties: {
+      changes: MAP_CHANGES,
       source: MAP_SOURCE,
       map: {type: 'string', description: 'Report only this map, such as "level". An error in any map is still reported'},
       sections: {type: 'array', items: {type: 'string', enum: Object.keys(SECTIONS)}, description: 'Parts of the map\'s listing to show too: rooms with their connections, lights with what they reach, the routes checked on foot, and the theme details skipped for lack of room. Needs map. A reply stays under 10 KB'},
@@ -118,7 +166,8 @@ const TOOLS = {
       const {checkMaps} = await import('./preview.mjs');
       return [text(checkMaps(args).map(({id, budget, sections}) => [
         `${id}: ${budget.map(({what, used, limit}) => `${what} ${number(used)}/${number(limit)}`).join(', ')}`,
-        ...shortened(sections, 9000),
+        ...shortened(sections, 9000, name => `ask for ${name} alone, or read <dir>/<map>.txt after npm run maps -- <dir>`)
+          .map(({name, records}) => `\n${name}:\n${records.join('\n') || 'none'}`),
       ].join('\n')).join('\n'))];
     },
   },
@@ -138,13 +187,14 @@ const TOOLS = {
 
 // The part of JSON Schema that the tools above use. Returns the first mistake.
 function mistake(value, schema, path) {
-  const is = {integer: Number.isInteger, string: v => typeof v === 'string', array: Array.isArray,
+  const is = {integer: Number.isInteger, number: Number.isFinite, boolean: v => typeof v === 'boolean', string: v => typeof v === 'string', array: Array.isArray,
     object: v => v !== null && typeof v === 'object' && !Array.isArray(v)};
   if (!is[schema.type](value)) return `${path}: must be ${/^[aeiou]/.test(schema.type) ? 'an' : 'a'} ${schema.type}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path}: is ${JSON.stringify(value)}, must be one of ${schema.enum.join(', ')}`;
   if (value < schema.minimum || value > schema.maximum) return `${path}: is ${value}, must be ${schema.minimum} to ${schema.maximum}`;
-  // The rows name their own mistakes.
-  if (schema.items?.enum) return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
+  if (schema.minItems !== undefined && !(value.length >= schema.minItems && value.length <= schema.maxItems)) return `${path}: must have ${schema.minItems} values`;
+  // Rows and changes name their own mistakes.
+  if (schema.items && schema.items.type !== 'object') return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
 }
 
 function badArguments(args, {properties, required = []}) {

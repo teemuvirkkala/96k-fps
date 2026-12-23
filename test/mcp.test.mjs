@@ -8,9 +8,9 @@ import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statS
 import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
-import {inflateSync} from 'node:zlib';
 import {drive, layout, starter} from './frame.mjs';
 import {MITE} from './mite.mjs';
+import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS} from '../tools/operators.mjs';
@@ -72,26 +72,6 @@ PATH="$REAL_PATH" exec cargo "$@"
   return {...process.env, REAL_PATH: process.env.PATH, PATH: join(dir, 'bin') + delimiter + process.env.PATH};
 }
 
-// The size and pixels of a PNG from tools/picture.mjs.
-function read(picture) {
-  assert.equal(picture.toString('latin1', 0, 8), '\x89PNG\r\n\x1a\n');
-  const chunks = {};
-  for (let at = 8; at < picture.length;) {
-    const length = picture.readUInt32BE(at);
-    chunks[picture.toString('latin1', at + 4, at + 8)] = picture.subarray(at + 8, at + 8 + length);
-    at += length + 12;
-  }
-  assert.ok(chunks.IEND);
-  const width = chunks.IHDR.readUInt32BE(0), height = chunks.IHDR.readUInt32BE(4), rows = inflateSync(chunks.IDAT);
-  assert.equal(rows.length, (width * 3 + 1) * height);
-  const pixel = (x, y) => [0, 1, 2].map(k => {
-    let sum = 0;
-    for (let i = 0; i <= x; i++) sum += rows[y * (width * 3 + 1) + 1 + i * 3 + k];
-    return sum & 255;
-  });
-  return {width, height, pixel};
-}
-
 // Every file of a folder outside target/ with its contents.
 function snapshot(dir) {
   return Object.fromEntries(readdirSync(dir, {recursive: true}).filter(file => !/^target(\/|$)/.test(file) && statSync(join(dir, file)).isFile())
@@ -112,7 +92,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -192,8 +172,27 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.notEqual(short.texts[0], weapons[0].texts[0]);
   assert.match(scout.texts[0], /for the recipe of splitrail, scout together$/);
   assert.ok(again.pictures[0].equals(weapons[0].pictures[0]), 'a tried change does not stay');
+  // The same colour as a small change, next to the files on disk, and the rows behind it.
+  const tint = {weapon: 'splitrail', changes: [{op: 'replace', path: '/finishes/finishes/0/color', value: [1, 0, 0]}]};
+  const [reddened, both, parts, whole, extra] = await Promise.all([call('preview_weapon', tint), call('preview_weapon', {...tint, before: true}),
+    call('list_parts', {weapon: 'splitrail', material: 9}), call('list_parts', {weapon: 'splitrail'}),
+    call('preview_weapon', {weapon: 'splitrail', views: ['back', 'top'], highlight: ['/assemblies/assemblies/display/0']})]);
+  assert.ok(reddened.pictures[0].equals(red.pictures[0]));
+  assert.equal(both.texts[0], weapons[0].texts[0] + '\ncells: splitrail angle before, splitrail angle after');
+  assert.match(parts.texts[0], /^1 of \d+ rows of splitrail\n\/assemblies\/assemblies\/display\/0  block  9  at -1\.302, 0\.61, 0  size 0\.1, 0\.38, 0\.78$/);
+  assert.ok(Buffer.byteLength(whole.texts[0]) <= 10_000);
+  assert.match(whole.texts[0], /^\(\d+ of \d+ left out: ask for assembly rails alone, a material or a box\)$/m);
+  assert.match(extra.texts[0], /\nhighlighted:\n  \/assemblies\/assemblies\/display\/0  block  9  .*\ncells: splitrail back, splitrail top$/);
   finishes.finishes[0].roughness = 2;
   for (const [args, message] of [
+    [{}, 'weapon: missing'],
+    [{weapon: 'launcher', weapons: ['splitrail']}, 'weapons: not together with weapon'],
+    [{weapon: 'launcher', views: []}, 'views: must have at least one'],
+    [{weapon: 'launcher', views: ['below']}, /^views\[0\]: is "below", must be one of angle, /],
+    [{weapon: 'launcher', before: true}, 'before: needs changes or source'],
+    [{weapon: 'launcher', before: 'yes'}, 'before: must be a boolean'],
+    [{weapon: 'launcher', highlight: ['/assemblies/assemblies/rails']}, 'highlight[0]: "/assemblies/assemblies/rails" names no row of launcher'],
+    [{weapon: 'launcher', changes: [{op: 'remove', path: '/launcher/parts/9'}]}, 'changes[0].path: "/launcher/parts/9" does not exist: /launcher/parts has 9 entries'],
     [{weapon: 'pistol'}, 'weapon: unknown "pistol", must be one of splitrail, longrail, launcher'],
     [{weapon: 'launcher', view: 'below'}, `view: is "below", must be one of ${Object.keys(VIEWS).join(', ')}`],
     [{weapon: 'launcher', source: {launcher: {...document('launcher'), damage: 0}}}, 'Invalid weapon field launcher.damage'],
@@ -203,6 +202,10 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     const {error} = await call('preview_weapon', args);
     typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
   }
+
+  assert.equal((await call('list_parts', {weapon: 'launcher', box: [0, 1]})).error, 'box: must have 6 values');
+  assert.equal((await call('list_parts', {weapon: 'launcher', assembly: 'rails'})).error,
+    'assembly: unknown "rails", must be one of frame, grip, stock, receiver, hardware, vents, panels, display, wiring, parts, additions');
 
   // One map, with parts of its listing. The longest replies are cut and say so.
   const sections = Object.keys(SECTIONS), line = id => listing.split('\n').find(text => text.startsWith(id + ':'));
@@ -242,6 +245,17 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.deepEqual([north, still, await bay({})], ['(0,1710,0)', '(0,1660,0)', '(0,1660,0)']);
   assert.equal(lost.error, 'assets/maps/level.json: assemblies[0] → assets/maps/assemblies/start.json: objects[0].room: unknown room `start/nowhere`');
   assert.equal(added.texts?.[0], listing);
+  // The same as small changes. The slash in a document's name may stay or be escaped.
+  const small = [{op: 'replace', path: '/rooms~1start-corridor/size/1', value: corridor.size[1]}, {op: 'replace', path: '/level/assemblies', value: level.assemblies},
+    ...start.rooms.map((room, i) => ({op: 'replace', path: `/assemblies/start/rooms/${i}/at/1`, value: room.at[1]}))];
+  const [byChanges, astray, fresh] = await Promise.all([bay({changes: small}),
+    call('check_maps', {changes: [{op: 'replace', path: '/assemblies/start/objects/0/rom', value: 'x'}]}),
+    call('check_maps', {changes: [{op: 'add', path: '/catalog/templates/-', value: 'spare'}, {op: 'add', path: '/rooms/spare', value: spare}]})]);
+  assert.equal(byChanges, north);
+  assert.equal(astray.error, 'changes[0].path: "/assemblies/start/objects/0/rom" does not exist: /assemblies~1start/objects/0 has no such field');
+  assert.equal(fresh.texts?.[0], listing);
+  const views = await Promise.all([{changes: small}, {source: moved}].map(args => call('preview_map', {map: 'level', ...args})));
+  assert.deepEqual(views[0], views[1]);
   for (const [args, message] of [
     [{map: 'levle'}, `map: unknown "levle", must be one of ${mapIds.join(', ')}`],
     [{sections: ['rooms']}, 'sections: needs map'],
