@@ -21,6 +21,15 @@ needs no Wasm build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
 
+In pictures of maps:
+
+- The records come from the map compiler and the page's own code expands them. A test finds every
+  triangle of the level in the page's mesh.
+- From above, faces seen from behind are left out, and the ceilings with them. `tools/picture.mjs`
+  adds the tops of the walls, which the mesh lacks, and dark lines at steps.
+- `inside` looks from the edge of the floor. From its centre, half the room is behind the eye.
+- The slabs of doors and the lift, pickups and enemies are not in the records, so they do not show.
+
 Other tools can import the parts: `tools/preview.mjs` runs a recipe,
 `tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.
 
