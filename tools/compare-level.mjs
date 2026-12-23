@@ -511,6 +511,8 @@ export async function compareLevel({revision, all = false} = {}) {
       writeFileSync(draft, serialize(level));
       renameSync(draft, side.file);
     })));
+    // A cloud clone may hold a main from long ago, and nothing here fetches.
+    if (failed.length && revision === undefined) failed.push(`${sides[0].name} is where the branch left main as last fetched here: try git fetch origin main if that is too old`);
     if (failed.length) throw new Error(failed.join('\n\n'));
     return reportLevels(...sides.map(({tree}) => levels.get(tree)), sides.map(({name}) => name),
       all ? {} : {limit: 8, more: `: npm run compare-level -- ${sides[0].name} --all`});

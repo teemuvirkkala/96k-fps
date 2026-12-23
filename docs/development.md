@@ -131,6 +131,7 @@ the next comparison with it is quicker. Claude has the same tool as
 | bounce light, contact map | How many points differ, the largest difference and where |
 | budget, page | Before, after and the change, if there is one |
 
+- Nothing is fetched, so run `git fetch origin main` first if the clone is old.
 - Without a change the answer is one line. Its solids include the supports, its entities the player
   start and its probes the contact map.
 - Places are centimetres, as in `assets/maps`. Materials' pixels are not compared.
