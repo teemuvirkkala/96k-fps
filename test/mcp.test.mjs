@@ -13,7 +13,7 @@ import {MITE} from './mite.mjs';
 import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
-import {LAYERS, OPERATORS} from '../tools/operators.mjs';
+import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
 import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
 import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
@@ -92,7 +92,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -148,7 +148,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[8].texts[0], /\nassets\/materials\/wall-panels\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[8].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -397,6 +397,39 @@ test('an enemy recipe has a picture in every state, and the maps can try it', as
   assert.deepEqual(state(), before, 'no tool writes outside target/');
 });
 
+test('a mesh recipe has a picture, alone and on an enemy', async t => {
+  const {call} = connect(t, '.');
+  const show = args => call('preview_mesh', args), json = file => JSON.parse(readFileSync(file));
+  const crate = change => {
+    const recipe = json('assets/meshes/crate.json');
+    change?.(recipe);
+    return recipe;
+  };
+  const [plain, front, deeper, lid] = await Promise.all([show({mesh: 'crate'}), show({mesh: 'crate', view: 'front'}),
+    show({mesh: 'crate', source: crate(r => r.rows[3].by = -20)}), show({mesh: 'lid', source: crate(r => { r.id = 'lid'; r.rows.length = 1; })})]);
+  assert.deepEqual([plain.error, plain.texts, lid.texts], [undefined, ['228 vertices, 18 bytes'], ['36 vertices, 12 bytes']]);
+  assert.ok(!plain.pictures[0].equals(front.pictures[0]) && !plain.pictures[0].equals(deeper.pictures[0]));
+  // Its rim and panel face the same way, so from straight ahead they have one shade.
+  const {width, height, pixel} = read(front.pictures[0]), row = Array.from({length: width - 40}, (_, x) => pixel(x + 20, height >> 1).join());
+  assert.equal(new Set(row).size, 1);
+
+  for (const [args, message] of [
+    [{}, 'mesh: missing'],
+    [{mesh: 'barrel'}, 'mesh: unknown "barrel", must be one of cover, crate'],
+    [{mesh: '../x', source: crate()}, 'mesh: "../x" is not an ID'],
+    [{mesh: 'crate', source: crate(r => r.rows[2].by = 60)}, 'assets/meshes/crate.json: rows[2].by: 60 cm leaves nothing of the back face'],
+    [{mesh: 'crate', source: crate(r => r.rows.splice(1, 1))}, /^assets\/meshes\/crate\.json: rows\[1\]: an empty selection/],
+  ]) {
+    const {error} = await show(args);
+    typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
+  }
+  // An enemy can try a mesh that is not saved.
+  const mite = {...MITE, shapes: [...MITE.shapes, {op: 'mesh', part: 'body', mesh: 'lid', at: [0, 0, 1]}]};
+  const lidded = await call('preview_enemy', {enemy: 'mite', source: mite, meshes: {lid: crate(r => { r.id = 'lid'; r.rows.length = 1; })}});
+  assert.match(lidded.texts?.[0] ?? lidded.error, /^396 vertices in 3 parts/);
+  assert.match((await call('preview_enemy', {enemy: 'mite', source: mite})).error, /shapes\[4\]\.mesh: unknown mesh `lid`: cover, crate/);
+});
+
 test('previews hold the texels and vertices that the page generates', async () => {
   const page = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -474,11 +507,11 @@ test('the operator list has every operator and limit in Rust', () => {
   const source = readFileSync('src/materials.rs', 'utf8');
   const codes = [...source.matchAll(/^(?:pub\(super\) )?const ([A-Z]+): u8 = (\d+);/gm)].map(([, name, code]) => [name, +code]);
   const counts = JSON.parse(/PARAM_COUNT: \[u8; \d+\] = (\[[^\]]+\])/.exec(source)[1]);
-  // Rust's other u8 constants are panel widths, listed after the operators.
-  const operators = codes.slice(0, counts.length);
-  assert.deepEqual(operators.map(([, code]) => code), counts.map((_, code) => code));
-  assert.deepEqual(Object.entries(OPERATORS).map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
-    operators.slice(1).map(([name, code]) => [name, code, counts[code]]));
+  // A warp is a field of a row, and an instruction of its own in Rust.
+  const all = Object.entries({...OPERATORS, warp: WARP}).sort(([, a], [, b]) => a.code - b.code);
+  assert.deepEqual(codes.map(([, code]) => code), counts.map((_, code) => code));
+  assert.deepEqual(all.map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
+    codes.slice(1).map(([name, code]) => [name, code, counts[code]]));
 
   // Rust refuses exactly the values outside the listed limits.
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -490,7 +523,7 @@ test('the operator list has every operator and limit in Rust', () => {
       return error.status === -3 ? `refused ${error.instruction} ${error.operand}` : error.message;
     }
   };
-  for (const [name, {code, operands}] of Object.entries(OPERATORS)) {
+  for (const [name, {code, operands}] of all) {
     // All at their least, then all at their most.
     for (const end of ['min', 'max']) assert.equal(status([code, ...operands.map(o => o[end]), 0]), 'accepted', `${name} ${end}`);
     operands.forEach(({name: operand, min, max}, k) => {

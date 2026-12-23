@@ -1,0 +1,11 @@
+{"version":1,"id":"cover","rows":[
+  {"op":"hull","material":"cargo-container","bottom":[-25,25,-62,62,0],"top":[-21,21,-56,22,20]},
+  {"op":"select","faces":["front","back"]},
+  {"op":"inset","by":4},
+  {"op":"extrude","by":-3},
+  {"op":"select","faces":"top"},
+  {"op":"inset","by":4},
+  {"op":"extrude","by":-3},
+  {"op":"material","material":"dark-metal"},
+  {"op":"inset","by":5},
+  {"op":"extrude","by":5}]}

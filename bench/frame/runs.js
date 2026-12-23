@@ -1,5 +1,6 @@
 // What the phone test page switches off, and its arithmetic. No browser here:
 // test/frame-bench.test.mjs runs this file in Node.
+import {drive, place} from '../../tools/drive.mjs';
 
 // Shader edits name the readable shaders the build makes (target/shaders.json).
 // frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
@@ -15,10 +16,19 @@ const NO_FINISH = finish('false'), FINISH_EVERYWHERE = finish('METAL||layer<0.')
 const OTHERS_IN_METAL = ['bool side=!METAL&&', 'if(!METAL&&dot(', 'if(!METAL&&M==4.', 'if(!METAL&&M>=9.', 'if(!METAL&&fracture']
   .map((test) => [['room.frag'], test, test.replace('!METAL&&', '')]);
 
-// Cheaper shadows. The game does none of this yet: a minus is what it would save.
-const SHADOW = 'for(int j=0;j<4;j++)sh+=texture(S,vec4(-l.xz/q/8.+.5+(vec2(j&1,j/2)-.5)*.003,i,1.-.1/q));';
-const TWO_READS = SHADOW.replace('j<4', 'j<2').replace('sh+=', 'sh+=2.*').replace('vec2(j&1,j/2)', 'vec2(j)');
-const ONE_READ = SHADOW.replace('j<4', 'j<1').replace('sh+=', 'sh+=4.*').replace('+(vec2(j&1,j/2)-.5)*.003', '');
+// The second place to stand, where few lamps reach (#313): in front of the health
+// pickup. feet are gameplay metres, look radians to the right and down.
+export const HEALTH = {name: 'Health', feet: [-17.6, 57, 4], look: [-.75, -.2]};
+// The slots of the lamps that reach that room, one bit each. Every other lamp is
+// skipped by a mask that comes with the surface. Its value hangs on the door's
+// height, so the compiler cannot know it and drop the loop.
+export const REACH = 0b000011;
+const ONLY_REACHING = [
+  [['room.vert'], 'flat out float M;', 'flat out float M;flat out int near;'],
+  [['room.vert'], 'void main(){', `void main(){near=H<0.?63:${REACH};`],
+  [['room.frag'], 'flat in float M;', 'flat in float M;flat in int near;'],
+  [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
+];
 
 // Metal streaks and scratches that cannot show, left before their hashes: a streak
 // faded to nothing, and a cell without a scratch. The picture stays the same. The
@@ -28,18 +38,20 @@ const NO_HIDDEN_MARKS = [
   [['room.frag'], 'float r=hash(i),a=', 'float r=hash(i);if(r<.35)return vec3(0);float a='],
 ];
 
-// skip: draw nothing with programs that hold this shader. hash: a switch of the
+// skip: draw nothing with programs that hold this shader. offscreen: leave out
+// only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
+// at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
   {name: 'Depth-first drawing (#nodepth)', hash: '#nodepth'},
   {name: 'Bloom, HDR and gun contact shade (#ldr)', hash: '#ldr'},
+  // The bright picture stays, with its format and its last pass. #ldr drops those too.
+  {name: 'Bloom alone', skip: 'post.frag', offscreen: true, edits: [[['post.frag'], 'c+=.08*texture(B,U).rgb+', 'c+=']]},
   {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
   {name: '4x multisampling', samples: 0},
+  {name: '2 of the 4 samples', samples: 2},
   {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
-  {name: 'Highlight of lamps in full shadow', edits: [[LIT, 'f*=sh*.25;', 'if(sh<=0.)continue;f*=sh*.25;']]},
-  {name: '2 of the 4 shadow reads', edits: [[LIT, SHADOW, TWO_READS]]},
-  {name: '3 of the 4 shadow reads', edits: [[LIT, SHADOW, ONE_READ]]},
   {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
@@ -48,24 +60,35 @@ export const RUNS = [
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
   {name: 'Cubic filter', edits: [NO_FILTER]},
-  {name: 'Flashlight skipped while off', edits: [[['room.frag'], '&&Y!=vec3(0)', '']]},
   // Off, every value is worked out in 32 bits, as positions always are.
   {name: '16-bit lighting', edits: [[LIT, /mediump /g, 'highp ']]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
   {name: 'Lamp flicker uploads', uploads: false},
   {name: 'Buttons and crosshair', bare: true},
   {name: 'Half of the pixels', pixels: .5},
+  // The game does not do this yet: a minus is what it would save.
+  {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
 ];
 
-// The test order: the untouched game first, last and after every fourth run, so
-// that a phone that warms up does not look like a slow or a fast run.
-export function schedule(runs) {
-  const out = [{name: 'Normal'}];
-  runs.forEach((run, i) => {
-    out.push(run);
-    if (i % 4 == 3 || i == runs.length - 1) out.push({name: 'Normal'});
-  });
-  return out;
+// One list per place, in the order the places come in.
+const byPlace = (runs) => [...Map.groupBy(runs, (run) => run.at?.name).values()];
+
+// The test order, one place after another: the untouched game first, last and
+// after every fourth run, so that a phone that warms up does not look like a
+// slow or a fast run.
+export const schedule = (runs) => byPlace(runs).flatMap((here) => {
+  const normal = {name: 'Normal', ...here[0].at && {at: here[0].at}};
+  return [normal, ...here.flatMap((run, i) => i % 4 == 3 || i == here.length - 1 ? [run, normal] : [run])];
+});
+
+// Puts the player at a place, before the first frame, and lets the lamps there
+// fade in. raw holds a new game's exports by their readable names. All of it
+// happens before the page's own clock starts at 0, so that no frame waits for it.
+export function stand(raw, {feet, look}) {
+  const e = drive(raw, -5000);
+  place(e, feet);
+  e.step(.05, 0, 0, 0, ...look);
+  for (let i = 0; i < 60; i++) e.step(.05, 0, 0, 0);
 }
 
 // The game's text of a shader as the build made it, and `set`, which makes the
@@ -119,8 +142,8 @@ export function summarise(frames) {
   };
 }
 
-// results: summaries or {error}, in the order of schedule(). Each run is
-// compared with the normal ones before and after it. A change within the spread
+// results: summaries or {error} from one place, in the order of schedule(). Each
+// run is compared with the normal ones before and after it. A change within the spread
 // of the normal runs, or under half a millisecond, says nothing.
 export function compare(results) {
   const normal = results.filter((r) => r.name == 'Normal' && !r.error), ms = normal.map((r) => r.ms);
@@ -140,15 +163,21 @@ export function compare(results) {
 export const COLUMNS = ['Switched off', 'ms per frame', 'change', 'long frames', 'worst ms', 'longest JS ms'];
 
 export function report(results, about) {
-  const {normal, noise, rows} = compare(results), f = (x) => x.toFixed(1);
-  const head = [about];
-  if (normal.length) {
-    const ms = normal.map((r) => r.ms), sum = (k) => normal.reduce((n, r) => n + r[k], 0), most = (k) => f(Math.max(...normal.map((r) => r[k])));
-    head.push(`Normal ${f(mean(ms))} ms (${ms.map(f).join(', ')}), JS and Wasm ${f(mean(normal.map((r) => r.js)))} ms, longest ${most('longestJs')} ms`);
-    head.push(`Long frames: ${sum('long')} of ${sum('frames')} in ${f(sum('time') / 1000)} s, worst ${most('worst')} ms, ` +
-      `about ${f(median(normal.map((r) => r.every)) / 1000)} s apart; ${sum('blamed')} right after one of ${sum('uploads')} lamp flickers`);
+  const f = (x) => x.toFixed(1), head = [about], table = [], clear = [];
+  for (const here of byPlace(results)) {
+    const {normal, rows} = compare(here), at = here[0].at?.name, name = (text) => at ? `${at}: ${text[0].toLowerCase()}${text.slice(1)}` : text;
+    if (normal.length) {
+      const ms = normal.map((r) => r.ms), sum = (k) => normal.reduce((n, r) => n + r[k], 0), most = (k) => f(Math.max(...normal.map((r) => r[k])));
+      const average = name(`Normal ${f(mean(ms))} ms (${ms.map(f).join(', ')})`), long = `ong frames: ${sum('long')} of ${sum('frames')} in ${f(sum('time') / 1000)} s, worst ${most('worst')} ms`;
+      if (at) head.push(`${average}; l${long}`);
+      else head.push(`${average}, JS and Wasm ${f(mean(normal.map((r) => r.js)))} ms, longest ${most('longestJs')} ms`,
+          `L${long}, about ${f(median(normal.map((r) => r.every)) / 1000)} s apart; ${sum('blamed')} right after one of ${sum('uploads')} lamp flickers`);
+    }
+    for (const r of rows) {
+      clear.push(!!r.clear);
+      table.push(r.error ? [name(r.name), 'failed', r.error] :
+        [name(r.name), f(r.ms), `${r.change > 0 ? '+' : ''}${f(r.change)}${r.clear ? '' : ' (noise)'}`, `${r.long} of ${r.frames}`, f(r.worst), f(r.longestJs)]);
+    }
   }
-  const table = rows.map((r) => r.error ? [r.name, 'failed', r.error] :
-    [r.name, f(r.ms), `${r.change > 0 ? '+' : ''}${f(r.change)}${r.clear ? '' : ' (noise)'}`, `${r.long} of ${r.frames}`, f(r.worst), f(r.longestJs)]);
-  return {head, table, clear: rows.map((r) => !!r.clear), noise, text: [...head, COLUMNS.join(' | '), ...table.map((r) => r.join(' | '))].join('\n')};
+  return {head, table, clear, text: [...head, COLUMNS.join(' | '), ...table.map((r) => r.join(' | '))].join('\n')};
 }

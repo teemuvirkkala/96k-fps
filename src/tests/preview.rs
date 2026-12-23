@@ -19,11 +19,13 @@ fn checks_parameters_after_the_registers() {
         (1, &[NOISE, 1, 0, 3, 61][..]), (1, &[NOISE, 1, 129, 3, 61]), (2, &[NOISE, 1, 4, 0, 61]), (2, &[NOISE, 1, 4, 9, 61]),
         (1, &[CELLS, 1, 0, 2, 9]), (2, &[CELLS, 1, 5, 3, 9]),
         (1, &[BRICK, 1, 0, 2, 3, 2, 0, 0]), (2, &[BRICK, 1, 2, 0, 3, 2, 0, 0]), (6, &[BRICK, 1, 2, 2, 3, 2, 0, 2]),
-        (1, &[DOTS, 1, 0]), (0, &[DOTS, 8, 16]), (2, &[ADD, 0, 0, 8]), (3, &[MIX, 0, 0, 0, 8]), (1, &[TO, 0, 8, 20]), (0, &[SHADE, 8]),
+        (1, &[DOTS, 1, 0]), (0, &[DOTS, 8, 16]), (2, &[ADD, 0, 0, 8]), (3, &[MIX, 0, 0, 0, 8]), (1, &[TO, 0, 8, 20]), (0, &[WARP, 8, 0, 9]), (1, &[WARP, 0, 8, 9]), (1, &[BLUR, 0, 8, 1]), (2, &[BLUR, 0, 0, 5]), (3, &[RECT, 1, 9, 9, 0, 9, 9]), (4, &[RECT, 1, 9, 9, 9, 0, 9]), (3, &[DISC, 1, 9, 9, 0, 9]), (0, &[SHADE, 8]),
     ] {
         assert_eq!(check(bad), Err((-3, 1, operand)), "{bad:?}");
     }
-    assert_eq!(check(&[19]), Err((-2, 1, 0)));
+    assert_eq!(check(&[PARAM_COUNT.len() as u8]), Err((-2, 1, 0)));
+    // A warp and its pattern are one row.
+    assert_eq!(check(&[WARP, 0, 0, 9, DOTS, 0, 0]), Err((-3, 1, 1)));
     assert_eq!(check_program(&[NOISE, 0, 4, END]), Err((-1, 0, 0)));
     assert_eq!(check_program(&[[SHADE, 0].repeat(256), vec![END]].concat()), Ok(()));
     assert_eq!(check_program(&[[SHADE, 0].repeat(257), vec![END]].concat()), Err((-7, 256, 0)));
@@ -47,6 +49,26 @@ fn refuses_a_malformed_enemy() {
     }
     assert_eq!(make(&[9; 400]), Err(-5));
     assert_eq!(make(&[0, 9]), Err(-5));
+}
+
+#[test]
+fn refuses_a_malformed_mesh() {
+    let block = [mesh::HULL, 2, 0, 9, 0, 9, 0, 0, 9, 0, 9, 9];
+    let with = |more: &[i8]| check_mesh(&[&block[..], more].concat());
+    assert_eq!(with(&[]), Ok(6));
+    assert_eq!(with(&[mesh::SELECT, 63, mesh::INSET, 1]), Ok(30));
+    assert_eq!(with(&[mesh::SELECT, 63, mesh::INSET, 1, mesh::EXTRUDE, 1, mesh::EXTRUDE, 1, mesh::EXTRUDE, 1]), Err(-8));
+    for bad in [&[mesh::SELECT][..], &[5, 0], &[-1, 0], &block[..11]] {
+        assert_eq!(with(bad), Err(-5), "{bad:?}");
+    }
+    assert_eq!((check_mesh(&[]), check_mesh(&[mesh::SELECT, 1])), (Err(-5), Err(-5)));
+    // As a row of an enemy: its length and stream follow it.
+    let record = |faces: u8, length: u8| {
+        let row = [(entity::MESH + entity::COPY) as u8, 0, 0, 0, 0, faces, 0, 0, 0, 0, 0, 0];
+        [&[0, 1, 0, 0, 0, 0, 0, 6 * faces, 0][..], &[0; 120], &row, &[length, 0], &block.map(|b| b as u8)].concat()
+    };
+    let make = |bytes: &[u8]| enemy(&mut State::fresh(), Record(bytes), 0, &mut [[0.; 16]; ROWS]);
+    assert_eq!([make(&record(6, 12)), make(&record(7, 12)), make(&record(6, 13))], [Ok(1), Err(-5), Err(-1)]);
 }
 
 #[test]

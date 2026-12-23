@@ -13,7 +13,8 @@ recipes and shows the pictures before it edits a source file.
 | `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
 | `preview_weapon` | A shaded picture, the vertex count and the byte count, with [changes](#small-changes) if given. Several weapons or sides, or `before` for the files on disk next to the changes, make one sheet. `highlight` shows where rows are |
 | `list_parts` | The rows of a weapon by assembly, with path, operator, materials, centre and size. It can keep one assembly, one material or the rows that reach into a box |
-| `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given |
+| `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given, and new [meshes](../assets/meshes/README.md) for it |
+| `preview_mesh` | A picture of a mesh recipe from an angle, the front or above, with its vertices and compiled bytes |
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_level` | What differs between the [built level](development.md#compare-the-level) and the one of a git revision |
@@ -147,6 +148,9 @@ returns.
 | `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_ENEMIES` has them |
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_ENEMY_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
+| `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |
+| `preview_mesh_output() -> *const f32` | The page's vertex buffer |
+| `preview_mesh_stride() -> usize` | Vertex stride, as for a map |
 | `preview_map(length) -> i32` | Expand the staged structural records, 17 little-endian `i16` each as in `<id>.parts`, and return the vertex count, or a negative status |
 | `preview_map_output() -> *const f32` | The page's vertex buffer |
 | `preview_map_stride() -> usize` | Vertex stride, 9 floats: position, normal, UV and material layer |
@@ -166,7 +170,8 @@ parameters, `-4` invalid material slot, and `-7` more than 256 instructions.
 Weapon calls return a positive vertex count or `-1` invalid length, `-5`
 malformed stream or slot, and `-6` too many omitted ranges. Enemy calls return a
 positive number of parts or `-1` for a record of the wrong length, `-4` unknown state,
-`-5` malformed record, and `-6` too many shapes. Map calls return a
+`-5` malformed record, and `-6` too many shapes. Mesh calls, and enemies with a mesh, return `-5` for a
+malformed stream and `-8` for too many faces. Map calls return a
 positive vertex count or `-1` invalid length, `-3` unknown kind of record, and
 `-8` more vertices than the page has room for. Rust checks
 lengths, opcodes, operand bounds, stream structure, generator capacity, and
@@ -174,7 +179,7 @@ omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
 The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
-`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)` and
+`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)`, `previewMesh(stream)` and
 `previewMap(records)`.
 Its errors carry the `status`, and for materials the `instruction` and `operand`.
 `createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,

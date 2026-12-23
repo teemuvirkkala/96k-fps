@@ -2,8 +2,8 @@
 // entry of runs.js, each in a fresh frame with that one thing switched off, and
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
-/* global SHADERS */
-import {COLUMNS, RUNS, editShaders, report, schedule, summarise, switches, unpackPage} from './runs.js';
+/* global SHADERS, EXPORTS */
+import {COLUMNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -19,7 +19,7 @@ function hook(win, run, log) {
     G[name] = function(...args) { return f.call(this, real, args); };
   };
   const held = new WeakMap(); // the file of a shader, and the files of a program
-  let current = [];
+  let current = [], target = null; // the files of the program in use, and where it draws
   wrap('shaderSource', function(real, [shader, text]) {
     const {built, set} = switches(text), file = files.get(built);
     if (!file) throw Error('The test page and the game are from different builds');
@@ -35,11 +35,16 @@ function hook(win, run, log) {
     real.call(this, program);
   });
   if (run.skip) wrap('drawArrays', function(real, args) {
-    if (!current.includes(run.skip)) real.apply(this, args);
+    if (!current.includes(run.skip) || run.offscreen && !target) real.apply(this, args);
     else log.skipped++;
   });
-  if (run.samples != null) wrap('renderbufferStorageMultisample', function(real, [target, , ...rest]) {
-    real.call(this, target, run.samples, ...rest);
+  wrap('bindFramebuffer', function(real, [where, to]) {
+    if (where != this.READ_FRAMEBUFFER) target = to;
+    real.call(this, where, to);
+  });
+  if (run.samples != null) wrap('renderbufferStorageMultisample', function(real, [buffer, , ...rest]) {
+    real.call(this, buffer, run.samples, ...rest);
+    log.samples = this.getRenderbufferParameter(buffer, this.RENDERBUFFER_SAMPLES);
   });
   // After the first frame only the bounce light that follows a lamp comes this way.
   wrap('texSubImage3D', function(real, args) {
@@ -50,6 +55,20 @@ function hook(win, run, log) {
     real.apply(this, args);
   });
 }
+
+// The browser's WebAssembly, but the game's player starts at another place.
+// EXPORTS has the short name of each export (ADR-0071).
+const startAt = (at) => ({
+  async instantiate(bytes) {
+    const {module, instance} = await WebAssembly.instantiate(bytes), e = instance.exports;
+    const init = (side) => {
+      const count = e[EXPORTS.init](side);
+      if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
+      return count;
+    };
+    return {module, instance: {exports: {...e, [EXPORTS.init]: init}}};
+  },
+});
 
 async function play(page, run) {
   const frame = document.createElement('iframe'), log = {frames: [], upload: false, skipped: 0};
@@ -67,6 +86,7 @@ async function play(page, run) {
       location: {hash: run.hash ?? '', search: '', reload() {}},
       // The player's texture size counts; the menu stays shut and nothing is saved.
       localStorage: {maps: saved('maps'), trigger: '[false]'},
+      WebAssembly: run.at ? startAt(run.at) : WebAssembly,
       devicePixelRatio: Math.min(devicePixelRatio, 2) * Math.sqrt(run.pixels ?? 1),
       requestAnimationFrame: (f) => win.requestAnimationFrame((now) => {
         if (!alive) return;
@@ -97,15 +117,17 @@ async function play(page, run) {
     const start = performance.now();
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
+    // WebGL takes the next larger number where the device lacks one.
+    if (run.samples != null && log.samples != run.samples) throw Error(`${log.samples} samples`);
     const canvas = doc.querySelector('canvas'), gl = canvas.getContext('webgl2'), error = gl.getError();
     if (error) throw Error('WebGL error ' + error);
     const info = gl.getExtension('WEBGL_debug_renderer_info');
-    return {name: run.name, ...summarise(log.frames), about: [
+    return {name: run.name, at: run.at, ...summarise(log.frames), about: [
       gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER), canvas.width + ' x ' + canvas.height,
       'textures ' + (/Textures (?:stay )?(\d+)²/.exec(note())?.[1] ?? 256) + '²',
     ].join(', ')};
   } catch (error) {
-    return {name: run.name, error: String(error?.message ?? error)};
+    return {name: run.name, at: run.at, error: String(error?.message ?? error)};
   } finally {
     alive = false;
     try { frame.contentDocument.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); } catch {}
@@ -160,7 +182,7 @@ $('start').onclick = async () => {
     for (const run of list) {
       $('progress').textContent = `${results.length + 1} / ${list.length}`;
       results.push(await play(page, run));
-      console.log(run.name, results.at(-1).error ?? results.at(-1).ms);
+      console.log(run.at?.name ?? '', run.name, results.at(-1).error ?? results.at(-1).ms);
       if (hidden) throw Error('The page was left during the test. Start again and keep it open.');
     }
     document.removeEventListener('visibilitychange', left);

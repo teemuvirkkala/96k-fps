@@ -39,7 +39,7 @@ its spectrum over time. The table shows:
 
 To adopt a material, copy the candidate over its file in `assets/materials/`, rename rows that changed
 their meaning and check it with `npm run shot`. For a cue, copy the numbers into `src/weapon-data.js`.
-`wall-panels` has [numbers that depend on each other](../assets/materials/README.md#files): keep those rows.
+The walls have [numbers that depend on each other](../assets/materials/README.md#files): keep those rows.
 
 ## How it compares
 

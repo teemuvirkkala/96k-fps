@@ -9,6 +9,8 @@ fn main() {
         "layout",
         "graph",
         "maps",
+        "mesh",
+        "mesh_source",
         "scatter",
         "structure",
         "entity",
@@ -24,6 +26,7 @@ fn main() {
     for input in [
         "assets/weapons",
         "assets/enemies",
+        "assets/meshes",
         "assets/materials",
         "tools/compile-weapons.mjs",
         "tools/compile-materials.mjs",
@@ -72,6 +75,10 @@ fn main() {
     if let Some(draft) = &draft {
         for s in &catalog.enemies {
             std::fs::write(draft.join(format!("{}.enemy", s.id)), s.record()).unwrap();
+        }
+        for m in &catalog.meshes {
+            std::fs::write(draft.join(format!("{}.mesh", m.id)), m.stream.iter().map(|&n| n as u8).collect::<Vec<_>>()).unwrap();
+            std::fs::write(draft.join(format!("{}.corners", m.id)), m.corners()).unwrap();
         }
     }
     let weapons = std::fs::read(out.join("weapons.txt")).unwrap();

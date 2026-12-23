@@ -2,7 +2,7 @@
 use crate::enemy::portrait::PLAIN;
 use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
 use crate::structure::{self, Count, Part, Sink};
-use crate::{materials, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
+use crate::{materials, mesh, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
@@ -30,7 +30,8 @@ pub extern "C" fn preview_omit_capacity() -> usize {
 }
 
 // Why a program was refused: the status, the instruction and the operand in it,
-// registers included, both from 0.
+// registers included, both from 0. A WARP counts as part of the pattern after it,
+// as in the rows that tools/compile-materials.mjs reads.
 type Fault = (i32, usize, usize);
 static mut FAULT: (usize, usize) = (0, 0);
 
@@ -58,7 +59,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
         let registers = match op {
             materials::MIX => 4,
             materials::ADD | materials::MUL => 3,
-            materials::SB | materials::PAINT | materials::TO => 2,
+            materials::SB | materials::PAINT | materials::TO | materials::WARP | materials::BLUR => 2,
             _ => 1,
         };
         // tools/operators.mjs names these limits for authors.
@@ -66,7 +67,9 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             // run() would wrap a register past the last one without a word.
             _ if k < registers => 0..=7,
             (materials::NOISE | materials::CELLS | materials::DOTS, 1) | (materials::BRICK, 1 | 2) => 1..=128,
+            (materials::RECT, 3 | 4) | (materials::DISC, 3) => 1..=255,
             (materials::NOISE, 2) => 1..=8,
+            (materials::BLUR, 2) => 0..=4,
             (materials::CELLS, 2) => 0..=2,
             (materials::BRICK, 6) => 0..=1,
             _ => 0..=255,
@@ -75,7 +78,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             return Err((-3, instruction, k));
         }
         at = end;
-        instruction += 1;
+        instruction += (op != materials::WARP) as usize;
     }
     Ok(())
 }
@@ -233,11 +236,23 @@ fn enemy(state: &mut State, mut record: Record, mode: usize, rows: &mut [[f32; 1
         *pose = record.floats().ok_or(SHORT)?;
     }
     let mut shapes = [[0; 12]; SHAPE_CAPACITY];
+    let mut meshes = [&[][..]; SHAPE_CAPACITY];
     let mut used = 0;
     let mut made = 0;
     while !record.0.is_empty() {
-        let row = record.bytes().ok_or(SHORT)?.map(|b: u8| b as i8);
-        *shapes.get_mut(used).ok_or(-6)? = row;
+        let mut row = record.bytes().ok_or(SHORT)?.map(|b: u8| b as i8);
+        let to = shapes.get_mut(used).ok_or(-6)?;
+        if row[0] % entity::TWIN == entity::MESH {
+            let length = u16::from_le_bytes(record.bytes().ok_or(SHORT)?) as usize;
+            let (stream, rest) = record.0.split_at_checked(length).ok_or(SHORT)?;
+            let stream = signed(stream);
+            if check_mesh(stream)? != row[5].max(0) as usize {
+                return Err(-5);
+            }
+            (meshes[used], record.0) = (stream, rest);
+            row[1] = used as i8;
+        }
+        *to = row;
         used += 1;
         made += entity::vertices(&row);
     }
@@ -245,7 +260,7 @@ fn enemy(state: &mut State, mut record: Record, mode: usize, rows: &mut [[f32; 1
     if made != vertices || made > MAX_VERTICES {
         return Err(-5);
     }
-    state.pose(&shapes[..used], parts, poses, mode, rows);
+    state.pose(&shapes[..used], &meshes, parts, poses, mode, rows);
     Ok(parts.len())
 }
 
@@ -283,6 +298,47 @@ pub extern "C" fn preview_enemy_output() -> *const f32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_enemy_stride() -> usize { VERTEX_STRIDE }
+
+fn signed(bytes: &[u8]) -> &[i8] {
+    // SAFETY: the two have the same layout.
+    unsafe { core::slice::from_raw_parts(bytes.as_ptr().cast(), bytes.len()) }
+}
+
+/// The faces of a mesh's stream, or why it is refused.
+fn check_mesh(stream: &[i8]) -> Result<usize, i32> {
+    mesh::operators(stream).ok_or(-5)?;
+    let faces = mesh::faces(stream);
+    if faces > mesh::FACES { Err(-8) } else { Ok(faces) }
+}
+
+/// Build the mesh of the first `length` staged bytes, a stream of src/mesh.rs, as an
+/// enemy's part would hold it. Returns the vertex count or a negative status.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_mesh(length: usize) -> i32 {
+    if length > STAGE_CAPACITY {
+        return -1;
+    }
+    // SAFETY: as in preview_enemy().
+    let (state, bytes) = unsafe { (&mut *(&raw mut STATE), &*(&raw const STAGE)) };
+    let stream = signed(&bytes[..length]);
+    match check_mesh(stream) {
+        Ok(faces) => {
+            state.mesh.nv = 0;
+            state.shapes(&[[entity::MESH + entity::COPY, 0, 0, 0, 0, faces as i8, 0, 0, 0, 0, 0, 0]], &[stream]);
+            state.mesh.nv as i32
+        }
+        Err(status) => status,
+    }
+}
+
+/// The page's vertex buffer, which holds the mesh.
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_mesh_output() -> *const f32 {
+    preview_enemy_output()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_mesh_stride() -> usize { VERTEX_STRIDE }
 
 // Words of a structural record as build.rs writes them: kind, turn, place, size,
 // arguments, layers, flags and target.

@@ -51,6 +51,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       const first = layer * n * n;
       if (channel == 'height-f32')
         return new Uint8Array(height.buffer, first * 4, n * n * 4).toBase64();
+      const top = channel == 'height' ? height.subarray(first, first + n * n).reduce((most, v) => Math.max(most, v), 1.5) : 0;
       for (let i = 0; i < n * n; i++) {
         const p = i * 4, j = (first + i) * 4;
         const source = channel == 'detail' ? detail : channel == 'albedo' ? a : b;
@@ -65,7 +66,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
           const v = channel == 'gloss' ? a[j + 3] :
               channel == 'roughness' ? 255 - .92 * a[j + 3] :
               channel == 'metalness' ? b[j + 2] :
-              channel == 'emission' ? b[j + 3] : 170 * height[first + i];
+              channel == 'emission' ? b[j + 3] : 255 / top * height[first + i];
           out[p] = out[p + 1] = out[p + 2] = v;
         }
       }
