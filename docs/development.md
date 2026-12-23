@@ -114,6 +114,10 @@ A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the le
   code back in the other program, so what it adds is what the split saves.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
   costs the others.
+- Lighting and colours are `mediump`, which a phone can work out in 16 bits (0.52.5-alpha). The row
+  **16-bit lighting** puts them back in 32, so what it adds is what 16 saves. No phone has measured
+  it yet. Desktops and SwiftShader ignore `mediump`, so `npm run shot` cannot show a value that needs
+  32 bits: `src/shaders/light.glsl` says which do.
 - The gun is cheap, though its vertices are most of the frame's.
 - Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
   cause them: no lamp flickered during the normal runs. The cause is open.
