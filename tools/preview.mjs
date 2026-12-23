@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {budget, compileMaps, section} from './maps.mjs';
 import {LAYERS} from './operators.mjs';
-import {materialPicture, weaponPicture} from './picture.mjs';
+import {mapPicture, materialPicture, weaponPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
@@ -112,11 +112,10 @@ export async function previewWeapon({weapon, view, source}) {
 // The folder of each list in assets/maps/catalog.json.
 const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 
-// Compiles every map and returns the budget of each, or of `map` alone with the
-// `sections` of its listing. source: whole documents by path without .json that
-// stand in for those in assets/maps. A new one must be in the source's catalog.
-export function checkMaps({map, sections = [], source = {}} = {}) {
-  if (sections.length && map === undefined) throw new Error('sections: needs map');
+// Compiles every map and returns each listing by its map's id, or that of `map`
+// alone. source: whole documents by path without .json that stand in for those in
+// assets/maps. A new one must be in the source's catalog.
+function compileListings(map, source) {
   const from = join(root, 'assets/maps'), ids = Object.keys(source);
   const known = readdirSync(from, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort();
   for (const [list, folder] of Object.entries(MAP_FOLDERS)) {
@@ -141,11 +140,87 @@ export function checkMaps({map, sections = [], source = {}} = {}) {
       throw cargoError(error);
     }
     if (map !== undefined && !built.maps.includes(map)) throw new Error(`map: unknown ${JSON.stringify(map)}, must be one of ${built.maps.join(', ')}`);
-    return built.maps.filter(id => map === undefined || id === map).map(id => {
-      const listing = readFileSync(join(built.out_dir, id + '.txt'), 'utf8');
-      return {id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))};
-    });
+    return new Map(built.maps.filter(id => map === undefined || id === map).map(id => [id, readFileSync(join(built.out_dir, id + '.txt'), 'utf8')]));
   } finally {
     if (folder) rmSync(folder, {recursive: true, force: true});
   }
+}
+
+// The budget of every map, or of `map` alone with the `sections` of its listing.
+export function checkMaps({map, sections = [], source = {}} = {}) {
+  if (sections.length && map === undefined) throw new Error('sections: needs map');
+  return [...compileListings(map, source)].map(([id, listing]) =>
+    ({id, budget: budget(listing), sections: [...new Set(sections)].map(name => ({name, records: section(listing, name)}))}));
+}
+
+// The place and size of each record of one kind in a listing, in centimetres.
+const triple = text => text.split(',').map(Number);
+const places = (listing, kind) => [...listing.matchAll(new RegExp(`^${kind} .*`, 'gm'))].map(([line]) => {
+  const field = name => new RegExp(` ${name}=\\(?([^\\s)]+)`).exec(line)?.[1];
+  return {id: field('id'), at: triple(field('at')), size: triple(field('size') ?? ''), turn: +(field('turn') ?? 0),
+    flare: +(field('flare') ?? 0), bevel: +(field('bevel') ?? 0)};
+});
+
+// The structural records of a listing, 17 numbers each as in <id>.parts, and the
+// cargo, which rooms.rs makes into boxes only for the level in the page.
+// Exported for the test that compares them with the page's mesh.
+export function mapRecords(listing) {
+  const parts = [...listing.matchAll(/^Part \{.*/gm)].map(([line]) => line.match(/-?\d+/g).map(Number));
+  const cargo = places(listing, 'CARGO').map(({at: [x, y, z], size: [w, l, h], bevel}) =>
+    [0, 0, x - Math.trunc(w / 2), y - Math.trunc(l / 2), z, w, l, h, 0, 0, 0, 0, 5, -1, 5, 6 | (bevel && 16), -1]);
+  return [...parts, ...cargo];
+}
+
+// Where the player starts in the spawn room's frame: src/maps.rs has the rules.
+function spawnAt(map, read) {
+  const {extends: base, spawn, spawnAt: at} = read(map);
+  return at ?? (base === undefined || spawn !== undefined ? [0, 0, 0] : spawnAt(base, read));
+}
+
+const WALL = 20, EYE = 165; // a wall's thickness and the player's eye height
+const turned = ([x, y], turn) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn % 4];
+const metres = list => list.map(cm => cm / 100);
+
+// The tops of the walls, which have no faces there: footprints for the view from
+// above. A wall stands on or just below a floor, so what hangs over a doorway is
+// none, and the doorway stays open.
+function wallTops(records, floors) {
+  const tops = [];
+  for (const [kind, turn, x, y, z, w, l, h, offset, width, sill, , , , top] of records) {
+    if (kind > 1 || top >= 0 || h < 200 || !floors.has(z) && !floors.has(z + WALL)) continue;
+    const spans = kind === 1 && width > 0 && sill === 0 ? [[0, offset], [offset + width, w]] : [[0, w]];
+    for (const [from, to] of spans) {
+      const [a, b] = [turned([from, 0], turn), turned([to, l], turn)];
+      if (to > from) tops.push(metres([x + Math.min(a[0], b[0]), y + Math.min(a[1], b[1]), x + Math.max(a[0], b[0]), y + Math.max(a[1], b[1]), z + h]));
+    }
+  }
+  return tops;
+}
+
+// A picture of a map, or of one room: from above without ceilings, or from inside
+// the room. source: as for checkMaps.
+export function previewMap({map, room, view = 'above', turn, source = {}}) {
+  if (view === 'inside' && room === undefined) throw new Error('view: inside needs room');
+  if (view !== 'inside' && turn !== undefined) throw new Error('turn: needs view inside');
+  const listing = compileListings(map, source).get(map), rooms = places(listing, 'ROOM');
+  const shown = rooms.find(({id}) => id === room);
+  if (room !== undefined && !shown) throw new Error(`room: unknown ${JSON.stringify(room)}, must be one of ${rooms.map(({id}) => id).join(', ')}`);
+  const records = mapRecords(listing), mesh = load().previewMap(records.flat());
+  let box, eye;
+  if (shown) {
+    // The room with its walls, and a vault's sides where they lean out.
+    const half = [0, 1].map(k => shown.size[k] / 2 + WALL + (shown.turn % 2 === k ? shown.flare : 0)), [x, y, z] = shown.at;
+    box = metres([x - half[0], y - half[1], z - WALL, x + half[0], y + half[1], z + shown.size[2] + WALL]);
+    // Back from the middle to the edge of the floor, or half the room is behind the eye.
+    const back = turned([0, -shown.size[turn % 2 ? 0 : 1] / 2], turn ?? 0);
+    if (view === 'inside') eye = metres([x + back[0], y + back[1], z + EYE]);
+  }
+  const read = id => source[id] ?? JSON.parse(readFileSync(join(root, 'assets/maps', id + '.json'), 'utf8'));
+  const first = rooms[+/^SPAWN +(\d+)/m.exec(listing)[1]], start = turned(spawnAt(map, read), first.turn).map((v, k) => first.at[k] + v);
+  const marks = [{kind: 'start', text: 'start', at: start}, ...places(listing, 'LIFT').map(({at}) => ({kind: 'lift', text: 'lift', at})),
+    ...places(listing, 'DOOR').map(({id, at}) => ({kind: 'door', text: id, at}))].map(mark => ({...mark, at: metres(mark.at)}));
+  const inBox = ({at}) => !box || [0, 1].every(k => at[k] >= box[k] && at[k] <= box[k + 3]);
+  return {count: mesh.count, ...mapPicture(mesh, eye ? {box, eye, turn} : {box, marks: marks.filter(inBox),
+    cuts: wallTops(records, new Set(rooms.map(({at}) => at[2]))),
+    rooms: (shown ? [shown] : rooms).map(({id, at}) => ({text: id, at: metres(at)}))})};
 }

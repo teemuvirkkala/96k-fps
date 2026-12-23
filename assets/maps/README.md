@@ -3,7 +3,8 @@
 Maps are JSON documents with `version` 1. `npm run maps` compiles and checks every map and
 prints its listing. `npm run build` does the same checks. With a folder,
 `npm run maps -- /tmp/maps` also saves each listing (`<id>.txt`) and the compact records.
-Claude can also [try a change](../../docs/wasm-preview.md#preview-recipes-with-claude) before it is saved.
+Claude can also [try a change](../../docs/wasm-preview.md#preview-recipes-with-claude) and show a
+picture of it before it is saved.
 
 ## Units and axes
 

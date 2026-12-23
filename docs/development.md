@@ -166,7 +166,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials and weapons](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout

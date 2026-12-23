@@ -46,5 +46,15 @@ export function createPreviewWasm(instance) {
     return {vertices, count, stride, compiledBytes: length};
   }
 
-  return {previewMaterial, previewWeapon};
+  // records: structural records of 17 numbers each, one after the other, as
+  // build.rs writes them to <id>.parts.
+  function previewMap(records) {
+    const length = stage(new Uint8Array(Int16Array.from(records).buffer));
+    const count = wasm.preview_map(length);
+    if (count < 0) throw Object.assign(new Error(`map preview failed with status ${count}`), {status: count});
+    const stride = wasm.preview_map_stride();
+    return {vertices: new Float32Array(wasm.memory.buffer, wasm.preview_map_output(), count * stride).slice(), count, stride};
+  }
+
+  return {previewMaterial, previewWeapon, previewMap};
 }
