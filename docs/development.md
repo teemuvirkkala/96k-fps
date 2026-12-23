@@ -82,54 +82,68 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
+The last rows, **Health: …**, stand in front of the health pickup instead of at the start of the level.
+Only two of the six lamps reach anything in view there, against five at the start. Their change is
+against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
+other four before any work on them, with the same picture. The game does not do that yet, so a minus is
+the most that a list of lamps per room could save (#313). No phone has measured these rows.
+
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
-1024² textures, took 30.8, 30.9 and 30.9 ms per frame in three tests (0.51.0-alpha twice, #290, and
-0.52.3-alpha, #293). The change when one thing is off:
+1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
+and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
 
-| Switched off | Test 1, ms | Test 2, ms | Test 3, ms |
+| Switched off | 0.52.3-alpha, ms | 0.52.7-alpha, test 1 | Test 2 |
 |---|---:|---:|---:|
-| All room shading | -14.3 | -14.3 | -14.1 |
-| Fine metal finish, cubic filter | -12.5 | -12.4 | -12.3 |
-| Fine metal finish | – | – | -12.1 |
-| Fine metal finish, code kept but unused | – | – | -3.2 |
-| Cubic filter | – | – | -1.0 |
-| Half of the pixels | -12.2 | -12.1 | -12.2 |
-| All lamps | -10.5 | -10.5 | -10.8 |
-| 4x multisampling | -6.6 | -6.6 | -7.0 |
-| Bloom, HDR and gun contact shade | -4.3 | -4.8 | -4.6 |
-| Shadow lookups | -3.8 | -3.5 | -4.1 |
-| Gun | -2.4 | -2.2 | -2.4 |
-| Lamps 5 and 6, behind the door | -0.8 | -1.0 | -1.2 |
-| Depth-first drawing | +6.6 | +6.5 | +6.0 |
-| Gun contact shade | -0.7 | noise | noise |
+| All room shading | -14.1 or more | -4.4 or more | -4.4 or more |
+| Half of the pixels | -12.2 | -4.4 or more | -4.5 or more |
+| All lamps | -10.8 | -4.3 or more | -4.4 or more |
+| 4x multisampling | -7.0 | -4.3 or more | -4.4 or more |
+| Bloom, HDR and gun contact shade | -4.6 | -4.1 | -4.2 |
+| Fine metal finish, cubic filter | -12.3 | -3.2 | -3.3 |
+| Fine metal finish | -12.1 | -2.0 | -3.3 |
+| Gun | -2.4 | -2.2 | -1.9 |
+| Shadow lookups | -4.1 | -1.3 | -1.3 |
+| Lamps 5 and 6, behind the door | -1.2 | -0.8 | -0.8 |
+| Gun contact shade | noise | -0.6 | -0.6 |
+| Cubic filter | -1.0 | noise | noise |
 | Lamp flicker uploads, buttons and crosshair | noise | noise | noise |
+| Highlight of lamps in full shadow | – | noise | noise |
+| 2 or 3 of the 4 shadow reads | – | noise | noise |
+| Flashlight skipped while off | – | noise | noise |
+| Other surfaces' code out of metal | – | +1.3 | +1.5 |
+| 16-bit lighting | – | +1.9 | +2.1 |
+| Depth-first drawing | +6.0 | +3.6 | +3.7 |
+| Separate program for the metal finish | – | +5.6 | +5.8 |
 
-- The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)).
+- The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)). About 4.3 ms are left.
+- **16.6 ms is a step, not a cost.** Frames last whole refreshes of the display, 8.3 ms each. A row at
+  16.5 to 16.6 ms with no frame over 16.7 showed every frame for two refreshes, so its GPU time lies
+  somewhere between 8.3 and 16.7 ms and it saves at least what the table says. The test cannot rank
+  such rows. That goes for the 16.6 ms without room shading in ADR-0095 too: it is not a floor.
 - The rows overlap, so they do not add up.
 - Pixels limit the frame.
-- **Code costs a phone time even where it does not run.** Running the finish took 3.2 ms, on the 27% of
-  the room's pixels that have it. Having its code in the shader took about 9 ms more, on all of them.
-  So `src/renderer.js` compiles `room.frag` twice, and only the metal's program holds the finish. Keep
-  heavy code that few pixels need out of the shader that all of them use.
-- These tests are from before that split. The row **Separate program for the metal finish** now puts the
-  code back in the other program, so what it adds is what the split saves.
-- The row **Other surfaces' code out of metal** puts the walls', lamps' and indicators'
-  code back in the metal's program, and **Flashlight skipped while off** works it out for
-  every pixel again (0.52.6-alpha). What they add is what the shaders save. No phone has measured them.
-- Three rows try cheaper shadows, which the game does not have yet, so a minus is what they would
-  save. **Highlight of lamps in full shadow** keeps the picture. **2 of the 4 shadow reads** and
-  **3 of the 4 shadow reads** leave 2 and 1, with slightly different and harder shadow edges.
+- **Code costs a phone time even where it does not run.** In 0.52.3-alpha, running the finish took
+  3.2 ms, on the 27% of the room's pixels that have it. Having its code in the shader took about 9 ms
+  more, on all of them. So `src/renderer.js` compiles `room.frag` twice, and only the metal's program
+  holds the finish. Keep heavy code that few pixels need out of the shader that all of them use.
+- What a plus adds is what the game saves by having that thing. The split saves 5.7 ms, 16-bit lighting
+  ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
+  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable.
+- Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
+  measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
+  rows.
+- Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
+  and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
   bounce light and contact shade that it replaces.
 - With 1024² textures no pixel in that view runs the cubic filter, so its row shows only what its code
   costs the others.
-- Lighting and colours are `mediump`, which a phone can work out in 16 bits (0.52.5-alpha). The row
-  **16-bit lighting** puts them back in 32, so what it adds is what 16 saves. No phone has measured
-  it yet. [How to check a `mediump`](#16-bit-arithmetic).
 - The gun is cheap, though its vertices are most of the frame's.
-- Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
-  cause them: no lamp flickered during the normal runs. The cause is open (#307). Each row now shows
-  its own long frames, over 1.6 times its median, its worst frame and its longest JS and Wasm time.
+- **Long frames come from missing two refreshes** (#307). A long frame takes over 1.6 times the median.
+  The normal runs had 81 in 1,671 frames, up to 41.5 ms. The four rows that hold 16.6 ms had none in
+  about 1,200 frames, whichever part was off, and no frame over 16.7 ms. So no single part causes them,
+  and neither does the browser or the phone on its own. They should go once the frame meets the target.
+  Uploads do not cause them: no lamp flickered during the normal runs.
 
 ### 16-bit arithmetic
 
