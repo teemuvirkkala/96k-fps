@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.52.2-alpha",
+  "version": "0.52.3-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",

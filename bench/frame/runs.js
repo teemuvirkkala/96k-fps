@@ -5,6 +5,11 @@
 // frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
 const LIT = ['room.frag', 'gun.frag'];
 const LAMPS = /for\(int i=0;i<\d+;i\+\+\)(?=\{vec3 l=L\[i\])/;
+// The finish and the filter without their code. Unused keeps the finish's code
+// behind a test that no pixel passes, which the compiler cannot know: what that
+// saves is the cost of running it, and the rest that of having it (#293).
+const finish = (test) => [['room.frag'], 'if(layer==2.||layer==3.){vec2 px', `if(${test}){vec2 px`];
+const NO_FINISH = finish('false'), UNUSED_FINISH = finish('layer<0.'), NO_FILTER = [['room.frag'], 'if(bc>0.){', 'if(false){'];
 
 // skip: draw nothing with programs that hold this shader. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
@@ -17,10 +22,10 @@ export const RUNS = [
   {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
   {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
-  {name: 'Fine metal finish, cubic filter', edits: [
-    [['room.frag'], 'if(layer==2.||layer==3.){vec2 px', 'if(false){vec2 px'],
-    [['room.frag'], '#define CUBIC 1.', '#define CUBIC 0.'],
-  ]},
+  {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
+  {name: 'Fine metal finish', edits: [NO_FINISH]},
+  {name: 'Fine metal finish, code kept but unused', edits: [UNUSED_FINISH]},
+  {name: 'Cubic filter', edits: [NO_FILTER]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
   {name: 'Lamp flicker uploads', uploads: false},
   {name: 'Buttons and crosshair', bare: true},
