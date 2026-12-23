@@ -14,6 +14,10 @@ npm run test:page  # builds, then runs the other tests; CI runs both parts at on
 npm run serve      # serves dist/ on port 8000
 ```
 
+- Passing tests print only dots, and failures print in full. `target/test.log` has the name and
+  time of every page test in the last run.
+- `npm run test:rust -- enemy` runs only the Rust tests with `enemy` in their name.
+- `node --test --test-reporter=dot test/input.test.mjs` runs one file against the last build.
 - `node tools/build.mjs --debug` keeps the JS readable.
 - `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
 - [Page size](size.md) tells how to compare two builds.
@@ -115,6 +119,8 @@ src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
 src/movement.rs        walking, falling and collision
+src/limits.rs          the player's body and movement limits, shared with the map checks
+src/math.rs            maths without the standard library
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/ray.rs             shots against the drawn triangles, and sight against the collision
 src/materials.rs       runs the compiled materials and generates their maps
@@ -122,21 +128,34 @@ src/encode.rs          2048² material layers as ETC2 or BC blocks
 src/geometry.rs        mesh primitives
 src/world.rs           expands the level's records, doors and the contact map
 src/lighting.rs        baked probe lighting and the choice of lights per frame
+src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           music and sound effects
 src/maps.rs            host: reads the map recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports
+src/lights.rs          light coverage and probes per elevation of a room graph
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level
 src/light_pack.rs      a level's packed lights, unpacked at load
+src/build_cache.rs     host: reuses compiled maps when no input changed
+src/preview.rs         development only: exports for the recipe previews
+src/bench.rs           benchmarks only: runs material layers one at a time
+src/simd.rs            benchmarks only: four-lane material kernels
+src/tests/             Rust unit tests, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
+src/weapon-source.js   host: reads the weapon recipe files
+src/weapon-data.js     host: motion tracks, sounds and accessories that recipes name
+src/splitrail.js       host: builds the parts of the base gun
+src/attachments.js     host: builds the parts of the attachments
+src/weapons.js         the weapon table: motion, warps and parts of each mode
 src/game.js            start-up, frame loop and calls into Wasm
 src/input.js           keyboard, pointer, touch, pause and firing controls
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers
 src/effects.js         state of glass, hit flash, steam and vaporization
 src/refine.js          larger material maps from a worker, uploaded and swapped in
+src/bolt.js            looks of a shot: bolt size, recoil and spread
 src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display
 src/audio.js           Web Audio playback
