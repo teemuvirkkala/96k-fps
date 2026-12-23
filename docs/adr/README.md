@@ -97,6 +97,29 @@
 | [ADR-0093](0093-walkers.md) | Walk on legs that are only drawn | Accepted for the prototype; not checked on a real phone |
 | [ADR-0094](0094-recipe-fitting.md) | Fit recipes to a target as an aid, not an author | Accepted |
 
-Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
-decision with a new one instead of rewriting it. A new ADR has at most 300 words: the
-decision and what follows from it. Details and measurements go in the issue or the PR.
+## Rules
+
+Write an ADR only for a big architectural decision that is hard to reverse. Rule of thumb: would
+someone new to the code ask in six months, "Why did they build it like this?"
+
+| Write one for | For example |
+|---|---|
+| A core technology | The language, WebGL2, the packer |
+| A structure or design pattern | Which layer owns a rule, a recipe format |
+| A concern across the whole system | Determinism, the clock, caching, error handling |
+| A significant trade-off | Page size or frame rate against looks |
+| A deviation from a rule of this repository | A map that needs its own code |
+
+| Skip it for | For example |
+|---|---|
+| A choice that is easy to reverse | Names, folders, small updates, an option of a development tool |
+| A standard implementation detail | A bug fix, a visual tweak, content or a rule within an existing pattern |
+| An obvious default | The tool the repository already uses, without a real alternative |
+
+The reasons for what you skip go in the docs of the thing they explain, or in the PR.
+
+- Add a new file `NNNN-short-name.md` for each decision and a row here.
+- Never edit an existing ADR, except to repair a link. To amend or supersede one, write a new ADR
+  that names it, and change only the old one's status in the list above.
+- A new ADR has at most 300 words: the decision and what follows from it. Details and
+  measurements go in the issue or the PR.

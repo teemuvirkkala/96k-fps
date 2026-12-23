@@ -4,7 +4,10 @@ A procedural first-person game in one HTML page of at most 98,304 bytes. `no_std
 the content; `src/game.js` draws it with WebGL2. Read [README.md](README.md) first.
 
 - The concept, plan and open questions live in [docs/spec/concept.md](docs/spec/concept.md) and
-  decisions in [docs/adr/](docs/adr/README.md). Update them with the code.
+  decisions in [docs/adr/](docs/adr/README.md). Update the concept with the code.
+- Never edit an existing ADR: amend it with a new one. Write one only for a big architectural
+  decision that is hard to reverse ([rules](docs/adr/README.md#rules)). Other reasons go in the
+  docs of the thing they explain.
 - Run `npm test` before every commit. It builds and fails if the page is over budget.
 - The README holds only what rarely changes: no versions, sizes, percentages, counts or news.
 - Each fact has one home and other files link to it: `package.json` (version), `CHANGELOG.md`
