@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {RUNS, compare, editShaders, report, schedule, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {HEALTH, REACH, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {layout} from './frame.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const {plain, small} = JSON.parse(read('target/shaders.json'));
@@ -49,6 +50,36 @@ test('normal runs come first, last and after every fourth run', () => {
   assert.deepEqual(schedule([1, 2, 3, 4].map((name) => ({name}))).map(({name}) => name), ['Normal', 1, 2, 3, 4, 'Normal']);
 });
 
+test('each place has its own normal runs', () => {
+  const at = {name: 'There'};
+  assert.deepEqual(schedule([{name: 'a'}, {name: 'b', at}, {name: 'c', at}]), [
+    {name: 'Normal'}, {name: 'a'}, {name: 'Normal'}, {name: 'Normal', at}, {name: 'b', at}, {name: 'c', at}, {name: 'Normal', at},
+  ]);
+});
+
+test('the second place is the health pickup, unhurt, and REACH holds the slots of its lamps', () => {
+  const {exports: e} = new WebAssembly.Instance(new WebAssembly.Module(read('dist/game.wasm')));
+  const count = e.init(256), f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME));
+  stand(e, HEALTH);
+  // The level decides how many clip boxes a slot has, and so how long it is.
+  const lamps = layout.FRAME_LIGHTS_LEN / 8, stride = 4 * /uniform vec4 O\[(\d+)\]/.exec(plain['room.frag'])[1] / lamps;
+  const slots = () => Array.from({length: lamps}, (_, i) => f[layout.FRAME_CLIP_START + i * stride + 11]);
+  const first = slots();
+  // The page's clock starts after all that, and ten seconds change nothing.
+  for (let now = 700; now < 10700; now += 21) {
+    e.frame(now, 2);
+    assert.deepEqual(slots(), first);
+  }
+  const [x, y, z] = f.slice(layout.FRAME_EYE_START), [px, py, pz] = HEALTH.feet;
+  assert.ok(Math.hypot(x - px, z + py, y - 1.65 - pz) < .01, `the eye is at ${x}, ${y}, ${z}`);
+  assert.deepEqual([f[layout.HEALTH], e.mesh_count()], [100, count]);
+  // It looks up and to the left, down render -z, as the lamps in view were counted.
+  const [ahead, up, back] = [3, 7, 11].map((k) => f[layout.FRAME_VIEW_START + k]);
+  assert.ok(Math.abs(Math.atan2(ahead, -back) + .75) < .01 && Math.abs(Math.asin(up) - .2) < .01, `it looks along ${ahead}, ${up}, ${back}`);
+  // Lamps 23 and 27 (test/lights.test.mjs) hang in that room or shine into it.
+  assert.deepEqual(first.flatMap((light, i) => [23, 27].includes(light) ? [i] : []), first.flatMap((_, i) => REACH >> i & 1 ? [i] : []), `slots hold ${first}`);
+});
+
 test('long frames are counted and traced to an upload', () => {
   // Six frames of 10 ms, but the third and the sixth take 30.
   const at = [0, 10, 20, 50, 60, 70, 100], frames = at.map((at, i) => ({at, js: i == 4 ? 8 : 1, upload: i == 2}));
@@ -81,5 +112,9 @@ test('the report marks noise and failures, and survives a test where nothing wor
   assert.match(head[1], /longest 4\.0 ms$/);
   assert.match(head[2], /^Long frames: 6 of 100 in 2\.0 s, worst 20\.0 ms/);
   assert.match(text, /\nSwitched off \| ms per frame \| change \| long frames \| worst ms \| longest JS ms\na \| 12\.0/);
+  const at = {name: 'There'}, there = (name, ms) => ({...run(name, ms), at});
+  const both = report([run('Normal', 20), run('a', 12), run('Normal', 20), there('Normal', 30), there('Lamps', 29), there('Normal', 30)], 'about');
+  assert.deepEqual(both.table.map(([name, , change]) => [name, change]), [['a', '-8.0'], ['There: lamps', '-1.0']]);
+  assert.equal(both.head[3], 'There: normal 30.0 ms (30.0, 30.0); long frames: 6 of 100 in 2.0 s, worst 30.0 ms');
   assert.match(report([{name: 'Normal', error: 'x'}, run('a', 1)], 'about').text, /^about\nSwitched off .*\na \| failed/);
 });
