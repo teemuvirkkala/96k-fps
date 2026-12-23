@@ -137,7 +137,8 @@ async function check(look) {
   const lit = ({lamps}) => lamps.filter(({power}) => power > 0).map(({light}) => light);
   console.log('lamps', lit(first).join(), 'and', lit(counted).join());
   console.log('shadings', counted.count.means, 'and with #nodepth', hidden.count.means);
-  assert.deepEqual(lit(first), [0, 1, 2, 3, 4, 5]);
+  // Lamp 3 is behind the player and gives way to lamp 6 past the door.
+  assert.deepEqual(lit(first), [0, 1, 2, 4, 5, 6]);
   assert.deepEqual(lit(counted), [0, 1, 4, 5, 6, 7]);
   for (const [part, mean] of Object.entries(counted.count.means))
     assert.ok(mean > .9 && mean <= 1.1, `the ${part} is shaded ${mean} times`);

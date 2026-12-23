@@ -83,7 +83,7 @@ fn slots_fade_and_never_trade_places() {
     let eye = |y: f32| [0., 1.65, -y];
     l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
     assert!(l.slots.iter().all(|s| s.fade == 1.));
-    // Steps each light has been short of full in a host it reaches.
+    // Steps each light has been short of full in a host it reaches, ahead of the eye.
     let mut late = [0; MAX_LIGHTS];
     for k in 0..340 {
         // North to the vault, then back.
@@ -99,14 +99,36 @@ fn slots_fade_and_never_trade_places() {
         }
         for (i, light) in shipped().lights.iter().enumerate() {
             assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
-            // A light is up when the player steps into its reach, or, in a
-            // room that needs every slot, once the lamp left behind has
-            // faded out and it has faded in (ADR-0081).
+            // Such a light is up when the player steps into its reach, or,
+            // in a room that needs every slot, once the lamp left behind
+            // has faded out and it has faded in (ADR-0081).
             let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
-            late[i] = if light.cover >> host(shipped().hosts(), at(y)) & 1 != 0 && !up { late[i] + 1 } else { 0 };
+            let near = light.cover >> host(shipped().hosts(), at(y)) & 1 != 0 && (lpos(light)[2] + y) * ahead > 1.;
+            late[i] = if near && !up { late[i] + 1 } else { 0 };
             assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
         }
     }
+}
+
+// The lamp past the fork, light 24, hangs 38 m north. It reaches neither the
+// passage nor the fork's south door, and still lights the floor in view there.
+#[test]
+fn a_lamp_ahead_keeps_its_slot_while_the_player_walks_to_it() {
+    let mut l = lighting();
+    let mut held = 0u64;
+    let mut trades = 0;
+    for k in 0..=70 {
+        // 3.6 m/s, looking 0.4 rad to either side.
+        let y = 24. + k as f32 * 0.18;
+        let turn = 0.4 * (y * 0.8).sin();
+        l.select([0.4, y, 0.], [0.4, 1.65, -y], [turn.sin(), 0., -turn.cos()], 0.05, k == 0);
+        assert!(l.slots.iter().any(|s| s.light == 24 && s.fade == 1.), "dark at {y} m");
+        let now = l.slots.iter().filter(|s| s.light != EMPTY).fold(0u64, |m, s| m | 1 << s.light);
+        trades += if k > 0 { (now & !held).count_ones() } else { 0 };
+        held = now;
+    }
+    // Six slots for the eleven lights along the way.
+    assert!(trades <= 8, "{trades} lights took a slot");
 }
 
 // Any level fits these, so a second one can be loaded over the first.

@@ -591,20 +591,22 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(contactUploads, 0, 'a shot that changes no geometry does not upload contacts');
   for (let i = 0; i < 60; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   tick(e.now + 50);
-  assert.deepEqual(uploads, []);
+  // At the bay door the second passage lamp has the slot of the tube far behind.
+  const passage = [0, y, -24.75], atDoor = expected.with(3, passage);
+  assert.deepEqual(uploads.splice(0), [passage], 'only a new light draws its shadows');
   assert.equal(meshUploads, 0, 'movement does not upload the mesh');
   assert.equal(contactUploads, 0, 'movement does not upload contacts');
   e.interact();
   tick(e.now + 100);
   assert.ok(frameOf(e)[68] > 0);
-  assert.deepEqual(uploads, expected);
+  assert.deepEqual(uploads, atDoor);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);
   location.hash = '#shadows';
   uploads.splice(0);
   tick(e.now + 1);
-  assert.deepEqual(uploads, expected, '#shadows keeps refreshing shadows every frame');
+  assert.deepEqual(uploads, atDoor, '#shadows keeps refreshing shadows every frame');
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);
   location.hash = '';

@@ -218,13 +218,22 @@ impl Lighting {
 
 // ---------------------------------------------------------------- light slots
 //
-// The page shades SLOTS lights a frame (#217, ADR-0064). Rust picks them for
-// the host, a room or connector, the player stands in: every light that
-// reaches it, then lights that reach a host within two doorways, ranked by
-// what they add to the view. A light fades in and out as it takes and leaves
-// a slot, so walking through a doorway never switches one on or off.
+// The page shades SLOTS lights a frame (#217, ADR-0064). Rust picks them from
+// those that reach a host, a room or connector, within two doorways of the
+// player's, ranked by what they add to the view: power over squared distance,
+// less for a short reach, times the factors below. A light in the player's own host gets no
+// slot for certain: one behind the player that shows nothing would keep out one
+// ahead that does. The factors were fitted to 200 views of the level, each drawn
+// with every light and then without each one. A light fades in and out as it
+// takes and leaves a slot, so walking through a doorway never switches one.
 pub(super) const SLOTS: usize = FRAME_LIGHTS_LEN / 8;
 const FADE: f32 = 0.4; // seconds
+/// The player's own host: its light is the nearest and nothing hides it.
+const OWN: f32 = 4.;
+/// A lamp behind the player: it lights little in view, but a turn needs it soon.
+const BEHIND: f32 = 0.1;
+/// A light with a slot, so that two close scores do not trade it back and forth.
+const HELD: f32 = 1.5;
 const EMPTY: usize = usize::MAX;
 
 #[derive(Clone, Copy)]
@@ -252,46 +261,37 @@ impl Lighting {
     /// `eye` looking along `ahead` (render). `cut` skips the fades.
     pub(super) fn select(&mut self, feet: [f32; 3], eye: Vec3, ahead: Vec3, dt: f32, cut: bool) {
         let h = host(self.level.hosts(), feet);
-        let mut want = 0u64;
-        let mut count = 0;
-        for (i, l) in self.level.lights.iter().enumerate() {
-            if l.cover >> h & 1 != 0 {
-                want |= 1 << i;
-                count += 1;
-            }
-        }
-        while count < SLOTS {
+        // The best light first.
+        let mut want = [EMPTY; SLOTS];
+        for n in 0..SLOTS {
             let mut best = (0., EMPTY);
             for (i, l) in self.level.lights.iter().enumerate() {
-                if l.cover & self.level.near[h] == 0 || want >> i & 1 != 0 {
+                if l.cover & self.level.near[h] == 0 || want.contains(&i) {
                     continue;
                 }
                 let p = lpos(l);
                 let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-                let mut v = steady(l) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 1.);
-                // Its pool of light lies behind the player.
-                if d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2] < -4. {
-                    v *= 0.1;
+                // A lamp with a short reach lights a small pool.
+                let mut v = steady(l) * sqrtf(sqrtf(radius(l))) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 1.);
+                // From BEHIND at the eye and behind it to 1 at 4 m ahead.
+                v *= BEHIND + (1. - BEHIND) * sat((d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2]) / 4.);
+                if l.cover >> h & 1 != 0 {
+                    v *= OWN;
                 }
-                // Two close scores must not trade a slot back and forth.
                 if !cut && self.slots.iter().any(|s| s.light == i) {
-                    v *= 1.5;
+                    v *= HELD;
                 }
                 if v > best.0 {
                     best = (v, i);
                 }
             }
-            if best.1 == EMPTY {
-                break;
-            }
-            want |= 1 << best.1;
-            count += 1;
+            want[n] = best.1;
         }
         let step = if cut { 1. } else { dt / FADE };
         for s in &mut self.slots {
             if s.light != EMPTY {
-                if want >> s.light & 1 != 0 {
-                    want &= !(1 << s.light);
+                if let Some(w) = want.iter_mut().find(|w| **w == s.light) {
+                    *w = EMPTY;
                     s.fade = mn(1., s.fade + step);
                 } else {
                     s.fade -= step;
@@ -301,14 +301,20 @@ impl Lighting {
                 }
             }
         }
-        // A light without a free slot waits for one to fade out. Those that
-        // reach the player's host go first.
-        for own in [true, false] {
-            for (i, l) in self.level.lights.iter().enumerate() {
-                if want >> i & 1 != 0 && (l.cover >> h & 1 != 0) == own {
-                    if let Some(s) = self.slots.iter_mut().find(|s| s.light == EMPTY) {
-                        *s = Slot { light: i, fade: step };
-                    }
+        // A light without a free slot waits for one to fade out. After a cut
+        // none waits, so they go by number: light n starts in slot n.
+        for n in 0..SLOTS {
+            let mut k = n;
+            for j in 0..SLOTS {
+                if cut && want[j] < want[k] {
+                    k = j;
+                }
+            }
+            let i = want[k];
+            want[k] = EMPTY;
+            if i != EMPTY {
+                if let Some(s) = self.slots.iter_mut().find(|s| s.light == EMPTY) {
+                    *s = Slot { light: i, fade: step };
                 }
             }
         }

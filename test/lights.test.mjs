@@ -7,7 +7,7 @@ import {drive} from './frame.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // The light slots of the packed page (#217, ADR-0064), walked with the real
-// movement: which lights each room shades, and that none switches on or off.
+// movement: which lights each view shades, and that none switches on or off.
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));
 const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100)]));
@@ -44,11 +44,11 @@ function game() {
   return {e, f, slots, lit, wait};
 }
 
-test('each room of the terminal shades its own lights and its neighbours', () => {
+test('each view shades the lights ahead of it, first those of its own room', () => {
   const {e, f, slots, lit, wait} = game();
   let last = null, worst = 0;
-  const step = (x, y) => {
-    e.step(.05, 0, x, y, 0, 0, 1);
+  const step = (x, y, turn = 0) => {
+    e.step(.05, 0, x, y, turn, 0, 1);
     const now = slots();
     last?.forEach(([light, power], i) => {
       // The failing tube (3) really does switch.
@@ -76,11 +76,17 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
   go([0, 11.75]);
   e.interact();
   for (let i = 0; i < 16; i++) step(0, 0);
+  // The lamp past the fork, 13 m ahead, not those behind the player.
+  go([.4, 24.6]);
+  for (let i = 0; i < 16; i++) step(0, 0);
+  assert.ok(lit().includes('corridor 1'), `from the passage: ${lit()}`);
   go([0, 25.5]);
   assert.equal(e.shoot(...CHARGED), 0);
   assert.ok(e.shoot(...CHARGED) > 0);
 
-  // Always lit: the lights that reach the room. The rest are neighbours.
+  // The lights that reach the room. Those ahead of the player are always lit,
+  // and so is the room's own first lamp. The rest may give way to one farther
+  // ahead. After a turn the lights ahead have two fades to come up.
   const reach = {
     fork: ['fork', 'fork west', 'fork north', 'fork south', 'stores', 'corridor 1'],
     cargo: ['cargo north', 'cargo south', 'corridor 1', 'corridor 2'],
@@ -91,18 +97,27 @@ test('each room of the terminal shades its own lights and its neighbours', () =>
   const seen = {};
   for (const id of ['fork', 'cargo', 'join', 'vault', 'join', 'b', 'node', 'store', 'node', 'a', 'fork', 'a', 'node', 'b', 'join', 'cargo', 'fork']) {
     go(at(id));
-    for (let i = 0; i < 12; i++) step(0, 0);
-    const set = lit();
-    for (const name of reach[id]) assert.ok(set.includes(name), `${id} lacks ${name}: ${set}`);
-    seen[id] = set;
-    for (const name of reach[id]) {
-      const [, power] = slots().find(s => names[s[0]] == name);
-      assert.ok(Math.abs(power - full(name)) < 1e-3, `${name} at ${power}`);
+    const views = [];
+    for (let turn = 0; turn < 4; turn++) {
+      for (let i = 0; i < 16; i++) step(0, 0);
+      const set = lit(), yaw = turn * Math.PI / 2;
+      for (const [k, name] of reach[id].entries()) {
+        const lamp = names.indexOf(name);
+        const ahead = (e.light_at(lamp, 0) - f[16]) * Math.sin(yaw) - (e.light_at(lamp, 2) - f[18]) * Math.cos(yaw);
+        if (k && ahead < 1) continue;
+        assert.ok(set.includes(name), `${id}, turn ${turn} lacks ${name}: ${set}`);
+        const [, power] = slots().find(s => names[s[0]] == name);
+        assert.ok(Math.abs(power - full(name)) < 1e-3, `${name} at ${power}`);
+      }
+      views.push(set);
+      step(0, 0, Math.PI / 2);
     }
+    seen[id] = views;
   }
-  assert.deepEqual(seen.cargo, ['cargo north', 'cargo south', 'corridor 1', 'corridor 2', 'join', 'join south']);
-  assert.ok(!seen.cargo.some(name => upper.includes(name)), 'no tunnel light in the hall');
-  assert.ok(!seen.node.some(name => !upper.includes(name)), 'no light from below in the tunnel');
+  assert.ok(!seen.cargo.flat().some(name => upper.includes(name)), 'no tunnel light in the hall');
+  assert.ok(!seen.node.flat().some(name => !upper.includes(name)), 'no light from below in the tunnel');
+  // Looking back from the fork, the passage's lamp has the slot of one behind.
+  assert.ok(!seen.fork[0].includes('passage 2') && seen.fork[2].includes('passage 2'), `${seen.fork[2]}`);
   // 50 ms of a 0.4 s fade is an eighth of the brightest light.
   assert.ok(worst <= BRIGHTEST * .126, `largest step ${worst}`);
   wait();

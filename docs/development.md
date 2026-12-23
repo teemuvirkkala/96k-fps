@@ -139,6 +139,9 @@ one thing is off:
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
   rows.
+- **Hidden metal streaks, scratches** is not measured yet. At the start of the level 78% of the streaks
+  on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
+  leaves them out, and the cells without a scratch. The picture stays the same.
 - **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
   the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
   test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
