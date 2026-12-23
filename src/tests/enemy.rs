@@ -205,7 +205,7 @@ fn a_wreck_slides_drops_and_hurts_nobody() {
 
 #[test]
 fn recipes_name_the_states_and_poses_in_the_order_of_the_code() {
-    let modes = [Mode::Repair, Mode::Search, Mode::Warning, Mode::Charge, Mode::Recover, Mode::Dead];
+    let modes = portrait::MODES;
     assert_eq!(modes.map(|m| format!("{m:?}").to_lowercase()), entity::STATES);
     assert_eq!(modes.map(|m| m as usize), [0, 1, 2, 3, 4, 5]);
     // Whole degrees and turns per minute, near the constants of #273.

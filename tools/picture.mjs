@@ -98,9 +98,57 @@ const WIDTH = 1024, HEIGHT = 768, MARGIN = 16, SAMPLES = 2, BACKGROUND = .09;
 // The parts that glow, as gun.frag's idle and hot plasma.
 const GLOW = {6: [1, .776, .42], 7: [1, .329, .2]};
 
-// A mesh from previewWeapon() without perspective, fitted to the picture.
-// finishes: as in assets/weapons/finishes.json.
-export function weaponPicture({vertices, count, stride}, finishes, view = 'angle') {
+// A mesh from previewWeapon(). finishes: as in assets/weapons/finishes.json.
+export function weaponPicture(mesh, finishes, view) {
+  // The finishes are dark: the game's exposure lifts them about as much.
+  const looks = Object.fromEntries(Object.entries(finishes).map(([id, {color, metalness, roughness}]) =>
+    [id, {base: color.map(v => 2.5 * v * v), metalness, roughness}]));
+  for (const [id, glow] of Object.entries(GLOW)) looks[id] = {glow};
+  // The tens digit of a vertex's material says how the part moves.
+  return meshPicture(mesh, material => looks[material % 10], view);
+}
+
+// A flat colour for each material of an enemy, about the mean of its texture.
+const FLAT = Object.fromEntries(Object.entries({
+  2: [[72, 86, 92], .3, .6], 3: [[129, 110, 97], .3, .55], 5: [[132, 85, 54], 0, .6],
+}).map(([layer, [color, metalness, roughness]]) => [layer, {base: color.map(v => 2 * (v / 255) ** 2), metalness, roughness}]));
+const LENS = 14, AMBER = [1.5, 1.1, .6], RED = [2, .05, .01]; // as room.vert
+const BODY = [235, 235, 235], SENSOR = [255, 214, 64];
+
+// An enemy's states as recipes name them, in the order of STATES in src/entity.rs.
+export const STATES = ['repair', 'search', 'warning', 'charge', 'recover', 'dead'];
+
+// An enemy from previewEnemy() with the boxes that shots meet: white for the body
+// and yellow for the sensor, fainter where the model hides them. size and sensor:
+// as in its recipe.
+export function enemyPicture({vertices, stride, rows}, {size, sensor}, view) {
+  const parts = Array.from({length: rows.length / 16}, (_, i) => rows.subarray(16 * i, 16 * i + 16));
+  const count = parts.reduce((sum, row) => sum + row[13], 0), placed = new Float32Array(count * 7);
+  let at = 0;
+  parts.forEach((m, part) => {
+    for (let i = m[12]; i < m[12] + m[13]; i++, at += 7) {
+      const v = vertices.subarray(i * stride, i * stride + stride);
+      const turned = (p, o) => [0, 1, 2].map(k => p[0] * m[k] + p[1] * m[3 + k] + p[2] * m[6 + k] + o * m[9 + k]);
+      // From right, up and back to a weapon's forward, up and left.
+      for (const [to, [x, y, z]] of [[0, turned(v, 1)], [3, turned(v.subarray(3), 0)]]) placed.set([-z, y, -x], at + to);
+      placed[at + 6] = 100 * part + v[8];
+    }
+  });
+  const look = material => {
+    if (material % 100 !== LENS) return FLAT[material % 100];
+    const [glow, red] = parts[Math.floor(material / 100)].subarray(14);
+    return {glow: AMBER.map((v, k) => Math.sqrt(Math.min(1, .01 + glow * glow * (v + (RED[k] - v) * red))))};
+  };
+  const box = ([x, y, z], [w, l, h], colour) => {
+    const corner = i => [y + (i & 1 ? l : -l) / 2, z + (i & 2 ? h : 0), -x + (i & 4 ? w : -w) / 2].map(cm => cm / 100);
+    return [0, 1, 2, 3, 4, 5, 6, 7].flatMap(i => [1, 2, 4].filter(bit => !(i & bit)).map(bit => ({from: corner(i), to: corner(i | bit), colour})));
+  };
+  return meshPicture({vertices: placed, count, stride: 7}, look, view, [...box([0, 0, 0], size, BODY), ...box(sensor.at, sensor.size, SENSOR)]);
+}
+
+// A mesh without perspective, fitted to the picture. look(material) gives its base
+// colour, metalness and roughness, or how it glows. lines: {from, to, colour}.
+function meshPicture({vertices, count, stride}, look, view = 'angle', lines = []) {
   const [eye, top] = VIEWS[view];
   // Weapon space is left-handed, so right is eye x up.
   const right = unit([eye[1] * top[2] - eye[2] * top[1], eye[2] * top[0] - eye[0] * top[2], eye[0] * top[1] - eye[1] * top[0]]);
@@ -120,6 +168,12 @@ export function weaponPicture({vertices, count, stride}, finishes, view = 'angle
       box[0] = Math.min(box[0], corner[c]); box[1] = Math.min(box[1], corner[c + 1]);
       box[2] = Math.max(box[2], corner[c]); box[3] = Math.max(box[3], corner[c + 1]);
     }
+  }
+  const ends = lines.map(({from, to, colour}) => ({colour,
+    ends: [from, to].map(p => [right, up, eye].map(axis => p[0] * axis[0] + p[1] * axis[1] + p[2] * axis[2]))}));
+  for (const [x, y] of ends.flatMap(line => line.ends)) {
+    box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y);
+    box[2] = Math.max(box[2], x); box[3] = Math.max(box[3], y);
   }
   const scale = Math.min((WIDTH - 2 * MARGIN) / (box[2] - box[0]), (HEIGHT - 2 * MARGIN) / (box[3] - box[1]));
   const [width, height] = [2, 3].map(k => Math.ceil((box[k] - box[k - 2]) * scale) + 2 * MARGIN);
@@ -142,23 +196,33 @@ export function weaponPicture({vertices, count, stride}, finishes, view = 'angle
     }
   }
   const big = new Uint8Array(W * H * 3).fill(255 * Math.sqrt(BACKGROUND));
-  // The finishes are dark: the game's exposure lifts them about as much.
-  const looks = Object.fromEntries(Object.entries(finishes).map(([id, {color, metalness, roughness}]) =>
-    [id, {base: color.map(v => 2.5 * v * v), metalness, roughness}]));
+  const looks = new Map();
   for (let at = 0; at < W * H; at++) {
     const t = nearest[at];
     if (t < 0) continue;
-    // The tens digit of a vertex's material says how the part moves.
-    const material = vertices[t / 6 * stride + 6] % 10, v = second[at], w = third[at], u = 1 - v - w;
-    if (GLOW[material]) {
-      for (let k = 0; k < 3; k++) big[at * 3 + k] = 255 * GLOW[material][k];
+    const material = vertices[t / 6 * stride + 6], v = second[at], w = third[at], u = 1 - v - w;
+    if (!looks.has(material)) looks.set(material, look(material));
+    const {glow, base, metalness, roughness} = looks.get(material);
+    if (glow) {
+      for (let k = 0; k < 3; k++) big[at * 3 + k] = 255 * glow[k];
       continue;
     }
     const nx = u * corner[t + 3] + v * corner[t + 9] + w * corner[t + 15];
     const ny = u * corner[t + 4] + v * corner[t + 10] + w * corner[t + 16];
     const nz = u * corner[t + 5] + v * corner[t + 11] + w * corner[t + 17];
-    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) * (nz < 0 ? -1 : 1) || 1, {base, metalness, roughness} = looks[material];
+    const l = Math.sqrt(nx * nx + ny * ny + nz * nz) * (nz < 0 ? -1 : 1) || 1;
     shade(big, at * 3, base, metalness, roughness, nx / l, ny / l, nz / l);
+  }
+  for (const {colour, ends: [a, b]} of ends) {
+    const [ax, bx] = [a, b].map(p => (p[0] - box[0]) * s + MARGIN * SAMPLES), [ay, by] = [a, b].map(p => (box[3] - p[1]) * s + MARGIN * SAMPLES);
+    const steps = Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1));
+    for (let i = 0; i <= steps; i++) {
+      const f = i / steps, x = Math.floor(ax + f * (bx - ax)), y = Math.floor(ay + f * (by - ay)), z = a[2] + f * (b[2] - a[2]);
+      for (let j = 0; j < SAMPLES ** 2; j++) {
+        const at = (y + (j >> 1)) * W + x + (j & 1), share = z >= depth[at] - 1e-6 ? 1 : .3;
+        for (let k = 0; k < 3; k++) big[at * 3 + k] += share * (colour[k] - big[at * 3 + k]);
+      }
+    }
   }
   const rgb = new Uint8Array(width * height * 3);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let k = 0; k < 3; k++) {

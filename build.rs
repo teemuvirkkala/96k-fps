@@ -67,6 +67,12 @@ fn main() {
     let dir = draft.clone().unwrap_or_else(|| "assets/maps".into());
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut catalog = rooms::maps::load(&dir, "assets/maps").unwrap_or_else(|e| fail(e));
+    // For a preview, before the maps can refuse them (#277).
+    if let Some(draft) = &draft {
+        for s in &catalog.enemies {
+            std::fs::write(draft.join(format!("{}.enemy", s.id)), s.record()).unwrap();
+        }
+    }
     let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
     let cache = build_cache::MapCache::new(&out, &weapons);

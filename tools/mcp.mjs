@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
-import {CHANNELS, VIEWS} from './picture.mjs';
+import {CHANNELS, STATES, VIEWS} from './picture.mjs';
 
 const text = value => ({type: 'text', text: value});
 const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
@@ -70,11 +70,28 @@ const TOOLS = {
       return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes for the recipe of ${weapons.join(', ')} together`), image(picture)];
     },
   },
+  preview_enemy: {
+    description: 'Compiles an enemy recipe with the game\'s own checks, builds its model and returns a picture of it at rest in one state, its vertex count and its compiled size. ' +
+      'White lines are the box that shots, walls and crates meet, and yellow ones the sensor\'s. Each material is one flat colour. Changes no file. Fields: assets/enemies/README.md.',
+    properties: {
+      enemy: {type: 'string', description: 'The enemy\'s id, such as "crawler"'},
+      state: {type: 'string', enum: STATES, description: 'The state to pose it in: "repair" by default. One with legs has only "repair" and "dead"'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
+      source: {type: 'object', description: 'A changed recipe to try, whole. A new one needs an "id" like enemy'},
+    },
+    required: ['enemy'],
+    async run(args) {
+      const {previewEnemy} = await import('./preview.mjs');
+      const {mesh, bytes, refused, picture} = previewEnemy(args);
+      const note = `${number(mesh.count)} vertices in ${mesh.rows.length / 16} parts, ${number(bytes)} bytes for the model`;
+      return [text(refused ? `${note}\nThe maps refuse it:\n${refused}` : note), image(picture)];
+    },
+  },
   check_maps: {
     description: 'Compiles and validates every map in assets/maps. Returns what each map uses of the runtime\'s limits, or the compiler\'s errors with file and field. ' +
       'Give changed documents in source to try them. Changes no file. Fields: assets/maps/README.md.',
     properties: {
-      source: {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too'},
+      source: {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'},
       map: {type: 'string', description: 'Report only this map, such as "level". An error in any map is still reported'},
       sections: {type: 'array', items: {type: 'string', enum: Object.keys(SECTIONS)}, description: 'Parts of the map\'s listing to show too: rooms with their connections, lights with what they reach, the routes checked on foot, and the theme details skipped for lack of room. Needs map. A reply stays under 10 KB'},
     },
@@ -148,7 +165,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials, weapons and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: 'Try changes to materials, weapons, enemies and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

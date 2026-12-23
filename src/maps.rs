@@ -1088,7 +1088,7 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
         Some(v) => int_of(v, (2, 12), file, &o.field("repeat"), e),
     };
     let mut v = [0; 10];
-    let vertices = if op == 0 {
+    if op == 0 {
         for (at, key) in [(0, "bottom"), (5, "top")] {
             let path = o.field(key);
             let Some([x0, x1, y0, y1, z]) = o.need(key, e).and_then(|v| lengths(v, "[x0, x1, y0, y1, z]", file, &path, e)) else { continue };
@@ -1100,7 +1100,6 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
         if e.0.len() == before && v[9] <= v[4] {
             e.at(file, &o.field("top"), "the top must be above the bottom");
         }
-        36
     } else {
         let paths = ["across", "at"].map(|key| o.field(key));
         let across = o.need("across", e).and_then(|v| lengths(v, "[x0, x1]", file, &paths[0], e));
@@ -1115,8 +1114,7 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
                 e.at(file, &o.path, "outside -127..=127 cm");
             }
         }
-        entity::DRUM_VERTICES
-    };
+    }
     if twin && (v[0] < 0 || op == 0 && v[5] < 0) {
         e.at(file, &o.field("mirror"), "a mirrored shape must lie on the right: x0 is below 0");
     }
@@ -1136,7 +1134,7 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
     for (to, n) in row[2..].iter_mut().zip(v) {
         *to = (if half { n } else { n / 2 }) as i8;
     }
-    Some((part?, row, vertices * copies as usize * if twin { 2 } else { 1 }))
+    Some((part?, row, entity::vertices(&row)))
 }
 
 /// The `parts`, `shapes` and `poses` of an enemy without legs (#277).

@@ -38,7 +38,7 @@ source file.
 
 | Task | Read | Quick check |
 |---|---|---|
-| Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` | `npm run test:rust -- enemy` |
+| Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
 | Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `preview_weapon` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |

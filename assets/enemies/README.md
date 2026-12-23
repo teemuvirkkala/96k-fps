@@ -69,6 +69,8 @@ its sizes, in `src/walker.rs`. [strider.json](strider.json) is one, and
 The build refuses legs too short for their steps on a level floor, and steps too slow for the speed.
 Leave some length to spare for stairs.
 
+`preview_enemy` shows a recipe in any state before it is saved
+([Preview recipes with Claude](../../docs/wasm-preview.md#preview-recipes-with-claude)).
 The springs are constants in `src/enemy.rs`. After a change, `npm test` replays the
 fight in `test/replay.test.mjs`, and `npm run shot -- --crawler` shows each state.
 `WALKER=1 npm run build` and then `npm run shot -- --walker` show the strider.

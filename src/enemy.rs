@@ -119,6 +119,9 @@ impl Crawler {
     pub(super) fn rest(&mut self, pose: &Pose) {
         let stance = self.stance(pose);
         self.at[LEAN..=ARM].copy_from_slice(&stance);
+        if self.mode == Mode::Dead {
+            self.at[SINK] = BELLY;
+        }
         self.was = self.at;
     }
 
@@ -602,6 +605,47 @@ impl State {
             if rams {
                 self.hurt(ENEMIES[i].recipe.damage, at);
             }
+        }
+    }
+}
+
+/// What a preview draws, with the code of the game and in place of the level.
+#[cfg(any(test, feature = "preview-api"))]
+pub(super) mod portrait {
+    use super::*;
+    use entity::{Gait, Joint, Recipe, STATES};
+
+    pub const PLAIN: Recipe = Recipe {
+        size: [1.; 3], hp: 1, armor: 0, sensor_at: [0.; 3], sensor_size: [0.; 3], sensor_armor: 0, pulses: 1, every: 1, damage: 0,
+        speed: 0., reach: 0., recover: 0, forget: 0, grip: 0., turn: 0., bounce: 0., scrape: 0., push: 0.,
+    };
+    pub const MODES: [Mode; STATES.len()] = [Mode::Repair, Mode::Search, Mode::Warning, Mode::Charge, Mode::Recover, Mode::Dead];
+
+    /// At the origin, facing north.
+    fn alone(recipe: Recipe, mode: usize) -> (Enemy, Crawler) {
+        let e = Enemy { at: [0.; 3], turn: 2, room: [0.; 6], recipe, model: usize::MAX };
+        (e, Crawler { mode: MODES[mode], ..Crawler::new(&e) })
+    }
+
+    impl State {
+        /// An enemy with these shapes at rest in a state, at the start of it.
+        pub fn pose(&mut self, shapes: &[Shape], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
+            self.mesh.nv = 0;
+            self.shapes(shapes);
+            let (e, mut body) = alone(PLAIN, mode);
+            body.rest(&poses[mode]);
+            body.draw(&e, &Model { first: 0, shapes, parts, poses }, 1., rows);
+        }
+
+        /// A walker with every foot below its hip.
+        pub fn stand(&mut self, recipe: Recipe, gait: &Gait, mode: usize, rows: &mut [[f32; 16]]) {
+            self.mesh.nv = 0;
+            self.walker_model(&recipe, gait);
+            let (e, mut body) = alone(recipe, mode);
+            body.rest(&[0.; 5]);
+            let mut walk = Walk::new(&e, gait);
+            walk.rest(body.mode, gait);
+            walk.draw(&body, gait, 1., 0, rows);
         }
     }
 }

@@ -113,6 +113,12 @@ pub const BLOCK: i8 = 2;
 pub const TWIN: i8 = 4;
 pub const COPY: i8 = 8;
 
+/// Vertices that a row makes.
+pub fn vertices(row: &Shape) -> usize {
+    let one = if row[0] % TWIN == DRUM { DRUM_VERTICES } else { 36 };
+    one * (row[0].max(0) / COPY) as usize * if row[0] & TWIN != 0 { 2 } else { 1 }
+}
+
 /// What turns a part about its joint, as recipes name it.
 pub const MOTIONS: [&str; 4] = ["fixed", "lamp", "arm", "spin"];
 /// Parts a model may have.
@@ -136,12 +142,12 @@ pub type Pose = [f32; 5];
 
 /// How a kind of enemy without legs looks, from its recipe.
 #[derive(Clone, Copy)]
-pub struct Model {
+pub struct Model<'a> {
     /// Its first vertex in the buffer that all models share.
     pub first: usize,
     /// In the order of the parts they belong to.
-    pub shapes: &'static [Shape],
-    pub parts: &'static [Joint],
+    pub shapes: &'a [Shape],
+    pub parts: &'a [Joint],
     /// One for each of STATES.
     pub poses: [Pose; STATES.len()],
 }
