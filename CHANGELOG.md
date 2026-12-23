@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.51.1-alpha
+
+- The deck is a little grimier: dirt reaches further in from the seams and has crisper edges. The smooth walked-on patches are gone (#213, [ADR-0094](docs/adr/0094-recipe-fitting.md)). Phones are not measured.
+- The page shrinks by 13 bytes to 71,688.
+
 ## 0.51.0-alpha
 
 - Enemies can have legs: planted feet that step over floors, stairs and ramps, bent by inverse kinematics (#215, [ADR-0093](docs/adr/0093-walkers.md)). They walk a route through several rooms, and their boxes for shots follow the ground. They do not attack yet.

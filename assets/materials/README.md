@@ -3,6 +3,7 @@
 Each material is a JSON document with `version` 1: a list of steps that make its colour, gloss,
 relief, metalness and emission when the page loads. Edit a file and run `npm run build`, or try
 the change first with [Claude's preview tool](../../docs/wasm-preview.md#preview-recipes-with-claude).
+`npm run fit` [searches for numbers](../../docs/recipe-fitting.md) that match a target picture.
 
 ```json
 {"version":1,"id":"light-panel","rows":[
