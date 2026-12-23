@@ -103,6 +103,11 @@ one thing is off:
 - The rows overlap, so they do not add up.
 - Pixels limit the frame. The finish and filter cost nearly as much as all room shading, though in
   that view the finish covers 27% of the room's pixels and the filter none.
+- The test now also takes the finish and the filter apart, which is not measured yet (#293). **Code kept
+  but unused** leaves the finish in the shader, where no pixel runs it. If that saves much less than
+  removing it, the code costs every pixel, and a second program without it helps. If both save the
+  same, the finish itself has to get cheaper. With 1024² textures no pixel runs the filter there, so
+  its row shows only what its code costs the others.
 - The gun is cheap, though its vertices are most of the frame's.
 - Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
   cause them: no lamp flickered during the normal runs. The cause is open.
