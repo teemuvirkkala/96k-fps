@@ -65,6 +65,13 @@ To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to
 `#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
 `#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
 
+### Where the time goes
+
+A slow frame is the GPU's. JavaScript and Wasm together took a median of 0.3 ms per frame standing,
+walking and firing, and 1.1 ms while a charge draws its arcs (0.50.1-alpha, Chromium on a cloud
+machine; a phone's CPU is slower and was not measured). Do not measure the CPU again unless a
+change adds work per frame to `src/game.js`, `src/overlay.js`, or `step` and `view` in `src/lib.rs`.
+
 ### From any place
 
 `npm run view` draws the built level with the gun, as the game does, and lists the lamps that Rust

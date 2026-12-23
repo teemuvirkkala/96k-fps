@@ -8,7 +8,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - No level has one yet, so play is unchanged. `WALKER=1 npm run build` builds the level with the first, a strider, and `npm run shot -- --walker` shows it.
 - Enemy recipes take `legs` and `step`, and maps a `route`. The build refuses legs that cannot reach, steps that are too slow and routes through rooms that are not connected.
 - A map can extend another with more objects and another start.
-- The page shrinks by 5 bytes to 71,643. A walker would add about 3,900, and a second next to nothing.
+- The page shrinks by 3 bytes to 71,703. A walker would add about 3,900, and a second next to nothing.
+
+## 0.50.2-alpha
+
+- The page tells the GPU that it can drop the multisampled picture and its depth once each frame is resolved. A phone may otherwise write both to memory every frame. The picture is the same. Phones are not measured.
+- The page grows by 58 bytes to 71,706.
 
 ## 0.50.1-alpha
 
