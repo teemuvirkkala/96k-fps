@@ -44,8 +44,8 @@ export function compileWeapons(source = catalog(), compact = true) {
   const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
-  const sounds = Object.entries(cues).flatMap(([id, layers]) => layerRows(layers, id)).map(([duration, ...values]) =>
-    '(' + [duration, ...values.map(x => Number.isInteger(x) ? x + '.' : x)].join(',') + ')');
+  const layers = Object.entries(cues).flatMap(([id, layers], cue) => layerRows(layers, id).map(([ms, ...values]) =>
+    '(' + [cue, ms, ...values.map(float)].join(',') + ')'));
   return {
     'weapons.bin': bytes,
     'weapons.json': JSON.stringify(rows),
@@ -70,7 +70,9 @@ const OMIT: &[(usize,usize,usize)] = &[${omitted.join(',')}];
       const [{piercing, charged}] = resolveModes({...source, base: id, equipped: []});
       return `${id} ${Math.max(piercing, charged?.piercing ?? 0)} ${+[source.base, ...source.equipped].includes(id)}\n`;
     }).join(''),
-    'cues.rs': `const CUES: [(usize,f32,f32,f32,f32,f32,f32); ${sounds.length}] = [${sounds.join(',')}];\n`,
+    'cues.rs': `const CUES: usize = ${Object.keys(cues).length};
+const LAYERS: [(usize,usize,f32,f32,f32,f32,f32,f32); ${layers.length}] = [${layers.join(',')}];
+`,
   };
 }
 

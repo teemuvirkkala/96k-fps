@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createAudio} from '../src/audio.js';
+import {cues} from '../src/sound-cues.js';
+import {compile, createSynth} from '../tools/fit/sound.mjs';
 import {drive} from './frame.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
@@ -10,15 +12,38 @@ const instance = () => drive(new WebAssembly.Instance(wasm).exports);
 test('mono cues are deterministic, bounded and silent at both ends', () => {
   const e = instance();
   const pcm = id => new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice();
-  for (const [id, ms] of [180,3000,540,670,670,420].entries()) {
+  assert.equal(e.cue_count(), Object.keys(cues).length);
+  for (const [id, layers] of Object.values(cues).entries()) {
     const data = pcm(id);
-    assert.equal(data.length, ms * 16);
+    assert.equal(data.length, Math.max(...layers.map(({ms}) => ms)) * 16);
     assert.ok(data[0] == 0 && data.at(-1) == 0);
     assert.ok(data.every(x => Number.isFinite(x) && Math.abs(x) <= 1));
     assert.ok(data.some(x => Math.abs(x) > .05));
     pcm((id+1)%3);
     assert.deepEqual(data, pcm(id));
   }
+});
+
+test('a cue is the sum of its layers, which start together', () => {
+  const e = instance(), play = createSynth(e), all = Object.values(cues), [one, two, three] = cues.crash;
+  assert.ok(all.filter(({length}) => length > 1).length > 1);
+  const same = (layers, data) => {
+    const sum = new Float32Array(data.length);
+    for (const layer of layers) play(compile([layer])).forEach((v, i) => sum[i] += v);
+    assert.equal(data.findIndex((v, i) => v !== sum[i]), -1, JSON.stringify(layers));
+  };
+  for (const [id, layers] of all.entries())
+    same(layers, new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice());
+  // The most layers, and the longest neither first nor last.
+  const four = [three, two, one, {...one, gain: .1}];
+  same(four, play(compile(four)));
+});
+
+test('the cues that the page plays by number keep their places', () => {
+  // src/audio.js and src/game.js: the charge, the lift and the breath, and the
+  // suit's and the crawler's events by the order of their bits in src/layout.rs.
+  assert.deepEqual(Object.keys(cues), ['shot', 'charge', 'charged', 'open', 'close', 'sniper', 'launch',
+    'crack', 'hum', 'impact', 'restore', 'breath', 'warning', 'rush', 'crash', 'wreck']);
 });
 
 test('accepted edges play once, fade on interruption and cap overlap', t => {

@@ -39,7 +39,8 @@ its spectrum over time. The table shows:
 
 To adopt a material, copy the candidate over its file in `assets/materials/`, rename rows that changed
 their meaning and check it with `npm run shot`. For a cue, copy the
-candidate over its entry in [assets/sounds/cues.json](../assets/sounds/README.md).
+candidate over its entry in [assets/sounds/cues.json](../assets/sounds/README.md). The search keeps
+the number of a cue's layers: to try another, add a layer to an earlier result and give that to `--start`.
 `wall-panels` has [numbers that depend on each other](../assets/materials/README.md#files): keep those rows.
 
 ## How it compares
@@ -69,7 +70,8 @@ tile of rusted steel plates and a struck beam. They are self-made and CC0.
 The deck took 4,630 steps with seed 3 and every row of the plates and bumps kept: `plate`,
 `plate-id`, `dots`, `wide-plate`, `near-bump`, `all-bumps`, `near-seam`, `bumps`, `low-bumps`, `height`
 and `seam-shade`. The sound took 13,937 steps with seed 2. Times are from one computer. Neither recipe is
-in the game, and the deck they start from is the one before 0.51.1-alpha.
+in the game. The deck they start from is the one before 0.51.1-alpha, and the crash the one before
+cues had layers.
 
 ### Trimming a recipe
 

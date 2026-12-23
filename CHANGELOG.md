@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.53.0-alpha
+
+- A hit on the player, the crawler's crash and its end sound like struck metal: a short noisy hit and a longer clean ring (#311). Nobody has listened to them yet. The other 13 sounds have the same samples as before, and every sound plays when it did.
+- Sound effects are recipes in `assets/sounds/cues.json`, with 1 to 4 layers each ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake.
+- `npm run fit` changes the numbers of every layer of a sound and keeps how many there are.
+- The page grows by 158 bytes to 71,734.
+
 ## 0.52.7-alpha
 
 - The bloom and the gun's contact shade read the bright scene in full precision. Their shader named none, and GLSL then promises only values up to 2. No phone is known to have shown a fault.

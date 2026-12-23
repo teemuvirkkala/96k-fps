@@ -11,8 +11,8 @@ export const RATE = 16000;
 const FIELDS = Object.entries(layerRanges).map(([name, [min, max]]) => ({name, min, max, unit: ['gain', 'noise'].includes(name) ? .01 : 1}));
 const NUMBERS = FIELDS.length, ROW = NUMBERS * 4;
 
-// The cue's bytes, a row of CUES in src/audio.rs for each layer as it lies in Wasm
-// memory, or an error if the synth cannot play it.
+// The cue's bytes, seven numbers for each layer, or an error if the synth cannot
+// play it.
 export function compile(layers) {
   return Buffer.concat(layerRows(layers, 'cue').map(([ms, ...rest]) => {
     const row = Buffer.alloc(ROW);
@@ -22,32 +22,37 @@ export function compile(layers) {
   }));
 }
 
-// Attacks under 10 ms sweep fast at first (src/audio.rs).
-const fast = ([{attack}]) => attack < 10;
+// A cue's rows of LAYERS in src/audio.rs as they lie in Wasm memory: the cue's
+// number before each layer.
+function encode(bytes, cue) {
+  const number = Buffer.alloc(4);
+  number.writeUInt32LE(cue);
+  return Buffer.concat(Array.from({length: bytes.length / ROW}, (_, i) => [number, bytes.subarray(i * ROW, (i + 1) * ROW)]).flat());
+}
 
-// The game's own synth for any cue. It reads its cues from a table in memory, so
-// this writes the cue over one of them there: src/audio.rs needs no change. The
-// compiler has worked out for each place in the table whether its attack is fast,
-// so a cue goes where one of its own kind was.
+// The game's own synth for any cue. It reads its layers from a table in memory, so
+// this writes the cue there as number 0, before rows that no cue has: src/audio.rs
+// needs no change.
 export function createSynth(exports) {
-  const memory = () => Buffer.from(exports.memory.buffer), own = Object.values(cues), table = Buffer.concat(own.map(compile));
-  const at = memory().indexOf(table), places = [true, false].map(kind => own.findIndex(cue => fast(cue) === kind));
+  const memory = () => Buffer.from(exports.memory.buffer), own = Object.values(cues).map(compile), table = Buffer.concat(own.map(encode));
+  const at = memory().indexOf(table), unused = encode(Buffer.alloc(table.length / (ROW + 4) * ROW), 0xffff);
   const play = id => {
     const length = exports.cue_len(id);
     return new Float32Array(exports.memory.buffer, exports.synth(id), length).slice();
   };
-  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES in src/audio.rs');
-  if (at < 0 || memory().indexOf(table, at + 1) >= 0 || places.includes(-1)) throw lost();
+  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and LAYERS in src/audio.rs');
+  if (at < 0 || memory().indexOf(table, at + 1) >= 0) throw lost();
   const synth = bytes => {
-    const place = places[fast([{attack: bytes.readFloatLE(12)}]) ? 0 : 1];
-    memory().set(bytes, at + place * ROW);
-    const pcm = play(place);
+    const rows = encode(bytes, 0);
+    memory().set(rows, at);
+    memory().set(unused.subarray(rows.length), at + rows.length);
+    const pcm = play(0);
     memory().set(table, at);
     return pcm;
   };
   // Each cue must sound the same there as in its own place, or the compiler has
-  // worked out something else as well.
-  if (!own.every((cue, id) => Buffer.from(synth(compile(cue)).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
+  // worked out something about the table.
+  if (!own.every((bytes, id) => Buffer.from(synth(bytes).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
   return synth;
 }
 
@@ -128,11 +133,12 @@ export function difference(target, other) {
 
 // The packed size of the cue table, with `bytes` for cue `id`.
 export function packedSize(id) {
-  const table = Object.values(cues).map(compile), slot = Object.keys(cues).indexOf(id);
-  return bytes => deflateRawSync(Buffer.concat(table.with(slot, bytes)), {level: 9}).length;
+  const own = Object.values(cues).map(compile), slot = Object.keys(cues).indexOf(id);
+  return bytes => deflateRawSync(Buffer.concat(own.with(slot, bytes).map(encode)), {level: 9}).length;
 }
 
-// One to three changed numbers. compile() decides whether the synth can play it.
+// One to three changed numbers, in any of the layers. compile() decides whether the
+// synth can play it.
 export function change(layers, random) {
   layers = layers.map(layer => ({...layer}));
   for (let left = 1 + random.below(3); left; left--) {

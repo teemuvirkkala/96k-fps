@@ -61,17 +61,19 @@ test('the synth plays any cue exactly as the page would', () => {
   Object.values(cues).forEach((cue, id) => assert.ok(alike(play(sound.compile(cue)), shipped(id)), 'cue ' + id));
   // Silence at both ends and no clipping, as test/audio.test.mjs asks of the cues.
   const random = randomFrom(3);
-  let cue = cues.shot, played = 0;
-  for (let i = 0; i < 300; i++) {
-    const next = sound.change(cue, random);
-    let bytes;
-    try { bytes = sound.compile(next); } catch { continue; }
-    const pcm = play(bytes);
-    assert.ok(pcm.length === Math.max(...next.map(({ms}) => ms)) * 16 && pcm[0] == 0 && pcm.at(-1) == 0 && pcm.every(v => Math.abs(v) <= 1), JSON.stringify(next));
-    cue = next;
-    played++;
+  for (const start of [cues.shot, cues.wreck]) {
+    let cue = start, played = 0;
+    for (let i = 0; i < 300; i++) {
+      const next = sound.change(cue, random);
+      let bytes;
+      try { bytes = sound.compile(next); } catch { continue; }
+      const pcm = play(bytes);
+      assert.ok(pcm.length === Math.max(...next.map(({ms}) => ms)) * 16 && pcm[0] == 0 && pcm.at(-1) == 0 && pcm.every(v => Math.abs(v) <= 1), JSON.stringify(next));
+      cue = next;
+      played++;
+    }
+    assert.ok(played > 100 && cue.length === start.length);
   }
-  assert.ok(played > 100);
 });
 
 test('the generator makes the page\'s own texture at full size', () => {

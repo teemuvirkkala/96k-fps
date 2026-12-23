@@ -1,55 +1,64 @@
-// Mono at 16 kHz. Duration (ms), start/end Hz, attack/release ms, gain, noise mix.
-// Rows 0 and 2 are the Splitrail's shots, 1 its charge, 3 and 4 the lift and 5
-// the Longrail's shot. Attacks under 10 ms sweep fast at first like a shot.
+// Mono at 16 kHz. LAYERS has the sound effects of assets/sounds/cues.json, one row
+// per layer: cue, duration (ms), start/end Hz, attack/release ms, gain, noise mix.
+// Attacks under 10 ms sweep fast at first like a shot.
 include!(concat!(env!("OUT_DIR"), "/cues.rs"));
 
 /// The music loop follows the cues, at id `cue_count()`.
 #[unsafe(no_mangle)]
 pub extern "C" fn cue_count() -> usize {
-    CUES.len()
+    CUES
 }
 
 static mut PCM: [f32; LOOP] = [0.; LOOP];
 
+/// A cue is as long as its longest layer.
 #[unsafe(no_mangle)]
 pub extern "C" fn cue_len(id: usize) -> usize {
-    if id == CUES.len() {
+    if id == CUES {
         return LOOP;
     }
-    CUES[id].0 * 16
+    LAYERS
+        .iter()
+        .filter(|layer| layer.0 == id)
+        .fold(0, |len, layer| len.max(layer.1 * 16))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn synth(id: usize) -> *const f32 {
     // SAFETY: single-threaded, copied out before the next export call.
     let out = unsafe { &mut *(&raw mut PCM) };
-    if id == CUES.len() {
+    if id == CUES {
         music(out);
         return out.as_ptr();
     }
-    let (_, low, end, attack, release, gain, noise) = CUES[id];
-    let last = cue_len(id) - 1;
-    let mut phase = 0.;
-    let mut filtered = 0.;
-    let mut seed = 1u32;
-    for (i, sample) in out[..=last].iter_mut().enumerate() {
-        let t = i as f32 / last as f32;
-        let sweep = if attack < 10. {
-            (1. - t) * (1. - t)
-        } else {
-            1. - t
-        };
-        phase += (end + (low - end) * sweep) / 16000.;
-        phase -= crate::floorf(phase);
-        let tone = 1. - (phase * 4. - 2.).abs();
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let hiss = seed as i32 as f32 / 2147483648.;
-        let envelope = (i as f32 / attack)
-            .min((last - i) as f32 / release)
-            .min(16.)
-            / 16.;
-        filtered += 0.26 * (tone + noise * (hiss - tone) - filtered);
-        *sample = gain * envelope * filtered;
+    out[..cue_len(id)].fill(0.);
+    for &(cue, ms, low, end, attack, release, gain, noise) in &LAYERS {
+        if cue != id {
+            continue;
+        }
+        let last = ms * 16 - 1;
+        let mut phase = 0.;
+        let mut filtered = 0.;
+        let mut seed = 1u32;
+        for (i, sample) in out[..=last].iter_mut().enumerate() {
+            let t = i as f32 / last as f32;
+            let sweep = if attack < 10. {
+                (1. - t) * (1. - t)
+            } else {
+                1. - t
+            };
+            phase += (end + (low - end) * sweep) / 16000.;
+            phase -= crate::floorf(phase);
+            let tone = 1. - (phase * 4. - 2.).abs();
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            let hiss = seed as i32 as f32 / 2147483648.;
+            let envelope = (i as f32 / attack)
+                .min((last - i) as f32 / release)
+                .min(16.)
+                / 16.;
+            filtered += 0.26 * (tone + noise * (hiss - tone) - filtered);
+            *sample += gain * envelope * filtered;
+        }
     }
     out.as_ptr()
 }

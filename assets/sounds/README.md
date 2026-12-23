@@ -6,18 +6,22 @@ click. Edit the file and run `npm run build`. `npm run fit -- sound crash --targ
 [searches for numbers](../../docs/recipe-fitting.md) that match a target sound.
 
 ```json
-{"id":"shot","layers":[
-  {"ms":180,"from":360,"to":68,"attack":6,"release":174,"gain":0.21,"noise":0.19}]}
+{"id":"crash","layers":[
+  {"ms":190,"from":130,"to":40,"attack":1,"release":186,"gain":0.42,"noise":0.75},
+  {"ms":430,"from":172,"to":168,"attack":1,"release":426,"gain":0.13,"noise":0},
+  {"ms":340,"from":474,"to":466,"attack":1,"release":337,"gain":0.12,"noise":0}]}
 ```
 
-A cue has one layer, a tone that slides from one pitch to another, mixed with noise:
+A cue has 1 to 4 layers. They start together and add up, and the cue is as long as the longest. A
+struck object needs a short noisy layer for the hit and longer ones without noise for its ring.
+Each layer is a tone that slides from one pitch to another, mixed with noise:
 
 | Field | Meaning |
 |---|---|
 | `ms` | Length in whole milliseconds |
 | `from`, `to` | Pitch at the start and the end, in Hz |
 | `attack`, `release` | Milliseconds to fade in and out, each no longer than the layer. An attack under 10 slides fast at first, like a shot |
-| `gain` | Loudness, up to 1 |
+| `gain` | Loudness. All layers of a cue together have at most 1, so that the sum never clips |
 | `noise` | Share of noise, from 0 for only the tone to 1 for only noise |
 
 [src/weapon-data.js](../../src/weapon-data.js) has the limits. The build names the cue and the field

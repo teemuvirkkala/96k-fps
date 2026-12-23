@@ -18,7 +18,8 @@
   {"id":"hum","layers":[
     {"ms":900,"from":90,"to":270,"attack":500,"release":380,"gain":0.2,"noise":0.05}]},
   {"id":"impact","layers":[
-    {"ms":320,"from":120,"to":32,"attack":3,"release":315,"gain":0.42,"noise":0.35}]},
+    {"ms":320,"from":120,"to":32,"attack":3,"release":315,"gain":0.36,"noise":0.35},
+    {"ms":190,"from":640,"to":615,"attack":1,"release":188,"gain":0.14,"noise":0}]},
   {"id":"restore","layers":[
     {"ms":380,"from":320,"to":760,"attack":40,"release":300,"gain":0.17,"noise":0}]},
   {"id":"breath","layers":[
@@ -28,7 +29,11 @@
   {"id":"rush","layers":[
     {"ms":1300,"from":70,"to":210,"attack":160,"release":500,"gain":0.34,"noise":0.5}]},
   {"id":"crash","layers":[
-    {"ms":430,"from":95,"to":26,"attack":2,"release":420,"gain":0.42,"noise":0.7}]},
+    {"ms":190,"from":130,"to":40,"attack":1,"release":186,"gain":0.42,"noise":0.75},
+    {"ms":430,"from":172,"to":168,"attack":1,"release":426,"gain":0.13,"noise":0},
+    {"ms":340,"from":474,"to":466,"attack":1,"release":337,"gain":0.12,"noise":0}]},
   {"id":"wreck","layers":[
-    {"ms":1500,"from":420,"to":34,"attack":4,"release":1450,"gain":0.28,"noise":0.35}]}
+    {"ms":1500,"from":420,"to":34,"attack":4,"release":1450,"gain":0.24,"noise":0.35},
+    {"ms":900,"from":236,"to":231,"attack":1,"release":895,"gain":0.09,"noise":0},
+    {"ms":520,"from":651,"to":640,"attack":1,"release":516,"gain":0.1,"noise":0}]}
 ]}
