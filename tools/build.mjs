@@ -22,6 +22,7 @@ import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {fillLayout, glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, packerNotice} from './budget.mjs';
+import {writeFrameBench} from './frame-bench.mjs';
 import {minify} from './glsl-min.mjs';
 import {shaderSource} from './glsl.mjs';
 import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mjs';
@@ -176,6 +177,8 @@ const head = '<!doctype html><meta name=viewport content="width=device-width,ini
   `<script>${boot}</script><plaintext style=display:none>`;
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);
+// The phone test page beside it runs these exact bytes (bench/frame/).
+if (!debug && !diagnostics) writeFrameBench({plain: plainShaders, small: smallShaders});
 
 if (diagnostics) process.exit(0);
 

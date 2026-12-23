@@ -27,6 +27,7 @@
     "bench:worker": "node tools/worker-bench.mjs",
     "test:worker": "node tools/worker-faults.mjs",
     "test:blocks": "node tools/block-check.mjs",
+    "test:frame-bench": "node tools/frame-bench.mjs",
     "test:view": "node tools/view.mjs --check",
     "view": "node tools/view.mjs",
     "map": "node tools/shot.mjs --map",

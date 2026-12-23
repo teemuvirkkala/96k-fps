@@ -54,6 +54,7 @@ build, so run `npm run build` first.
 | `npm run shot:materials` | The weapon finishes under a sweep of light |
 | `npm run view -- --at x,z,yaw,pitch` | The picture, lamps and shading cost [from any place](#from-any-place) |
 | `npm run test:view` | Checks `npm run view` around the damaged bay door: its lamps, its counts and that counting leaves the picture alone |
+| `npm run test:frame-bench` | Runs every step of the [frame test](#where-the-time-goes) briefly. Its times mean nothing here |
 | `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
 | `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
@@ -69,6 +70,12 @@ A slow frame is the GPU's. JavaScript and Wasm together took a median of 0.3 ms 
 walking and firing, and 1.1 ms while a charge draws its arcs (0.50.1-alpha, Chromium on a cloud
 machine; a phone's CPU is slower and was not measured). Do not measure the CPU again unless a
 change adds work per frame to `src/game.js`, `src/overlay.js`, or `step` and `view` in `src/lib.rs`.
+
+Software rendering does not predict what a phone's GPU finds expensive. To measure a phone, open the
+[frame test](https://teemuvirkkala.github.io/96k-fps/bench/) on it and copy the table. It runs the
+published game with one thing switched off at a time: the gun, multisampling, the lamps and so on.
+The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
+extend `RUNS` in `bench/frame/runs.js`.
 
 ### From any place
 
@@ -191,7 +198,7 @@ src/audio.js           Web Audio playback
 src/shaders/           vertex and fragment shaders, and the lighting they share
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
-bench/                 benchmark sources and recorded results
+bench/                 benchmark sources and recorded results; frame/ is the phone's frame test page
 docs/spec/             concept, plan and open questions
 docs/adr/              decisions
 ```
