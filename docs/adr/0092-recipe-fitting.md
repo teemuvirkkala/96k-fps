@@ -1,6 +1,6 @@
 # ADR-0092: Fit recipes to a target as an aid, not an author
 
-**Status:** Accepted for the tool. No fitted recipe is in the game.
+**Status:** Accepted. The deck was trimmed with it, then finished by hand.
 
 ## Context
 

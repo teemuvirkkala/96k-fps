@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.50.2-alpha
+
+- The deck is a little grimier: dirt reaches further in from the seams and has crisper edges. The smooth walked-on patches are gone (#213, [ADR-0092](docs/adr/0092-recipe-fitting.md)). Phones are not measured.
+- The page shrinks by 15 bytes to 71,633.
+
 ## 0.50.1-alpha
 
 - Only what shows is shaded. The level and the gun lay down their depth first, so rooms behind walls and the gun's hidden parts no longer cost pixels ([ADR-0091](docs/adr/0091-depth-first.md)). In software rendering a frame takes 31 to 48% less time. Phones are not measured; `#nodepth` in the address turns it off to compare.

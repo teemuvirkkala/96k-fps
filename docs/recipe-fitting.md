@@ -68,4 +68,14 @@ tile of rusted steel plates and a struck beam. They are self-made and CC0.
 The deck took 4,630 steps with seed 3 and every row of the plates and bumps kept: `plate`,
 `plate-id`, `dots`, `wide-plate`, `near-bump`, `all-bumps`, `near-seam`, `bumps`, `low-bumps`, `height`
 and `seam-shade`. The sound took 13,937 steps with seed 2. Times are from one computer. Neither recipe is
-in the game.
+in the game, and the deck they start from is the one before 0.50.2-alpha.
+
+### Trimming a recipe
+
+The search can also look for a shorter recipe with the same look: use a recipe as its own target, with
+`--operators` and a higher byte cost. The deck lost its rows for walked-on patches that way in
+0.50.2-alpha. The search also made the seams shine, which was taken out by hand.
+
+```sh
+npm run fit -- material deck --target deck --operators --byte-cost 0.002 --keep plate,plate-id,dots
+```
