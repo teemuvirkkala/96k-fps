@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.51.2-alpha
+
+- The gun has one screen, the one that faces the player. The second one on its left side is gone, and both sides now match.
+- The page shrinks by 22 bytes to 71,666.
+
 ## 0.51.1-alpha
 
 - The deck is a little grimier: dirt reaches further in from the seams and has crisper edges. The smooth walked-on patches are gone (#213, [ADR-0094](docs/adr/0094-recipe-fitting.md)). Phones are not measured.
