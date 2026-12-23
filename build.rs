@@ -20,6 +20,7 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
+    println!("cargo:rerun-if-env-changed=SHAPES");
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     for input in [
         "assets/weapons",
@@ -29,6 +30,7 @@ fn main() {
         "tools/compile-materials.mjs",
         "tools/operators.mjs",
         "tools/wrc1.mjs",
+        "tools/weapon-shapes.mjs",
         "src/weapon-catalog.js",
         "src/weapon-source.js",
         "src/weapon-data.js",

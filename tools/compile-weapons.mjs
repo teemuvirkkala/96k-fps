@@ -4,7 +4,9 @@ import {pathToFileURL} from 'node:url';
 import {warp} from '../src/weapons.js';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {cues, tracks} from '../src/weapon-data.js';
-import {compile, MAX_VERTICES} from './wrc1.mjs';
+import {compile, MAX_VERTICES, ring} from './wrc1.mjs';
+import {splitrail} from '../src/splitrail.js';
+import {pack} from './weapon-shapes.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.
 export function anchors(weapons) {
@@ -31,7 +33,11 @@ export function glassAxis(modes) {
 // Node and direct Cargo builds both use this pure compilation step.
 export function compileWeapons(source = catalog(), compact = true) {
   const modes = resolveModes(source);
-  const {bytes, report, ranges} = compile({modes, compact});
+  const stage = +(process.env.SHAPES ?? 0);
+  const made = compile({modes, compact});
+  // Step 3 of #292.
+  const shapes = pack(splitrail(ring), modes, stage || 8);
+  const {bytes, report, ranges} = stage ? {bytes: shapes.bytes, report: shapes, ranges: shapes.ranges} : made;
   const rows = modes.map(({name, speed, zoom, kick, cue, caliber}) =>
     ({name, speed, zoom, kick, cue, caliber}));
   const float = x => Number.isInteger(x) ? x + '.' : String(x);
@@ -42,7 +48,7 @@ export function compileWeapons(source = catalog(), compact = true) {
     `caliber: ${float(caliber)}, charge: ${charge}., cycle: ${cycle}., equip: ${equip}., accessories: ${accessories}, zoom: ${float(zoom)} }`);
   const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
-    omit.map(i => `(${slot},${ranges[i].join(',')})`));
+    omit.filter(i => stage === 0 || stage > 6).filter(i => ranges[i][1] > ranges[i][0]).map(i => `(${slot},${ranges[i].join(',')})`));
   const sounds = Object.values(cues).map(([duration, ...values]) =>
     '(' + [duration, ...values.map(x => Number.isInteger(x) ? x + '.' : x)].join(',') + ')');
   return {
@@ -59,6 +65,9 @@ pub const MUZZLES: [[f32; 3]; ${rules.length}] = [${muzzles.join(',')}];
 const VERTICES: usize = ${report.vertices};
 const SLOTS: usize = ${modes.length};
 const OMIT: &[(usize,usize,usize)] = &[${omitted.join(',')}];
+/// How much of src/shapes.rs builds the weapons, or 0 for src/wrc1.rs (#292).
+pub const SHAPES: usize = ${stage};
+pub const WARPS: &[(usize,usize,usize,usize,f32,f32,f32)] = &[${(stage ? shapes.warps : []).map(w => `(${w.map((x, i) => i < 4 ? x : float(x)).join(',')})`).join(',')}];
 `,
     'weapons-preview.json': JSON.stringify({slots: modes.length, vertices: report.vertices,
       omitted: modes.flatMap((mode, slot) => (mode.omit ?? []).map(i => [slot, ...ranges[i]]))}),

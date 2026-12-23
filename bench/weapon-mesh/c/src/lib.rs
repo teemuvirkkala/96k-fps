@@ -18,10 +18,6 @@ fn root(x: f32) -> f32 {
     sqrtf(x)
 }
 include!("../../../../src/wrc1.rs");
-// Weapons only: no level to add enemies to.
-const LEVEL: bool = false;
-unsafe fn level(_: usize) {}
-unsafe fn around(_: u8, _: usize) {}
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn weapon_validate(ptr: *const u8, len: usize) -> i32 {

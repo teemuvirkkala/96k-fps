@@ -1203,68 +1203,13 @@ fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
 }
 
 impl Look {
-    /// The shapes as src/wrc1.rs reads them (#292): in metres up, back and right
-    /// from the part's origin, neighbours that are mirrored in one MIRROR.
-    pub fn stream(&self) -> Vec<u8> {
-        const BLOCK: u8 = 3;
-        const TUBE: u8 = 4;
-        const MIRROR: u8 = 7;
-        const HULL: u8 = 11;
-        const TURN: u8 = 12;
-        const MATERIAL: u8 = 16;
-        // A quarter of a centimetre is 250 steps of 0.00001. Multiples of 100
-        // are stored divided by it.
-        fn quarter(out: &mut Vec<u8>, quarters: i32) {
-            let n = quarters * 250;
-            let (n, whole) = if n % 100 == 0 { (n / 100, 1) } else { (n, 0) };
-            let mut z = ((n << 1 ^ n >> 31) as u32) << 1 | whole;
-            while z > 127 {
-                out.push(z as u8 | 128);
-                z >>= 7;
-            }
-            out.push(z as u8);
-        }
-        fn block(out: &mut Vec<u8>, head: &[u8], body: Vec<u8>) {
-            out.extend(head);
-            out.extend((body.len() as u16).to_le_bytes());
-            out.extend(body);
-        }
-        let (mut out, mut twins) = (vec![], vec![]);
-        let mut ends = self.parts.iter().scan(0, |n, p| { *n += p.vertices as usize; Some(*n) }).peekable();
-        let mut made = 0;
-        for (i, row) in self.shapes.iter().enumerate() {
-            let [op, material, ref lengths @ ..] = *row;
-            // In half centimetres.
-            let v = lengths.map(|n| n as i32 * if op % entity::TWIN == entity::BLOCK { 1 } else { 2 });
-            let mut body = vec![MATERIAL + 4 * material as u8];
-            if op % entity::TWIN == entity::DRUM {
-                body.push(TUBE);
-                for n in [(v[4] + v[9]) / 2, -(v[2] + v[3]) / 2, (v[0] + v[1]) / 2, (v[3] - v[2]) / 2, v[1] - v[0]] {
-                    quarter(&mut body, 2 * n);
-                }
-                body.extend([2, super::structure::PIPE_SIDES as u8]);
-            } else if op % entity::TWIN == entity::BLOCK {
-                body.push(BLOCK);
-                for n in [v[4] + v[9], -v[2] - v[3], v[0] + v[1], 2 * (v[9] - v[4]), 2 * (v[3] - v[2]), 2 * (v[1] - v[0]), 0] {
-                    quarter(&mut body, n);
-                }
-            } else {
-                let [x0, x1, y0, y1, z0, xa, xb, ya, yb, z1] = *lengths;
-                body.push(HULL);
-                body.extend([z0, z1, -y1, -y0, x0, x1, -yb, -ya, xa, xb].map(|n| n as u8));
-            }
-            let copies = (op / entity::COPY) as u8;
-            if copies > 1 {
-                let one = std::mem::take(&mut body);
-                block(&mut body, &[TURN, copies], one);
-            }
-            made += entity::vertices(row);
-            let twin = op & entity::TWIN != 0;
-            if twin { twins.extend(body) } else { out.extend(body) }
-            let last = ends.next_if(|&end| end == made).is_some();
-            if !twins.is_empty() && (last || self.shapes[i + 1][0] & entity::TWIN == 0) {
-                block(&mut out, &[MIRROR], std::mem::take(&mut twins));
-            }
+    /// The shapes as src/shapes.rs reads them (#292).
+    pub fn rows(&self) -> Vec<u8> {
+        let mut out = vec![];
+        for [op, material, lengths @ ..] in &self.shapes {
+            let used = if op % entity::TWIN == entity::HULL || lengths[9] != 0 { 10 } else { 9 };
+            out.extend([(op / entity::COPY * 16 + if op & entity::TWIN != 0 { 8 } else { 0 } + op % entity::TWIN + 5) as u8, *material as u8, used]);
+            out.extend(lengths[..used as usize].iter().map(|&n| n as u8));
         }
         out
     }
@@ -1292,7 +1237,7 @@ impl Species {
             out.extend(p.vertices.to_le_bytes());
         }
         out.extend(b.poses.iter().flatten().flat_map(|n| n.to_le_bytes()));
-        out.extend(b.stream());
+        out.extend(b.shapes.iter().flatten().map(|&n| n as u8));
         out
     }
 }

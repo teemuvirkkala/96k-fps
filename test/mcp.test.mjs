@@ -326,7 +326,7 @@ test('an enemy recipe has a picture in every state, and the maps can try it', as
     return crawler;
   };
   const same = await show({enemy: 'crawler'});
-  assert.deepEqual([same.error, same.texts], [undefined, ['1,656 vertices in 4 parts, 408 bytes for the model']]);
+  assert.deepEqual([same.error, same.texts], [undefined, ['1,656 vertices in 4 parts, 390 bytes for the model']]);
   // The build is done, so nothing below may need another.
   const previews = () => readdirSync('target/preview').map(file => [file, statSync(join('target/preview', file)).mtimeMs]), cached = previews();
   const poses = await Promise.all(STATES.map(state => show({enemy: 'crawler', state})));

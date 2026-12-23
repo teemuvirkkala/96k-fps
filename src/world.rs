@@ -133,7 +133,13 @@ impl structure::Sink for State {
 
     fn quad(&mut self, c: [[i32; 3]; 4], mat: i8) {
         let p = c.map(|q| to_render(q.map(|cm| cm as f32 / 100.)));
-        self.mesh.face(p, [0.; 3], false, mat as f32);
+        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        // World-space UVs on the two axes the face spans most.
+        let a = if ab(n[0]) >= mx(ab(n[1]), ab(n[2])) { 0 } else if ab(n[1]) >= ab(n[2]) { 1 } else { 2 };
+        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
+        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
     }
 
     // Swept along render z like the corridor's pipes. One along X is swept
@@ -211,25 +217,6 @@ impl structure::Sink for State {
         if self.collision.moving < self.collision.nsolid {
             self.collision.lift = self.collision.solid[self.collision.moving];
         }
-    }
-}
-
-impl Mesh {
-    /// A flat quad with its normal and texture coordinates. With `outward` it
-    /// faces away from `middle`, else as it is wound.
-    pub(super) fn face(&mut self, p: [[f32; 3]; 4], middle: [f32; 3], outward: bool, m: f32) {
-        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
-        let mut n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-        let out = sub(p[0], middle);
-        if outward && n[0] * out[0] + n[1] * out[1] + n[2] * out[2] < 0. {
-            n = n.map(|v| -v);
-        }
-        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        // World-space UVs on the two axes the face spans most.
-        let near = |k: usize| ab(n[k]) * 1.00001;
-        let a = if near(0) >= mx(ab(n[1]), ab(n[2])) { 0 } else if near(1) >= ab(n[2]) { 1 } else { 2 };
-        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
-        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, m]));
     }
 }
 

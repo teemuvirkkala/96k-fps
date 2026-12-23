@@ -33,16 +33,15 @@ fn checks_parameters_after_the_registers() {
 fn refuses_a_malformed_enemy() {
     let ends = [0.; 30].map(f32::to_le_bytes).concat();
     // One part of one hull, whose vertices are counted in it.
-    let record = |part: [u8; 7], shapes: usize| [&[0, 1][..], &part, &ends, &[24, 11, 0, 10, 0, 10, 0, 10, 0, 10, 0, 10].repeat(shapes)].concat();
+    let record = |part: [u8; 7], shapes: usize| [&[0, 1][..], &part, &ends, &[entity::COPY as u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].repeat(shapes)].concat();
     let make = |bytes: &[u8]| enemy(&mut State::fresh(), Record(bytes), 0, &mut [[0.; 16]; ROWS]);
     assert_eq!(make(&record([0, 0, 0, 0, 0, 36, 0], 1)), Ok(1));
     let good = record([0, 0, 0, 0, 0, 36, 0], 1);
-    for length in [0, 1, 5, 40] {
+    for length in [0, 1, 5, 40, good.len() - 1] {
         assert_eq!(make(&good[..length]), Err(-1), "{length} bytes");
     }
-    assert_eq!(make(&good[..good.len() - 1]), Err(-6));
     for (part, shapes, status) in [
-        ([0, 0, 0, 0, 0, 72, 0], 1, -5), ([0, 0, 0, 1, 0, 36, 0], 1, -5), ([0, 0, 0, 0, 4, 36, 0], 1, -5), ([0, 0, 0, 0, 0, 36, 0], 2, -5),
+        ([0, 0, 0, 0, 0, 72, 0], 1, -5), ([0, 0, 0, 1, 0, 36, 0], 1, -5), ([0, 0, 0, 0, 4, 36, 0], 1, -5), ([0; 7], SHAPE_CAPACITY + 1, -6),
     ] {
         assert_eq!(make(&record(part, shapes)), Err(status), "{part:?} {shapes}");
     }

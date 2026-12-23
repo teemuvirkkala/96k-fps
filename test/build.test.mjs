@@ -501,7 +501,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
-      rifle = data.slice(); // A new game reuses the scratch for the enemies.
+      rifle = data;
       assert.equal(data.buffer, e.memory.buffer);
       initial = fingerprint();
       assert.ok(data.length > 0 && data.length % 21 === 0);

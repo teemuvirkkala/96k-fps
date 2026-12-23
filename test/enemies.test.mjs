@@ -23,7 +23,7 @@ test('the crawler is the one that Rust constants described before', () => {
   w.draw(w.now + 20);
   assert.deepEqual(rows(w, 0, 4).map(range), CRAWLER);
   // Update this when the crawler's shapes change on purpose.
-  assert.equal(createHash('sha256').update(mesh(w, [0, 1656])).digest('hex'), 'bac7c439d317dd7ba6c631bb24cdba5938b792417b532f696ae733b7569656e7');
+  assert.equal(createHash('sha256').update(mesh(w, [0, 1656])).digest('hex'), 'd597bb0b3b40153936de5a255e22915fc1845a1091500c107778a6bdeb251e68');
 });
 
 test('a second kind of enemy needs nothing but JSON', t => {

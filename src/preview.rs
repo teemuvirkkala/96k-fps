@@ -180,6 +180,7 @@ pub extern "C" fn preview_weapon_stride() -> usize { 7 }
 
 const ROWS: usize = 1 + 2 * MAX_LEGS;
 static mut ENEMY_ROWS: [[f32; 16]; ROWS] = [[0.; 16]; ROWS];
+const SHAPE_CAPACITY: usize = 128;
 
 /// Reads a record from its start. What is past its end reads as None.
 struct Record<'a>(&'a [u8]);
@@ -231,12 +232,20 @@ fn enemy(state: &mut State, mut record: Record, mode: usize, rows: &mut [[f32; 1
     for pose in &mut poses {
         *pose = record.floats().ok_or(SHORT)?;
     }
-    // The host counted the same shapes.
-    let made = crate::weapon_mesh::model_vertices(record.0).map_err(|()| -6)?;
+    let mut shapes = [[0; 12]; SHAPE_CAPACITY];
+    let mut used = 0;
+    let mut made = 0;
+    while !record.0.is_empty() {
+        let row = record.bytes().ok_or(SHORT)?.map(|b: u8| b as i8);
+        *shapes.get_mut(used).ok_or(-6)? = row;
+        used += 1;
+        made += entity::vertices(&row);
+    }
+    // The host counted the same rows.
     if made != vertices || made > MAX_VERTICES {
         return Err(-5);
     }
-    state.pose(record.0, parts, poses, mode, rows);
+    state.pose(&shapes[..used], parts, poses, mode, rows);
     Ok(parts.len())
 }
 
