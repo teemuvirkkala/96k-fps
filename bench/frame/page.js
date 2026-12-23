@@ -3,7 +3,7 @@
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
 /* global SHADERS */
-import {RUNS, editShaders, report, schedule, summarise, unpackPage} from './runs.js';
+import {RUNS, editShaders, report, schedule, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -21,10 +21,10 @@ function hook(win, run, log) {
   const held = new WeakMap(); // the file of a shader, and the files of a program
   let current = [];
   wrap('shaderSource', function(real, [shader, text]) {
-    const file = files.get(text.replace(/^(#define CUBIC )0/m, '$11'));
+    const {built, set} = switches(text), file = files.get(built);
     if (!file) throw Error('The test page and the game are from different builds');
     held.set(shader, file);
-    real.call(this, shader, edited ? edited[file] : text);
+    real.call(this, shader, edited ? set(edited[file]) : text);
   });
   wrap('attachShader', function(real, [program, shader]) {
     held.set(program, [...held.get(program) ?? [], held.get(shader)]);

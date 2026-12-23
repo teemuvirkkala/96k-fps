@@ -134,7 +134,11 @@ export function createOverlay(c, e, gl) {
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
     // Mirrored parts and the switch's blend do not keep one winding.
     gl.disable(gl.CULL_FACE);
-    drawVisible(gl, depth, program, () => gl.drawArrays(gl.TRIANGLES, 0, count));
+    const draw = () => gl.drawArrays(gl.TRIANGLES, 0, count);
+    drawVisible(gl, depth, draw, () => {
+      gl.useProgram(program);
+      draw();
+    });
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);
   }

@@ -12,9 +12,10 @@ export function compileProgram(gl, vs, fs) {
 }
 
 // Lay down the depth of what draw() draws with `depth`, the vertex shader alone,
-// then shade with `program` only the pixels that show (ADR-0091). #nodepth in the
-// address leaves the first pass out, to measure on a device what it saves.
-export function drawVisible(gl, depth, program, draw) {
+// then shade only the pixels that show (ADR-0091). shade() picks its own programs
+// and draws with each. #nodepth in the address leaves the first pass out, to
+// measure on a device what it saves.
+export function drawVisible(gl, depth, draw, shade) {
   if (location.hash != '#nodepth') {
     gl.useProgram(depth);
     gl.colorMask(false, false, false, false);
@@ -23,8 +24,7 @@ export function drawVisible(gl, depth, program, draw) {
     gl.depthMask(false);
     gl.depthFunc(gl.LEQUAL);
   }
-  gl.useProgram(program);
-  draw();
+  shade();
   gl.depthMask(true);
   gl.depthFunc(gl.LESS);
 }

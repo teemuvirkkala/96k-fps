@@ -1,6 +1,9 @@
 #version 300 es
 // 1. for cubic magnification of the material maps, 0. with #bilinear (game.js).
 #define CUBIC 1.
+// The page compiles this shader twice (renderer.js): true for the surfaces with
+// the metal finish, false for the rest, which then hold none of its code.
+#define METAL true
 precision highp float;
 precision highp sampler2DArray;
 in vec3 P, N;
@@ -82,13 +85,13 @@ void main() {
   // Seams stay in place.
   vec2 t1 = dFdx(U), t2 = dFdy(U), w = vec2(1), q = U, G = floor(U * 2.);
   // Slabs (6,8) use steel. Their indicators (9,10) use strip lights.
-  bool slab = M == 6. || M == 8.;
+  bool slab = METAL && (M == 6. || M == 8.);
   float K = 1., layer = slab ? 2. : M >= 9. ? 7. : M;
   bool side = M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
   bool service = floor(bay * .25) == (P.x > 0. ? 0. : -1.);
-  if (M < 2.) {
+  if (!METAL && M < 2.) {
     // Both walls, the vault and the end walls share coordinates: tell them apart.
     uvec2 c = uvec2(G + 64. + 128. * step(vec2(0, .001), vec2(P.x, -N.y)) + vec2(256. * step(0., N.z), 0));
     // Keep straight-wall reinforcements on the ribs' 8 m grid; hash only
@@ -170,7 +173,8 @@ void main() {
   if (M == 4. || M >= 7.) micro = vec3(0);
   a.rgb *= 1. + micro.z * .85;
   a.a = clamp(a.a + micro.z * .45, 0., 1.);
-  if (layer == 2. || layer == 3.) {
+  // Layers 2 and 3. room.vert picks their surfaces: keep the two in step.
+  if (METAL) {
     vec2 px = max(abs(t1), abs(t2)), F = U;
     vec4 relief = layer == 2. ? plate(U, t1, t2) : vec4(0, 0, 1, 0);
     // A rivet's head is brushed across the plate's grain and more finely, so

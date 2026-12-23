@@ -137,8 +137,9 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       return weapon;
     },
     ready(loop, gl, hdr) {
-      const expected = {overhead: 4, unlit: 2, roughness: 2, 'fine-only': 1, 'large-fine-only': 1, 'no-detail': 1, 'no-bloom': 1, count: 2};
-      check(changes == (expected[mode] ?? 0) + (sampling.bias ? 3 : 0), 'Missing shader variant for ' + mode);
+      // room.frag is compiled twice.
+      const expected = {overhead: 8, unlit: 3, roughness: 3, 'fine-only': 2, 'large-fine-only': 2, 'no-detail': 2, 'no-bloom': 1, count: 3};
+      check(changes == (expected[mode] ?? 0) + (sampling.bias ? 6 : 0), 'Missing shader variant for ' + mode);
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
       // The resolved linear scene (unit 6), four floats a pixel, the bottom row first.

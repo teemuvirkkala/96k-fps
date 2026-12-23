@@ -5,11 +5,11 @@
 // frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
 const LIT = ['room.frag', 'gun.frag'];
 const LAMPS = /for\(int i=0;i<\d+;i\+\+\)(?=\{vec3 l=L\[i\])/;
-// The finish and the filter without their code. Unused keeps the finish's code
-// behind a test that no pixel passes, which the compiler cannot know: what that
-// saves is the cost of running it, and the rest that of having it (#293).
-const finish = (test) => [['room.frag'], 'if(layer==2.||layer==3.){vec2 px', `if(${test}){vec2 px`];
-const NO_FINISH = finish('false'), UNUSED_FINISH = finish('layer<0.'), NO_FILTER = [['room.frag'], 'if(bc>0.){', 'if(false){'];
+// The finish and the filter without their code. Everywhere gives the program for
+// the other surfaces the finish's code too, behind a test that no pixel passes,
+// which the compiler cannot know: what the second program saves (#293).
+const finish = (test) => [['room.frag'], 'if(METAL){vec2 px', `if(${test}){vec2 px`];
+const NO_FINISH = finish('false'), FINISH_EVERYWHERE = finish('METAL||layer<0.'), NO_FILTER = [['room.frag'], 'if(bc>0.){', 'if(false){'];
 
 // skip: draw nothing with programs that hold this shader. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
@@ -24,7 +24,7 @@ export const RUNS = [
   {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
   {name: 'Fine metal finish', edits: [NO_FINISH]},
-  {name: 'Fine metal finish, code kept but unused', edits: [UNUSED_FINISH]},
+  {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Cubic filter', edits: [NO_FILTER]},
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
   {name: 'Lamp flicker uploads', uploads: false},
@@ -41,6 +41,17 @@ export function schedule(runs) {
     if (i % 4 == 3 || i == runs.length - 1) out.push({name: 'Normal'});
   });
   return out;
+}
+
+// The game's text of a shader as the build made it, and `set`, which makes the
+// same choices in another version of it: the page turns these two at run time.
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false']];
+export function switches(text) {
+  const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
+  return {
+    built: off.reduce((t, [from, to]) => t.replace(to, from), text),
+    set: (other) => off.reduce((t, [from, to]) => t.replace(from, to), other),
+  };
 }
 
 export function editShaders(shaders, edits) {
