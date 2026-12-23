@@ -7,7 +7,8 @@ import {createHash} from 'node:crypto';
 import {cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
-import {compareGrid, compareItems, compareTriangles, readDebug, reportLevels} from '../tools/compare-level.mjs';
+import {compareGrid, compareItems, compareTriangles, reportLevels} from '../tools/compare-level.mjs';
+import {readDebug} from '../tools/two-builds.mjs';
 import {layout} from './frame.mjs';
 
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
@@ -170,7 +171,7 @@ test('the tool builds both sides, reports a moved crate alone and leaves the clo
   assert.equal(failed.code, 1);
   assert.match(failed.stderr, /^the working tree does not build:\n.*Invalid weapon field launcher\.damage/);
   assert.deepEqual(state(), changed);
-  assert.deepEqual(readdirSync(join(cwd, 'target/compare')).filter(name => !name.endsWith('.level')), []);
+  assert.deepEqual(readdirSync(join(cwd, 'target/compare')).filter(name => !name.endsWith('.kept')), []);
 
   // A revision against itself, through the server. Both sides are kept by now.
   git('reset', '-q', '--hard');

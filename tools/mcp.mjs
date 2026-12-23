@@ -183,6 +183,18 @@ const TOOLS = {
       return [text(await compareLevel(args))];
     },
   },
+  compare_weapons: {
+    description: 'Builds the working tree and a git revision apart, each with its own compiler, and returns what differs in the weapons: the vertices and triangles that each draws, ' +
+      'the rows added, removed and changed, the recipe\'s size and the old and new values that tests record. Use it after a change to assets/weapons, before the tests. ' +
+      'Takes about half a minute, less for a revision that it or compare_level has seen. Changes no file, index or branch.',
+    properties: {
+      revision: {type: 'string', description: 'A commit, branch or tag. Where the branch left main, as last fetched, if not given'},
+    },
+    async run(args) {
+      const {compareWeapons} = await import('./compare-weapons.mjs');
+      return [text(await compareWeapons(args))];
+    },
+  },
 };
 
 // The part of JSON Schema that the tools above use. Returns the first mistake.

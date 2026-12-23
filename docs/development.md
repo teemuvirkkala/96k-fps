@@ -21,8 +21,9 @@ npm run serve      # serves dist/ on port 8000
 - `node tools/build.mjs --debug` keeps the JS readable.
 - `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
-- [Page size](size.md) tells how to compare two builds, and
-  [`npm run compare-level`](#compare-the-level) shows what a change did to the level.
+- [Page size](size.md) tells how to compare two builds. [`npm run compare-level`](#compare-the-level)
+  shows what a change did to the level, and [`npm run compare-weapons`](#compare-the-weapons) what it
+  did to the weapons.
 
 CI runs the tests and the first three browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
@@ -165,6 +166,20 @@ the next comparison with it is quicker. Claude has the same tool as
 - A long list is cut and says so. Add `--all` to see every line.
 - A revision from before this tool does not give its solids and supports, and the answer says so.
   Revisions before 0.46.1-alpha, which packed the lights, are too old to read.
+
+## Compare the weapons
+
+Run `npm run compare-weapons` after a change to `assets/weapons` or the weapon compiler, before the
+tests. It takes the same arguments as `compare-level`, and each side is built by its own compiler. Claude
+has the same tool as [`compare_weapons`](wasm-preview.md).
+
+| Row | Says |
+|---|---|
+| each weapon | The vertices it draws, and the triangles that moved, look different or are only in one build |
+| rows | Those removed, added and changed, by the path that `changes` in the previews takes, and which weapons draw them if not all |
+| recipe of all together | The compiled bytes, and the vertices with every weapon's own parts, which the vertex limit counts |
+| other fields | Finishes, warps, rules and the like |
+| recorded in tests | The mesh hashes and vertex counts to update, old and new. "Not there yet" marks a test file without the new value |
 
 ## Benchmarks
 
