@@ -9,6 +9,7 @@ use super::graph::{
     self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, Ribs, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
 use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
+use super::mesh;
 use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX_LEGS, MAX_PARTS, MOTIONS, STATES};
 use super::scatter::{self, Run, Stream};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
@@ -16,6 +17,10 @@ use super::validate::{self, RouteDef, Validation};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
+
+#[path = "mesh_source.rs"]
+mod mesh_source;
+pub use mesh_source::Sculpture;
 
 /// The only source version this build reads.
 pub const VERSION: i64 = 1;
@@ -814,6 +819,8 @@ pub struct Catalog {
     pub weapons: Vec<Weapon>,
     /// The recipes of `assets/enemies` by ID, in alphabetical order.
     pub enemies: Vec<Species>,
+    /// The recipes of `assets/meshes`, likewise.
+    pub meshes: Vec<Sculpture>,
     file: String,
     template_files: BTreeMap<String, String>,
     template_decor: BTreeMap<String, TemplateDecor>,
@@ -948,6 +955,8 @@ fn ticks(o: &mut Obj, key: &'static str, e: &mut Errors) -> Option<u32> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     pub shapes: Vec<Shape>,
+    /// The streams that its MESH rows name, each once.
+    pub meshes: Vec<Vec<i8>>,
     pub parts: Vec<Joint>,
     pub poses: [Pose; STATES.len()],
 }
@@ -967,10 +976,11 @@ pub const LOOK_VERTICES: usize = 2400;
 /// lens, which glows as the pose says.
 pub const SHAPE_MATERIALS: [(&str, i8); 4] = [("dark-metal", 2), ("pipe", 3), ("cargo-container", 5), ("lens", 14)];
 
-/// Every recipe in the `enemies` directory next to `dir`, the maps'.
-fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<Species> {
-    let dir = dir.with_file_name("enemies");
-    let label = Path::new(label).with_file_name("enemies");
+/// Every recipe in the directory `kind` next to `dir`, the maps', as `parse` makes
+/// it.
+fn recipes<T>(dir: &Path, label: &str, kind: &str, e: &mut Errors, parse: impl Fn(&str, &Json, &str, &mut Errors) -> Option<T>) -> Vec<T> {
+    let dir = dir.with_file_name(kind);
+    let label = Path::new(label).with_file_name(kind);
     let mut ids: Vec<String> = std::fs::read_dir(&dir)
         .into_iter()
         .flatten()
@@ -980,7 +990,7 @@ fn enemies(dir: &Path, label: &str, e: &mut Errors) -> Vec<Species> {
     let mut out = vec![];
     for id in ids {
         if let Some((file, v)) = read(&dir, &label.to_string_lossy(), &format!("{id}.json"), e) {
-            out.extend(enemy(&file, &v, &id, e));
+            out.extend(parse(&file, &v, &id, e));
         }
     }
     out
@@ -1075,13 +1085,16 @@ fn one_of<'a>(o: &mut Obj, key: &'static str, what: &str, names: impl Iterator<I
     found
 }
 
-/// One of an enemy's `shapes`: its part, its row and its vertices.
-fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, usize)> {
+/// One of an enemy's `shapes`: its part, its row and its vertices. A mesh that it
+/// names joins `used`.
+fn shape(mut o: Obj, parts: &[String], meshes: &[Sculpture], used: &mut Vec<Vec<i8>>, e: &mut Errors) -> Option<(usize, Shape, usize)> {
     let before = e.0.len();
     let file = o.file;
-    let op = one_of(&mut o, "op", "operator", ["hull", "drum"].into_iter(), e)?;
+    let op = one_of(&mut o, "op", "operator", ["hull", "drum", "mesh"].into_iter(), e)?;
     let part = one_of(&mut o, "part", "part", parts.iter().map(String::as_str), e);
-    let material = one_of(&mut o, "material", "material", SHAPE_MATERIALS.iter().map(|m| m.0), e);
+    let sculpted = if op == 2 { one_of(&mut o, "mesh", "mesh", meshes.iter().map(|m| m.id.as_str()), e).map(|i| &meshes[i]) } else { None };
+    // A mesh brings its own.
+    let material = if op == 2 { Some(0) } else { one_of(&mut o, "material", "material", SHAPE_MATERIALS.iter().map(|m| m.0), e) };
     let twin = o.flag("mirror", e)?;
     let copies = match o.get("repeat") {
         None => Some(1),
@@ -1089,17 +1102,14 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
     };
     let mut v = [0; 10];
     if op == 0 {
-        for (at, key) in [(0, "bottom"), (5, "top")] {
-            let path = o.field(key);
-            let Some([x0, x1, y0, y1, z]) = o.need(key, e).and_then(|v| lengths(v, "[x0, x1, y0, y1, z]", file, &path, e)) else { continue };
-            if x0 >= x1 || y0 >= y1 {
-                e.at(file, &path, "x1 and y1 must be more than x0 and y0");
-            }
-            v[at..at + 5].copy_from_slice(&[x0, x1, y0, y1, z]);
+        v = mesh_source::hull(&mut o, e).unwrap_or(v);
+    } else if op == 2 {
+        let at = o.triple_opt("at", e)?.unwrap_or_default();
+        if at.iter().any(|n| n.abs() > 127) {
+            e.at(file, &o.field("at"), "outside -127..=127 cm");
         }
-        if e.0.len() == before && v[9] <= v[4] {
-            e.at(file, &o.field("top"), "the top must be above the bottom");
-        }
+        v[..3].copy_from_slice(&at.map(|n| 2 * n));
+        v[3] = 2 * sculpted.map_or(0, |m| m.faces as i32);
     } else {
         let paths = ["across", "at"].map(|key| o.field(key));
         let across = o.need("across", e).and_then(|v| lengths(v, "[x0, x1]", file, &paths[0], e));
@@ -1115,8 +1125,11 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
             }
         }
     }
-    if twin && (v[0] < 0 || op == 0 && v[5] < 0) {
-        e.at(file, &o.field("mirror"), "a mirrored shape must lie on the right: x0 is below 0");
+    // For a mesh, its leftmost point.
+    let left = v[0] as f32 / 2. + sculpted.map_or(0., |m| m.low[0]);
+    if twin && (left < 0. || op == 0 && v[5] < 0) {
+        let what = if op == 2 { "the mesh reaches" } else { "x0 is" };
+        e.at(file, &o.field("mirror"), format!("a mirrored shape must lie on the right: {what} below 0"));
     }
     let half = v.iter().any(|n| n % 2 != 0);
     if half && e.0.len() == before && (op != 0 || v[..4] != v[5..9] || v.iter().any(|n| n.abs() > 127)) {
@@ -1127,8 +1140,16 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
         return None;
     }
     let mut row = [0; 12];
-    let (copies, material) = (copies?, SHAPE_MATERIALS[material?].1);
-    row[0] = if half { entity::BLOCK } else if op == 0 { entity::HULL } else { entity::DRUM };
+    let (copies, mut material) = (copies?, SHAPE_MATERIALS[material?].1);
+    if op == 2 {
+        let stream = &sculpted?.stream;
+        let at = used.iter().position(|m| m == stream).unwrap_or_else(|| {
+            used.push(stream.clone());
+            used.len() - 1
+        });
+        material = at as i8;
+    }
+    row[0] = if half { entity::BLOCK } else { [entity::HULL, entity::DRUM, entity::MESH][op] };
     row[0] += if twin { entity::TWIN } else { 0 } + copies as i8 * entity::COPY;
     row[1] = material;
     for (to, n) in row[2..].iter_mut().zip(v) {
@@ -1138,7 +1159,7 @@ fn shape(mut o: Obj, parts: &[String], e: &mut Errors) -> Option<(usize, Shape, 
 }
 
 /// The `parts`, `shapes` and `poses` of an enemy without legs (#277).
-fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
+fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
     let before = e.0.len();
     let file = o.file;
     let none = Json::Array(vec![]);
@@ -1167,9 +1188,9 @@ fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
         ids.push(id.unwrap_or_default());
         parts.push(Joint { at: at.unwrap_or_default().map(|n| n as i8), on: on.unwrap_or(0) as u8, moves: moves.unwrap_or(0) as u8, vertices: 0 });
     }
-    let mut found = vec![];
+    let (mut found, mut used) = (vec![], vec![]);
     for (i, v) in shape_rows.iter().enumerate() {
-        found.extend(Obj::new(file, format!("shapes[{i}]"), v, e).and_then(|o| shape(o, &ids, e)));
+        found.extend(Obj::new(file, format!("shapes[{i}]"), v, e).and_then(|o| shape(o, &ids, meshes, &mut used, e)));
     }
     // The runtime takes each part's vertices as one run.
     found.sort_by_key(|s| s.0);
@@ -1199,12 +1220,13 @@ fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
         }
         p.finish(e);
     }
-    (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), parts, poses })
+    (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), meshes: used, parts, poses })
 }
 
 impl Species {
     /// What `preview_enemy` gives to src/preview.rs: one byte, 0 for a look or
-    /// the number of legs, and then the numbers of the model.
+    /// the number of legs, and then the numbers of the model. The stream of a mesh
+    /// follows each row that names it, after its length.
     pub fn record(&self) -> Vec<u8> {
         let floats = |v: &[f32]| v.iter().flat_map(|f| f.to_le_bytes()).collect::<Vec<_>>();
         if let Some(g) = &self.gait {
@@ -1224,12 +1246,19 @@ impl Species {
             out.extend(p.vertices.to_le_bytes());
         }
         out.extend(b.poses.iter().flatten().flat_map(|n| n.to_le_bytes()));
-        out.extend(b.shapes.iter().flatten().map(|&n| n as u8));
+        for row in &b.shapes {
+            out.extend(row.map(|n| n as u8));
+            if row[0] % entity::TWIN == entity::MESH {
+                let stream = &b.meshes[row[1] as usize];
+                out.extend((stream.len() as u16).to_le_bytes());
+                out.extend(stream.iter().map(|&n| n as u8));
+            }
+        }
         out
     }
 }
 
-fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Species> {
+fn enemy(file: &str, v: &Json, id: &str, meshes: &[Sculpture], e: &mut Errors) -> Option<Species> {
     let mut o = header(file, v, Some(id), e)?;
     let before = e.0.len();
     let m = |cm: i32| cm as f32 / 100.;
@@ -1262,7 +1291,7 @@ fn enemy(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Species> {
         b.finish(e);
         Some([found.0?, found.1?, found.2?, found.3?, found.4?].map(m))
     });
-    let look = if walks { None } else { Some(look(&mut o, e)) };
+    let look = if walks { None } else { Some(look(&mut o, meshes, e)) };
     o.finish(e);
     for (path, size) in [("size", size), ("sensor.size", sensor.map(|s| s.1))] {
         if size.is_some_and(|s| s.iter().any(|n| !(1..=300).contains(n))) {
@@ -1339,6 +1368,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         e.at(&file, "assemblies", format!("{} assemblies exceed {MAX_ASSEMBLIES}", assembly_ids.len()));
     }
 
+    let meshes = recipes(dir, label, "meshes", &mut e, mesh_source::sculpture);
     let mut catalog = Catalog {
         default,
         templates: vec![],
@@ -1347,7 +1377,8 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         fixtures: vec![],
         themes: vec![],
         weapons: vec![],
-        enemies: enemies(dir, label, &mut e),
+        enemies: recipes(dir, label, "enemies", &mut e, |file, v, id, e| enemy(file, v, id, &meshes, e)),
+        meshes,
         file: file.clone(),
         template_files: BTreeMap::new(),
         template_decor: BTreeMap::new(),

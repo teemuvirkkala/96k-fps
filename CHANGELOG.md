@@ -2,12 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.53.0-alpha
+## 0.54.0-alpha
 
-- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0099](docs/adr/0099-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
+- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0101](docs/adr/0101-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
 - Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
 - Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
-- The page grows by 1,631 bytes to 73,207.
+- The page grows by 1,651 bytes to 73,211.
+
+## 0.52.8-alpha
+
+- Meshes can be sculpted in JSON (#271): start with a block, select faces, inset and extrude them ([how](assets/meshes/README.md)). An enemy's shape can name one, and `preview_mesh` shows it.
+- The game looks as before. In the trial that #271 asked for, a sculpted cover for the crawler added 757 bytes to the page and one from plain blocks 145, with nearly the same picture. So no enemy uses a mesh yet, and the page leaves the code out ([ADR-0099](docs/adr/0099-sculpted-meshes.md)).
+- The page shrinks by 16 bytes to 71,560.
 
 ## 0.52.7-alpha
 

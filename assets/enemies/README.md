@@ -35,14 +35,16 @@ Lengths are right, ahead and up, in whole centimetres from -127 to 127.
 
 | Field | Meaning |
 |---|---|
-| `op` | `hull`, a block between two level rectangles, or `drum`, a cylinder across |
-| `part`, `material` | Its part, and `dark-metal`, `pipe`, `cargo-container` or `lens`, which glows as the pose says |
+| `op` | `hull`, a block between two level rectangles, `drum`, a cylinder across, or `mesh`, one of the [meshes](../meshes/README.md) |
+| `part`, `material` | Its part, and `dark-metal`, `pipe`, `cargo-container` or `lens`, which glows as the pose says. A mesh has its own materials |
 | `bottom`, `top` | Of a hull: `[x0, x1, y0, y1, z]` of each rectangle |
 | `across`, `at`, `radius` | Of a drum: `[x0, x1]`, and `[y, z]` of its axis. Its ends are `dark-metal` |
+| `mesh`, `at` | Of a mesh: its ID, and where its origin goes. Without `at` that is the joint |
 | `mirror` | `true` adds its mirror image on the left |
 | `repeat` | 2 to 12 copies, evenly around the part's joint, such as a blade's teeth |
 
-A hull with vertical sides, within 63 cm of its joint, may have half centimetres.
+The first mesh in an enemy of the game costs far more bytes than the next ones
+([ADR-0099](../../docs/adr/0099-sculpted-meshes.md)). A hull with vertical sides, within 63 cm of its joint, may have half centimetres.
 
 `poses` has every state: `repair`, `search`, `warning`, `charge`, `recover` and `dead`. Each gives the
 angles of the `lamp` and the `arm` in degrees up, the `blade`'s turns per minute, and the lens's

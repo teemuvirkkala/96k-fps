@@ -6,6 +6,8 @@ pub mod graph;
 pub mod maps;
 #[path = "src/structure.rs"]
 pub mod structure;
+#[path = "src/mesh.rs"]
+pub mod mesh;
 #[path = "src/scatter.rs"]
 pub mod scatter;
 #[path = "src/entity.rs"]
@@ -274,9 +276,20 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let spawn = map.start.map(|cm| cm as f32 / 100.);
     let model = |(_, g): &(Recipe, Gait)| entity::LIMBS[0] + g.count * (entity::LIMBS[1] + entity::LIMBS[2]);
     let mut tracked = 0;
+    // The meshes of all looks, each once, and the operators in them.
+    let mut meshes: Vec<&[i8]> = vec![];
     let looks: Vec<_> = models
         .iter()
-        .map(|Look { shapes, parts, poses }| {
+        .map(|Look { shapes, meshes: own, parts, poses }| {
+            let mut shapes = shapes.clone();
+            for row in shapes.iter_mut().filter(|row| row[0] % entity::TWIN == entity::MESH) {
+                let stream = &own[row[1] as usize][..];
+                let at = meshes.iter().position(|m| *m == stream).unwrap_or_else(|| {
+                    meshes.push(stream);
+                    meshes.len() - 1
+                });
+                row[1] = i8::try_from(at).expect("mesh capacity");
+            }
             let first = tracked;
             tracked += parts.iter().map(|p| p.vertices as usize).sum::<usize>();
             format!("Model {{ first: {first}, shapes: &{shapes:?}, parts: &{parts:?}, poses: {poses:?} }}")
@@ -298,6 +311,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ENEMY_COUNT: usize = {};
         /// What those without legs look like.
         pub(super) const MODELS: [Model; {}] = [{}];
+        /// The meshes in them (src/mesh.rs), and a bit for each operator in use.
+        pub(super) const MESHES: [&[i8]; {}] = [{}];
+        pub(super) const MESH_OPS: u8 = {};
         /// The last enemies walk (src/walker.rs). Their models start here.
         pub(super) const WALKERS: [Walker; {}] = [{}];
         pub(super) const WALKER_KINDS: [(Recipe, Gait); {}] = {kinds:?};
@@ -344,6 +360,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         enemies.len(),
         models.len(),
         looks.join(", "),
+        meshes.len(),
+        meshes.iter().map(|m| format!("&{m:?}")).collect::<Vec<_>>().join(", "),
+        meshes.iter().fold(0, |ops, m| ops | mesh::operators(m).unwrap()),
         walkers.len(),
         routes.join(", "),
         kinds.len(),

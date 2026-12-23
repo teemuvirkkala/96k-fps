@@ -82,15 +82,21 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
-The last rows, **Health: …**, stand in front of the health pickup instead of at the start of the level.
-Only two of the six lamps reach anything in view there, against five at the start. Their change is
+Two rows try cheaper drawing that the game does not do, so a minus is what it would save. **Bloom alone**
+keeps the bright picture and its format, which `#ldr` drops as well. **2 of the 4 samples** makes edges
+rougher, and fails on a device that has no 2 samples. No phone has measured them.
+
+The last row, **Health: …**, stands in front of the health pickup instead of at the start of the level.
+Only two of the six lamps reach anything in view there, against five at the start. Its change is
 against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
-other four before any work on them, with the same picture. The game does not do that yet, so a minus is
-the most that a list of lamps per room could save (#313). No phone has measured these rows.
+other four before any work on them, with the same picture. The game does not do that, so a minus is
+the most that a list of lamps per room could save (#313).
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
-and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
+and 0.52.3-alpha took 30.8 to 30.9 ms (#290). Two later tests of 0.52.7-alpha took 20.9 and 21.0 ms,
+and their rows agree with the table within 0.6 ms, apart from the frame of 149 ms below. The change when
+one thing is off:
 
 | Switched off | 0.52.3-alpha, ms | 0.52.7-alpha, test 1 | Test 2 |
 |---|---:|---:|---:|
@@ -128,10 +134,15 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
   holds the finish. Keep heavy code that few pixels need out of the shader that all of them use.
 - What a plus adds is what the game saves by having that thing. The split saves 5.7 ms, 16-bit lighting
   ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
-  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable.
+  metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable,
+  so the test no longer has that row.
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
   rows.
+- **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
+  the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
+  test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
+  room, and leaving out two saves 0.6 to 1.0 ms. The rooms in between are not measured.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
@@ -140,10 +151,10 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
   costs the others.
 - The gun is cheap, though its vertices are most of the frame's.
 - **Long frames come from missing two refreshes** (#307). A long frame takes over 1.6 times the median.
-  The normal runs had 81 in 1,671 frames, up to 41.5 ms. The four rows that hold 16.6 ms had none in
-  about 1,200 frames, whichever part was off, and no frame over 16.7 ms. So no single part causes them,
-  and neither does the browser or the phone on its own. They should go once the frame meets the target.
-  Uploads do not cause them: no lamp flickered during the normal runs.
+  In four tests the normal runs at the start had 158 in 3,106 frames, up to 49.8 ms. The runs that hold
+  16.6 ms, whichever part was off, and those at the health pickup had one in about 3,600. So no single
+  part causes them, and the browser and the phone on their own hardly ever do. They should all but go
+  once the frame meets the target. Uploads do not cause them: no lamp flickered during the normal runs.
 
 ### 16-bit arithmetic
 
@@ -267,7 +278,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Editing the sound effects](../assets/sounds/README.md)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials, weapons, enemies and maps](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout
@@ -276,6 +287,7 @@ serve it over HTTP. It does not run when opened as a file.
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 assets/maps/           map recipes
 assets/enemies/        enemy recipes
+assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
@@ -285,6 +297,7 @@ src/clock.rs           the game's clock: pauses, hitches and ticks
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
+src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/movement.rs        walking, falling and collision
 src/limits.rs          the player's body and movement limits, shared with the map checks
@@ -300,6 +313,7 @@ src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           music and sound effects
 src/maps.rs            host: reads the map recipes
+src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports

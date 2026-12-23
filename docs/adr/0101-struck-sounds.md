@@ -1,4 +1,4 @@
-# ADR-0099: Make struck sounds from decaying tones at 32 kHz
+# ADR-0101: Make struck sounds from decaying tones at 32 kHz
 
 **Status:** Accepted, 2026-12-23. Amends [ADR-0026](0026-audio.md), which has every effect at 16 kHz.
 

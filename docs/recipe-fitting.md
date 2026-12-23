@@ -72,7 +72,7 @@ The deck took 4,630 steps with seed 3 and every row of the plates and bumps kept
 `plate-id`, `dots`, `wide-plate`, `near-bump`, `all-bumps`, `near-seam`, `bumps`, `low-bumps`, `height`
 and `seam-shade`. The sound took 13,937 steps with seed 2. Times are from one computer. Neither recipe is
 in the game. The deck they start from is the one before 0.51.1-alpha, and the crash the one
-before 0.53.0-alpha, which had a single sliding tone at 16 kHz.
+before 0.54.0-alpha, which had a single sliding tone at 16 kHz.
 
 ### Trimming a recipe
 

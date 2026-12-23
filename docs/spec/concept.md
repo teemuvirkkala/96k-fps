@@ -126,7 +126,9 @@ Enemies are recipes in `assets/enemies` that maps place. Rust decides what they 
 simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
 hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). A recipe
 also holds the enemy's shapes, parts, poses and driving, so another machine with the same behaviour
-needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. Enemies with legs can walk a route through several rooms and over stairs
+needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. A shape can
+also be a mesh of `assets/meshes`, sculpted by selecting, insetting and extruding faces. The page holds
+none yet, because plain blocks cost it less ([ADR-0099](../adr/0099-sculpted-meshes.md)). Enemies with legs can walk a route through several rooms and over stairs
 ([ADR-0093](../adr/0093-walkers.md)), but no level has one yet.
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
@@ -228,7 +230,7 @@ A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
 static assets at load or rebuild. Sample motion and play synthesized cues,
 each a sum of [layers](../../assets/sounds/README.md), on game events. Struck sounds are decaying
-tones and noise ([ADR-0099](../adr/0099-struck-sounds.md)).
+tones and noise ([ADR-0101](../adr/0101-struck-sounds.md)).
 
 #### Mesh blueprint
 
@@ -390,7 +392,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 3. **Operator-graph format.** Byte-coded operator ids, parameters quantised to 8–16 bits,
    references to earlier nodes by index. Separate streams for opcodes and parameters compress
    better.
-   *Proposed: [ADR-0087](../adr/0087-one-asset-graph.md).*
+   *Proposed: [ADR-0087](../adr/0087-one-asset-graph.md). Meshes have such a format since
+   [ADR-0099](../adr/0099-sculpted-meshes.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*
