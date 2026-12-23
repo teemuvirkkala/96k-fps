@@ -2,7 +2,7 @@
 
 | ID | Decision | Status |
 |---|---|---|
-| [ADR-0001](0001-phones-are-a-target.md) | Phones are a target, not only desktop | Accepted |
+| [ADR-0001](0001-phones-are-a-target.md) | Phones are a target, not only desktop | Accepted; frame rate and resolution cap amended by ADR-0095 |
 | [ADR-0002](0002-c-and-webgl2.md) | C compiled by clang, rendered with WebGL2 | Accepted, proposed language change in ADR-0011 |
 | [ADR-0003](0003-self-reading-page.md) | The page reads its own bytes to unpack the payload | Accepted |
 | [ADR-0004](0004-deterministic-generation.md) | Generation never uses JavaScript maths | Accepted |
@@ -56,7 +56,7 @@
 | [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
 | [ADR-0053](0053-smoothed-weapon-normals.md) | Smooth weapon normals by role and chamfer tube rims | Accepted |
 | [ADR-0054](0054-wasm-simd-materials.md) | Keep the scalar page while Wasm SIMD is measured on phones | Accepted; shipping SIMD is a proposal |
-| [ADR-0055](0055-cubic-magnification.md) | Magnify the material maps with a cubic B-spline up close | Accepted; real-GPU cost is open |
+| [ADR-0055](0055-cubic-magnification.md) | Magnify the material maps with a cubic B-spline up close | Accepted; amended by ADR-0096 |
 | [ADR-0056](0056-material-worker.md) | Generate one material layer at a time in the worker | Accepted |
 | [ADR-0057](0057-recessed-scope-glass.md) | Recess the scope glass in bored rims and shade it as coated glass | Accepted |
 | [ADR-0058](0058-gpu-material-prototype.md) | Keep Rust material generation while GPU generation is measured on phones | Accepted for the prototype; GPU generation in the page is a proposal |
@@ -74,7 +74,7 @@
 | [ADR-0070](0070-ray-groups.md) | Skip groups of triangles a ray cannot hit, and test sight against collision | Accepted; not measured on a real phone |
 | [ADR-0071](0071-smaller-wasm.md) | Flatten the Wasm before optimising it and shorten its export names | Accepted; not checked on a real phone |
 | [ADR-0072](0072-entity-table.md) | Keep crates, lamps, doors and pickups in one entity table | Accepted; not checked on a real phone |
-| [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; real-phone cost is open |
+| [ADR-0073](0073-sharp-metal-finish.md) | Work out the metal finish per pixel in the shader | Accepted for the prototype; amended by ADR-0096 |
 | [ADR-0074](0074-shared-constants.md) | Share constants between Rust, JS and GLSL through `src/layout.rs` | Accepted |
 | [ADR-0075](0075-split-page-module.md) | Split the page's main module into loop, renderer and effects | Accepted |
 | [ADR-0076](0076-fill-walls-by-room-size.md) | Fill walls and ceilings by the room's size | Accepted |
@@ -87,15 +87,17 @@
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
-| [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; real-phone cost is open |
+| [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
 | [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed |
 | [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
-| [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; not measured on a real phone |
+| [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; confirmed on a phone by ADR-0096 |
 | [ADR-0092](0092-scatter-runs.md) | Store a scatter as a run once that saves bytes | Accepted; no level uses it yet |
 | [ADR-0093](0093-walkers.md) | Walk on legs that are only drawn | Accepted for the prototype; not checked on a real phone |
 | [ADR-0094](0094-recipe-fitting.md) | Fit recipes to a target as an aid, not an author | Accepted |
+| [ADR-0095](0095-frame-rate-target.md) | Aim for 60 fps on a phone | Accepted; not met yet |
+| [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it. A new ADR has at most 300 words: the
