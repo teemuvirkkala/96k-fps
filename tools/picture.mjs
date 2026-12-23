@@ -3,6 +3,7 @@
 // game's shading. Only exact arithmetic and square roots, so the same input
 // always gives the same bytes.
 import {deflateSync} from 'node:zlib';
+import {PLASMA} from './glsl.mjs';
 
 const crcTable = Uint32Array.from({length: 256}, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1;
@@ -119,7 +120,7 @@ export const VIEWS = {
 };
 const WIDTH = 1024, HEIGHT = 768, MARGIN = 16, SAMPLES = 2, BACKGROUND = .09;
 // The parts that glow, as gun.frag's idle and hot plasma.
-const GLOW = {6: [1, .776, .42], 7: [1, .329, .2]};
+const GLOW = {6: PLASMA.idle, 7: PLASMA.hot};
 
 // A mesh from previewWeapon(). finishes: as in assets/weapons/finishes.json.
 export function weaponPicture(mesh, finishes, view) {

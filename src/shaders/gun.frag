@@ -25,16 +25,24 @@ float stripe(float c,float w,float a,float b,float mean){
 // groove of half-width w along a rounded box; the slope tilts its two walls.
 vec2 slope=vec2(0.);
 float carved=1.,px;
+// Signed distance to a box. a is how far the point lies past its half-size.
+float box(vec2 a){
+ return length(max(a,0.))+min(max(a.x,a.y),0.);
+}
 void cut(vec2 p,vec2 b,float r,float w){
- vec2 a=abs(p)-b+r,m=max(a,0.);
- float t=clamp((length(m)+min(max(a.x,a.y),0.)-r)/w,-1.,1.),e=(1.-t*t)*detailVisibility(px/w*.6);
- slope+=sign(p)*(min(a.x,a.y)>0.?normalize(m):a.x>a.y?vec2(1,0):vec2(0,1))*t*e;
+ vec2 a=abs(p)-b+r;
+ float t=clamp((box(a)-r)/w,-1.,1.),e=(1.-t*t)*detailVisibility(px/w*.6);
+ slope+=sign(p)*(min(a.x,a.y)>0.?normalize(a):a.x>a.y?vec2(1,0):vec2(0,1))*t*e;
  carved*=1.-.75*e;
 }
 // A slotted screw head.
 void screw(vec2 p,float r){
  cut(p,vec2(r),r,.011);
  cut(p,vec2(r*.62,.001),.001,.007);
+}
+// Authored display colours as linear light.
+vec3 linear(vec3 c){
+ return pow(c,vec3(2.2));
 }
 // The radiance that display() turns back into the linear display colour y.
 vec3 shown(vec3 y){
@@ -52,11 +60,10 @@ void main(){
  // Names in capitals come from assets/weapons (tools/weapon-finishes.mjs).
  // The screen shows a 0.70 x 0.30 image, centred in its block.
  vec2 at=P.zy-vec2(0,REAR_SCREEN_Y);
- vec3 image=pow(texture(D,vec2(.5,.5)-at*vec2(1./.7,1./.3)).rgb,vec3(2.2));
+ vec3 image=linear(texture(D,vec2(.5,.5)-at*vec2(1./.7,1./.3)).rgb);
  float glass=0.,rim=0.;
  if(M==9.&&back){
-  vec2 e=abs(at)-vec2(.35,.15)+.03;
-  rim=.03-length(max(e,0.))-min(max(e.x,e.y),0.);
+  rim=.03-box(abs(at)-vec2(.35,.15)+.03);
   glass=smoothstep(-px*.5,px*.5,rim);
   cut(at,vec2(.355,.155),.035,.016);
   // Slightly convex glass, so that reflections slide across it.
@@ -65,11 +72,11 @@ void main(){
  // Grooves and screws: if(face&&...){cut(...);screw(...);} for each carving.
  CARVINGS
  n=normalize(n-(U*slope.x+W*slope.y)*1.4);
- vec3 idle=pow(vec3(1.0,0.776,0.42),vec3(2.2)),hot=pow(vec3(1.0,0.329,0.2),vec3(2.2)),plasma=mix(idle,hot,step(.001,q));
+ vec3 idle=linear(PLASMA_IDLE),hot=linear(PLASMA_HOT),plasma=mix(idle,hot,step(.001,q));
  // Recipe IDs are the units digit after gun.vert removes animation tens.
  // 0/2 anodized, 1 steel, 3 rubber, 4 copper, 5 polymer, 8 glass, 9 bezel.
  // The screen's glass has the finish of the optics.
- vec3 base=pow(FINISH_COLOR,vec3(2.2))*(1.-glass); // Authored in display colour.
+ vec3 base=linear(FINISH_COLOR)*(1.-glass);
  float metallic=FINISH_METALNESS;
  float roughness=mix(FINISH_ROUGHNESS,GLASS_ROUGHNESS,glass);
  float seamCoord=P.x*.89+P.y*.46+.22;
@@ -80,7 +87,7 @@ void main(){
  float braidFootprint=fwidth(braidCoord);
  // Worn seams, the grip's ribs and the copper trim change the finish, so
  // they need the room's light to show.
- vec3 copper=pow(COPPER_COLOR,vec3(2.2));
+ vec3 copper=linear(COPPER_COLOR);
  float wear=1.;
  if(M==1.){
   float seam=abs(fract(seamCoord)-.5);
@@ -129,7 +136,7 @@ void main(){
  // The screen lights the housing around it with its own mean colour.
  vec3 away=vec3(-1.36,REAR_SCREEN_Y,0)-P;
  vec3 gap=max(abs(away)-vec3(0,.15,.35),0.);
- if(M<6.||M==9.)own+=(1.-glass)*pow(textureLod(D,vec2(.5),9.).rgb,vec3(2.2))*exp(-9.*length(gap))*(.25+.75*max(0.,dot(n,normalize(away))));
+ if(M<6.||M==9.)own+=(1.-glass)*linear(textureLod(D,vec2(.5),9.).rgb)*exp(-9.*length(gap))*(.25+.75*max(0.,dot(n,normalize(away))));
  // Parts glow while they change shape.
  own+=vec3(0.8,0.621,0.336)*G;
  // The screen keeps its authored colours, a tenth down so that white stays
