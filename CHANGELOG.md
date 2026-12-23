@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.54.0-alpha
+
+- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0101](docs/adr/0101-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
+- Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
+- Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
+- The page grows by 1,613 bytes to 73,188.
+
 ## 0.53.0-alpha
 
 - The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0100](docs/adr/0100-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.

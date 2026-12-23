@@ -15,7 +15,7 @@
 // secondary: what the secondary trigger does, 'High Power' (charge, with a
 //   charge time in RULES) or 'Scope' (hold to look through it at `zoom`).
 // kick: [track in src/bolt.js, milliseconds] for an uncharged shot.
-// cue: sound row in CUES in src/audio.rs. speed: uncharged bolt speed in m/s.
+// cue: name in assets/sounds/cues.json. speed: uncharged bolt speed in m/s.
 // energy: units an uncharged shot draws from the shared pool (default 1).
 // damage, piercing: hit points an uncharged hit removes from a target whose
 //   armor rating is at most `piercing` (default 0). headshot: damage on a head

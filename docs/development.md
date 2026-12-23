@@ -275,6 +275,7 @@ serve it over HTTP. It does not run when opened as a file.
 
 - [Adding an attachment](adr/0033-compiled-weapons.md#add-an-attachment)
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
+- [Editing the sound effects](../assets/sounds/README.md)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
 - [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
@@ -289,6 +290,7 @@ assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
+assets/sounds/         the numbers of every sound effect
 src/lib.rs             Wasm exports and static storage
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/clock.rs           the game's clock: pauses, hitches and ticks
@@ -327,7 +329,8 @@ src/tests/             Rust unit tests, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
-src/weapon-data.js     host: motion tracks, sounds and accessories that recipes name
+src/weapon-data.js     host: motion tracks and accessories that recipes name
+src/sound-cues.js      host: reads and checks the sound effects
 src/splitrail.js       host: builds the parts of the base gun
 src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode
