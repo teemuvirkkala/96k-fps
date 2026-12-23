@@ -1,6 +1,6 @@
 # ADR-0084 — Let Claude preview recipes through a local MCP server
 
-Accepted (issue #93, unsaved maps in #262). Replaces the visual node editor that #93 first asked
+Accepted (issue #93, unsaved maps in #262, level comparison in #264). Replaces the visual node editor that #93 first asked
 for. Builds on the preview API of #143.
 
 ## Context
@@ -11,8 +11,8 @@ raw texels and vertices, and reported a mistake as a status number.
 
 ## Decision
 
-- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has four
-  tools: `list_operators`, `preview_material`, `preview_weapon` and `check_maps`.
+- **A server over stdio**, `tools/mcp.mjs`, which the committed `.mcp.json` starts. It has five
+  tools: `list_operators`, `preview_material`, `preview_weapon`, `check_maps` and `compare_level`.
 - **No npm packages.** A fresh cloud container has no `node_modules` when the server starts, and
   the part of the protocol it needs is small.
 - **Read-only.** No tool changes a source file. Claude edits recipes with its file tools, so every
@@ -37,6 +37,15 @@ raw texels and vertices, and reported a mistake as a status number.
   read their own.
 - **The limits come from Rust**, in a `Limits` line after each listing's `Budget`. Node only picks
   records out of the listing. A reply stays under 10 KB: the longest section is cut and says so.
+- **`compare_level` builds both sides from git trees** (#264), each in a new folder under `target/`
+  with its own `target/`. `tools/compare-level.mjs` writes the working tree to a git tree through a
+  copy of the index and an object folder of its own, so the repository stays as it is. Results are
+  kept under the tree's hash, which a commit and a clean working tree share.
+- **It reads what a build already gives**: the page's Wasm, `rooms.rs`, the packed lights and the
+  map's listing. So older revisions work too. Only solids and supports need an export, behind the
+  feature `level-data`, and the answer says when a revision lacks it.
+- **Triangles match by place**, within 0.1 mm and in any order. Those left over are joined into
+  pieces by their corners, and a piece that is there again elsewhere has moved.
 - **Pictures and programs are modules of their own**, so a command or #213 can use them.
 
 Two things go beyond the issue. `preview_material` without a program shows the one the game ships
@@ -47,6 +56,8 @@ A program without `NORMAL` is drawn flat, where it used to keep the slopes of th
 
 - The page is byte for byte the same.
 - A new operator needs a row in `tools/operators.mjs`: a test fails without it.
+- A new version of the packed lights needs a new reader in `tools/compare-level.mjs`. Its test
+  fails until then.
 - The first unsaved map compiles the build script once more, for its own target folder.
 - Weapon pictures leave out what `gun.frag` adds: carvings, the display's image and wear.
 - More equipped weapons than `assets/weapons/catalog.json` has cannot be tried without editing that

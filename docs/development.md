@@ -21,7 +21,8 @@ npm run serve      # serves dist/ on port 8000
 - `node tools/build.mjs --debug` keeps the JS readable.
 - `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
-- [Page size](size.md) tells how to compare two builds.
+- [Page size](size.md) tells how to compare two builds, and
+  [`npm run compare-level`](#compare-the-level) shows what a change did to the level.
 
 CI runs the tests and the first three browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
@@ -107,6 +108,35 @@ label. The packed game is unchanged.
 
 `npm run maps` lists the compiled [maps](../assets/maps/README.md) and `npm run plan` draws
 annotated plans of the freight terminal.
+
+## Compare the level
+
+`GOLDEN` in `test/build.test.mjs` says that the content changed. This says what changed, so run it
+after a refactor or a map edit:
+
+```sh
+npm run compare-level                 # against where the branch left main
+npm run compare-level -- <revision>   # against a commit, branch or tag
+```
+
+It builds the revision and the working tree, new files included, in folders of their own under
+`target/`. The working tree, the index and the branch stay as they are. A built side is kept, so
+the next comparison with it is quicker. Claude has the same tool as
+[`compare_level`](wasm-preview.md).
+
+| Row | Says |
+|---|---|
+| mesh | Triangles that moved, look different in place or are only in one build, with their material layer and place. Their order does not matter |
+| solids, supports, entities, player start, lights | What moved, changed in place, or is only in one build |
+| bounce light, contact map | How many points differ, the largest difference and where |
+| budget, page | Before, after and the change, if there is one |
+
+- Without a change the answer is one line. Its solids include the supports, its entities the player
+  start and its probes the contact map.
+- Places are centimetres, as in `assets/maps`. Materials' pixels are not compared.
+- A long list is cut and says so. Add `--all` to see every line.
+- A revision from before this tool does not give its solids and supports, and the answer says so.
+  Revisions before 0.46.1-alpha, which packed the lights, are too old to read.
 
 ## Benchmarks
 

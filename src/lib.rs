@@ -899,6 +899,26 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     s.collision.nsolid as i32
 }
 
+/// Development API (feature `level-data`, #264): the level's solids, or its
+/// walkable supports: how many, and where they are.
+#[cfg(feature = "level-data")]
+#[unsafe(no_mangle)]
+pub extern "C" fn collision_count(supports: bool) -> usize {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let c = unsafe { &(*(&raw const STATE)).collision };
+    if supports { c.nsupport } else { c.nsolid }
+}
+
+#[cfg(feature = "level-data")]
+#[unsafe(no_mangle)]
+pub extern "C" fn collision_at(supports: bool) -> *const f32 {
+    // SAFETY: only form raw addresses of fields in static storage.
+    unsafe {
+        let c = &raw const STATE.collision;
+        if supports { (&raw const (*c).support).cast() } else { (&raw const (*c).solid).cast() }
+    }
+}
+
 impl State {
     /// One tick of the player, the door and the pickups.
     fn step(&mut self) {
