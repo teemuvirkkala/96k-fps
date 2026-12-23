@@ -191,6 +191,25 @@ fn mn2(a: f32, b: f32) -> f32 {
 
 pub(super) const PARAM_COUNT: [u8; 19] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2];
 
+// One bit per operator in a run of programs, for USED.
+const fn operators(programs: &[u8]) -> u32 {
+    let (mut mask, mut pc) = (0, 0);
+    while pc < programs.len() {
+        mask |= 1 << programs[pc];
+        pc += PARAM_COUNT[programs[pc] as usize] as usize + 1;
+    }
+    mask
+}
+
+// The operators that run() keeps: those of the shipped materials, so one that
+// no material uses costs the page nothing (#268). Builds that run programs
+// from outside keep all of them.
+const USED: u32 = if cfg!(any(test, feature = "preview-api", feature = "bench")) { !0 } else { operators(MATERIALS) };
+
+const fn used(op: u8) -> bool {
+    USED & 1 << op != 0
+}
+
 // Signed distance into a shape, with a two-unit bevel.
 fn band(d: f32) -> f32 {
     sat(0.5 * d)
@@ -449,14 +468,15 @@ impl Materials {
             let at = |q: *mut f32, i: usize| unsafe { *q.add(i) };
             let set = |i: usize, v: f32| unsafe { *d.add(i) = v };
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+            // used() is constant: an arm that no material needs compiles away.
             match op {
                 // A wall NOISE plane computed for an earlier wall layer.
-                NOISE if self.memo_on && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
+                NOISE if used(NOISE) && self.memo_on && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
                     let k = self.memo.iter().position(|&key| key == Some([a[1], a[2], a[3]])).unwrap();
                     // SAFETY: the memo layer holds tp texels of 4 bytes; d is a distinct register plane.
                     unsafe { core::ptr::copy_nonoverlapping(memo(k), d.cast(), tp * 4) }
                 }
-                NOISE => {
+                NOISE if used(NOISE) => {
                     for py in 0..rows {
                         let y = row(py);
                         // SAFETY: as at(); row py of d, which no other reference holds.
@@ -469,10 +489,10 @@ impl Materials {
                         unsafe { core::ptr::copy_nonoverlapping(d.cast(), memo(k), tp * 4) }
                     }
                 }
-                CELLS => each(xs, rows, row, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
+                CELLS if used(CELLS) => each(xs, rows, row, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
                 // Keep the vent mask on square plates only.
-                BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
-                BRICK => {
+                BRICK if used(BRICK) && m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
+                BRICK if used(BRICK) => {
                     for py in 0..rows {
                         let y = row(py);
                         // SAFETY: as at(); row py of d, which no other reference holds.
@@ -482,19 +502,19 @@ impl Materials {
                 }
                 // simd:: kernels (#168, opt-in) do the four-lane blocks and
                 // return how many texels they did; the page build's stubs return 0.
-                ADD => (simd::add(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
-                MUL => (simd::mul(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
-                MIX => (simd::mix(d, r1, r2, r3, tp)..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
-                SB => {
+                ADD if used(ADD) => (simd::add(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
+                MUL if used(MUL) => (simd::mul(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) * at(r2, i))),
+                MIX if used(MIX) => (simd::mix(d, r1, r2, r3, tp)..tp).for_each(|i| set(i, lerp(at(r1, i), at(r2, i), at(r3, i)))),
+                SB if used(SB) => {
                     let (scale, bias) = (a[2] as i8 as f32, a[3] as i8 as f32 / 32.0);
                     (simd::sb(d, r1, scale, bias, tp)..tp).for_each(|i| set(i, clamp01(at(r1, i) * scale / 8.0 + bias)))
                 }
                 // Towards the constant a[2] / 255 where the mask r1 is 1.
-                TO => {
+                TO if used(TO) => {
                     let to = a[2] as f32 / 255.0;
                     (simd::to(d, r1, to, tp)..tp).for_each(|i| set(i, lerp(at(d, i), to, clamp01(at(r1, i)))))
                 }
-                COLOR | PAINT => {
+                COLOR | PAINT if used(COLOR) || used(PAINT) => {
                     let k = if op == PAINT { 2 } else { 1 };
                     let mask = if op == PAINT { r1 } else { core::ptr::null_mut() };
                     for i in simd::paint(col.as_mut_ptr().cast(), d, mask, &a, k, tp)..tp {
@@ -510,22 +530,22 @@ impl Materials {
                         }
                     }
                 }
-                SHADE => {
+                SHADE if used(SHADE) => {
                     for i in simd::shade(col.as_mut_ptr().cast(), d, tp)..tp {
                         for j in 0..3 {
                             col[i][j] *= at(d, i);
                         }
                     }
                 }
-                GLOSS => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
-                EMIT => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
-                METAL => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
-                RELIEF => each(xs, rows, row, |i, x, y| {
+                GLOSS if used(GLOSS) => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                EMIT if used(EMIT) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
+                METAL if used(METAL) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
+                RELIEF if used(RELIEF) => each(xs, rows, row, |i, x, y| {
                     // SAFETY: as at(); relief changes texel i only.
                     let h = unsafe { &mut *d.add(i) };
                     relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, h, &mut col[i])
                 }),
-                NORMAL => {
+                NORMAL if used(NORMAL) => {
                     // A texel step shrinks as resolution rises. Keep the same slope per tile.
                     let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
                     for py in 0..rows {
@@ -550,12 +570,12 @@ impl Materials {
                     }
                 }
                 // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
-                STRIPE => each(xs, rows, row, |i, x, y| {
+                STRIPE if used(STRIPE) => each(xs, rows, row, |i, x, y| {
                     let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
                     set(i, 2.0 * mn(t, 1.0 - t))
                 }),
                 // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
-                DOTS => each(xs, rows, row, |i, x, y| {
+                DOTS if used(DOTS) => each(xs, rows, row, |i, x, y| {
                     let u = fra(x * a[1] as f32) - 0.5;
                     let v = fra(y * a[1] as f32) - 0.5;
                     set(i, 2.0 * sqr(u * u + v * v))
