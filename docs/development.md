@@ -79,8 +79,9 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
-A OnePlus 8T (Adreno 650, 120 Hz) at the start of the level, 1532 x 720 with 1024² textures, took
-30.8 and 30.9 ms per frame in two tests (0.51.0-alpha, #290). The change when one thing is off:
+A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
+1024² textures, took 30.8 and 30.9 ms per frame in two tests (0.51.0-alpha, #290). The change when
+one thing is off:
 
 | Switched off | Test 1, ms | Test 2, ms |
 |---|---:|---:|
