@@ -370,7 +370,7 @@ candidate with the same toolchain and production settings. Report both byte coun
 (98,304 bytes), including the loader.
 
 The [packer](../../tools/build.mjs) minifies the shaders
-([ADR-0065](../adr/0065-glsl-minifier.md)), optimises the Wasm and shortens its export names
+([ADR-0065](../adr/0065-glsl-minifier.md)) and puts each in the page once, optimises the Wasm and shortens its export names
 ([ADR-0071](../adr/0071-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
 together. Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of

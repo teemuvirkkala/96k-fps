@@ -23,7 +23,7 @@ const modules = {
   'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
-  '<define:FILL_SIZE>': 'Renderer',
+  '<define:FILL_SIZE>': 'Renderer', 'shaders.js': 'GLSL',
 };
 
 function jsLabels(options, jsBytes) {
@@ -50,17 +50,6 @@ function jsLabels(options, jsBytes) {
     for (let i = 0; i < Buffer.byteLength(char); i++) labels.push(label);
     if (char === '\n') { line++; column = 0; }
     else column += char.length; // source map columns count UTF-16 code units
-  }
-  // esbuild attributes shader strings to their call sites. Match the minified GLSL itself.
-  for (const value of Object.values(options.define)) {
-    if (!value.startsWith('"#version')) continue;
-    const shader = Buffer.from(JSON.parse(value));
-    let offset = jsBytes.indexOf(shader);
-    assert(offset >= 0, 'Cannot locate shader in bundle');
-    while (offset >= 0) {
-      labels.fill('GLSL', offset, offset + shader.length);
-      offset = jsBytes.indexOf(shader, offset + shader.length);
-    }
   }
   return labels;
 }

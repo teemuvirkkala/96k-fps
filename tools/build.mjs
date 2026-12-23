@@ -116,15 +116,22 @@ const glsl = (f) => {
   return lines.filter((l) => l[0] == '#').join('\n') + '\n' + body;
 };
 
+// The order sets the minifier's names and the place in the page. This one packs
+// smaller than vertex shaders first or pairs.
 const shaderNames = {
-  GV: 'gun.vert', GF: 'gun.frag', BV: 'bolt.vert', BF: 'bolt.frag',
-  VS: 'room.vert', FS: 'room.frag', SV: 'shadow.vert', SF: 'shadow.frag', PV: 'post.vert', PF: 'post.frag',
+  GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
+  GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
 };
 const plainShaders = Object.fromEntries(Object.values(shaderNames).map((f) => [f, glsl(f)]));
 const smallShaders = minify(plainShaders);
 const shaders = debug || diagnostics ? plainShaders : smallShaders;
 // Both versions, for tools/shader-compare.mjs and the tests.
 writeFileSync(at('target/shaders.json'), JSON.stringify({plain: plainShaders, small: smallShaders}, null, 1) + '\n');
+// esbuild writes the text of a define at every use, and the depth passes use
+// some shaders again. Injected from one module, each is in the page once, and
+// all of them side by side, where the packer finds what they share.
+writeFileSync(at('target/shaders.js'), Object.entries(shaderNames)
+    .map(([name, file]) => `export const ${name} = ${JSON.stringify(shaders[file])};\n`).join(''));
 
 // 3. Bundle the game modules into the single inline script, with shaders inlined.
 // The page renames the Wasm exports (ADR-0071): esbuild shortens every property
@@ -133,6 +140,7 @@ writeFileSync(at('target/shaders.json'), JSON.stringify({plain: plainShaders, sm
 const rename = !debug && !diagnostics;
 const options = {
   entryPoints: [at('src/game.js')],
+  inject: [at('target/shaders.js')],
   bundle: true,
   write: false,
   minify: !debug,
@@ -144,7 +152,6 @@ const options = {
     RECOIL_TRACKS: weaponFiles['tracks.json'],
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],
-    ...Object.fromEntries(Object.entries(shaderNames).map(([name, file]) => [name, JSON.stringify(shaders[file])])),
     LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
     ENEMY_PARTS: String(constant('ENEMY_PARTS')),

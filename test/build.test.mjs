@@ -39,6 +39,11 @@ test('attachment builders and assembly names stay on the host', () => {
   assert.doesNotMatch(js, /invalid vent rings|invalid launcher bands|mount outside tube|invalid base assemblies|fasteners|weaponMeshes|\bwarps\b|\bparts\b|\bplate\b|\bbevel\b/);
 });
 
+test('the page holds each shader once, although the depth passes share some', () => {
+  const {small} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
+  for (const [file, text] of Object.entries(small)) assert.equal(js.split('`' + text + '`').length, 2, file);
+});
+
 test('#bilinear can switch off cubic magnification in room.frag', () => {
   // renderer.js replaces this exact text (ADR-0055); the shader must keep it once.
   assert.equal(js.split('#define CUBIC 1.').length, 2);
