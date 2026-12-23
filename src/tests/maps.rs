@@ -50,7 +50,7 @@ fn edited_assets<T>(edits: &[(&str, &str, &str)], f: impl FnOnce(&Path) -> Resul
     let top = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
     let dir = top.join("maps");
     let _ = std::fs::remove_dir_all(&top);
-    for sub in ["", "rooms", "assemblies", "fixtures", "themes", "../enemies"] {
+    for sub in ["", "rooms", "assemblies", "fixtures", "themes", "../enemies", "../meshes"] {
         std::fs::create_dir_all(dir.join(sub)).unwrap();
         for f in std::fs::read_dir(assets().join(sub)).unwrap() {
             let f = f.unwrap();
@@ -566,7 +566,7 @@ fn enemies_state_a_sound_body() {
     recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,166,15]", "shapes[0].top[3]: expected whole or half centimetres in -127..=127");
     recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66.5,15]", "shapes[0]: only a hull with vertical sides");
     recipe("\"bottom\":[25,38,-52,50,0]", "\"bottom\":[-25,38,-52,50,0]", "shapes[0].mirror: a mirrored shape must lie on the right");
-    recipe("\"op\":\"hull\"", "\"op\":\"ball\"", "shapes[0].op: unknown operator `ball`: hull, drum");
+    recipe("\"op\":\"hull\"", "\"op\":\"ball\"", "shapes[0].op: unknown operator `ball`: hull, drum, mesh");
     recipe("\"part\":\"chassis\"", "\"part\":\"tail\"", "shapes[0].part: unknown part `tail`: chassis, lamp, arm, blade");
     recipe("\"material\":\"pipe\"", "\"material\":\"gold\"", "shapes[0].material: unknown material `gold`: dark-metal, pipe, cargo-container, lens");
     recipe("\"radius\":9", "\"radius\":90", "shapes[8]: outside -127..=127 cm");
@@ -575,6 +575,23 @@ fn enemies_state_a_sound_body() {
     recipe("\"repeat\":3", "\"repeat\":13", "shapes[19].repeat: 13 is outside 2..=12");
     let more: String = (0..21).map(|_| "{\"op\":\"hull\",\"part\":\"lamp\",\"material\":\"pipe\",\"bottom\":[0,1,0,1,0],\"top\":[0,1,0,1,1]},").collect();
     recipe("\"shapes\":[", &format!("\"shapes\":[{more}"), "shapes: 2412 vertices exceed 2400");
+    // A mesh of assets/meshes in place of its shell.
+    let shell = "{\"op\":\"hull\",\"part\":\"chassis\",\"material\":\"cargo-container\",\"bottom\":[-25,25,-62,62,24],\"top\":[-21,21,-56,22,44]}";
+    let cover = |more: &str| format!("{{\"op\":\"mesh\",\"part\":\"chassis\",\"mesh\":\"cover\"{more}}}");
+    let sculpted = loaded(&[("../enemies/crawler.json", shell, &cover(",\"at\":[0,0,24]"))]).unwrap();
+    let [plain, sculpted] = [&c, &sculpted].map(|c| c.enemies.iter().find(|s| s.id == "crawler").unwrap());
+    assert_eq!(plain.recipe, sculpted.recipe, "shots meet the same boxes");
+    let own = sculpted.look.as_ref().unwrap();
+    let faces = c.meshes.iter().find(|m| m.id == "cover").unwrap().faces;
+    assert_eq!((own.shapes[4], own.meshes.len()), ([entity::MESH + entity::COPY, 0, 0, 0, 24, faces as i8, 0, 0, 0, 0, 0, 0], 1));
+    assert_eq!(own.parts[0].vertices as usize, 1188 - 36 + 6 * faces);
+    recipe(shell, &cover("").replace("cover", "lid"), "shapes[4].mesh: unknown mesh `lid`: cover, crate");
+    recipe(shell, &cover(",\"material\":\"pipe\""), "shapes[4].material: unknown field");
+    recipe(shell, &cover(",\"at\":[0,0,128]"), "shapes[4].at: outside -127..=127 cm");
+    recipe(shell, &cover(",\"at\":[24,0,0],\"mirror\":true"), "shapes[4].mirror: a mirrored shape must lie on the right: the mesh reaches below 0");
+    assert!(loaded(&[("../enemies/crawler.json", shell, &cover(",\"at\":[25,0,0],\"mirror\":true"))]).is_ok());
+    let found = loaded(&[("../meshes/crate.json", "\"by\":10", "\"by\":100")]).err().unwrap();
+    assert_eq!(found, ["meshes/crate.json: rows[2].by: 100 cm leaves nothing of the back face"]);
     // Its poses.
     recipe("\"warning\":{\"lamp\"", "\"alarm\":{\"lamp\"", "poses.warning: missing field");
     recipe("\"warning\":{\"lamp\"", "\"alarm\":{\"lamp\"", "poses.alarm: unknown field");

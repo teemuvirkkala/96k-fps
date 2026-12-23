@@ -59,6 +59,15 @@ export function createPreviewWasm(instance) {
     return {vertices, count, stride, rows, compiledBytes: length};
   }
 
+  // stream: a mesh as src/mesh_source.rs compiles it.
+  function previewMesh(stream) {
+    const length = stage(stream);
+    const count = wasm.preview_mesh(length);
+    if (count < 0) throw Object.assign(new Error(`mesh preview failed with status ${count}`), {status: count});
+    const stride = wasm.preview_mesh_stride();
+    return {vertices: new Float32Array(wasm.memory.buffer, wasm.preview_mesh_output(), count * stride).slice(), count, stride, compiledBytes: length};
+  }
+
   // records: structural records of 17 numbers each, one after the other, as
   // build.rs writes them to <id>.parts.
   function previewMap(records) {
@@ -69,5 +78,5 @@ export function createPreviewWasm(instance) {
     return {vertices: new Float32Array(wasm.memory.buffer, wasm.preview_map_output(), count * stride).slice(), count, stride};
   }
 
-  return {previewMaterial, previewWeapon, previewEnemy, previewMap};
+  return {previewMaterial, previewWeapon, previewEnemy, previewMesh, previewMap};
 }

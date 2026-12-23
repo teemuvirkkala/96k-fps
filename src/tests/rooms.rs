@@ -135,6 +135,29 @@ fn walkers_come_last_and_share_their_kind() {
 }
 
 #[test]
+fn the_page_holds_each_mesh_in_use_once_and_its_operators() {
+    let mut map = map("level");
+    assert!(generate(&map).source.contains("MESHES: [&[i8]; 0] = [];") && generate(&map).source.contains("MESH_OPS: u8 = 0;"), "no level uses one yet");
+    let first = map.objects.iter().position(|o| o.look.is_some()).unwrap();
+    let block = |layer: i8, more: &[i8]| [&[mesh::HULL, layer, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1], more].concat();
+    let (plain, edited) = (block(2, &[]), block(3, &[mesh::SELECT, 1, mesh::EXTRUDE, 5]));
+    // Two looks that number their meshes the other way round.
+    for (meshes, faces) in [([plain.clone(), edited.clone()], [6, 10]), ([edited.clone(), plain.clone()], [10, 6])] {
+        let mut object = map.objects[first].clone();
+        let look = object.look.as_mut().unwrap();
+        look.shapes = (0..2).map(|i| [entity::MESH + entity::COPY, i, 0, 0, 0, faces[i as usize], 0, 0, 0, 0, 0, 0]).collect();
+        look.meshes = meshes.to_vec();
+        look.parts.truncate(1);
+        look.parts[0].vertices = 96;
+        map.objects.push(object);
+    }
+    let g = generate(&map);
+    assert!(g.source.contains(&format!("MESHES: [&[i8]; 2] = [&{plain:?}, &{edited:?}];")), "{}", g.source);
+    assert!(g.source.contains("MESH_OPS: u8 = 11;"), "HULL, SELECT and EXTRUDE");
+    assert!(g.source.contains("shapes: &[[11, 0, 0, 0, 0, 6, ") && g.source.contains("shapes: &[[11, 1, 0, 0, 0, 10, "));
+}
+
+#[test]
 fn enemies_that_look_alike_share_a_model() {
     let mut map = map("level");
     let first = map.objects.iter().position(|o| o.look.is_some()).unwrap();
