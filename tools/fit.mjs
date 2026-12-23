@@ -7,7 +7,7 @@ import {availableParallelism, tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
-import {cues} from '../src/weapon-data.js';
+import {cues} from '../src/sound-cues.js';
 import {copySources, measure} from './asset-size.mjs';
 import {readCatalog, shippedMaterial} from './compile-materials.mjs';
 import {readPng, readWav, sideBySide, spectrumPicture, wav} from './fit/files.mjs';
@@ -22,7 +22,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const SIZES = [64, 128, 256, 512], FULL = 512;
 export const USAGE = `Usage: npm run fit -- material <id> --target <picture.png|recipe.json|id> [options]
        npm run fit -- sound <id> --target <sound.wav|recipe.json|id> [options]
-  <id>          the material in assets/materials or the cue in src/weapon-data.js to start from
+  <id>          the material in assets/materials or the cue in assets/sounds/cues.json to start from
   --target      what to look or sound like
   --roughness, --metalness, --emission <picture.png>   more maps of the target
   --start       start from this recipe.json, such as an earlier candidate
@@ -112,12 +112,12 @@ function readFile(file) {
 
 const layerOf = id => readCatalog().indexOf(id);
 
-// The rows or numbers behind an id or a file that an earlier run wrote.
+// The rows or layers behind an id or a file that an earlier run wrote.
 function readRecipe(kind, name) {
   const {compile} = kind === 'material' ? material : sound;
   let recipe;
   if (kind === 'material') recipe = readCatalog().includes(name) ? shippedMaterial(layerOf(name)).rows : readJson(name)?.rows;
-  else recipe = Object.hasOwn(cues, name) ? cues[name] : readJson(name)?.cue;
+  else recipe = Object.hasOwn(cues, name) ? cues[name] : readJson(name)?.layers;
   try {
     compile(recipe);
   } catch (error) {
@@ -199,9 +199,9 @@ export function confirm(prepared, results) {
   return [start, ...found.toSorted((a, b) => a.difference - b.difference).map((row, k) => ({...row, name: `#${k + 1}`}))];
 }
 
-// A recipe as its source file has it.
+// A recipe as its source file has it: a material's file, or a cue's entry in one.
 export function sourceText({kind, id}, recipe) {
-  if (kind === 'sound') return `{"id":${JSON.stringify(id)},"cue":${JSON.stringify(recipe)}}\n`;
+  if (kind === 'sound') return `{"id":${JSON.stringify(id)},"layers":[\n${recipe.map(layer => '    ' + JSON.stringify(layer)).join(',\n')}]}\n`;
   return `{"version":1,"id":${JSON.stringify(id)},"rows":[\n${recipe.map(row => '  ' + JSON.stringify(row)).join(',\n')}\n]}\n`;
 }
 
@@ -209,9 +209,10 @@ export function sourceText({kind, id}, recipe) {
 export function adopt(cwd, options, recipe) {
   const {kind, id} = options;
   if (kind === 'material') return writeFileSync(join(cwd, `assets/materials/${id}.json`), sourceText(options, recipe));
-  const file = join(cwd, 'src/weapon-data.js'), parts = readFileSync(file, 'utf8').split(new RegExp(`^  ${id}: \\[.*\\],$`, 'm'));
-  if (parts.length !== 2) throw new Error(`src/weapon-data.js: expected one row for ${id}`);
-  writeFileSync(file, parts.join(`  ${id}: ${JSON.stringify(recipe).replaceAll(',', ', ')},`));
+  const file = join(cwd, 'assets/sounds/cues.json'), document = JSON.parse(readFileSync(file, 'utf8')), cue = document.cues.find(cue => cue.id === id);
+  if (!cue) throw new Error(`assets/sounds/cues.json: has no cue ${id}`);
+  cue.layers = recipe;
+  writeFileSync(file, JSON.stringify(document));
 }
 
 // The change of the complete page for each recipe, built in a temporary copy.

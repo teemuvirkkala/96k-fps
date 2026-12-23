@@ -3,7 +3,8 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {warp} from '../src/weapons.js';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
-import {cues, tracks} from '../src/weapon-data.js';
+import {cues, layerRows} from '../src/sound-cues.js';
+import {tracks} from '../src/weapon-data.js';
 import {compile, MAX_VERTICES} from './wrc1.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.
@@ -43,7 +44,7 @@ export function compileWeapons(source = catalog(), compact = true) {
   const muzzles = anchors(modes)[0].map(p => '[' + p.map(float).join(',') + ']');
   const omitted = modes.flatMap(({omit = []}, slot) =>
     omit.map(i => `(${slot},${ranges[i].join(',')})`));
-  const sounds = Object.values(cues).map(([duration, ...values]) =>
+  const sounds = Object.entries(cues).flatMap(([id, layers]) => layerRows(layers, id)).map(([duration, ...values]) =>
     '(' + [duration, ...values.map(x => Number.isInteger(x) ? x + '.' : x)].join(',') + ')');
   return {
     'weapons.bin': bytes,

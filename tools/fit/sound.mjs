@@ -1,52 +1,36 @@
 // Sounds for tools/fit.mjs: running a cue in the game's synth, how two sounds
 // differ, and how a cue changes.
 import {deflateRawSync} from 'node:zlib';
-import {cues} from '../../src/weapon-data.js';
+import {cues, layerRows} from '../../src/sound-cues.js';
+import {layerRanges} from '../../src/weapon-data.js';
 
 export const RATE = 16000;
-const LONGEST = 12000; // ms, the synth's buffer.
-// As src/weapon-data.js lists them. Times and pitches change by a share of
-// themselves and are kept to three digits, gain and noise by hundredths.
-export const FIELDS = [
-  {name: 'duration', min: 20, max: LONGEST, unit: 1},
-  {name: 'start', min: 20, max: 7900, unit: 1},
-  {name: 'end', min: 20, max: 7900, unit: 1},
-  {name: 'attack', min: 1, max: LONGEST, unit: 1},
-  {name: 'release', min: 1, max: LONGEST, unit: 1},
-  {name: 'gain', min: .01, max: 1, unit: .01},
-  {name: 'noise', min: 0, max: 1, unit: .01},
-];
-
+// A recipe is the list of a cue's layers, as in assets/sounds/cues.json. Times and
+// pitches change by a share of themselves and are kept to three digits, gain and
+// noise by hundredths.
+const FIELDS = Object.entries(layerRanges).map(([name, [min, max]]) => ({name, min, max, unit: ['gain', 'noise'].includes(name) ? .01 : 1}));
 const NUMBERS = FIELDS.length, ROW = NUMBERS * 4;
 
-// A row of CUES in src/audio.rs as it lies in Wasm memory.
-function encode(cue) {
-  const row = Buffer.alloc(ROW);
-  row.writeUInt32LE(cue[0]);
-  cue.slice(1).forEach((v, k) => row.writeFloatLE(v, 4 + k * 4));
-  return row;
-}
-
-// The cue's bytes, or an error if the synth cannot play it.
-export function compile(cue) {
-  if (!Array.isArray(cue) || cue.length !== NUMBERS) throw new Error(`cue: must be ${NUMBERS} numbers: ${FIELDS.map(({name}) => name).join(', ')}`);
-  FIELDS.forEach(({name, min, max}, k) => {
-    if (!Number.isFinite(cue[k]) || cue[k] < min || cue[k] > max) throw new Error(`cue: ${name} is ${JSON.stringify(cue[k])}, must be ${min} to ${max}`);
-  });
-  if (!Number.isInteger(cue[0])) throw new Error(`cue: duration is ${cue[0]}, must be a whole number`);
-  for (const k of [3, 4]) if (cue[k] > cue[0]) throw new Error(`cue: ${FIELDS[k].name} is ${cue[k]}, longer than the duration ${cue[0]}`);
-  return encode(cue);
+// The cue's bytes, a row of CUES in src/audio.rs for each layer as it lies in Wasm
+// memory, or an error if the synth cannot play it.
+export function compile(layers) {
+  return Buffer.concat(layerRows(layers, 'cue').map(([ms, ...rest]) => {
+    const row = Buffer.alloc(ROW);
+    row.writeUInt32LE(ms);
+    rest.forEach((v, k) => row.writeFloatLE(v, 4 + k * 4));
+    return row;
+  }));
 }
 
 // Attacks under 10 ms sweep fast at first (src/audio.rs).
-const fast = cue => cue[3] < 10;
+const fast = ([{attack}]) => attack < 10;
 
 // The game's own synth for any cue. It reads its cues from a table in memory, so
 // this writes the cue over one of them there: src/audio.rs needs no change. The
 // compiler has worked out for each place in the table whether its attack is fast,
 // so a cue goes where one of its own kind was.
 export function createSynth(exports) {
-  const memory = () => Buffer.from(exports.memory.buffer), own = Object.values(cues), table = Buffer.concat(own.map(encode));
+  const memory = () => Buffer.from(exports.memory.buffer), own = Object.values(cues), table = Buffer.concat(own.map(compile));
   const at = memory().indexOf(table), places = [true, false].map(kind => own.findIndex(cue => fast(cue) === kind));
   const play = id => {
     const length = exports.cue_len(id);
@@ -55,7 +39,7 @@ export function createSynth(exports) {
   const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES in src/audio.rs');
   if (at < 0 || memory().indexOf(table, at + 1) >= 0 || places.includes(-1)) throw lost();
   const synth = bytes => {
-    const place = places[fast([, , , bytes.readFloatLE(12)]) ? 0 : 1];
+    const place = places[fast([{attack: bytes.readFloatLE(12)}]) ? 0 : 1];
     memory().set(bytes, at + place * ROW);
     const pcm = play(place);
     memory().set(table, at);
@@ -63,7 +47,7 @@ export function createSynth(exports) {
   };
   // Each cue must sound the same there as in its own place, or the compiler has
   // worked out something else as well.
-  if (!own.every((cue, id) => Buffer.from(synth(encode(cue)).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
+  if (!own.every((cue, id) => Buffer.from(synth(compile(cue)).buffer).equals(Buffer.from(play(id).buffer)))) throw lost();
   return synth;
 }
 
@@ -144,20 +128,20 @@ export function difference(target, other) {
 
 // The packed size of the cue table, with `bytes` for cue `id`.
 export function packedSize(id) {
-  const table = Object.values(cues).map(encode), slot = Object.keys(cues).indexOf(id);
+  const table = Object.values(cues).map(compile), slot = Object.keys(cues).indexOf(id);
   return bytes => deflateRawSync(Buffer.concat(table.with(slot, bytes)), {level: 9}).length;
 }
 
 // One to three changed numbers. compile() decides whether the synth can play it.
-export function change(cue, random) {
-  cue = [...cue];
+export function change(layers, random) {
+  layers = layers.map(layer => ({...layer}));
   for (let left = 1 + random.below(3); left; left--) {
-    const k = random.below(NUMBERS), {min, max, unit} = FIELDS[k], free = random.next() < .1;
+    const at = random.below(NUMBERS * layers.length), layer = layers[at / NUMBERS | 0], {name, min, max, unit} = FIELDS[at % NUMBERS], free = random.next() < .1;
     let next;
-    if (unit === 1) next = free ? min * (max / min) ** random.next() : cue[k] * Math.exp(random.steps(100) / 100);
-    else next = free ? min + (max - min) * random.next() : cue[k] + random.steps(30) * unit;
+    if (unit === 1) next = free ? min * (max / min) ** random.next() : layer[name] * Math.exp(random.steps(100) / 100);
+    else next = free ? min + (max - min) * random.next() : layer[name] + random.steps(30) * unit;
     next = Math.min(max, Math.max(min, next));
-    cue[k] = unit === 1 ? Math.round(+next.toPrecision(3)) : +next.toFixed(2);
+    layer[name] = unit === 1 ? Math.round(+next.toPrecision(3)) : +next.toFixed(2);
   }
-  return cue;
+  return layers;
 }

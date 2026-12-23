@@ -9,9 +9,9 @@ npm run fit -- material deck --target photo.png --keep plate,plate-id,dots
 npm run fit -- sound crash --target clank.wav
 ```
 
-The start is the recipe in `assets/materials/` or the cue in `src/weapon-data.js`. The target is a
-file, or the id of another material or cue. Without more options three searches of 60 seconds run
-side by side. `npm run fit` alone lists every option.
+The start is the recipe in `assets/materials/` or the cue in `assets/sounds/cues.json`. The target
+is a file, or the id of another material or cue. Without more options three searches of 60 seconds
+run side by side. `npm run fit` alone lists every option.
 
 | Option | Use it to |
 |---|---|
@@ -38,7 +38,8 @@ its spectrum over time. The table shows:
 - **seed**, **steps** and **refused**, the recipes that broke a rule and were never run.
 
 To adopt a material, copy the candidate over its file in `assets/materials/`, rename rows that changed
-their meaning and check it with `npm run shot`. For a cue, copy the numbers into `src/weapon-data.js`.
+their meaning and check it with `npm run shot`. For a cue, copy the
+candidate over its entry in [assets/sounds/cues.json](../assets/sounds/README.md).
 `wall-panels` has [numbers that depend on each other](../assets/materials/README.md#files): keep those rows.
 
 ## How it compares
