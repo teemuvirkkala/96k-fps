@@ -2,7 +2,6 @@ import {readRecipe} from './weapon-source.js';
 import {tracks, cues, accessories} from './weapon-data.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
-import {positional} from './weapon-rows.js';
 
 export function compose({base = baseNames, additions = [], ...mode}) {
   if (!base.includes('receiver') || new Set(base).size !== base.length ||
@@ -14,9 +13,6 @@ export function compose({base = baseNames, additions = [], ...mode}) {
     muzzle: mode.muzzle ?? extra.muzzle, ...(omit.length ? {omit} : {})};
 }
 
-// A ring needs the circle of tools/wrc1.mjs, which only the shared mesh is given.
-const ring = () => { throw new Error('a ring must be in assemblies.json'); };
-
 export function catalog(read = readRecipe) {
   const {version, modes, ...gun} = read('catalog');
   check(version === 1, 'catalog.json version');
@@ -27,7 +23,6 @@ export function catalog(read = readRecipe) {
     const {version, ...mode} = read(id);
     check(version === 1, id + '.json version');
     check(mode.id === id, id + '.json id');
-    if (mode.parts !== undefined) mode.parts = positional(mode.parts, id + '.json parts', ring);
     if (mode.additions !== undefined) {
       check(Array.isArray(mode.additions), id + '.additions');
       mode.additions = mode.additions.map((mount, j) => {

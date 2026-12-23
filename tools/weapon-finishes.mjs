@@ -1,7 +1,6 @@
 // Turns assets/weapons/finishes.json and the display's position in
 // assemblies.json into the GLSL that tools/build.mjs puts in gun.frag.
 // See assets/weapons/README.md for the fields and ADR-0067 for the reasons.
-import {positional} from '../src/weapon-rows.js';
 import {readRecipe} from '../src/weapon-source.js';
 
 // Materials 6 and 7 only glow, so they have no finish.
@@ -104,8 +103,7 @@ function carve({face, material, grooves = [], screws = [], ...ranges}) {
 // The display is two material 9 blocks: the rear one in the middle and the one
 // on the left flank.
 function screens({assemblies}) {
-  const blocks = Object.entries(assemblies).flatMap(([name, rows]) => positional(rows, 'assemblies.json ' + name, () => []))
-    .filter(([op, material]) => op === 'block' && material === SCREEN);
+  const blocks = Object.values(assemblies).flat().filter(([op, material]) => op === 'block' && material === SCREEN);
   const rear = blocks.filter(([, , , , z]) => z === 0), side = blocks.filter(([, , , , z]) => z > 0);
   if (blocks.length !== 2 || rear.length !== 1 || side.length !== 1)
     throw new Error('Invalid assemblies.json: the display needs one centred and one left block of material 9');

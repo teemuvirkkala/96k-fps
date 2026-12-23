@@ -528,44 +528,13 @@ impl State {
     /// Build the models in the level's buffer, before the level, and keep a copy.
     pub(super) fn model(&mut self) {
         self.mesh.nv = 0;
-        for (i, m) in MODELS.iter().enumerate() {
-            if weapon_mesh::SHAPES > 8 {
-                // SAFETY: single-threaded, and it uses no other part of the state.
-                unsafe { weapon_mesh::shapes::build(MODEL_ROWS[i], 9, self) };
-            } else {
-                self.shapes(m.shapes);
-            }
+        for m in &MODELS {
+            self.shapes(m.shapes);
         }
         for (recipe, gait) in &WALKER_KINDS {
             self.walker_model(recipe, gait);
         }
         self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
-    }
-
-    /// One shape of src/shapes.rs, or its mirror image.
-    pub(super) fn shape(&mut self, op: u8, mat: i8, ints: &[i32; 24], side: i32) {
-        let v: [i32; 10] = core::array::from_fn(|i| ints[i]);
-        let [x0, x1, y0, y1, z0, .., z1] = v;
-        let (x0, x1) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
-        match op as i8 {
-            HULL => self.hull(v, mat, side),
-            DRUM => structure::Sink::pipe(self, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
-            _ => {
-                let m = |half: i32| half as f32 / 200.;
-                let mat = mat as i32;
-                self.cuboid(m(x0), m(z0), m(-y1), m(x1), m(z1), m(-y0), mat, mat, mat, 0);
-            }
-        }
-    }
-
-    /// Turn the vertices from `first` on by `angle` around the part's axis.
-    pub(super) fn around(&mut self, first: usize, angle: f32) {
-        let (s, c) = (sn(angle), cs(angle));
-        for v in &mut self.mesh.verts[first..self.mesh.nv] {
-            for k in [1, 4] {
-                (v[k], v[k + 1]) = (v[k] * c - v[k + 1] * s, v[k] * s + v[k + 1] * c);
-            }
-        }
     }
 
     /// Build the rows of a model.

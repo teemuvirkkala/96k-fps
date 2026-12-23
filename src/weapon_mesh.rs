@@ -8,13 +8,10 @@ const CHECK: bool = cfg!(any(test, feature = "preview-api"));
 include!("wrc1.rs");
 const RECIPE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weapons.bin"));
 
-#[path = "shapes.rs"]
-pub(super) mod shapes;
-
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_generate(slot: usize) -> usize {
     // SAFETY: single-threaded, import-free Wasm, no live references to OUT.
-    unsafe { if SHAPES > 0 { shapes::build(RECIPE, slot, &raw mut crate::STATE) } else { generate(RECIPE, slot) } }
+    unsafe { generate(RECIPE, slot) }
 }
 
 #[cfg(any(test, feature = "preview-api"))]

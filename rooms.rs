@@ -274,13 +274,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let spawn = map.start.map(|cm| cm as f32 / 100.);
     let model = |(_, g): &(Recipe, Gait)| entity::LIMBS[0] + g.count * (entity::LIMBS[1] + entity::LIMBS[2]);
     let mut tracked = 0;
-    // Step 3 of #292: the rows as src/shapes.rs reads them.
-    let joined = std::env::var("SHAPES").is_ok_and(|n| n == "9");
-    let rows: Vec<_> = models.iter().map(|m| if joined { m.rows() } else { vec![] }).collect();
     let looks: Vec<_> = models
         .iter()
         .map(|Look { shapes, parts, poses }| {
-            let shapes = if joined { &vec![] } else { shapes };
             let first = tracked;
             tracked += parts.iter().map(|p| p.vertices as usize).sum::<usize>();
             format!("Model {{ first: {first}, shapes: &{shapes:?}, parts: &{parts:?}, poses: {poses:?} }}")
@@ -302,7 +298,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ENEMY_COUNT: usize = {};
         /// What those without legs look like.
         pub(super) const MODELS: [Model; {}] = [{}];
-        pub(super) const MODEL_ROWS: [&[u8]; {}] = [{}];
         /// The last enemies walk (src/walker.rs). Their models start here.
         pub(super) const WALKERS: [Walker; {}] = [{}];
         pub(super) const WALKER_KINDS: [(Recipe, Gait); {}] = {kinds:?};
@@ -349,8 +344,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         enemies.len(),
         models.len(),
         looks.join(", "),
-        rows.len(),
-        rows.iter().map(|r| format!("&{r:?}")).collect::<Vec<_>>().join(", "),
         walkers.len(),
         routes.join(", "),
         kinds.len(),

@@ -1202,19 +1202,6 @@ fn look(o: &mut Obj, e: &mut Errors) -> Option<Look> {
     (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), parts, poses })
 }
 
-impl Look {
-    /// The shapes as src/shapes.rs reads them (#292).
-    pub fn rows(&self) -> Vec<u8> {
-        let mut out = vec![];
-        for [op, material, lengths @ ..] in &self.shapes {
-            let used = if op % entity::TWIN == entity::HULL || lengths[9] != 0 { 10 } else { 9 };
-            out.extend([(op / entity::COPY * 16 + if op & entity::TWIN != 0 { 8 } else { 0 } + op % entity::TWIN + 5) as u8, *material as u8, used]);
-            out.extend(lengths[..used as usize].iter().map(|&n| n as u8));
-        }
-        out
-    }
-}
-
 impl Species {
     /// What `preview_enemy` gives to src/preview.rs: one byte, 0 for a look or
     /// the number of legs, and then the numbers of the model.

@@ -102,9 +102,6 @@ impl Stream<'_> {
         self.raw() as usize | (self.raw() as usize) << 8
     }
     fn q(&mut self) -> f32 {
-        self.int() as f32 * 0.00001
-    }
-    fn int(&mut self) -> i32 {
         let mut x = 0u32;
         for shift in (0..35).step_by(7) {
             let b = self.raw();
@@ -118,18 +115,18 @@ impl Stream<'_> {
                 let n = (z >> 1) as i32 ^ -((z & 1) as i32);
                 let scale = if x & 1 == 0 { 1 } else { 100 };
                 if !CHECK {
-                    return n * scale;
+                    return (n * scale) as f32 * 0.00001;
                 }
                 if let Some(n) = n.checked_mul(scale) {
                     if (-800000..=800000).contains(&n) {
-                        return n;
+                        return n as f32 * 0.00001;
                     }
                 }
                 break;
             }
         }
         self.bad = true;
-        0
+        0.
     }
 }
 
