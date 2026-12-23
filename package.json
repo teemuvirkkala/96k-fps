@@ -11,6 +11,7 @@
     "preview:sample": "node tools/preview-sample.mjs",
     "fit": "node tools/fit.mjs",
     "compare-size": "node tools/compare-size.mjs",
+    "compare-level": "node tools/compare-level.mjs",
     "asset-size": "node tools/asset-size.mjs",
     "maps": "node tools/maps.mjs",
     "plan": "node tools/terminal-plan.mjs",
