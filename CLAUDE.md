@@ -4,7 +4,10 @@ A procedural first-person game in one HTML page of at most 98,304 bytes. `no_std
 the content; `src/game.js` draws it with WebGL2. Read [README.md](README.md) first.
 
 - The concept, plan and open questions live in [docs/spec/concept.md](docs/spec/concept.md) and
-  decisions in [docs/adr/](docs/adr/README.md). Update them with the code.
+  decisions in [docs/adr/](docs/adr/README.md). Update the concept with the code.
+- Never edit an existing ADR: amend it with a new one. Write one only for a big architectural
+  decision that is hard to reverse ([rules](docs/adr/README.md#rules)). Other reasons go in the
+  docs of the thing they explain.
 - Run `npm test` before every commit. It builds and fails if the page is over budget.
 - The README holds only what rarely changes: no versions, sizes, percentages, counts or news.
 - Each fact has one home and other files link to it: `package.json` (version), `CHANGELOG.md`
@@ -43,12 +46,12 @@ source file.
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `preview_weapon` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
-| Level and map content | `assets/maps/` and its README | `check_maps` or `npm run maps` |
+| Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl` | `test/lights.test.mjs` |
-| Frame rate | [Where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
+| Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
 | Sound | `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |

@@ -71,14 +71,41 @@ To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to
 
 A slow frame is the GPU's. JavaScript and Wasm together took a median of 0.3 ms per frame standing,
 walking and firing, and 1.1 ms while a charge draws its arcs (0.50.1-alpha, Chromium on a cloud
-machine; a phone's CPU is slower and was not measured). Do not measure the CPU again unless a
-change adds work per frame to `src/game.js`, `src/overlay.js`, or `step` and `view` in `src/lib.rs`.
+machine). On the phone below they took 1.5 ms. Do not measure the CPU again unless a change adds
+work per frame to `src/game.js`, `src/overlay.js`, or `step` and `view` in `src/lib.rs`.
 
 Software rendering does not predict what a phone's GPU finds expensive. To measure a phone, open the
 [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) on it and copy the table. It runs the
 published game with one thing switched off at a time: the gun, multisampling, the lamps and so on.
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
+
+A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
+1024² textures, took 30.8 and 30.9 ms per frame in two tests (0.51.0-alpha, #290). The change when
+one thing is off:
+
+| Switched off | Test 1, ms | Test 2, ms |
+|---|---:|---:|
+| All room shading | -14.3 | -14.3 |
+| Fine metal finish, cubic filter | -12.5 | -12.4 |
+| Half of the pixels | -12.2 | -12.1 |
+| All lamps | -10.5 | -10.5 |
+| 4x multisampling | -6.6 | -6.6 |
+| Bloom, HDR and gun contact shade | -4.3 | -4.8 |
+| Shadow lookups | -3.8 | -3.5 |
+| Gun | -2.4 | -2.2 |
+| Lamps 5 and 6, behind the door | -0.8 | -1.0 |
+| Depth-first drawing | +6.6 | +6.5 |
+| Gun contact shade | -0.7 | noise |
+| Lamp flicker uploads, buttons and crosshair | noise | noise |
+
+- The target is 60 fps, or 16.7 ms ([ADR-0095](adr/0095-frame-rate-target.md)).
+- The rows overlap, so they do not add up.
+- Pixels limit the frame. The finish and filter cost nearly as much as all room shading, though in
+  that view the finish covers 27% of the room's pixels and the filter none.
+- The gun is cheap, though its vertices are most of the frame's.
+- Frames of over 1.5 times the median come about 0.1 s apart and take up to 66 ms. Uploads do not
+  cause them: no lamp flickered during the normal runs. The cause is open.
 
 ### From any place
 
@@ -170,7 +197,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Adding a rifle part and assigning motion](adr/0022-shared-profiles.md#add-a-rail-light)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials and weapons](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout

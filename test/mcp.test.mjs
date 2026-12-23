@@ -9,13 +9,13 @@ import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {inflateSync} from 'node:zlib';
-import {layout} from './frame.mjs';
+import {drive, layout} from './frame.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
-import {SECTIONS} from '../tools/maps.mjs';
+import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS} from '../tools/operators.mjs';
-import {VIEWS, materialPicture} from '../tools/picture.mjs';
+import {MARKS, VIEWS, materialPicture} from '../tools/picture.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
-import {compileWeapon, previewWasm} from '../tools/preview.mjs';
+import {compileWeapon, mapRecords, previewMap, previewWasm} from '../tools/preview.mjs';
 
 const PLATE = {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2}, NORMAL = {op: 'normal', in: 'plate', strength: 12};
 const EXAMPLE = [PLATE, {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]}, NORMAL];
@@ -111,7 +111,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'check_maps', 'compare_level']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'preview_map', 'check_maps', 'compare_level']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -251,6 +251,38 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     const {error} = await call('check_maps', args);
     typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
   }
+
+  // Pictures of maps. The bay has two stacked crates on the left, one on the right
+  // and the far doorway in the middle.
+  const bayView = {map: 'level', room: 'start/service-bay', view: 'inside'}, nearer = mapDocument('assemblies/start');
+  nearer.objects.find(({id}) => id === 'service-crate-east').at[1] += 100;
+  const [inside, twice, crate, back] = await Promise.all([call('preview_map', bayView), call('preview_map', bayView),
+    call('preview_map', {...bayView, source: {'assemblies/start': nearer}}), call('preview_map', {...bayView, turn: 2})]);
+  assert.match(inside.texts?.[0] ?? inside.error, /^start\/service-bay: [\d,]+ of the [\d,]+ vertices in level$/);
+  const {width, height, pixel} = read(inside.pictures[0]), cargo = ([r, g, b]) => r > g && g > 2 * b;
+  assert.deepEqual([width, height], [1200, 600]);
+  for (const [x, y] of [[430, 290], [430, 370], [890, 420]]) assert.ok(cargo(pixel(x, y)), `a crate at ${x},${y}: ${pixel(x, y)}`);
+  const [open, wall] = [pixel(600, 290), pixel(740, 290)];
+  assert.ok(open.every((v, k) => 2 * v < wall[k]), 'the doorway is dark between lit walls');
+  assert.ok(inside.pictures[0].equals(twice.pictures[0]), 'the same picture every time');
+  assert.ok(!inside.pictures[0].equals(crate.pictures[0]), 'a moved crate shows');
+  assert.ok(!cargo(read(crate.pictures[0]).pixel(960, 490)) && cargo(pixel(960, 490)), 'it leaves its old place');
+  assert.ok(!inside.pictures[0].equals(back.pictures[0]), 'turn looks the other way');
+  // The generators are built by now.
+  for (const map of mapIds) {
+    const began = performance.now(), {texts, pictures, error} = await call('preview_map', {map});
+    assert.match(texts?.[0] ?? error, new RegExp(`^${map}: [\\d,]+ vertices$`));
+    assert.ok(read(pictures[0]).width > 300);
+    assert.ok(performance.now() - began < 5000, `${map} took ${performance.now() - began} ms`);
+  }
+  for (const [args, message] of [
+    [{map: 'levle'}, `map: unknown "levle", must be one of ${mapIds.join(', ')}`],
+    [{map: 'breach', room: 'service-bay'}, 'room: unknown "service-bay", must be one of start/corridor, start/service-bay, start/passage-a, start/passage-b, start/first-bay'],
+    [{map: 'level', view: 'inside'}, 'view: inside needs room'],
+    [{map: 'level', room: 'start/corridor', turn: 1}, 'turn: needs view inside'],
+    [{...bayView, turn: 4}, 'turn: is 4, must be 0 to 3'],
+    [{map: 'level', source: {'assemblies/start': nowhere}}, lost.error],
+  ]) assert.equal((await call('preview_map', args)).error, message);
   assert.deepEqual([build(), wasm()], shippedMaps, 'a tried map reaches no build');
   assert.deepEqual(readdirSync(join(cwd, 'target')).filter(name => name.startsWith('map-source')), [], 'no tried source is kept');
   assert.deepEqual(snapshot(cwd), before, 'no tool writes outside target/');
@@ -301,6 +333,49 @@ test('previews hold the texels and vertices that the page generates', async () =
     assert.equal(page.weapon_generate(slot), count);
     assert.ok(pageBytes(page.weapon_ptr(), count * 28).equals(Buffer.from(vertices.buffer)), weapon);
   }
+});
+
+// The page adds what rooms.rs makes for it alone: the lift's slab, the door with
+// its status lamp, and the pickups. Everything else is in the listing's records.
+test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
+  const page = drive(new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports);
+  const count = page.init(64), stride = layout.VERTEX_STRIDE;
+  const own = new Float32Array(page.memory.buffer, page.ptr(layout.PTR_VERTICES), count * stride).slice();
+  const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
+  const listing = readFileSync(join(compileMaps().out_dir, 'level.txt'), 'utf8');
+  const mesh = preview.previewMap(mapRecords(listing).flat());
+  assert.equal(mesh.stride, stride);
+  // The page numbers its lamps' diffusers (layer 4) from 16.
+  for (let i = stride - 1; i < own.length; i += stride) if (own[i] > 15) own[i] = 4;
+  const triangles = ({buffer}) => Array.from({length: buffer.byteLength / stride / 12}, (_, i) => Buffer.from(buffer, i * stride * 12, stride * 12).toString('latin1'));
+  const left = new Map();
+  for (const t of triangles(own)) left.set(t, (left.get(t) ?? 0) + 1);
+  for (const t of triangles(mesh.vertices)) {
+    assert.ok(left.get(t) > 0, 'a triangle that the page does not draw');
+    left.set(t, left.get(t) - 1);
+  }
+  const extra = [...left].flatMap(([t, n]) => Array(n).fill(Buffer.from(t, 'latin1').readFloatLE(stride * 4 - 4)));
+  // Slabs of the lift (6) and the door (8), its status lamp (10), a boost (12) and health (13).
+  assert.deepEqual([...new Set(extra)].sort((a, b) => a - b), [6, 8, 10, 12, 13]);
+  assert.equal(mesh.count + 3 * extra.length, count);
+
+  // Refused records leave the next call working.
+  for (const [records, status] of [[[], -1], [Array(16).fill(0), -1], [[7, ...Array(16).fill(0)], -3],
+    [[0, 0, 0, 0, 0, 9, 9, 9, 9999, 0, 0, 9, 1, 1, 1, 0, -1], -8]]) assert.throws(() => preview.previewMap(records), {status});
+  assert.equal(preview.previewMap(mapRecords(listing).flat()).count, mesh.count);
+
+  // The start is marked where the page puts the player, and where a map that
+  // extends the level moves it.
+  page.draw();
+  const eye = new Float32Array(page.memory.buffer, page.ptr(layout.PTR_FRAME) + layout.FRAME_EYE_START * 4, 3);
+  const mark = (args, corner, size) => {
+    const {width, height, pixel} = read(previewMap(args).picture), scale = Math.min(100, 1368 / Math.max(...size));
+    const [x, y] = [args.at[0] - corner[0], corner[1] - args.at[1]].map(v => Math.round(v * scale + 16));
+    assert.ok(x < width && y < height);
+    return pixel(x, y);
+  };
+  assert.deepEqual(mark({map: 'level', room: 'start/corridor', at: [eye[0], -eye[2]]}, [-6.2, 12.4], [12.4, 24.6]), MARKS.start);
+  assert.deepEqual(mark({map: 'walker', room: 'terminal/fork', at: [1.5, 32]}, [-3.2, 36.7], [6.4, 6.4]), MARKS.start);
 });
 
 test('the operator list has every operator and limit in Rust', () => {

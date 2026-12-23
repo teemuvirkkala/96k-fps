@@ -29,6 +29,8 @@ function shortened(sections, room) {
   return sections.map(({name}) => texts.get(name));
 }
 
+const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too'};
+
 const TOOLS = {
   list_operators: {
     description: 'The material operators with their inputs, parameters and limits, how rows are written, and the layers. Read it before writing a material.',
@@ -70,11 +72,28 @@ const TOOLS = {
       return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes for the recipe of ${weapons.join(', ')} together`), image(picture)];
     },
   },
+  preview_map: {
+    description: 'Compiles the maps and returns a picture of one, or of one room, with the number of vertices drawn. From above it names the rooms and marks the start, the doors and the lift. ' +
+      'Shows shape and placement in a flat colour per material, not the game\'s textures or light. Leaves out door slabs, pickups and enemies. Changes no file. Fields: assets/maps/README.md.',
+    properties: {
+      map: {type: 'string', description: 'The map\'s id, such as "level"'},
+      room: {type: 'string', description: 'Show only this room, such as "start/service-bay"'},
+      view: {type: 'string', enum: ['above', 'inside'], description: '"above", the default, has north up and no ceilings. "inside" needs room and looks across it at eye height, from the middle of the side behind'},
+      turn: {type: 'integer', minimum: 0, maximum: 3, description: 'For "inside", which way to look in quarter turns counterclockwise: 0 north (+Y), the default, 1 west, 2 south, 3 east'},
+      source: MAP_SOURCE,
+    },
+    required: ['map'],
+    async run(args) {
+      const {previewMap} = await import('./preview.mjs');
+      const {count, drawn, picture} = previewMap(args);
+      return [text(args.room === undefined ? `${args.map}: ${number(count)} vertices` : `${args.room}: ${number(drawn)} of the ${number(count)} vertices in ${args.map}`), image(picture)];
+    },
+  },
   check_maps: {
     description: 'Compiles and validates every map in assets/maps. Returns what each map uses of the runtime\'s limits, or the compiler\'s errors with file and field. ' +
       'Give changed documents in source to try them. Changes no file. Fields: assets/maps/README.md.',
     properties: {
-      source: {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too'},
+      source: MAP_SOURCE,
       map: {type: 'string', description: 'Report only this map, such as "level". An error in any map is still reported'},
       sections: {type: 'array', items: {type: 'string', enum: Object.keys(SECTIONS)}, description: 'Parts of the map\'s listing to show too: rooms with their connections, lights with what they reach, the routes checked on foot, and the theme details skipped for lack of room. Needs map. A reply stays under 10 KB'},
     },
