@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.53.0-alpha
+
+- The wall plates are JSON alone, so their ribs, hatch, bolts, braces and frames can change without touching Rust (#269, [ADR-0099](docs/adr/0099-wall-relief-from-rows.md)). The tall and the full plates have their own files, and the new operators `rect` and `disc` replace `relief`.
+- The plates look the same. No colour differs by more than 8 of 255, and slopes differ by 0.4 of 255 at most on average. The largest difference is where the braces cross, a few texels wide.
+- The three wall layers take as long to make as before in Node, 148 ms at 512². Phones are not measured.
+- The page shrinks by 37 bytes to 71,554.
+
 ## 0.52.9-alpha
 
 - A material's value can be blurred, for soft shadows and grime out of focus (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.

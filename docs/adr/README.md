@@ -22,7 +22,7 @@
 | [ADR-0018](0018-mesh-recipes.md) | Share wall assemblies as validated mesh recipes | Superseded by ADR-0085 |
 | [ADR-0019](0019-mesh-prefabs.md) | Expand flat mesh prefabs during world construction | Superseded by ADR-0085 |
 | [ADR-0020](0020-room-sections.md) | Compile room sections to direct Rust calls | Superseded by ADR-0085 |
-| [ADR-0021](0021-wall-relief.md) | Compose wall relief before generating normals | Accepted |
+| [ADR-0021](0021-wall-relief.md) | Compose wall relief before generating normals | Superseded by ADR-0099 |
 | [ADR-0022](0022-shared-profiles.md) | Share elliptical profiles between world and rifle meshes | Accepted |
 | [ADR-0023](0023-weapon-recipes.md) | Sample weapon tracks and synthesize finite cues | Accepted |
 | [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Superseded by ADR-0085 |
@@ -88,8 +88,8 @@
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
-| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 5 begun by ADR-0097, weapons join it in ADR-0098 |
-| [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted |
+| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done in ADR-0099, step 5 begun by ADR-0097, weapons join it in ADR-0098 |
+| [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted; `relief` replaced by ADR-0099 |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype, recipes amended by ADR-0097; not checked on a real phone |
 | [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; confirmed on a phone by ADR-0096 |
@@ -100,6 +100,7 @@
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 | [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
 | [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder proposed, not checked on a real phone |
+| [ADR-0099](0099-wall-relief-from-rows.md) | Build the wall relief from ordinary rows | Accepted; not checked on a real phone |
 
 ## Rules
 

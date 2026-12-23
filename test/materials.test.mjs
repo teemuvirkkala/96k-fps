@@ -27,12 +27,11 @@ test('the light panel compiles to the bytes it had in Rust', () => {
     3, 0, 1, 1, 14, 18, 0, 0, 8, 0, 40, 42, 46, 255, 255, 255, 12, 0, 7, 1, 0, 0, 16, 11, 1, 13, 0, 12, 0]);
 });
 
-test('the page has every material in layer order, and the walls share one', () => {
+test('the page has every material in layer order', () => {
   const layers = readCatalog().flatMap((id, layer) => id ? [layer] : []);
-  assert.deepEqual(layers, [0, 1, 2, 3, 4, 5, 7]);
+  assert.deepEqual(layers, [0, 1, 2, 3, 4, 5, 7, 8, 9]);
   assert.deepEqual(compileMaterials(), Buffer.concat(layers.map(layer => shippedMaterial(layer).bytes)));
   assert.ok(readFileSync('dist/game.wasm').includes(compileMaterials()));
-  for (const layer of [8, 9]) assert.equal(shippedMaterial(layer).id, 'wall-panels');
   assert.equal(shippedMaterial(6), undefined);
 });
 
@@ -43,10 +42,10 @@ test('a value takes the lowest register that is free', () => {
   // One value read twice frees one register, and an unused one none for later.
   assert.deepEqual(compile(dots('a'), add('b', 'a', 'a'), dots('unused'), dots('c'), add('d', 'b', 'c'), normal('d')),
     [16, 0, 4, 4, 0, 0, 0, 16, 1, 4, 16, 1, 4, 4, 0, 0, 1, 13, 0, 12, 0]);
-  // to and relief write over their input, also when a lower register is free.
+  // to writes over its input, also when a lower register is free.
   assert.deepEqual(compile(dots('a'), dots('b'), {op: 'shade', in: 'a'}, dots('m'), {op: 'shade', in: 'm'},
-    {id: 'c', op: 'to', in: 'b', mask: 'b', roughness: 1}, {id: 'd', op: 'relief', in: 'c', border: 12}, normal('d')),
-  [16, 0, 4, 16, 1, 4, 10, 0, 16, 0, 4, 10, 0, 17, 1, 1, 0, 18, 1, 12, 13, 1, 12, 0]);
+    {id: 'c', op: 'to', in: 'b', mask: 'b', roughness: 1}, normal('c')),
+  [16, 0, 4, 16, 1, 4, 10, 0, 16, 0, 4, 10, 0, 17, 1, 1, 0, 13, 1, 12, 0]);
   // Eight values at once fit.
   const eight = [...'abcdefgh'], sums = eight.slice(1).map((id, i) => add('s' + i, i ? 's' + (i - 1) : 'a', id));
   assert.equal(compile(...eight.map(dots), ...sums, normal('s6')).length, 8 * 3 + 7 * 4 + 3 + 1);
@@ -106,7 +105,7 @@ test('mistakes name the row and the field', () => {
     [[normal('constructor')], 'rows[0] normal: in is "constructor", which no row makes'],
     [[dots('a'), add('c', 'a', 'b'), dots('b')], 'rows[1] add: b is "b", which does not exist before rows[2]'],
     [[add('a', 'a', 'a')], 'rows[0] add: a is "a", which does not exist before rows[0]'],
-    [[dots('a'), {id: 'b', op: 'relief', in: 'a', border: 12}, normal('a')], 'rows[2] normal: in is "a", which rows[1] changed into "b"'],
+    [[dots('a'), {id: 'b', op: 'to', in: 'a', mask: 'a', roughness: 1}, normal('a')], 'rows[2] normal: in is "a", which rows[1] changed into "b"'],
     [[...nine, ...[...'abcdefghi'].map(id => normal(id))],
       'rows[8] dots: "i" is live value 9, the limit is 8. Still needed: a, b, c, d, e, f, g, h'],
     // Numbers.
@@ -145,5 +144,5 @@ test('mistakes in a file name it, and stop the build', t => {
   rmSync(panel);
   assert.equal(run().stderr, 'assets/materials/light-panel.json: does not exist\n');
   writeFileSync(join(cwd, 'assets/materials/catalog.json'), '{"version":1,"layers":["deck"]}');
-  assert.equal(run().stderr, 'assets/materials/catalog.json: layers must be 8 ids, with null for layer 6\n');
+  assert.equal(run().stderr, 'assets/materials/catalog.json: layers must be 10 ids, with null for layer 6\n');
 });

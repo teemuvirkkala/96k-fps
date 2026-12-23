@@ -97,7 +97,7 @@ test('every candidate is a valid program, and a refused one never runs', () => {
     rows = i % 50 ? next : deck;
   }
   assert.ok(ran > 500 && refused > 0, `${ran} ran, ${refused} refused`);
-  assert.ok(ops.has('cells') && ops.has('stripe') && ops.has('mix') && !ops.has('relief'));
+  assert.ok(ops.has('cells') && ops.has('stripe') && ops.has('mix') && ops.has('rect') && ops.has('blur'));
 
   // search() itself: what compile() refuses is counted and not measured.
   const measured = [];

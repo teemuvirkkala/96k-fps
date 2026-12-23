@@ -29,9 +29,10 @@ pub(super) const METAL: u8 = 14;
 pub(super) const STRIPE: u8 = 15;
 pub(super) const DOTS: u8 = 16;
 pub(super) const TO: u8 = 17;
-const RELIEF: u8 = 18; // height register, border inset in recipe units
+pub(super) const RECT: u8 = 18;
 pub(super) const WARP: u8 = 19; // moves the coordinates that the pattern after it reads
 pub(super) const BLUR: u8 = 20;
+pub(super) const DISC: u8 = 21;
 
 // Bytes for the tests' programs, as tools/operators.mjs converts them: SB scale in
 // 1/8 steps, bias in 1/32 steps, and the gloss byte for perceptual roughness r.
@@ -191,7 +192,7 @@ fn mn2(a: f32, b: f32) -> f32 {
     if a < b { a } else { b }
 }
 
-pub(super) const PARAM_COUNT: [u8; 21] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3];
+pub(super) const PARAM_COUNT: [u8; 22] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 6, 3, 3, 5];
 
 // One bit per operator in a run of programs, for USED.
 const fn operators(programs: &[u8]) -> u32 {
@@ -230,75 +231,35 @@ pub(super) const fn used(op: u8) -> bool {
     USED & 1 << op != 0
 }
 
-// Signed distance into a shape, with a two-unit bevel.
-fn band(d: f32) -> f32 {
-    sat(0.5 * d)
-}
-
-fn ridge(distance: f32, centre: f32, half_width: f32) -> f32 {
-    band(half_width - ab(distance - centre))
-}
-
-// Each mask carries its height and tone strengths. Combine heights before
-// adding to the field, and apply the resulting tone only once.
-fn inset(h: &mut f32, recess: [f32; 3], raised: [f32; 3]) -> f32 {
-    let [base, depth, dark] = recess;
-    let [top, rise, light] = raised;
-    *h += rise * top - depth * base;
-    1. - dark * base + light * top
-}
-
-// Sculpt the seven faces in the existing wall layers before differentiating
-// the height field. Coordinates are in recipe units (128 per metre).
-fn relief(m: usize, border: f32, x: f32, y: f32, h: &mut f32, colour: &mut [f32; 3]) {
-    let width = if m == 9 { 256. } else { 128. };
-    let height = if m == 1 { 128. } else { 256. };
-    let u = fra(x / width) * width;
-    let v = fra(y / height) * height;
-    let dx = mn(u, width - u);
-    let dy = mn(v, height - v);
-    let edge = mn(dx, dy);
-    let inside = sat((edge - CENTRE as f32) / (CENTRE_BEVEL + 1) as f32);
-    let tone;
-    if m == 9 {
-        // Diagonal stiffeners meet the inside of the perimeter frame.
-        let brace = inside * ridge(dx, dy, 9.);
-        *h += 0.42 * brace;
-        tone = 1. - 0.28 * (inside - brace);
-    } else if m == 8 {
-        if x < 128. {
-            // Five vertical ribs on the tall plate.
-            let rib = inside * ridge(fra(u / 16.) * 16., 8., 4.);
-            *h = lerp(*h, 1.2, rib);
-            tone = 1. + 0.18 * rib;
-        } else {
-            // A vertical pull across a recessed pocket on the hatch.
-            let a = ab(u - 92.);
-            let b = ab(v - 128.);
-            let pocket = band(mn(9. - a, 25. - b));
-            let handle = band(mn(4. - a, 21. - b));
-            tone = inset(h, [pocket, 0.48, 0.72], [handle, 0.95, 0.89]);
-        }
-    } else if y >= 128. {
-        // Deep recess on the left, shallow painted plate on the right.
-        let (depth, dark) = if x < 128. { (0.7, 0.26) } else { (0.32, 0.) };
-        tone = inset(h, [inside, depth, dark], [0.; 3]);
-    } else if x < 128. {
-        // Four bolt heads seated in dark circular sockets around the vent.
-        let a = dx - border;
-        let b = dy - border;
-        let radius = sqr(a * a + b * b);
-        let socket = band(7. - radius);
-        let bolt = band(4.5 - radius);
-        tone = inset(h, [socket, 0.25, 0.7], [bolt, 0.65, 0.92]);
-    } else {
-        // A second raised frame separated from the centre by a channel.
-        let frame = ridge(edge, border, 5.);
-        *h += 0.36 * frame;
-        tone = 1. - 0.32 * ridge(edge, border + 6., 4.);
+// The scalar form of shape_row().
+#[cfg(test)]
+pub(super) fn shape(x: f32, y: f32, p: &[u8; 7], disc: bool) -> f32 {
+    let away = |v: f32, centre: u8| ab(fra(v - centre as f32 / RECIPE_SIZE + 0.5) - 0.5) * RECIPE_SIZE;
+    let (dx, dy) = (away(x, p[0]), away(y, p[1]));
+    if disc {
+        return sat((p[2] as f32 / 2.0 - sqr(dx * dx + dy * dy)) / (p[3] as i32 + 1) as f32);
     }
-    for channel in colour {
-        *channel *= tone;
+    sat(mn(p[2] as f32 / 2.0 - dx, p[3] as f32 / 2.0 - dy) / (p[4] as i32 + 1) as f32)
+}
+
+// A rectangle, or a disc, for every texel of one row at height y: 1 inside,
+// falling to 0 at the outline over bevel + 1. p: the op's bytes after the
+// destination register, in recipe units: the centre, the size, the bevel.
+fn shape_row(out: &mut [f32], xs: &[f32], y: f32, p: &[u8; 7], disc: bool) {
+    // From the centre, the short way around the tile.
+    let away = |v: f32, centre: u8| ab(fra(v - centre as f32 / RECIPE_SIZE + 0.5) - 0.5) * RECIPE_SIZE;
+    let (height, bevel) = if disc { (p[2], p[3]) } else { (p[3], p[4]) };
+    let (half, dy) = (p[2] as f32 / 2.0, away(y, p[1]));
+    let ey = height as f32 / 2.0 - dy;
+    // Most rows miss it.
+    if ey <= 0.0 {
+        out.fill(0.0);
+        return;
+    }
+    for (out, &x) in out.iter_mut().zip(xs) {
+        let dx = away(x, p[0]);
+        let e = if disc { half - sqr(dx * dx + dy * dy) } else { mn2(half - dx, ey) };
+        *out = clamp01(e / (bevel as i32 + 1) as f32);
     }
 }
 
@@ -464,7 +425,7 @@ impl Materials {
     // it. run() writes every byte of the slot (each recipe ends with NORMAL)
     // and every register before reading it, so neither earlier layers nor
     // register contents reach the result: single_layers_match_generate
-    // checks this over junk. The three wall layers run one program: whichever
+    // checks this over junk. The three wall programs share their noise: whichever
     // comes first at this side computes the NOISE planes, the others copy them.
     pub(super) fn single(&mut self, m: usize) {
         self.memo_on = m >= 8 || m == 1;
@@ -532,12 +493,6 @@ impl Materials {
             for k in 0..8 {
                 a[k] = *bytes.get(pc + 1 + k).unwrap_or(&0);
             }
-            // Only the 2 by 2 panel masks change. Keep the grime gradient,
-            // edge widths and slot pitch in the original 2 m texture space.
-            if m >= 8 && op == BRICK && a[1] == 2 && a[2] == 2 {
-                a[1] = if m == 8 { 2 } else { 1 };
-                a[2] = 1;
-            }
             let r = |k: usize| plane(a[k] as usize & 7); // register operand
             let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
             // SAFETY: allocate() reserved 8 planes of tp texels; r() masks the
@@ -570,9 +525,10 @@ impl Materials {
                 CELLS if used(CELLS) => unsafe {
                     each(xs, rows, row, bent, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32)))
                 },
-                // Keep the vent mask on square plates only.
-                BRICK if used(BRICK) && m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
                 BRICK if used(BRICK) => unsafe { lines(d, xs, rows, row, bent, |out, xs, y| brick_row(out, xs, y, p)) },
+                RECT | DISC if used(RECT) || used(DISC) => unsafe {
+                    lines(d, xs, rows, row, bent, |out, xs, y| shape_row(out, xs, y, p, op == DISC))
+                },
                 BLUR if used(BLUR) => {
                     let radius = a[2] as usize * ts / RECIPE_SIZE as usize;
                     // SAFETY: as at(); the source may be d itself. Rows, then columns.
@@ -624,10 +580,6 @@ impl Materials {
                 GLOSS if used(GLOSS) => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 EMIT if used(EMIT) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 METAL if used(METAL) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
-                RELIEF if used(RELIEF) => unsafe {
-                    // relief changes texel i only.
-                    each(xs, rows, row, None, |i, x, y| relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, &mut *d.add(i), &mut col[i]))
-                },
                 NORMAL if used(NORMAL) => {
                     // A texel step shrinks as resolution rises. Keep the same slope per tile.
                     let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
@@ -692,11 +644,6 @@ impl Materials {
         }
     }
 }
-
-// The raised centre of a wall panel, for relief(). assets/materials/wall-panels.json
-// has the same inset and bevel, which material_programs checks.
-const CENTRE: u8 = 21;
-const CENTRE_BEVEL: u8 = 2;
 
 // Material programs, compiled from assets/materials by tools/compile-materials.mjs.
 pub(super) static MATERIALS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/materials.bin"));
@@ -765,12 +712,6 @@ impl Materials {
             for k in 0..8 {
                 a[k] = *bytes.get(pc + 1 + k).unwrap_or(&0);
             }
-            // Only the 2 by 2 panel masks change. Keep the grime gradient,
-            // edge widths and slot pitch in the original 2 m texture space.
-            if m >= 8 && op == BRICK && a[1] == 2 && a[2] == 2 {
-                a[1] = if m == 8 { 2 } else { 1 };
-                a[2] = 1;
-            }
             let r = |k: usize| a[k] as usize & 7; // register operand
             let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
@@ -795,16 +736,15 @@ impl Materials {
             for i in 0..tp {
                 let (px, py) = (i % ts, i / ts);
                 let (mut x, mut y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
-                if let Some((u, v, amount)) = bent.filter(|_| op != RELIEF) {
+                if let Some((u, v, amount)) = bent {
                     (x, y) = (moved(x, reg[u][i], amount), moved(y, reg[v][i], amount));
                 }
                 let c = &mut self.col[0][i];
                 match op {
                     NOISE => reg[d][i] = noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
                     CELLS => reg[d][i] = cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
-                    // Keep the vent mask on square plates only.
-                    BRICK if m >= 8 && p[5] != 0 && p[1] == 1 => reg[d][i] = 0.,
                     BRICK => reg[d][i] = brick(x, y, p),
+                    RECT | DISC => reg[d][i] = shape(x, y, p, op == DISC),
                     ADD => reg[d][i] = reg[r1][i] + reg[r2][i],
                     MUL => reg[d][i] = reg[r1][i] * reg[r2][i],
                     MIX => reg[d][i] = lerp(reg[r1][i], reg[r2][i], reg[r3][i]),
@@ -834,9 +774,6 @@ impl Materials {
                     GLOSS => alb[i][3] = (sat(reg[d][i]) * 255.0) as u8,
                     EMIT => nrm[i][3] = (sat(reg[d][i]) * 255.0) as u8,
                     METAL => nrm[i][2] = (sat(reg[d][i]) * 255.0) as u8,
-                    RELIEF => {
-                        relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, &mut reg[d][i], c)
-                    }
                     NORMAL => {
                         // A texel step shrinks as resolution rises. Keep the same slope per tile.
                         let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;

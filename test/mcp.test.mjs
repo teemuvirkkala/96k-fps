@@ -148,7 +148,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[8].texts[0], /\nassets\/materials\/wall-panels\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[8].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -476,11 +476,9 @@ test('the operator list has every operator and limit in Rust', () => {
   const counts = JSON.parse(/PARAM_COUNT: \[u8; \d+\] = (\[[^\]]+\])/.exec(source)[1]);
   // A warp is a field of a row, and an instruction of its own in Rust.
   const all = Object.entries({...OPERATORS, warp: WARP}).sort(([, a], [, b]) => a.code - b.code);
-  // Rust's other u8 constants are panel widths, listed after the operators.
-  const operators = codes.slice(0, counts.length);
-  assert.deepEqual(operators.map(([, code]) => code), counts.map((_, code) => code));
+  assert.deepEqual(codes.map(([, code]) => code), counts.map((_, code) => code));
   assert.deepEqual(all.map(([name, {code, operands}]) => [name.toUpperCase(), code, operands.length]),
-    operators.slice(1).map(([name, code]) => [name, code, counts[code]]));
+    codes.slice(1).map(([name, code]) => [name, code, counts[code]]));
 
   // Rust refuses exactly the values outside the listed limits.
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));

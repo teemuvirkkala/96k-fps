@@ -2,7 +2,7 @@ use super::*;
 
 // Consume exactly one program. Never rely on the runtime's zero padding
 // or register masking when checking authored data.
-fn scan(mut bytes: &[u8], wall: bool) -> Option<&[u8]> {
+fn scan(mut bytes: &[u8]) -> Option<&[u8]> {
     loop {
         let (&op, rest) = bytes.split_first()?;
         let n = *PARAM_COUNT.get(op as usize)? as usize;
@@ -13,15 +13,14 @@ fn scan(mut bytes: &[u8], wall: bool) -> Option<&[u8]> {
             ADD | MUL => 3,
             SB | PAINT | TO => 2,
             BLUR => 2,
-            WARP if matches!(tail, [NOISE | CELLS | BRICK | STRIPE | DOTS, ..]) => 2,
+            WARP if matches!(tail, [NOISE | CELLS | BRICK | STRIPE | DOTS | RECT | DISC, ..]) => 2,
             NOISE if a[1] > 0 && (1..=30).contains(&a[2])
                 && (a[1] as i64) << a[2] <= i32::MAX as i64 => 1,
             CELLS if a[1] > 0 && a[2] <= 2 => 1,
             BRICK if a[1] > 0 && a[2] > 0 && a[6] <= 1 => 1,
             STRIPE if a[1] != 0 || a[2] != 0 => 1,
             DOTS if a[1] > 0 => 1,
-            RELIEF if wall && (7..=54).contains(&a[1])
-                && tail.starts_with(&[NORMAL, a[0]]) => 1,
+            RECT | DISC if a[3] > 0 => 1,
             COLOR | SHADE | GLOSS | EMIT | NORMAL | METAL => 1,
             _ => return None,
         };
@@ -164,6 +163,40 @@ fn row_bricks_match_scalar_bricks() {
     }
 }
 
+#[test]
+fn row_shapes_match_scalar_shapes() {
+    let xs: Vec<f32> = (0..96).map(|px| (px as f32 + 0.5) / 96.0).collect();
+    let mut out = [0.0; 96];
+    for (disc, p) in [(false, [64, 64, 86, 86, 2, 0, 0]), (false, [250, 3, 255, 40, 0, 0, 0]), (false, [0, 128, 9, 255, 255, 0, 0]),
+                      (true, [12, 116, 16, 7, 0, 0, 0]), (true, [255, 0, 200, 0, 0, 0, 0]), (true, [128, 250, 255, 255, 0, 0, 0])] {
+        for py in 0..96 {
+            let y = (py as f32 + 0.5) / 96.0;
+            shape_row(&mut out, &xs, y, &p, disc);
+            for (px, &x) in xs.iter().enumerate() {
+                assert_eq!(out[px].to_bits(), shape(x, y, &p, disc).to_bits(), "{p:?} at {px}, {py}");
+            }
+        }
+    }
+}
+
+// Sizes and bevels in recipe units, and shapes that go on across the edges.
+#[test]
+fn shapes_have_their_size() {
+    let area = |v: &[f32]| v.iter().filter(|&&v| v > 0.0).count();
+    let at = |v: &[f32], x: usize, y: usize| v[y * 256 + x];
+    let rect = register(256, 2, &[&[RECT, 2, 100, 50, 40, 20, 3]]);
+    assert_eq!(area(&rect), 40 * 20);
+    // The bevel is four units: an eighth, three eighths and so on at the texels' centres.
+    assert_eq!([79, 80, 81, 83, 84, 100, 119, 120].map(|x| at(&rect, x, 50)), [0.0, 0.125, 0.375, 0.875, 1.0, 1.0, 0.125, 0.0]);
+    let corner = register(256, 2, &[&[RECT, 2, 0, 0, 40, 20, 3]]);
+    assert!((0..256 * 256).all(|i| corner[i] == rect[((i / 256 + 50) % 256) * 256 + (i + 100) % 256]));
+
+    let disc = register(256, 2, &[&[DISC, 2, 0, 200, 60, 29]]);
+    assert!((area(&disc) as f32 - PI * 900.0).abs() < 40.0);
+    // A cone: 1 at the centre, 0 at the outline.
+    assert!(at(&disc, 0, 200) > 0.95 && (at(&disc, 241, 200) - 0.5).abs() < 0.03 && at(&disc, 31, 200) == 0.0);
+}
+
 // In-place and repeated operands, normals that wrap across both edges of
 // odd sizes, and random programs of every instruction.
 #[test]
@@ -179,7 +212,7 @@ fn aliased_operands_match_reference() {
           BRICK, 6, 2, 1, 0, 0, 0, 1, SB, 6, 6, S(-2.625), B(2.28125), SB, 7, 3, S(1.0), B(0.0), SB, 3, 7, S(1.0), B(0.0),
           NOISE, 2, 8, 2, 5, SB, 2, 10, S(4.0), B(0.0), MUL, 2, 2, 3, NORMAL, 2, 30, END],
         &[BRICK, 0, 2, 2, 3, 2, 0, 0, BRICK, 1, 2, 2, 2, 5, 0, 1, CELLS, 2, 5, 1, 4,
-          CELLS, 2, 3, 2, 5, RELIEF, 0, 12, NORMAL, 0, 20, END],
+          CELLS, 2, 3, 2, 5, RECT, 3, 250, 3, 90, 30, 9, DISC, 4, 128, 8, 60, 0, ADD, 0, 3, 4, NORMAL, 0, 20, END],
     ];
     let mut rng = 0x2545_f491u32;
     let mut next = move || {
@@ -201,7 +234,6 @@ fn aliased_operands_match_reference() {
                 BRICK => (a[1], a[2], a[6]) = (1 + a[1] % 4, 1 + a[2] % 4, a[6] % 2),
                 DOTS => a[1] = 1 + a[1] % 32,
                 STRIPE if a[1] == 0 && a[2] == 0 => a[1] = 1,
-                RELIEF => a[1] = 7 + a[1] % 48,
                 BLUR => a[2] %= 20,
                 _ => {}
             }
@@ -220,8 +252,8 @@ fn aliased_operands_match_reference() {
 }
 
 // One row of each pattern, into register 2.
-const PATTERNS: [&[u8]; 6] = [&[NOISE, 2, 5, 3, 9], &[CELLS, 2, 6, 1, 4], &[BRICK, 2, 3, 4, 2, 5, 128, 0],
-    &[BRICK, 2, 3, 4, 0, 0, 128, 1], &[STRIPE, 2, 3, 254], &[DOTS, 2, 7]];
+const PATTERNS: [&[u8]; 8] = [&[NOISE, 2, 5, 3, 9], &[CELLS, 2, 6, 1, 4], &[BRICK, 2, 3, 4, 2, 5, 128, 0],
+    &[BRICK, 2, 3, 4, 0, 0, 128, 1], &[STRIPE, 2, 3, 254], &[DOTS, 2, 7], &[RECT, 2, 250, 90, 70, 200, 30], &[DISC, 2, 8, 120, 90, 60]];
 const DRIFT: [u8; 10] = [NOISE, 0, 4, 2, 11, NOISE, 1, 3, 2, 12];
 
 // The values that a program leaves in a register.
@@ -278,7 +310,7 @@ fn a_warp_moves_what_the_next_pattern_reads() {
 fn warped_patterns_tile() {
     // As far as a warp goes, both ways.
     for amount in [128, 127, 25] {
-        for pattern in [&PATTERNS[0], &PATTERNS[1], &PATTERNS[2], &PATTERNS[5]] {
+        for pattern in [&PATTERNS[0], &PATTERNS[1], &PATTERNS[2], &PATTERNS[5], &PATTERNS[6], &PATTERNS[7]] {
             let (inside, across) = steps(&register(256, 2, &[&DRIFT, &[WARP, 0, 1, amount], pattern]), 256);
             assert!(inside > 0.02 && across <= inside, "{pattern:?} by {amount}: {across} across, {inside} inside");
         }
@@ -347,15 +379,9 @@ fn warped_noise_is_not_shared() {
 #[test]
 fn material_programs() {
     let mut bytes = MATERIALS;
-    for layer in [0, 1, 2, 3, 4, 5, 7] {
-        let rest = scan(bytes, layer == 1).unwrap();
-        if layer == 1 {
-            // relief() sculpts the layout that the panels' own masks draw.
-            let program = &bytes[..bytes.len() - rest.len()];
-            assert!(matches!(program, [.., RELIEF, a, 12, NORMAL, b, 20, END] if a == b));
-            let centre = [2, 2, CENTRE, CENTRE_BEVEL, 0, 0];
-            assert!(program.windows(8).any(|w| w[0] == BRICK && w[2..] == centre));
-        }
+    for layer in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
+        let rest = scan(bytes).unwrap();
+        assert_eq!(crate::material_program(layer), &bytes[..bytes.len() - rest.len()]);
         bytes = rest;
     }
     assert!(bytes.is_empty());
@@ -375,7 +401,7 @@ fn used_operators() {
     let independent = |mut bytes: &[u8]| {
         let mut mask = 0u32;
         while !bytes.is_empty() {
-            let next = scan(bytes, true).unwrap();
+            let next = scan(bytes).unwrap();
             let mut program = &bytes[..bytes.len() - next.len()];
             while let [op, rest @ ..] = program {
                 mask |= 1 << op;
@@ -399,32 +425,16 @@ fn used_operators() {
 }
 
 #[test]
-fn moved_border() {
-    let variant = [RELIEF, 6, 16, NORMAL, 6, 20, END];
-    assert_eq!(scan(&variant, true), Some(&[][..]));
-    assert!(scan(&variant, false).is_none());
-    for len in 0..variant.len() {
-        assert!(scan(&variant[..len], true).is_none());
-    }
-    for (x, rise, tone) in [(16., 0.65 - 0.25, 1. - 0.7 + 0.92), (144., 0.36, 1.)] {
-        let mut height = 0.;
-        let mut colour = [1.; 3];
-        relief(1, variant[2] as f32, x, 16., &mut height, &mut colour);
-        assert_eq!(height, rise);
-        assert_eq!(colour, [tone; 3]);
-    }
-}
-
-#[test]
 fn invalid_operands() {
     for bytes in [
         &[255, END][..],
         &[ADD, 0, 1, 8, END],
         &[BRICK, 0, 0, 1, 0, 0, 0, 0, END],
         &[NOISE, 0, 1, 255, 0, END],
-        &[RELIEF, 6, 55, NORMAL, 6, 20, END],
-        &[RELIEF, 6, 12, NORMAL, 5, 20, END],
+        &[RECT, 6, 1, 2, 0, 4, 5, END],
+        &[WARP, 0, 0, 9, SHADE, 0, END],
+        &[BLUR, 0, 1, END],
     ] {
-        assert!(scan(bytes, true).is_none());
+        assert!(scan(bytes).is_none());
     }
 }

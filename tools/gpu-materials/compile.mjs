@@ -5,7 +5,7 @@
 // so the shaders follow the recipe and cannot drift from it.
 //
 //   compile(bytes, {layer, side, strategy, intermediate}) -> {pass1, pass2, vertex, info}
-//   emulate(bytes, {layer, side}) -> {albedo, normals, height, colour, mean}
+//   emulate(bytes, {side}) -> {albedo, normals, height, colour, mean}
 //
 // Each instruction becomes straight-line code on float registers r0..r7 and
 // the colour c, evaluated per texel in Rust's operation order. Constants that
@@ -29,9 +29,9 @@
 //     neighbours too (no intermediate target).
 
 const END = 0, NOISE = 1, CELLS = 2, BRICK = 3, ADD = 4, MUL = 5, MIX = 6, SB = 7, COLOR = 8, PAINT = 9,
-  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RELIEF = 18, WARP = 19, BLUR = 20;
-export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RELIEF, WARP, BLUR};
-export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3, 3];
+  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RECT = 18, WARP = 19, BLUR = 20, DISC = 21;
+export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RECT, WARP, BLUR, DISC};
+export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 6, 3, 3, 5];
 const NAMES = Object.fromEntries(Object.entries(OPCODES).map(([k, v]) => [v, k]));
 const RECIPE_SIZE = 256;
 const f32 = Math.fround;
@@ -39,11 +39,9 @@ const i8 = (b) => b << 24 >> 24;
 
 // Decodes the program into instructions with the operand array a[0..8] that
 // run() builds (bytes past the end read as zeros). Throws on what the GPU
-// prototype does not cover: RELIEF (per-layer code), BLUR (other texels), the wall layers' memo
-// and panel tweaks (m >= 8, m == 1), registers read before any write (Rust
-// keeps them from the previous layer), and more than one NORMAL.
-export function decode(bytes, layer = 0) {
-  if (layer >= 8 || layer == 1) throw new Error(`layer ${layer} shares state with the other wall layers`);
+// prototype does not cover: BLUR (other texels), registers read before any
+// write (Rust keeps them from the previous layer), and more than one NORMAL.
+export function decode(bytes) {
   const ops = [];
   const written = new Set();
   const read = (r, pc) => {
@@ -53,7 +51,6 @@ export function decode(bytes, layer = 0) {
   while (bytes[pc] != END) {
     const op = bytes[pc];
     if (op >= PARAM_COUNT.length) throw new Error(`invalid opcode ${op} at byte ${pc}`);
-    if (op == RELIEF) throw new Error('RELIEF is not supported on the GPU prototype');
     if (op == BLUR) throw new Error('BLUR is not supported on the GPU prototype');
     if (pc + PARAM_COUNT[op] >= bytes.length) throw new Error(`truncated ${NAMES[op]} at byte ${pc}`);
     const a = Array.from({length: 8}, (_, k) => bytes[pc + 1 + k] ?? 0);
@@ -67,7 +64,7 @@ export function decode(bytes, layer = 0) {
     if ([COLOR, SHADE, GLOSS, EMIT, METAL, NORMAL].includes(op)) read(d, pc);
     if (op == NORMAL && ++normals > 1) throw new Error('only one NORMAL is supported');
     if (op == BRICK && (a[1] == 0 || a[2] == 0)) throw new Error('BRICK needs columns and rows');
-    if ([NOISE, ADD, MUL, MIX, SB, TO, CELLS, BRICK, STRIPE, DOTS].includes(op)) written.add(d);
+    if ([NOISE, ADD, MUL, MIX, SB, TO, CELLS, BRICK, STRIPE, DOTS, RECT, DISC].includes(op)) written.add(d);
     ops.push({op, name: NAMES[op], a, pc});
     pc += PARAM_COUNT[op] + 1;
   }
@@ -185,6 +182,16 @@ function statements(b, ops, {heightOnly = false} = {}) {
       case STRIPE: {
         const t = fra(b, b.add(b.mul(x, b.lit(i8(a[1]))), b.mul(y, b.lit(i8(a[2])))));
         out.push('{', b.decl('_t', t), b.set(d, b.mul(b.lit(2), b.min('_t', b.sub(b.lit(1), '_t')))), '}');
+        break;
+      }
+      case RECT: case DISC: {
+        // shape_row: the way from the centre, around the tile.
+        const [cx, cy, width, ...rest] = a.slice(1), [high, bevel] = op == DISC ? [width, rest[0]] : rest;
+        const away = (v, c) => b.mul(b.call('abs', b.sub(fra(b, b.add(b.sub(v, b.lit(c / RECIPE_SIZE)), b.lit(0.5))), b.lit(0.5))), b.lit(RECIPE_SIZE));
+        out.push('{', b.decl('_u', away(x, cx)), b.decl('_v', away(y, cy)));
+        const e = op == DISC ? b.sub(b.lit(width / 2), b.sqrt(b.add(b.mul('_u', '_u'), b.mul('_v', '_v')))) :
+          b.min(b.sub(b.lit(width / 2), '_u'), b.sub(b.lit(high / 2), '_v'));
+        out.push(b.set(d, b.clamp(b.div(e, bevel + 1))), '}');
         break;
       }
       case NOISE: out.push(b.set(d, b.call('noise', x, y, String(a[1]), String(a[2]), b.u(a[3])))); break;
@@ -397,7 +404,7 @@ export function compile(bytes, {layer = 0, side, strategy = 'native', intermedia
   const parts = {native: [], exact: PARTS}[strategy] ?? strategy.split('+');
   if (!parts.every(p => PARTS.includes(p))) throw new Error('strategy ' + strategy);
   if (!['float', 'uint', 'recompute'].includes(intermediate)) throw new Error('intermediate ' + intermediate);
-  const ops = decode(bytes, layer);
+  const ops = decode(bytes);
   const k = slope(ops, side);
   const head = `#version 300 es
 precision highp float;
@@ -502,10 +509,10 @@ void main() {
 
 // Rust's results in float32 JavaScript, from the same statements: checks the
 // compiler's reading of the program without a GPU.
-export function emulate(bytes, {layer = 0, side}) {
-  const ops = decode(bytes, layer);
+export function emulate(bytes, {side}) {
+  const ops = decode(bytes);
   const body = statements(js, ops);
-  const fn = new Function('F', 'mn', 'sat', 'noise', 'cells', 'rnd', 'wrapi', 'unit', 'x', 'y', `
+  const fn = new Function('F', 'abs', 'mn', 'sat', 'noise', 'cells', 'rnd', 'wrapi', 'unit', 'x', 'y', `
     let r0=0,r1=0,r2=0,r3=0,r4=0,r5=0,r6=0,r7=0,c0=0.5,c1=0.5,c2=0.5,gloss=0,metal=0,emit=0,h=0;
     ${body.join('\n')}
     return [h, c0, c1, c2, gloss, metal, emit];`);
@@ -562,7 +569,7 @@ export function emulate(bytes, {layer = 0, side}) {
     const y = F((py + 0.5) / side);
     for (let px = 0; px < side; px++) {
       const i = py * side + px, x = F((px + 0.5) / side);
-      const [h, c0, c1, c2, gloss, metal, emit] = fn(F, mn, sat, noise, cells, rnd, wrapi, unit, x, y);
+      const [h, c0, c1, c2, gloss, metal, emit] = fn(F, Math.abs, mn, sat, noise, cells, rnd, wrapi, unit, x, y);
       height[i] = h;
       colour.set([c0, c1, c2], i * 3);
       albedo.set([byte(sat(c0)), byte(sat(c1)), byte(sat(c2)), byte(gloss)], i * 4);

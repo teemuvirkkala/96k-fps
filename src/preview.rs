@@ -67,6 +67,7 @@ fn check_program(bytes: &[u8]) -> Result<(), Fault> {
             // run() would wrap a register past the last one without a word.
             _ if k < registers => 0..=7,
             (materials::NOISE | materials::CELLS | materials::DOTS, 1) | (materials::BRICK, 1 | 2) => 1..=128,
+            (materials::RECT, 3 | 4) | (materials::DISC, 3) => 1..=255,
             (materials::NOISE, 2) => 1..=8,
             (materials::BLUR, 2) => 0..=4,
             (materials::CELLS, 2) => 0..=2,

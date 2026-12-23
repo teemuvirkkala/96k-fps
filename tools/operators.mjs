@@ -46,10 +46,12 @@ export const OPERATORS = {
     'Lines where kx * x + ky * y is whole, x and y from 0 to 1 over the tile: 0 on a line, 1 halfway.'),
   dots: op(16, 'new', [], [whole('count', 1, 128)], 'count x count dots: 0 at the centre of each, 1 halfway to the next.'),
   to: op(17, 'changed', ['in', 'mask'], [roughness], 'Moves the gloss in in towards the gloss of a roughness where mask is 1.'),
-  relief: op(18, 'changed', ['in'], [whole('border', 0, 255, '1/256 tile; the tests want 7 to 54')],
-    'Sculpts the wall faces into the height in in and the colour. Only for layers 1, 8 and 9, right before the normal that reads it.'),
+  rect: op(18, 'new', [], [whole('x', 0, 255, 'the centre, 1/256 tile'), whole('y', 0, 255, 'the centre'), whole('width', 1, 255, '1/256 tile'),
+    whole('height', 1, 255, '1/256 tile'), whole('bevel', 0, 255, '1/256 tile, plus one, inside the outline')], 'A rectangle: 1 inside, 0 outside. It may lie across the edge of the tile.'),
   blur: op(20, 'new', ['in'], [whole('radius', 0, MAX_BLUR, `1/256 tile; all the blurs of a material together at most ${MAX_BLUR}`)],
     'The average of a square around each texel, radius to every side, across the edges of the tile. 0 is in itself.'),
+  disc: op(21, 'new', [], [whole('x', 0, 255, 'the centre, 1/256 tile'), whole('y', 0, 255, 'the centre'), whole('diameter', 1, 255, '1/256 tile'),
+    whole('bevel', 0, 255, '1/256 tile, plus one, inside the outline')], 'A disc: 1 inside, 0 outside. A bevel as wide as the radius makes a cone.'),
 };
 
 // A row that makes a value without an input is a pattern, and may have a `warp`:

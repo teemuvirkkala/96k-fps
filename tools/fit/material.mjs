@@ -1,7 +1,7 @@
 // Materials for tools/fit.mjs: how two tiles differ, and how a list of rows changes.
 import {deflateRawSync} from 'node:zlib';
 import {compileRows, readCatalog, shippedMaterial} from '../compile-materials.mjs';
-import {OPERATORS, readsOf} from '../operators.mjs';
+import {OPERATORS, isPattern, readsOf} from '../operators.mjs';
 
 // What a target picture can show, and its bytes in the generator's two maps.
 export const MAPS = {
@@ -214,9 +214,7 @@ function removeRow(rows, random, free) {
   return instead === undefined ? rows : used(rest.map((other, k) => k < i ? other : renamed(other, row.id, instead)));
 }
 
-const GENERATORS = ['noise', 'cells', 'brick', 'stripe', 'dots'], PAIRED = ['add', 'mul'];
-// relief only fits the wall layers, right before a normal (assets/materials/README.md).
-const ADDED = Object.keys(OPERATORS).filter(op => op !== 'relief');
+const ADDED = Object.keys(OPERATORS), GENERATORS = ADDED.filter(op => isPattern(OPERATORS[op])), PAIRED = ['add', 'mul'];
 
 // A row of an operator, with the numbers of `like` where it has the same ones.
 function newRow(op, id, values, random, like = {}) {
