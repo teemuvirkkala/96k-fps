@@ -66,16 +66,15 @@ test('the production Wasm matches both reference meshes, slots and anchors', () 
 test('gun.frag takes the screens\' centres from the display and every mode leaves them there', () => {
   const read = change => id => {
     const doc = JSON.parse(readFileSync('assets/weapons/' + id + '.json'));
-    if (id === 'assemblies') change(doc.assemblies.display.filter(([, material]) => material === 9));
+    if (id === 'assemblies') change(doc.assemblies.display.filter(row => row.material === 9));
     return doc;
   };
   let screens;
   assert.equal(finishConstants(read(blocks => screens = blocks)).REAR_SCREEN_Y, '0.61');
-  // [block, material, x, y, z, length, height, width]
-  const [[, , , , , , rearH, rearW], [, , sideX, sideY, , sideL, sideH]] = screens;
-  const moved = finishConstants(read(([rear, side]) => { rear[3] = .5; side[2] = -.4; }));
+  const [{size: [, rearH, rearW]}, {at: [sideX, sideY], size: [sideL, sideH]}] = screens;
+  const moved = finishConstants(read(([rear, side]) => { rear.at[1] = .5; side.at[0] = -.4; }));
   assert.deepEqual([moved.REAR_SCREEN_Y, moved.SIDE_SCREEN], ['0.5', 'vec2(-0.4,0.075)']);
-  assert.throws(() => finishConstants(read(([rear]) => rear[4] = .1)), /assemblies.json: the display/);
+  assert.throws(() => finishConstants(read(([rear]) => rear.at[2] = .1)), /assemblies.json: the display/);
   // The 0.70 x 0.30 image leaves room for a bezel.
   for (const [w, h] of [[rearW, rearH], [sideL, sideH]]) assert.ok(w > .72 && h > .32);
   for (const mode of resolveModes(catalog())) {
@@ -141,15 +140,17 @@ test('direct Cargo rebuilds from a catalog edit with zero and three carried atta
     {id: 'light', extends: 'short', name: 'LIGHT', cost: 3, charge: 500, zoom: 1, energy: 1,
       charged: {damage: 40, piercing: 2}, accessories: [], headshot: 10,
       secondary: 'High Power', speed: 100, kick: ['standard', 90], cue: 'shot'});
+  // The row of `short` as a file has it.
+  const named = ({parts}) => parts && {parts: [{op: 'tube', material: 2, at: [4, .18, 0], radius: .1, length: .2}]};
   for (const mode of source.modes.slice(manifest.modes.length)) {
     manifest.modes.push(mode.id);
-    writeFileSync(join(cwd, 'assets/weapons', mode.id + '.json'), JSON.stringify({version: 1, ...mode}));
+    writeFileSync(join(cwd, 'assets/weapons', mode.id + '.json'), JSON.stringify({version: 1, ...mode, ...named(mode)}));
   }
   for (const edit of ['bare', 'equipped', 'mode']) {
     if (edit === 'mode') {
       const mode = source.modes.find(m => m.id === 'short');
       mode.cycle = 450;
-      writeFileSync(join(cwd, 'assets/weapons/short.json'), JSON.stringify({version: 1, ...mode}));
+      writeFileSync(join(cwd, 'assets/weapons/short.json'), JSON.stringify({version: 1, ...mode, ...named(mode)}));
     } else {
       source.equipped = edit === 'bare' ? [] : ['short', 'longrail', 'light'];
       writeFileSync(file, JSON.stringify({...manifest, equipped: source.equipped}));
@@ -234,26 +235,38 @@ test('versioned recipes round-trip, reject invalid references and compile determ
 });
 
 test('base assemblies expand bounded repeats in order and reject invalid profiles', () => {
-  const part = ['tube', 2, 1, 0, 0, .1, .2];
-  const row = ['repeat', 3, [.5, 0, 0], [part]];
+  const part = {op: 'tube', material: 2, at: [1, 0, 0], radius: .1, length: .2};
+  const row = {op: 'repeat', count: 3, step: [.5, 0, 0], rows: [part]};
   const source = {version: 1, order: ['grip'], assemblies: {grip: [row]}};
-  assert.deepEqual(splitrail(ring, source)[0].map(p => p[2]), [1, 1.5, 2]);
-  row[1] = 33;
-  assert.throws(() => splitrail(ring, source), /repeat in grip/);
-  source.assemblies.grip = [['ring', 0, .1, part]];
-  assert.throws(() => splitrail(ring, source), /ring in grip/);
+  const expand = rows => splitrail(ring, {...source, assemblies: {grip: rows}})[0];
+  assert.deepEqual(expand([row]).map(p => p[2]), [1, 1.5, 2]);
+  for (const [bad, message] of [
+    [{...row, count: 33}, /Invalid assemblies.json grip\[0\].count$/],
+    [{...row, rows: [{...part, radius: '1'}]}, /Invalid assemblies.json grip\[0\].rows\[0\].radius$/],
+    [{op: 'ring', count: 0, radius: .1, row: part}, /grip\[0\].count$/],
+    [{op: 'ring', count: 8, radius: .1, row: {...part, op: 'block'}}, /grip\[0\].row$/],
+    [{...part, op: 'cone'}, /grip\[0\].op$/],
+    [{...part, cut: 1}, /grip\[0\].cut$/],
+    [{...part, length: undefined}, /grip\[0\].length$/],
+    [['tube', 2, 1, 0, 0, .1, .2], /grip\[0\].op$/],
+  ]) assert.throws(() => expand([bad]), message);
+  // One row and a group of rows, on both sides of the middle.
+  const side = {op: 'block', material: 1, at: [0, 0, .5], size: [1, 1, .1]}, plate = {op: 'plate', material: 2, z: .3, depth: .1, bevel: 0, points: [[0, 0], [1, 0], [0, 1]]};
+  assert.deepEqual(expand([{...side, mirror: true}]).map(p => p[4]), [.5, -.5]);
+  assert.deepEqual(expand([{op: 'mirror', rows: [side, plate]}]).map(p => [p[0], p[0] === 'plate' ? p[2] : p[4]]),
+    [['block', .5], ['plate', .3], ['block', -.5], ['plate', -.3]]);
 });
 
 test('a screw row expands into its three tubes, facing away from the centre', () => {
-  const expand = row => splitrail(ring, {version: 1, order: ['grip'], assemblies: {grip: [row]}})[0];
-  assert.deepEqual(expand(['screw', -.97, -.104, .467, .037]), [
+  const expand = (at, radius) => splitrail(ring, {version: 1, order: ['grip'], assemblies: {grip: [{op: 'screw', at, radius}]}})[0];
+  assert.deepEqual(expand([-.97, -.104, .467], .037), [
     ['tube', 3, -.97, -.104, .467, .037, .025, 2, 16],
     ['tube', 5, -.97, -.104, .481, .02886, .018, 2, 12],
     ['tube', 3, -.97, -.104, .491, .01517, .012, 2, 6],
   ]);
-  assert.deepEqual(expand(['screw', 0, 0, -.311, .054]).map(row => row[4]), [-.311, -.325, -.335]);
-  for (const bad of [[0, 0, .3], [0, 0, 0, .1], [0, 0, .3, 0], [0, 0, .3, '.1'], [0, 0, .3, .1, 0]])
-    assert.throws(() => expand(['screw', ...bad]), /screw in grip\[0\]/);
+  assert.deepEqual(expand([0, 0, -.311], .054).map(row => row[4]), [-.311, -.325, -.335]);
+  for (const [bad, field] of [[[[0, 0, .3]], 'radius'], [[[0, 0, 0], .1], 'at'], [[[0, 0, .3], 0], 'radius'], [[[0, 0, .3], '.1'], 'radius'], [[[0, 0], .1], 'at']])
+    assert.throws(() => expand(...bad), new RegExp(`grip\\[0\\].${field}$`));
 });
 
 test('optical glass shares one axis that the build gives gun.frag', () => {
