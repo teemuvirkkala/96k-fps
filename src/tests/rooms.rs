@@ -1,0 +1,119 @@
+use super::*;
+
+fn map(id: &str) -> maps::Compiled {
+    let mut catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+    catalog.weapons = maps::weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")));
+    catalog.resolve(catalog.map(id).unwrap()).unwrap()
+}
+
+fn find(map: &maps::Compiled, id: &str) -> usize {
+    map.objects.iter().position(|o| o.id == id).unwrap()
+}
+
+// What `level` says when it refuses a map.
+fn refusal(map: &maps::Compiled) -> String {
+    let error = std::panic::catch_unwind(|| level(map).parts).unwrap_err();
+    error.downcast_ref::<String>().cloned().unwrap_or_else(|| error.downcast_ref::<&str>().unwrap().to_string())
+}
+
+#[test]
+fn the_table_holds_cargo_lamps_the_lift_the_door_and_pickups() {
+    let mut map = map("level");
+    let crates = |t: &Level| t.entities[..t.lamp].iter().map(|e| (e.at, e.on)).collect::<Vec<_>>();
+    let shipped = level(&map);
+    // The service bay's, the corridor's and the first bay's, each stack
+    // from the floor up.
+    assert_eq!(crates(&shipped), [
+        ([-265, 1935, 0], -1), ([-265, 1935, 130], 0), ([230, 1630, 0], -1),
+        ([260, 640, 0], -1), ([-340, -660, 0], -1), ([-340, -660, 120], 4), ([380, -910, 0], -1),
+        ([-265, 2845, 0], -1), ([-265, 2855, 110], 7),
+    ]);
+    assert!(shipped.entities[..9].iter().all(|e| *e == Spawn { on: e.on, at: e.at, ..Spawn::new(Kind::Cargo, Some(entity::CARGO), [0; 3], -1) }));
+    assert!(shipped.entities[9..17].iter().all(|e| e.kind == Kind::Lamp));
+    assert_eq!(shipped.entities[17..], [
+        Spawn::new(Kind::Lift, Some(entity::DOOR), [0, 1220, 0], -1),
+        Spawn { kind: Kind::Slab, hp: 200, armor: 2, at: [0, 2600, 0], on: -1 },
+        Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
+        Spawn::new(Kind::Health, None, [-2000, 5950, 400], -1),
+    ]);
+    assert_eq!([shipped.parts[0], shipped.parts[1]].map(|p| (p.target, p.mat[0])), [(17, 6), (18, 8)]);
+    // crate-a as in #232, crate-b with two crates on it and one on those,
+    // and a second boost.
+    let (a, b) = (find(&map, "terminal-crate-a"), find(&map, "terminal-crate-b"));
+    map.objects[a].durability = Some(entity::Durability { hp: 60, armor: 1 });
+    map.objects[b].durability = Some(entity::CARGO);
+    let first = map.objects.len();
+    for (id, dx, z, on) in [("left", -30, 120, b), ("right", 30, 120, b), ("top", -30, 170, first)] {
+        let mut o = map.objects[b].clone();
+        (o.id, o.size, o.on) = (id.into(), [50; 3], Some(on));
+        (o.at[0], o.at[2]) = (o.at[0] + dx, z);
+        map.objects.push(o);
+    }
+    let mut boost = map.objects[find(&map, "terminal-boost")].clone();
+    (boost.id, boost.at) = ("second".into(), [0, 3350, 0]);
+    map.objects.push(boost);
+    let t = level(&map);
+    let crate_at = |x, z| [x, 4650, z];
+    assert_eq!(t.entities[9..14], [
+        Spawn { kind: Kind::Cargo, hp: 60, armor: 1, at: [-320, 4490, 0], on: -1 },
+        Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-320, 0), on: -1 },
+        Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 120), on: 10 },
+        Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 11 },
+        Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 10 },
+    ]);
+    assert_eq!((t.lamp, t.entities.len()), (14, 27));
+    assert_eq!(t.entities[24..26], [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
+    // Their triangles come in the same order, so a stack is one range.
+    let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|t| (0..14).contains(t)).collect();
+    assert_eq!(targets, (0..14).collect::<Vec<i8>>());
+    // The table holds 64.
+    for _ in 0..38 {
+        map.objects.push(map.objects[a].clone());
+    }
+    assert!(refusal(&map).starts_with("entity capacity: 65"), "{}", refusal(&map));
+}
+
+#[test]
+fn maps_the_page_cannot_draw_are_refused() {
+    let shipped = map("level");
+    let edited = |edit: fn(&mut maps::Compiled)| {
+        let mut m = shipped.clone();
+        edit(&mut m);
+        refusal(&m)
+    };
+    assert_eq!(edited(|m| m.objects.retain(|o| o.kind != ObjectKind::Door)), "the page needs exactly one door, found 0");
+    assert_eq!(edited(|m| m.objects.push(m.objects[0].clone())), "the page needs exactly one door, found 2");
+    assert_eq!(edited(|m| {
+        let i = find(m, "terminal-crate-a");
+        m.objects[i].kind = ObjectKind::Weapon;
+    }), "the page has no weapon pickups: `terminal-crate-a`");
+    assert_eq!(edited(|m| {
+        let i = m.graph.openings.iter().position(|o| m.graph.rooms[o.room].id == "terminal/fork" && o.name == "w").unwrap();
+        m.objects[0].index = i;
+    }), "the page draws damage only on doors across Y: `bay-door`");
+    let lift = |m: &maps::Compiled| m.graph.connectors.iter().position(|c| c.kind == graph::Kind::Lift).unwrap();
+    assert_eq!(edited(|m| m.graph.connectors.iter_mut().for_each(|c| c.kind = graph::Kind::Join)), "the page needs exactly one lift, found 0");
+    let mut m = shipped.clone();
+    let k = lift(&m);
+    m.graph.connectors[k].dir = [1, 0];
+    assert_eq!(refusal(&m), "the page moves only a lift that is written from south to north");
+    assert_eq!(edited(|m| m.baked = None), "the page needs one baked room");
+    assert_eq!(edited(|m| m.breakable[2] = false), "baked room `start/corridor` needs exactly 4 lights, all breakable");
+    // The shader changes ambient light once, at the first room with probes.
+    assert_eq!(edited(|m| {
+        let h = m.graph.rooms.iter().position(|r| r.id == "terminal/vault").unwrap();
+        m.hosts[h].level = lights::NO_LEVEL;
+    }), "room `terminal/vault` has no probes: it must lie before every room that has them");
+}
+
+#[test]
+fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
+    let (standard, breach) = (generate(&map("level")), generate(&map("breach")));
+    // The terminal reaches 37 m past the first bay's far doorway.
+    assert_eq!((standard.end, breach.end), (-6750, -3050));
+    let (a, b) = (level(&map("level")).entities, level(&map("breach")).entities);
+    assert_eq!((a[18].hp, a[18].armor, b[18].hp, b[18].armor), (200, 2, 300, 3));
+    // Otherwise the same entities, up to the terminal's boost.
+    assert_eq!((&a[..18], a[18].at, b.len()), (&b[..18], b[18].at, 19));
+    assert!(breach.source.contains("const TERMINAL_START: f32 = -30.5;"), "nowhere has probes");
+}

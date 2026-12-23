@@ -31,6 +31,45 @@ the content; `src/game.js` draws it with WebGL2. Read [README.md](README.md) fir
 - Every change must keep working on phones ([ADR-0001](docs/adr/0001-phones-are-a-target.md)).
   `npm run shot` checks a desktop and a Pixel 7 viewport and saves screenshots to `dist/shots/`.
 
+## Where to look
+
+Start from the row that fits the task. The [layout list](docs/development.md#layout) names every
+source file.
+
+| Task | Read | Quick check |
+|---|---|---|
+| Enemies | `src/enemy.rs`, `assets/enemies/` | `npm run test:rust -- enemy` |
+| Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
+| Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `preview_weapon` |
+| Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
+| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
+| Level and map content | `assets/maps/` and its README | `check_maps` or `npm run maps` |
+| Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
+| Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
+| Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl` | `test/lights.test.mjs` |
+| Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot` |
+| Input and menus | `src/input.js` | `test/input.test.mjs` |
+| Sound | `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
+| Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
+
+The names with underscores are tools of the `recipes` MCP server. Run one page test with
+`node --test --test-reporter=dot test/<name>.test.mjs`, after `npm run build`. Quick checks are
+for the work in progress: `npm test` still runs before every commit.
+
+## Reading economically
+
+- Search for a symbol, then read only the lines around it. Do not read whole files over about
+  500 lines, such as `src/maps.rs`.
+- Search `src/`, `assets/` or `tools/` first. Add `docs/` only for the reason behind something.
+- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`. Leave `src/tests/` out of
+  a search for behaviour, and put new tests there, not in the source file.
+- Read the top 30 lines of `CHANGELOG.md` to add an entry. Older entries are history.
+- Open an ADR when a link or comment names it, and check its status in the
+  [list](docs/adr/README.md) first: later ones replace some. In the concept, read only the
+  section you need.
+- Passing tests print dots and failures print in full. `target/test.log` has the names and times
+  of the last page tests: search it instead of running them again.
+
 ## Architecture ownership
 
 This file is the single source of truth for Claude Code and Codex (`AGENTS.md` only points
