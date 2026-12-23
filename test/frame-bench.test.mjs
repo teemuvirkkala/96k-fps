@@ -51,13 +51,19 @@ test('normal runs come first, last and after every fourth run', () => {
 
 test('long frames are counted and traced to an upload', () => {
   // Six frames of 10 ms, but the third and the sixth take 30.
-  const at = [0, 10, 20, 50, 60, 70, 100], frames = at.map((at, i) => ({at, js: 1, upload: i == 2}));
+  const at = [0, 10, 20, 50, 60, 70, 100], frames = at.map((at, i) => ({at, js: i == 4 ? 8 : 1, upload: i == 2}));
   const s = summarise(frames);
-  assert.deepEqual([s.median, s.worst, s.long, s.blamed, s.every, s.uploads, s.js], [10, 30, 2, 1, 50, 1, 1]);
+  assert.deepEqual([s.median, s.worst, s.long, s.blamed, s.every, s.uploads, s.frames, s.js, s.longestJs], [10, 30, 2, 1, 50, 1, 6, 2, 8]);
   assert.ok(Math.abs(s.ms - 100 / 6) < 1e-9);
 });
 
-const run = (name, ms) => ({name, ms, js: 1, long: 0, blamed: 0, every: 0, uploads: 0, time: 1000, worst: ms});
+test('a frame one refresh late counts the same whichever way its time is rounded', () => {
+  // 120 Hz, two refreshes a frame: three is not long, four is.
+  const long = (last) => summarise([0, 16.7, 33.3, 50, 50 + last].map((at) => ({at, js: 1}))).long;
+  assert.deepEqual([24.9, 25, 25.1, 33.3].map(long), [0, 0, 0, 1]);
+});
+
+const run = (name, ms) => ({name, ms, js: 1, longestJs: 4, frames: 50, long: 3, blamed: 0, every: 0, uploads: 0, time: 1000, worst: ms});
 
 test('a run is compared with the normal runs around it', () => {
   // The phone slows from 20 to 24 ms: b took nothing off, a did.
@@ -69,8 +75,11 @@ test('a run is compared with the normal runs around it', () => {
 });
 
 test('the report marks noise and failures, and survives a test where nothing worked', () => {
-  const {table, clear} = report([run('Normal', 20), run('a', 12), run('b', 20.2), {name: 'c', error: 'Start'}, run('Normal', 20)], 'about');
-  assert.deepEqual(table, [['a', '12.0', '-8.0'], ['b', '20.2', '+0.2 (noise)'], ['c', 'failed', 'Start']]);
+  const {table, clear, head, text} = report([run('Normal', 20), run('a', 12), run('b', 20.2), {name: 'c', error: 'Start'}, run('Normal', 20)], 'about');
+  assert.deepEqual(table, [['a', '12.0', '-8.0', '3 of 50', '12.0', '4.0'], ['b', '20.2', '+0.2 (noise)', '3 of 50', '20.2', '4.0'], ['c', 'failed', 'Start']]);
   assert.deepEqual(clear, [true, false, false]);
-  assert.match(report([{name: 'Normal', error: 'x'}, run('a', 1)], 'about').text, /^about\na \| failed/);
+  assert.match(head[1], /longest 4\.0 ms$/);
+  assert.match(head[2], /^Long frames: 6 of 100 in 2\.0 s, worst 20\.0 ms/);
+  assert.match(text, /\nSwitched off \| ms per frame \| change \| long frames \| worst ms \| longest JS ms\na \| 12\.0/);
+  assert.match(report([{name: 'Normal', error: 'x'}, run('a', 1)], 'about').text, /^about\nSwitched off .*\na \| failed/);
 });

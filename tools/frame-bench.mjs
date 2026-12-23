@@ -37,12 +37,22 @@ if (import.meta.url == `file://${process.argv[1]}`) {
     console.log(text);
     if (!table.length || table.some((row) => row[1] == 'failed')) failed = true;
     mkdirSync(at('dist/shots'), {recursive: true});
-    // The table as a phone shows it, which must fit the screen.
-    const phone = await browser.newPage({viewport: {width: 800, height: 360}, isMobile: true, deviceScaleFactor: 2});
+    // The table as the phone of docs/development.md shows it. It must fit the
+    // screen, and the button must not cover a value.
+    const phone = await browser.newPage({viewport: {width: 766, height: 360}, isMobile: true, deviceScaleFactor: 2});
     await phone.setContent((await page.content()).replace(/<script>[^]*<\/script>/, ''));
     await phone.screenshot({path: at('dist/shots/frame-bench.png')});
     const [width, height] = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
-    if (width > 800 || height > 360) { failed = true; console.error(`The results take ${width} x ${height} on a phone of 800 x 360`); }
+    if (width > 766 || height > 360) { failed = true; console.error(`The results take ${width} x ${height} on a phone of 766 x 360`); }
+    const covered = await phone.evaluate(() => {
+      const button = document.querySelector('#copy').getBoundingClientRect(), range = document.createRange();
+      return [...document.querySelectorAll('th, td')].filter((cell) => {
+        range.selectNodeContents(cell);
+        const text = range.getBoundingClientRect();
+        return text.right > button.left && text.bottom > button.top;
+      }).map((cell) => cell.textContent);
+    });
+    if (covered.length) { failed = true; console.error('The button covers ' + covered.join(', ')); }
   } finally {
     await browser.close();
     server.close();
