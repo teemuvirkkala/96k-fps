@@ -4,10 +4,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.53.0-alpha
 
-- A hit on the player, the crawler's crash and its end sound like struck metal: a short noisy hit and a longer clean ring (#311). Nobody has listened to them yet. The other 13 sounds have the same samples as before, and every sound plays when it did.
-- Sound effects are recipes in `assets/sounds/cues.json`, with 1 to 4 layers each ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake.
-- `npm run fit` changes the numbers of every layer of a sound and keeps how many there are.
-- The page grows by 158 bytes to 71,734.
+- Shots, hits, crashes and the breaking shield have new sounds, built like struck objects: a bright noise that gets duller, a thump, uneven metal tones and the echo of a hall ([ADR-0099](docs/adr/0099-struck-sounds.md), #311). They are louder than before. The lift, the charge, the breath and the other signals sound the same, and every sound plays when it did.
+- Sound effects are made at 32 kHz instead of 16. They take 2.5 MB instead of 0.9, and the first tap takes longer: about 30 ms instead of 10 in Chromium on a cloud machine. Phones are not measured.
+- Sound effects are recipes in `assets/sounds/cues.json` ([fields](assets/sounds/README.md)). The build names the cue and field of a mistake, and `npm run fit` works on every kind of layer.
+- The page grows by 1,631 bytes to 73,207.
 
 ## 0.52.7-alpha
 

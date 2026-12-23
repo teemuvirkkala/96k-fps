@@ -19,7 +19,8 @@ import {materialPicture, png} from '../tools/picture.mjs';
 const generators = buildGenerators(), page = readFileSync('dist/game.wasm');
 const args = (...list) => parseArgs([...list, '--no-page']);
 const deck = shippedMaterial(0).rows;
-const layer = (ms, from, to, attack, release, gain, noise) => ({ms, from, to, attack, release, gain, noise});
+// A cue of one sliding tone.
+const slide = (ms, from, to, attack, release, noise) => ({ms, gain: .3, layers: [{kind: 'slide', ms, from, to, attack, release, gain: 1, noise}]});
 // deepEqual would write out how two long lists differ, which takes gigabytes.
 const alike = (a, b) => Buffer.from(a.buffer, a.byteOffset, a.byteLength).equals(Buffer.from(b.buffer, b.byteOffset, b.byteLength));
 // A recipe with numbers that a search has to find again.
@@ -61,18 +62,18 @@ test('the synth plays any cue exactly as the page would', () => {
   Object.values(cues).forEach((cue, id) => assert.ok(alike(play(sound.compile(cue)), shipped(id)), 'cue ' + id));
   // Silence at both ends and no clipping, as test/audio.test.mjs asks of the cues.
   const random = randomFrom(3);
-  for (const start of [cues.shot, cues.wreck]) {
+  for (const start of [cues.warning, cues.wreck]) {
     let cue = start, played = 0;
     for (let i = 0; i < 300; i++) {
       const next = sound.change(cue, random);
       let bytes;
       try { bytes = sound.compile(next); } catch { continue; }
       const pcm = play(bytes);
-      assert.ok(pcm.length === Math.max(...next.map(({ms}) => ms)) * 16 && pcm[0] == 0 && pcm.at(-1) == 0 && pcm.every(v => Math.abs(v) <= 1), JSON.stringify(next));
+      assert.ok(pcm.length === next.ms * 32 && pcm[0] == 0 && pcm.at(-1) == 0 && pcm.every(v => Math.abs(v) <= next.gain + 1e-6), JSON.stringify(next));
       cue = next;
       played++;
     }
-    assert.ok(played > 100 && cue.length === start.length);
+    assert.ok(played > 100 && cue.layers.length === start.layers.length && cue.id === start.id);
   }
 });
 
@@ -137,12 +138,12 @@ test('the difference hears and sees what a person would', () => {
   assert.ok(material.difference(target, flat, ['colour']) < material.difference(target, flat));
 
   const play = sound.createSynth(new WebAssembly.Instance(generators).exports), hear = cue => sound.describe(play(sound.compile(cue)));
-  const crash = hear(cues.crash), far = cue => sound.difference(crash, hear(cue)), longer = cues.crash.map(layer => ({...layer, ms: layer.ms + 20}));
+  const crash = hear(cues.crash), far = cue => sound.difference(crash, hear(cue)), longer = {...cues.crash, ms: cues.crash.ms + 20};
   assert.equal(far(cues.crash), 0);
   assert.ok(far(longer) < far(cues.rush));
   // A rising whistle once passed for a clank, for all the silence they share.
   const struck = sound.describe(clank()), from = cue => sound.difference(struck, hear(cue));
-  assert.ok(from([layer(288, 106, 86, 1, 280, .28, .25)]) < from([layer(420, 26, 4440, 1, 416, .38, .05)]));
+  assert.ok(from(slide(288, 106, 86, 1, 280, .25)) < from(slide(420, 26, 4440, 1, 416, .05)));
 });
 
 test('pictures and sounds read back as written, and wrong files are named', () => {
@@ -156,9 +157,9 @@ test('pictures and sounds read back as written, and wrong files are named', () =
   const pcm = clank(), file = wav(pcm), read = readWav(file, 'a.wav');
   assert.equal(read.length, pcm.length);
   assert.ok(read.every((v, i) => Math.abs(v - pcm[i]) < 1e-4));
-  // The same samples at 48 kHz last a third as long.
+  // The same samples at 96 kHz last a third as long.
   const fast = Buffer.from(file);
-  fast.writeUInt32LE(48000, 24);
+  fast.writeUInt32LE(96000, 24);
   const third = readWav(fast, 'a.wav');
   assert.equal(third.length, Math.floor(pcm.length / 3));
   assert.ok(third.every((v, i) => Math.abs(v - (pcm[3 * i] + pcm[3 * i + 1] + pcm[3 * i + 2]) / 3) < 1e-3));
@@ -190,7 +191,7 @@ test('a run writes its recipes and previews and leaves the sources and the page 
   assert.match(lines.at(-1), /^candidate +difference +recipe bytes +page change +ms +seed +steps +refused\nstart .*\n#1 .*\n#2 /);
   // A candidate is a start for the next search.
   const again = prepare(args('sound', 'crash', '--target', 'impact', '--start', join(out, 'candidate-1.json')), generators);
-  assert.deepEqual(again.start, JSON.parse(readFileSync(join(out, 'candidate-1.json'))).layers);
+  assert.deepEqual(again.start, JSON.parse(readFileSync(join(out, 'candidate-1.json'))));
   assert.equal(fingerprint(), before);
 
   // The page's change comes from copies with the recipe in its source file.
@@ -200,14 +201,14 @@ test('a run writes its recipes and previews and leaves the sources and the page 
     return 1000 + JSON.parse(readFileSync(join(cwd, 'assets/materials/deck.json'))).rows.find(({op}) => op === 'dots').count;
   });
   assert.deepEqual(changes, [-15, 0]);
-  const cue = [layer(288, 106, 86, 1, 280, .28, .25)], cuesOf = cwd => JSON.parse(readFileSync(join(cwd, 'assets/sounds/cues.json'))).cues;
+  const cue = slide(288, 106, 86, 1, 280, .25), cuesOf = cwd => JSON.parse(readFileSync(join(cwd, 'assets/sounds/cues.json'))).cues;
   const changed = [];
   pageChanges({kind: 'sound', id: 'crash'}, [cue], cwd => {
     places.push(cwd);
     changed.push(cuesOf(cwd));
     return 0;
   });
-  assert.deepEqual(changed, [cuesOf('.'), cuesOf('.').map(entry => entry.id === 'crash' ? {id: 'crash', layers: cue} : entry)]);
+  assert.deepEqual(changed, [cuesOf('.'), cuesOf('.').map(entry => entry.id === 'crash' ? {...cue, id: 'crash'} : entry)]);
   assert.ok(places.every(place => !existsSync(place)));
   assert.ok(readFileSync('assets/sounds/cues.json', 'utf8').includes('\n  ' + sourceText({kind: 'sound', id: 'crash'}, cues.crash).trim()));
   assert.deepEqual(JSON.parse(sourceText({kind: 'material', id: 'deck'}, deck)), JSON.parse(readFileSync('assets/materials/deck.json')));
@@ -238,7 +239,7 @@ test('wrong arguments are named', () => {
   assert.throws(prepared('material', 'deck', '--target', 'gone.png'), /gone\.png: does not exist/);
   assert.throws(prepared('material', 'deck', '--target', 'gone.json'), /gone\.json: does not exist/);
   assert.throws(prepared('material', 'deck', '--target', 'pipe', '--keep', 'plate,lava'), /--keep: no row has the id "lava"/);
-  assert.throws(() => sound.compile([layer(100, 440, 440, 5, 200, .5, 0)]), /layers\[0\]\.release is 200, longer than its layer of 100 ms/);
+  assert.throws(() => sound.compile(slide(100, 440, 440, 5, 200, 0)), /layers\[0\]\.release is 200, longer than its layer of 100 ms/);
   assert.equal(args('sound', 'shot', '--target', 'hum').seconds, 60);
   for (const option of ['--keep', '--seed', '--no-page', '--byte-cost']) assert.ok(USAGE.includes(option));
 });

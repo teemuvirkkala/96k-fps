@@ -315,7 +315,7 @@ src/tests/             Rust unit tests, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
-src/weapon-data.js     host: motion tracks and accessories that recipes name, and the limits of sounds
+src/weapon-data.js     host: motion tracks and accessories that recipes name
 src/sound-cues.js      host: reads and checks the sound effects
 src/splitrail.js       host: builds the parts of the base gun
 src/attachments.js     host: builds the parts of the attachments

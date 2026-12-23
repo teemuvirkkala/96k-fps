@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createAudio} from '../src/audio.js';
 import {cues} from '../src/sound-cues.js';
-import {compile, createSynth} from '../tools/fit/sound.mjs';
+import {compile, createSynth, spectrum} from '../tools/fit/sound.mjs';
 import {drive} from './frame.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
@@ -13,30 +13,54 @@ test('mono cues are deterministic, bounded and silent at both ends', () => {
   const e = instance();
   const pcm = id => new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice();
   assert.equal(e.cue_count(), Object.keys(cues).length);
-  for (const [id, layers] of Object.values(cues).entries()) {
+  for (const [id, {ms, gain}] of Object.values(cues).entries()) {
     const data = pcm(id);
-    assert.equal(data.length, Math.max(...layers.map(({ms}) => ms)) * 16);
+    assert.equal(data.length, ms * CUE_RATE / 1000);
     assert.ok(data[0] == 0 && data.at(-1) == 0);
-    assert.ok(data.every(x => Number.isFinite(x) && Math.abs(x) <= 1));
-    assert.ok(data.some(x => Math.abs(x) > .05));
+    assert.ok(data.every(x => Number.isFinite(x)));
+    // The loudest sample is the cue's gain, which the build keeps within 1.
+    assert.ok(Math.abs(data.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0) - gain) < 1e-6);
     pcm((id+1)%3);
     assert.deepEqual(data, pcm(id));
   }
 });
 
-test('a cue is the sum of its layers, which start together', () => {
-  const e = instance(), play = createSynth(e), all = Object.values(cues), [one, two, three] = cues.crash;
-  assert.ok(all.filter(({length}) => length > 1).length > 1);
-  const same = (layers, data) => {
-    const sum = new Float32Array(data.length);
-    for (const layer of layers) play(compile([layer])).forEach((v, i) => sum[i] += v);
-    assert.equal(data.findIndex((v, i) => v !== sum[i]), -1, JSON.stringify(layers));
+test('layers start on time, rings have their pitch and echoes outlast the sound', () => {
+  const play = createSynth(instance()), hear = cue => play(compile(cue));
+  const power = (data, from, to) => data.subarray(from * 32, to * 32).reduce((sum, v) => sum + v * v, 0);
+  const noise = {kind: 'noise', from: 5000, to: 500, drop: 50, decay: 50, gain: 1};
+  const late = hear({ms: 800, gain: .5, layers: [{...noise, at: 100}]});
+  assert.ok(power(late, 0, 100) === 0 && power(late, 100, 110) > 0);
+  // Without an echo the noise is over after 1.25 times its decay.
+  assert.equal(power(late, 170, 800), 0);
+  assert.ok(power(hear({ms: 800, gain: .5, echo: .4, tail: 600, layers: [{...noise, at: 100}]}), 300, 400) > 0);
+  const ring = hear({ms: 500, gain: .5, layers: [{kind: 'ring', hz: 500, count: 1, decay: 400, bright: 1, gain: 1}]});
+  const crossings = ring.subarray(320, 6720).filter((v, i, part) => i && v > 0 && part[i - 1] <= 0).length;
+  assert.ok(Math.abs(crossings - 100) <= 1, crossings + ' cycles in 200 ms');
+  // Drive makes a sound denser, not louder at its peak.
+  const thump = {kind: 'thump', from: 200, to: 50, drop: 80, decay: 200, gain: 1}, [clean, driven] = [0, 4].map(drive => hear({ms: 300, gain: .5, drive, layers: [thump]}));
+  assert.ok(power(driven, 0, 300) > 1.3 * power(clean, 0, 300));
+});
+
+test('a struck sound starts bright and its high tones die first', () => {
+  const play = createSynth(instance());
+  // The share of the power in the upper half of the bands, above about 900 Hz.
+  const bright = data => { const all = spectrum(data, 2048); return all.reduce((sum, v, i) => sum + (i % 24 >= 12 ? v : 0), 0) / all.reduce((sum, v) => sum + v, 0); };
+  for (const id of ['shot', 'charged', 'sniper', 'impact', 'crash']) {
+    const data = play(compile(cues[id])), start = bright(data.subarray(0, 3200)), later = bright(data.subarray(9600, 16000));
+    assert.ok(start > .02 && start > 3 * later, `${id}: ${start} to ${later}`);
+  }
+});
+
+test('sound effects play at the rate of the synth and the music at its own', t => {
+  const rates = [], audio = createAudio(instance());
+  t.after(() => delete globalThis.AudioContext);
+  globalThis.AudioContext = class {
+    state = 'running';
+    createBuffer(_, n, rate) { rates.push(rate); return {copyToChannel() {}}; }
   };
-  for (const [id, layers] of all.entries())
-    same(layers, new Float32Array(e.memory.buffer, e.synth(id), e.cue_len(id)).slice());
-  // The most layers, and the longest neither first nor last.
-  const four = [three, two, one, {...one, gain: .1}];
-  same(four, play(compile(four)));
+  audio.unlock();
+  assert.deepEqual(rates, [...Object.keys(cues).map(() => 32000), 16000]);
 });
 
 test('the cues that the page plays by number keep their places', () => {
@@ -75,7 +99,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   edge(3,300); edge(8,400);
   assert.equal(fades, 3);
   edge(3,500); frame(3500); frame(3600); edge(2,3700); frame(3700); frame(3800);
-  assert.deepEqual(starts, [48000,48000,48000,48000,8640]);
+  assert.deepEqual(starts, [96000,96000,96000,96000,41600]);
   for (let ms = 4000; ms < 4030; ms++) {
     edge(1,ms); frame(ms); frame(ms);
   }

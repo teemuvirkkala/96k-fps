@@ -8,16 +8,3 @@ export const tracks = {
 // Accessories a mode may list, in bit order. Rust reports which ones the
 // active mode allows; src/input.js offers only those (0 light, 1 scope).
 export const accessories = ['flashlight', 'scope'];
-
-// The numbers of a sound layer in the order of its row in src/audio.rs, each
-// with its lowest and highest value. `ms` ends at the synth's buffer, and
-// pitches stay under half of its 16 kHz.
-export const layerRanges = {
-  ms: [20, 12000],
-  from: [20, 7900],
-  to: [20, 7900],
-  attack: [1, 12000],
-  release: [1, 12000],
-  gain: [.01, 1],
-  noise: [0, 1],
-};

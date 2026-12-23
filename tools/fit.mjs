@@ -112,12 +112,12 @@ function readFile(file) {
 
 const layerOf = id => readCatalog().indexOf(id);
 
-// The rows or layers behind an id or a file that an earlier run wrote.
+// The rows or the cue behind an id or a file that an earlier run wrote.
 function readRecipe(kind, name) {
   const {compile} = kind === 'material' ? material : sound;
   let recipe;
   if (kind === 'material') recipe = readCatalog().includes(name) ? shippedMaterial(layerOf(name)).rows : readJson(name)?.rows;
-  else recipe = Object.hasOwn(cues, name) ? cues[name] : readJson(name)?.layers;
+  else recipe = Object.hasOwn(cues, name) ? cues[name] : readJson(name);
   try {
     compile(recipe);
   } catch (error) {
@@ -132,7 +132,7 @@ export function prepare(options, module) {
   if (kind === 'sound') {
     const pcm = target.endsWith('.wav') ? readWav(readFile(target), target) : sound.createSynth(new WebAssembly.Instance(module).exports)(sound.compile(readRecipe(kind, target)));
     if (!pcm.some(v => v)) throw new Error(`${target}: is silent`);
-    if (pcm.length > 12 * sound.RATE) throw new Error(`${target}: is ${(pcm.length / sound.RATE).toFixed(1)} s long, the limit is 12 s`);
+    if (pcm.length > 6 * sound.RATE) throw new Error(`${target}: is ${(pcm.length / sound.RATE).toFixed(1)} s long, the limit is 6 s`);
     return {options, start, pcm, module};
   }
   const layer = layerOf(id), picture = target.endsWith('.png');
@@ -201,7 +201,10 @@ export function confirm(prepared, results) {
 
 // A recipe as its source file has it: a material's file, or a cue's entry in one.
 export function sourceText({kind, id}, recipe) {
-  if (kind === 'sound') return `{"id":${JSON.stringify(id)},"layers":[\n${recipe.map(layer => '    ' + JSON.stringify(layer)).join(',\n')}]}\n`;
+  if (kind === 'sound') {
+    const {layers, ...cue} = recipe;
+    return `${JSON.stringify({...cue, id}).slice(0, -1)},"layers":[\n${layers.map(layer => '    ' + JSON.stringify(layer)).join(',\n')}]}\n`;
+  }
   return `{"version":1,"id":${JSON.stringify(id)},"rows":[\n${recipe.map(row => '  ' + JSON.stringify(row)).join(',\n')}\n]}\n`;
 }
 
@@ -209,9 +212,9 @@ export function sourceText({kind, id}, recipe) {
 export function adopt(cwd, options, recipe) {
   const {kind, id} = options;
   if (kind === 'material') return writeFileSync(join(cwd, `assets/materials/${id}.json`), sourceText(options, recipe));
-  const file = join(cwd, 'assets/sounds/cues.json'), document = JSON.parse(readFileSync(file, 'utf8')), cue = document.cues.find(cue => cue.id === id);
-  if (!cue) throw new Error(`assets/sounds/cues.json: has no cue ${id}`);
-  cue.layers = recipe;
+  const file = join(cwd, 'assets/sounds/cues.json'), document = JSON.parse(readFileSync(file, 'utf8')), slot = document.cues.findIndex(cue => cue.id === id);
+  if (slot < 0) throw new Error(`assets/sounds/cues.json: has no cue ${id}`);
+  document.cues[slot] = {...recipe, id};
   writeFileSync(file, JSON.stringify(document));
 }
 

@@ -215,13 +215,8 @@ test('invalid authoring references, packed fields and geometry identify the bad 
 
 test('a wrong sound names its cue and field', () => {
   const document = () => JSON.parse(readFileSync('assets/sounds/cues.json'));
-  const layersOf = (source, id = 'crash') => source.cues.find(cue => cue.id === id).layers;
-  assert.deepEqual(Object.values(readCues(document())), document().cues.map(({layers}) => layers));
-  // Four layers that add up to exactly 1 are fine.
-  const full = document();
-  layersOf(full).push({...layersOf(full)[0]});
-  layersOf(full).forEach((layer, i) => layer.gain = [.1, .2, .3, .4][i]);
-  assert.equal(readCues(full).crash.length, 4);
+  const cueOf = (source, id = 'crash') => source.cues.find(cue => cue.id === id), layersOf = (source, id) => cueOf(source, id).layers;
+  assert.deepEqual(Object.values(readCues(document())), document().cues);
   for (const [message, change] of [
     ['version must be 1', s => s.version = 2],
     ['cues is missing', s => delete s.cues],
@@ -229,17 +224,20 @@ test('a wrong sound names its cue and field', () => {
     ['cues[1].id is "Shot", must be lowercase letters, digits, _ and -, starting with a letter', s => s.cues[1].id = 'Shot'],
     ['cues[1].id is "shot", which an earlier cue has', s => s.cues[1].id = 'shot'],
     ['shot: loop is unknown', s => s.cues[0].loop = true],
-    ['crash: layers must be a list of 1 to 4', s => layersOf(s).length = 0],
-    ['crash: layers must be a list of 1 to 4', s => layersOf(s).push(...layersOf(s))],
-    ['crash: layers.gain adds up to 1.02, must be at most 1 in all', s => layersOf(s).forEach(layer => layer.gain = .34)],
-    ['crash: layers[2].gain is missing', s => delete layersOf(s)[2].gain],
-    ['crash: layers[0] must be an object', s => layersOf(s)[0] = [430]],
-    ['crash: layers[0].noise is missing', s => delete layersOf(s)[0].noise],
-    ['crash: layers[0].cutoff is unknown', s => layersOf(s)[0].cutoff = .5],
-    ['crash: layers[0].ms is 190.5, must be a whole number', s => layersOf(s)[0].ms = 190.5],
-    ['crash: layers[0].gain is "1", must be 0.01 to 1', s => layersOf(s)[0].gain = '1'],
-    ['crash: layers[0].from is 9000, must be 20 to 7900', s => layersOf(s)[0].from = 9000],
-    ['crash: layers[0].attack is 191, longer than its layer of 190 ms', s => layersOf(s)[0].attack = 191],
+    ['crash: ms is missing', s => delete cueOf(s).ms],
+    ['crash: ms is 6001, must be 20 to 6000', s => cueOf(s).ms = 6001],
+    ['crash: gain is 1.1, must be 0.01 to 1', s => cueOf(s).gain = 1.1],
+    ['crash: layers is missing', s => delete cueOf(s).layers],
+    ['crash: layers must be a list of 1 to 12', s => layersOf(s).length = 0],
+    ['crash: layers must be a list of 1 to 12', s => layersOf(s).push(...layersOf(s), ...layersOf(s))],
+    ['crash: layers[0].kind is undefined, must be slide, noise, thump, ring', s => layersOf(s)[0] = [430]],
+    ['crash: layers[0].kind is "bell", must be slide, noise, thump, ring', s => layersOf(s)[0].kind = 'bell'],
+    ['crash: layers[0].decay is missing', s => delete layersOf(s)[0].decay],
+    ['crash: layers[2].low is unknown', s => layersOf(s)[2].low = 100],
+    ['crash: layers[3].count is 2.5, must be a whole number', s => layersOf(s)[3].count = 2.5],
+    ['crash: layers[0].gain is "1", must be 0.01 to 4', s => layersOf(s)[0].gain = '1'],
+    ['crash: layers[1].at is 1500, not before the cue\'s end at 1500 ms', s => layersOf(s)[1].at = 1500],
+    ['breath: layers[0].ms is 2900, past the cue\'s end at 2800 ms', s => layersOf(s, 'breath')[0].ms = 2900],
     ['breath: layers[0].release is 2801, longer than its layer of 2800 ms', s => layersOf(s, 'breath')[0].release = 2801],
   ]) {
     const source = document();

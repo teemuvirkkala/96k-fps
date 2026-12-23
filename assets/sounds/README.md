@@ -2,30 +2,44 @@
 
 [cues.json](cues.json) holds every sound effect but the music, with `version` 1. The build checks
 the numbers and [src/audio.rs](../../src/audio.rs) makes the samples from them at the first touch or
-click. Edit the file and run `npm run build`. `npm run fit -- sound crash --target clank.wav`
-[searches for numbers](../../docs/recipe-fitting.md) that match a target sound.
+click ([ADR-0099](../../docs/adr/0099-struck-sounds.md)). Edit the file and run `npm run build`.
+`npm run fit -- sound crash --target clank.wav` [searches for numbers](../../docs/recipe-fitting.md)
+that match a target sound.
 
 ```json
-{"id":"crash","layers":[
-  {"ms":190,"from":130,"to":40,"attack":1,"release":186,"gain":0.42,"noise":0.75},
-  {"ms":430,"from":172,"to":168,"attack":1,"release":426,"gain":0.13,"noise":0},
-  {"ms":340,"from":474,"to":466,"attack":1,"release":337,"gain":0.12,"noise":0}]}
+{"id":"shot","ms":600,"gain":0.3,"drive":2.2,"echo":0.35,"tail":600,"layers":[
+  {"kind":"noise","from":7500,"to":350,"drop":180,"decay":130,"gain":1.6},
+  {"kind":"noise","from":7000,"to":3000,"drop":40,"decay":28,"low":1800,"gain":1.2},
+  {"kind":"thump","from":230,"to":52,"drop":70,"decay":210,"gain":0.9},
+  {"kind":"ring","hz":910,"count":6,"decay":90,"bright":0.8,"gain":0.045}]}
 ```
 
-A cue has 1 to 4 layers. They start together and add up, and the cue is as long as the longest. A
-struck object needs a short noisy layer for the hit and longer ones without noise for its ring.
-Each layer is a tone that slides from one pitch to another, mixed with noise:
+The layers add up. Then `drive`, the echo and `gain` work on the whole cue, in that order.
 
-| Field | Meaning |
+| Field of a cue | Meaning |
 |---|---|
-| `ms` | Length in whole milliseconds |
-| `from`, `to` | Pitch at the start and the end, in Hz |
-| `attack`, `release` | Milliseconds to fade in and out, each no longer than the layer. An attack under 10 slides fast at first, like a shot |
-| `gain` | Loudness. All layers of a cue together have at most 1, so that the sum never clips |
-| `noise` | Share of noise, from 0 for only the tone to 1 for only noise |
+| `ms` | Length in whole milliseconds, with the echo. The last 30 fade out |
+| `gain` | The loudest sample, up to 1, however loud the layers are |
+| `drive` | Soft clipping: 0 for none, 2 for a dense, heavy sound. 0 without it |
+| `echo` | Loudness of the echo of a metal hall. 0 without it |
+| `tail` | How long the echo lasts, in milliseconds. 1000 without it |
+| `layers` | 1 to 12 of the kinds below |
 
-[src/weapon-data.js](../../src/weapon-data.js) has the limits. The build names the cue and the field
-of a mistake.
+| `kind` | Sounds like | Fields |
+|---|---|---|
+| `noise` | A bang, a hiss, debris | `from` and `to`: how bright it is at first and at last, in Hz. `low` takes out what is below it, 0 without it |
+| `thump` | The weight of a hit | `from` and `to`: its pitch at first and at last, in Hz |
+| `ring` | Struck metal | `hz`, the lowest tone, and `count`, up to 10 uneven tones above it. `bright` is how loud each is against the one below it. High tones die first |
+| `slide` | A motor, a breath, a signal | `ms`, `from` and `to` in Hz, `attack` and `release` in milliseconds, and `noise`, the share of noise from 0 to 1. An attack under 10 slides fast at first |
+
+- `decay` is the time to fall by 60 dB, to silence, in milliseconds. In `drop` milliseconds a `noise`
+  or `thump` gets from `from` to `to`.
+- `gain` is how loud a layer is against the others in its cue.
+- Any layer can start later, with `at` in whole milliseconds.
+
+To make a sound heavier, give the `thump` more `gain` or a lower `to`. For a sharper one, give a short
+`noise` more `gain`. For a smaller room, lower `echo` and `tail`. [src/sound-cues.js](../../src/sound-cues.js)
+has the limits, and the build names the cue and the field of a mistake.
 
 ## Order
 

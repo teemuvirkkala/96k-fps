@@ -1,51 +1,77 @@
 // Reads and checks the sound effects of assets/sounds/cues.json. Host only: the
-// page gets the table that tools/compile-weapons.mjs makes from them.
+// page gets the tables that tools/compile-weapons.mjs makes from them.
 import {readFileSync} from 'node:fs';
-import {layerRanges} from './weapon-data.js';
 
-const FILE = 'assets/sounds/cues.json', MAX_LAYERS = 4;
+const FILE = 'assets/sounds/cues.json', LONGEST = 6000, MAX_LAYERS = 12;
 
-// `fail` takes the field and the problem.
-function checkFields(value, names, fail) {
+// Each field with its lowest and highest value, and a default if it can be left
+// out. The synth's buffer holds the longest cue at 32 kHz.
+const time = [20, LONGEST], at = [0, LONGEST, 0], gain = [.01, 4];
+export const CUE = {ms: time, gain: [.01, 1], drive: [0, 8, 0], echo: [0, 1, 0], tail: [100, 4000, 1000]};
+export const KINDS = {
+  slide: {at, ms: time, from: [20, 7900], to: [20, 7900], attack: [1, LONGEST], release: [1, LONGEST], gain, noise: [0, 1]},
+  noise: {at, from: [100, 10000], to: [100, 10000], drop: time, decay: time, low: [0, 8000, 0], gain},
+  thump: {at, from: [20, 2000], to: [20, 2000], drop: time, decay: time, gain},
+  ring: {at, hz: [40, 8000], count: [1, 10], decay: time, bright: [.3, 1], gain},
+};
+const WHOLE = ['ms', 'at', 'count'];
+// The rows of LAYERS in src/audio.rs after the cue and the kind.
+const ROWS = {
+  slide: l => [l.at, l.gain, l.from, l.to, l.release, l.ms, l.attack, l.noise],
+  noise: l => [l.at, l.gain, l.from, l.to, l.decay, l.drop, l.low, 0],
+  thump: l => [l.at, l.gain, l.from, l.to, l.decay, l.drop, 0, 0],
+  ring: l => [l.at, l.gain, l.hz, l.count, l.decay, 0, l.bright, 0],
+};
+
+// The object with its defaults. `fail` takes the field and the problem, and
+// `others` are fields that something else checks.
+function readFields(value, fields, others, fail) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) fail('', 'must be an object');
-  for (const name of names) if (!Object.hasOwn(value, name)) fail(name, 'is missing');
-  for (const name of Object.keys(value)) if (!names.includes(name)) fail(name, 'is unknown');
+  for (const name of Object.keys(value)) if (!Object.hasOwn(fields, name) && !others.includes(name)) fail(name, 'is unknown');
+  for (const name of others) if (!Object.hasOwn(value, name)) fail(name, 'is missing');
+  const read = {};
+  for (const [name, [min, max, otherwise]] of Object.entries(fields)) {
+    const v = Object.hasOwn(value, name) ? value[name] : otherwise;
+    if (v === undefined) fail(name, 'is missing');
+    if (!Number.isFinite(v) || v < min || v > max) fail(name, `is ${JSON.stringify(v)}, must be ${min} to ${max}`);
+    if (WHOLE.includes(name) && !Number.isInteger(v)) fail(name, `is ${v}, must be a whole number`);
+    read[name] = v;
+  }
+  return read;
 }
 
-// The layers of one cue as rows of numbers, or an error if the synth cannot play
-// them. `cue` is what a mistake is called by.
-export function layerRows(layers, cue) {
-  const fail = (field, problem) => { throw new Error(`${cue}: ${field} ${problem}`); };
+// A cue as numbers for src/audio.rs: {cue: its row of CUES, layers: its rows of
+// LAYERS without the cue's number}. `path` is what a mistake is called by.
+export function cueRows({id, ...source}, path) {
+  const fail = (field, problem) => { throw new Error(`${path}: ${field ? field + ' ' : ''}${problem}`); };
+  const cue = readFields(source, CUE, ['layers'], fail), {layers} = source;
   if (!Array.isArray(layers) || !layers.length || layers.length > MAX_LAYERS) fail('layers', `must be a list of 1 to ${MAX_LAYERS}`);
-  const rows = layers.map((layer, i) => {
-    const wrong = (name, problem) => fail(`layers[${i}]${name && '.' + name}`, problem);
-    checkFields(layer, Object.keys(layerRanges), wrong);
-    for (const [name, [min, max]] of Object.entries(layerRanges))
-      if (!Number.isFinite(layer[name]) || layer[name] < min || layer[name] > max) wrong(name, `is ${JSON.stringify(layer[name])}, must be ${min} to ${max}`);
-    if (!Number.isInteger(layer.ms)) wrong('ms', `is ${layer.ms}, must be a whole number`);
-    for (const name of ['attack', 'release']) if (layer[name] > layer.ms) wrong(name, `is ${layer[name]}, longer than its layer of ${layer.ms} ms`);
-    return Object.keys(layerRanges).map(name => layer[name]);
-  });
-  // No layer is louder than its gain, so this keeps their sum within -1 and 1.
-  const gain = layers.reduce((sum, layer) => sum + layer.gain, 0);
-  if (gain > 1 + 1e-9) fail('layers.gain', `adds up to ${+gain.toFixed(4)}, must be at most 1 in all`);
-  return rows;
+  return {cue: Object.values(cue), layers: layers.map((source, i) => {
+    const wrong = (name, problem) => fail(`layers[${i}]${name && '.' + name}`, problem), kind = source?.kind;
+    if (!Object.hasOwn(KINDS, kind)) wrong('kind', `is ${JSON.stringify(kind)}, must be ${Object.keys(KINDS).join(', ')}`);
+    const layer = readFields(source, KINDS[kind], ['kind'], wrong);
+    if (layer.at >= cue.ms) wrong('at', `is ${layer.at}, not before the cue's end at ${cue.ms} ms`);
+    if (kind === 'slide') {
+      if (layer.at + layer.ms > cue.ms) wrong('ms', `is ${layer.ms}, past the cue's end at ${cue.ms} ms`);
+      for (const name of ['attack', 'release']) if (layer[name] > layer.ms) wrong(name, `is ${layer[name]}, longer than its layer of ${layer.ms} ms`);
+    }
+    return [Object.keys(KINDS).indexOf(kind), ...ROWS[kind](layer)];
+  })};
 }
 
-// The layers of each cue by its id, in the order of the file, which numbers them.
+// The cues by their ids, in the order of the file, which numbers them.
 export function readCues(document) {
   const fail = (field, problem) => { throw new Error(`${FILE}: ${field ? field + ' ' : ''}${problem}`); };
-  checkFields(document, ['version', 'cues'], fail);
+  readFields(document, {}, ['version', 'cues'], fail);
   if (document.version !== 1) fail('version', 'must be 1');
   if (!Array.isArray(document.cues) || !document.cues.length) fail('cues', 'must be a list of cues');
   const cues = {};
   for (const [i, cue] of document.cues.entries()) {
     const id = cue?.id;
     if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(id)) fail(`cues[${i}].id`, `is ${JSON.stringify(id)}, must be lowercase letters, digits, _ and -, starting with a letter`);
-    checkFields(cue, ['id', 'layers'], (field, problem) => fail(`${id}: ${field}`, problem));
     if (Object.hasOwn(cues, id)) fail(`cues[${i}].id`, `is ${JSON.stringify(id)}, which an earlier cue has`);
-    layerRows(cue.layers, `${FILE}: ${id}`);
-    cues[id] = cue.layers;
+    cueRows(cue, `${FILE}: ${id}`);
+    cues[id] = cue;
   }
   return cues;
 }

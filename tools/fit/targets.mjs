@@ -60,9 +60,9 @@ export function clank(ms = 650) {
   let low = 0;
   for (let i = 0; i < out.length; i++) {
     const t = i / RATE;
-    low += .35 * (random.next() * 2 - 1 - low);
+    low += .194 * (random.next() * 2 - 1 - low);
     const ring = partials.reduce((sum, [hz, gain, decay]) => sum + gain * Math.exp(-decay * t) * Math.sin(2 * Math.PI * hz * t), 0);
-    out[i] = Math.min(1, t * 700) * Math.min(1, (out.length - 1 - i) / 160) * .6 * (ring + .8 * low * Math.exp(-42 * t));
+    out[i] = Math.min(1, t * 700) * Math.min(1, (out.length - 1 - i) / 320) * .6 * (ring + 1.1 * low * Math.exp(-42 * t));
   }
   return out;
 }

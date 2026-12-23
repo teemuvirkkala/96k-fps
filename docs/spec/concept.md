@@ -227,7 +227,8 @@ where they save bytes. Compare direct generated calls with bytecode on identical
 A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
 static assets at load or rebuild. Sample motion and play synthesized cues,
-each a sum of [layers](../../assets/sounds/README.md), on game events.
+each a sum of [layers](../../assets/sounds/README.md), on game events. Struck sounds are decaying
+tones and noise ([ADR-0099](../adr/0099-struck-sounds.md)).
 
 #### Mesh blueprint
 

@@ -27,7 +27,7 @@
 | [ADR-0023](0023-weapon-recipes.md) | Sample weapon tracks and synthesize finite cues | Accepted |
 | [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Superseded by ADR-0085 |
 | [ADR-0025](0025-asset-size.md) | Measure adjacent packed pages for recipe changes | Accepted |
-| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted |
+| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted; effects amended by ADR-0099 |
 | [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Superseded by ADR-0085 |
 | [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Superseded by ADR-0085 |
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Superseded by ADR-0085 |
@@ -100,6 +100,7 @@
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 | [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
 | [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder proposed, not checked on a real phone |
+| [ADR-0099](0099-struck-sounds.md) | Make struck sounds from decaying tones at 32 kHz | Accepted; not timed on a phone |
 
 ## Rules
 
