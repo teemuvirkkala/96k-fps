@@ -102,17 +102,22 @@ impl Walk {
         body.drive(speed, &above, world, if dead { None } else { Some(player) });
         // It leans into a turn.
         body.rate[ROLL] -= 6. * body.rate[YAW] * speed * DT;
-        body.sway();
+        body.sway(&[0.; 5]);
         let [x, y] = body.position();
         let (solids, supports) = (&world.solid[..world.nsolid], &world.support[..world.nsupport]);
         let (floor, _) = movement::probe(solids, supports, [x, y, self.z], self.z + STEP_HEIGHT);
         self.z = mx(floor, self.z - FALL * DT);
 
         self.step(body, gait, world, &PARTS);
-        // A wreck folds its legs.
-        let low = if dead { 0.7 * gait.legs[0].hip[2] } else { 0. };
-        self.rise += (180. * (self.z - low - self.high) - 16. * self.rise) * DT;
+        self.rise += (180. * (self.z - low(body.mode, gait) - self.high) - 16. * self.rise) * DT;
         self.high += self.rise * DT;
+    }
+
+    /// Put the body where it comes to rest.
+    #[cfg(any(test, feature = "preview-api"))]
+    pub(super) fn rest(&mut self, mode: Mode, gait: &Gait) {
+        self.high = self.z - low(mode, gait);
+        self.was = self.high;
     }
 
     fn step(&mut self, body: &Crawler, gait: &Gait, world: &Collision, parts: &[structure::Part]) {
@@ -169,6 +174,11 @@ impl Walk {
             row(2 + 2 * i, &lower, LIMBS[2]);
         }
     }
+}
+
+/// How far the body hangs below its height: a wreck folds its legs.
+fn low(mode: Mode, gait: &Gait) -> f32 {
+    if mode == Mode::Dead { 0.7 * gait.legs[0].hip[2] } else { 0. }
 }
 
 /// Where a hip of a body at `at` with heading `yaw` is, seen from above.

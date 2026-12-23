@@ -5,29 +5,23 @@
 //! drives. They are drawn and nothing else: shots and sight use the recipe's
 //! boxes. Everything moves in whole ticks and starts as zeros.
 use crate::*;
-use entity::{Enemy, Walker};
+use entity::{Enemy, Model, Pose, Shape, Walker, COPY, DRUM, HULL, MAX_PARTS, TWIN};
 use walker::Walk;
 
 #[path = "walker.rs"]
 mod walker;
 
-/// The first enemies are crawlers and the rest walkers (src/walker.rs).
+/// The first enemies are of the crawler's kind and the rest walkers
+/// (src/walker.rs).
 const CRAWLERS: usize = ENEMY_COUNT - WALKERS.len();
 
-/// The most the tracks can accelerate or brake it, in m/s².
-const GRIP: f32 = 16.;
-/// The same for its turning, in rad/s², and the fastest it turns, in rad/s.
+/// The most its turning can change, in rad/s².
 const SKID: f32 = 40.;
-const TURN: f32 = 5.;
 /// Its speed back to its post.
 const PACE: f32 = 1.5;
-/// The share of the speed that a collision gives back.
-const BOUNCE: f32 = 0.25;
-/// Friction of its sides along what it hits.
-const SCRAPE: f32 = 0.4;
-/// A bolt changes its speed by this times the root of the bolt's damage.
-const PUSH: f32 = 0.32;
 const GRAVITY: f32 = 9.8;
+/// Where a wreck comes to lie.
+const BELLY: f32 = -0.08;
 
 /// Places in `Body`. First come its position and heading (clockwise from
 /// north, as the player's), then the drawn pose: nose up, right side up, the
@@ -53,17 +47,6 @@ pub(super) enum Mode {
     Recover,
     Dead,
 }
-
-/// Per mode: the angles of the lamp and the cutter arm, the blade's speed in
-/// rad/s, the lamp's glow and how red it is.
-const POSE: [[f32; 5]; 6] = [
-    [-0.5, -0.45, 12., 0.5, 0.],
-    [0., 0.2, 0., 0.5, 0.],
-    [0.1, 0.8, 45., 0.25, 1.],
-    [0., 0.1, 60., 1., 1.],
-    [-0.6, -0.25, 0., 0.2, 0.],
-    [-0.9, -0.6, 0., 0., 0.],
-];
 
 #[derive(Clone, Copy)]
 pub(super) struct Crawler {
@@ -118,9 +101,28 @@ impl Crawler {
         let mut at = [0.; 9];
         at[..2].copy_from_slice(&e.at[..2]);
         at[YAW] = home(e);
-        at[LAMP] = POSE[0][0];
-        at[ARM] = POSE[0][1];
+        // A walker's row leads nowhere or to a pose that nobody sees.
+        if let Some(m) = MODELS.get(e.model) {
+            [at[LAMP], at[ARM], ..] = m.poses[0];
+        }
         Crawler { hp: e.recipe.hp, at, was: at, ..Crawler::NONE }
+    }
+
+    /// The lean, roll, lamp and arm that its springs pull towards.
+    fn stance(&self, pose: &Pose) -> [f32; 4] {
+        let [lean, roll] = if self.mode == Mode::Dead { [-0.05, 0.12] } else { [0.; 2] };
+        [lean, roll, pose[0], pose[1]]
+    }
+
+    /// Put its parts where they come to rest in its mode.
+    #[cfg(any(test, feature = "preview-api"))]
+    pub(super) fn rest(&mut self, pose: &Pose) {
+        let stance = self.stance(pose);
+        self.at[LEAN..=ARM].copy_from_slice(&stance);
+        if self.mode == Mode::Dead {
+            self.at[SINK] = BELLY;
+        }
+        self.was = self.at;
     }
 
     fn position(&self) -> [f32; 2] {
@@ -180,9 +182,9 @@ impl Crawler {
             let arm = r[1] * n[0] - r[0] * n[1];
             1. + arm * arm * 12. / (w * w + l * l)
         };
-        let hit = (1. + BOUNCE) * closing / give(n);
+        let hit = (1. + e.recipe.bounce) * closing / give(n);
         let along = [-n[1], n[0]];
-        let slide = clamp(-dot(v, along) / give(along), SCRAPE * hit);
+        let slide = clamp(-dot(v, along) / give(along), e.recipe.scrape * hit);
         self.push(r, [0, 1].map(|k| n[k] * hit + along[k] * slide), e);
         closing
     }
@@ -195,13 +197,13 @@ impl Crawler {
         let v = [self.rate[0], self.rate[1]];
         // The tracks pull the ground speed towards the belt's, along and across.
         let slip = [-dot(v, axes[0]), speed - dot(v, axes[1])];
-        let k = mn(1., GRIP * DT / unit(slip).1);
+        let k = mn(1., e.recipe.grip * DT / unit(slip).1);
         for j in 0..2 {
             self.rate[j] += (axes[0][j] * slip[0] + axes[1][j] * slip[1]) * k;
         }
         let steers = matches!(self.mode, Mode::Repair | Mode::Search | Mode::Warning);
         let (side, ahead) = (dot(self.aim, axes[0]), dot(self.aim, axes[1]));
-        let turn = if !steers { 0. } else if ahead > 0. { clamp(side * 7., TURN) } else if side < 0. { -TURN } else { TURN };
+        let turn = if !steers { 0. } else if ahead > 0. { clamp(side * 7., e.recipe.turn) } else if side < 0. { -e.recipe.turn } else { e.recipe.turn };
         self.rate[YAW] += clamp(turn - self.rate[YAW], SKID * DT);
         for i in 0..3 {
             self.at[i] += self.rate[i] * DT;
@@ -259,35 +261,35 @@ impl Crawler {
         (stopped, touched)
     }
 
-    /// Swing the drawn parts: springs towards the mode's pose, thrown by the
+    /// Swing the drawn parts: springs towards `pose`, the mode's, thrown by the
     /// body's change of speed. A wreck drops on its belly.
-    fn sway(&mut self) {
+    fn sway(&mut self, pose: &Pose) {
         let axes = self.axes();
         let kick = [self.rate[0] - self.last[0], self.rate[1] - self.last[1]];
         self.last = [self.rate[0], self.rate[1]];
         let (side, ahead) = (dot(kick, axes[0]), dot(kick, axes[1]));
-        let [lamp, arm, blade, ..] = POSE[self.mode as usize];
+        let [lean, roll, lamp, arm] = self.stance(pose);
         let dead = self.mode == Mode::Dead;
         // It cuts for two seconds, then looks for two.
         let working = self.mode != Mode::Repair || self.wait / 240 % 2 == 0;
         let saw = if self.mode == Mode::Repair && working { 0.1 * sn(self.wait as f32 * 0.05) } else { 0. };
         for (i, target, stiff, damp, throw) in [
-            (LEAN, if dead { -0.05 } else { 0. }, 180., 8., 0.25 * ahead),
-            (ROLL, if dead { 0.12 } else { 0. }, 180., 8., 0.25 * side),
+            (LEAN, lean, 180., 8., 0.25 * ahead),
+            (ROLL, roll, 180., 8., 0.25 * side),
             (LAMP, lamp, 120., 6., -0.5 * ahead),
             (ARM, arm + saw, 90., 7., -0.6 * ahead),
         ] {
             self.rate[i] += throw + (stiff * (target - self.at[i]) - damp * self.rate[i]) * DT;
         }
-        self.rate[BLADE] += (if working { blade } else { 0. } - self.rate[BLADE]) * 3. * DT;
+        self.rate[BLADE] += (if working { pose[2] } else { 0. } - self.rate[BLADE]) * 3. * DT;
         if dead {
             self.rate[SINK] -= GRAVITY * DT;
         }
         for i in 3..9 {
             self.at[i] += self.rate[i] * DT;
         }
-        if self.at[SINK] < -0.08 {
-            self.at[SINK] = -0.08;
+        if self.at[SINK] < BELLY {
+            self.at[SINK] = BELLY;
             self.rate[SINK] *= -0.3;
         }
     }
@@ -313,7 +315,7 @@ impl Crawler {
         };
         let dead = self.mode == Mode::Dead;
         let (stopped, touched) = self.drive(speed, e, world, if dead { None } else { Some(player) });
-        self.sway();
+        self.sway(&MODELS[e.model].poses[self.mode as usize]);
         if dead {
             return (0, false);
         }
@@ -387,7 +389,7 @@ impl Crawler {
     /// Take a bolt along the unit vector `dir` at gameplay `at`. Any bolt
     /// pushes and wakes it. Returns its events.
     pub(super) fn shot(&mut self, e: &Enemy, hit: &gameplay::Hit, head: bool, at: [f32; 2], dir: [f32; 2], player: &Player) -> usize {
-        let push = PUSH * sqr(hit.damage as f32);
+        let push = e.recipe.push * sqr(hit.damage as f32);
         self.push([at[0] - self.at[0], at[1] - self.at[1]], dir.map(|v| v * push), e);
         if self.mode == Mode::Repair {
             self.enter(Mode::Search);
@@ -404,24 +406,25 @@ impl Crawler {
 
     /// The parts' transforms, vertices and light, `part` of a tick after the
     /// last but one.
-    fn draw(&self, e: &Enemy, part: f32, first: &[usize; PARTS_EACH + 1], out: &mut [[f32; 16]; PARTS_EACH]) {
+    pub(super) fn draw(&self, e: &Enemy, model: &Model, part: f32, out: &mut [[f32; 16]]) {
         let mut p = [0.; 9];
         for i in 0..9 {
             p[i] = lerp(self.was[i], self.at[i], part);
         }
         const X: usize = 0;
         let body = turned(&turned(&turned(&UPRIGHT, [p[0], p[1], e.at[2] + p[SINK]], 1, -p[YAW]), [0.; 3], X, p[LEAN]), [0.; 3], 2, p[ROLL]);
-        let arm = turned(&body, JOINTS[1], X, p[ARM]);
-        let parts = [body, turned(&body, JOINTS[0], X, p[LAMP]), arm, turned(&arm, JOINTS[2], X, -p[BLADE])];
-        let [.., glow, heat] = POSE[self.mode as usize];
+        let [.., glow, heat] = model.poses[self.mode as usize];
         let every = e.recipe.every;
         let pulse = if self.mode == Mode::Warning { mx(0., 1. - (self.wait % every) as f32 / (every as f32 * 0.6)) } else { 0. };
-        for (i, row) in out.iter_mut().enumerate() {
-            row[..12].copy_from_slice(&parts[i]);
-            row[12] = first[i] as f32;
-            row[13] = (first[i + 1] - first[i]) as f32;
-            row[14] = mx(glow, pulse);
-            row[15] = heat;
+        // The body and then the parts. A part is on an earlier one.
+        let mut made = [body; MAX_PARTS + 1];
+        let mut first = model.first;
+        for (i, (row, j)) in out.iter_mut().zip(model.parts).enumerate() {
+            let angle = match j.moves { 0 => 0., 1 => p[LAMP], 2 => p[ARM], _ => -p[BLADE] };
+            made[i + 1] = turned(&made[j.on as usize], j.at.map(|cm| cm as f32 / 100.), X, angle);
+            row[..12].copy_from_slice(&made[i + 1]);
+            row[12..].copy_from_slice(&[first as f32, j.vertices as f32, mx(glow, pulse), heat]);
+            first += j.vertices as usize;
         }
     }
 }
@@ -431,14 +434,7 @@ fn home(e: &Enemy) -> f32 {
     PI - e.turn as f32 * PI / 2.
 }
 
-// ---------------------------------------------------------------- the model
-//
-// Four rigid parts: the chassis, the lamp head, the cutter arm and its blade.
-
-const PARTS_EACH: usize = 4;
-/// Where the lamp head and the arm turn on the chassis, and the blade on the
-/// arm: right, ahead and up of the part's own origin, in metres.
-const JOINTS: [Vec3; 3] = [[0., 0.58, 0.55], [0.32, 0.26, 0.36], [0., 0.38, 0.]];
+// ---------------------------------------------------------------- the models
 
 /// Columns x, y, z and the origin of a render-space transform.
 type Transform = [f32; 12];
@@ -459,85 +455,13 @@ fn turned(m: &Transform, at: Vec3, axis: usize, angle: f32) -> Transform {
     out
 }
 
-/// A block between two level rectangles, in centimetres right, ahead and up:
-/// part and its twin on the left (+8), layer, then x0, x1, y0, y1, z of the
-/// bottom and of the top.
-type Hull = [i8; 12];
-const TWIN: i8 = 8;
-const HULLS: [Hull; 14] = [
-    // Tracks, wide in the middle of their height.
-    [TWIN, 3, 25, 38, -52, 50, 0, 25, 38, -68, 66, 15],
-    [TWIN, 3, 25, 38, -68, 66, 15, 25, 38, -58, 52, 30],
-    // Guards over them, the hull with its sloped nose, and its lid.
-    [TWIN, 5, 23, 40, -62, 40, 31, 24, 39, -60, 34, 36],
-    [0, 2, -25, 25, -62, 56, 10, -25, 25, -62, 62, 24],
-    [0, 5, -25, 25, -62, 62, 24, -21, 21, -56, 22, 44],
-    [0, 2, -14, 14, -14, 18, 44, -11, 11, -12, 12, 50],
-    // The neck, and the cheeks of the cable drum.
-    [0, 2, -4, 4, 12, 20, 40, -4, 4, 48, 57, 52],
-    [TWIN, 2, 17, 20, -52, -22, 40, 17, 20, -44, -30, 60],
-    // The lamp head: housing, visor and the sensor's glass.
-    [1, 5, -16, 16, -6, 11, -11, -14, 14, -4, 12, 11],
-    [1, 2, -17, 17, -5, 19, 11, -15, 15, -4, 15, 13],
-    [1, 14, -13, 13, 10, 14, -9, -13, 13, 11, 15, 9],
-    [TWIN | 1, 2, 4, 6, 10, 16, -10, 4, 6, 11, 17, 10],
-    // The cutter arm and the blade's guard.
-    [2, 5, -4, 4, -6, 38, -4, -3, 3, -6, 36, 4],
-    [2, 2, -6, 6, 24, 40, 3, -5, 5, 22, 48, 12],
-];
-/// Cylinders across: part (and twin), layer, x0, x1, the axis's y and z, radius.
-const DRUMS: [[i8; 7]; 5] = [
-    [0, 3, -17, 17, -37, 49, 9],
-    [TWIN, 2, 38, 40, -46, 15, 12],
-    [TWIN, 2, 38, 40, 0, 13, 11],
-    [TWIN, 2, 38, 40, 44, 15, 12],
-    [3, 2, -1, 1, 0, 0, 13],
-];
-/// Teeth, so that the blade is seen to turn.
-const TEETH: i32 = 3;
-
-const fn count() -> usize {
-    let mut n = TEETH as usize * 36;
-    let mut i = 0;
-    while i < HULLS.len() {
-        n += if HULLS[i][0] & TWIN != 0 { 72 } else { 36 };
-        i += 1;
-    }
-    let drum = 6 * (structure::PIPE_SIDES + 2 * structure::PIPE_CAP) as usize;
-    i = 0;
-    while i < DRUMS.len() {
-        n += if DRUMS[i][0] & TWIN != 0 { 2 * drum } else { drum };
-        i += 1;
-    }
-    n
-}
-const _: () = assert!(count() + walkers() == ENEMY_VERTICES, "ENEMY_VERTICES in src/layout.rs is not the model's vertex count");
-
-/// Vertices of the walkers' models, which follow the crawler's.
-const fn walkers() -> usize {
-    let (mut n, mut i) = (0, 0);
-    while i < WALKER_KINDS.len() {
-        n += entity::LIMBS[0] + WALKER_KINDS[i].1.count * (entity::LIMBS[1] + entity::LIMBS[2]);
-        i += 1;
-    }
-    n
-}
-
-/// Rows of transform, first vertex, vertices, glow and heat (PTR_ENEMIES): the
-/// crawlers' parts, then the walkers'.
-#[repr(C)]
-pub(super) struct Rows {
-    crawlers: [[[f32; 16]; PARTS_EACH]; CRAWLERS],
-    walkers: [[f32; 16]; WALKER_PARTS],
-}
-
 pub(super) struct Enemies {
     pub(super) units: [Crawler; ENEMY_COUNT],
-    /// The model that all of them share (PTR_ENEMY_MESH), and where each part
-    /// starts in it.
+    /// The models of every kind (PTR_ENEMY_MESH): MODELS and then the walkers'.
     pub(super) mesh: [[f32; VERTEX_STRIDE]; ENEMY_VERTICES],
-    first: [usize; PARTS_EACH + 1],
-    pub(super) parts: Rows,
+    /// Rows of transform, first vertex, vertices, glow and heat (PTR_ENEMIES):
+    /// the parts of each enemy in turn.
+    pub(super) parts: [[f32; 16]; ENEMY_PARTS],
     walks: [Walk; WALKERS.len()],
 }
 
@@ -545,8 +469,7 @@ impl Enemies {
     pub(super) const NEW: Enemies = Enemies {
         units: [Crawler::NONE; ENEMY_COUNT],
         mesh: [[0.; VERTEX_STRIDE]; ENEMY_VERTICES],
-        first: [0; PARTS_EACH + 1],
-        parts: Rows { crawlers: [[[0.; 16]; PARTS_EACH]; CRAWLERS], walkers: [[0.; 16]; WALKER_PARTS] },
+        parts: [[0.; 16]; ENEMY_PARTS],
         walks: [Walk::NONE; WALKERS.len()],
     };
 
@@ -577,17 +500,19 @@ impl Enemies {
     }
 
     pub(super) fn draw(&mut self, part: f32) {
-        for (i, rows) in self.parts.crawlers.iter_mut().enumerate() {
-            self.units[i].draw(&ENEMIES[i], part, &self.first, rows);
-        }
         let mut row = 0;
+        for i in 0..CRAWLERS {
+            let model = &MODELS[ENEMIES[i].model];
+            self.units[i].draw(&ENEMIES[i], model, part, &mut self.parts[row..]);
+            row += model.parts.len();
+        }
         for (i, w) in self.walks.iter().enumerate() {
             let kind = WALKERS[i].kind;
             let gait = &WALKER_KINDS[kind].1;
             // The models before its own.
-            let first = WALKER_KINDS[..kind].iter().fold(count(), |n, k| n + entity::LIMBS[0] + k.1.count * (entity::LIMBS[1] + entity::LIMBS[2]));
+            let first = WALKER_KINDS[..kind].iter().fold(WALKER_VERTEX, |n, k| n + entity::LIMBS[0] + k.1.count * (entity::LIMBS[1] + entity::LIMBS[2]));
             let end = row + 1 + 2 * gait.count;
-            w.draw(&self.units[CRAWLERS + i], gait, part, first, &mut self.parts.walkers[row..end]);
+            w.draw(&self.units[CRAWLERS + i], gait, part, first, &mut self.parts[row..end]);
             row = end;
         }
     }
@@ -600,50 +525,54 @@ pub(super) fn ray_of(f: &[f32]) -> (Vec3, Vec3) {
 }
 
 impl State {
-    /// Build the model in the level's buffer, before the level, and keep a copy.
+    /// Build the models in the level's buffer, before the level, and keep a copy.
     pub(super) fn model(&mut self) {
-        use structure::Sink;
         self.mesh.nv = 0;
-        for part in 0..PARTS_EACH {
-            self.enemies.first[part] = self.mesh.nv;
-            for h in &HULLS {
-                let v = h.map(i32::from);
-                for side in [1, -1] {
-                    if v[0] & 7 != part as i32 || side < 0 && h[0] & TWIN == 0 {
-                        continue;
-                    }
-                    let [_, _, b @ ..] = v;
-                    self.hull(b, h[1], side);
-                }
-            }
-            for d in &DRUMS {
-                let [p, mat, x0, x1, y, z, r] = d.map(i32::from);
-                for side in [1, -1] {
-                    if p & 7 == part as i32 && (side > 0 || p & TWIN as i32 != 0) {
-                        let (a, b) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
-                        self.pipe([a, y - r, z - r], [b, y + r, z + r], true, mat as i8, 2);
-                    }
-                }
-            }
+        for m in &MODELS {
+            self.shapes(m.shapes);
         }
-        for i in 0..TEETH {
-            let start = self.mesh.nv;
-            self.cuboid(-0.015, 0.1, -0.035, 0.015, 0.155, 0.035, 2, 2, 2, 0);
-            let m = turned(&UPRIGHT, [0.; 3], 0, i as f32 * 2. * PI / TEETH as f32);
-            for v in &mut self.mesh.verts[start..self.mesh.nv] {
-                for k in [0, 3] {
-                    let p = [v[k], v[k + 1], v[k + 2]];
-                    for j in 0..3 {
-                        v[k + j] = p[0] * m[j] + p[1] * m[3 + j] + p[2] * m[6 + j];
-                    }
-                }
-            }
-        }
-        self.enemies.first[PARTS_EACH] = self.mesh.nv;
         for (recipe, gait) in &WALKER_KINDS {
             self.walker_model(recipe, gait);
         }
         self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
+    }
+
+    /// Build the rows of a model.
+    pub(super) fn shapes(&mut self, rows: &[Shape]) {
+        for &[op, mat, ref lengths @ ..] in rows {
+            let v = lengths.map(i32::from);
+            let copies = op / COPY;
+            for i in 0..copies {
+                let start = self.mesh.nv;
+                for side in [1, -1] {
+                    if side < 0 && op & TWIN == 0 {
+                        continue;
+                    }
+                    let [x0, x1, y0, y1, z0, .., z1] = v;
+                    let (x0, x1) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
+                    match op % TWIN {
+                        HULL => self.hull(v, mat, side),
+                        DRUM => structure::Sink::pipe(self, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
+                        _ => {
+                            let m = |half: i32| half as f32 / 200.;
+                            let mat = mat as i32;
+                            self.cuboid(m(x0), m(z0), m(-y1), m(x1), m(z1), m(-y0), mat, mat, mat, 0);
+                        }
+                    }
+                }
+                if copies > 1 {
+                    let angle = i as f32 * 2. * PI / copies as f32;
+                    let (s, c) = (sn(angle), cs(angle));
+                    for v in &mut self.mesh.verts[start..self.mesh.nv] {
+                        for k in [1, 4] {
+                            // As a whole matrix would, down to the sign of a zero.
+                            let x = v[k - 1] * 0.;
+                            (v[k], v[k + 1]) = (x + v[k] * c - v[k + 1] * s, x + v[k] * s + v[k + 1] * c);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// A block between two level rectangles: x0, x1, y0, y1 and z of its bottom
@@ -676,6 +605,47 @@ impl State {
             if rams {
                 self.hurt(ENEMIES[i].recipe.damage, at);
             }
+        }
+    }
+}
+
+/// What a preview draws, with the code of the game and in place of the level.
+#[cfg(any(test, feature = "preview-api"))]
+pub(super) mod portrait {
+    use super::*;
+    use entity::{Gait, Joint, Recipe, STATES};
+
+    pub const PLAIN: Recipe = Recipe {
+        size: [1.; 3], hp: 1, armor: 0, sensor_at: [0.; 3], sensor_size: [0.; 3], sensor_armor: 0, pulses: 1, every: 1, damage: 0,
+        speed: 0., reach: 0., recover: 0, forget: 0, grip: 0., turn: 0., bounce: 0., scrape: 0., push: 0.,
+    };
+    pub const MODES: [Mode; STATES.len()] = [Mode::Repair, Mode::Search, Mode::Warning, Mode::Charge, Mode::Recover, Mode::Dead];
+
+    /// At the origin, facing north.
+    fn alone(recipe: Recipe, mode: usize) -> (Enemy, Crawler) {
+        let e = Enemy { at: [0.; 3], turn: 2, room: [0.; 6], recipe, model: usize::MAX };
+        (e, Crawler { mode: MODES[mode], ..Crawler::new(&e) })
+    }
+
+    impl State {
+        /// An enemy with these shapes at rest in a state, at the start of it.
+        pub fn pose(&mut self, shapes: &[Shape], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
+            self.mesh.nv = 0;
+            self.shapes(shapes);
+            let (e, mut body) = alone(PLAIN, mode);
+            body.rest(&poses[mode]);
+            body.draw(&e, &Model { first: 0, shapes, parts, poses }, 1., rows);
+        }
+
+        /// A walker with every foot below its hip.
+        pub fn stand(&mut self, recipe: Recipe, gait: &Gait, mode: usize, rows: &mut [[f32; 16]]) {
+            self.mesh.nv = 0;
+            self.walker_model(&recipe, gait);
+            let (e, mut body) = alone(recipe, mode);
+            body.rest(&[0.; 5]);
+            let mut walk = Walk::new(&e, gait);
+            walk.rest(body.mode, gait);
+            walk.draw(&body, gait, 1., 0, rows);
         }
     }
 }

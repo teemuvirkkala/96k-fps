@@ -30,6 +30,26 @@ fn checks_parameters_after_the_registers() {
 }
 
 #[test]
+fn refuses_a_malformed_enemy() {
+    let ends = [0.; 30].map(f32::to_le_bytes).concat();
+    // One part of one hull, whose vertices are counted in it.
+    let record = |part: [u8; 7], shapes: usize| [&[0, 1][..], &part, &ends, &[entity::COPY as u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].repeat(shapes)].concat();
+    let make = |bytes: &[u8]| enemy(&mut State::fresh(), Record(bytes), 0, &mut [[0.; 16]; ROWS]);
+    assert_eq!(make(&record([0, 0, 0, 0, 0, 36, 0], 1)), Ok(1));
+    let good = record([0, 0, 0, 0, 0, 36, 0], 1);
+    for length in [0, 1, 5, 40, good.len() - 1] {
+        assert_eq!(make(&good[..length]), Err(-1), "{length} bytes");
+    }
+    for (part, shapes, status) in [
+        ([0, 0, 0, 0, 0, 72, 0], 1, -5), ([0, 0, 0, 1, 0, 36, 0], 1, -5), ([0, 0, 0, 0, 4, 36, 0], 1, -5), ([0; 7], SHAPE_CAPACITY + 1, -6),
+    ] {
+        assert_eq!(make(&record(part, shapes)), Err(status), "{part:?} {shapes}");
+    }
+    assert_eq!(make(&[9; 400]), Err(-5));
+    assert_eq!(make(&[0, 9]), Err(-5));
+}
+
+#[test]
 fn checks_map_records() {
     let bytes = |parts: &[[i16; RECORD_WORDS]]| parts.iter().flatten().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
     // A wall with a doorway: a jamb on each side and a lintel over it.

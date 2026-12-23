@@ -10,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
-import {CHANNELS, VIEWS} from './picture.mjs';
+import {CHANNELS, STATES, VIEWS} from './picture.mjs';
 
 const text = value => ({type: 'text', text: value});
 const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
@@ -29,7 +29,7 @@ function shortened(sections, room) {
   return sections.map(({name}) => texts.get(name));
 }
 
-const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too'};
+const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'};
 
 const TOOLS = {
   list_operators: {
@@ -70,6 +70,23 @@ const TOOLS = {
       const {previewWeapon} = await import('./preview.mjs');
       const {mesh, weapons, bytes, picture} = await previewWeapon(args);
       return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes for the recipe of ${weapons.join(', ')} together`), image(picture)];
+    },
+  },
+  preview_enemy: {
+    description: 'Compiles an enemy recipe with the game\'s own checks, builds its model and returns a picture of it at rest in one state, its vertex count and its compiled size. ' +
+      'White lines are the box that shots, walls and crates meet, and yellow ones the sensor\'s. Each material is one flat colour. Changes no file. Fields: assets/enemies/README.md.',
+    properties: {
+      enemy: {type: 'string', description: 'The enemy\'s id, such as "crawler"'},
+      state: {type: 'string', enum: STATES, description: 'The state to pose it in: "repair" by default. One with legs has only "repair" and "dead"'},
+      view: {type: 'string', enum: Object.keys(VIEWS), description: 'Side to look at. "angle", the default, is from behind on the left'},
+      source: {type: 'object', description: 'A changed recipe to try, whole. A new one needs an "id" like enemy'},
+    },
+    required: ['enemy'],
+    async run(args) {
+      const {previewEnemy} = await import('./preview.mjs');
+      const {mesh, bytes, refused, picture} = previewEnemy(args);
+      const note = `${number(mesh.count)} vertices in ${mesh.rows.length / 16} parts, ${number(bytes)} bytes for the model`;
+      return [text(refused ? `${note}\nThe maps refuse it:\n${refused}` : note), image(picture)];
     },
   },
   preview_map: {
@@ -179,7 +196,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials, weapons and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: 'Try changes to materials, weapons, enemies and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

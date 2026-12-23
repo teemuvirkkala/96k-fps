@@ -204,6 +204,46 @@ fn a_wreck_slides_drops_and_hurts_nobody() {
 }
 
 #[test]
+fn recipes_name_the_states_and_poses_in_the_order_of_the_code() {
+    let modes = portrait::MODES;
+    assert_eq!(modes.map(|m| format!("{m:?}").to_lowercase()), entity::STATES);
+    assert_eq!(modes.map(|m| m as usize), [0, 1, 2, 3, 4, 5]);
+    // Whole degrees and turns per minute, near the constants of #273.
+    for (new, old) in MODELS[E.model].poses.iter().zip([
+        [-0.5, -0.45, 12., 0.5, 0.], [0., 0.2, 0., 0.5, 0.], [0.1, 0.8, 45., 0.25, 1.],
+        [0., 0.1, 60., 1., 1.], [-0.6, -0.25, 0., 0.2, 0.], [-0.9, -0.6, 0., 0., 0.],
+    ]) {
+        for (k, near) in [(0, 0.5 * PI / 180.), (1, 0.5 * PI / 180.), (2, 0.1), (3, 1e-6), (4, 1e-6)] {
+            assert!(ab(new[k] - old[k]) <= near, "{new:?} against {old:?}");
+        }
+    }
+}
+
+#[test]
+fn a_row_can_be_mirrored_repeated_and_in_half_centimetres() {
+    let mut s = State::fresh();
+    let mut points = |row: Shape| {
+        s.mesh.nv = 0;
+        s.shapes(&[row]);
+        s.mesh.verts[..s.mesh.nv].iter().map(|v| [v[0], -v[2], v[1]].map(|m| (m * 200.).round() as i32)).collect::<Vec<_>>()
+    };
+    let bounds = |p: &[[i32; 3]]| [0, 1, 2].map(|k| (p.iter().map(|p| p[k]).min().unwrap(), p.iter().map(|p| p[k]).max().unwrap()));
+    // In half centimetres: right, ahead and up.
+    let hull = points([HULL + COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
+    assert_eq!((hull.len(), bounds(&hull)), (36, [(20, 40), (0, 12), (0, 8)]));
+    let twin = points([HULL + TWIN + COPY, 2, 10, 20, 0, 6, 0, 10, 15, 0, 6, 4]);
+    assert_eq!((&twin[..36], bounds(&twin[36..])), (&hull[..], [(-40, -20), (0, 12), (0, 8)]));
+    let drum = points([DRUM + TWIN + COPY, 2, 10, 12, -4, 4, 6, 0, 0, 0, 0, 14]);
+    assert_eq!((drum.len(), bounds(&drum[..108])[0], bounds(&drum[108..])[0]), (216, (20, 24), (-24, -20)));
+    let block = points([entity::BLOCK + 4 * COPY, 2, -3, 3, -7, 7, 20, 0, 0, 0, 0, 31]);
+    assert_eq!((block.len(), bounds(&block[..36])), (144, [(-3, 3), (-7, 7), (20, 31)]));
+    // A quarter turn about the joint takes up to behind it, and then below.
+    assert_eq!([1, 2, 3].map(|i| bounds(&block[36 * i..][..36])), [
+        [(-3, 3), (-31, -20), (-7, 7)], [(-3, 3), (-7, 7), (-31, -20)], [(-3, 3), (20, 31), (-7, 7)],
+    ]);
+}
+
+#[test]
 fn nothing_pushes_it_out_of_its_room() {
     for i in 0..40 {
         let r = |k| rnd(i, k, 273);
@@ -229,9 +269,11 @@ fn nothing_pushes_it_out_of_its_room() {
 fn the_model_fills_the_recipes_box() {
     let mut s = hall(0., 0.);
     s.model();
-    let (first, mesh) = (s.enemies.first, &s.enemies.mesh);
-    assert_eq!(first[PARTS_EACH], ENEMY_VERTICES);
-    let body = &mesh[..first[1]];
+    let (model, mesh) = (&MODELS[E.model], &s.enemies.mesh);
+    // The host counts what the generator makes, part by part.
+    assert_eq!(model.parts.iter().map(|p| p.vertices).collect::<Vec<_>>(), [1188, 180, 72, 216]);
+    assert_eq!((model.first, s.mesh.nv, ENEMY_VERTICES), (0, 1656, 1656));
+    let body = &mesh[..1188];
     for (k, low, high) in [(0, -0.4, 0.4), (1, 0., 0.6), (2, -0.7, 0.7)] {
         let (a, b) = body.iter().fold((9f32, -9f32), |(a, b), v| (a.min(v[k]), b.max(v[k])));
         assert!(a >= low - 0.01 && b <= high + 0.01, "axis {k}: {a}..{b}");

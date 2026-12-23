@@ -67,6 +67,12 @@ fn main() {
     let dir = draft.clone().unwrap_or_else(|| "assets/maps".into());
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut catalog = rooms::maps::load(&dir, "assets/maps").unwrap_or_else(|e| fail(e));
+    // For a preview, before the maps can refuse them (#277).
+    if let Some(draft) = &draft {
+        for s in &catalog.enemies {
+            std::fs::write(draft.join(format!("{}.enemy", s.id)), s.record()).unwrap();
+        }
+    }
     let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
     let cache = build_cache::MapCache::new(&out, &weapons);
@@ -132,20 +138,20 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end, walkers } = rooms::generate(&level);
+    let rooms::Generated { mut source, lights, boxes, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
-    // slots and each box past the first. The enemies' model ends in the walkers.
+    // slots and each box past the first. ENEMY_VERTICES starts at 0.
     let mut layout = String::new();
     for line in include_str!("src/layout.rs").lines() {
         let name = line.split_whitespace().nth(2);
         let more = match name {
             Some("FRAME_LEN:" | "FRAME_CLIP_LEN:") => (boxes - 1) * 12 * rooms::lamps::SLOTS,
-            Some("ENEMY_VERTICES:") => walkers,
+            Some("ENEMY_VERTICES:") => enemies,
             _ => 0,
         };
         if more > 0 {
