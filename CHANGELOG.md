@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.7-alpha
+
+- The bloom and the gun's contact shade read the bright scene in full precision. Their shader named none, and GLSL then promises only values up to 2. No phone is known to have shown a fault.
+- The page grows by 6 bytes to 71,576.
+
 ## 0.52.6-alpha
 
 - The shaders skip work that never reached the screen:

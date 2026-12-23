@@ -63,6 +63,11 @@ test('the game\'s shaders are lit in 16 bits, but not placed in them', () => {
   assert.equal(Object.keys(swaps).filter((text) => text.includes('#define METAL false')).length, 1);
 });
 
+test('the bloom reads the bright scene with samplers that can hold it', () => {
+  const {plain} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
+  assert.match(plain['post.frag'], /precision highp sampler2D;.*uniform sampler2D T,B;/s);
+});
+
 test('small differences pass, a shift of the whole picture or of many pixels does not', () => {
   assert.equal(visible({mean: .4, share: .00001}), false);
   assert.equal(visible({mean: 2, share: 0}), true);
