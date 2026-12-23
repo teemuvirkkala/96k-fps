@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.8-alpha
+
+- Lamps down a corridor light it from farther away. A frame still shades six lamps, but one behind the player no longer keeps its place when one ahead adds more to the view. Walking north, the red lamp past the fork comes on at 13.7 m instead of 10.6 m. Looking back from the fork, the passage is lit.
+- In 150 random views the average difference from shading every lamp falls from 0.17 to 0.10 of 255, and the largest from 2.8 to 1.1. 29 views are closer and 7 are farther off. The small blue lamp on the fork's west side is among the losses: from the corridor it now comes on later.
+- When several lamps wait for a place, the one that adds most goes first.
+- The page shrinks by 7 bytes to 71,569.
+
 ## 0.52.7-alpha
 
 - The bloom and the gun's contact shade read the bright scene in full precision. Their shader named none, and GLSL then promises only values up to 2. No phone is known to have shown a fault.

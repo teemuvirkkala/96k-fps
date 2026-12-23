@@ -68,7 +68,7 @@ test('the lamps of a real frame change past the lift door', () => {
     const frame = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), length);
     return lampsOf(frame, {...layout, FRAME_CLIP_LEN: length - layout.FRAME_CLIP_START}).filter(({power}) => power > 0).map(({light}) => light);
   };
-  // Lamp 3 is a failing tube, dark at some moments.
-  assert.deepEqual(lit(-11.5).filter((light) => light != 3), [0, 1, 2, 4, 5]);
+  // Lamp 6 has the slot of lamp 3, 15 m behind the player.
+  assert.deepEqual(lit(-11.5), [0, 1, 2, 4, 5, 6]);
   assert.deepEqual(lit(-13.3), [0, 1, 4, 5, 6, 7]);
 });
