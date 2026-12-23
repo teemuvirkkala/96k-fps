@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.6-alpha
+
+- The shaders skip work that never reached the screen:
+  - The metal finish's program no longer holds the code of walls, lamps and indicators, which it never draws.
+  - The terminal and the rooms before it no longer read bounce light or contact shade that they then replace.
+  - The flashlight, the shield's ripple and the lamps on glowing parts of the gun are worked out only where they show.
+- Repeated work is gone too. The gun's axes are worked out once per frame, not at each of its 99,660 vertices. The bloom blurs with three texture reads instead of five, and the lamps' highlights take fewer steps.
+- 50 compared frames differ from before by at most 1 of 255 in Chromium. The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has two new rows, **Other surfaces' code out of metal** and **Flashlight skipped while off**.
+- The page grows by 121 bytes to 71,570.
+
 ## 0.52.5-alpha
 
 - Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.

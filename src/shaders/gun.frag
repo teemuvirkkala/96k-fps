@@ -4,8 +4,8 @@ in vec3 P,N; // position and normal in weapon space: X muzzle, Y up, Z left
 in vec3 Q;   // position in the world
 in float G;
 flat in float M;
-flat in mat3 B; // weapon axes to world axes
 uniform vec4 K;
+uniform mat3 B; // weapon axes to world axes
 uniform vec3 E; // eye position in the world
 uniform float q,l,X; // charge, lamp, and 1 to write linear colour (room.frag)
 uniform sampler2D D; // the display's image
@@ -110,10 +110,12 @@ void main(){
  wear*=carved*.91*(.8+.21*smoothstep(-.43,.34,P.y));
  // The room lights the weapon as it lights itself (light.glsl). Flat glass
  // takes no panel highlight: its peak would light the whole disk or screen.
+ // Plasma (6 and 7) only glows.
  vec3 Nw=B*n,V=B*v;
  vec3 col=bounce(Q,Nw,V,base,metallic,roughness);
- vec3 direct=panels(Q,Nw,V);
- col=(col+direct*(M==8.?0.:1.-glass))*wear;
+ vec3 direct=vec3(0);
+ if(M<6.||M==9.)direct=panels(Q,Nw,V);
+ col=(col+direct*(1.-glass))*wear;
  // The weapon's own lights, authored for a display curve of c / (1 + c); the
  // sum below scales them to the room's exposure.
  vec3 own=plasma*(.16+.42*q)/(1.+12.*dot(P.yz-vec2(.22,0),P.yz-vec2(.22,0)))*smoothstep(.2,1.,P.x)*wear;
@@ -133,10 +135,12 @@ void main(){
   own=mix(vec3(.0015,.002,.006),vec3(.012,.016,.04),edge)
    +l*vec3(.42,.38,.3)*(.02+.22*exp(-7.*dot(u,u)));
  }
- // The screen lights the housing around it with its own mean colour.
+ // The screen lights the housing around it with its own mean colour, too faint
+ // to see a unit away.
  vec3 away=vec3(-1.36,REAR_SCREEN_Y,0)-P;
  vec3 gap=max(abs(away)-vec3(0,.15,.35),0.);
- if(M<6.||M==9.)own+=(1.-glass)*linear(textureLod(D,vec2(.5),9.).rgb)*exp(-9.*length(gap))*(.25+.75*max(0.,dot(n,normalize(away))));
+ float reach=length(gap);
+ if(reach<1.&&(M<6.||M==9.))own+=(1.-glass)*linear(textureLod(D,vec2(.5),9.).rgb)*exp(-9.*reach)*(.25+.75*max(0.,dot(n,normalize(away))));
  // Parts glow while they change shape.
  own+=vec3(0.8,0.621,0.336)*G;
  // The screen keeps its authored colours, a tenth down so that white stays

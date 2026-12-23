@@ -27,15 +27,14 @@ try {
       uniform vec3 testN,testP;
       uniform float testM;
       out vec3 P,N,Q;
-      flat out mat3 B;
       out float G;
       flat out float M;
       void main(){
         vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
         gl_Position=vec4(p*2.-1.,0.,1.);
         P=testP;N=testN;G=0.;M=testM;
-        // Weapon and world axes coincide and the surface lies at the origin.
-        Q=vec3(0);B=mat3(1);
+        // The surface lies at the origin.
+        Q=vec3(0);
       }`;
     const compile = (type, source) => {
       const s = gl.createShader(type);
@@ -63,6 +62,8 @@ try {
     gl.activeTexture(gl.TEXTURE0);
     gl.uniform1i(gl.getUniformLocation(program, 'D'), 1);
     gl.uniform4f(gl.getUniformLocation(program, 'K'), .32, .95, 0, depth);
+    // Weapon and world axes coincide.
+    gl.uniformMatrix3fv(gl.getUniformLocation(program, 'B'), false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
     gl.uniform1f(gl.getUniformLocation(program, 'q'), 0);
     gl.uniform1f(gl.getUniformLocation(program, 'l'), 0);
     // One white panel in the direction of the fixed key light gun.frag used

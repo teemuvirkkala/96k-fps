@@ -3,7 +3,8 @@
 //   0 extract: one quarter-size pixel per 4 x 4 block of the linear scene T,
 //     keeping only the light above the threshold, pixel by pixel so narrow
 //     strips survive;
-//   1 blur: five taps [1 4 6 4 1] / 16 along K.xy, edges clamped;
+//   1 blur: [1 4 6 4 1] / 16 along K.xy, edges clamped. The outer pairs are one
+//     filtered tap each, at 4 : 1 between their texels;
 //   2 composite: contact shade and glow within the weapon (ADR-0063), scene T
 //     plus the glow B, then exposure, ACES and gamma once. K.xy is the
 //     contact radius in screen fractions. T's alpha is 0 on the world and the
@@ -28,11 +29,11 @@ void main() {
       c += s * max(m - 1.2, 0.) / max(m, 1e-4) / 16.;
     }
   } else if (K.z < 1.5) {
-    for (int i = -2; i < 3; i++)
-      c += texture(T, U + float(i) * K.xy / vec2(textureSize(T, 0))).rgb * float[](1., 4., 6., 4., 1.)[i + 2] / 16.;
+    vec2 e = 1.2 * K.xy / vec2(textureSize(T, 0));
+    c = texture(T, U).rgb * .375 + (texture(T, U - e).rgb + texture(T, U + e).rgb) * .3125;
   } else {
     vec2 e = U * 2. - 1., size = vec2(textureSize(T, 0));
-    float r = length(e), field = abs(R.z) * smoothstep(.7, 1.5, r) * (.2 + .8 * max(dot(e / max(r, .01), R.xy), 0.));
+    float r = length(e), field = R.z == 0. ? 0. : abs(R.z) * smoothstep(.7, 1.5, r) * (.2 + .8 * max(dot(e / max(r, .01), R.xy), 0.));
     float wave = R.z > 0. ? sin(r * 24. + R.z * 26.) : 0.;
     p = ivec2(clamp(gl_FragCoord.xy + e * wave * field * .03 * size, vec2(0), size - 1.));
     vec4 a = texelFetch(T, p, 0);

@@ -1,6 +1,6 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-/* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_VIEW_LEN, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
+/* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
 /* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
 import {drawVisible} from './render.js';
 
@@ -48,7 +48,7 @@ export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
   }
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
-  const [camera, lamp, roomLights, eye, linear, clips] = [...'VlLEXO'].map(u);
+  const [axes, lamp, roomLights, eye, linear, clips] = [...'BlLEXO'].map(u);
   // What places the vertices, for both programs.
   const posed = [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]);
   // The pose drawGun left for render; visible is false behind the scope.
@@ -128,7 +128,13 @@ export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
     }
     gl.uniform1f(lamp, light);
     gl.uniform1f(linear, hdr);
-    gl.uniformMatrix4fv(camera, false, frame, FRAME_VIEW_START, FRAME_VIEW_LEN);
+    // The weapon's axes in the world: the camera's, which are the rows of the
+    // view matrix, turned by the pose.
+    const [right, up, ahead] = [0, 1, 2].map((i) => {
+      const row = [0, 4, 8].map((k) => frame[FRAME_VIEW_START + i + k]), size = Math.hypot(...row);
+      return row.map((x) => x / size);
+    }), [a, b] = pose;
+    gl.uniformMatrix3fv(axes, false, [...right.map((x, i) => -b * x - a * ahead[i]), ...up, ...right.map((x, i) => a * x - b * ahead[i])]);
     gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
     gl.uniform4fv(clips, frame, FRAME_CLIP_START, FRAME_CLIP_LEN);
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
