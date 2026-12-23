@@ -6,7 +6,7 @@
 // Colours, directions and weights are mediump, which phones work out in 16 bits:
 // steps of 1/1024 of a value, nothing over 65504 and nothing sure under 6e-5.
 // Positions, distances to a lamp and texture coordinates need 32. Desktops
-// ignore mediump, so their pictures do not show what a wrong one breaks.
+// ignore mediump: npm run test:precision shows what a wrong one breaks.
 #include tone.glsl
 precision highp sampler2DArrayShadow;
 precision mediump sampler3D;

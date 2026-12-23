@@ -11,6 +11,7 @@
 //   - literals are respelled, and folded only where the result is exact
 //   - neighbouring declarations of one type merge; spare braces and parentheses go
 //   - .rgba and .stpq become .xyzw
+// parse and print are exported for tools that rewrite shaders (glsl-half.mjs).
 // Syntax it does not know is an error, never a guess: structs, interface
 // blocks, switch, conditional compilation and function-like macros.
 
@@ -47,7 +48,7 @@ function tokenize(text) {
 
 // Directives stay as they are, so they must come first: moving one past code
 // could change what it applies to.
-function splitDirectives(source) {
+export function splitDirectives(source) {
   const lines = source.replace(/\r\n?/g, '\n').replace(/\/\*[^]*?\*\//g, (c) => ' ' + c.replace(/[^\n]/g, ''))
       .replace(/\/\/.*/g, '').split('\n').map((l) => l.trim());
   const directives = [], body = [], macros = new Set();
@@ -87,7 +88,7 @@ class Scope {
   }
 }
 
-function parse(body, macros) {
+export function parse(body, macros) {
   const tokens = tokenize(body);
   let at = 0, scope = new Scope(null), inside = '';
   const nth = new Map();
@@ -624,7 +625,7 @@ function simplify({program, root}, macros) {
 
 // --- Printer: the tree to strings and symbols -------------------------------
 
-function print(program) {
+export function print(program) {
   const out = [];
   const put = (...parts) => out.push(...parts);
 
@@ -744,7 +745,7 @@ function print(program) {
 }
 
 // Joins the parts with a space only where two would otherwise run together.
-function join(parts) {
+export function join(parts) {
   let text = '';
   for (const part of parts) {
     const p = typeof part == 'string' ? part : part.short ?? part.name;
