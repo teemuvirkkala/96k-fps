@@ -85,12 +85,14 @@ extend `RUNS` in `bench/frame/runs.js`.
 The last rows, **Health: …**, stand in front of the health pickup instead of at the start of the level.
 Only two of the six lamps reach anything in view there, against five at the start. Their change is
 against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
-other four before any work on them, with the same picture. The game does not do that yet, so a minus is
-the most that a list of lamps per room could save (#313). No phone has measured these rows.
+other four before any work on them, with the same picture. The game does not do that, so a minus is
+the most that a list of lamps per room could save (#313).
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
-and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
+and 0.52.3-alpha took 30.8 to 30.9 ms (#290). Two later tests of 0.52.7-alpha took 20.9 and 21.0 ms,
+and their rows agree with the table within 0.6 ms, apart from the frame of 149 ms below. The change when
+one thing is off:
 
 | Switched off | 0.52.3-alpha, ms | 0.52.7-alpha, test 1 | Test 2 |
 |---|---:|---:|---:|
@@ -132,6 +134,10 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter. The test no longer has those
   rows.
+- **Lamps per room are not worth building** (#313). In front of the health pickup, where they could save
+  the most, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. The frame is
+  too long at the start of the level, but there only one of the six lamps does not reach the room, and
+  leaving out two saves 0.6 to 1.0 ms. The rooms between those two are not measured.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
@@ -140,10 +146,10 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
   costs the others.
 - The gun is cheap, though its vertices are most of the frame's.
 - **Long frames come from missing two refreshes** (#307). A long frame takes over 1.6 times the median.
-  The normal runs had 81 in 1,671 frames, up to 41.5 ms. The four rows that hold 16.6 ms had none in
-  about 1,200 frames, whichever part was off, and no frame over 16.7 ms. So no single part causes them,
-  and neither does the browser or the phone on its own. They should go once the frame meets the target.
-  Uploads do not cause them: no lamp flickered during the normal runs.
+  In four tests the normal runs at the start had 158 in 3,106 frames, up to 49.8 ms. The runs that hold
+  16.6 ms, whichever part was off, and those at the health pickup had one in about 3,600. So no single
+  part causes them, and the browser and the phone on their own hardly ever do. They should all but go
+  once the frame meets the target. Uploads do not cause them: no lamp flickered during the normal runs.
 
 ### 16-bit arithmetic
 
