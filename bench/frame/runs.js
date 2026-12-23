@@ -30,6 +30,10 @@ const ONLY_REACHING = [
   [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
 ];
 
+// The place of ISLAND_RUNS, in the jungle outside, with the sea between the trees.
+export const ISLAND = {name: 'Island', feet: [0, 190, -4.5], look: [.5, .05]};
+const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
+
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
@@ -61,6 +65,14 @@ export const RUNS = [
   {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
 ];
 
+// The island outside, on a page of its own: bench/?island.
+export const ISLAND_RUNS = [
+  // Island parts moved out of the picture: their corners are still worked out.
+  {name: 'All of the island', at: ISLAND, skip: 'island.vert'},
+  {name: 'Trees and undergrowth', at: ISLAND, edits: hidden('PART==1')},
+  {name: 'Sea and sky', at: ISLAND, edits: hidden('PART>1')},
+];
+
 // One list per place, in the order the places come in.
 const byPlace = (runs) => [...Map.groupBy(runs, (run) => run.at?.name).values()];
 
@@ -84,7 +96,7 @@ export function stand(raw, {feet, look}) {
 
 // The game's text of a shader as the build made it, and `set`, which makes the
 // same choices in another version of it: the page turns these two at run time.
-const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false']];
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ...[1, 2, 3].map((part) => ['PART 0', 'PART ' + part])];
 export function switches(text) {
   const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
   return {

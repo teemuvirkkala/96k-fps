@@ -3,12 +3,13 @@
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
 /* global SHADERS, EXPORTS */
-import {COLUMNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
+import {COLUMNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // ?quick measures too briefly to trust. It is for the automated check.
-const quick = new URLSearchParams(location.search).has('quick');
+// ?island stands outside instead.
+const asked = new URLSearchParams(location.search), quick = asked.has('quick');
 const WARM = quick ? 100 : 1000, MEASURE = quick ? 300 : 2500, FRAMES = quick ? 4 : 30;
 const {plain, small} = SHADERS, files = new Map(Object.entries(small).map(([file, text]) => [text, file]));
 
@@ -174,7 +175,7 @@ $('start').onclick = async () => {
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     await wait(300);
     const page = await unpackPage(await (await fetch('../index.html', {cache: 'no-store'})).arrayBuffer());
-    const list = schedule(RUNS), results = [];
+    const list = schedule(asked.has('island') ? ISLAND_RUNS : RUNS), results = [];
     let hidden = false;
     const left = () => hidden ||= document.hidden;
     document.addEventListener('visibilitychange', left);

@@ -34,9 +34,9 @@ if (import.meta.url == `file://${process.argv[1]}`) {
     page.on('pageerror', (e) => { failed = true; console.error('page error:', e.message); });
     page.on('console', (m) => m.type() == 'log' && console.log(m.text()));
     await page.addInitScript(() => localStorage.maps = 256);
-    await page.goto(`http://localhost:${server.address().port}/bench/index.html?quick`);
+    await page.goto(`http://localhost:${server.address().port}/bench/index.html?quick${process.argv.includes('--island') ? '&island' : ''}`);
     await page.locator('#start').tap();
-    await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 120000});
+    await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 300000});
     const {text, table} = await page.evaluate(() => globalThis.report ?? {text: document.querySelector('#say').textContent, table: []});
     console.log(text);
     // Software rendering has no 2 samples per pixel, and the page must say so.
