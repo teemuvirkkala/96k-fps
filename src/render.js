@@ -29,6 +29,16 @@ export function drawVisible(gl, depth, program, draw) {
   gl.depthFunc(gl.LESS);
 }
 
+// Resolve the multisampled scene, bound as gl.FRAMEBUFFER, into target (null:
+// the canvas). Nothing reads the samples or their depth again. Say so, or a phone
+// may write both to memory every frame.
+export function resolveScene(gl, target, w, h) {
+  gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
+  gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
+}
+
 export function createPostPass(gl, {FB, uT, uB, uK}) {
   return (f, w, h, t, b, x, y, mode) => {
     gl.bindFramebuffer(FB, f);

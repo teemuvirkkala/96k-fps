@@ -15,7 +15,8 @@ light before tone mapping, while `room.frag` used to tone map into the canvas di
   24-bit depth renderbuffer. `room.frag` writes linear colour (after the haze, before
   exposure) when the uniform `X` is 1. The canvas is created without antialiasing or depth.
 - **Passes** (`src/game.js`, `src/shaders/post.frag`), after the scene:
-  1. resolve the samples into a full-size RGBA16F texture (`blitFramebuffer`);
+  1. resolve the samples into a full-size RGBA16F texture (`blitFramebuffer`), then drop the
+     samples and their depth (`invalidateFramebuffer`), so that a phone need not store them;
   2. extract at a quarter of the width and height: each pixel reads its 4 x 4 block with
      `texelFetch` and keeps `c · max(peak − 1.2, 0) / peak` per pixel, so a strip one pixel
      wide still blooms;
