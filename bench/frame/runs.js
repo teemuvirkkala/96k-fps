@@ -1,0 +1,108 @@
+// What the phone test page switches off, and its arithmetic. No browser here:
+// test/frame-bench.test.mjs runs this file in Node.
+
+// Shader edits name the readable shaders the build makes (target/shaders.json).
+// frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
+const LIT = ['room.frag', 'gun.frag'];
+const LAMPS = /for\(int i=0;i<\d+;i\+\+\)(?=\{vec3 l=L\[i\])/;
+
+// skip: draw nothing with programs that hold this shader. hash: a switch of the
+// game's own address. samples: multisampling. pixels: share of the pixels drawn.
+export const RUNS = [
+  {name: 'Gun', skip: 'gun.vert'},
+  {name: 'Depth-first drawing (#nodepth)', hash: '#nodepth'},
+  {name: 'Bloom, HDR and gun contact shade (#ldr)', hash: '#ldr'},
+  {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
+  {name: '4x multisampling', samples: 0},
+  {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
+  {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
+  {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
+  {name: 'Fine metal finish, cubic filter', edits: [
+    [['room.frag'], 'if(layer==2.||layer==3.){vec2 px', 'if(false){vec2 px'],
+    [['room.frag'], '#define CUBIC 1.', '#define CUBIC 0.'],
+  ]},
+  {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
+  {name: 'Lamp flicker uploads', uploads: false},
+  {name: 'Buttons and crosshair', bare: true},
+  {name: 'Half of the pixels', pixels: .5},
+];
+
+// The test order: the untouched game first, last and after every fourth run, so
+// that a phone that warms up does not look like a slow or a fast run.
+export function schedule(runs) {
+  const out = [{name: 'Normal'}];
+  runs.forEach((run, i) => {
+    out.push(run);
+    if (i % 4 == 3 || i == runs.length - 1) out.push({name: 'Normal'});
+  });
+  return out;
+}
+
+export function editShaders(shaders, edits) {
+  const out = {...shaders};
+  for (const [files, from, to] of edits) for (const file of files) {
+    const next = out[file].replace(from, to);
+    if (next == out[file]) throw Error(`${file} has no ${from}`);
+    out[file] = next;
+  }
+  return out;
+}
+
+// Splits the published page into its HTML before the boot script and its payload.
+export async function unpackPage(buffer) {
+  const text = new TextDecoder('latin1').decode(buffer.slice(0, 4096));
+  const size = /slice\(-(\d+)\)/.exec(text)?.[1], script = text.indexOf('<script>');
+  if (!size || script < 0) throw Error('Unknown page format');
+  const stream = new Blob([buffer.slice(-size)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const b = new Uint8Array(await new Response(stream).arrayBuffer()), n = b[0] | b[1] << 8 | b[2] << 16;
+  return {head: text.slice(0, script), js: new TextDecoder().decode(b.subarray(3, 3 + n)), wasm: b.slice(3 + n), size: buffer.byteLength};
+}
+
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+
+// frames: {at, js, upload} in milliseconds, one per animation frame. A long
+// frame takes over 1.5 times the median; blamed counts those that a texture
+// upload started, in the frame before the gap or the one before that.
+export function summarise(frames) {
+  const gaps = frames.slice(1).map((f, i) => f.at - frames[i].at), typical = median(gaps), long = [];
+  gaps.forEach((ms, i) => ms > 1.5 * typical && long.push({at: frames[i + 1].at, blamed: frames[i].upload || !!frames[i - 1]?.upload}));
+  const between = long.slice(1).map((l, i) => l.at - long[i].at);
+  return {
+    ms: mean(gaps), median: typical, worst: Math.max(...gaps), js: mean(frames.map((f) => f.js)), time: frames.at(-1).at - frames[0].at,
+    long: long.length, blamed: long.filter((l) => l.blamed).length, every: between.length ? median(between) : 0,
+    uploads: frames.filter((f) => f.upload).length,
+  };
+}
+
+// results: summaries or {error}, in the order of schedule(). Each run is
+// compared with the normal ones before and after it. A change within the spread
+// of the normal runs, or under half a millisecond, says nothing.
+export function compare(results) {
+  const normal = results.filter((r) => r.name == 'Normal' && !r.error), ms = normal.map((r) => r.ms);
+  if (!normal.length) return {normal, noise: 0, rows: results.filter((r) => r.name != 'Normal').map((r) => ({...r, error: r.error ?? 'Nothing to compare with'}))};
+  const noise = Math.max(.5, Math.max(...ms) - Math.min(...ms));
+  const rows = results.flatMap((r, i) => {
+    if (r.name == 'Normal') return [];
+    if (r.error) return [r];
+    const near = [results.slice(0, i).findLast((x) => normal.includes(x)), results.slice(i).find((x) => normal.includes(x))].filter(Boolean);
+    const change = r.ms - mean(near.map((x) => x.ms));
+    return [{...r, change, clear: Math.abs(change) > noise}];
+  });
+  return {normal, noise, rows};
+}
+
+// The report, as text to copy: two heading lines, the rows and the long frames.
+export function report(results, about) {
+  const {normal, noise, rows} = compare(results), f = (x) => x.toFixed(1);
+  const head = [about];
+  if (normal.length) {
+    const ms = normal.map((r) => r.ms), sum = (k) => normal.reduce((n, r) => n + r[k], 0);
+    head.push(`Normal ${f(mean(ms))} ms (${ms.map(f).join(', ')}), JS and Wasm ${f(mean(normal.map((r) => r.js)))} ms`);
+    head.push(`Long frames: ${sum('long')} in ${f(sum('time') / 1000)} s, worst ${f(Math.max(...normal.map((r) => r.worst)))} ms, ` +
+      `about ${f(median(normal.map((r) => r.every)) / 1000)} s apart; ${sum('blamed')} right after one of ${sum('uploads')} lamp flickers`);
+  }
+  const table = rows.map((r) => r.error ? [r.name, 'failed', r.error] :
+    [r.name, f(r.ms), `${r.change > 0 ? '+' : ''}${f(r.change)}${r.clear ? '' : ' (noise)'}`]);
+  return {head, table, clear: rows.map((r) => !!r.clear), noise, text: [...head, ...table.map((r) => r.join(' | '))].join('\n')};
+}

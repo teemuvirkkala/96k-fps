@@ -106,7 +106,7 @@ fn the_json_freight_map_is_the_worked_example() {
     let c = catalog();
     assert_eq!(c.default, "freight");
     let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-    assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "level", "breach"]);
+    assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "level", "breach", "walker"]);
     // The same typed input as the in-memory fixture of #150.
     let g = compiled("freight").graph;
     let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -445,6 +445,59 @@ fn mutations_of_the_worked_example_name_their_source() {
 }
 
 #[test]
+fn walkers_state_sound_legs_and_a_route_that_connects() {
+    let map = compiled("walker");
+    let o = map.objects.iter().find(|o| o.id == "strider").unwrap();
+    let g = o.gait.unwrap();
+    assert_eq!((g.count, g.speed, g.trigger, g.height, g.ticks), (2, 1.2, 0.3, 0.12, 27));
+    assert_eq!((g.legs[1].hip, g.legs[1].upper, g.legs[1].lower, g.legs[1].group), ([0.25, 0., 0.7], 0.45, 0.5, 1));
+    // West out of the fork, up the stairs, and in the end north into it again.
+    assert_eq!(o.route[..3], [[-300, 3350], [-1500, 3350], [-1800, 3350]]);
+    assert_eq!(o.route[o.route.len() - 3..], [[0, 3950], [0, 3650], [0, 3450]]);
+    assert!(compiled("level").objects.iter().all(|o| o.gait.is_none() && o.route.is_empty()));
+
+    let recipe = |from, to, expected: &str| {
+        let found = loaded(&[("../enemies/strider.json", from, to)]).err().unwrap_or_default();
+        assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+    };
+    recipe("\"group\":1", "\"group\":0", "enemies/strider.json: legs: all are of one group");
+    recipe("\"upper\":45", "\"upper\":20", "enemies/strider.json: legs[0]: the limbs reach 70 cm, and a step of 30 cm from this hip needs 72");
+    recipe("\"trigger\":30", "\"trigger\":80", "enemies/strider.json: legs[0]: the limbs reach 95 cm, and a step of 80 cm from this hip needs 104");
+    recipe("\"upper\":45", "\"upper\":145", "enemies/strider.json: legs[0].hip: too low");
+    recipe("\"upper\":45", "\"upper\":4", "enemies/strider.json: legs[0].upper: 4 is outside 5..=150");
+    recipe("\"ms\":225", "\"ms\":400", "enemies/strider.json: step.ms: 400 ms is too slow for 2 groups at 120 cm/s");
+    recipe("\"ms\":225", "\"ms\":230", "enemies/strider.json: step.ms: 230 ms is not a multiple of 25 ms");
+    recipe("\"height\":12,", "", "enemies/strider.json: step.height: missing field");
+    recipe("\"height\":12", "\"height\":12,\"hop\":1", "enemies/strider.json: step.hop: unknown field");
+    recipe("\"hp\":60", "\"hp\":60,\"recover\":1500", "enemies/strider.json: recover: unknown field");
+    let found = loaded(&[("../enemies/crawler.json", "\"hp\":45", "\"hp\":45,\"step\":{}")]).err().unwrap_or_default();
+    assert!(found.iter().any(|e| e.contains("enemies/crawler.json: step: unknown field")), "{found:#?}");
+
+    rejects(&[("walker.json", "\"terminal/a\",", "\"terminal/x\",")], "maps/walker.json: objects[0].route[0]: unknown room `terminal/x`");
+    rejects(&[("walker.json", "\"terminal/node\",", "")], "maps/walker.json: objects[0].route[1]: no connection leads from `terminal/a` to `terminal/b`");
+    rejects(&[("walker.json", ",\"terminal/cargo\"", "")], "maps/walker.json: objects[0].route[3]: no connection leads from `terminal/join` to `terminal/fork`");
+    rejects(&[("walker.json", "\"enemy\":\"strider\"", "\"enemy\":\"crawler\"")], "maps/walker.json: objects[0].route: `crawler` has no legs to walk it");
+}
+
+#[test]
+fn a_map_extends_another_with_objects_and_a_start() {
+    let (level, walker) = (compiled("level"), compiled("walker"));
+    assert_eq!(walker.objects[..level.objects.len()], level.objects);
+    assert_eq!((walker.objects.len(), &walker.parts), (level.objects.len() + 1, &level.parts));
+    assert_eq!(walker.start, [150, 3200, 0]);
+    let from = "\"extends\":\"level\"";
+    rejects(&[("walker.json", from, "\"extends\":\"leval\"")], "maps/walker.json: extends: the catalog lists no map `leval` before this one");
+    rejects(&[("catalog.json", "\"level\",\"breach\",\"walker\"", "\"walker\",\"level\",\"breach\"")], "maps/walker.json: extends: the catalog lists no map `level` before this one");
+    rejects(&[("walker.json", from, "\"extends\":\"level\",\"rooms\":[]")], "maps/walker.json: rooms: unknown field in a map that extends another");
+    rejects(&[("walker.json", "\"id\":\"strider\"", "\"id\":\"bay-door\"")], "maps/walker.json: objects[0].id: duplicate object ID `bay-door`");
+    // Moving the level moves both.
+    let moved = build(&[("level.json", "\"seed\":156", "\"seed\":157")]).unwrap();
+    let seeds = |id: &str| moved.iter().find(|m| m.graph.id == id).unwrap().seeds.clone();
+    assert_eq!(seeds("walker"), seeds("level"));
+    assert_ne!(seeds("walker"), walker.seeds);
+}
+
+#[test]
 fn enemies_state_a_sound_recipe_and_stand_clear() {
     let c = catalog();
     let map = c.compile(c.map("level").unwrap()).unwrap();
@@ -473,7 +526,7 @@ fn enemies_state_a_sound_recipe_and_stand_clear() {
     rejected("[-570,0,0]", ".at: [-570, 0, 0] is outside room `cargo`");
     rejected("[0,520,0]", ".at: `foe` blocks the doorway `n`: it needs 80 × 140 × 60 cm");
     rejected("[300,100,0]", ".at: `foe` overlaps object `crate`: it needs 80 × 140 × 60 cm");
-    rejects(&[("depot.json", "\"objects\":[", &enemy("[0,0,0]").replace("\"crawler\"", "\"runner\""))], "maps/depot.json: objects[0].enemy: unknown enemy `runner` (assets/enemies: crawler)");
+    rejects(&[("depot.json", "\"objects\":[", &enemy("[0,0,0]").replace("\"crawler\"", "\"runner\""))], "maps/depot.json: objects[0].enemy: unknown enemy `runner` (assets/enemies: crawler, strider)");
     assert_eq!(edited(&[("depot.json", "\"objects\":[", &enemy("[0,0,0]"))]), Vec::<String>::new());
 }
 
@@ -722,7 +775,7 @@ fn terminal(c: &Catalog) -> MapSource {
             "routes":[{"id":"terminal","branches":[["fork","cargo","join"],["fork","a","node","b","join"]]}],"#;
     let v = parse(&text.replacen("\"id\":\"terminal\",", head, 1)).unwrap();
     let mut e = Errors::default();
-    let src = map("assets/maps/assemblies/terminal.json", &v, "terminal", &c.assemblies, &mut e);
+    let src = map("assets/maps/assemblies/terminal.json", &v, "terminal", &c.assemblies, &c.maps, &mut e);
     assert!(e.0.is_empty(), "{:#?}", e.0);
     src.unwrap()
 }
@@ -1478,4 +1531,74 @@ fn diagnose_themes_and_fixtures() {
         &[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":6,\"offset\":[0,120,0],\n     \"item\":{\"op\":\"light\"")],
         "room `cargo` is reached by 6 shadow-casting lights; phones keep at most 5 shadow maps",
     );
+}
+
+/// What the runtime makes of the packed form of `c`.
+fn unpacked(c: &Compiled) -> (usize, Vec<Part>) {
+    let (parts, runs) = pack(&c.parts, &c.scatters);
+    let mut made = vec![];
+    scatter::expand(&parts, &runs, |p| made.push(*p));
+    (parts.len(), made)
+}
+
+#[test]
+fn a_scatter_is_stored_once_and_expands_to_the_same_records() {
+    // The issue's 24 copies, at a height where a panel fits under the ceiling.
+    let item = |count: i32, embed: bool| format!(r#"[{{"op":"prefab","id":"service-sign","anchor":[-1,0,-1],"at":[20,0,230],"solid":false}},
+        {{"op":"scatter","count":{count},"spread":[250,200,0],"item":{{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-70],"embed":{embed}}}}}]"#);
+    let (c, src) = dressed(&item(24, true));
+    let hall = only(src, "cargo");
+    // At every quarter turn, since a turned host turns the offsets.
+    for turn in 0..4 {
+        let mut moved = hall.clone();
+        moved.map = graph::transformed(&hall.map, turn, [700, -300, 100]);
+        let m = c.compile(&moved).unwrap();
+        let [s] = m.scatters[..] else { panic!("{:?}", m.scatters) };
+        assert_eq!((s.at, s.run.len, s.run.draws.into(), s.run.turn), (m.structure + 1, 1, 24 + s.run.skip.count_ones(), turn));
+        let (stored, made) = unpacked(&m);
+        assert_eq!((stored, made), (m.parts.len() - 23, m.parts.clone()), "turn {turn}");
+    }
+    // Without `embed` copies must not overlap, so some draws have no room.
+    let (c, src) = dressed(&item(12, false));
+    let m = c.compile(&only(src, "cargo")).unwrap();
+    let run = m.scatters[0].run;
+    assert!(run.skip != 0 && run.draws as u32 == 12 + run.skip.count_ones(), "{run:?}");
+    assert_eq!(unpacked(&m).1, m.parts);
+}
+
+#[test]
+fn nested_scatters_and_every_catalog_map_expand_to_the_same_records() {
+    let nested = r#"[{"op":"repeat","count":2,"offset":[0,200,0],"item":{"op":"scatter","count":3,"spread":[100,50,0],"item":
+            {"op":"repeat","count":2,"offset":[0,0,-70],"item":{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,-100,-70],"embed":true}}}},
+        {"op":"scatter","count":2,"spread":[50,50,0],"item":{"op":"scatter","count":2,"spread":[50,50,0],"item":
+            {"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-220],"embed":true}}},
+        {"op":"scatter","count":2,"spread":[0,100,0],"item":{"op":"light","fixture":"strip","anchor":[0,0,1],"at":[0,0,-10],"embed":true}}]"#;
+    let (c, src) = dressed(nested);
+    let m = c.compile(&only(src, "cargo")).unwrap();
+    // Two runs of three pairs and, inside the outer scatter, two of two. The
+    // lights keep their records: each names its own lamp.
+    assert_eq!(m.scatters.iter().map(|s| (s.run.len, s.run.offsets().count())).collect::<Vec<_>>(), [(2, 3), (2, 3), (1, 2), (1, 2)]);
+    assert_eq!(unpacked(&m), (m.parts.len() - 10, m.parts.clone()));
+    let c = catalog();
+    let mut runs = 0;
+    for source in &c.maps {
+        let m = c.resolve(source).unwrap();
+        runs += m.scatters.len();
+        assert_eq!(unpacked(&m).1, m.parts, "{}", m.graph.id);
+    }
+    assert!(runs > 0);
+}
+
+#[test]
+fn a_seed_moves_only_its_own_host() {
+    let (c, mut src) = dressed(r#"[{"op":"scatter","count":6,"spread":[50,50,0],"item":{"op":"prefab","id":"panel","anchor":[0,0,1],"at":[0,0,-70],"embed":true}}]"#);
+    // Rooms only: a corridor may lie within the space kept at its ends.
+    src.connection_themes.iter_mut().for_each(|t| *t = None);
+    let base = c.compile(&src).unwrap();
+    assert_eq!(c.compile(&src).unwrap(), base, "the same seed gives the same records");
+    let mut other = src.clone();
+    other.seeds[1] = Some(5);
+    let m = c.compile(&other).unwrap();
+    let moved: Vec<_> = base.placements.iter().zip(&m.placements).filter(|(a, b)| a != b).map(|(a, _)| a.host).collect();
+    assert!(!moved.is_empty() && moved.iter().all(|&h| h == 1), "{moved:?}");
 }

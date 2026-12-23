@@ -15,5 +15,26 @@ Why it works this way is in [ADR-0090](../../docs/adr/0090-simulated-enemies.md)
 | `recover` | How long it stands still after a charge |
 | `forget` | How long it looks for a player it no longer sees |
 
-The model, springs and grip are constants in `src/enemy.rs`. After a change, `npm test` replays the
+## Legs
+
+An enemy with `legs` walks the `route` its map gives it, and does nothing else yet. It takes no
+`warning`, `attack`, `recover` or `forget`. [strider.json](strider.json) is one, and
+[ADR-0093](../../docs/adr/0093-walkers.md) says how it works.
+
+| Field | Meaning |
+|---|---|
+| `legs` | 2 to 8 legs |
+| `legs[].hip` | Right, ahead and up of the middle of the body's base |
+| `legs[].upper`, `legs[].lower` | Lengths of the two limbs. The lower one ends 5 cm above the ground |
+| `legs[].group` | 0 to 3. Legs of one group step together, and the other groups stand meanwhile |
+| `step.speed` | Walking speed in cm/s |
+| `step.trigger` | How far a foot may be from below its hip before it steps |
+| `step.height`, `step.ms` | How high and how long it steps |
+
+The build refuses legs too short for their steps on a level floor, and steps too slow for the speed.
+Leave some length to spare for stairs.
+
+The crawler's model, the springs and the grip are constants in `src/enemy.rs`. A walker's model
+follows from its recipe's sizes, in `src/walker.rs`. After a change, `npm test` replays the
 fight in `test/replay.test.mjs`, and `npm run shot -- --crawler` shows each state.
+`WALKER=1 npm run build` and then `npm run shot -- --walker` show the strider.

@@ -9,6 +9,7 @@ fn main() {
         "layout",
         "graph",
         "maps",
+        "scatter",
         "structure",
         "entity",
         "lights",
@@ -71,14 +72,15 @@ fn main() {
     let cache = build_cache::MapCache::new(&out, &weapons);
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
     // The map the page plays (#234). BREACH=1 builds the small test map with a
-    // reinforced door instead.
+    // reinforced door instead, and WALKER=1 the level with a walker (#215).
     println!("cargo:rerun-if-env-changed=BREACH");
-    let chosen = if std::env::var("BREACH").as_deref() == Ok("1") { "breach" } else { "level" };
+    println!("cargo:rerun-if-env-changed=WALKER");
+    let chosen = [("BREACH", "breach"), ("WALKER", "walker")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
     let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();
         let name = &source.map.id;
-        let key = cache.key(&source.file);
+        let key = cache.key(&source.file, &source.bases);
         if draft.is_none() && cache.restore(name, &key, &out) {
             // The runtime generator needs the level's lowered parts even
             // when its successful validation and outputs come from cache.
@@ -104,7 +106,8 @@ fn main() {
         if let Some(draft) = &draft {
             std::fs::write(draft.join(format!("{name}.txt")), &listing).unwrap();
         }
-        // The lowered parts for the development wasm (feature `map-walk`).
+        // Every lowered part, copies included. A test compares these with what
+        // the development wasm (feature `map-walk`) makes of the runs below.
         let records: Vec<i16> = map
             .parts
             .iter()
@@ -117,30 +120,37 @@ fn main() {
             })
             .collect();
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
+        let (parts, runs) = rooms::maps::pack(&map.parts, &map.scatters);
+        std::fs::write(out.join(format!("{name}.records")), format!("(&{parts:?}, &{runs:?})")).unwrap();
         if draft.is_none() { cache.save(name, &key, &out); }
         if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
-    let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include_bytes!({:?})", out.join(format!("{}.parts", m.map.id)))).collect();
+    let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include!({:?})", out.join(format!("{}.records", m.map.id)))).collect();
     std::fs::write(
         out.join("map_parts.rs"),
-        format!("const MAP_PARTS: [&[u8]; {}] = [{}];\n", includes.len(), includes.join(", ")),
+        format!("pub const MAPS: [(&[Part], &[Run]); {}] = [{}];\n", includes.len(), includes.join(", ")),
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end } = rooms::generate(&level);
+    let rooms::Generated { mut source, lights, boxes, end, walkers } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // The frame ends in the lights' clip boxes: three vec4s for each of six
-    // slots and each box past the first.
+    // slots and each box past the first. The enemies' model ends in the walkers.
     let mut layout = String::new();
     for line in include_str!("src/layout.rs").lines() {
         let name = line.split_whitespace().nth(2);
-        if boxes > 1 && matches!(name, Some("FRAME_LEN:" | "FRAME_CLIP_LEN:")) {
+        let more = match name {
+            Some("FRAME_LEN:" | "FRAME_CLIP_LEN:") => (boxes - 1) * 12 * rooms::lamps::SLOTS,
+            Some("ENEMY_VERTICES:") => walkers,
+            _ => 0,
+        };
+        if more > 0 {
             let (name, value) = line.split(';').next().unwrap().split_once(" = ").unwrap();
-            let n = value.parse::<usize>().unwrap() + (boxes - 1) * 12 * rooms::lamps::SLOTS;
+            let n = value.parse::<usize>().unwrap() + more;
             layout.push_str(&format!("{name} = {n};"));
         } else {
             layout.push_str(line);

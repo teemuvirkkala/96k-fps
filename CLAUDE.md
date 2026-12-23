@@ -38,7 +38,7 @@ source file.
 
 | Task | Read | Quick check |
 |---|---|---|
-| Enemies | `src/enemy.rs`, `assets/enemies/` | `npm run test:rust -- enemy` |
+| Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` | `npm run test:rust -- enemy` |
 | Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `preview_weapon` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
@@ -48,6 +48,7 @@ source file.
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl` | `test/lights.test.mjs` |
+| Frame rate | [Where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
 | Sound | `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |

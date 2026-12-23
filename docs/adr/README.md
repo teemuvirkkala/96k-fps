@@ -93,7 +93,9 @@
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype; not checked on a real phone |
 | [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; not measured on a real phone |
-| [ADR-0092](0092-recipe-fitting.md) | Fit recipes to a target as an aid, not an author | Accepted |
+| [ADR-0092](0092-scatter-runs.md) | Store a scatter as a run once that saves bytes | Accepted; no level uses it yet |
+| [ADR-0093](0093-walkers.md) | Walk on legs that are only drawn | Accepted for the prototype; not checked on a real phone |
+| [ADR-0094](0094-recipe-fitting.md) | Fit recipes to a target as an aid, not an author | Accepted |
 
 Add a new file `NNNN-short-name.md` for each decision and a row here. Supersede a
 decision with a new one instead of rewriting it. A new ADR has at most 300 words: the

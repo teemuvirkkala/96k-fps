@@ -1,4 +1,4 @@
-# ADR-0092: Fit recipes to a target as an aid, not an author
+# ADR-0094: Fit recipes to a target as an aid, not an author
 
 **Status:** Accepted. The deck was trimmed with it, then finished by hand.
 

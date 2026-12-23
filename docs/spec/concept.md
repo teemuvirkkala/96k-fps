@@ -125,7 +125,8 @@ a HUD, and at 0 HP the level starts again in place ([ADR-0089](../adr/0089-diege
 Enemies are recipes in `assets/enemies` that maps place. Rust decides what they do and
 simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
 hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). The
-cable crawler is the first.
+cable crawler is the first. Enemies with legs can walk a route through several rooms and over stairs
+([ADR-0093](../adr/0093-walkers.md)), but no level has one yet.
 
 Look input reaches Rust unscaled, with its timestamp, and Rust divides it by the
 scope's zoom at that time ([ADR-0040](../adr/0040-rust-scope.md)).
@@ -164,6 +165,8 @@ records, so a turned copy needs no runtime branch
 fixtures and details by anchors, repeats and seeded scatter, keep doorways
 and walking space clear, and give each light a coverage mask so stacked
 passages do not light each other ([ADR-0047](../adr/0047-decoration-themes.md)).
+Once a level scatters enough copies, Wasm expands them from a seed
+([ADR-0092](../adr/0092-scatter-runs.md)).
 A theme can also fill walls and ceilings with parts that fit the room's size
 ([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
 corridor's round pipes, light strips and bevels
@@ -220,7 +223,7 @@ Offline authoring (source tables or editor)
 Use the material interpreter as a model for reusing operations. Its programs are JSON rows
 that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)). Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
-A search can fit a recipe to a target as an aid to its author ([ADR-0092](../adr/0092-recipe-fitting.md)).
+A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
 static assets at load or rebuild. Sample motion and play synthesized cues on game events.
 

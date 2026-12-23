@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const SCHEMA: &str = "map-cache-v1";
-const EXTENSIONS: [&str; 5] = ["graph", "objects", "decor", "txt", "parts"];
+const EXTENSIONS: [&str; 6] = ["graph", "objects", "decor", "txt", "parts", "records"];
 
 #[derive(Clone, Copy)]
 struct Digest(u128);
@@ -80,9 +80,12 @@ impl MapCache {
         Self { root: out.join(SCHEMA), common, enabled: std::env::var("MAP_CACHE").as_deref() != Ok("0") }
     }
 
-    pub fn key(&self, source: &str) -> String {
+    /// The key of a map written in `source` and in the files it extends.
+    pub fn key(&self, source: &str, bases: &[String]) -> String {
         let mut digest = self.common;
-        digest.file(Path::new(source));
+        for file in bases.iter().map(String::as_str).chain([source]) {
+            digest.file(Path::new(file));
+        }
         digest.hex()
     }
 

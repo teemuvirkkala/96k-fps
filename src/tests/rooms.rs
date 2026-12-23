@@ -117,3 +117,50 @@ fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
     assert_eq!((&a[..18], a[18].at, b.len()), (&b[..18], b[18].at, 19));
     assert!(breach.source.contains("const TERMINAL_START: f32 = -30.5;"), "nowhere has probes");
 }
+
+#[test]
+fn walkers_come_last_and_share_their_kind() {
+    let mut map = map("walker");
+    let mut twin = map.objects[find(&map, "strider")].clone();
+    (twin.id, twin.route) = ("twin".into(), vec![]);
+    map.objects.insert(0, twin);
+    let t = level(&map);
+    assert_eq!(t.enemies.iter().map(|e| e.recipe.hp).collect::<Vec<_>>(), [45, 60, 60]);
+    assert_eq!((t.kinds.len(), t.walkers[0].0, t.walkers[1].0), (1, 0, 0));
+    assert!(t.walkers[0].1.is_empty() && t.walkers[1].1.len() > 10);
+    let g = generate(&map);
+    assert_eq!(g.walkers, entity::LIMBS[0] + 2 * (entity::LIMBS[1] + entity::LIMBS[2]));
+    assert!(g.source.contains("ENEMY_PARTS: usize = 14;") && g.source.contains("WALKER_PARTS: usize = 10;"));
+    assert_eq!(generate(&self::map("level")).walkers, 0);
+}
+
+#[test]
+fn copies_become_runs_only_where_they_save_the_page_bytes() {
+    // No theme of the page's level scatters, so it keeps the plain loop.
+    let mut m = map("level");
+    let shipped = level(&m);
+    assert_eq!(stored(shipped.parts.clone(), &shipped.scatters), (shipped.parts.clone(), vec![]));
+    // The same details with a scatter after them, of more and more copies.
+    let run = |count: usize| Run { state: 7, skip: 0, spread: [150, 200, 0], len: 1, draws: count as u8, turn: 1 };
+    let mut with = |count: usize| {
+        let at = m.structure;
+        let panel = Part::new(BOX, [0, 4000, 300], [80, 10, 60], [0; 3], FIT);
+        m.parts.splice(at..at, run(count).offsets().map(|d| scatter::moved(&panel, d)));
+        m.scatters = vec![Scatter { at, run: run(count) }];
+        let t = level(&m);
+        m.parts.drain(at..at + count);
+        t
+    };
+    // One copy's record stays, so `n` copies save `n - 1`.
+    let n = break_even(1);
+    let few = with(n);
+    assert_eq!(stored(few.parts.clone(), &few.scatters), (few.parts, vec![]));
+    let many = with(n + 1);
+    let (parts, runs) = stored(many.parts.clone(), &many.scatters);
+    assert_eq!((parts.len(), runs.len()), (many.parts.len() - n, 3));
+    // The baked room's shell keeps its place from the end.
+    assert_eq!(parts[many.baked - n], many.parts[many.baked]);
+    let mut made = vec![];
+    scatter::expand(&parts, &runs, |p| made.push(*p));
+    assert_eq!(made, many.parts);
+}

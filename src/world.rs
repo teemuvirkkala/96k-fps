@@ -9,10 +9,13 @@ pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
 
 use entity::Kind::*;
-use entity::{Enemy, Recipe, Spawn};
+use entity::{Enemy, Gait, Recipe, Spawn, Walker};
+#[allow(unused_imports)] // Only a level with walkers has legs.
+use entity::Leg;
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
+use scatter::Run;
 use structure::Part;
 
 const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over capacity");
@@ -35,9 +38,7 @@ impl State {
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
         self.collision.moving = SOLIDS;
-        for p in &PARTS {
-            structure::expand(p, self);
-        }
+        scatter::expand(&PARTS, &RUNS, |p| structure::expand(p, self));
         // The map's pickups (#156), drawn where step() collects them: a green
         // box for a boost and a blue cross for health, three bars about one centre.
         for id in 0..TARGETS {
@@ -64,30 +65,17 @@ impl State {
     }
 
     /// Development API (feature `map-walk`, #155): replace the world with a
-    /// compiled map's structural records, 17 little-endian i16 words each, as
-    /// build.rs writes them. Movement then runs over the map's own solids and
-    /// supports. Lighting and contact keep the level's.
+    /// compiled map's structural records, expanded as `rebuild` does. Movement
+    /// then runs over the map's own solids and supports. Lighting and contact
+    /// keep the level's.
     #[cfg(feature = "map-walk")]
-    pub(super) fn load_map(&mut self, records: &[u8]) {
+    pub(super) fn load_map(&mut self, (parts, runs): (&[Part], &[Run])) {
         self.mesh.nv = 0;
         self.collision.nfeet = 0;
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
         self.collision.moving = SOLIDS;
-        for r in records.chunks_exact(34) {
-            let w = |i: usize| i16::from_le_bytes([r[2 * i], r[2 * i + 1]]);
-            let p = structure::Part {
-                kind: w(0) as u8,
-                turn: w(1) as u8,
-                at: [w(2), w(3), w(4)],
-                size: [w(5), w(6), w(7)],
-                arg: [w(8), w(9), w(10), w(11)],
-                mat: [w(12) as i8, w(13) as i8, w(14) as i8],
-                flags: w(15) as u8,
-                target: w(16) as i8,
-            };
-            structure::expand(&p, self);
-        }
+        scatter::expand(parts, runs, |p| structure::expand(p, self));
         self.mesh.bound();
     }
 
