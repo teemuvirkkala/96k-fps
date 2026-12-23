@@ -176,35 +176,5 @@ pub extern "C" fn preview_weapon_output() -> *const f32 {
 pub extern "C" fn preview_weapon_stride() -> usize { 7 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::materials::*;
-
-    #[test]
-    fn accepts_every_shipped_material() {
-        for m in 0..NMAT {
-            let program = crate::material_program(m);
-            assert_eq!(check_program(program), Ok(()), "layer {m}");
-        }
-    }
-
-    #[test]
-    fn checks_parameters_after_the_registers() {
-        let check = |op: &[u8]| check_program(&[&[SHADE, 0], op, &[NORMAL, 0, 12, END]].concat());
-        for good in [&[NOISE, 0, 4, 3, 61][..], &[CELLS, 0, 5, 2, 9], &[BRICK, 0, 1, 2, 3, 2, 0, 1], &[DOTS, 7, 128], &[MIX, 7, 7, 7, 7]] {
-            assert_eq!(check(good), Ok(()), "{good:?}");
-        }
-        for (operand, bad) in [
-            (1, &[NOISE, 1, 0, 3, 61][..]), (1, &[NOISE, 1, 129, 3, 61]), (2, &[NOISE, 1, 4, 0, 61]), (2, &[NOISE, 1, 4, 9, 61]),
-            (1, &[CELLS, 1, 0, 2, 9]), (2, &[CELLS, 1, 5, 3, 9]),
-            (1, &[BRICK, 1, 0, 2, 3, 2, 0, 0]), (2, &[BRICK, 1, 2, 0, 3, 2, 0, 0]), (6, &[BRICK, 1, 2, 2, 3, 2, 0, 2]),
-            (1, &[DOTS, 1, 0]), (0, &[DOTS, 8, 16]), (2, &[ADD, 0, 0, 8]), (3, &[MIX, 0, 0, 0, 8]), (1, &[TO, 0, 8, 20]), (0, &[SHADE, 8]),
-        ] {
-            assert_eq!(check(bad), Err((-3, 1, operand)), "{bad:?}");
-        }
-        assert_eq!(check(&[19]), Err((-2, 1, 0)));
-        assert_eq!(check_program(&[NOISE, 0, 4, END]), Err((-1, 0, 0)));
-        assert_eq!(check_program(&[[SHADE, 0].repeat(256), vec![END]].concat()), Ok(()));
-        assert_eq!(check_program(&[[SHADE, 0].repeat(257), vec![END]].concat()), Err((-7, 256, 0)));
-    }
-}
+#[path = "tests/preview.rs"]
+mod tests;
