@@ -1,4 +1,4 @@
-// The level against a git revision (#264, ADR-0084): what the comparison sees in
+// The level against a git revision (#264): what the comparison sees in
 // a mesh and in lists of items, then the whole tool in a clone of its own.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -37,6 +37,7 @@ test('the order of triangles and corners, and rounding, change nothing', () => {
   }
   assert.notEqual(count % 7919, 0);
   assert.equal(report(shuffled), same);
+  assert.equal(report(edited(v => v[8] === 16 || v[8] === 17, v => { v[8] = 33 - v[8]; })[0]), same, 'lamps in another order');
   assert.equal(report(edited(() => true, v => { v[0] += 2e-5; v[1] -= 2e-5; })[0]), same);
 });
 

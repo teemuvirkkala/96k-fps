@@ -1,4 +1,4 @@
-// What a change does to the level, against any git revision (#264, ADR-0084).
+// What a change does to the level, against any git revision (#264). See docs/wasm-preview.md.
 //
 //   npm run compare-level                      against where the branch left main
 //   npm run compare-level -- <revision>        against a commit, branch or tag
@@ -250,7 +250,8 @@ const LOOK = 1e-3; // The same for a normal or a texture coordinate.
 function trianglesOf({triangles: v}) {
   return Array.from({length: v.length / 27}, (_, i) => {
     const corners = [0, 9, 18].map(k => v.subarray(27 * i + k, 27 * i + k + 9));
-    return {layer: corners[0][8], at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
+    // Each lamp's face has a layer of its own from 16 on, in the lamps' order.
+    return {layer: corners[0][8] > 15 ? 4 : corners[0][8], at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
   });
 }
 
