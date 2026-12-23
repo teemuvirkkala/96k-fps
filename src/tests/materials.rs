@@ -12,6 +12,7 @@ fn scan(mut bytes: &[u8], wall: bool) -> Option<&[u8]> {
             MIX => 4,
             ADD | MUL => 3,
             SB | PAINT | TO => 2,
+            WARP if matches!(tail, [NOISE | CELLS | BRICK | STRIPE | DOTS, ..]) => 2,
             NOISE if a[1] > 0 && (1..=30).contains(&a[2])
                 && (a[1] as i64) << a[2] <= i32::MAX as i64 => 1,
             CELLS if a[1] > 0 && a[2] <= 2 => 1,
@@ -190,7 +191,7 @@ fn aliased_operands_match_reference() {
     for _ in 0..24 {
         let mut p = Vec::new();
         for _ in 0..12 {
-            let op = 1 + next() % 18;
+            let op = 1 + next() % (PARAM_COUNT.len() as u32 - 1);
             let mut a: Vec<u8> = (0..PARAM_COUNT[op as usize]).map(|_| next() as u8).collect();
             // Parameters the authored-data scan accepts and the runtime can run.
             match op as u8 {
@@ -214,6 +215,87 @@ fn aliased_operands_match_reference() {
             differ(ts, &programs);
         }
     }
+}
+
+// One row of each pattern, into register 2.
+const PATTERNS: [&[u8]; 6] = [&[NOISE, 2, 5, 3, 9], &[CELLS, 2, 6, 1, 4], &[BRICK, 2, 3, 4, 2, 5, 128, 0],
+    &[BRICK, 2, 3, 4, 0, 0, 128, 1], &[STRIPE, 2, 3, 254], &[DOTS, 2, 7]];
+const DRIFT: [u8; 10] = [NOISE, 0, 4, 2, 11, NOISE, 1, 3, 2, 12];
+
+// The values that a program leaves in a register.
+fn register(ts: usize, k: usize, parts: &[&[u8]]) -> Vec<f32> {
+    let mut m = fresh(ts);
+    m.run(0, &[&parts.concat()[..], &[END]].concat());
+    m.reg[k][..ts * ts].to_vec()
+}
+
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+// The largest step between neighbours inside the tile, and across its edges.
+fn steps(v: &[f32], ts: usize) -> (f32, f32) {
+    let (mut inside, mut across) = (0f32, 0f32);
+    for a in 0..ts {
+        for b in 0..ts {
+            let next = (b + 1) % ts;
+            let step = (v[a * ts + b] - v[a * ts + next]).abs().max((v[b * ts + a] - v[next * ts + a]).abs());
+            *if next == 0 { &mut across } else { &mut inside } = step.max(if next == 0 { across } else { inside });
+        }
+    }
+    (inside, across)
+}
+
+#[test]
+fn a_warp_of_nothing_changes_nothing() {
+    for ts in [37, 64, 256] {
+        for pattern in PATTERNS {
+            let plain = register(ts, 2, &[&DRIFT, pattern]);
+            assert!(bits(&plain) == bits(&register(ts, 2, &[&DRIFT, &[WARP, 0, 1, 0], pattern])), "{pattern:?} at {ts}");
+            assert!(plain != register(ts, 2, &[&DRIFT, &[WARP, 0, 1, 40], pattern]), "{pattern:?} at {ts} moves");
+        }
+    }
+}
+
+// A warp moves the texels as its inputs say: halfway from 0.5 to 1 is a quarter
+// of the amount each way. The row after the pattern is not moved.
+#[test]
+fn a_warp_moves_what_the_next_pattern_reads() {
+    let ts = 64;
+    let shift = [SB, 0, 0, 0, B(0.75), SB, 1, 1, 0, B(0.25)];
+    let (still, all) = (register(ts, 2, &[&[DOTS, 2, 5]]), [&shift[..], &[WARP, 0, 1, 64, DOTS, 2, 5, DOTS, 3, 5]]);
+    let moved = register(ts, 2, &all);
+    for (i, v) in moved.iter().enumerate() {
+        let (x, y) = ((i % ts + ts / 16) % ts, (i / ts + ts - ts / 16) % ts);
+        assert_eq!(*v, still[y * ts + x], "texel {i}");
+    }
+    assert!(register(ts, 3, &all) == still);
+}
+
+#[test]
+fn warped_patterns_tile() {
+    // As far as a warp goes, both ways.
+    for amount in [128, 127, 25] {
+        for pattern in [&PATTERNS[0], &PATTERNS[1], &PATTERNS[2], &PATTERNS[5]] {
+            let (inside, across) = steps(&register(256, 2, &[&DRIFT, &[WARP, 0, 1, amount], pattern]), 256);
+            assert!(inside > 0.02 && across <= inside, "{pattern:?} by {amount}: {across} across, {inside} inside");
+        }
+    }
+    // Just left of the tile is its right end, not one past it.
+    assert_eq!(moved(1e-9, 0.0, 2e-8), 0.0);
+    assert_eq!(moved(0.25, 0.0, 1.0), 0.75);
+}
+
+// A warped NOISE has the same bytes as a wall's shared plane, and is not it.
+#[test]
+fn warped_noise_is_not_shared() {
+    let program = [&DRIFT[..], &[WARP, 0, 1, 30], &DRIFT[..5], &[NORMAL, 0, 9, END]].concat();
+    let (mut a, mut b) = (fresh(64), fresh(64));
+    a.memo_on = true;
+    a.run(1, &program);
+    b.run_reference(1, &program);
+    assert!(a.reg[0][..64 * 64] == b.reg[0][..64 * 64]);
+    assert_eq!(a.memo, [Some([4, 2, 11]), Some([3, 2, 12]), None]);
 }
 
 #[test]
@@ -260,7 +342,7 @@ fn used_operators() {
     assert_eq!(operators(&more), independent(&more));
 
     // Tests run programs from outside, so they keep every operator.
-    assert!((END..=RELIEF).all(used));
+    assert!((0..PARAM_COUNT.len() as u8).all(used));
 }
 
 #[test]

@@ -26,7 +26,18 @@ the change first with [Claude's preview tool](../../docs/wasm-preview.md#preview
 - **`to` and `relief` replace their `in`.** Give the result a new `id` and use that from then on.
 - `scale`, `bias` and `roughness` take decimals. The build cuts `scale` to steps of 1/8 and `bias`
   to steps of 1/32. `color` and `paint` take `[r,g,b]` from 0 to 255. Other numbers are whole.
+- **`warp` bends a pattern.** The operators without an input (`noise`, `brick` and so on) take
+  `"warp":["dx","dy",amount]`: the pattern is read at `x + (dx - 0.5) * amount`, and the same for `y`.
+  `dx` and `dy` are earlier values and `amount` is in tiles. The tile still has no seam. Warped noise
+  takes seven times as long as plain noise, so a material may warp four octaves of it.
 - Every material needs a `normal`, with `strength` 0 if it is flat.
+
+Grime with wandering edges:
+
+```json
+{"id":"drift","op":"noise","cells":4,"octaves":2,"seed":11},
+{"id":"streak","op":"noise","cells":16,"octaves":3,"seed":12,"warp":["drift","drift",0.1]}
+```
 
 [tools/operators.mjs](../../tools/operators.mjs) describes every operator with its fields and
 limits. The preview tool `list_operators` prints the same list. The page keeps only the operators

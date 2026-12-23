@@ -46,9 +46,21 @@ export const OPERATORS = {
     'Sculpts the wall faces into the height in in and the colour. Only for layers 1, 8 and 9, right before the normal that reads it.'),
 };
 
+// A row that makes a value without an input is a pattern, and may have a `warp`:
+// two values and a distance, which become this instruction before the pattern's own.
+export const isPattern = ({result, inputs}) => result === 'new' && !inputs.length;
+export const WARP = op(19, '', ['dx', 'dy'], [decimal('amount', -.5, .49609375, 'steps of 1/256', v => Math.trunc(v * 256) & 255)],
+  'Moves where a pattern reads.');
+
+// The ids of the values that a row reads, in the order of its bytes.
+export const readsOf = row => [...OPERATORS[row.op].inputs.map(input => row[input]), ...row.warp?.slice(0, 2) ?? []];
+
 export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'empty',
   'light strip', 'tall wall plates', 'full wall plate'];
 export const MAX_ROWS = 256, REGISTERS = 8;
+// Warped octaves of noise in one material. A warped texel cannot share its work with the
+// row, so an octave takes seven times as long: four of them, as long as a whole wall layer.
+export const MAX_WARPED = 4;
 
 export const range = ({min, max}) => `${min} to ${max}`;
 
@@ -66,5 +78,8 @@ export function listOperators() {
     'Below, the id and the inputs come first, then the parameters. scale, bias and roughness take decimals, the others whole numbers. ' +
     'A row takes one byte, one more for its id if it makes a new value, one for each input and parameter and three for a colour. ' +
     'The end takes one. A tile is 2 m wide on most surfaces.\n\n' +
+    `${Object.entries(OPERATORS).filter(([, o]) => isPattern(o)).map(([name]) => name).join(', ')} also take "warp":["dx","dy",amount] for four more bytes. ` +
+    'The pattern is then read at x + (dx - 0.5) * amount and y + (dy - 0.5) * amount, where dx and dy are earlier values and may be the same one. ' +
+    `amount is in tiles, ${range(WARP.params[0])} (${WARP.params[0].note}). Warped noise is slow: a material may warp at most ${MAX_WARPED} octaves of it.\n\n` +
     `Layers: ${LAYERS.map((name, i) => `${i} ${name}`).join(', ')}.\n\n${lines.join('\n')}`;
 }

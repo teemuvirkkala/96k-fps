@@ -7,7 +7,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {LAYERS, MAX_ROWS, OPERATORS, REGISTERS, range} from './operators.mjs';
+import {LAYERS, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const FOLDER = 'assets/materials';
@@ -40,24 +40,32 @@ export function compileRows(rows) {
   if (rows.length > MAX_ROWS) throw new Error(`rows: has ${rows.length} rows, the limit is ${MAX_ROWS}`);
   // First what each row reads and makes, so that a value's last use is known.
   const values = new Map();
+  let warped = 0;
   const steps = rows.map((row, i) => {
     if (!isObject(row)) throw new Error(`rows[${i}]: is ${show(row)}, must be an object`);
     if (typeof row.op !== 'string' || !Object.hasOwn(OPERATORS, row.op))
       throw new Error(`rows[${i}]: unknown op ${show(row.op)}, must be one of ${Object.keys(OPERATORS).join(', ')}`);
     const where = `rows[${i}] ${row.op}`, {code, result, inputs, params} = OPERATORS[row.op];
-    checkFields(row, [...result ? ['id'] : [], 'op', ...inputs, ...params.map(p => p.name)],
-      params.filter(p => p.fallback !== undefined).map(p => p.name), where);
-    const reads = inputs.map(input => {
-      const value = values.get(row[input]);
+    const mayWarp = isPattern(OPERATORS[row.op]) ? ['warp'] : [];
+    checkFields(row, [...result ? ['id'] : [], 'op', ...inputs, ...params.map(p => p.name), ...mayWarp],
+      [...params.filter(p => p.fallback !== undefined).map(p => p.name), ...mayWarp], where);
+    const {warp} = row;
+    if (warp !== undefined && !(Array.isArray(warp) && warp.length === 3)) throw new Error(`${where}: warp is ${show(warp)}, must be [dx, dy, amount]`);
+    const named = [...inputs.map(input => [input, row[input]]), ...warp ? [['warp[0]', warp[0]], ['warp[1]', warp[1]]] : []];
+    const reads = named.map(([input, id]) => {
+      const value = values.get(id);
       if (!value) {
-        const later = rows.findIndex((other, k) => k >= i && isObject(other) && other.id !== undefined && other.id === row[input]);
-        throw new Error(`${where}: ${input} is ${show(row[input])}, which ${later < 0 ? 'no row makes' : `does not exist before rows[${later}]`}`);
+        const later = rows.findIndex((other, k) => k >= i && isObject(other) && other.id !== undefined && other.id === id);
+        throw new Error(`${where}: ${input} is ${show(id)}, which ${later < 0 ? 'no row makes' : `does not exist before rows[${later}]`}`);
       }
-      if (value.changed !== undefined) throw new Error(`${where}: ${input} is ${show(row[input])}, which rows[${value.changed}] changed into ${show(rows[value.changed].id)}`);
+      if (value.changed !== undefined) throw new Error(`${where}: ${input} is ${show(id)}, which rows[${value.changed}] changed into ${show(rows[value.changed].id)}`);
       value.last = i;
       return value;
     });
     const bytes = params.flatMap(p => parameter(p, Object.hasOwn(row, p.name) ? row[p.name] : p.fallback, where));
+    const amount = warp && parameter({...WARP.params[0], name: 'warp[2]'}, warp[2], where);
+    if (warp && row.op === 'noise' && (warped += row.octaves) > MAX_WARPED)
+      throw new Error(`${where}: the material has ${warped} warped octaves of noise, the limit is ${MAX_WARPED}`);
     let made;
     if (result) {
       if (!validId(row.id)) throw new Error(`${where}: id is ${show(row.id)}, must be 1 to 32 lowercase letters, digits, _ or - and start with a letter`);
@@ -65,10 +73,10 @@ export function compileRows(rows) {
       if (result === 'changed') reads[0].changed = i;
       values.set(row.id, made = {id: row.id, row: i, last: i});
     }
-    return {where, code, result, reads, made, bytes};
+    return {where, code, result, reads, made, bytes, amount};
   });
   const registers = Array(REGISTERS).fill(null), program = [];
-  steps.forEach(({where, code, result, reads, made, bytes}, i) => {
+  steps.forEach(({where, code, result, reads, made, bytes, amount}, i) => {
     const sources = reads.map(value => registers.indexOf(value));
     // A row reads its inputs before it writes, so its value can replace one of them.
     reads.forEach((value, k) => { if (value.last === i) registers[sources[k]] = null; });
@@ -79,6 +87,8 @@ export function compileRows(rows) {
         `Still needed: ${registers.map(value => value.id).join(', ')}`);
     }
     if (made && made.last > i) registers[target] = made;
+    // Only a pattern has a warp, and it reads nothing else.
+    if (amount) program.push(WARP.code, ...sources.splice(0), ...amount);
     program.push(code, ...result === 'new' ? [target] : [], ...sources, ...bytes);
   });
   return Uint8Array.from([...program, 0]);

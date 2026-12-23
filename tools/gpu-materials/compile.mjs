@@ -29,9 +29,9 @@
 //     neighbours too (no intermediate target).
 
 const END = 0, NOISE = 1, CELLS = 2, BRICK = 3, ADD = 4, MUL = 5, MIX = 6, SB = 7, COLOR = 8, PAINT = 9,
-  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RELIEF = 18;
-export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RELIEF};
-export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2];
+  SHADE = 10, GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, DOTS = 16, TO = 17, RELIEF = 18, WARP = 19;
+export const OPCODES = {END, NOISE, CELLS, BRICK, ADD, MUL, MIX, SB, COLOR, PAINT, SHADE, GLOSS, EMIT, NORMAL, METAL, STRIPE, DOTS, TO, RELIEF, WARP};
+export const PARAM_COUNT = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3];
 const NAMES = Object.fromEntries(Object.entries(OPCODES).map(([k, v]) => [v, k]));
 const RECIPE_SIZE = 256;
 const f32 = Math.fround;
@@ -60,6 +60,7 @@ export function decode(bytes, layer = 0) {
     if ([ADD, MUL].includes(op)) [a[1], a[2]].forEach(r => read(r, pc));
     if (op == MIX) [a[1], a[2], a[3]].forEach(r => read(r, pc));
     if (op == SB) read(a[1], pc);
+    if (op == WARP) [d, a[1]].forEach(r => read(r, pc));
     if (op == TO) [d, a[1]].forEach(r => read(r, pc));
     if (op == PAINT) [d, a[1]].forEach(r => read(r, pc));
     if ([COLOR, SHADE, GLOSS, EMIT, METAL, NORMAL].includes(op)) read(d, pc);
@@ -138,8 +139,16 @@ const fra = (b, x) => b.sub(x, b.floor(x));
 function statements(b, ops, {heightOnly = false} = {}) {
   const out = [];
   const r = (k) => 'r' + (k & 7);
+  // Where the next pattern reads: the texel, or where a WARP before it moved it.
+  let x = 'x', y = 'y', warped = false;
   for (const {op, a} of ops) {
     const d = r(a[0]);
+    if (op == WARP) {
+      const by = (c, k) => b.call('unit', b.add(c, b.mul(b.sub(r(a[k]), b.lit(0.5)), b.lit(i8(a[2]) / 256))));
+      out.push('{', b.decl('_x', by('x', 0)), b.decl('_y', by('y', 1)));
+      [x, y, warped] = ['_x', '_y', true];
+      continue;
+    }
     if (op == NORMAL) {
       out.push(b.set('h', d));
       if (heightOnly) break;
@@ -150,10 +159,10 @@ function statements(b, ops, {heightOnly = false} = {}) {
       case BRICK: {
         const [c, rows, inset, bevel, shift, mode] = a.slice(1, 7);
         // brick_row: the row, its offset, then x * c + shift.
-        const v = b.mul('y', b.lit(rows));
+        const v = b.mul(y, b.lit(rows));
         const row = b.floor(v);
         const sh = b.div(b.mul(row, b.lit(shift)), 256);
-        const u = b.add(b.mul('x', b.lit(c)), sh);
+        const u = b.add(b.mul(x, b.lit(c)), sh);
         if (mode) {
           out.push(b.set(d, b.call('rnd', b.call('wrapi', b.int(b.floor(u)), String(c)), b.int(row), b.u(77))));
           break;
@@ -166,19 +175,19 @@ function statements(b, ops, {heightOnly = false} = {}) {
       }
       case DOTS: {
         const n = b.lit(a[1]);
-        const u = b.sub(fra(b, b.mul('x', n)), b.lit(0.5));
-        const v = b.sub(fra(b, b.mul('y', n)), b.lit(0.5));
+        const u = b.sub(fra(b, b.mul(x, n)), b.lit(0.5));
+        const v = b.sub(fra(b, b.mul(y, n)), b.lit(0.5));
         out.push('{', b.decl('_u', u), b.decl('_v', v),
           b.set(d, b.mul(b.lit(2), b.sqrt(b.add(b.mul('_u', '_u'), b.mul('_v', '_v'))))), '}');
         break;
       }
       case STRIPE: {
-        const t = fra(b, b.add(b.mul('x', b.lit(i8(a[1]))), b.mul('y', b.lit(i8(a[2])))));
+        const t = fra(b, b.add(b.mul(x, b.lit(i8(a[1]))), b.mul(y, b.lit(i8(a[2])))));
         out.push('{', b.decl('_t', t), b.set(d, b.mul(b.lit(2), b.min('_t', b.sub(b.lit(1), '_t')))), '}');
         break;
       }
-      case NOISE: out.push(b.set(d, b.call('noise', 'x', 'y', String(a[1]), String(a[2]), b.u(a[3])))); break;
-      case CELLS: out.push(b.set(d, b.call('cells', 'x', 'y', String(a[1]), String(a[2]), b.u(a[3])))); break;
+      case NOISE: out.push(b.set(d, b.call('noise', x, y, String(a[1]), String(a[2]), b.u(a[3])))); break;
+      case CELLS: out.push(b.set(d, b.call('cells', x, y, String(a[1]), String(a[2]), b.u(a[3])))); break;
       case ADD: out.push(b.set(d, b.add(r(a[1]), r(a[2])))); break;
       case MUL: out.push(b.set(d, b.mul(r(a[1]), r(a[2])))); break;
       case MIX: out.push(b.set(d, lerp(b, r(a[1]), r(a[2]), r(a[3])))); break;
@@ -204,6 +213,10 @@ function statements(b, ops, {heightOnly = false} = {}) {
       case EMIT: out.push(b.set('emit', b.clamp(d))); break;
       case METAL: out.push(b.set('metal', b.clamp(d))); break;
       default: throw new Error('unsupported ' + NAMES[op]);
+    }
+    if (warped) {
+      out.push('}');
+      [x, y, warped] = ['x', 'y', false];
     }
   }
   return out;
@@ -330,6 +343,8 @@ float rnd(int x, int y, uint s) { return rndAt(x, rndRow(y, s)); }
 // ((i % n) + n) % n without GLSL's undefined % on negative operands.
 int wrapi(int i, int n) { return i >= 0 ? i % n : n - 1 - (-i - 1) % n; }
 float smooth3(float t) { return MUL(MUL(t, t), (3.0 - 2.0 * t)); }
+// A warped coordinate, on the tile again.
+float unit(float x) { x = x - floor(x); return x < 1.0 ? x : 0.0; }
 float lerp(float a, float b, float t) { return a + MUL(b - a, t); }
 float noise(float x, float y, int f, int o, uint seed) {
   float sum = 0.0, amp = 1.0, tot = 0.0;
@@ -489,7 +504,7 @@ void main() {
 export function emulate(bytes, {layer = 0, side}) {
   const ops = decode(bytes, layer);
   const body = statements(js, ops);
-  const fn = new Function('F', 'mn', 'sat', 'noise', 'cells', 'rnd', 'wrapi', 'x', 'y', `
+  const fn = new Function('F', 'mn', 'sat', 'noise', 'cells', 'rnd', 'wrapi', 'unit', 'x', 'y', `
     let r0=0,r1=0,r2=0,r3=0,r4=0,r5=0,r6=0,r7=0,c0=0.5,c1=0.5,c2=0.5,gloss=0,metal=0,emit=0,h=0;
     ${body.join('\n')}
     return [h, c0, c1, c2, gloss, metal, emit];`);
@@ -506,6 +521,7 @@ export function emulate(bytes, {layer = 0, side}) {
     return F(F(hash((Math.imul(x, 0x9e3779b1) ^ row) >>> 0)) * 2 ** -32);
   };
   const wrapi = (i, n) => ((i % n) + n) % n;
+  const unit = x => (x = F(x - Math.floor(x))) < 1 ? x : 0;
   const smooth = (t) => F(F(t * t) * F(3 - F(2 * t)));
   const lerpf = (a, b, t) => F(a + F(F(b - a) * t));
   const noise = (x, y, f, o, seed) => {
@@ -545,7 +561,7 @@ export function emulate(bytes, {layer = 0, side}) {
     const y = F((py + 0.5) / side);
     for (let px = 0; px < side; px++) {
       const i = py * side + px, x = F((px + 0.5) / side);
-      const [h, c0, c1, c2, gloss, metal, emit] = fn(F, mn, sat, noise, cells, rnd, wrapi, x, y);
+      const [h, c0, c1, c2, gloss, metal, emit] = fn(F, mn, sat, noise, cells, rnd, wrapi, unit, x, y);
       height[i] = h;
       colour.set([c0, c1, c2], i * 3);
       albedo.set([byte(sat(c0)), byte(sat(c1)), byte(sat(c2)), byte(gloss)], i * 4);

@@ -61,6 +61,25 @@ test('decimals become the bytes that S(), B() and G() gave', () => {
   assert.deepEqual(compile({id: 'a', op: 'stripe', kx: -128, ky: 127}), [15, 0, 128, 127, 0]);
 });
 
+test('a warp goes before its pattern', () => {
+  const warped = (id, warp, extra) => ({id, op: 'noise', cells: 16, octaves: 3, seed: 12, warp, ...extra});
+  // The issue's example (#269): 0.1 is 25/256, and the pattern takes over the register it reads.
+  assert.deepEqual(compile(dots('drift'), warped('streak', ['drift', 'drift', .1]), normal('streak')),
+    [16, 0, 4, 19, 0, 0, 25, 1, 0, 16, 3, 12, 13, 0, 12, 0]);
+  assert.deepEqual(compile(dots('a'), dots('b'), warped('c', ['b', 'a', -.5]), add('d', 'c', 'a'), normal('d')),
+    [16, 0, 4, 16, 1, 4, 19, 1, 0, 128, 1, 1, 16, 3, 12, 4, 0, 1, 0, 13, 0, 12, 0]);
+  // A warp keeps its values alive, and no other operator takes one.
+  for (const [rows, message] of [
+    [[warped('a', ['b', 'b', .1])], 'rows[0] noise: warp[0] is "b", which no row makes'],
+    [[dots('a'), warped('b', ['a', 'c', .1])], 'rows[1] noise: warp[1] is "c", which no row makes'],
+    [[dots('a'), warped('b', ['a', 'a', .5])], 'rows[1] noise: warp[2] is 0.5, must be -0.5 to 0.49609375'],
+    [[dots('a'), warped('b', ['a', .1])], 'rows[1] noise: warp is ["a",0.1], must be [dx, dy, amount]'],
+    [[dots('a'), {...add('b', 'a', 'a'), warp: ['a', 'a', .1]}], 'rows[1] add: unknown field "warp", must be one of id, op, a, b'],
+    [[dots('a'), warped('b', ['a', 'a', .1]), {...dots('c'), warp: ['a', 'a', .1]}, warped('d', ['a', 'a', .1], {octaves: 2})],
+      'rows[3] noise: the material has 5 warped octaves of noise, the limit is 4'],
+  ]) assert.throws(() => compileRows(rows), {message});
+});
+
 test('mistakes name the row and the field', () => {
   const nine = [...'abcdefghi'].map(dots);
   for (const [rows, message] of [
@@ -68,7 +87,7 @@ test('mistakes name the row and the field', () => {
     [[null], 'rows[0]: is null, must be an object'],
     [[{op: 'BRICK'}], /^rows\[0\]: unknown op "BRICK", must be one of noise, cells, brick, /],
     [[{op: 'toString'}], /^rows\[0\]: unknown op "toString"/],
-    [[{...dots('a'), cuont: 4}], 'rows[0] dots: unknown field "cuont", must be one of id, op, count'],
+    [[{...dots('a'), cuont: 4}], 'rows[0] dots: unknown field "cuont", must be one of id, op, count, warp'],
     [[dots('a'), {...normal('a'), id: 'n'}], 'rows[1] normal: unknown field "id", must be one of op, in, strength'],
     [[{op: 'dots', count: 4}], 'rows[0] dots: id is missing'],
     [[{id: 'a', op: 'brick', columns: 2, rows: 2, inset: 3}], 'rows[0] brick: bevel is missing'],

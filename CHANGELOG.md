@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.8-alpha
+
+- A material's pattern can be warped: read at places that other values move, so its edges wander and its grime streaks (#269, [how](assets/materials/README.md#rows)). No shipped material uses it yet, so the generated content is the same to the byte.
+- The page shrinks by 1 byte to 71,575.
+
 ## 0.52.7-alpha
 
 - The bloom and the gun's contact shade read the bright scene in full precision. Their shader named none, and GLSL then promises only values up to 2. No phone is known to have shown a fault.

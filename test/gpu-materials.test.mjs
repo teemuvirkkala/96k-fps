@@ -6,6 +6,7 @@ import {strict as assert} from 'node:assert';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
+import {compileRows} from '../tools/compile-materials.mjs';
 import {compile, decode, emulate, OPCODES} from '../tools/gpu-materials/compile.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -31,6 +32,28 @@ for (const side of [37, 256]) {
     }
   });
 }
+
+// A list of rows as Rust and the emulation make it.
+function matches(rows, side = 64) {
+  const b = bench(), bytes = compileRows(rows), n = 4 * side * side;
+  assert.equal(b.bench_allocate(side), 0);
+  new Uint8Array(b.memory.buffer, b.bench_stage_ptr(), bytes.length).set(bytes);
+  assert.equal(b.bench_program(0, bytes.length), 0);
+  const e = emulate(bytes, {side});
+  assert.equal(count(new Uint8Array(b.memory.buffer, b.ptr(0), n), e.albedo), 0, 'albedo');
+  assert.equal(count(new Uint8Array(b.memory.buffer, b.ptr(1), n), e.normals), 0, 'normals');
+  assert.ok(new Set(e.albedo).size > 50, 'something to compare');
+}
+
+test('warped patterns match Rust', () => {
+  const warp = ['drift', 'drift', -.3], shade = id => ({op: 'shade', in: id});
+  matches([
+    {id: 'drift', op: 'noise', cells: 4, octaves: 2, seed: 11}, {op: 'color', in: 'drift', from: [90, 90, 90], to: [255, 200, 220]},
+    {id: 'a', op: 'noise', cells: 5, octaves: 3, seed: 12, warp}, shade('a'), {id: 'b', op: 'cells', cells: 6, mode: 1, seed: 3, warp}, shade('b'),
+    {id: 'c', op: 'brick', columns: 3, rows: 4, inset: 2, bevel: 5, shift: 128, warp}, shade('c'),
+    {id: 'd', op: 'stripe', kx: 3, ky: -2, warp}, {op: 'gloss', in: 'd'}, {id: 'e', op: 'dots', count: 5, warp}, {op: 'normal', in: 'e', strength: 20},
+  ]);
+});
 
 test('the deck matches the page module', () => {
   const e = new WebAssembly.Instance(new WebAssembly.Module(readFileSync(root + 'dist/game.wasm')), {}).exports;

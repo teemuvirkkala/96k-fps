@@ -110,6 +110,21 @@ test('every candidate is a valid program, and a refused one never runs', () => {
   assert.throws(() => search({start: [1], change: () => [2], compile: v => v, measure: ([v]) => ({difference: v > 1 ? NaN : 1, cost: 0})}, {seed: 1, steps: 2}), /not a number/);
 });
 
+test('a changed row keeps its warp, and the values in it', () => {
+  const start = [{id: 'drift', op: 'noise', cells: 4, octaves: 2, seed: 11}, {id: 'spots', op: 'dots', count: 4},
+    {id: 'streak', op: 'noise', cells: 16, octaves: 3, seed: 12, warp: ['drift', 'drift', .1]},
+    {id: 'sum', op: 'add', a: 'streak', b: 'spots'}, {op: 'normal', in: 'sum', strength: 12}];
+  const random = randomFrom(6), seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    const next = material.change(start, random, {operators: true}), warp = next.find(row => row.warp)?.warp;
+    try { material.compile(next); } catch { continue; }
+    if (!warp) continue;
+    warp.slice(0, 2).forEach(id => assert.ok(next.some(row => row.id === id)));
+    seen.add(warp.join());
+  }
+  assert.ok(seen.has('drift,drift,0.1'));
+});
+
 test('kept rows stay as they are', () => {
   const keep = ['plate', 'dots', 'bumps'], random = randomFrom(4), own = rows => keep.map(id => rows.find(row => row.id === id));
   let rows = deck;

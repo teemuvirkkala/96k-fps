@@ -30,6 +30,7 @@ pub(super) const STRIPE: u8 = 15;
 pub(super) const DOTS: u8 = 16;
 pub(super) const TO: u8 = 17;
 const RELIEF: u8 = 18; // height register, border inset in recipe units
+pub(super) const WARP: u8 = 19; // moves the coordinates that the pattern after it reads
 
 // Bytes for the tests' programs, as tools/operators.mjs converts them: SB scale in
 // 1/8 steps, bias in 1/32 steps, and the gloss byte for perceptual roughness r.
@@ -189,7 +190,7 @@ fn mn2(a: f32, b: f32) -> f32 {
     if a < b { a } else { b }
 }
 
-pub(super) const PARAM_COUNT: [u8; 19] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2];
+pub(super) const PARAM_COUNT: [u8; 20] = [0, 4, 4, 7, 3, 3, 4, 4, 7, 8, 1, 1, 1, 2, 1, 3, 2, 3, 2, 3];
 
 // One bit per operator in a run of programs, for USED.
 const fn operators(programs: &[u8]) -> u32 {
@@ -330,15 +331,51 @@ pub(super) fn grow(bytes: usize) -> Option<usize> {
     Some(Box::leak(vec![0u64; bytes.div_ceil(8)].into_boxed_slice()).as_mut_ptr() as usize)
 }
 
+// What a WARP leaves for the next pattern: the planes that move x and y, and how far.
+type Warp = Option<(*const f32, *const f32, f32)>;
+
+// A coordinate moved by v around 0.5, on the tile again. So a pattern needs no
+// care for the edges, and an amount of 0 gives x itself.
+fn moved(x: f32, v: f32, amount: f32) -> f32 {
+    let x = fra(x + (v - 0.5) * amount);
+    // A tiny negative rounds up to 1.
+    if x < 1.0 { x } else { 0.0 }
+}
+
 // Calls f(i, x, y) for every texel in memory order, where xs holds the
-// texel centres of a row and row(py) the centre of each of the rows.
-fn each(xs: &[f32], rows: usize, row: impl Fn(usize) -> f32, mut f: impl FnMut(usize, f32, f32)) {
+// texel centres of a row and row(py) the centre of each of the rows. A warp
+// moves them, and f may write texel i of its planes: they are read before.
+// SAFETY: the planes of the warp hold `rows` rows of xs.len() texels.
+unsafe fn each(xs: &[f32], rows: usize, row: impl Fn(usize) -> f32, warp: Warp, mut f: impl FnMut(usize, f32, f32)) {
     let ts = xs.len();
     for py in 0..rows {
         let y = row(py);
         for (px, &x) in xs.iter().enumerate() {
-            f(py * ts + px, x, y);
+            let i = py * ts + px;
+            let (x, y) = match warp {
+                Some((u, v, amount)) => unsafe { (moved(x, *u.add(i), amount), moved(y, *v.add(i), amount)) },
+                None => (x, y),
+            };
+            f(i, x, y);
         }
+    }
+}
+
+// Fills plane d row by row: f writes the texels at xs of the row at y. A warp
+// gives every texel a y of its own, so f then gets them one by one.
+// SAFETY: as each(), and d is such a plane too.
+unsafe fn lines(d: *mut f32, xs: &[f32], rows: usize, row: impl Fn(usize) -> f32, warp: Warp, f: impl Fn(&mut [f32], &[f32], f32)) {
+    if warp.is_some() {
+        return unsafe {
+            each(xs, rows, row, warp, |i, x, y| {
+                let mut out = [0.0];
+                f(&mut out, &[x], y);
+                *d.add(i) = out[0];
+            })
+        };
+    }
+    for py in 0..rows {
+        f(unsafe { core::slice::from_raw_parts_mut(d.add(py * xs.len()), xs.len()) }, xs, row(py));
     }
 }
 
@@ -447,6 +484,7 @@ impl Materials {
         let xs = &xs[..ts];
         let plane = |k: usize| self.reg.p.wrapping_add(k * tp);
         let memo = |k: usize| albedo.wrapping_add((first + k) * tp * 4);
+        let mut warp: Warp = None;
         while bytes[pc] != END {
             let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
@@ -468,38 +506,33 @@ impl Materials {
             let at = |q: *mut f32, i: usize| unsafe { *q.add(i) };
             let set = |i: usize, v: f32| unsafe { *d.add(i) = v };
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+            let bent = warp.take();
+            let share = self.memo_on && bent.is_none();
             // used() is constant: an arm that no material needs compiles away.
             match op {
                 // A wall NOISE plane computed for an earlier wall layer.
-                NOISE if used(NOISE) && self.memo_on && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
+                WARP if used(WARP) => warp = Some((d, r1, a[2] as i8 as f32 / 256.0)),
+                // A wall NOISE plane computed for an earlier wall layer.
+                NOISE if used(NOISE) && share && self.memo.contains(&Some([a[1], a[2], a[3]])) => {
                     let k = self.memo.iter().position(|&key| key == Some([a[1], a[2], a[3]])).unwrap();
                     // SAFETY: the memo layer holds tp texels of 4 bytes; d is a distinct register plane.
                     unsafe { core::ptr::copy_nonoverlapping(memo(k), d.cast(), tp * 4) }
                 }
                 NOISE if used(NOISE) => {
-                    for py in 0..rows {
-                        let y = row(py);
-                        // SAFETY: as at(); row py of d, which no other reference holds.
-                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
-                        noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32);
-                    }
-                    if let Some(k) = self.memo.iter().position(Option::is_none).filter(|_| self.memo_on) {
+                    // SAFETY: as at(), here and for the patterns below.
+                    unsafe { lines(d, xs, rows, row, bent, |out, xs, y| noise_row(out, xs, y, a[1] as i32, a[2] as i32, a[3] as u32)) }
+                    if let Some(k) = self.memo.iter().position(Option::is_none).filter(|_| share) {
                         self.memo[k] = Some([a[1], a[2], a[3]]);
                         // SAFETY: as above, before any later instruction scales d.
                         unsafe { core::ptr::copy_nonoverlapping(d.cast(), memo(k), tp * 4) }
                     }
                 }
-                CELLS if used(CELLS) => each(xs, rows, row, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32))),
+                CELLS if used(CELLS) => unsafe {
+                    each(xs, rows, row, bent, |i, x, y| set(i, cells(x, y, a[1] as i32, a[2] as i32, a[3] as u32)))
+                },
                 // Keep the vent mask on square plates only.
                 BRICK if used(BRICK) && m >= 8 && p[5] != 0 && p[1] == 1 => (0..tp).for_each(|i| set(i, 0.)),
-                BRICK if used(BRICK) => {
-                    for py in 0..rows {
-                        let y = row(py);
-                        // SAFETY: as at(); row py of d, which no other reference holds.
-                        let out = unsafe { core::slice::from_raw_parts_mut(d.add(py * ts), ts) };
-                        brick_row(out, xs, y, p);
-                    }
-                }
+                BRICK if used(BRICK) => unsafe { lines(d, xs, rows, row, bent, |out, xs, y| brick_row(out, xs, y, p)) },
                 // simd:: kernels (#168, opt-in) do the four-lane blocks and
                 // return how many texels they did; the page build's stubs return 0.
                 ADD if used(ADD) => (simd::add(d, r1, r2, tp)..tp).for_each(|i| set(i, at(r1, i) + at(r2, i))),
@@ -540,11 +573,10 @@ impl Materials {
                 GLOSS if used(GLOSS) => (simd::bytes(alb.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| alb[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 EMIT if used(EMIT) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(3), d, tp)..tp).for_each(|i| nrm[i][3] = (clamp01(at(d, i)) * 255.0) as u8),
                 METAL if used(METAL) => (simd::bytes(nrm.as_mut_ptr().cast::<u8>().wrapping_add(2), d, tp)..tp).for_each(|i| nrm[i][2] = (clamp01(at(d, i)) * 255.0) as u8),
-                RELIEF if used(RELIEF) => each(xs, rows, row, |i, x, y| {
-                    // SAFETY: as at(); relief changes texel i only.
-                    let h = unsafe { &mut *d.add(i) };
-                    relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, h, &mut col[i])
-                }),
+                RELIEF if used(RELIEF) => unsafe {
+                    // relief changes texel i only.
+                    each(xs, rows, row, None, |i, x, y| relief(m, a[1] as f32, x * RECIPE_SIZE, y * RECIPE_SIZE, &mut *d.add(i), &mut col[i]))
+                },
                 NORMAL if used(NORMAL) => {
                     // A texel step shrinks as resolution rises. Keep the same slope per tile.
                     let k = a[1] as f32 / 8.0 * ts as f32 / RECIPE_SIZE;
@@ -570,16 +602,20 @@ impl Materials {
                     }
                 }
                 // Parallel lines kx * x + ky * y = integer: 0 on a line, 1 halfway between.
-                STRIPE if used(STRIPE) => each(xs, rows, row, |i, x, y| {
-                    let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
-                    set(i, 2.0 * mn(t, 1.0 - t))
-                }),
+                STRIPE if used(STRIPE) => unsafe {
+                    each(xs, rows, row, bent, |i, x, y| {
+                        let t = fra(x * a[1] as i8 as f32 + y * a[2] as i8 as f32);
+                        set(i, 2.0 * mn(t, 1.0 - t))
+                    })
+                },
                 // n x n grid of dots: 0 at a dot's centre, 1 halfway to the next.
-                DOTS if used(DOTS) => each(xs, rows, row, |i, x, y| {
-                    let u = fra(x * a[1] as f32) - 0.5;
-                    let v = fra(y * a[1] as f32) - 0.5;
-                    set(i, 2.0 * sqr(u * u + v * v))
-                }),
+                DOTS if used(DOTS) => unsafe {
+                    each(xs, rows, row, bent, |i, x, y| {
+                        let u = fra(x * a[1] as f32) - 0.5;
+                        let v = fra(y * a[1] as f32) - 0.5;
+                        set(i, 2.0 * sqr(u * u + v * v))
+                    })
+                },
                 _ => {}
             }
             pc += PARAM_COUNT[op as usize] as usize + 1;
@@ -670,6 +706,7 @@ impl Materials {
             nrm[i][3] = 0;
         }
         let reg = &mut self.reg;
+        let mut warp = None;
         while bytes[pc] != END {
             let op = bytes[pc];
             // The op's bytes, read past its end as zeros.
@@ -686,9 +723,16 @@ impl Materials {
             let r = |k: usize| a[k] as usize & 7; // register operand
             let (d, r1, r2, r3) = (r(0), r(1), r(2), r(3));
             let p = &[a[1], a[2], a[3], a[4], a[5], a[6], a[7]];
+            let bent = warp.take();
+            if op == WARP {
+                warp = Some((d, r1, a[2] as i8 as f32 / 256.0));
+            }
             for i in 0..tp {
                 let (px, py) = (i % ts, i / ts);
-                let (x, y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
+                let (mut x, mut y) = ((px as f32 + 0.5) / ts as f32, (py as f32 + 0.5) / ts as f32);
+                if let Some((u, v, amount)) = bent.filter(|_| op != RELIEF) {
+                    (x, y) = (moved(x, reg[u][i], amount), moved(y, reg[v][i], amount));
+                }
                 let c = &mut self.col[0][i];
                 match op {
                     NOISE => reg[d][i] = noise(x, y, a[1] as i32, a[2] as i32, a[3] as u32),
