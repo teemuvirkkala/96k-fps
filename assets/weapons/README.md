@@ -37,23 +37,14 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
 - [assemblies.json](assemblies.json) defines the shared mesh. Its explicit
   order fixes morph ranges. Each mode can retain a subset using its own
   `base` array. Always keep the receiver.
-- Primitive rows start with an operator and material. Use the existing
-  plate, tube, block, bevel and cable rows as templates. A tube row is
-  `["tube", material, x, y, z, radius, length, axis, segments, rim, bore]`,
-  where the optional `rim` chamfers both ends (less than half the length and
-  the radius) and the optional `bore` hollows the tube to that inner radius
-  (less than the radius minus the rim). The optic's eyecup and objective ring
-  are bored, with the glass (material 8) sunk inside them. All glass must
+- The assemblies and a mode's own `parts` are [rows](#rows). A tube's `rim` and
+  `bore` hollow out the optic's eyecup and objective ring, with the glass
+  (material 8) sunk inside them. All glass must
   share one axis along X: the build passes it to `gun.frag`
   ([ADR-0057](../../docs/adr/0057-recessed-scope-glass.md)). Material 9 is the
   screen: a single centred block that faces the player. The build passes its
   height to `gun.frag` ([ADR-0059](../../docs/adr/0059-weapon-screen.md)). The
-  flanks have no screen: it only repeated the rear one. A repeat is
-  `["repeat", count, [dx, dy, dz], rows]` with 1–32 copies of 1–8 blocks,
-  bevels or tubes, starting at offset zero. A ring is
-  `["ring", count, radius, tubeRow]` with 3–32 positions in the YZ plane.
-  A screw is `["screw", x, y, z, radius]`: a hex socket screw on a side face,
-  pointing away from z = 0. The host expands it to three tubes.
+  flanks have no screen: it only repeated the rear one.
 - [finishes.json](finishes.json) gives each material its display `color`,
   `metalness` and `roughness` (0 to 1). Materials 6 and 7 only glow, so they
   have none. `carvings` cuts grooves and screw heads into flat faces without
@@ -83,3 +74,34 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   compiling WRC1, Rust rules and presentation tables. Save the original JSON
   to retain editable operations. The production page excludes source files,
   the filesystem reader and assembly builders.
+
+## Rows
+
+A shape is a JSON row with an operator in `op`, a `material` from 0 to 9 and the
+operator's fields, like the shapes in [assets/enemies](../enemies/README.md).
+Lengths are in 10 cm units, as forward, up and left.
+
+```json
+{"op":"bevel","material":0,"at":[-1.23,-0.33,0],"size":[2.24,0.75,0.73],"cut":0.11}
+```
+
+| `op` | Fields |
+|---|---|
+| `block` | `at`, its centre, and `size`. `bevel` is the edge, 0.008 without it, and 0 leaves the edges sharp |
+| `bevel` | A block with cut corners. `at` is the rear end, the bottom and the middle across. `size`, and `cut`, the size of the corners |
+| `plate` | An outline of `points`, each `[forward, up]`, around the height `z` across. `depth` is its thickness and `bevel` its edge |
+| `tube` | `at`, its centre, `radius` and `length`. `axis` is `x` (without it), `y` or `z`, and `sides` is 24 without it. `rim` chamfers both ends, by less than the radius and half the length. `bore` is the inner radius of a hollow tube, less than the radius minus the rim |
+| `cable` | `radius` and four `points` of a Bézier curve |
+| `screw` | `at` and `radius`: a hex socket screw on a side face, pointing away from the middle. It has no `material`, and the build makes it from three tubes |
+
+Any of them takes `"mirror": true`, which adds its mirror image on the other side.
+Three more operators hold other rows:
+
+| `op` | Fields |
+|---|---|
+| `repeat` | `count`, 1 to 32 copies of `rows`, each moved by `step` from the one before. 1 to 8 blocks, bevels or tubes |
+| `ring` | `count`, 3 to 32 copies of the tube in `row`, on a circle of `radius` around its centre, across the barrel. Only in `assemblies.json` |
+| `mirror` | `rows`, and then all their mirror images |
+
+The build names the file, the row and the field of a mistake, such as
+`Invalid assemblies.json rails[3].radius`.

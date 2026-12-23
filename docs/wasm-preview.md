@@ -50,8 +50,9 @@ In pictures of weapons:
   in a browser: `npm run shot -- --weapons` shows it.
 - Places are in the weapon as it is drawn, after its warps. The Splitrail has none, so its places are
   those in the shared rows.
-- A repeat or a mount is one row with all that it makes. `/3/<n>` after a repeat's path is one row
-  within it.
+- A repeat or a mount is one row with all that it makes. `/rows/<n>` after a repeat's path is one row
+  within it. The rows in a `mirror` are listed one by one. `mirrored` marks a row that is on both
+  sides, with the place of the side it is written for.
 - `compile()` in `tools/wrc1.mjs` gives the vertices of each expanded row, and `tools/weapon-parts.mjs`
   the recipe's row behind them. `tools/changes.mjs` applies the changes.
 
@@ -88,6 +89,8 @@ How `compare_level` and `compare_weapons` work. `tools/two-builds.mjs` builds an
 - For the weapons it reads the recipes, the compiled bytes and the meshes from the page's Wasm. Each
   side computes the values that tests record with its own modules. A test that records another value
   needs it in `RECORDED` there.
+- Rows are compared one by one, also those in a `mirror`. Before #292 they were arrays, so against
+  such a revision only the meshes and the other fields are compared.
 - The meshes are compared like the level's, so rows that the compiler packs in another way are no
   difference.
 

@@ -192,7 +192,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{weapon: 'launcher', before: true}, 'before: needs changes or source'],
     [{weapon: 'launcher', before: 'yes'}, 'before: must be a boolean'],
     [{weapon: 'launcher', highlight: ['/assemblies/assemblies/rails']}, 'highlight[0]: "/assemblies/assemblies/rails" names no row of launcher'],
-    [{weapon: 'launcher', changes: [{op: 'remove', path: '/launcher/parts/9'}]}, 'changes[0].path: "/launcher/parts/9" does not exist: /launcher/parts has 9 entries'],
+    [{weapon: 'launcher', changes: [{op: 'remove', path: '/launcher/parts/9'}]}, 'changes[0].path: "/launcher/parts/9" does not exist: /launcher/parts has 7 entries'],
     [{weapon: 'pistol'}, 'weapon: unknown "pistol", must be one of splitrail, longrail, launcher'],
     [{weapon: 'launcher', view: 'below'}, `view: is "below", must be one of ${Object.keys(VIEWS).join(', ')}`],
     [{weapon: 'launcher', source: {launcher: {...document('launcher'), damage: 0}}}, 'Invalid weapon field launcher.damage'],

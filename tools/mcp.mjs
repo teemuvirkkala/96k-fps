@@ -101,7 +101,7 @@ const TOOLS = {
   list_parts: {
     description: 'Lists the rows that make up a weapon, by assembly: the path of each, as changes and highlight of preview_weapon take it, its operator, materials, centre and size. ' +
       'Use it to find the row behind something in a picture. Places are forward, up and left in the weapon as drawn, so the warps of its recipe count. ' +
-      'A repeat is one row with all its copies: add /3/<n> to its path for one row within it. A reply stays under 10 KB, so narrow it down.',
+      'A repeat is one row with all its copies: add /rows/<n> to its path for one row within it. "mirrored" says that the row is on the other side of the middle too. A reply stays under 10 KB, so narrow it down.',
     properties: {
       weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
       assembly: {type: 'string', description: 'Only this assembly, such as "display", or "parts" or "additions" for what the weapon adds of its own'},

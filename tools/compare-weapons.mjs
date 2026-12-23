@@ -29,14 +29,19 @@ function drawn(mesh) {
   return triangles;
 }
 
+// The rows of a list with their paths. Those in a mirror group come one by one, as if
+// each said "mirror": true.
+const rowsIn = (rows, path) => rows.flatMap((row, i) => row.op !== 'mirror' ? [{path: path + pathOf(i), row}] :
+  rowsIn(row.rows, path + pathOf(i, 'rows')).map(({path, row}) => ({path, row: {...row, mirror: true}})));
+
 // Every list of rows in the recipes by its path, with the weapons that draw it.
 function rowLists({catalog, assemblies, finishes, ...modes}) {
   const owner = (id, field) => Object.hasOwn(modes[id], field) || modes[id].extends === undefined ? id : owner(modes[id].extends, field);
   const lists = new Map(), weapons = [catalog.base, ...catalog.equipped];
   for (const [name, rows] of Object.entries(assemblies.assemblies))
-    lists.set(pathOf('assemblies', 'assemblies', name), {rows, by: weapons.filter(id => modes[owner(id, 'base')].base?.includes(name) ?? true)});
+    lists.set(pathOf('assemblies', 'assemblies', name), {rows: rowsIn(rows, pathOf('assemblies', 'assemblies', name)), by: weapons.filter(id => modes[owner(id, 'base')].base?.includes(name) ?? true)});
   for (const [id, mode] of Object.entries(modes)) for (const field of ['parts', 'additions'])
-    if (mode[field]) lists.set(pathOf(id, field), {rows: mode[field], by: weapons.filter(weapon => owner(weapon, field) === id)});
+    if (mode[field]) lists.set(pathOf(id, field), {rows: rowsIn(mode[field], pathOf(id, field)), by: weapons.filter(weapon => owner(weapon, field) === id)});
   return lists;
 }
 
@@ -56,7 +61,7 @@ export function compareRows(old, now) {
   const length = Array.from({length: a.length + 1}, () => new Uint16Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
     length[i][j] = a[i] === b[j] ? length[i + 1][j + 1] + 1 : Math.max(length[i + 1][j], length[i][j + 1]);
-  const result = {removed: [], added: [], changed: []}, kind = row => row?.[0] ?? row?.assembly;
+  const result = {removed: [], added: [], changed: []}, kind = row => row?.op ?? row?.assembly ?? row?.[0];
   let gone = [], fresh = [];
   const close = () => {
     for (const i of gone) {
@@ -83,15 +88,18 @@ const FIELDS = 4; // of one row, before the line says how many more
 const differing = list => list.slice(0, FIELDS).map(({path, from, to}) => `${path} ${shown(from)} → ${shown(to)}`).join(', ') +
   (list.length > FIELDS ? ` and ${number(list.length - FIELDS)} more` : '');
 
+// Rows were arrays before #292. Against such a revision only the meshes say what differs.
+const arrays = ({documents}) => Object.values(documents.assemblies.assemblies).flat().some(Array.isArray);
+
 function rowLines(old, now) {
   const [before, after] = [old, now].map(({documents}) => rowLists(documents)), found = {removed: [], added: [], changed: []};
   const everyone = [old, now].map(({meshes}) => Object.keys(meshes).length);
   for (const list of new Set([...before.keys(), ...after.keys()])) {
-    const [from, to] = [before.get(list), after.get(list)], {removed, added, changed} = compareRows(from?.rows ?? [], to?.rows ?? []);
+    const [from, to] = [before.get(list), after.get(list)], {removed, added, changed} = compareRows(...[from, to].map(list => list?.rows.map(({row}) => row) ?? []));
     const users = ({by}, side) => by.length === everyone[side] ? '' : by.length ? `  (${by.join(', ')})` : '  (in no equipped weapon)';
-    for (const i of removed) found.removed.push(`removed ${list}/${i}  ${shown(from.rows[i], 100)}${users(from, 0)}`);
-    for (const j of added) found.added.push(`added ${list}/${j}  ${shown(to.rows[j], 100)}${users(to, 1)}`);
-    for (const [i, j] of changed) found.changed.push(`changed ${list}/${j}  ${differing(fields(from.rows[i], to.rows[j]))}${users(to, 1)}`);
+    for (const i of removed) found.removed.push(`removed ${from.rows[i].path}  ${shown(from.rows[i].row, 120)}${users(from, 0)}`);
+    for (const j of added) found.added.push(`added ${to.rows[j].path}  ${shown(to.rows[j].row, 120)}${users(to, 1)}`);
+    for (const [i, j] of changed) found.changed.push(`changed ${to.rows[j].path}  ${differing(fields(from.rows[i].row, to.rows[j].row))}${users(to, 1)}`);
   }
   return found;
 }
@@ -103,7 +111,7 @@ const withoutRows = documents => Object.fromEntries(Object.entries(documents).ma
 // names: what the text calls the two sides. test(file): the text of a test now.
 // limit, more: as for reportLevels().
 export function reportWeapons(old, now, names, {test = () => {}, limit = Infinity, more = ''} = {}) {
-  const lines = [], kept = [], left = [];
+  const lines = [], kept = [], left = [], unknown = [];
   const list = (head, rows) => {
     const extra = rows.length - limit;
     lines.push(head, ...rows.slice(0, limit).map(row => '  ' + row), ...extra > 0 ? [`  and ${counted(extra, 'line')} more${more}`] : []);
@@ -122,8 +130,9 @@ export function reportWeapons(old, now, names, {test = () => {}, limit = Infinit
   }
   changedMeshes.length ? lines.push(...changedMeshes) : kept.push('meshes');
 
-  const rows = rowLines(old, now), counts = Object.entries(rows).filter(([, those]) => those.length);
-  counts.length ? list(`rows: ${counts.map(([what, those]) => `${number(those.length)} ${what}`).join(', ')}`, counts.flatMap(([, those]) => those)) : kept.push('rows');
+  const comparable = arrays(old) === arrays(now), counts = Object.entries(comparable ? rowLines(old, now) : {}).filter(([, those]) => those.length);
+  if (!comparable) left.push('the rows, which are written in another form');
+  else counts.length ? list(`rows: ${counts.map(([what, those]) => `${number(those.length)} ${what}`).join(', ')}`, counts.flatMap(([, those]) => those)) : kept.push('rows');
 
   const [bytes, vertices] = [[old, now].map(({recipe}) => recipe.length), [before, after].map(meshes => Object.values(meshes)[0].length / 7)];
   if (Buffer.compare(old.recipe, now.recipe)) {
@@ -138,14 +147,15 @@ export function reportWeapons(old, now, names, {test = () => {}, limit = Infinit
 
   const recorded = [];
   for (const [file, values] of Object.entries(now.recorded)) {
-    if (!old.recorded[file]) left.push(file);
+    if (!old.recorded[file]) unknown.push(file);
     else for (const [name, value] of Object.entries(values)) if (value !== old.recorded[file][name])
       recorded.push(`${file}, ${name}: ${old.recorded[file][name] ?? 'none'} → ${value}${test(file)?.includes(value) === false ? ', not there yet' : ''}`);
   }
   if (recorded.length) lines.push('recorded in tests:', ...recorded.map(line => '  ' + line));
-  else if (!left.length) kept.push('recorded values');
+  else if (!unknown.length) kept.push('recorded values');
 
-  const note = left.length ? [`left out, since ${names[0]} does not give them: the values in ${listed(left)}`] : [];
+  const note = [...left.map(what => `not compared: ${what}`),
+    ...unknown.length ? [`left out, since ${names[0]} does not give them: the values in ${listed(unknown)}`] : []];
   if (!lines.length) return [`weapons: same ${listed(kept)} as ${names[0]}`, ...note].join('\n');
   return [`weapons: changed since ${names[0]}`, ...lines, ...kept.length ? [`same: ${listed(kept)}`] : [], ...note].join('\n');
 }

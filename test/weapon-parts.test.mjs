@@ -12,14 +12,20 @@ const document = name => JSON.parse(readFileSync(`assets/weapons/${name}.json`))
 const WEAPONS = document('catalog').modes, {assemblies, order} = document('assemblies');
 const DISPLAY = '/assemblies/assemblies/display', remove = path => ({op: 'remove', path});
 const SCOUT = {op: 'add', path: '/scout', value: {version: 1, id: 'scout', extends: 'launcher', name: 'SCOUT', parts: document('launcher').parts.slice(0, 2)}};
-const range = rows => rows.flatMap(({pieces}) => pieces.map(({range}) => range));
+// In the order of the mesh, where the mirrored halves of a group follow all its rows.
+const range = rows => rows.flatMap(({pieces}) => pieces.map(({range}) => range)).sort(([a], [b]) => a - b);
+const rowPaths = (rows, path) => rows.flatMap((row, i) => row.op === 'mirror' ? rowPaths(row.rows, `${path}/${i}/rows`) : `${path}/${i}`);
+const PATHS = order.flatMap(name => rowPaths(assemblies[name], '/assemblies/assemblies/' + name));
+// How many blocks, tubes and so on a row makes, with the groups in it.
+const shapes = ({op, mirror, count = 1, rows}) => (rows ? rows.reduce((sum, row) => sum + shapes(row), 0) : 1) * count * (mirror || op === 'mirror' ? 2 : 1);
+const rowAt = path => path.split('/').slice(3).reduce((value, key) => value[key], assemblies);
 
 test('small changes give the bytes and the mesh of whole documents', async () => {
   const finishes = document('finishes'), whole = {...document('assemblies'), assemblies: structuredClone(assemblies)};
   whole.assemblies.display.splice(6, 1);
-  whole.assemblies.grip[0][3] = .4;
+  whole.assemblies.grip[0].depth = .4;
   finishes.finishes[2].roughness = .9;
-  const changes = [remove(DISPLAY + '/6'), {op: 'replace', path: '/assemblies/assemblies/grip/0/3', value: .4}, {op: 'replace', path: '/finishes/finishes/2/roughness', value: .9}];
+  const changes = [remove(DISPLAY + '/6'), {op: 'replace', path: '/assemblies/assemblies/grip/0/depth', value: .4}, {op: 'replace', path: '/finishes/finishes/2/roughness', value: .9}];
   const [small, full, plain] = [await previewWeapon({weapon: 'longrail', changes}), await previewWeapon({weapon: 'longrail', source: {assemblies: whole, finishes}}), await previewWeapon({weapon: 'longrail'})];
   const [a, b, c] = [small, full, plain].map(({weapons}) => weapons[0]);
   assert.deepEqual([a.bytes, a.mesh], [b.bytes, b.mesh]);
@@ -48,7 +54,7 @@ test('the ranges of the rows cover every mesh once', async () => {
     }
   }
   const {rows} = (await generateWeapon({weapon: 'splitrail'})).parts;
-  assert.deepEqual(rows.filter(({slot}) => slot === undefined).map(({path}) => path), order.flatMap(name => assemblies[name].map((_, i) => `/assemblies/assemblies/${name}/${i}`)));
+  assert.deepEqual(rows.filter(({slot}) => slot === undefined).map(({path}) => path), PATHS);
   // Scout has rows of its own and the mount of the recipe that it extends.
   const scout = await generateWeapon({weapon: 'scout', changes: [SCOUT]});
   assert.deepEqual(scout.parts.drawnBy(scout.slot).slice(-3).map(({path}) => path), ['/scout/parts/0', '/scout/parts/1', '/launcher/additions/0']);
@@ -57,32 +63,32 @@ test('the ranges of the rows cover every mesh once', async () => {
 test('a range holds what its row says, and a removed row takes only its range along', async () => {
   const {mesh, slot, parts} = await generateWeapon({weapon: 'splitrail'}), rows = parts.drawnBy(slot);
   const at = i => [0, 1, 2].map(k => mesh.vertices[7 * i + k]);
-  let blocks = 0;
+  let blocks = 0, mirrors = 0;
   for (const {path, op, pieces} of rows) if (['block', 'repeat'].includes(op)) {
-    const [group, index] = path.split('/').slice(3), row = assemblies[group][index];
-    const [body, count, step] = op === 'block' ? [[row], 1, [0, 0, 0]] : [row[3], row[1], row[2]];
-    assert.equal(pieces.length, body.length * count);
-    pieces.forEach(({range: [from, to], material}, i) => {
-      const [kind, m, ...p] = body[i % body.length], copy = Math.floor(i / body.length);
-      assert.equal(material, m);
-      if (kind !== 'block') return;
+    const {step = [0, 0, 0]} = rowAt(path), seen = {};
+    assert.equal(pieces.length, shapes(rowAt(path)) * (path.includes('/rows/') ? 2 : 1), path);
+    pieces.forEach(({path: own, range: [from, to], material, mirrored}) => {
+      const row = rowAt(own), key = own + mirrored, copy = seen[key] = (seen[key] ?? -1) + 1;
+      assert.equal(material, row.material);
+      if (row.op !== 'block') return;
       blocks++;
+      mirrors += mirrored;
       for (let k = 0; k < 3; k++) {
-        const values = Array.from({length: to - from}, (_, j) => at(from + j)[k]), centre = p[k] + step[k] * copy;
-        assert.ok(Math.abs(Math.min(...values) - centre + p[3 + k] / 2) < 1e-4 && Math.abs(Math.max(...values) - centre - p[3 + k] / 2) < 1e-4, path);
+        const values = Array.from({length: to - from}, (_, j) => at(from + j)[k]), centre = (row.at[k] + step[k] * copy) * (mirrored && k === 2 ? -1 : 1), half = row.size[k] / 2;
+        assert.ok(Math.abs(Math.min(...values) - centre + half) < 1e-4 && Math.abs(Math.max(...values) - centre - half) < 1e-4, path);
       }
     });
   }
-  assert.ok(blocks > 100);
+  assert.ok(blocks > 100 && mirrors > 20, `${blocks} blocks, ${mirrors} mirrored`);
 
   // One row of each operator, and one that the launcher adds.
   const launcher = await generateWeapon({weapon: 'launcher'}), firsts = [...new Map(rows.filter(({path}) => path !== DISPLAY + '/0').reverse().map(row => [row.op, row])).values()];
   assert.deepEqual(firsts.map(({op}) => op).sort(), ['bevel', 'block', 'cable', 'plate', 'repeat', 'ring', 'screw', 'tube']);
   for (const [weapon, before, {path, op, pieces}] of [...firsts.map(row => ['splitrail', {mesh}, row]),
     ['launcher', launcher, launcher.parts.drawnBy(launcher.slot).find(({group}) => group === 'parts')]]) {
-    const after = (await generateWeapon({weapon, changes: [remove(path)]})).mesh, from = pieces[0].range[0], to = pieces.at(-1).range[1];
-    assert.equal(after.count, before.mesh.count - (to - from), op);
-    const left = [...before.mesh.vertices.subarray(0, 7 * from), ...before.mesh.vertices.subarray(7 * to)];
+    const after = (await generateWeapon({weapon, changes: [remove(path)]})).mesh, own = new Set(pieces.flatMap(({range: [from, to]}) => Array.from({length: to - from}, (_, i) => from + i)));
+    assert.equal(after.count, before.mesh.count - own.size, op);
+    const left = before.mesh.vertices.filter((_, i) => !own.has(Math.floor(i / 7)));
     // Rounding: the bytes may pack the rows that are left in another way.
     assert.ok(left.every((v, i) => i % 7 > 2 && i % 7 < 6 || Math.abs(v - after.vertices[i]) < 1e-5), op);
   }
@@ -95,7 +101,9 @@ test('parts are listed by assembly, material and box', async () => {
   assert.match((await list({weapon: 'longrail', material: 9}))[0], /^\/assemblies\/assemblies\/display\/0  block  9  at -1\.3\d+, 0\.61, 0  size 0\.12\d+, 0\.38, 0\.78$/);
   assert.deepEqual((await list({weapon: 'longrail', assembly: 'additions'})).map(line => line.split('  ').slice(0, 3)), [['/longrail/additions/0', 'optic', '0,2,3,5,8'], ['/longrail/additions/1', 'brake', '2,3']]);
   assert.equal((await list({assembly: 'display'})).length, assemblies.display.length);
-  assert.equal((await listParts({weapon: 'splitrail'})).count, Object.values(assemblies).flat().length);
+  assert.equal((await listParts({weapon: 'splitrail'})).count, PATHS.length);
+  // A row on both sides has the place of the side it is written for.
+  assert.match((await list({assembly: 'wiring'}))[0], /^\/assemblies\/assemblies\/wiring\/0\/rows\/0  cable  3  at [-\d.]+, [-\d.]+, -[\d.]+  size [\d., ]+  mirrored$/);
   // Only the last of the seven ribs reaches this far, and the box is empty above them.
   assert.deepEqual((await list({box: [-.75, 1, -.2, -.7, 1.1, .2]})).map(line => line.split('  ')[0]), [DISPLAY + '/6']);
   assert.deepEqual(await list({box: [-.75, 1.3, -.2, -.7, 1.4, .2]}), []);
@@ -115,17 +123,17 @@ const count = ({width, height, pixel}, test) => {
 
 test('the highlight colours only the triangles of the rows it names', async () => {
   const {mesh, slot, parts} = await generateWeapon({weapon: 'splitrail'}), rows = parts.drawnBy(slot);
-  for (const [path, own] of [[DISPLAY + '/6', 7], [DISPLAY + '/6/3/0', 7], [DISPLAY, 1 + 1 + 3 + 1 + 3 + 1 + 7], ['/assemblies/assemblies/panels/1/3/1', undefined]]) {
+  for (const [path, own] of [[DISPLAY + '/6', 7], [DISPLAY + '/6/rows/0', 7], [DISPLAY, 1 + 1 + 3 + 1 + 3 + 1 + 7], ['/assemblies/assemblies/panels/0/rows/1/rows/1', undefined]]) {
     const {ranges} = findRows(rows, path), marked = markVertices(mesh, ranges);
     if (own) assert.equal(ranges.length, own, path);
-    else assert.ok(ranges.length && ranges.length < findRows(rows, '/assemblies/assemblies/panels/1').ranges.length);
+    else assert.ok(ranges.length && ranges.length < findRows(rows, '/assemblies/assemblies/panels/0/rows/1').ranges.length);
     for (let i = 0; i < mesh.count; i++) {
       const lit = ranges.some(([from, to]) => i >= from && i < to);
       assert.equal(marked[7 * i + 6], mesh.vertices[7 * i + 6] % 10 + (lit ? 100 : 200));
     }
   }
   // DISPLAY/1 must not match DISPLAY/10, nor a number inside a row anything.
-  assert.deepEqual(['/1', '/60', '/0/3'].map(end => findRows(rows, DISPLAY + end).rows.length), [1, 0, 0]);
+  assert.deepEqual(['/1', '/60', '/0/at'].map(end => findRows(rows, DISPLAY + end).rows.length), [1, 0, 0]);
 
   const show = async highlight => read((await previewWeapon({weapon: 'splitrail', view: 'back', highlight})).picture);
   const plain = read((await previewWeapon({weapon: 'splitrail', view: 'back'})).picture), screen = await show([DISPLAY + '/0']);
@@ -187,7 +195,7 @@ test('a sheet has a cell for each weapon and view, and before shows the files on
 });
 
 test('the placeholder is on the rear screen and nowhere else', async () => {
-  const gun = await generateWeapon({weapon: 'splitrail'}), [, , , y, z, , height, width] = assemblies.display[0];
+  const gun = await generateWeapon({weapon: 'splitrail'}), {at: [, y, z], size: [, height, width]} = assemblies.display[0];
   assert.equal(gun.screen, y);
   // The image has the size that gun.frag gives it.
   assert.match(readFileSync('src/shaders/gun.frag', 'utf8'), /vec2\(1\.\/\.7,1\.\/\.3\)/);

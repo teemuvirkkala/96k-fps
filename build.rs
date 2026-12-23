@@ -34,6 +34,7 @@ fn main() {
         "src/weapon-data.js",
         "src/attachments.js",
         "src/splitrail.js",
+        "src/weapon-rows.js",
         "src/weapons.js",
     ] {
         println!("cargo:rerun-if-changed={input}");

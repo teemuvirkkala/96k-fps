@@ -57,9 +57,15 @@ test('the page draws the same meshes as a generator that checks its recipe', () 
   };
   for (let slot = 0; slot < slots; slot++) assert.ok(mesh(page, slot).equals(mesh(checked, slot)), 'slot ' + slot);
   // The second build does check: it refuses a recipe cut short.
-  const {previewWeapon} = createPreviewApi(checked);
+  const {previewWeapon, previewMaterial} = createPreviewApi(checked);
   assert.equal(previewWeapon(files['weapons.bin']).count, vertices);
   assert.throws(() => previewWeapon(files['weapons.bin'].slice(0, -1)), /status -5/);
+
+  // The page drops the operators that no material uses (#268), the preview none:
+  // CELLS ids into COLOR from black to white, then a flat NORMAL.
+  const {albedo: ids} = previewMaterial([2, 0, 5, 2, 9, 8, 0, 0, 0, 0, 255, 255, 255, 13, 0, 0, 0]);
+  const shades = new Set(ids.filter((_, i) => i % 4 === 0));
+  assert.ok(shades.size > 15 && shades.size <= 25, shades.size + ' shades from 5 by 5 cells');
 
   // The sample in docs/wasm-preview.md: a material that draws in register 0, and a weapon.
   const out = mkdtempSync(join(tmpdir(), 'preview-'));

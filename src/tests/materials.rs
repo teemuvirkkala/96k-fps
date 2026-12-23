@@ -233,6 +233,36 @@ fn material_programs() {
     assert!(bytes.is_empty());
 }
 
+// operators() decides what the page keeps (USED). The scan here goes program
+// by program and refuses bytes that scan() does.
+#[test]
+fn used_operators() {
+    let independent = |mut bytes: &[u8]| {
+        let mut mask = 0u32;
+        while !bytes.is_empty() {
+            let next = scan(bytes, true).unwrap();
+            let mut program = &bytes[..bytes.len() - next.len()];
+            while let [op, rest @ ..] = program {
+                mask |= 1 << op;
+                program = &rest[PARAM_COUNT[*op as usize] as usize..];
+            }
+            bytes = next;
+        }
+        mask
+    };
+    assert_eq!(operators(MATERIALS), independent(MATERIALS));
+
+    // Operands that equal an opcode do not count, and one row brings its operator back.
+    let plain = [ADD, CELLS, CELLS, CELLS, NORMAL, CELLS, DOTS, END];
+    assert_eq!(operators(&plain), 1 << ADD | 1 << NORMAL | 1 << END);
+    let more = [&plain[..], &[CELLS, 0, 5, 2, 9, NORMAL, 0, 20, END]].concat();
+    assert_eq!(operators(&more), operators(&plain) | 1 << CELLS);
+    assert_eq!(operators(&more), independent(&more));
+
+    // Tests run programs from outside, so they keep every operator.
+    assert!((END..=RELIEF).all(used));
+}
+
 #[test]
 fn moved_border() {
     let variant = [RELIEF, 6, 16, NORMAL, 6, 20, END];

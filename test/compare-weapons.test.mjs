@@ -19,16 +19,17 @@ test('rows pair up in order, and one of the same operator in the same place has 
   assert.deepEqual(compareRows([], [a]), {removed: [], added: [0], changed: []});
 });
 
+const row = (op, material, x) => ({op, material, x});
 // Two weapons of one triangle for each row, side by side, and the rows' documents.
 function side(change = () => {}) {
   const documents = {
     catalog: {base: 'gun', equipped: ['long'], modes: ['gun', 'long']},
-    assemblies: {order: ['body', 'rail'], assemblies: {body: [['block', 1, 0], ['tube', 2, 1]], rail: [['block', 3, 2]]}},
+    assemblies: {order: ['body', 'rail'], assemblies: {body: [row('block', 1, 0), {op: 'mirror', rows: [row('tube', 2, 1)]}], rail: [row('block', 3, 2)]}},
     finishes: {finishes: {0: {color: [0, 0, 0]}}},
-    gun: {damage: 3}, long: {base: ['body'], parts: [['plate', 4, 3]]},
+    gun: {damage: 3}, long: {base: ['body'], parts: [row('plate', 4, 3)]},
   };
   change(documents);
-  const mesh = rows => Float32Array.from(rows.flatMap(([, material, x]) => [[x, 0, 0], [x + .5, 0, 0], [x, .5, 0]].flatMap(p => [...p, 0, 0, 1, material])));
+  const mesh = rows => Float32Array.from(rows.flatMap(row => row.rows ?? [row]).flatMap(({material, x}) => [[x, 0, 0], [x + .5, 0, 0], [x, .5, 0]].flatMap(p => [...p, 0, 0, 1, material])));
   const {body, rail} = documents.assemblies.assemblies, all = [...body, ...rail, ...documents.long.parts];
   return {documents, recipe: Buffer.from(JSON.stringify(all)), meshes: {gun: mesh([...body, ...rail]), long: mesh([...body, ...documents.long.parts])},
     recorded: {'test/a.test.mjs': {count: all.length}}};
@@ -39,19 +40,27 @@ test('the report names the rows, the weapons that draw them and the fields', () 
   assert.deepEqual(report(), ['weapons: same meshes, rows, recipe, other fields and recorded values as old']);
   assert.deepEqual(report(({assemblies}) => assemblies.assemblies.rail.pop(), {test: () => 'assert.equal(count, 4)'}).filter(line => !line.startsWith('recipe')), [
     'weapons: changed since old', 'gun: 9 → 6 (-3) vertices, triangles 1 only in old',
-    'rows: 1 removed', '  removed /assemblies/assemblies/rail/0  ["block",3,2]  (gun)',
+    'rows: 1 removed', '  removed /assemblies/assemblies/rail/0  {"op":"block","material":3,"x":2}  (gun)',
     'recorded in tests:', '  test/a.test.mjs, count: 4 → 3, not there yet', 'same: other fields']);
   // Moved by half a unit, with the test up to date.
-  const moved = report(({long}) => { long.parts[0][2] = 3.5; }, {test: () => ''});
+  const moved = report(({long}) => { long.parts[0].x = 3.5; }, {test: () => ''});
   assert.ok(moved.includes('long: 9 vertices, triangles 1 moved'));
-  assert.ok(moved.includes('  changed /long/parts/0  /2 3 → 3.5  (long)'));
+  assert.ok(moved.includes('  changed /long/parts/0  /x 3 → 3.5  (long)'));
   assert.ok(moved.at(-1) === 'same: other fields and recorded values');
   // What the mesh does not show.
   assert.deepEqual(report(({gun, finishes, scout, ...documents}) => { gun.damage = 4; finishes.finishes[0].color[1] = .5; }),
     ['weapons: changed since old', 'other fields: 2 changed', '  /finishes/finishes/0/color/1 0 → 0.5', '  /gun/damage 3 → 4', 'same: meshes, rows, recipe and recorded values']);
-  assert.ok(report(documents => { documents.scout = {parts: [['block', 1, 1]]}; }).includes('  added /scout/parts/0  ["block",1,1]  (in no equipped weapon)'));
+  assert.ok(report(documents => { documents.scout = {parts: [row('block', 1, 1)]}; }).includes('  added /scout/parts/0  {"op":"block","material":1,"x":1}  (in no equipped weapon)'));
+  // A row in a mirror group is the same as one that says "mirror": true.
+  assert.ok(report(({assemblies}) => { assemblies.assemblies.body[1].rows[0].x = 1.5; }).includes('  changed /assemblies/assemblies/body/1/rows/0  /x 1 → 1.5'));
+  const alone = report(({assemblies}) => { assemblies.assemblies.body[1] = {...row('tube', 2, 1), mirror: true}; });
+  assert.ok(alone.at(-1).includes('rows'), alone.join('\n'));
+  // Rows that are arrays, as before #292, are not compared with these.
+  const arrays = side(({assemblies}) => { assemblies.assemblies.rail = [['block', 3, 2]]; });
+  const other = reportWeapons({...side(), documents: arrays.documents}, side(), ['old', 'new']).split('\n');
+  assert.deepEqual(other, ['weapons: same meshes, recipe, other fields and recorded values as old', 'not compared: the rows, which are written in another form']);
   // Long lists are cut, and older revisions may not compute a value.
-  const long = report(({assemblies}) => assemblies.assemblies.body.push(...Array(5).fill(['tube', 1, 7])), {limit: 2, more: ': all'});
+  const long = report(({assemblies}) => assemblies.assemblies.body.push(...Array(5).fill(row('tube', 1, 7))), {limit: 2, more: ': all'});
   assert.equal(long.find(line => line.startsWith('  and')), '  and 3 lines more: all');
   assert.deepEqual(reportWeapons({...side(), recorded: {}}, side(), ['old', 'new']).split('\n'),
     ['weapons: same meshes, rows, recipe and other fields as old', 'left out, since old does not give them: the values in test/a.test.mjs']);
@@ -83,7 +92,7 @@ test('the tool compares a removed block, and a side that this compiler refuses',
   const check = join(cwd, 'tools/weapon-finishes.mjs'), strict = readFileSync(check, 'utf8');
   writeFileSync(check, strict.replace('blocks.length !== 1', 'blocks.length < 1'));
   assert.notEqual(readFileSync(check, 'utf8'), strict);
-  const second = ['block', 9, -.47, .075, .505, .84, .39, .014, 0];
+  const second = {op: 'block', material: 9, at: [-.47, .075, .505], size: [.84, .39, .014], bevel: 0};
   write(display => display.splice(1, 0, second));
   git('commit', '-qam', 'two screens');
   git('switch', '-q', 'main');

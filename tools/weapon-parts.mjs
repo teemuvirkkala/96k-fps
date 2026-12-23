@@ -3,6 +3,7 @@
 import {resolveModes} from '../src/weapon-catalog.js';
 import {mounted} from '../src/attachments.js';
 import {splitrail} from '../src/splitrail.js';
+import {positional} from '../src/weapon-rows.js';
 import {pathOf} from './changes.mjs';
 import {compile, ring} from './wrc1.mjs';
 
@@ -12,35 +13,51 @@ function owner(modes, id, field) {
   return Object.hasOwn(mode, field) || mode.extends === undefined ? mode : owner(modes, mode.extends, field);
 }
 
+// Every shape that src/weapon-rows.js makes of named rows, in its order, each with
+// the path of its own row, that of the row to list it under and whether it is on the
+// mirrored side. A repeat is listed whole and a mirror group by the rows in it.
+function trace(rows, path, whole) {
+  return rows.flatMap((row, i) => {
+    const at = path + pathOf(i), {op} = row, listed = whole ?? {path: at, op};
+    if (op === 'repeat') return Array(row.count).fill(trace(row.rows, at + '/rows', listed)).flat();
+    if (op === 'ring') return Array(row.count).fill({path: at + '/row', listed, mirrored: false});
+    const half = op === 'mirror' ? trace(row.rows, at + '/rows', whole) :
+      positional([{...row, mirror: false}], at).map(() => ({path: at, listed, mirrored: false}));
+    return op === 'mirror' || row.mirror ? [...half, ...half.map(shape => ({...shape, mirrored: !shape.mirrored}))] : half;
+  });
+}
+
 // Every authored row of a gun, as src/weapon-catalog.js returns it, in the order of
 // the mesh: {path, group, op, pieces}. group is a base assembly, or "parts" or
-// "additions" of the weapon in `slot`. pieces: a primitive each, with its material,
-// its vertices [first, past the last] and the path of its own row in a repeat.
-// recipe: the document assemblies.json. read: gives the other documents.
+// "additions" of the weapon in `slot`. pieces: a shape each, with its material, its
+// vertices [first, past the last], the path of its own row and whether it is on the
+// mirrored side. recipe: the document assemblies.json. read: gives the others.
 export function rowsOf(gun, recipe, read) {
-  const modes = resolveModes(gun), {rows: ranges} = compile({modes}), rows = [];
-  const add = (row, list, expanded, inner = () => row.path) => rows.push({...row,
-    pieces: expanded.map(([, material], i) => ({path: inner(i), material, range: list[i]}))});
-  recipe.order.forEach((group, index) => {
-    let at = 0;
-    recipe.assemblies[group].forEach((row, i) => {
-      const [expanded] = splitrail(ring, {version: 1, order: [group], assemblies: {[group]: [row]}});
-      const path = pathOf('assemblies', 'assemblies', group, i), [op, , , body] = row;
-      add({path, group, op, index}, ranges[index].slice(at, at += expanded.length), expanded,
-        op === 'repeat' ? k => path + pathOf(3, k % body.length) : undefined);
+  const modes = resolveModes(gun), {rows: ranges} = compile({modes}), rows = new Map();
+  const add = (shapes, expanded, list, more) => {
+    if (shapes.length !== expanded.length) throw new Error(`tools/weapon-parts.mjs expects ${shapes.length} shapes in ${more.group}, not ${expanded.length}`);
+    shapes.forEach(({path, listed, mirrored}, i) => {
+      if (!rows.has(listed.path)) rows.set(listed.path, {...listed, ...more, pieces: []});
+      rows.get(listed.path).pieces.push({path, mirrored, material: expanded[i][1], range: list[i]});
     });
+  };
+  splitrail(ring, recipe).forEach((expanded, index) => {
+    const group = recipe.order[index];
+    add(trace(recipe.assemblies[group], pathOf('assemblies', 'assemblies', group)), expanded, ranges[index], {group, index});
   });
   modes.forEach(({id, parts}, slot) => {
-    const list = ranges[recipe.order.length + slot], own = owner(gun.modes, id, 'parts'), mounts = owner(gun.modes, id, 'additions');
-    let at = 0;
-    const next = (row, count) => add({...row, slot}, list.slice(at, at + count), parts.slice(at, at += count));
-    own.parts?.forEach(([op], i) => next({path: pathOf(own.id, 'parts', i), group: 'parts', op}, 1));
-    mounts.additions?.forEach((mount, i) => next({path: pathOf(mounts.id, 'additions', i), group: 'additions',
-      op: read(mounts.id).additions[i].assembly}, mounted([mount]).parts.length));
+    const list = ranges[recipe.order.length + slot], own = owner(gun.modes, id, 'parts').id, mounts = owner(gun.modes, id, 'additions');
+    const shapes = trace(read(own).parts ?? [], pathOf(own, 'parts')), count = shapes.length;
+    add(shapes, parts.slice(0, count), list.slice(0, count), {group: 'parts', slot});
+    const made = (mounts.additions ?? []).flatMap((mount, i) => {
+      const path = pathOf(mounts.id, 'additions', i), listed = {path, op: read(mounts.id).additions[i].assembly};
+      return mounted([mount]).parts.map(() => ({path, listed, mirrored: false}));
+    });
+    add(made, parts.slice(count), list.slice(count), {group: 'additions', slot});
   });
   // The rows of one weapon: the base assemblies that it keeps, and its own.
-  const drawnBy = slot => rows.filter(row => row.slot === undefined ? !modes[slot].omit?.includes(row.index) : row.slot === slot);
-  return {rows, drawnBy};
+  const drawnBy = slot => [...rows.values()].filter(row => row.slot === undefined ? !modes[slot].omit?.includes(row.index) : row.slot === slot);
+  return {rows: [...rows.values()], drawnBy};
 }
 
 const near = v => Math.round(v * 1e4) / 1e4 + 0;
@@ -56,15 +73,17 @@ function bounds({vertices, stride}, ranges) {
   return [low, high];
 }
 
-// A row as one line, with its place in the weapon as it is drawn.
+// A row as one line, with its place in the weapon as it is drawn: that of the side
+// it is written for, if it is on both.
 export function describe(mesh, {path, op, pieces}) {
-  const [low, high] = bounds(mesh, pieces.map(({range}) => range)), each = value => low.map((v, k) => near(value(v, high[k]))).join(', ');
+  const written = pieces.filter(({mirrored}) => !mirrored);
+  const [low, high] = bounds(mesh, (written.length ? written : pieces).map(({range}) => range)), each = value => low.map((v, k) => near(value(v, high[k]))).join(', ');
   const materials = [...new Set(pieces.map(({material}) => material))].sort();
-  return `${path}  ${op}  ${materials}  at ${each((a, b) => (a + b) / 2)}  size ${each((a, b) => b - a)}`;
+  return `${path}  ${op}  ${materials}  at ${each((a, b) => (a + b) / 2)}  size ${each((a, b) => b - a)}${written.length < pieces.length ? '  mirrored' : ''}`;
 }
 
 // The rows of an assembly, with a material, or that reach into a box: the low
-// corner and the high one. A copy in a repeat counts by itself.
+// corner and the high one. Each copy and each side counts by itself.
 export function selectRows(mesh, rows, {assembly, material, box}) {
   if (assembly !== undefined) {
     const groups = [...new Set(rows.map(({group}) => group))];
