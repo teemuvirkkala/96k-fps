@@ -98,6 +98,7 @@ one thing is off:
 | Gun contact shade | -0.7 | noise |
 | Lamp flicker uploads, buttons and crosshair | noise | noise |
 
+- The target is 60 fps, or 16.7 ms ([ADR-0001](adr/0001-phones-are-a-target.md)).
 - The rows overlap, so they do not add up.
 - Pixels limit the frame. The finish and filter cost nearly as much as all room shading, though in
   that view the finish covers 27% of the room's pixels and the filter none.
