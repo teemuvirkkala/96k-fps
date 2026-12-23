@@ -99,7 +99,7 @@
 | [ADR-0095](0095-frame-rate-target.md) | Aim for 60 fps on a phone | Accepted; not met yet |
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 | [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
-| [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Proposed; not checked on a real phone |
+| [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder proposed, not checked on a real phone |
 
 ## Rules
 

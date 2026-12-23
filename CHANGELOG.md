@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.52.2-alpha
+
+- Weapon shapes are named JSON rows, like those of enemies (#292, [ADR-0098](docs/adr/0098-one-mesh-builder.md)). One row can add its mirror image, and the build names the file, row and field of a mistake ([fields](assets/weapons/README.md#rows)).
+- The generated content is byte for byte the same, and so is the page apart from its version.
+
 ## 0.52.1-alpha
 
 - The gun has one screen, the one that faces the player. The second one on its left side is gone, and both sides now match.

@@ -1,6 +1,7 @@
 # ADR-0098: Build weapons and enemies with one mesh builder
 
-**Status:** Proposed (#292). Follows [ADR-0087](0087-one-asset-graph.md). Until a page ships this,
+**Status:** Step 1 accepted and done, step 3 proposed (#292). Follows
+[ADR-0087](0087-one-asset-graph.md). Until a page ships step 3,
 [ADR-0033](0033-compiled-weapons.md) and [ADR-0097](0097-enemy-shapes-as-rows.md) stand.
 
 ## Context
@@ -17,7 +18,7 @@
 ## Decision
 
 - **Weapons join the enemies' rows** (step 3), because the page shrinks: the rule that #292 set.
-- **Name the weapon rows first** (step 1). It costs nothing and stands alone.
+- **Weapon rows have names** (step 1). It costs nothing and stands alone.
 - **WRC1 and its compiler, `tools/wrc1.mjs`, go.** Host Rust packs all meshes.
 - **Measure again before merging,** and keep two formats if the saving is gone.
 
