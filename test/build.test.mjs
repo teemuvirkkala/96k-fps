@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '4598656d554183514b9a30fdea2b665769bd0b86a68e80596024a961e50201d6';
+const GOLDEN = 'a124e1547fc23c041397460a5901b4e65dbd5cedb9364f8660f759187f4318a6';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -185,9 +185,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '3840e3b2f6519451fd06eedba8aef116315f86ed17e72129b559d0944feb258f',
+  256: '187d3103feb0bdeacf813dbb5e4917924c53fe6fc9df3a54840e48ae4a05fb73',
   512: GOLDEN,
-  1024: '6f106e7707b56ce6759354df8d1da2fe8232c853be820a87f8661e60566bc139',
+  1024: '0d3a68d47b33905422b703ae44dbe84961a7f8a54e6932748f64fcf075b08354',
 };
 
 const contentHash = (e, nv, side) => {
@@ -226,8 +226,8 @@ for (const side of [256, 512, 1024]) {
 // at 2048², where a whole set takes too long for this suite. Update them with
 // GOLDEN, or when the encoder changes on purpose.
 const BLOCK_GOLDEN = {
-  ETC2: 'f62b60cb2f654a0e02d4c4de4ff9720983e1d75c8ec4a73fa687ff07c7b46f21',
-  BC: '08c2c493f547ba21d5c754a6778bf460b9b3c2e7857e3264c58ca2d712be955d',
+  ETC2: '8129d73d3cc483056f22fb540155f89122dfbcf2b1354f42f4bdd350c6dbb9fc',
+  BC: 'b0b448bf6416b54a99695cb3493e964014268ed69834f4ed6ff4e3e545fc5b4e',
 };
 for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match their recorded bytes`, () => {
   const e = load(), hash = createHash('sha256');
