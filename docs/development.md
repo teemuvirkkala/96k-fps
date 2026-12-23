@@ -125,6 +125,9 @@ and 0.52.3-alpha took 30.8 to 30.9 ms (#290). The change when one thing is off:
   metal's program 1.4. Skipping the flashlight while it is off saves nothing measurable.
 - Cheaper shadows are not worth building: fewer reads, or no highlight in full shadow, save nothing
   measurable. Even without any lookup the frame is only 1.3 ms shorter.
+- **Hidden metal streaks, scratches** is not measured yet. At the start of the level 78% of the streaks
+  on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
+  leaves them out, and the cells without a scratch. The picture stays the same.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
