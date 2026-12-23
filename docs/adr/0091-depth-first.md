@@ -1,6 +1,6 @@
 # ADR-0091: Lay down depth before shading
 
-**Status:** Accepted. It pays on a real phone.
+**Status:** Accepted for the prototype. What it saves on a real phone is still open.
 
 ## Context
 
@@ -24,8 +24,6 @@ than a third of the gun's.
 
 ## Consequences
 
-- On an Adreno 650 it saves about 6.5 ms of a 37 ms frame
-  ([measurements](../development.md#where-the-time-goes)). Other phone GPUs are not measured.
 - Each pixel is shaded about once, whatever stands behind it, so a longer level costs little more.
 - The vertices of the level and the gun are transformed twice.
 - Where two surfaces lie in exactly the same place, the later one now shows instead of the earlier.

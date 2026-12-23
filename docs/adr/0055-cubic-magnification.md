@@ -48,9 +48,7 @@ renderer says nothing about GPU cost.
 - 298 more packed bytes (50,633 in total).
 - Magnified pixels read 8 bilinear taps instead of 2. Up close this costs fill rate on phones;
   far away nothing changes. Check frame time with `#bilinear` against the default on an
-  Adreno and a Mali phone, close to a wall, before building more on it. The
-  [phone measurements](../development.md#where-the-time-goes) so far do not separate it from the
-  metal finish, and no pixel in that view uses it.
+  Adreno and a Mali phone, close to a wall, before building more on it.
 - The B-spline smooths slightly: it does not pass through the texel values. Fine detail up
   close is the job of the detail map, which could fade in more strongly where the material
   texels are magnified (a follow-up).
