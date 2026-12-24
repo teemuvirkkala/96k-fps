@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import {readLayout} from '../tools/layout.mjs';
 import {drive} from '../tools/drive.mjs';
 
-export {drive, place} from '../tools/drive.mjs';
+export {AIRLOCK, EXIT, drive, nextNode, place, sealIn, solve} from '../tools/drive.mjs';
 
 export const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 Object.assign(globalThis, layout);

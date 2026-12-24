@@ -14,7 +14,7 @@ export function writeFrameBench(shaders, exports, layout) {
     entryPoints: [at('bench/frame/page.js')], bundle: true, write: false, minify: true, format: 'iife', target: 'es2022',
     define: {
       SHADERS: JSON.stringify(shaders), EXPORTS: JSON.stringify(exports),
-      ...Object.fromEntries(['PTR_FRAME', 'FRAME_EYE_START'].map((name) => [name, String(layout[name])])),
+      ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, JSON.stringify(value)])),
     },
   });
   mkdirSync(at('dist/bench'), {recursive: true});

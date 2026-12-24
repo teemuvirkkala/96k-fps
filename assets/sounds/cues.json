@@ -62,5 +62,7 @@
     {"kind":"ring","at":520,"hz":262,"count":10,"decay":430,"bright":0.88,"gain":0.045},
     {"kind":"ring","at":760,"hz":538,"count":10,"decay":430,"bright":0.88,"gain":0.035},
     {"kind":"ring","at":905,"hz":349,"count":10,"decay":430,"bright":0.88,"gain":0.025},
-    {"kind":"ring","at":1180,"hz":611,"count":10,"decay":430,"bright":0.88,"gain":0.018}]}
+    {"kind":"ring","at":1180,"hz":611,"count":10,"decay":430,"bright":0.88,"gain":0.018}]},
+  {"id":"blip","ms":120,"gain":0.12,"layers":[
+    {"kind":"slide","ms":120,"from":900,"to":1300,"attack":10,"release":90,"gain":1,"noise":0}]}
 ]}

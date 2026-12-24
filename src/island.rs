@@ -39,6 +39,10 @@ pub(super) struct Island {
     rows: [u16; N + 1],
     pub(super) ncells: usize,
     pub(super) nplants: usize,
+    pub(super) seed: u32,
+    /// Steps of `grow` done, and whether the page can draw the result.
+    grown: usize,
+    pub(super) shown: bool,
 }
 
 /// Value noise from 0 to 1 with cells of 1 m.
@@ -98,20 +102,52 @@ fn place(i: usize, j: usize) -> [f32; 2] {
 }
 
 impl Island {
-    pub(super) const NEW: Island = Island { ground: [[0.; 4]; N * N], cells: [[0; 6]; N * N], plants: [[0.; 4]; PLANTS], rows: [0; N + 1], ncells: 0, nplants: 0 };
+    pub(super) const NEW: Island = Island { ground: [[0.; 4]; N * N], cells: [[0; 6]; N * N], plants: [[0.; 4]; PLANTS], rows: [0; N + 1], ncells: 0, nplants: 0, seed: 0, grown: 0, shown: false };
 
-    pub(super) fn generate(&mut self, seed: u32) {
-        let s = self;
-        for k in 0..N * N {
-            let [x, y] = place(k % N, k / N);
-            s.ground[k] = [shape(x, y, seed), 0., 0., 1.];
+    /// Forget the island. `grow` makes the one of `seed`.
+    pub(super) fn plan(&mut self, seed: u32) {
+        (self.seed, self.grown, self.shown) = (seed, 0, false);
+    }
+
+    /// Make the next row and return whether the island is complete: first every
+    /// row's heights, then what lies on them, which looks at the rows ahead.
+    /// Once complete it stays, also through a restart of the level.
+    pub(super) fn grow(&mut self) -> bool {
+        const HEIGHTS: usize = N - 1;
+        let row = self.grown;
+        match row {
+            0..N => self.heights(row),
+            N.. if row < N + HEIGHTS => self.cover(row - N),
+            _ if row == N + HEIGHTS => self.shade(),
+            _ => return true,
         }
-        (s.ncells, s.nplants) = (0, 0);
-        for k in 0..N * (N - 1) {
-            let (i, j) = (k % N, k / N);
-            if i == 0 {
-                s.rows[j] = s.nplants as u16;
-            }
+        self.grown += 1;
+        false
+    }
+
+    #[cfg(test)]
+    pub(super) fn generate(&mut self, seed: u32) {
+        self.plan(seed);
+        while !self.grow() {}
+    }
+
+    fn heights(&mut self, j: usize) {
+        for i in 0..N {
+            let [x, y] = place(i, j);
+            self.ground[j * N + i] = [shape(x, y, self.seed), 0., 0., 1.];
+        }
+    }
+
+    /// The slopes, light, cells and plants of row `j`.
+    fn cover(&mut self, j: usize) {
+        let seed = self.seed;
+        let s = self;
+        if j == 0 {
+            (s.ncells, s.nplants) = (0, 0);
+        }
+        s.rows[j] = s.nplants as u16;
+        for i in 0..N {
+            let k = j * N + i;
             if i == 0 || i == N - 1 || j == 0 {
                 continue;
             }
@@ -174,9 +210,13 @@ impl Island {
                 s.nplants += 1;
             }
         }
+    }
+
+    /// Close the list of plants, and let the giants shade the ground around them.
+    fn shade(&mut self) {
+        let s = self;
         s.rows[N - 1] = s.nplants as u16;
         s.rows[N] = s.nplants as u16;
-        // The giants shade the ground around them.
         for p in &s.plants[..s.nplants] {
             let size = p[3] - SPECIES * GIANT as f32;
             if size > 8. && size < SPECIES {

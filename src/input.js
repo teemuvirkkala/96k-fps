@@ -45,6 +45,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     .door{position:fixed;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + 152px + env(safe-area-inset-bottom));padding:4px}
     .arms{position:fixed;display:flex;gap:6px;right:calc(9vw + env(safe-area-inset-right));bottom:calc(12vh + clamp(74px,20vmin,88px) + 10px + env(safe-area-inset-bottom))}
     .arms button{font-size:12px;padding:2px 6px}
+    .hack:not([hidden])~.arms,.hack:not([hidden])~.pad .swap{visibility:hidden}
     .power{white-space:pre-line;font-size:12px;line-height:1.15}
     .cancel{position:fixed;right:calc(9vw + 100px + env(safe-area-inset-right));bottom:calc(12vh + env(safe-area-inset-bottom))}
     button{touch-action:manipulation;user-select:none}
@@ -164,7 +165,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       if (prompt == value) return;
       prompt = value;
       action.hidden = !prompt;
-      action.textContent = (navigator.maxTouchPoints ? '' : '[E] ') + (prompt > 0 ? 'Open' : 'Close');
+      action.textContent = (navigator.maxTouchPoints ? '' : '[E] ') + ['Close', '', 'Open', 'Hack', 'Opening'][prompt + 1];
     },
     // count and capacity are the active mode's displayed shots. Cooling is
     // Rust's reload state, not a count of zero: leftover energy may suit another mode.
@@ -293,7 +294,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   // Tap controls cycle weapons from the pad. Drag controls put one button
   // per weapon above Fire, under the right thumb.
   const swap = button('', () => equip(input.slot + 1), pad);
-  swap.className = 'power';
+  swap.className = 'power swap';
   const arms = add('div');
   arms.className = 'arms';
   const picks = weapons.map(({name}, k) => button(name, () => equip(k), arms));

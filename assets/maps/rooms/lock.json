@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"lock","size":[500,700,400],
+  "ports":{
+    "n":{"face":"+Y","width":300,"height":300},
+    "s":{"face":"-Y","width":300,"height":300}
+  }
+}

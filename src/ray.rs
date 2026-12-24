@@ -52,9 +52,9 @@ pub(super) enum Met {
 /// level or an enemy, and its depth. An enemy is met by its simulated boxes.
 pub(super) fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) {
     let (eye, dir) = enemy::ray_of(f);
-    let ground = if ISLAND { s.island.meet(eye, dir, start, end) } else { end };
+    let ground = if s.place >= PLACE_GROWN { s.island.meet(eye, dir, start, end) } else { end };
     let (depth, hit) = intersect(s, f, start, ground);
-    match s.enemies.meet(f, start, depth) {
+    match if s.place == PLACE_LEVEL { s.enemies.meet(f, start, depth) } else { None } {
         Some((depth, i, head)) => (depth, Met::Enemy(i, head)),
         None => (depth, if hit < s.mesh.nv { Met::Level(hit) } else if ground < end { Met::Ground } else { Met::Nothing }),
     }

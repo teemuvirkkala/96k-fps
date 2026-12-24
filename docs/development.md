@@ -54,7 +54,7 @@ build, so run `npm run build` first.
 | `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
 | `npm run shot -- --crawler` | The crawler at work, warning, charging, recovering and as a wreck |
 | `npm run shot -- --walker` | The strider on the floor, the stairs and the ramp, and as a wreck. Needs a build with `WALKER=1` |
-| `npm run shot -- --island` | The exit from closed to open, then the island from fixed places. Add `--seed 7` for another one |
+| `npm run shot -- --island` | The airlock, its lock and the door as it opens, then the island from fixed places. Add `--seed 7` for another one |
 | `npm run shot -- --connected` | Fixed views through the level |
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
@@ -95,8 +95,12 @@ against the normal runs of that place, on the line **Health: normal**. **Lamps o
 other four before any work on them, with the same picture. The game does not do that, so a minus is
 the most that a list of lamps per room could save (#313).
 
+**Separate programs for daylight** puts the island's light back into the shaders that draw the level,
+as they were in 0.55.0-alpha. A plus is what leaving it out saves
+([ADR-0102](adr/0102-places-behind-airlocks.md)). No phone has measured it yet.
+
 To time the island, open the [same page with `?island`](https://teemuvirkkala.github.io/96k-fps/bench/?island).
-It stands in the jungle and leaves out the whole island, its plants, or its sea and sky. No phone has
+It goes through the airlock before the first frame, stands in the jungle and leaves out the whole island, its plants, or its sea and sky. No phone has
 measured it yet. `npm run test:frame-bench -- --island` checks that page.
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
@@ -318,6 +322,8 @@ src/materials.rs       runs the compiled materials and generates their maps
 src/encode.rs          2048² material layers as ETC2 or BC blocks
 src/geometry.rs        mesh primitives
 src/world.rs           expands the level's records, doors and the contact map
+src/airlock.rs         swaps the level for the island while the player is between them
+src/hack.rs            the game at the airlock's lock
 src/island.rs          the island outside the exit: ground, plants and where feet can go
 src/lighting.rs        baked probe lighting and the choice of lights per frame
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
@@ -349,7 +355,8 @@ src/game.js            start-up, frame loop and calls into Wasm
 src/input.js           keyboard, pointer, touch, pause and firing controls
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers
-src/island.js          uploads and draws the island
+src/island.js          loads the island in small steps and draws it
+src/hack.js            draws the lock's net and takes its taps
 src/effects.js         state of glass, hit flash, steam and vaporization
 src/refine.js          larger material maps from a worker, uploaded and swapped in
 src/bolt.js            looks of a shot: bolt size, recoil and spread

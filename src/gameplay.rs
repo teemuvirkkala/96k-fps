@@ -293,6 +293,14 @@ pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
     if down() {
         return ANSWER_IGNORED;
     }
+    // SAFETY: as below.
+    let s = unsafe { &mut *(&raw mut STATE) };
+    if s.hack.open && kind & EVENT_PRESS != 0 {
+        // The trigger works on the lock.
+        let event = s.hack.act();
+        s.report(HACK_EVENTS, event);
+        return ANSWER_IGNORED;
+    }
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
     let (answer, shot) = unsafe { (&mut *(&raw mut WEAPON)).event(kind, now) };
     if let Some(shot) = shot {

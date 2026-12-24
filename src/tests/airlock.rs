@@ -1,0 +1,109 @@
+use super::*;
+
+const SILL: f32 = LOCK as f32 / 100.;
+
+fn game() -> Box<State> {
+    let mut s = State::fresh();
+    s.island.plan(ISLAND_SEED);
+    s.start();
+    s
+}
+
+/// Take `n` ticks, walking north or standing.
+fn ticks(s: &mut State, n: usize, walk: bool) {
+    s.keys = (walk as u32) << 2;
+    for _ in 0..n {
+        s.step();
+    }
+    s.keys = 0;
+}
+
+/// Open the inner door from the vault and walk in until it shuts.
+fn enter(s: &mut State) {
+    s.player.pos = [0., SILL - 1.5, 0.];
+    s.player.yaw = 0.;
+    s.step();
+    assert_eq!(s.near, INNER);
+    s.doors[INNER].opening = true;
+    ticks(s, 300, false);
+    for _ in 0..2000 {
+        ticks(s, 1, s.player.pos[1] < SILL + 3.);
+        if s.place != PLACE_LEVEL {
+            return;
+        }
+        assert!(s.mesh.nv > 25000 && s.doors[OUTER].lift == 0.);
+    }
+    panic!("the inner door never shut behind {:?}", s.player.pos);
+}
+
+#[test]
+fn the_level_goes_and_the_island_comes_behind_shut_doors() {
+    let mut s = game();
+    let (all, solids) = (s.mesh.nv, s.collision.nsolid);
+    enter(&mut s);
+    assert_eq!((s.place, s.near), (PLACE_SEALED, INNER));
+    assert!(s.doors.iter().skip(1).all(|d| d.lift == 0. && !d.opening));
+    println!("{} of {all} vertices and {} of {solids} solids stay", s.mesh.nv, s.collision.nsolid);
+    assert!(s.mesh.nv * 5 < all && s.collision.nsolid * 5 < solids);
+    // Nothing of the level is left, and what is left has no moving slab.
+    for v in &s.mesh.verts[..s.mesh.nv] {
+        assert!(-v[2] > SILL - 0.5 && v[8] != 6. && v[8] != 9., "{v:?}");
+    }
+    // The room still stands all round.
+    let mut n = 0;
+    while s.place == PLACE_SEALED {
+        s.keys = 1 << (n / 60 % 4);
+        s.step();
+        n += 1;
+        assert!(s.player.pos[1] > SILL && s.player.pos[1] < EXIT[1] && s.player.pos[2] == 0., "{:?}", s.player.pos);
+    }
+    println!("grown in {n} ticks");
+    assert!((n as f32) < 6. * clock::TICKS as f32);
+    assert_eq!(s.place, PLACE_GROWN);
+    // The door waits for the lock and for the page, in either order.
+    for order in [[true, false], [false, true]] {
+        (s.hack.solved, s.island.shown) = (order[0], order[1]);
+        ticks(&mut s, 100, false);
+        assert_eq!((s.place, s.doors[OUTER].lift), (PLACE_GROWN, 0.));
+    }
+    s.hack.solved = true;
+    ticks(&mut s, 1, false);
+    assert_eq!(s.place, PLACE_OPEN);
+    let slabs: Vec<f32> = s.mesh.verts[..s.mesh.nv].iter().filter(|v| v[8] == 6.).map(|v| -v[2]).collect();
+    assert!(!slabs.is_empty() && slabs.iter().all(|y| (y - EXIT[1]).abs() < 0.5));
+    // And out on foot.
+    s.player.pos[0] = 0.;
+    s.player.yaw = 0.;
+    ticks(&mut s, 900, true);
+    assert!(s.player.pos[1] > EXIT[1] + 5., "{:?}", s.player.pos);
+}
+
+#[test]
+fn a_restart_brings_the_level_back_and_keeps_the_island() {
+    let mut s = game();
+    let level: Vec<_> = s.mesh.verts[..s.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect();
+    enter(&mut s);
+    ticks(&mut s, 700, false);
+    s.island.shown = true;
+    s.hack.solved = true;
+    ticks(&mut s, 1, false);
+    assert_eq!(s.place, PLACE_OPEN);
+    s.start();
+    assert_eq!((s.place, s.hack.solved, s.island.shown), (PLACE_LEVEL, false, true));
+    assert!(level == s.mesh.verts[..s.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>());
+    enter(&mut s);
+    ticks(&mut s, 1, false);
+    assert_eq!(s.place, PLACE_GROWN, "grown once");
+}
+
+#[test]
+fn a_player_in_the_doorway_keeps_the_inner_door_open() {
+    let mut s = game();
+    s.player.pos = [0., SILL, 0.];
+    (s.doors[INNER].opening, s.doors[INNER].lift) = (true, 1.);
+    ticks(&mut s, 600, false);
+    assert!(s.doors[INNER].lift > 0. && s.place == PLACE_LEVEL);
+    s.player.pos[1] = SILL - 1.;
+    ticks(&mut s, 600, false);
+    assert!(s.doors[INNER].lift > 0. && s.place == PLACE_LEVEL);
+}

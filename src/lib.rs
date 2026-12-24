@@ -26,6 +26,8 @@ mod entity;
 mod weapon_mesh;
 mod geometry;
 mod island;
+mod airlock;
+mod hack;
 #[allow(dead_code)]
 mod layout {
     include!(concat!(env!("OUT_DIR"), "/layout.rs"));
@@ -114,7 +116,7 @@ impl Door {
 }
 
 // The hand-written level and the map's parts. rooms.rs checks the total.
-const SOLIDS: usize = 256;
+const SOLIDS: usize = 320;
 
 const PROFILE_POINTS: usize = 64;
 
@@ -153,6 +155,7 @@ struct Lighting {
     level: Level, // hosts, lights and clip boxes, unpacked by spawn()
     lamps: [Vec3; MAX_LIGHTS], // each diffuser's glow (PTR_LAMPS)
     fill: Fill, // the terminal's bounce light (PTR_FILL)
+    hidden: [bool; 2], // the lamps south and north of the airlock's inner door
 }
 
 struct Materials {
@@ -208,6 +211,8 @@ struct State {
     health: health::Health,
     enemies: enemy::Enemies,
     island: island::Island,
+    place: usize, // PLACE_*, see src/airlock.rs
+    hack: hack::Hack,
     // The feet and the door's lift one tick ago. Frames draw between them and
     // the present, and nothing else reads them.
     before: (Vec3, f32),
@@ -266,6 +271,7 @@ static mut STATE: State = State {
         level: Level::EMPTY,
         lamps: [[0.; 3]; MAX_LIGHTS],
         fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
+        hidden: [false; 2],
     },
     materials: Materials {
         ts: 0,
@@ -296,6 +302,8 @@ static mut STATE: State = State {
     health: health::Health::NEW,
     enemies: enemy::Enemies::NEW,
     island: island::Island::NEW,
+    place: PLACE_LEVEL,
+    hack: hack::Hack::NEW,
     before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
@@ -329,6 +337,8 @@ impl State {
         s.health = health::Health::NEW;
         s.doors = [Door::NEW; DOORS];
         s.near = 0;
+        s.place = PLACE_LEVEL;
+        s.hack = hack::Hack::NEW;
         s.spawn();
         s.enemies.spawn();
         s.model();
@@ -412,7 +422,7 @@ pub extern "C" fn texture_size() -> usize {
 }
 
 // Unspecified sizes use the build default, including large-map diagnostics.
-// `seed` grows another island than the map's, unless it is 0.
+// `seed` will grow another island than the map's, unless it is 0.
 // Returns the vertex count or zero on allocation failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn init(size: i32, seed: u32) -> i32 {
@@ -440,7 +450,7 @@ pub extern "C" fn init(size: i32, seed: u32) -> i32 {
     s.lighting.combine([1.; BAKE_PARTS - 1]);
     bake_fill(&mut s.lighting.fill, &s.lighting.level);
     if ISLAND {
-        s.island.generate(if seed == 0 { ISLAND_SEED } else { seed });
+        s.island.plan(if seed == 0 { ISLAND_SEED } else { seed });
     }
     s.mesh.nv as i32
 }
@@ -502,6 +512,7 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
             PTR_ISLAND_CELLS => (&raw mut (*s).island.cells).cast(),
             PTR_ISLAND_PLANTS => (&raw mut (*s).island.plants).cast(),
+            PTR_HACK => (&raw mut (*s).hack.rows).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
             PTR_HEIGHT => (*s).materials.height.ptr(),
@@ -557,7 +568,8 @@ pub extern "C" fn aim_pose(narrow: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
     let now = advance_to(at);
-    if down() {
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    if down() || unsafe { (*(&raw const STATE)).hack.open } {
         return;
     }
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -699,6 +711,7 @@ fn advance_to(at: f64) -> f64 {
             (*state).frame.values[WORLD_CHANGES] = 0.;
             (*state).frame.values[SUIT_EVENTS] = 0.;
             (*state).frame.values[ENEMY_EVENTS] = 0.;
+            (*state).frame.values[HACK_EVENTS] = 0.;
             PROJECTILE_EVENT_COUNT = 0;
         }
         (*state).clock.pass(at);
@@ -733,6 +746,11 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
+    // At the lock a new direction, by key or stick, moves the cursor.
+    if s.hack.open {
+        let held = |keys: u32, [x, y]: [f32; 2]| keys | (x > 0.5) as u32 | ((x < -0.5) as u32) << 1 | ((y > 0.5) as u32) << 2 | ((y < -0.5) as u32) << 3;
+        s.hack.steer(held(keys, [x, y]) & !held(s.keys, s.stick));
+    }
     s.keys = keys;
     s.stick = [x, y];
 }
@@ -845,7 +863,7 @@ pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
-/// The island's drawn cells (0) or its plants (1).
+/// The island's drawn cells (0) or its plants (1), once it is grown.
 #[unsafe(no_mangle)]
 pub extern "C" fn island_count(plants: bool) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -863,6 +881,10 @@ pub extern "C" fn interact(at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
+    if s.hack.open || s.at_lock() {
+        let event = s.hack.act();
+        return s.report(HACK_EVENTS, event);
+    }
     // A damaged lift is stuck.
     if s.entities[LIFTS[s.near]].hp == DOOR.hp && !s.health.dead() {
         s.doors[s.near].interact(&s.player, &s.collision.lift[s.near]);
@@ -958,12 +980,12 @@ impl State {
         }
         // The page draws one lift: the nearer. Nobody sees both.
         if ISLAND {
-            s.near = (2. * s.player.pos[1] > EXIT[1]) as usize;
+            s.near = if s.place != PLACE_LEVEL { airlock::OUTER } else if s.player.pos[1] * 200. > LOCK as f32 { airlock::INNER } else { 0 };
             s.frame.values[DOOR_DAMAGE] = cracks(s.entities[LIFTS[s.near]].hp);
         }
         s.before = (s.player.pos, s.doors[s.near].lift);
         let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
-        let (strafe, fwd) = if s.health.dead() { (0., 0.) } else { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) };
+        let (strafe, fwd) = if s.health.dead() || s.hack.open { (0., 0.) } else { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) };
         let l = strafe * strafe + fwd * fwd;
         let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
         let speed = if s.boost > 0 { 6.75 } else { 4.5 };
@@ -984,13 +1006,14 @@ impl State {
             }
         }
         let mut d = [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k];
-        if ISLAND {
+        let outside = s.place >= PLACE_GROWN;
+        if outside {
             // The ground where the step ends, as one more level support.
             let [x, y, _] = s.player.pos;
             let z = s.island.tread(s.player.pos, &mut d);
             c.support[c.nsupport] = [x - 1., y - 1., x + 1., y + 1., z, z, 0.];
         }
-        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport + ISLAND as usize], d, DT);
+        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport + outside as usize], d, DT);
         for id in 0..TARGETS {
             let e = &mut s.entities[id];
             if e.state != 0 || !s.player.touches_pickup(e.at) {
@@ -1005,7 +1028,12 @@ impl State {
             let changes = s.rebuild();
             s.report(WORLD_CHANGES, changes);
         }
-        s.prowl();
+        if s.place == PLACE_LEVEL {
+            s.prowl();
+        }
+        if ISLAND {
+            s.cycle();
+        }
     }
 
     /// Hit the player from gameplay (x, y).
@@ -1088,7 +1116,11 @@ impl State {
         s.frame.values[HEALTH] = s.health.left() as f32;
         s.frame.values[SHIELD] = s.health.shield();
         s.frame.values[DOWN] = sinking;
-        s.frame.values[DOOR_ACTION] = if s.entities[LIFTS[s.near]].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift[s.near]) {
+        s.hack.draw();
+        s.frame.values[PLACE] = s.place as f32;
+        s.frame.values[DOOR_ACTION] = if s.at_lock() {
+            if s.hack.ready() { 2. } else if s.hack.solved { 3. } else { 0. }
+        } else if s.entities[LIFTS[s.near]].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift[s.near]) {
             0.
         } else if s.doors[s.near].opening {
             -1.
@@ -1097,6 +1129,8 @@ impl State {
         };
         // A new game starts with its lights up, and captures jump between poses.
         let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
+        // Lamps behind a shut door show nothing, so they take no slot.
+        s.lighting.hidden = [s.place != PLACE_LEVEL, ISLAND && s.place == PLACE_LEVEL && s.doors[airlock::INNER].lift == 0.];
         s.lighting.select(s.player.pos, [ex, ey, ez], forward, dt, cut);
         let mut on = [1.; BAKE_PARTS - 1];
         let fr = &mut s.frame.values;
@@ -1151,7 +1185,7 @@ impl State {
         }
         // Bounce light follows the panels that light it: sum the bake's parts
         // again when one goes dark or comes back, and tell JS to upload them.
-        if on != s.lighting.on {
+        if on != s.lighting.on && s.place == PLACE_LEVEL {
             s.lighting.combine(on);
             s.report(WORLD_CHANGES, PROBES_CHANGED);
         }

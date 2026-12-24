@@ -107,7 +107,7 @@ async function play(page, run) {
       }
     };
     // Larger textures load in the background after the first frame.
-    await until(() => /Frame submitted/.test(note()) && !/loading/.test(note()), 60000, 'Start');
+    await until(() => (run.at?.outside ? /Island loaded/ : /Frame submitted/).test(note()) && !/loading/.test(note()), 60000, 'Start');
     if (run.bare) {
       const style = doc.createElement('style');
       style.textContent = 'body *{visibility:hidden!important}body>canvas:first-of-type{visibility:visible!important}';

@@ -24,7 +24,7 @@ const CLIPS = (LENGTH - layout.FRAME_CLIP_START) / SLOTS;
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'fork', 'fork west', 'fork north', 'fork south', 'cargo north', 'cargo south',
   'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
-  'corridor 1', 'corridor 2', 'strip a', 'strip b'];
+  'airlock', 'corridor 1', 'corridor 2', 'strip a', 'strip b'];
 // Live power of each lamp at full: 12 times the intensity its theme gives it.
 const full = name => 12 * (/^(fork|join) /.test(name) ? .3 : {fork: .6, join: .6, 'cargo north': 1.7, 'cargo south': 1.2,
   vault: .8, 'vault back': 1.4, stores: 1}[name] ?? .5);
@@ -168,7 +168,7 @@ test('diffusers carry their lamp in the mesh, and the terminal probes hold light
     for (const k of [0, 1, 2]) assert.ok(Math.abs(mesh[i + k] - e.light_at(light, k)) < 1, `diffuser of ${names[light]}`);
   }
   assert.deepEqual([...found].sort((a, b) => a - b), names.map((_, i) => i));
-  const [w, h, d] = JSON.parse(/\[(20,25,2)\]/.exec(source)[0]);
+  const [w, h, d] = JSON.parse(/\[(20,30,2)\]/.exec(source)[0]);
   const fill = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FILL), w * h * d * 4);
   for (let i = 0; i < fill.length; i += 4) assert.ok(fill[i] > 0 && fill[i + 1] > 0 && fill[i + 2] > 0);
 });

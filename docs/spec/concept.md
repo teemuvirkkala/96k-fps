@@ -638,7 +638,7 @@ Next, roughly in order of effect:
 
 ### The island
 
-The prototype of #157: a lift at the end of the first level opens onto a jungle island with
+The prototype of #157: an airlock at the end of the first level opens onto a jungle island with
 mountains, beaches and a sea, all from one seed. It answers what an outdoor place costs and looks
 like. It has no goal, enemies or sounds of its own yet.
 
@@ -657,6 +657,25 @@ like. It has no goal, enemies or sounds of its own yet.
 - **Light** outdoors is one sun and the sky. The shade of mountains and of the giant trees is baked
   per vertex of the ground. The weapon and the bulkhead take the same sun and sky without shadows
   (`light.glsl`).
+
+**The airlock** ([ADR-0102](../adr/0102-places-behind-airlocks.md)) swaps the level for the island
+while the player is shut in between them. `PLACE` in the frame says how far it is:
+
+| `PLACE` | When | Rust | Page |
+|---|---|---|---|
+| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
+| sealed | From then on | Keeps the airlock alone, makes one row of the island per tick | Starts one program of the island per frame |
+| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, draws it once behind the door, then calls `island_shown` |
+| open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
+
+`src/airlock.rs` holds the states and `src/hack.rs` the lock. The lock is a small game in the manner
+of Deus Ex: Human Revolution: take nodes from the port to the core before a trace gets back to the
+port. Its nets come from a seed and can always be solved. A simulated player who acts quickly wins
+about three tries in four. Its job is to fill the time the island takes. Neither waits for the other
+but at the door.
+
+The same way can join any two places, so that the game feels like one world. For a second level
+indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.
 
 Plants behind the player and undergrowth far away are not drawn. All of the ground is. None of it has
 been timed on a phone, so it may miss the [target](../adr/0095-frame-rate-target.md). The phone's

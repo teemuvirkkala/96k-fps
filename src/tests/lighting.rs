@@ -4,6 +4,8 @@ fn lighting() -> Box<Lighting> {
     let mut l = unsafe { Box::<Lighting>::new_zeroed().assume_init() };
     l.slots = [NO_LIGHT; SLOTS];
     l.level = shipped().clone();
+    // The airlock's door is shut.
+    l.hidden = [false, true];
     l
 }
 
@@ -35,7 +37,7 @@ fn first_terminal_light_has_the_authored_place_and_power() {
     assert_eq!((lpos(l), radius(l)), ([0., 4.3, -33.5], 9.));
     assert!((steady(l) - 7.2).abs() < 1e-5);
     assert_eq!(l.tint(), [9. / 255., 124. / 255., 126. / 255.]);
-    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 20, 20));
+    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 21, 21));
 }
 
 // A light shines fully in every host of its mask. Beyond them it spills at
@@ -67,9 +69,9 @@ fn lights_stay_in_the_hosts_they_reach() {
             }
         }
     }
-    // The cargo hall, host 6, and the tunnels 4 m up beside it, 22 and 23:
-    // the hall's lamps are lights 12 and 13, the tunnels' 26 and 27.
-    for (i, h) in [(13, 22), (12, 23), (26, 6), (27, 6)] {
+    // The cargo hall, host 6, and the tunnels 4 m up beside it, 23 and 24:
+    // the hall's lamps are lights 12 and 13, the tunnels' 27 and 28.
+    for (i, h) in [(13, 23), (12, 24), (27, 6), (28, 6)] {
         assert!(points(&hosts[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
     }
 }
@@ -122,7 +124,7 @@ fn a_lamp_ahead_keeps_its_slot_while_the_player_walks_to_it() {
         let y = 24. + k as f32 * 0.18;
         let turn = 0.4 * (y * 0.8).sin();
         l.select([0.4, y, 0.], [0.4, 1.65, -y], [turn.sin(), 0., -turn.cos()], 0.05, k == 0);
-        assert!(l.slots.iter().any(|s| s.light == 24 && s.fade == 1.), "dark at {y} m");
+        assert!(l.slots.iter().any(|s| s.light == 25 && s.fade == 1.), "dark at {y} m");
         let now = l.slots.iter().filter(|s| s.light != EMPTY).fold(0u64, |m, s| m | 1 << s.light);
         trades += if k > 0 { (now & !held).count_ones() } else { 0 };
         held = now;

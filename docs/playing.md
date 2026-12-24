@@ -16,6 +16,7 @@ orientation, turn the phone to resume. Touching the playfield goes full screen w
 | Switch weapon | 1, 2, 3, Q or the mouse wheel | Tap a mode above Fire |
 | Reload | R | Tap Reload |
 | Open or close a nearby door | E | Tap Open or Close above Fire |
+| Hack a lock | E, then [as below](#the-lock) | Tap Hack above Fire, then [as below](#the-lock) |
 | Flashlight | F | Tap Light |
 | Inspect the weapon, or return to aim | I | — |
 
@@ -88,13 +89,30 @@ lamp kills it, and so does a High Power or Launcher bolt anywhere. Heavy hits pu
 - **Freight terminal:** past the cargo bay, the main route crosses the cargo hall to the vault.
   The maintenance route climbs to a tunnel above it and comes back down before the vault, out of
   the crawler's sight.
-- **The exit:** the lift at the end of the vault opens onto a jungle island. It takes no damage. You
-  can walk to every beach and up the hills, but not up steep rock or into water deeper than your
+- **The airlock:** the lift at the end of the vault leads into a small room. It shuts behind you for
+  good. The door ahead takes no damage and has [a lock](#the-lock).
+- **The island:** behind that door lies a jungle. You can walk to every beach and up the hills, but not up steep rock or into water deeper than your
   waist. Trunks and rocks stop you, and leaves do not. Nothing lives there yet. Add `?seed=7` to the
   address for another island, with any number up to 4294967295.
 - **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
 - **Health:** the blue cross at the end of the maintenance route restores 50 hit points, once. It
   stays where it is while you are at full health.
+
+## The lock
+
+The lock is a net of nodes. Start at OUT on the left and take the CORE on the right.
+
+- **Take a node** that is linked to one of yours: tap it, or go there with the movement keys and
+  press E or fire. You take one at a time, and a higher number takes longer.
+- **Each try may set off a trace.** The line at the top shows the risk under the cursor, and higher
+  numbers carry more. The trace starts at the core and spreads through every node. If it gets to
+  OUT before you have the core, you are thrown out and find another net a moment later.
+- **Hold a node** by acting on it once more: the trace takes about three times as long through it.
+- **Leave** by acting on OUT. You cannot walk or shoot while you hack, and the
+  weapon buttons of a touch screen are hidden.
+
+"Opening" after that means that the island is not ready yet. It takes a few seconds from when the
+door shut behind you.
 
 ## Pause menu
 

@@ -76,8 +76,8 @@ test('the second place is the health pickup, unhurt, and REACH holds the slots o
   // It looks up and to the left, down render -z, as the lamps in view were counted.
   const [ahead, up, back] = [3, 7, 11].map((k) => f[layout.FRAME_VIEW_START + k]);
   assert.ok(Math.abs(Math.atan2(ahead, -back) + .75) < .01 && Math.abs(Math.asin(up) - .2) < .01, `it looks along ${ahead}, ${up}, ${back}`);
-  // Lamps 23 and 27 (test/lights.test.mjs) hang in that room or shine into it.
-  assert.deepEqual(first.flatMap((light, i) => [23, 27].includes(light) ? [i] : []), first.flatMap((_, i) => REACH >> i & 1 ? [i] : []), `slots hold ${first}`);
+  // Lamps 23 and 28 (test/lights.test.mjs) hang in that room or shine into it.
+  assert.deepEqual(first.flatMap((light, i) => [23, 28].includes(light) ? [i] : []), first.flatMap((_, i) => REACH >> i & 1 ? [i] : []), `slots hold ${first}`);
 });
 
 test('long frames are counted and traced to an upload', () => {

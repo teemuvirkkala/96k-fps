@@ -24,9 +24,9 @@ const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over 
 // then its boosts.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
-/// The lift doors: the baked room's and, with an island, the exit's.
-pub(super) const DOORS: usize = 1 + ISLAND as usize;
-pub(super) const LIFTS: [usize; 2] = [LIFT, FIXED_DOOR + 1];
+/// The lift doors: the baked room's and, with an island, the airlock's two.
+pub(super) const DOORS: usize = 1 + 2 * ISLAND as usize;
+pub(super) const LIFTS: [usize; 3] = [LIFT, FIXED_DOOR + 1, FIXED_DOOR + 2];
 pub(super) const TARGETS: usize = ENTITIES.len();
 
 impl State {
@@ -53,17 +53,24 @@ impl State {
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
         self.collision.moving = [SOLIDS; DOORS];
-        scatter::expand(&PARTS, &RUNS, |p| structure::expand(p, self));
+        // What is not loaded has no triangles to hit.
+        self.mesh.targets = [(0, 0); TARGETS];
+        scatter::expand(&PARTS, &RUNS, |p| {
+            if self.loaded((p.at[1] as i32).min(p.point(p.size.map(i32::from))[1])) {
+                structure::expand(&Part { mat: self.lock_look(p.at[1], p.mat), ..*p }, self);
+            }
+        });
         // The map's pickups (#156), drawn where step() collects them: a green
         // box for a boost and a blue cross for health, three bars about one centre.
         for id in 0..TARGETS {
             let e = self.entities[id];
+            let here = e.state == 0 && self.loaded((e.at[1] * 100.) as i32);
             let mut bar = |a: f32, b: f32, c: f32, m: i32| {
                 let [x, y, z] = [e.at[0], e.at[2] + 0.65, -e.at[1]];
                 self.cuboid(x - a, y - b, z - c, x + a, y + b, z + c, m, -1, m, FIT);
             };
             match e.kind {
-                _ if e.state != 0 => {}
+                _ if !here => {}
                 Kind::Boost => bar(0.35, 0.35, 0.35, 12),
                 Kind::Health => {
                     for i in 0..3 {
@@ -76,6 +83,10 @@ impl State {
         }
         self.bake_planes(&PARTS[BAKED]);
         self.mesh.bound();
+        // The contact map is the baked room's. A restart bakes all of it again.
+        if self.place != PLACE_LEVEL {
+            return WORLD_REBUILT;
+        }
         if self.collision.bake_contact(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
     }
 

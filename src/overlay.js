@@ -7,20 +7,26 @@ import {drawVisible} from './render.js';
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
 // render draws the posed weapon with gl, the room's own context (ADR-0063), and
 // its two programs.
-export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
+export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
   const overlay = document.createElement('canvas'),
     g = overlay.getContext('2d');
   overlay.style.cssText = 'inset:0;pointer-events:none';
   c.after(overlay);
   const accent = '#FFC66B',
     hot = '#FF5433';
-  gl.useProgram(program);
-  const u = (k) => gl.getUniformLocation(program, k);
-  // The shadow maps and probes game.js binds for room.frag, and the display.
-  gl.uniform1i(u('S'), 2);
-  gl.uniform1i(u('I'), 3);
-  gl.uniform1i(u('D'), 10);
-  gl.uniform1i(u('probes'), 11);
+  // A program to shade the gun with, and where its uniforms are.
+  const fit = (program) => {
+    gl.useProgram(program);
+    const u = (k) => gl.getUniformLocation(program, k);
+    // The shadow maps and probes game.js binds for room.frag, and the display.
+    gl.uniform1i(u('S'), 2);
+    gl.uniform1i(u('I'), 3);
+    gl.uniform1i(u('D'), 10);
+    gl.uniform1i(u('probes'), 11);
+    // What places the vertices, for both programs, then the rest.
+    return [program, [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]), [...'BlLEXO'].map(u)];
+  };
+  const indoors = fit(gunProgram);
   // Upload synchronously before the next mode reuses the Wasm scratch.
   let count;
   const buffers = weapons.map((_, slot) => {
@@ -48,9 +54,6 @@ export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
   }
   select(0, 0);
   const [barrel, label, edge, plasma] = WEAPON_ANCHORS;
-  const [axes, lamp, roomLights, eye, linear, clips] = [...'BlLEXO'].map(u);
-  // What places the vertices, for both programs.
-  const posed = [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]);
   // The pose drawGun left for render; visible is false behind the scope.
   let visible, pose, place, spread, light, change;
   // The image on the gun's screen (material 9). It has mipmaps, and is redrawn
@@ -116,8 +119,9 @@ export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
   const contact = [0, 0];
   // Draws the posed weapon into the bound scene buffer, lit by this frame's
   // camera and panels. hdr is 1 to write linear colour, as room.frag's X.
-  function render(frame, hdr) {
+  function render(frame, hdr, fitted = indoors) {
     if (!visible) return;
+    const [program, posed, [axes, lamp, roomLights, eye, linear, clips]] = fitted;
     gl.bindVertexArray(vertices);
     for (const [p, morph, view, projection, energy] of posed) {
       gl.useProgram(p);
@@ -330,5 +334,5 @@ export function createOverlay(c, e, gl, {gun: program, gunDepth: depth}) {
     }
     return muzzle;
   }
-  return {overlay, drawGun, render, contact, select, narrow, accent, hot};
+  return {overlay, drawGun, render, fit, contact, select, narrow, accent, hot};
 }

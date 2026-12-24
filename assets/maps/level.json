@@ -1,12 +1,14 @@
 {
-  "version":1, "id":"level", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"terminal/porch", "seed":156, "island":{"seed":42}, "theme":"echo-cargo",
+  "version":1, "id":"level", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"airlock/porch", "seed":156, "island":{"seed":42}, "theme":"echo-cargo",
   "rooms":[],
   "assemblies":[
     {"id":"start","assembly":"start","at":[0,0,0]},
-    {"id":"terminal","assembly":"terminal","at":[0,3050,0]}
+    {"id":"terminal","assembly":"terminal","at":[0,3050,0]},
+    {"id":"airlock","assembly":"airlock","at":[0,6750,0]}
   ],
   "connections":[
-    ["start/first-bay.n","terminal/fork.s",{"op":"join"}]
+    ["start/first-bay.n","terminal/fork.s",{"op":"join"}],
+    ["terminal/vault.n","airlock/lock.s",{"op":"door","kind":"lift"}]
   ],
   "objects":[
     {"id":"bay-door","kind":"door","port":"start/passage-b.n","hp":200}

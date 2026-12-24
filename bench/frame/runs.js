@@ -1,6 +1,6 @@
 // What the phone test page switches off, and its arithmetic. No browser here:
 // test/frame-bench.test.mjs runs this file in Node.
-import {drive, place} from '../../tools/drive.mjs';
+import {drive, place, sealIn, solve} from '../../tools/drive.mjs';
 
 // Shader edits name the readable shaders the build makes (target/shaders.json).
 // frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
@@ -31,7 +31,7 @@ const ONLY_REACHING = [
 ];
 
 // The place of ISLAND_RUNS, in the jungle outside, with the sea between the trees.
-export const ISLAND = {name: 'Island', feet: [0, 190, -4.5], look: [.5, .05]};
+export const ISLAND = {name: 'Island', feet: [0, 190, -4.5], look: [.5, .05], outside: true};
 const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
 
 // Metal streaks and scratches that cannot show, left before their hashes: a streak
@@ -63,6 +63,7 @@ export const RUNS = [
   {name: 'Hidden metal streaks, scratches', edits: NO_HIDDEN_MARKS},
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
+  {name: 'Separate programs for daylight', edits: [[LIT, /SKY(?=&&|\?)/g, 'true']]},
   {name: 'Cubic filter', edits: [NO_FILTER]},
   // Off, every value is worked out in 32 bits, as positions always are.
   {name: '16-bit lighting', edits: [[LIT, /mediump /g, 'highp ']]},
@@ -96,8 +97,13 @@ export const schedule = (runs) => byPlace(runs).flatMap((here) => {
 // Puts the player at a place, before the first frame, and lets the lamps there
 // fade in. raw holds a new game's exports by their readable names. All of it
 // happens before the page's own clock starts at 0, so that no frame waits for it.
-export function stand(raw, {feet, look}) {
-  const e = drive(raw, -5000);
+// An outside place lies past the airlock, whose door opens once the page has the island.
+export function stand(raw, {feet, look, outside}) {
+  const e = drive(raw, -200000);
+  if (outside) {
+    sealIn(e);
+    solve(e);
+  }
   place(e, feet);
   e.step(.05, 0, 0, 0, ...look);
   for (let i = 0; i < 60; i++) e.step(.05, 0, 0, 0);
@@ -105,7 +111,7 @@ export function stand(raw, {feet, look}) {
 
 // The game's text of a shader as the build made it, and `set`, which makes the
 // same choices in another version of it: the page turns these two at run time.
-const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ...[1, 2, 3].map((part) => ['PART 0', 'PART ' + part])];
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ...[1, 2, 3].map((part) => ['PART 0', 'PART ' + part])];
 export function switches(text) {
   const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
   return {

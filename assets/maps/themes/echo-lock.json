@@ -1,0 +1,6 @@
+{
+  "version":1,"id":"echo-lock","extends":"echo-base",
+  "items":[
+    {"name":"lamp","op":"light","fixture":"spot","anchor":[0,0,1],"at":[0,110,-20],"rgb":[230,150,60],"intensity":200}
+  ]
+}

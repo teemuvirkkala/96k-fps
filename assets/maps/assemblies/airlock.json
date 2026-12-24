@@ -1,0 +1,10 @@
+{
+  "version":1, "id":"airlock",
+  "rooms":[
+    {"id":"lock","template":"lock","at":[0,350,0],"theme":"echo-lock"},
+    {"id":"porch","template":"porch","at":[0,1000,0]}
+  ],
+  "connections":[
+    ["lock.n","porch.s",{"op":"door","kind":"lift"}]
+  ]
+}

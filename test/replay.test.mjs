@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {createInput} from '../src/input.js';
-import {drive, frameOf, layout, place, starter} from './frame.mjs';
+import {EXIT, drive, frameOf, layout, nextNode, place, starter} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
 // or WebGL: a script of timestamped actions goes straight to the Rust exports,
@@ -19,7 +19,8 @@ const decode = bits => ({slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bi
   power: (bits >>> 11 & 1023) / 1000, cooling: !!(bits & 1 << 10)});
 
 // Actions: ['event', kind, at], ['select', slot, at], ['look', x, y, at],
-// ['walk', keys, x, y, at], ['hurt', damage, x, y, at], ['interact', at], ['pause', at], ['resume', at] and
+// ['walk', keys, x, y, at], ['hurt', damage, x, y, at], ['interact', at], ['pause', at], ['resume', at],
+// ['hack_node', node, at], ['island_shown', at] and
 // ['frame', at]. A frame also records weapon_hud: displayed shots and capacity
 // of the active mode. An event records Rust's answer: 0 ignored, 1 accepted,
 // 2 charging, 3 cancelled, 4 insufficient energy.
@@ -439,12 +440,14 @@ const FRAMES = [...[7, 16, 33, 50].map(step => end => every(step, end)), irregul
 // Runs `script` with the frames of one schedule and one at each of `times`,
 // where it reads what Rust decided. Times count from `start` on the page's
 // clock, or from when the player was put at `feet`.
+const NODES = layout.HACK_COLS * layout.HACK_ROWS;
 function game(script, times, frames, start = 0, feet) {
   const w = newGame(256, start), log = [];
   const F = frameOf(w), crawler = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_ENEMIES), 64);
   if (feet) place(w, feet), start = w.now;
   w.draw(start);
-  let enemy = 0;
+  const net = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_HACK), NODES * 4 + 4);
+  let enemy = 0, lock = 0;
   const actions = [...script], drawn = new Set([...frames(times.at(-1)), ...times]);
   const {hits, watch} = bolts(w);
   for (const at of [...drawn].sort((a, b) => a - b)) {
@@ -455,8 +458,10 @@ function game(script, times, frames, start = 0, feet) {
     const state = decode(w.draw(start + at, 16 / 9));
     watch();
     enemy |= F[ENEMY_EVENTS];
+    lock |= F[layout.HACK_EVENTS];
     if (times.includes(at)) log.push({at, enemy, crawler: [...crawler], view: [...F.subarray(0, 20)], door: [...F.subarray(68, 70)], ...state, shot: 0,
-      boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())]}), enemy = 0;
+      boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())],
+      lock, place: F[layout.PLACE], action: F[layout.DOOR_ACTION], net: net[NODES * 4] ? [...net] : []}), enemy = lock = 0;
   }
   return {log, hits, eye: i => log[i].view.slice(16, 19)};
 }
@@ -577,6 +582,59 @@ test('clock: a frame stamped before the last event does not turn time back', () 
   assert.equal(F[19], Math.fround(.1));
   w.raw.frame(111, 1);
   assert.equal(F[19], Math.fround(.111));
+});
+
+const AT_LOCK = [0, EXIT - 1.2, 0], PORT = layout.HACK_COLS; // of three rows
+
+test('airlock: the island, the lock and the door come at the same tick at any frame rate', () => {
+  // Solve the lock once, drawing every 20 ms, and note each move.
+  const w = newGame(256), F = frameOf(w), net = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_HACK), NODES * 4 + 4), script = [];
+  place(w, AT_LOCK);
+  const start = w.now, say = (...action) => (script.push([...action, w.now - start]), act(w, action));
+  w.draw();
+  for (let i = 0; F[layout.DOOR_ACTION] != 3; i++) {
+    assert.ok(i < 10000, 'the lock stays shut');
+    if (F[layout.DOOR_ACTION] == 2) say('interact');
+    const node = nextNode(net);
+    if (node >= 0) say('hack_node', node);
+    w.draw(w.now + 20);
+  }
+  const solved = script.at(-1).at(-1) + 1500, shown = Math.max(solved, 5000) + 500.5;
+  const {log} = sameGame([...script, ['island_shown', shown]], [tick(1), 2000, 4000, 4600, shown - 1, shown + 200, shown + 1000], AT_LOCK);
+  assert.deepEqual(log.map((f) => f.place), [PLACE_SEALED, PLACE_SEALED, PLACE_SEALED, PLACE_GROWN, PLACE_GROWN, PLACE_OPEN, PLACE_OPEN]);
+  assert.ok(log.every((f) => f.vertices < 4000), 'the level is gone at once');
+  assert.ok(log.some((f) => f.lock & HACK_TOOK) && log.some((f) => f.lock & HACK_SOLVED) && log[1].net.length, 'the moves count');
+  assert.equal(log[4].action, 3, 'solved, and waiting for the page');
+  assert.ok(log[4].door[0] == 0 && log[5].door[0] > 0 && log[6].door[0] > 3);
+});
+
+test('browser boundary: at the lock the keys move the cursor and act, and nobody walks or shoots', t => {
+  const w = newGame(256);
+  place(w, AT_LOCK);
+  const start = w.now, {canvas, record, log, frame, at} = browser(t, w), F = frameOf(w);
+  const net = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_HACK), NODES * 4 + 4), draw = (ms) => { at(start + ms); frame(); };
+  const press = (code, ms) => { at(start + ms); window.onkeydown({code}); at(start + ms + 5); window.onkeyup({code}); };
+  draw(20);
+  assert.equal(F[layout.DOOR_ACTION], 2);
+  press('KeyE', 30);
+  draw(50);
+  assert.deepEqual([...net.subarray(NODES * 4)].slice(0, 2), [1, PORT]);
+  const [eye, ammo] = [F.slice(0, 19), log.at(-1).ammo];
+  // Up to where a node is linked to the port, and take it with the trigger.
+  const [code, node] = net[PORT * 4 + 3] & layout.HACK_RIGHT ? ['KeyD', PORT + 1] : net[PORT * 4 + 3] & layout.HACK_DOWN ? ['KeyS', 2 * PORT] : ['KeyW', 0];
+  press(code, 60);
+  draw(80);
+  assert.equal(net[NODES * 4 + 1], node);
+  at(start + 90); canvas.onmousedown({button: 0});
+  at(start + 95); window.onmouseup({button: 0});
+  draw(200);
+  assert.ok(net[node * 4 + 1] > 0 && net[node * 4 + 1] < 1, 'on its way');
+  draw(400); draw(600); draw(800); draw(1000); draw(1200); draw(1400); draw(1600); draw(1800);
+  assert.equal(net[node * 4 + 1], 1);
+  assert.deepEqual([F.slice(0, 19), log.at(-1).ammo], [eye, ammo]);
+  const again = newGame(256);
+  place(again, AT_LOCK);
+  assert.deepEqual(frames(replay(record, again)), log);
 });
 
 test('browser boundary: movement, the door and pauses reach Rust once with their times and replay identically', t => {
@@ -727,7 +785,7 @@ const everything = w => {
     enemies: [...new Float32Array(w.memory.buffer, w.ptr(PTR_ENEMIES), 64)],
     bolts: w.projectile_count(), vertices: w.mesh_count(),
     ...Object.fromEntries(Object.entries({mesh: [PTR_VERTICES, w.mesh_count() * VERTEX_STRIDE * 4], contact: [PTR_CONTACT, 65536],
-      probes: [PTR_PROBES, 65536], baked: [PTR_LAMPS, 4096], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536],
+      probes: [PTR_PROBES, 65536], glow: [PTR_LAMPS, 29 * 12], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536],
       model: [PTR_ENEMY_MESH, 65536 / 2]})
       .map(([k, [id, n]]) => [k, createHash('sha256').update(at(id, n)).digest('hex')]))};
 };

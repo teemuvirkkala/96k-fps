@@ -9,14 +9,17 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {readLayout} from './layout.mjs';
 import {png} from './picture.mjs';
+import {drive, sealIn} from './drive.mjs';
 
 const L = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+Object.assign(globalThis, L); // for drive.mjs
 const SIDE = L.ISLAND_SIDE, CENTRE = SIDE / 2, SUN = [L.SUN_X, L.SUN_Y, L.SUN_Z];
 
 // What the page draws for a seed. A module's memory starts afresh each time.
 export function grow(module, seed) {
-  const e = new WebAssembly.Instance(module).exports;
+  const e = drive(new WebAssembly.Instance(module).exports);
   e.init(64, seed);
+  sealIn(e);
   const [cells, plants] = [e.island_count(0), e.island_count(1)], floats = new Float32Array(e.memory.buffer);
   const part = (ptr, length) => floats.slice(e.ptr(ptr) / 4, e.ptr(ptr) / 4 + length);
   return {cells, ground: part(L.PTR_ISLAND, SIDE * SIDE * 4), plants: part(L.PTR_ISLAND_PLANTS, plants * 4)};
