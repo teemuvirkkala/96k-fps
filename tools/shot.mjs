@@ -260,11 +260,19 @@ if (process.argv.includes('--island')) {
         await play(100);
       }
     }, most);
+    // The weapon buttons, of either touch layout, give way to the net.
+    const buttons = async (when, shown) => {
+      const seen = await page.evaluate(() => ['.arms', '.swap'].map((s) => getComputedStyle(document.querySelector(s)).visibility == 'visible'));
+      if (seen.some((s) => s != shown)) { failed = true; console.error('weapon buttons', when, seen); }
+    };
+    await buttons('before the hack', true);
     await hack(3);
     await page.evaluate(() => play(300));
+    await buttons('during the hack', false);
     await shot('island-*-hack');
     await hack(-1);
     await page.evaluate(() => play(400));
+    await buttons('after the hack', true);
     await shot('island-*-opening');
     await page.evaluate(() => play(1000));
     await shot('island-*-open');

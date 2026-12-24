@@ -108,7 +108,8 @@ The lock is a net of nodes. Start at OUT on the left and take the CORE on the ri
   numbers carry more. The trace starts at the core and spreads through every node. If it gets to
   OUT before you have the core, you are thrown out and find another net a moment later.
 - **Hold a node** by acting on it once more: the trace takes about three times as long through it.
-- **Leave** by acting on OUT. You cannot walk or shoot while you hack.
+- **Leave** by acting on OUT. You cannot walk or shoot while you hack, and the
+  weapon buttons of a touch screen are hidden.
 
 "Opening" after that means that the island is not ready yet. It takes a few seconds from when the
 door shut behind you.

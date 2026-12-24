@@ -5,7 +5,8 @@ export function createHack(before, rows, touch) {
   const net = document.createElement('canvas'), g = net.getContext('2d'), nodes = HACK_COLS * HACK_ROWS, core = HACK_COLS * (HACK_ROWS + 1 >> 1) - 1;
   net.width = 1000;
   net.height = 700;
-  // Over the weapon buttons of a phone, which do nothing here.
+  // src/input.js hides the weapon buttons beside an open net.
+  net.className = 'hack';
   net.style.cssText = 'z-index:1;inset:4vh 0 auto;margin:auto;width:min(94vw,88vh);height:auto;border-radius:8px';
   before.after(net);
   const x = (i) => 100 + 200 * (i % HACK_COLS), y = (i) => 130 + 190 * (i / HACK_COLS | 0);
