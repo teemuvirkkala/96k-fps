@@ -12,7 +12,7 @@ import {createInput} from './input.js';
 import {createEffects} from './effects.js';
 // Start-up, the frame loop and every call into Wasm. Runs inside the packed
 // page. The loader passes the wasm bytes as `W` and the page's size as `Z`.
-/* global W, Z, DIAGNOSTICS */
+/* global W, Z, ISLAND, DIAGNOSTICS */
 // Milliseconds from navigation. Upload and frame times measure CPU submission.
 let previous = 0, timings = '';
 function stage(name) {
@@ -36,7 +36,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   // background after the first frame (ADR-0044). Diagnostics use the build default.
   const packed = compression(gl, navigator.deviceMemory);
   const target = savedSide(() => localStorage.maps, packed);
-  let side = 256, n = e.init(DIAGNOSTICS ? 0 : side);
+  let side = 256, n = e.init(DIAGNOSTICS ? 0 : side, ISLAND ? new URLSearchParams(location.search).get('seed') : 0);
   if (!n) throw hud.textContent = 'Texture allocation failed';
   stage('Generation');
   const boost = document.createElement('div');
@@ -51,7 +51,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   checkPrograms(gl, programs);
   stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage, ISLAND && [0, 1].map(e.island_count)), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 

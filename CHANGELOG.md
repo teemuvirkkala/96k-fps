@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.55.0-alpha
+
+- A second lift, at the end of the vault, opens onto a jungle island (#157, prototype): mountains, beaches, a sea and clouds, giant trees with vines, palms, tiered trees, ferns and bushes ([how it works](docs/spec/concept.md#the-island)). You can walk almost everywhere but into deep water or up steep rock. Nothing lives there yet, and bolts fly through the plants.
+- It grows from a seed in the map recipe. `?seed=7` in the address gives another island.
+- `npm run island -- 1 2 3` draws the islands of these seeds from above, and `npm run shot -- --island` shows one from the ground. The frame test has a [page for the island](https://teemuvirkkala.github.io/96k-fps/bench/?island). No phone has measured it yet.
+- Without its plants the page would be about 1,460 bytes smaller, and without the sea about 210. Generation takes about a quarter longer in Node on a cloud machine.
+- The page grows by 5,154 bytes to 78,363.
+
 ## 0.54.1-alpha
 
 - Lamps down a corridor light it from farther away. A frame still shades six lamps, but one behind the player no longer keeps its place when one ahead adds more to the view. Walking north, the red lamp past the fork comes on at 13.7 m instead of 10.6 m. Looking back from the fork, the passage is lit.

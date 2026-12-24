@@ -83,7 +83,7 @@ jobs:
             run: npm run build && npm run test:worker
           # Every step of the phone's frame test page (bench/frame/).
           - check: frame-bench
-            run: npm run build && npm run test:frame-bench
+            run: npm run build && npm run test:frame-bench && npm run test:frame-bench -- --island
             shots: dist/shots/
           # The room's light on the weapon (ADR-0063). Builds its own diagnostics page.
           - check: weapon-light

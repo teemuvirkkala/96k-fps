@@ -67,9 +67,9 @@ fn lights_stay_in_the_hosts_they_reach() {
             }
         }
     }
-    // The cargo hall, host 6, and the tunnels 4 m up beside it, 20 and 21:
+    // The cargo hall, host 6, and the tunnels 4 m up beside it, 22 and 23:
     // the hall's lamps are lights 12 and 13, the tunnels' 26 and 27.
-    for (i, h) in [(13, 20), (12, 21), (26, 6), (27, 6)] {
+    for (i, h) in [(13, 22), (12, 23), (26, 6), (27, 6)] {
         assert!(points(&hosts[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
     }
 }

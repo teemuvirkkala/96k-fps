@@ -77,12 +77,13 @@ export function createAudio(e) {
         if (context.state != 'running') context.resume().catch(() => {});
       } catch {}
     },
-    // low is whether health is, and restarted whether the lift jumped back.
+    // low is whether health is, and restarted whether the lift jumped back. It
+    // jumps too when the page turns to the other lift.
     frame(lift, low, restarted) {
       if (!document.hidden && document.hasFocus()) loops[0] ??= play(-1, true);
       if (low) loops[1] ??= play(11, true);
       else stop(loops[1]);
-      const next = restarted ? 0 : Math.sign(lift - height);
+      const next = restarted || Math.abs(lift - height) > 2.5 ? 0 : Math.sign(lift - height);
       if (next && next != direction) play(next > 0 ? 3 : 4);
       height = lift;
       direction = next;

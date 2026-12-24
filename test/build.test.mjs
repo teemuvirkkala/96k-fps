@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '8dd632681e664df5e023ef800ff0ad210bc72456f0d2b0da5013159433c7491e';
+const GOLDEN = 'bb33d4e78b31385260e096697dcbd1b5adcccb5dd9590cf557bd5c3ced998142';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '83a02a9560c0e404099c238506334313eda0cb8bce9af6ef2411e46d5dafa2a5',
+  256: 'faf7c7286b565af01f1af4c04e2bbd4e9769b48f7f53e216673d2500116c9876',
   512: GOLDEN,
-  1024: '500edb6ebf71259c83882cc5e2b6528bb27037bd6c6e198d2a71e07d1468256b',
+  1024: 'aa1165f09c2d1d00744ea5509e397310629dc9cfd63c44a55c29f216dac5fa2e',
 };
 
 const contentHash = (e, nv, side) => {
@@ -205,6 +205,10 @@ const contentHash = (e, nv, side) => {
       .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
       .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
       .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4)) // the terminal's bounce light (ADR-0064)
+      // The island outside: its ground, its cells and its plants (#157).
+      .update(mem.subarray(e.ptr(13), e.ptr(13) + 256 * 256 * 4 * 4))
+      .update(mem.subarray(e.ptr(14), e.ptr(14) + e.island_count(0) * 6 * 2))
+      .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(1) * 4 * 4))
       .digest('hex');
 };
 
@@ -473,11 +477,12 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
-  // Room and weapon share this context. The crawler's model and the weapon have
-  // their own vertex arrays, created in this order.
+  // Room and weapon share this context. The crawler's model, the island and the
+  // weapon have their own vertex arrays, created in this order.
   let vertexArray = null, model;
-  const made = ['crawler', 'gun'], crawlerDraws = [], crawlerStrides = [];
-  const gunStrides = [];
+  const made = ['crawler', 'island', 'gun'], crawlerDraws = [], crawlerStrides = [];
+  const gunStrides = [], islandStrides = [];
+  let islandDraws = 0;
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
   let gunUploads = 0, gunDraws = 0;
@@ -498,12 +503,14 @@ test('packed shadow pass and vertex attributes use the production ABI before and
         gunDraws++;
       } else if (first > 0 && count > 3) dissolves++;
     },
+    drawElements: () => islandDraws++,
     uniform1f(name, value) {
       if (name === 'W' && value < 0) steam++;
       if (name === 'T') morph = value;
     },
     bufferData(_, data) {
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
+      if (vertexArray == 'island') return;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
@@ -515,7 +522,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     texSubImage2D: () => contactUploads++,
     texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
     vertexAttribPointer: (_, size, type, normalized, stride, offset) =>
-      ({gun: gunStrides, crawler: crawlerStrides}[vertexArray] ?? strides).push([size, stride, offset]),
+      ({gun: gunStrides, crawler: crawlerStrides, island: islandStrides}[vertexArray] ?? strides).push([size, stride, offset]),
     uniform3fv(name, data, offset, length) {
       if (name === 'E') return; // the weapon's eye position
       if (name === 'G') return void (glows = data);
@@ -569,6 +576,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(arrays, [[9, 256], [9, 256]]);
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
+  assert.deepEqual(islandStrides, [[4, 0, 0]]);
+  assert.equal(islandDraws, 0, 'nothing of the island is drawn inside');
   assert.equal(gunDraws, 2, 'the weapon draws its depth, then its shading (ADR-0091)');
   // The crawler's four parts draw its whole model in the colour pass only, once
   // with the metal finish's program and once with the other (#293).

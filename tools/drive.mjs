@@ -35,8 +35,8 @@ export function drive(raw, now = 0) {
     ...raw, raw, to,
     get now() { return now; },
     // A new game starts its clock at the present.
-    init(side) {
-      const count = raw.init(side);
+    init(side, seed = 0) {
+      const count = raw.init(side, seed);
       raw.resume(now);
       paused = false;
       return count;

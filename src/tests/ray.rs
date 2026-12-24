@@ -4,7 +4,7 @@ use super::*;
 fn every_triangle(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
     let mut nearest = end;
     let mut hit = s.mesh.nv;
-    let lift = s.door.height();
+    let lift = s.doors[0].height();
     for i in (0..s.mesh.nv).step_by(3) {
         let project = |j: usize| {
             let v = &s.mesh.verts[i + j];
@@ -77,7 +77,7 @@ fn rays_hit_what_the_loop_over_every_triangle_hits() {
     };
     let mut s = level(0);
     for lift in [0., 0.5, 1.] {
-        s.door.lift = lift;
+        s.doors[0].lift = lift;
         check(&s, &format!("lift at {lift}"));
     }
     // The crates, then the doors, then the lamps.
@@ -115,8 +115,8 @@ fn sight_opens_with_the_lift_and_stops_at_walls() {
     let (near, far) = ([0., 11., EYE_HEIGHT], [0., 13., EYE_HEIGHT]);
     assert!(!c.clear(near, far) && !c.clear(far, near), "the closed lift");
     // Raised as frame() does it.
-    c.solid[c.moving][2] += LIFT_HEIGHT;
-    c.solid[c.moving][5] += LIFT_HEIGHT;
+    c.solid[c.moving[0]][2] += LIFT_HEIGHT;
+    c.solid[c.moving[0]][5] += LIFT_HEIGHT;
     assert!(c.clear(near, far), "the raised lift");
     assert!(level(1 << LIFT).collision.clear(near, far), "the destroyed lift");
 }

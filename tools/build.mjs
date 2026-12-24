@@ -70,7 +70,7 @@ const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
 // The most lights in a level, and the terminal's probe grid (src/lamps.rs).
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
-const lamps = constant('MAX_LIGHTS');
+const lamps = constant('MAX_LIGHTS'), island = constant('ISLAND'), exit = constant('EXIT');
 const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
 // Each floor's probes take over over the last metre below it.
 const fillLevel = fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, P.y)`).join(' + ') || '0.';
@@ -89,6 +89,8 @@ const shaderConstants = {
   PROBE_AT: vec(probeAt), PROBE_STEP: vec(probeStep),
   CONTACT_AT: vec(constant('CONTACT_AT')), CONTACT_SIZE: vec([layout.CONTACT_W, layout.CONTACT_H].map(n => n * .05)),
   BAKED_FAR: float(bakedFar),
+  // Where the exit's sill is, in render space, or past the end of a level without one.
+  EXIT_X: float(exit[0]), EXIT_Z: float(island ? -exit[1] : -1e4),
   // Takes x to the probe grid's cells, one per metre around its middle.
   BAKED_X: float(.5 * layout.PROBE_X - probeAt[0] - probeStep[0] * (layout.PROBE_X - 1) / 2),
   DARK_LOW: float(dark[0]), DARK_HIGH: float(dark[1]),
@@ -118,7 +120,7 @@ const glsl = (f) => {
 // The order sets the minifier's names and the place in the page. This one packs
 // smaller than vertex shaders first or pairs.
 const shaderNames = {
-  GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
+  IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
   GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
 };
 const plainShaders = Object.fromEntries(Object.values(shaderNames).map((f) => [f, glsl(f)]));
@@ -151,6 +153,8 @@ const options = {
     RECOIL_TRACKS: weaponFiles['tracks.json'],
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],
+    ISLAND: String(island),
+    EXIT_Z: String(-exit[1]),
     LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
     ENEMY_PARTS: String(constant('ENEMY_PARTS')),

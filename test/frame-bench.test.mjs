@@ -3,14 +3,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HEALTH, REACH, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {HEALTH, ISLAND_RUNS, REACH, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
 import {layout} from './frame.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const {plain, small} = JSON.parse(read('target/shaders.json'));
 
 test('every shader edit still fits the shaders', () => {
-  for (const {name, edits} of RUNS.filter((run) => run.edits)) {
+  for (const {name, edits} of [...RUNS, ...ISLAND_RUNS].filter((run) => run.edits)) {
     const edited = editShaders(plain, edits), touched = new Set(edits.flatMap(([files]) => files));
     for (const file in plain) assert.equal(edited[file] != plain[file], touched.has(file), `${name}: ${file}`);
   }
@@ -27,7 +27,7 @@ test('an edited shader keeps the switches the page set', () => {
 });
 
 test('a run left out by its shader names one that exists', () => {
-  for (const {skip} of RUNS) if (skip) assert.ok(skip in plain, skip);
+  for (const {skip} of [...RUNS, ...ISLAND_RUNS]) if (skip) assert.ok(skip in plain, skip);
 });
 
 test('the published page unpacks to its script and Wasm', async () => {

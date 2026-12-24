@@ -50,6 +50,8 @@ fn every_damageable_entity_has_its_hit_points_and_armor() {
     for (i, s) in ENTITIES.iter().enumerate() {
         let expected = match s.kind {
             Kind::Cargo | Kind::Lamp => (100, 2),
+            // No shot opens the exit to the island.
+            Kind::Lift if i > FIXED_DOOR => (300, entity::IMMUNE),
             Kind::Lift => (300, 2),
             // The page's bay door starts damaged; BREACH=1 reinforces a
             // fresh one.
@@ -62,7 +64,7 @@ fn every_damageable_entity_has_its_hit_points_and_armor() {
         assert!(s.on < i as i8 && (s.on < 0 || ENTITIES[i - 1].on >= s.on || i as i8 == s.on + 1), "entity {i}: {s:?}");
     }
     let count = |k: Kind| ENTITIES.iter().filter(|s| s.kind == k).count();
-    assert_eq!((count(Kind::Lamp), count(Kind::Lift), count(Kind::Slab)), (BREAKABLE, 1, 1));
+    assert_eq!((count(Kind::Lamp), count(Kind::Lift), count(Kind::Slab)), (BREAKABLE, DOORS, 1));
     assert_eq!((ENTITIES[LIGHT].kind, ENTITIES[LIFT].kind, ENTITIES[FIXED_DOOR].kind), (Kind::Lamp, Kind::Lift, Kind::Slab));
     for shot in RULES.iter().flat_map(|r| [r.hit, r.charged]) {
         assert_eq!(hits_to_break(shot, 1, entity::IMMUNE as u32), None);

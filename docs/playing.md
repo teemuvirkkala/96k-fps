@@ -88,6 +88,10 @@ lamp kills it, and so does a High Power or Launcher bolt anywhere. Heavy hits pu
 - **Freight terminal:** past the cargo bay, the main route crosses the cargo hall to the vault.
   The maintenance route climbs to a tunnel above it and comes back down before the vault, out of
   the crawler's sight.
+- **The exit:** the lift at the end of the vault opens onto a jungle island. It takes no damage. You
+  can walk to every beach and up the hills, but not up steep rock or into water deeper than your
+  waist. Trunks and rocks stop you, and leaves do not. Nothing lives there yet. Add `?seed=7` to the
+  address for another island, with any number up to 4294967295.
 - **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
 - **Health:** the blue cross at the end of the maintenance route restores 50 hit points, once. It
   stays where it is while you are at full health.

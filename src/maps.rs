@@ -785,6 +785,8 @@ pub struct MapSource {
     /// Optional decoration seed of the map (default 0) and of each room.
     pub seed: u16,
     pub seeds: Vec<Option<u16>>,
+    /// The seed of the island outside its exit, if it has one (#157).
+    pub island: Option<u16>,
     /// The theme of every enclosed room and corridor that names none, itself
     /// or through its template.
     pub theme: Option<String>,
@@ -2338,6 +2340,14 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
         None => Some(vec![]),
         Some(v) => routes(file, v, e),
     };
+    let island = match o.get("island") {
+        None => Some(None),
+        Some(v) => Obj::new(file, "island".into(), v, e).and_then(|mut i| {
+            let seed = i.int("seed", (1, SEED.1), e);
+            i.finish(e);
+            seed.map(|s| Some(s as u16))
+        }),
+    };
     let theme = o.id_opt("theme", e);
     let mut body = body(&mut o, e);
     // Expand each assembly instance in place after the map's own rooms.
@@ -2397,7 +2407,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
         }
     }
     o.finish(e);
-    let (spawn, exit, start, seed, loadout, routes, theme) = (spawn?, exit?, start?, seed?, loadout?, routes?, theme?);
+    let (spawn, exit, start, seed, island, loadout, routes, theme) = (spawn?, exit?, start?, seed?, island?, loadout?, routes?, theme?);
     let mut objects_at = vec![];
     let mut objects: Vec<(String, ObjectDef)> = vec![];
     for (oid, object, at) in body.objects {
@@ -2421,6 +2431,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
         file: file.into(),
         bases: vec![],
         seed: seed as u16,
+        island,
         seeds: body.rooms.iter().map(|r| r.seed).collect(),
         theme,
         themes: body.rooms.iter().map(|r| r.theme.clone()).collect(),
@@ -2657,6 +2668,8 @@ fn doorway(volume: &[i32; 6], o: &graph::Opening) -> [i32; 6] {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Compiled {
     pub graph: Graph,
+    /// The seed of the island outside, if it has one.
+    pub island: Option<u16>,
     /// Where the player's feet start, in world space.
     pub start: [i32; 3],
     /// The room with the dense probe grid and the contact map, if any.
@@ -3342,6 +3355,7 @@ impl Catalog {
         }
         Ok(Compiled {
             graph,
+            island: src.island,
             start: [0; 3],
             baked,
             structure,

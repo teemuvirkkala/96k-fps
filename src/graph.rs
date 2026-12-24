@@ -785,9 +785,9 @@ pub fn compile_within(
                         if o.center[2] != r.origin[2] {
                             bad(format!("`{name}` has a sill; a lift stands on the floor"));
                         }
-                        if r.platform.is_some() {
-                            bad(format!("`{name}` is on a platform; a lift needs a wall"));
-                        }
+                    }
+                    if [oa, ob].iter().all(|o| rooms[o.room].platform.is_some()) {
+                        bad(format!("`{}` and `{}` are both on platforms; a lift needs a room with walls", e.from, e.to));
                     }
                 } else {
                     // Both rooms draw the wall in the same place. One no wider

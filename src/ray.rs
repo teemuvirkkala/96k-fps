@@ -43,6 +43,7 @@ pub(super) enum Met {
     Nothing,
     /// A triangle of the level, by its first vertex.
     Level(usize),
+    Ground,
     /// An enemy, and whether on its sensor.
     Enemy(usize, bool),
 }
@@ -50,10 +51,12 @@ pub(super) enum Met {
 /// What the ray of view-projection `f` meets first within `start..end`, the
 /// level or an enemy, and its depth. An enemy is met by its simulated boxes.
 pub(super) fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) {
-    let (depth, hit) = intersect(s, f, start, end);
+    let (eye, dir) = enemy::ray_of(f);
+    let ground = if ISLAND { s.island.meet(eye, dir, start, end) } else { end };
+    let (depth, hit) = intersect(s, f, start, ground);
     match s.enemies.meet(f, start, depth) {
         Some((depth, i, head)) => (depth, Met::Enemy(i, head)),
-        None => (depth, if hit < s.mesh.nv { Met::Level(hit) } else { Met::Nothing }),
+        None => (depth, if hit < s.mesh.nv { Met::Level(hit) } else if ground < end { Met::Ground } else { Met::Nothing }),
     }
 }
 
@@ -61,7 +64,7 @@ pub(super) fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) 
 // sees: the nearest depth in (start, end] and its first vertex, or `end` and
 // the vertex count. In clip space the ray has x=y=0.
 pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
-    let lift = s.door.height();
+    let lift = s.doors[s.near].height();
     let mut nearest = end;
     let mut hit = s.mesh.nv;
     let mut i = 0;

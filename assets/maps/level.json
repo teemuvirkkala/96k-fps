@@ -1,5 +1,5 @@
 {
-  "version":1, "id":"level", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"terminal/vault", "seed":156, "theme":"echo-cargo",
+  "version":1, "id":"level", "spawn":"start/corridor", "spawnAt":[0,-1010,0], "exit":"terminal/porch", "seed":156, "island":{"seed":42}, "theme":"echo-cargo",
   "rooms":[],
   "assemblies":[
     {"id":"start","assembly":"start","at":[0,0,0]},
