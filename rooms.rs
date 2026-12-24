@@ -148,6 +148,24 @@ fn bounds(map: &maps::Compiled, baked: usize, lift: usize) -> Bounds {
     }
 }
 
+/// The connectors of the inner and the outer lift of the airlock to the island
+/// (src/airlock.rs). Behind the inner one the page drops all that lies south of it.
+fn airlock(map: &maps::Compiled) -> [usize; 2] {
+    let g = &map.graph;
+    let into = |room: usize| (0..g.connectors.len()).find(|&c| g.connectors[c].kind == graph::Kind::Lift && g.openings[g.connectors[c].to].room == room);
+    let outer = into(g.exit).expect("the lift to an island must lead to the map's exit");
+    let lock = g.openings[g.connectors[outer].from].room;
+    let id = &g.rooms[lock].id;
+    let inner = into(lock).unwrap_or_else(|| panic!("the airlock `{id}` needs a lift that leads into it"));
+    assert!(g.connectors[outer].start[2] == 0 && g.connectors[inner].start[2] == 0, "the airlock `{id}` must lie at Z = 0");
+    assert!(g.openings.iter().filter(|o| o.room == lock && o.connector.is_some()).count() == 2, "the airlock `{id}` may have no way out but its two lifts");
+    for (h, host) in map.hosts.iter().enumerate().filter(|(h, _)| ![lock, g.exit, g.rooms.len() + outer].contains(h)) {
+        let south = host.volume[4] <= g.connectors[inner].start[1];
+        assert!(south, "`{}` must lie south of the airlock `{id}`", g.rooms.get(h).map_or("a connector", |r| &r.id));
+    }
+    [inner, outer]
+}
+
 /// Lay out the page's level. What the page cannot draw or play is refused,
 /// with the object's or room's name.
 fn level(map: &maps::Compiled) -> Level {
@@ -160,15 +178,12 @@ fn level(map: &maps::Compiled) -> Level {
     let [door] = doors[..] else { panic!("the page needs exactly one door, found {}", doors.len()) };
     assert!(g.openings[door.index].face.normal()[0] == 0, "the page draws damage only on doors across Y: `{}`", door.id);
     let lifts: Vec<_> = (0..g.connectors.len()).filter(|&c| g.connectors[c].kind == graph::Kind::Lift).collect();
-    assert!(lifts.len() == 1 + map.island.is_some() as usize, "the page needs exactly one lift, and one more as the exit to an island, found {}", lifts.len());
+    assert!(lifts.len() == 1 + 2 * map.island.is_some() as usize, "the page needs exactly one lift, and two more for the airlock to an island, found {}", lifts.len());
     assert!(lifts.iter().all(|&l| g.connectors[l].dir == [0, 1]), "the page moves only a lift that is written from south to north");
     let baked = map.baked.expect("the page needs one baked room");
-    // The exit's lift leads to the map's exit, which is open ground.
-    let (exits, inner): (Vec<usize>, Vec<usize>) = lifts.iter().copied().partition(|&l| map.island.is_some() && g.openings[g.connectors[l].to].room == g.exit);
-    let [lift] = inner[..] else { panic!("the lift to an island must lead to the map's exit") };
-    if let Some(&l) = exits.first() {
-        assert!(g.connectors[l].start[2] == 0, "the exit to an island must lie at Z = 0");
-    }
+    let airlock = map.island.map(|_| airlock(map));
+    let exits: Vec<usize> = airlock.iter().flatten().copied().collect();
+    let lift = lifts.into_iter().find(|l| !exits.contains(l)).unwrap();
     let lit = |breakable: bool| map.lights.iter().zip(&map.breakable).filter(|(l, b)| l.host as usize == baked && **b == breakable).count();
     assert!((lit(true), lit(false)) == (BAKED_LIGHTS, 0), "baked room `{}` needs exactly {BAKED_LIGHTS} lights, all breakable", g.rooms[baked].id);
     // The shader changes from the baked room's bounce light to the map's
@@ -242,7 +257,7 @@ fn level(map: &maps::Compiled) -> Level {
         .collect();
 
     let mut parts = vec![g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)];
-    parts.extend(exits.iter().map(|&l| g.lift(l, slab as i8 + 1)));
+    parts.extend((1..).zip(&exits).map(|(n, &l)| g.lift(l, slab as i8 + n)));
     // The door's status lamp over its frame, red once the door is damaged.
     let (w, d) = (140, door.size[1] + 4);
     parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
@@ -271,8 +286,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let Level { entities, enemies, models, kinds, walkers, lamp, parts, scatters, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
-    let exit = map.graph.connectors.iter().filter(|c| c.kind == graph::Kind::Lift && map.graph.openings[c.to].room == map.graph.exit).map(|c| c.start).next();
-    let exit = exit.unwrap_or_default().map(|cm| cm as f32 / 100.);
+    let [lock, exit] = map.island.map_or([[0; 3]; 2], |_| airlock(map).map(|l| map.graph.connectors[l].start));
+    let exit = exit.map(|cm| cm as f32 / 100.);
     let budget = structure::Count::of(&parts);
     let cap = graph::Budget::CAPACITY;
     assert!(budget.solids <= cap.solids, "collision capacity: {} solids", budget.solids);
@@ -335,11 +350,12 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const LIGHT: usize = {lamp};
         /// Where the player's feet start, in gameplay metres.
         pub(super) const SPAWN: [f32; 3] = {spawn:?};
-        /// Whether an island lies outside (src/island.rs), its seed and the
-        /// middle of the exit's sill.
+        /// Whether an island lies outside (src/island.rs), its seed, the
+        /// middle of the exit's sill and the airlock's south end in centimetres.
         pub(super) const ISLAND: bool = {};
         pub(super) const ISLAND_SEED: u32 = {};
         pub(super) const EXIT: [f32; 3] = {exit:?};
+        pub(super) const LOCK: i16 = {};
         /// Where the map's own probes take over from the baked room's.
         #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:?};
@@ -385,6 +401,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         enemies[..enemies.len() - walkers.len()].iter().map(|e| models[e.model].parts.len()).sum::<usize>() + limbs,
         map.island.is_some(),
         map.island.unwrap_or(0),
+        lock[1],
         -probed[1] as f32 / 100.,
         lamps::source(&[&table]),
         b.room,

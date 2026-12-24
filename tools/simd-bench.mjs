@@ -29,10 +29,13 @@ import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
 import {deflateRawSync, inflateRawSync, constants} from 'node:zlib';
+import {drive, sealIn} from './drive.mjs';
+import {readLayout} from './layout.mjs';
 import {OPTIMIZE, renameExports} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const script = new URL(import.meta.url).pathname;
+Object.assign(globalThis, readLayout(readFileSync(join(root, 'src/layout.rs'), 'utf8'))); // for drive.mjs
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(name);
   return i < 0 ? fallback : process.argv[i + 1];
@@ -219,14 +222,16 @@ function pageBytes(wasm, script = js) {
 // Content hash of test/build.test.mjs: textures, detail, vertices, probes, contact, island.
 function contentHash(e, nv, side) {
   const mem = new Uint8Array(e.memory.buffer), textureBytes = 10 * side * side * 4;
-  return createHash('sha256')
+  const hash = createHash('sha256')
       .update(mem.subarray(e.ptr(0), e.ptr(0) + textureBytes))
       .update(mem.subarray(e.ptr(1), e.ptr(1) + textureBytes))
       .update(mem.subarray(e.ptr(5), e.ptr(5) + 256 * 256 * 4))
       .update(mem.subarray(e.ptr(2), e.ptr(2) + nv * 9 * 4))
       .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
       .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
-      .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4))
+      .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4));
+  sealIn(e);
+  return hash
       .update(mem.subarray(e.ptr(13), e.ptr(13) + 256 * 256 * 4 * 4))
       .update(mem.subarray(e.ptr(14), e.ptr(14) + e.island_count(0) * 6 * 2))
       .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(1) * 4 * 4))
@@ -309,7 +314,7 @@ function staged(b, side) {
 function check(page, bench) {
   const result = {};
   for (const side of sizes) {
-    const e = new WebAssembly.Instance(new WebAssembly.Module(page), {}).exports;
+    const e = drive(new WebAssembly.Instance(new WebAssembly.Module(page), {}).exports);
     result['content ' + side] = [0, 1].map(() => contentHash(e, e.init(side), side)).join(' ');
     const b = new WebAssembly.Instance(new WebAssembly.Module(bench), {}).exports;
     b.bench_allocate(side);

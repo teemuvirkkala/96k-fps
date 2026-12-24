@@ -8,6 +8,7 @@ import {createRenderer} from './renderer.js';
 import {createOverlay} from './overlay.js';
 import {checkPrograms, startPrograms} from './render.js';
 import {createHud} from './hud.js';
+import {createHack} from './hack.js';
 import {createInput} from './input.js';
 import {createEffects} from './effects.js';
 // Start-up, the frame loop and every call into Wasm. Runs inside the packed
@@ -51,12 +52,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   checkPrograms(gl, programs);
   stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage, ISLAND && [0, 1].map(e.island_count)), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage, e.island_count), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 
   // Device input and weapon feedback are independent modules bundled into this page.
   const gun = createOverlay(c, e, gl, programs), {overlay, drawGun, select, narrow, accent, hot} = gun;
+  const drawHack = ISLAND && createHack(overlay, new Float32Array(M, e.ptr(PTR_HACK), HACK_COLS * HACK_ROWS * 4 + 4), (i) => e.hack_node(i, performance.now()));
   // The weapon on screen, the milliseconds since its switch began, pauses left
   // out, and Rust's bits of broken lamps.
   let slot = 0, equipping = Infinity, broken = 0;
@@ -120,12 +122,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
         effects.hit(now, boltEvents[i + 3]);
       }
     }
-    // The suit (ADR-0089) and the crawler (ADR-0090): one cue per event, and
+    // The suit (ADR-0089), the crawler (ADR-0090) and the lock: one cue per event, and
     // the suit's marks on the view.
     const health = F[HEALTH], suit = F[SUIT_EVENTS], restarted = F[WORLD_CHANGES] & RESTARTED;
     for (let i = 0; i < 4; i++) {
       if (suit >> i & 1) input.audio.shot(7 + i);
       if (F[ENEMY_EVENTS] >> i & 1) input.audio.shot(12 + i);
+      if (F[HACK_EVENTS] >> i & 1) input.audio.shot([16, 12, 14, 10][i]);
     }
     if (suit & (SHIELD_BROKEN | HEALTH_LOST)) effects.struck(now, suit & SHIELD_BROKEN, F[HURT_RIGHT], F[HURT_AHEAD]);
     if (!health) input.audio.trigger(EVENT_SECONDARY); // a charge ends with the player
@@ -197,7 +200,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       n = e.mesh_count();
       if (shotCount != n) effects.removed = 0;
     }
+    if (ISLAND) drawHack();
     renderer.upload(n);
+    if (renderer.load(gun)) {
+      e.island_shown(performance.now());
+      submitted += 'Island loaded at ' + Math.round(performance.now()) + ' ms. ';
+      materials.onchange();
+    }
     materials.frame();
     if (tq) {
       queries.push(spare.pop() || gl.createQuery());

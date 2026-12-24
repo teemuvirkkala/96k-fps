@@ -164,7 +164,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       if (prompt == value) return;
       prompt = value;
       action.hidden = !prompt;
-      action.textContent = (navigator.maxTouchPoints ? '' : '[E] ') + (prompt > 0 ? 'Open' : 'Close');
+      action.textContent = (navigator.maxTouchPoints ? '' : '[E] ') + ['Close', '', 'Open', 'Hack', 'Opening'][prompt + 1];
     },
     // count and capacity are the active mode's displayed shots. Cooling is
     // Rust's reload state, not a count of zero: leftover energy may suit another mode.

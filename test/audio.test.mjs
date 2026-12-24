@@ -65,9 +65,9 @@ test('sound effects play at the rate of the synth and the music at its own', t =
 
 test('the cues that the page plays by number keep their places', () => {
   // src/audio.js and src/game.js: the charge, the lift and the breath, and the
-  // suit's and the crawler's events by the order of their bits in src/layout.rs.
+  // suit's, the crawler's and the lock's events by the order of their bits in src/layout.rs.
   assert.deepEqual(Object.keys(cues), ['shot', 'charge', 'charged', 'open', 'close', 'sniper', 'launch',
-    'crack', 'hum', 'impact', 'restore', 'breath', 'warning', 'rush', 'crash', 'wreck']);
+    'crack', 'hum', 'impact', 'restore', 'breath', 'warning', 'rush', 'crash', 'wreck', 'blip']);
 });
 
 test('accepted edges play once, fade on interruption and cap overlap', t => {

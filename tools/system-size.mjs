@@ -9,7 +9,7 @@ import {OPTIMIZE} from './wasm.mjs';
 // Order matches docs/spec/concept.md. Each detail belongs to exactly one row.
 const systems = [
   ['Loader', 3, 5, ['HTML and boot', 'JS glue', 'Wasm metadata']],
-  ['Engine core', 15, 20, ['World construction', 'Renderer', 'Simulation and shared code', 'Init and lighting', 'Island']],
+  ['Engine core', 15, 20, ['World construction', 'Renderer', 'Simulation and shared code', 'Init and lighting', 'Island', 'Airlock lock']],
   ['Textures', 6, 10, ['Material generator', 'Progressive textures']],
   ['Meshes', 8, 12, ['Geometry and recipes', 'Weapon meshes']],
   ['Shaders', 5, 8, ['GLSL']],
@@ -19,7 +19,7 @@ const systems = [
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'renderer.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
   'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
@@ -55,6 +55,7 @@ function jsLabels(options, jsBytes) {
 }
 
 export function functionLabel(name) {
+  if (/hack|airlock/.test(name)) return 'Airlock lock';
   if (/island/.test(name)) return 'Island';
   if (/materials|material_end|texture_size/.test(name)) return 'Material generator';
   if (/weapon_mesh|weapon_generate/.test(name)) return 'Weapon meshes';

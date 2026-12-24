@@ -266,7 +266,7 @@ impl Lighting {
         for n in 0..SLOTS {
             let mut best = (0., EMPTY);
             for (i, l) in self.level.lights.iter().enumerate() {
-                if l.cover & self.level.near[h] == 0 || want.contains(&i) {
+                if l.cover & self.level.near[h] == 0 || self.hidden[(l.at[1] > LOCK as i32) as usize] || want.contains(&i) {
                     continue;
                 }
                 let p = lpos(l);

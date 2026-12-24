@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.56.0-alpha
+
+- An airlock stands between the level and the island. The lift at the end of the vault leads into a small room and locks behind you. The way out has a lock to hack: take nodes from the port to the core before a trace gets back to you ([how to play](docs/playing.md#the-lock)).
+- While you are in there, the level is unloaded and the island is made and loaded in small steps ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)). So the start of the game makes, uploads and compiles nothing of it. There is no way back into the level but a restart.
+- The daylight code has left the shaders that draw the level and the weapon. Since 0.55.0-alpha every pixel indoors had carried it. What that saves on a phone is not measured: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a new row for it, **Separate programs for daylight**.
+- The airlock is a map assembly, so another level can end with it ([how](assets/maps/README.md#the-shipped-level)).
+- The page grows by 3,093 bytes to 81,456.
+
 ## 0.55.0-alpha
 
 - A second lift, at the end of the vault, opens onto a jungle island (#157, prototype): mountains, beaches, a sea and clouds, giant trees with vines, palms, tiered trees, ferns and bushes ([how it works](docs/spec/concept.md#the-island)). You can walk almost everywhere but into deep water or up steep rock. Nothing lives there yet, and bolts fly through the plants.

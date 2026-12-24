@@ -34,6 +34,7 @@ fn the_table_holds_cargo_lamps_the_lift_the_door_and_pickups() {
         Spawn::new(Kind::Lift, Some(entity::DOOR), [0, 1220, 0], -1),
         Spawn { kind: Kind::Slab, hp: 200, armor: 2, at: [0, 2600, 0], on: -1 },
         Spawn { kind: Kind::Lift, hp: 300, armor: entity::IMMUNE, at: [0, 6750, 0], on: -1 },
+        Spawn { kind: Kind::Lift, hp: 300, armor: entity::IMMUNE, at: [0, 7450, 0], on: -1 },
         Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
         Spawn::new(Kind::Health, None, [-2000, 5950, 400], -1),
     ]);
@@ -62,13 +63,13 @@ fn the_table_holds_cargo_lamps_the_lift_the_door_and_pickups() {
         Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-350, 170), on: 11 },
         Spawn { kind: Kind::Cargo, hp: 100, armor: 2, at: crate_at(-290, 120), on: 10 },
     ]);
-    assert_eq!((t.lamp, t.entities.len()), (14, 28));
-    assert_eq!(t.entities[25..27], [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
+    assert_eq!((t.lamp, t.entities.len()), (14, 29));
+    assert_eq!(t.entities[26..28], [Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1), Spawn::new(Kind::Boost, None, [0, 3350, 0], -1)]);
     // Their triangles come in the same order, so a stack is one range.
     let targets: Vec<_> = t.parts.iter().map(|p| p.target).filter(|t| (0..14).contains(t)).collect();
     assert_eq!(targets, (0..14).collect::<Vec<i8>>());
     // The table holds 64.
-    for _ in 0..37 {
+    for _ in 0..36 {
         map.objects.push(map.objects[a].clone());
     }
     assert!(refusal(&map).starts_with("entity capacity: 65"), "{}", refusal(&map));
@@ -93,7 +94,7 @@ fn maps_the_page_cannot_draw_are_refused() {
         m.objects[0].index = i;
     }), "the page draws damage only on doors across Y: `bay-door`");
     let lift = |m: &maps::Compiled| m.graph.connectors.iter().position(|c| c.kind == graph::Kind::Lift).unwrap();
-    assert_eq!(edited(|m| m.graph.connectors.iter_mut().for_each(|c| c.kind = graph::Kind::Join)), "the page needs exactly one lift, and one more as the exit to an island, found 0");
+    assert_eq!(edited(|m| m.graph.connectors.iter_mut().for_each(|c| c.kind = graph::Kind::Join)), "the page needs exactly one lift, and two more for the airlock to an island, found 0");
     let mut m = shipped.clone();
     let k = lift(&m);
     m.graph.connectors[k].dir = [1, 0];
@@ -110,8 +111,8 @@ fn maps_the_page_cannot_draw_are_refused() {
 #[test]
 fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
     let (standard, breach) = (generate(&map("level")), generate(&map("breach")));
-    // The terminal and the porch reach 43 m past the first bay's far doorway.
-    assert_eq!((standard.end, breach.end), (-7350, -3050));
+    // The terminal, the airlock and the porch reach 50 m past the first bay's far doorway.
+    assert_eq!((standard.end, breach.end), (-8050, -3050));
     let (a, b) = (level(&map("level")).entities, level(&map("breach")).entities);
     assert_eq!((a[18].hp, a[18].armor, b[18].hp, b[18].armor), (200, 2, 300, 3));
     // Otherwise the same entities, up to the terminal's boost.

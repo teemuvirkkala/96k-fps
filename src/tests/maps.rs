@@ -634,7 +634,7 @@ fn themes_place_details_and_lights_from_data() {
     let c = catalog();
     let ids = |v: Vec<&str>| v.join(" ");
     assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib");
-    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault echo-corridor service-bay");
+    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault echo-lock echo-corridor service-bay");
     let depot = compiled("depot");
     let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
     assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -713,7 +713,8 @@ fn the_terminal_is_dressed_throughout() {
     assert_eq!(themes[..2], ["start/corridor=echo-corridor", "start/service-bay=service-bay"]);
     assert_eq!(themes[2..5], ["passage-a", "passage-b", "first-bay"].map(|h| format!("start/{h}=service-lamp")));
     let inside = |h: &str| h.split('>').map(|h| format!("terminal/{h}")).collect::<Vec<_>>().join(">");
-    assert_eq!(themes[5..], [
+    assert_eq!(themes[13], "airlock/lock=echo-lock<echo-base");
+    assert_eq!([&themes[5..13], &themes[14..]].concat(), [
         ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
         ("a", service), ("node", service), ("store", service), ("b", service),
         ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
@@ -957,7 +958,7 @@ fn filled_frames_line_up_and_leave_doorways_clear() {
             }
         }
     }
-    assert_eq!(m.themed.len(), 13);
+    assert_eq!(m.themed.len(), 12);
     assert!(framed > 20, "{framed}");
     // Nothing disappears silently.
     let listing = m.listing();
@@ -992,7 +993,7 @@ fn a_fill_without_spacing_covers_each_free_stretch() {
     let src = only(src, "vault");
     let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
     let north = m.placements.last().unwrap().boxes[0];
-    assert_eq!(north[3] - north[0], (800 - 300) / 2 - 72);
+    assert_eq!(north[3] - north[0], 800 - 2 * 72);
     assert_eq!(stretches([0, 100], &[[40, 60], [50, 70], [-10, 5], [90, 200]]), [[5, 40], [70, 90]]);
     assert_eq!(stretches([0, 100], &[[-10, 200]]), [[0; 2]; 0]);
 }
@@ -1129,7 +1130,7 @@ fn diagnose_fills_and_spans() {
     fails(mixed, &format!("test.json: items[1].item: `panel` at [70, 0, 200] is one too many: a theme places at most 48 details in a host {hall}"));
     // A span that its own offset uses up.
     rejects(&[("assemblies/terminal.json", "\"width\":300,\"theme\":\"echo-service\"", "\"width\":300,\"theme\":\"duct\""), ("fixtures/wall-strip.json", "\"span\"", "{\"span\":-400}"), ("themes/duct.json", "{\"op\":\"prefab\"", "{\"op\":\"fill\",\"along\":\"sides\",\"item\":{\"op\":\"prefab\",\"id\":\"wall-strip\"}},\n    {\"op\":\"prefab\"")],
-        "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[1] → maps/assemblies/terminal.json: connections[5][2].theme)");
+        "maps/themes/duct.json: items[1].item: `wall-strip`: the Y span of boxes[0] is 0 cm, 400-400 in corridor `terminal/a.n` → `terminal/node.s` (maps/level.json: assemblies[1] → maps/assemblies/terminal.json: connections[4][2].theme)");
 
     // Mistakes in the sources, found before any host is known.
     let duct = |to: &str, expected: &str| rejects(&[("themes/duct.json", "{\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", to)], &format!("maps/themes/duct.json: items[1]{expected}"));
@@ -1397,7 +1398,7 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     let c = compiled("level");
     let names = |i: std::ops::Range<usize>| i.map(|h| c.host_name(h)).collect::<Vec<_>>();
     assert_eq!(names(0..6), ["start/corridor", "start/service-bay", "start/passage-a", "start/passage-b", "start/first-bay", "terminal/fork"]);
-    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (14, 1));
+    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (15, 1));
     assert_eq!((c.start, c.baked), ([0, -1000, 0], Some(0)));
     // Four joins cut each wall once, in steel; the service bay keeps
     // panels beside its doorway and puts steel over it.
@@ -1409,7 +1410,7 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
     // Only the lamps up to the first bay break, and those rooms take no
     // probes; the doorway into the fork does.
-    assert_eq!(c.breakable, [&[true; 8][..], &[false; 20]].concat());
+    assert_eq!(c.breakable, [&[true; 8][..], &[false; 21]].concat());
     assert!(c.hosts[..5].iter().all(|h| h.level == lights::NO_LEVEL));
     // Nor does the platform outside, in the sky's light.
     let inside = |h: usize| if c.graph.rooms[h].platform.is_some() { lights::NO_LEVEL..=lights::NO_LEVEL } else { 0..=1 };
@@ -1449,8 +1450,9 @@ fn moving_the_service_bay_moves_its_mesh_collision_lamp_and_lift() {
     )
     .unwrap();
     let c = compiled("level");
+    // The first bay's, not the airlock's.
     let lift = |c: &Compiled| {
-        let k = c.graph.connectors.iter().position(|k| k.kind == Kind::Lift).unwrap();
+        let k = c.graph.connectors.iter().position(|k| k.kind == Kind::Lift && k.start[1] < 6000).unwrap();
         c.graph.lift(k, 0)
     };
     let shift = |mut p: Part| {

@@ -1,18 +1,47 @@
+import {checkPrograms, outdoorPrograms} from './render.js';
+/* global EXIT_Z */
+
 // Draws the island outside the exit from what src/island.rs grew: a texture of
 // heights, the triangles over it and a row per plant. Shapes and colours are in
-// island.vert and island.frag. counts holds the cells and the plants.
-/* global EXIT_Z */
-export function createIsland(gl, programs, M, ptr, [cells, plants]) {
+// island.vert and island.frag. count(0) is the number of cells, count(1) of plants.
+//
+// It loads while the player is shut in the airlock (ADR-0102), one short step per
+// call of next(), so that no frame waits for it. It returns the daylight programs
+// for the room and the gun, and the function that draws the island.
+export function* loadIsland(gl, M, ptr, F, count) {
+  while (F[PLACE] < PLACE_SEALED) yield;
+  const all = [];
+  for (const start of outdoorPrograms(gl)) {
+    all.push(start());
+    gl.flush();
+    yield;
+  }
+  // Asking about a program that still compiles would wait for it.
+  const COMPLETION_STATUS = gl.getExtension('KHR_parallel_shader_compile') && 0x91B1;
+  for (const p of all) {
+    while (COMPLETION_STATUS && !gl.getProgramParameter(p, COMPLETION_STATUS)) yield;
+    checkPrograms(gl, [p]);
+    yield;
+  }
+  while (F[PLACE] < PLACE_GROWN) yield;
+  const [metal, rest, gun, ...programs] = all, cells = count(0), plants = count(1);
   const at = programs.map((p) => ['V', 'E', 'X'].map((name) => gl.getUniformLocation(p, name)));
   gl.activeTexture(gl.TEXTURE13);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, ISLAND_SIDE, ISLAND_SIDE, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, ptr(PTR_ISLAND), ISLAND_SIDE * ISLAND_SIDE * 4));
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, ISLAND_SIDE, ISLAND_SIDE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   for (const p of programs) {
     gl.useProgram(p);
     gl.uniform1i(gl.getUniformLocation(p, 'T'), 13);
+  }
+  // Eight parts of the ground.
+  const ground = new Float32Array(M, ptr(PTR_ISLAND), ISLAND_SIDE * ISLAND_SIDE * 4), band = ISLAND_SIDE / 8;
+  for (let y = 0; y < ISLAND_SIDE; y += band) {
+    gl.activeTexture(gl.TEXTURE13);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, ISLAND_SIDE, band, gl.RGBA, gl.FLOAT, ground, y * ISLAND_SIDE * 4);
+    yield;
   }
   const object = gl.createVertexArray();
   gl.bindVertexArray(object);
@@ -25,9 +54,12 @@ export function createIsland(gl, programs, M, ptr, [cells, plants]) {
   gl.vertexAttribDivisor(0, 1);
   gl.bindVertexArray(null);
 
-  // Nothing of it shows from inside before the exit starts to open.
-  return (F, view, hdr) => {
-    if (F[FRAME_EYE_START + 2] > EXIT_Z && !(F[DOOR_HEIGHT] && F[FRAME_EYE_START + 2] < EXIT_Z / 2)) return;
+  // Nothing of it shows from inside before the exit starts to open. But draw it
+  // behind the closed door once: a driver may finish a program at its first use.
+  let drawn = false;
+  return [[metal, rest], gun, (view, hdr) => {
+    if (drawn && !(F[PLACE] == PLACE_OPEN && (F[DOOR_HEIGHT] || F[FRAME_EYE_START + 2] < EXIT_Z))) return;
+    drawn = true;
     // Only the plants in front of the eye, and the low ones close by.
     let n = 0;
     for (let i = 0; i < plants * 4; i += 4) {
@@ -63,5 +95,5 @@ export function createIsland(gl, programs, M, ptr, [cells, plants]) {
     });
     gl.depthFunc(gl.LESS);
     gl.bindVertexArray(null);
-  };
+  }];
 }

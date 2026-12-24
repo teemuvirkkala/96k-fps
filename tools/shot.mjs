@@ -9,6 +9,7 @@ import {server} from './serve.mjs';
 import {measureLevel, annotate} from './level-map.mjs';
 import {install} from './capture.mjs';
 import {readLayout} from './layout.mjs';
+import {EXIT, nextNode} from './drive.mjs';
 
 const {chromium, devices} = createRequire(import.meta.url)('playwright');
 const out = new URL('../dist/shots/', import.meta.url).pathname;
@@ -202,14 +203,15 @@ if (process.argv.includes('--suit')) await perform(async (page, shot) => {
   await shot('suit-*-restarted');
 });
 
-// --island: the exit and the island from fixed places, as island-<viewport>-<place>.png.
+// --island: through the airlock (ADR-0102) and over the island from fixed places, as island-<viewport>-<place>.png.
 // --seed picks another island than the map's.
 if (process.argv.includes('--island')) {
   const seedAt = process.argv.indexOf('--seed');
   if (seedAt > 0) base += '?seed=' + process.argv[seedAt + 1];
-  const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8')), exit = 67.5;
+  const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8')), exit = EXIT;
   await perform(async (page, shot) => {
-    await page.evaluate(([E, H, l]) => {
+    await page.evaluate(([E, H, l, next]) => {
+      Object.assign(globalThis, l, {nextNode: Function('return ' + next)()});
       const memory = new Float32Array(wasm.memory.buffer);
       E = wasm.ptr(E) / 4 + l.FRAME_EYE_START, H = wasm.ptr(H) / 4;
       let turned = 0, nodded = 0;
@@ -225,25 +227,56 @@ if (process.argv.includes('--island')) {
         await play(1500);
         return eye().map((v) => +v.toFixed(2));
       };
-    }, [layout.PTR_FRAME, layout.PTR_ISLAND, {...layout, exit}]);
+    }, [layout.PTR_FRAME, layout.PTR_ISLAND, {...layout, exit}, String(nextNode)]);
     const stand = async (...where) => console.log('eye', await page.evaluate((where) => stand(...where), where));
+    // The inner door from the vault, then the airlock as it shuts.
     await stand([0, 65.3, 0], 0, 0);
     await shot('island-*-closed');
-    await page.evaluate(() => (wasm.interact(performance.now() - 60000), play(400)));
+    await page.evaluate(() => (wasm.interact(performance.now()), play(1400)));
+    await shot('island-*-inner');
+    await stand([0, 71, 0], Math.PI, 0);
+    await shot('island-*-sealed');
+    await stand([0, 71, 0], 0, 0);
+    await shot('island-*-airlock');
+    // A frame per step of the loading.
+    console.log('loading', await page.evaluate(async () => {
+      const F = new Float32Array(wasm.memory.buffer, wasm.ptr(PTR_FRAME)), text = () => [...document.querySelectorAll('dialog p')].at(-1).textContent;
+      for (let i = 0; i < 400; i++) {
+        await play(50);
+        if (F[PLACE] >= PLACE_GROWN && /Island/.test(text())) return `${i} frames`;
+      }
+      return 'never ends: ' + F[PLACE];
+    }));
+    await stand([0, exit - 1.2, 0], 0, 0);
+    await shot('island-*-lock');
+    // Take nodes until the lock gives in, however many tries it takes.
+    const hack = (most) => page.evaluate(async (most) => {
+      const rows = new Float32Array(wasm.memory.buffer, wasm.ptr(PTR_HACK)), F = new Float32Array(wasm.memory.buffer, wasm.ptr(PTR_FRAME));
+      for (let i = 0; i < 2000 && F[PLACE] != PLACE_OPEN; i++) {
+        if (F[DOOR_ACTION] == 2) wasm.interact(performance.now());
+        const node = nextNode(rows);
+        if (node >= 0 && most-- == 0) return;
+        if (node >= 0) wasm.hack_node(node, performance.now());
+        await play(100);
+      }
+    }, most);
+    await hack(3);
+    await page.evaluate(() => play(300));
+    await shot('island-*-hack');
+    await hack(-1);
+    await page.evaluate(() => play(400));
     await shot('island-*-opening');
     await page.evaluate(() => play(1000));
     await shot('island-*-open');
-    await stand([0, 64, 0], 0, 0);
-    await shot('island-*-door');
-    await stand([0, 70, 0], 0, -.05);
+    await stand([0, exit + 2.5, 0], 0, -.05);
     await shot('island-*-sill');
-    await stand([3, 90], Math.PI + .1, .1);
+    await stand([3, exit + 22.5], Math.PI + .1, .1);
     await shot('island-*-back');
-    await stand([0, 190], .5, -.05);
+    await stand([0, 197], .5, -.05);
     await shot('island-*-slope');
-    await stand([-60, 240], 2.6, .05);
+    await stand([-60, 247], 2.6, .05);
     await shot('island-*-inland');
-    await stand([0, 300], .9, 0);
+    await stand([0, 307], .9, 0);
     await shot('island-*-beach');
   });
 }

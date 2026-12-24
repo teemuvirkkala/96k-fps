@@ -1,4 +1,5 @@
 #version 300 es
+#define SKY false
 precision highp float;
 in vec3 P,N; // position and normal in weapon space: X muzzle, Y up, Z left
 in vec3 Q;   // position in the world

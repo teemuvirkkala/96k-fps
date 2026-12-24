@@ -7,6 +7,10 @@
 // steps of 1/1024 of a value, nothing over 65504 and nothing sure under 6e-5.
 // Positions, distances to a lamp and texture coordinates need 32. Desktops
 // ignore mediump: npm run test:precision shows what a wrong one breaks.
+//
+// SKY is defined by both: false for the level, true for the second set of
+// programs that takes over at the island (render.js), so that no pixel of the
+// level pays for daylight.
 #include tone.glsl
 precision highp sampler2DArrayShadow;
 precision mediump sampler3D;
@@ -57,8 +61,8 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
   }
   // Outside, the sky and the sun of island.frag, without their shadows. Both
   // faces of the exit's wall lie in one plane: tell them apart by the normal.
-  mediump float day = outside(P.z + .5 * n.z);
-  if (day > 0.) for (int i = 0; i < 3; i++)
+  mediump float day = SKY ? outside(P.z + .5 * n.z) : 0.;
+  if (SKY && day > 0.) for (int i = 0; i < 3; i++)
     sh[i] = mix(sh[i], .5 * SUN_LIGHT[i] * vec4(.5, SUN_X, SUN_Y, SUN_Z) + SKY_LIGHT[i] * vec4(.6, 0, .4, 0), day);
   R = reflect(-v, n);
   mediump vec4 up = vec4(1, n);

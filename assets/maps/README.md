@@ -346,15 +346,28 @@ Declare routes by the rooms each branch passes. Branches share only their first 
 
 ## The shipped level
 
-[level.json](level.json) is everything the page plays. It joins two assemblies:
-[start](assemblies/start.json), from the corridor to the first bay, and the
-[terminal](assemblies/terminal.json), whose plan `npm run plan` draws. The page needs exactly one
+[level.json](level.json) is everything the page plays. It joins three assemblies:
+[start](assemblies/start.json), from the corridor to the first bay, the
+[terminal](assemblies/terminal.json), whose plan `npm run plan` draws, and the
+[airlock](assemblies/airlock.json) to the island. Without an island the page needs exactly one
 lift, written from south to north, one [baked room](#the-baked-room) and one door on a north or
 south face. It has no weapon pickups yet.
 
 `"island":{"seed":42}` grows an [island](../../src/island.rs) outside the map's `exit`, from a seed
-of 1–65535. The exit is then a platform at Z = 0 behind a second lift, again written from south to
-north. The platform is the sill: make it as wide as the hill's cutting and taller than the hill,
+of 1–65535. The way there is an airlock ([ADR-0102](../../docs/adr/0102-places-behind-airlocks.md)):
+a room at Z = 0 with two more lifts, again written from south to north, and no other way out. Behind
+the outer lift lies the `exit`, a platform. All other rooms lie south of the inner lift, because
+the page unloads what is south of it. The build refuses a map that breaks one of these rules.
+
+To end another level with the island, give that map the `island` field, the `airlock` assembly and
+one connection from its last room, as `level.json` does:
+
+```json
+"assemblies":[{"id":"airlock","assembly":"airlock","at":[0,6750,0]}],
+"connections":[["terminal/vault.n","airlock/lock.s",{"op":"door","kind":"lift"}]]
+```
+
+The platform is the sill: make it as wide as the hill's cutting and taller than the hill,
 because the bulkhead behind it holds the hill up. The hill is shaped to cover the shipped terminal,
 and a test fails if a room sticks out. The checks on foot end at the platform: the ground is
 tested on its own, for several seeds.

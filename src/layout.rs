@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 159;
+pub const FRAME_LEN: usize = 161;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -25,7 +25,9 @@ pub const HURT_RIGHT: usize = 83; // where the last hit came from, against the v
 pub const HURT_AHEAD: usize = 84;
 pub const DOWN: usize = 85; // progress from 0 HP to the restart
 pub const ENEMY_EVENTS: usize = 86; // CRAWLER_* since the last frame
-pub const FRAME_CLIP_START: usize = 87; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
+pub const PLACE: usize = 87; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
+pub const HACK_EVENTS: usize = 88; // HACK_* since the last frame
+pub const FRAME_CLIP_START: usize = 89; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
 pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when a light needs more boxes
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
@@ -40,6 +42,19 @@ pub const CRAWLER_WARNS: usize = 1; // one cue per bit here too
 pub const CRAWLER_CHARGES: usize = 2;
 pub const CRAWLER_STOPS: usize = 4;
 pub const CRAWLER_DIES: usize = 8;
+pub const PLACE_LEVEL: usize = 0; // inside, with the whole level loaded
+pub const PLACE_SEALED: usize = 1; // in the airlock, without the level; the island grows
+pub const PLACE_GROWN: usize = 2; // the page can read the island
+pub const PLACE_OPEN: usize = 3; // the outer door works
+pub const HACK_TOOK: usize = 1; // one cue per bit here too
+pub const HACK_TRACED: usize = 2;
+pub const HACK_FAILED: usize = 4;
+pub const HACK_SOLVED: usize = 8;
+pub const HACK_COLS: usize = 5; // the lock's net of nodes (src/hack.rs)
+pub const HACK_ROWS: usize = 3;
+pub const HACK_RIGHT: usize = 1; // bits of a node: linked to the next one to the right and down, and held
+pub const HACK_DOWN: usize = 2;
+pub const HACK_HELD: usize = 4;
 pub const PTR_ALBEDO: usize = 0;
 pub const PTR_NORMALS: usize = 1;
 pub const PTR_VERTICES: usize = 2;
@@ -56,6 +71,7 @@ pub const PTR_ENEMY_MESH: usize = 12;
 pub const PTR_ISLAND: usize = 13; // see src/island.rs
 pub const PTR_ISLAND_CELLS: usize = 14;
 pub const PTR_ISLAND_PLANTS: usize = 15;
+pub const PTR_HACK: usize = 16; // see src/hack.rs
 pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
 pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them

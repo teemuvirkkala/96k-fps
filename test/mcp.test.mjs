@@ -124,7 +124,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const listing = (await maps).texts[0];
   const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
   assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
-  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/256, supports \d\/8, lights \d+\/32, vertices [\d,]+\/32,000$/);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/32, vertices [\d,]+\/32,000$/);
 
   // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [
@@ -232,7 +232,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const start = mapDocument('assemblies/start'), level = mapDocument('level'), corridor = mapDocument('rooms/start-corridor');
   corridor.size[1] += 50;
   start.rooms.forEach((room, i) => room.at[1] += i ? 50 : 25);
-  level.assemblies.find(({id}) => id === 'terminal').at[1] += 50;
+  for (const {id, at} of level.assemblies) at[1] += id === 'start' ? 0 : 50;
   const moved = {'assemblies/start': start, level, 'rooms/start-corridor': corridor};
   const bay = async args => /^ROOM .* id=start\/service-bay .* at=(\S+)/m.exec((await call('check_maps', {map: 'level', sections: ['rooms'], ...args})).texts?.[0])?.[1];
   const nowhere = mapDocument('assemblies/start');
@@ -260,7 +260,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{map: 'levle'}, `map: unknown "levle", must be one of ${mapIds.join(', ')}`],
     [{sections: ['rooms']}, 'sections: needs map'],
     [{map: 'level', sections: ['parts']}, `sections[0]: is "parts", must be one of ${sections.join(', ')}`],
-    [{source: {'rooms/spare': spare}}, /^source: unknown document "rooms\/spare", must be one of assemblies\/gantry, .*, themes\/service-lamp, walker$/],
+    [{source: {'rooms/spare': spare}}, /^source: unknown document "rooms\/spare", must be one of assemblies\/airlock, .*, themes\/service-lamp, walker$/],
     [{source: {catalog: {...more, templates: ['../../../src/x']}, 'rooms/../../../src/x': {}}}, /^source: unknown document/],
   ]) {
     const {error} = await call('check_maps', args);
@@ -470,8 +470,12 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
   const listing = readFileSync(join(compileMaps().out_dir, 'level.txt'), 'utf8');
   const mesh = preview.previewMap(mapRecords(listing).flat());
   assert.equal(mesh.stride, stride);
-  // The page numbers its lamps' diffusers (layer 4) from 16.
-  for (let i = stride - 1; i < own.length; i += stride) if (own[i] > 15) own[i] = 4;
+  // The page numbers its lamps' diffusers (layer 4) from 16, and the strips beside
+  // the airlock's locked door (9) are red (11).
+  for (let i = stride - 1; i < own.length; i += stride) {
+    if (own[i] > 15) own[i] = 4;
+    if (own[i] == 11 && own[i - 6] < -74) own[i] = 9;
+  }
   const triangles = ({buffer}) => Array.from({length: buffer.byteLength / stride / 12}, (_, i) => Buffer.from(buffer, i * stride * 12, stride * 12).toString('latin1'));
   const left = new Map();
   for (const t of triangles(own)) left.set(t, (left.get(t) ?? 0) + 1);
@@ -480,8 +484,8 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
     left.set(t, left.get(t) - 1);
   }
   const extra = [...left].flatMap(([t, n]) => Array(n).fill(Buffer.from(t, 'latin1').readFloatLE(stride * 4 - 4)));
-  // Slabs of the lift (6) and the door (8), its status lamp (10), a boost (12) and health (13).
-  assert.deepEqual([...new Set(extra)].sort((a, b) => a - b), [6, 8, 10, 12, 13]);
+  // Slabs of the airlock's locked door (2), the lifts (6) and the door (8), its status lamp (10), a boost (12) and health (13).
+  assert.deepEqual([...new Set(extra)].sort((a, b) => a - b), [2, 6, 8, 10, 12, 13]);
   assert.equal(mesh.count + 3 * extra.length, count);
 
   // Refused records leave the next call working.

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {drive, frameOf, layout, rayOf, starter} from './frame.mjs';
+import {drive, frameOf, layout, rayOf, sealIn, starter} from './frame.mjs';
 import {exportNames} from '../tools/wasm.mjs';
 import {asPage, names, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'bb33d4e78b31385260e096697dcbd1b5adcccb5dd9590cf557bd5c3ced998142';
+const GOLDEN = '82656ef03ff010eec36a1e94a9787385fedf292b6ad0766b801727c225ecee69';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -69,7 +69,7 @@ test('shared layout constants fold into production JS without runtime metadata',
   for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'ENEMY_PARTS', 'CLIP_STRIDE', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,231\)/); // 159, plus a second clip box for six lights
+  assert.match(js, /new Float32Array\([^;]+,233\)/); // 161, plus a second clip box for six lights
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
@@ -190,22 +190,24 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: 'faf7c7286b565af01f1af4c04e2bbd4e9769b48f7f53e216673d2500116c9876',
+  256: '840d1885cc776451892d2f10417b2fc3503af83d2dcdb1915051d951a225dca2',
   512: GOLDEN,
-  1024: 'aa1165f09c2d1d00744ea5509e397310629dc9cfd63c44a55c29f216dac5fa2e',
+  1024: '83a1ed36cdde2b5d290d4ad19715f802cf1df9c94a5b493e84f28c1c1799358d',
 };
 
 const contentHash = (e, nv, side) => {
   const mem = new Uint8Array(e.memory.buffer), textureBytes = 10 * side * side * 4;
-  return createHash('sha256')
+  const hash = createHash('sha256')
       .update(mem.subarray(e.ptr(0), e.ptr(0) + textureBytes))
       .update(mem.subarray(e.ptr(1), e.ptr(1) + textureBytes))
       .update(mem.subarray(e.ptr(5), e.ptr(5) + 256 * 256 * 4))
       .update(mem.subarray(e.ptr(2), e.ptr(2) + nv * 9 * 4))
       .update(mem.subarray(e.ptr(4), e.ptr(4) + 27 * 6 * 13 * 4 * 4))
       .update(mem.subarray(e.ptr(6), e.ptr(6) + 256 * 512 * 4))
-      .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4)) // the terminal's bounce light (ADR-0064)
-      // The island outside: its ground, its cells and its plants (#157).
+      .update(mem.subarray(e.ptr(9), e.ptr(9) + 20 * 25 * 2 * 4 * 4)); // the terminal's bounce light (ADR-0064)
+  // The island outside (#157), which grows once the player is shut in the airlock.
+  sealIn(e);
+  return hash
       .update(mem.subarray(e.ptr(13), e.ptr(13) + 256 * 256 * 4 * 4))
       .update(mem.subarray(e.ptr(14), e.ptr(14) + e.island_count(0) * 6 * 2))
       .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(1) * 4 * 4))
@@ -477,11 +479,11 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
-  // Room and weapon share this context. The crawler's model, the island and the
-  // weapon have their own vertex arrays, created in this order.
+  // Room and weapon share this context. The crawler's model and the weapon
+  // have their own vertex arrays, created in this order.
   let vertexArray = null, model;
-  const made = ['crawler', 'island', 'gun'], crawlerDraws = [], crawlerStrides = [];
-  const gunStrides = [], islandStrides = [];
+  const made = ['crawler', 'gun'], crawlerDraws = [], crawlerStrides = [];
+  const gunStrides = [];
   let islandDraws = 0;
   let rifle, initial;
   const fingerprint = () => createHash('sha256').update(rifle).digest('hex');
@@ -510,7 +512,6 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     },
     bufferData(_, data) {
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
-      if (vertexArray == 'island') return;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
@@ -522,7 +523,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     texSubImage2D: () => contactUploads++,
     texStorage3D: (_, levels, format, w) => levels > 1 && arrays.push([levels, w]),
     vertexAttribPointer: (_, size, type, normalized, stride, offset) =>
-      ({gun: gunStrides, crawler: crawlerStrides, island: islandStrides}[vertexArray] ?? strides).push([size, stride, offset]),
+      ({gun: gunStrides, crawler: crawlerStrides}[vertexArray] ?? strides).push([size, stride, offset]),
     uniform3fv(name, data, offset, length) {
       if (name === 'E') return; // the weapon's eye position
       if (name === 'G') return void (glows = data);
@@ -576,7 +577,6 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(arrays, [[9, 256], [9, 256]]);
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
-  assert.deepEqual(islandStrides, [[4, 0, 0]]);
   assert.equal(islandDraws, 0, 'nothing of the island is drawn inside');
   assert.equal(gunDraws, 2, 'the weapon draws its depth, then its shading (ADR-0091)');
   // The crawler's four parts draw its whole model in the colour pass only, once
@@ -589,7 +589,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   assert.deepEqual(uploads.splice(0), expected);
-  assert.equal(glows.length, 28 * 3, 'one glow per light of the page');
+  assert.equal(glows.length, 29 * 3, 'one glow per light of the page');
   assert.ok(glows[0] > 0 && glows[4 * 3] > 0, 'the lamps glow');
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);

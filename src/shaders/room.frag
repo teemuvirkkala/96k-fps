@@ -6,6 +6,8 @@
 // compiler cannot know which M a program draws, so start a test for other
 // surfaces with !METAL.
 #define METAL true
+// Whether daylight can reach what is drawn (light.glsl).
+#define SKY false
 precision highp float;
 precision mediump sampler2DArray;
 in vec3 P, N;
@@ -297,7 +299,7 @@ void main() {
   // Distance haze: a dim tint that takes a quarter of the
   // colour at the far end of the 24 m corridor. Linear, before exposure.
   // From outside it is the island's.
-  mediump float day = outside(E.z), haze = 1. - exp(mix(-.012, -.0012, day) * length(E.xyz - P));
+  mediump float day = SKY ? outside(E.z) : 0., haze = 1. - exp(mix(-.012, -.0012, day) * length(E.xyz - P));
   c = mix(c, mix(vec3(.004, .025, .032), vec3(.35, .4, .43), day), haze);
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
   // colour. Its alpha is 0 there, which marks the world: see gun.frag.
