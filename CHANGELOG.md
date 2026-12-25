@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.60.0-alpha
+
+- The whole level is brighter. Most lamps run at two to four and a half times their old power, and all keep their colours. Most of the cool ones gain more than the orange-red ones, so walls, pipes and floors show their materials and the level stays cool.
+- Lamps and light strips glow into the air around them. Before, the glow ended after about 8 pixels ([ADR-0104](docs/adr/0104-wide-bloom.md)).
+- No phone has measured the glow. The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a new row for it, **Wide glow**.
+- The page grows by 86 bytes to 93,700.
+
 ## 0.59.0-alpha
 
 - **Full resolution (slower)** in the pause menu draws every pixel of a phone's sharp screen. It is off by default, so the frame rate target still holds for the default. On a screen with three pixels per CSS pixel it draws 2.25 times as many. No phone has measured it.

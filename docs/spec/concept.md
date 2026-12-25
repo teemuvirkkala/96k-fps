@@ -429,11 +429,12 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
    direct highlight of each panel has its rectangular shape ([ADR-0005](../adr/0005-metallic-roughness-shading.md)).
-   Still to do: reflections of the room.
+   Since 0.60.0-alpha the glow spreads through mips
+   ([ADR-0104](../adr/0104-wide-bloom.md)). Still to do: reflections of the room.
 
 ### Look
 
-The four ceiling fixtures have a 12 m radius and run at 100%, 75%, 100% and 55%
+The four ceiling fixtures have a 12 m radius and run at 400%, 200%, 350% and 250%
 of nominal power. The bake uses these steady levels. When the last tube cuts
 out, its diffuser and direct light go dark together.
 
@@ -620,6 +621,8 @@ pipes and strips, and its dark teal light, with orange-red accents along the mai
 blue ones along the upper one
 ([ADR-0081](../adr/0081-dress-the-terminal.md)). The lamp colours in
 the map's themes (linear RGB) drive direct light, reflections, baked bounce and panel glow.
+Since 0.60.0-alpha most lamps run at two to four and a half times their old power, most of the cool
+ones gaining more than the orange-red ones, so that materials show and the level stays cool.
 The shader squares each tint on the white diffuser to preserve saturation
 after tone mapping. Teal haze builds with distance at 0.012 per metre.
 Mint strips outline the route past dark steel panels and weathered orange cargo.

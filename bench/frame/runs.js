@@ -54,6 +54,8 @@ export const RUNS = [
   {name: 'Bloom, HDR and gun contact shade (#ldr)', hash: '#ldr'},
   // The bright picture stays, with its format and its last pass. #ldr drops those too.
   {name: 'Bloom alone', skip: 'post.frag', offscreen: true, edits: [[['post.frag'], 'c+=.08*texture(B,U).rgb+', 'c+=']]},
+  // Leaves the narrow glow of ADR-0012. The mips are still made.
+  {name: 'Wide glow', edits: [[['post.frag'], 'i<24', 'i<4']]},
   {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
   {name: '4x multisampling', samples: 0},
   {name: '2 of the 4 samples', samples: 2},
