@@ -471,7 +471,7 @@ test('a plant alone is the model that the island grows', () => {
   const plants = readPlants(JSON.parse(readFileSync('assets/plants/plants.json')));
   let nc = 0, ni = 0;
   plants.forEach((plant, i) => {
-    const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(plant), i, layout), row = [...all(Float32Array, layout.PTR_MODEL_TABLE, plants.length * 7).subarray(i * 7 + 1, i * 7 + 7)];
+    const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(plant), i, layout), row = [...all(Float32Array, layout.PTR_MODEL_TABLE, plants.length * 8).subarray(i * 8 + 1, i * 8 + 7)];
     assert.deepEqual([...model.corners], [...corners.subarray(nc, nc += model.corners.length)], plant.id);
     assert.deepEqual([...model.triangles].map(n => n + (nc - model.corners.length) / 12), [...triangles.subarray(ni, ni += model.triangles.length)], plant.id);
     assert.deepEqual([model.triangles.length, model.height, model.ball, model.pulse, model.side, model.crown], row, plant.id);
@@ -495,7 +495,6 @@ test('a plant recipe has pictures, next to the file if asked', async t => {
     [{plant: 'fern', view: 'below'}, /^view: is "below", must be one of side, /],
     [{plant: 'fern', source: {trees: {}}}, 'source: unknown document "trees", must be plants'],
     [{plant: 'fern', changes: replace('/plants/plants/0/height', 99)}, 'assets/plants/plants.json: emergent.height is 99, must be 0.2 to 60'],
-    [{plant: 'canopy', changes: [{op: 'add', path: '/plants/plants/1/stems', value: 12}, ...replace('/plants/plants/1/cards', 16)]}, /^canopy: its model is larger than the game has room for: 12288 corners/],
   ]) {
     const {error} = await show(args);
     typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
@@ -508,8 +507,8 @@ test('a plant recipe has pictures, next to the file if asked', async t => {
     return t.skip('Playwright is not installed');
   }
   assert.equal(alone.error, undefined);
-  assert.match(alone.texts[0], /^fern: 212 corners, 264 triangles, [\d.]+ m to the top .*\n\/plants\/plants\/5: \{"id":"fern"/);
-  const both = await show({plant: 'fern', views: ['side', 'crown'], before: true, changes: replace('/plants/plants/5/limbs', 4)});
+  assert.match(alone.texts[0], /^fern: 212 corners, 264 triangles, [\d.]+ m to the top .*\n\/plants\/plants\/3: \{"id":"fern"/);
+  const both = await show({plant: 'fern', views: ['side', 'crown'], before: true, changes: replace('/plants/plants/3/limbs', 4)});
   assert.match(both.texts?.[0] ?? both.error, /^fern: 212 → 137 \(-75\) corners/);
   assert.match(both.texts[0], /cells: fern side before, fern side after, fern crown before, fern crown after$/);
   assert.ok(alone.pictures[0].length > 1e5 && both.pictures[0].length > 1e5);

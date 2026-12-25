@@ -160,7 +160,7 @@ returns.
 | `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_ENEMIES` has them |
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_ENEMY_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
-| `preview_plant(length, seed) -> i32` | Grow the plant of 23 staged floats (`plantWords` in `tools/plant-rows.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
+| `preview_plant(length, seed) -> i32` | Grow the plant of 21 staged floats (`plantWords` in `tools/plant-rows.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
 | `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |
 | `preview_mesh_output() -> *const f32` | The page's vertex buffer |
 | `preview_mesh_stride() -> usize` | Vertex stride, as for a map |

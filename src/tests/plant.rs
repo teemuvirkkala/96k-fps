@@ -90,6 +90,6 @@ fn the_layers_stand_at_their_heights() {
         assert!(height(k)[1] < 26.);
     }
     let [low, high] = height(UNDERSTORY);
-    assert!(ab(low - 9.) < 0.01 && ab(high - 20.) < 0.01, "a solitary huasai of {low} to {high} m");
-    assert!(PALMS >= 3 && SPECIES[FLOOR..].iter().all(|s| s.height < 1.));
+    assert!(ab(low - 9.) < 0.01 && ab(high - 20.) < 0.01, "a huasai of {low} to {high} m");
+    assert!(SPECIES[FLOOR..].iter().all(|s| s.height < 1.));
 }

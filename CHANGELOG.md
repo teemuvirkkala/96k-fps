@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.58.0-alpha
+
+- The forest grows right up to the door on the island and hides it. The bare strip from the door to the beach is gone, the wall around the door is smaller and stands in the shade of the trees, and a thicket grows in front of it.
+- Of the three huasai only the solitary one is left, now called `huasai`, with stems of 9 to 20 m.
+- The pictures of far trees are drawn inside a traced outline instead of a full square. That is about 45% fewer pixels to look at, under the canopy and at the mountain. The island's colours are worked out in 16 bits, and far leaves have no highlights. How much faster a phone gets is not measured yet: 0.57.0-alpha took 20 ms per frame on one ([numbers](docs/development.md#the-island)).
+- Single pixels on leaves seen from their edge no longer flash.
+- The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/?island) of the island also walks, and draws twice the pixels to show how much time is left.
+- The page grows by 193 bytes to 93,487.
+
 ## 0.57.1-alpha
 
 - Claude can show a plant while it changes: `preview_plant` grows it from its recipe and draws it with the game's own shaders, from the side, as the player sees it, of the crown, the foot or from above, at any height and in any wind, next to the one in the file ([how](assets/plants/README.md#try-a-change)). It needs Playwright.

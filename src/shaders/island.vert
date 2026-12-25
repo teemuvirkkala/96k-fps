@@ -17,6 +17,7 @@ uniform vec4 E;  // eye and time
 uniform vec4 S;  // of the model: height, radius of the ball around it, the trunk's pulse, and how
                  // much of its size the crown follows (src/plant.rs).
                  // Of pictures: how much larger they are drawn
+uniform vec3 U[OUTLINE_ROWS];  // the outline of each picture: six lines from below up, their left and right end and height
 uniform vec4 R[PICTURES];  // of every model with a picture: height, radius of its ball, reach to the side and S.w
 uniform vec4 Y;  // middle of the sun's shadow map, and its layer
 out vec3 P, N;
@@ -91,17 +92,16 @@ void main() {
     vec4 model = R[int(kind)];
     vec3 mid = a.xyz + vec3(0, size * .5, 0);
     vec3 v = normalize(E.xyz - mid), x = normalize(vec3(v.z, 0, -v.x)), y = cross(v, x);
-    vec2 q = vec2(i & 1, min(i >> 1, 1)) * 2. - 1.;
     float up = clamp(floor(asin(v.y) * 2. + .5 + tone), 0., 3.);
-    // Only as much of the picture as the tree can fill at this angle.
-    float tilt = up * .5 - .25;
-    q *= min(vec2(model.z, model.x * .53 * cos(tilt) + model.z * abs(sin(tilt))) / model.y, 1.);
-    // The last two corners are the top. If the crown keeps its size, the two before
-    // them part it from the stem, as in the model.
-    float scale = size / model.x, thick = mix(1., scale, model.w), rim = model.x * .5 * cos(tilt) / model.y;
-    if (model.w < 1. && i >> 1 == 1) q.y = min(q.y, rim);
-    P = mid + (x * q.x * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y;
-    W = vec4((vec2(kind, up) + .5 + q * vec2(tone > .5 ? .5 : -.5, .5)) / vec2(PICTURES, 4), size, tone > .5 ? 1. : -1.);
+    // Two corners on each line of the outline, which half of the trees mirror. Most of
+    // a picture is empty, and a phone pays for each pixel it looks at.
+    float side = tone > .5 ? 1. : -1.;
+    vec3 line = U[(int(kind) * 4 + int(up)) * 6 + (i >> 1)];
+    vec2 q = vec2((i & 1) == 0 == tone > .5 ? line.x : line.y, line.z);
+    // If the crown keeps its size, a line parts it from the stem, as in the model.
+    float scale = size / model.x, thick = mix(1., scale, model.w), rim = model.x * .5 * cos(up * .5 - .25) / model.y;
+    P = mid + (x * q.x * side * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y;
+    W = vec4((vec2(kind, up) + .5 + q * .5) / vec2(PICTURES, 4), size, side);
     N = v;
     vec2 on = grid(a.xyz);
     vec4 g = textureLod(G, on, 0.);
