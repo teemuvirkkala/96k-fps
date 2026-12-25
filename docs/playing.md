@@ -80,6 +80,11 @@ step aside then. Each charge that touches you does 25 damage. Losing sight of yo
 cancels it. The lamp is its weak spot. Normal bolts do nothing to the rest, one Longrail shot into the
 lamp kills it, and so does a High Power or Launcher bolt anywhere. Heavy hits push it about.
 
+## The music
+
+It grows tenser while the crawler hunts you, after a hit, and as long as your shield is down or your
+health is low. Out of danger it calms down in two steps of eight seconds. The island has its own.
+
 ## World
 
 - **Cargo:** High Power vaporizes an orange box and the load on top of it.

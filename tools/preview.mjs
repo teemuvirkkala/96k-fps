@@ -23,18 +23,19 @@ const root = resolve(fileURLToPath(import.meta.url), '../..');
 export function cargoError({code, stderr, message}) {
   if (code === 'ENOENT') return new Error('cargo was not found: install rustup, see docs/development.md');
   const text = String(stderr || message).replace(/^ *note: run with `RUST_BACKTRACE[^]*/m, '');
-  const found = /^ *map sources:\n([^]*)/m.exec(text) ?? /^ *--- stderr\n([^]*)/m.exec(text);
+  const found = /^ *(?:map|music) sources:\n([^]*)/m.exec(text) ?? /^ *--- stderr\n([^]*)/m.exec(text);
   return new Error((found?.[1] ?? text).replace(/^ {2}/gm, '').trim().slice(0, 8000));
 }
 
 // The preview Wasm for the Rust sources as they are now. Its recipes come from
 // the caller, so an edited one needs no build. Only the catalog counts, since it
-// sets how many weapons Rust has room for.
+// sets how many weapons Rust has room for, and the music, which is compiled in.
 export function previewWasm() {
   const sources = readdirSync(join(root, 'src'), {recursive: true}).filter(file => file.endsWith('.rs')).sort().map(file => 'src/' + file);
+  const music = readdirSync(join(root, 'assets/music')).filter(file => file.endsWith('.json')).sort().map(file => 'assets/music/' + file);
   const hash = createHash('sha256');
   for (const file of ['Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'build.rs', 'rooms.rs',
-    'assets/weapons/catalog.json', ...sources]) hash.update(file + '\0').update(readFileSync(join(root, file))).update('\0');
+    'assets/weapons/catalog.json', ...music, ...sources]) hash.update(file + '\0').update(readFileSync(join(root, file))).update('\0');
   const dir = join(root, 'target/preview'), file = join(dir, hash.digest('hex').slice(0, 32) + '.wasm');
   if (existsSync(file)) return readFileSync(file);
   const target = join(root, 'target/preview-api');

@@ -21,6 +21,10 @@ use std::path::Path;
 #[path = "mesh_source.rs"]
 mod mesh_source;
 pub use mesh_source::Sculpture;
+#[path = "music_source.rs"]
+mod music_source;
+#[cfg_attr(test, allow(unused_imports))]
+pub use music_source::styles;
 
 /// The only source version this build reads.
 pub const VERSION: i64 = 1;
