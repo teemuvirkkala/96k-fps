@@ -99,6 +99,10 @@ the most that a list of lamps per room could save (#313).
 as they were in 0.55.0-alpha. A plus is what leaving it out saves
 ([ADR-0102](adr/0102-places-behind-airlocks.md)). No phone has measured it yet.
 
+The test always draws at the default resolution, also when **Full resolution** is on in the game, and
+leaves the strip beside a camera cutout black. So its results compare with older ones, but the game
+itself draws a little more on such a phone.
+
 To time the island, open the [same page with `?island`](https://teemuvirkkala.github.io/96k-fps/bench/?island).
 It goes through the airlock before the first frame. Then it stands under the canopy, and on the beach
 with the mountain ahead, and leaves out one part of the island at a time. No phone has measured it yet. `npm run test:frame-bench -- --island` checks that page.

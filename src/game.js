@@ -97,7 +97,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       frames = worst = gpu = gpuFrames = 0;
       second = now;
     }
-    const r = Math.min(devicePixelRatio, 2);
+    // Twice the CSS pixels at most, unless the player asks for all of the screen's (ADR-0095).
+    const r = input.full ? devicePixelRatio : Math.min(devicePixelRatio, 2);
     const w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
     if (c.width != w || c.height != h) c.width = w, c.height = h;
     // Rust brings the game to this moment; dt below only drives drawing.

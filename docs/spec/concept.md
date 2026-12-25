@@ -497,6 +497,11 @@ The sealed door behind the spawn is static steel.
 Use the [fixed-camera diagnostics](../material-diagnostics.md) to compare generated maps,
 sampling and lighting on the same pixels.
 
+The picture has at most twice the CSS pixel size, which the frame rate target is measured at
+([ADR-0095](../adr/0095-frame-rate-target.md)). **Full resolution** in the pause menu lifts that cap on
+screens with more pixels, for players who prefer sharpness to frame rate. The picture also fills the
+screen beside a camera cutout, while buttons and text keep clear of it.
+
 The pause menu selects the material resolution for the next load. Every load
 starts with 256² maps; 512² or 1024² are generated in a worker after the first
 frame and swapped in without interrupting play ([ADR-0044](../adr/0044-progressive-maps.md)).

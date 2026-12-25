@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.58.0-alpha
+
+- **Full resolution (slower)** in the pause menu draws every pixel of a phone's sharp screen. It is off by default, so the frame rate target still holds for the default. On a screen with three pixels per CSS pixel it draws 2.25 times as many. No phone has measured it.
+- The game fills the screen beside a phone's camera cutout, where there was a black strip. Buttons and text keep clear of the cutout.
+- The page grows by 131 bytes to 93,425.
+
 ## 0.57.1-alpha
 
 - Claude can show a plant while it changes: `preview_plant` grows it from its recipe and draws it with the game's own shaders, from the side, as the player sees it, of the crown, the foot or from above, at any height and in any wind, next to the one in the file ([how](assets/plants/README.md#try-a-change)). It needs Playwright.

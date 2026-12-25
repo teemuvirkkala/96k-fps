@@ -123,6 +123,9 @@ Pausing, leaving the page or turning a phone to portrait stops the whole game, r
   frame where the browser can measure it.
 - **Show HUD** hides the on-screen controls, byte counter and crosshair. Without the HUD, tap the
   top-left corner or press Esc to pause.
+- **Full resolution (slower)** draws every pixel of a sharp screen, such as a phone's. Without it the
+  picture has at most twice the CSS pixel size and the browser enlarges it. It is listed only where it
+  makes a difference.
 - **Textures (reloads)** picks the sharpness: 256 starts fastest, 512 is the default and 1024 is
   sharper. 2048 is listed on devices with 8 GB of memory and ETC2 or BC textures; elsewhere
   **About** says what is missing. Play starts with 256² textures, and the sharper ones replace them
