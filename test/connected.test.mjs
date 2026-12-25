@@ -108,7 +108,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
     if (j) {
       const i = slot(j + 5);
       near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
-      near(power(i), 12);
+      near(power(i), 36);
     }
   }
   // Shoot the lower crate in the last bay. Both boxes disappear together.

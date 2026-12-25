@@ -85,8 +85,9 @@ published game with one thing switched off at a time: the gun, multisampling, th
 The build writes the page to `dist/bench/`, and the game itself holds no code for it. To add a run,
 extend `RUNS` in `bench/frame/runs.js`.
 
-Two rows try cheaper drawing that the game does not do, so a minus is what it would save. **Bloom alone**
-keeps the bright picture and its format, which `#ldr` drops as well. **2 of the 4 samples** makes edges
+Three rows try cheaper drawing that the game does not do, so a minus is what it would save. **Bloom alone**
+keeps the bright picture and its format, which `#ldr` drops as well. **Wide glow** leaves out only the
+glow's reach of [ADR-0104](adr/0104-wide-bloom.md), but still makes its mips. **2 of the 4 samples** makes edges
 rougher, and fails on a device that has no 2 samples. No phone has measured them.
 
 The last row, **Health: …**, stands in front of the health pickup instead of at the start of the level.

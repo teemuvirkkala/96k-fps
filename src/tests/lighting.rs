@@ -35,7 +35,7 @@ fn points(h: &lights::Host) -> Vec<[f32; 3]> {
 fn first_terminal_light_has_the_authored_place_and_power() {
     let l = &shipped().lights[BREAKABLE];
     assert_eq!((lpos(l), radius(l)), ([0., 4.3, -33.5], 9.));
-    assert!((steady(l) - 7.2).abs() < 1e-5);
+    assert!((steady(l) - 28.8).abs() < 1e-5);
     assert_eq!(l.tint(), [9. / 255., 124. / 255., 126. / 255.]);
     assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 21, 21));
 }
@@ -186,7 +186,7 @@ fn bounce_light_matches_the_corridor() {
     for c in fill.iter().flatten().flatten() {
         assert!(c[3] > 0. && c[0] >= REST_LIGHT[0], "every probe holds light");
         // At most twice the corridor's brightest probes at head height.
-        assert!(c[0] < 2. * 0.0081 && c[1] < 2. * 0.0403 && c[2] < 2. * 0.0290 && c[1] > 1.5 * c[0], "{c:?}");
+        assert!(c[0] < 2. * 0.0156 && c[1] < 2. * 0.0687 && c[2] < 2. * 0.0619 && c[1] > 1.5 * c[0], "{c:?}");
     }
     let at = |x, y, z| fill_at(&fill, [x, y, z]);
     // The hall's lamps still tint it, up to the ceiling: orange-red in the

@@ -13,7 +13,7 @@
 | [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted |
 | [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted; rebuilds amended by ADR-0068 |
 | [ADR-0011](0011-rust-wasm.md) | Generate content with `no_std` Rust | Proposed |
-| [ADR-0012](0012-bloom.md) | Bloom from a linear scene target | Accepted |
+| [ADR-0012](0012-bloom.md) | Bloom from a linear scene target | Accepted; reach of the glow amended by ADR-0104 |
 | [ADR-0013](0013-texture-filtering.md) | Trilinear detail, 8x AF on the arrays, no mip bias | Accepted |
 | [ADR-0014](0014-material-detail.md) | Reuse detail slopes at half frequency | Accepted |
 | [ADR-0015](0015-pulse-rifle.md) | Aim the pulse rifle against the rendered mesh | Accepted |
@@ -105,6 +105,7 @@
 | [ADR-0101](0101-struck-sounds.md) | Make struck sounds from decaying tones at 32 kHz | Accepted; not timed on a phone |
 | [ADR-0102](0102-places-behind-airlocks.md) | Swap places behind the doors of an airlock | Accepted; not timed on a phone |
 | [ADR-0103](0103-trees-near-and-far.md) | Draw trees as models nearby and as pictures from afar | Accepted; not timed on a phone |
+| [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
 
 ## Rules
 

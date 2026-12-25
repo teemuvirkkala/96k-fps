@@ -1,7 +1,7 @@
 {
   "version":1,"id":"service-bay",
   "items":[
-    {"op":"light","fixture":"lamp","anchor":[0,0,1],"at":[0,40,-20],"tint":[0.045,0.3975,0.435]},
+    {"op":"light","fixture":"lamp","anchor":[0,0,1],"at":[0,40,-20],"tint":[0.045,0.3975,0.435],"intensity":180},
     {"op":"repeat","count":2,"offset":[0,400,0],"item":{"op":"prefab","id":"bay-rib","anchor":[-1,0,-1],"at":[0,-178,0]}},
     {"op":"repeat","count":2,"offset":[0,400,0],"item":{"op":"prefab","id":"bay-rib","anchor":[1,0,-1],"at":[0,-178,0],"turn":2}}
   ]

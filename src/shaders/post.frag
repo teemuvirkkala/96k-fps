@@ -1,5 +1,5 @@
 #version 300 es
-// Bloom (ADR-0012), three modes picked by K.z:
+// Bloom (ADR-0012, ADR-0104), four modes picked by K.z:
 //   0 extract: one quarter-size pixel per 4 x 4 block of the linear scene T,
 //     keeping only the light above the threshold, pixel by pixel so narrow
 //     strips survive;
@@ -11,7 +11,9 @@
 //     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
 //     The suit's broken shield ripples at the edge of the view (ADR-0089): R.xy
 //     is the side of the hit, right and up, and R.z the strength, negative for
-//     a steady tint. R.w is the progress from 0 HP to the restart.
+//     a steady tint. R.w is the progress from 0 HP to the restart;
+//   3 spread, before the composite: the blurred glow plus its mips, each
+//     twice as wide, so that a lamp lights the air around it.
 precision highp float;
 // The scene is brighter than the 2 that lowp, a sampler2D's default, must hold.
 precision highp sampler2D;
@@ -33,6 +35,13 @@ void main() {
   } else if (K.z < 1.5) {
     vec2 e = 1.2 * K.xy / vec2(textureSize(T, 0));
     c = texture(T, U).rgb * .375 + (texture(T, U - e).rgb + texture(T, U + e).rgb) * .3125;
+  } else if (K.z > 2.5) {
+    c = texture(T, U).rgb;
+    // Four taps a mip, half a texel out, hide the squares of its texels.
+    for (int i = 4; i < 24; i++) {
+      float l = float(i >> 2);
+      c += textureLod(T, U + (vec2(i & 1, i >> 1 & 1) - .5) * exp2(l) / vec2(textureSize(T, 0)), l).rgb * .25;
+    }
   } else {
     vec2 e = U * 2. - 1., size = vec2(textureSize(T, 0));
     float r = length(e), field = R.z == 0. ? 0. : abs(R.z) * smoothstep(.7, 1.5, r) * (.2 + .8 * max(dot(e / max(r, .01), R.xy), 0.));

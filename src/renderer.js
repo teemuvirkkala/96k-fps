@@ -122,7 +122,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   // Bloom (ADR-0012). The scene is drawn with 4x multisampling into a linear
   // RGBA16F target, resolved into a texture (unit 6), reduced to a quarter
   // of the size keeping only bright light (unit 7), blurred across (unit 8)
-  // and down (unit 7), and added back before tone mapping. Without float
+  // and down (unit 7), spread through its mips (unit 8, ADR-0104) and added
+  // back before tone mapping. Without float
   // targets (or with #ldr in the address) room.frag tone maps into RGBA8 and
   // the resolve goes straight to the canvas.
   const RB = gl.RENDERBUFFER, sceneBuffer = gl.createFramebuffer(), colour = gl.createRenderbuffer(),
@@ -133,7 +134,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     const f = gl.createFramebuffer(), t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(D, t);
-    gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, unit == 7 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.bindFramebuffer(FB, f);
@@ -152,6 +153,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     for (let i = 0; hdr && i < 3; i++) {
       gl.activeTexture(gl.TEXTURE6 + i);
       gl.texImage2D(D, 0, gl.RGBA16F, i ? w + 3 >> 2 : w, i ? h + 3 >> 2 : h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+      // The first blur already reads this texture, which needs all its mips by then.
+      if (i == 1) gl.generateMipmap(D);
     }
     const complete = (f) => gl.bindFramebuffer(FB, f) || gl.checkFramebufferStatus(FB) == gl.FRAMEBUFFER_COMPLETE;
     if (hdr && !(complete(sceneBuffer) && complete(targets[0]) && complete(targets[1]))) return hdr = 0, resize(w, h);
@@ -316,8 +319,11 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
         pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
         pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
+        gl.activeTexture(gl.TEXTURE7);
+        gl.generateMipmap(D);
+        pass(targets[2], qw, qh, 7, 7, 0, 0, 3);
         gl.uniform4f(uR, ...effects.ripple(now, reduced), F[DOWN]);
-        pass(null, w, h, 6, 7, ...gun.contact, 2);
+        pass(null, w, h, 6, 8, ...gun.contact, 2);
       }
     },
   };
