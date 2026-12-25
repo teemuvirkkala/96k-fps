@@ -96,6 +96,8 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
   assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
+  // A client may show only the names and these instructions until a tool is looked up.
+  for (const {name} of tools) assert.match(hello.instructions, new RegExp(`\\b${name}\\b`));
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
