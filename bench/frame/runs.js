@@ -30,6 +30,8 @@ const ONLY_REACHING = [
   [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
 ];
 
+const NO_FXAA = [[['post.frag'], /c=fxaa\(.*?,size\);/, 'c=a.rgb;']];
+
 // The places of ISLAND_RUNS: under the canopy, and on the beach with the mountain ahead.
 export const ISLAND = {name: 'Island', feet: [120, 190, 0], look: [.5, 0], outside: true};
 export const MOUNTAIN = {name: 'Mountain', feet: [-610, 244.5, -26.4], look: [2.68, -.3], outside: true};
@@ -46,18 +48,21 @@ const NO_HIDDEN_MARKS = [
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
-// walk: hold the key that walks ahead. mirror: the Reflections setting.
+// walk: hold the key that walks ahead. light: the flashlight. mirror: the Reflections setting.
 // at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
   {name: 'Depth-first drawing (#nodepth)', hash: '#nodepth'},
-  {name: 'Bloom, HDR and gun contact shade (#ldr)', hash: '#ldr'},
+  {name: 'Bloom, HDR, FXAA, contact shade (#ldr)', hash: '#ldr'},
   // The bright picture stays, with its format and its last pass. #ldr drops those too.
   {name: 'Bloom alone', skip: 'post.frag', offscreen: true, edits: [[['post.frag'], 'c+=.08*texture(B,U).rgb+', 'c+=']]},
   // Leaves the narrow glow of ADR-0012. The mips are still made.
   {name: 'Wide glow', edits: [[['post.frag'], 'i<24', 'i<4']]},
   {name: 'Gun contact shade', edits: [[['post.frag'], 'j<24', 'j<0']]},
+  // Leaves FXAA alone to smooth the edges.
   {name: '4x multisampling', samples: 0},
+  {name: 'FXAA', edits: NO_FXAA},
+  {name: 'FXAA and 4x multisampling', samples: 0, edits: NO_FXAA},
   {name: '2 of the 4 samples', samples: 2},
   {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
   {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
@@ -76,6 +81,7 @@ export const RUNS = [
   {name: 'Buttons and crosshair', bare: true},
   // Off by default in the game, so a plus is what the setting costs.
   {name: 'Reflections added', mirror: true},
+  {name: 'Flashlight added', light: true},
   {name: 'Half of the pixels', pixels: .5},
   // The game does not do this yet: a minus is what it would save.
   {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},

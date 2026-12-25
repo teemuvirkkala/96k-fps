@@ -96,6 +96,13 @@ against the normal runs of that place, on the line **Health: normal**. **Lamps o
 other four before any work on them, with the same picture. The game does not do that, so a minus is
 the most that a list of lamps per room could save (#313).
 
+**4x multisampling** leaves FXAA on, so it shows the game with FXAA alone. **FXAA** leaves only the
+samples, and **FXAA and 4x multisampling** smooths no edges at all. The results below are from before the
+game had FXAA. No phone has measured these rows with it.
+
+**Flashlight added** switches the flashlight on, so a plus is what it costs. The other rows have it off.
+No phone has measured it yet.
+
 **Reflections added** turns on the setting of that name, so a plus is what it costs. It has its own
 programs, so the other rows hold none of its code. No phone has measured it yet.
 
