@@ -3,7 +3,9 @@
 
 export const STRIP = ['--strip-debug', '--strip-producers', '--strip-target-features'];
 // Flattening gives the second -Oz simpler code to rebuild, and it packs smaller.
-export const OPTIMIZE = ['--flatten', '--rereloop', '-Oz', '-Oz'];
+// What grows the island and its plants stays apart from the clock's code that calls
+// it: that packs smaller too, and system-size.mjs can tell them apart.
+export const OPTIMIZE = ['--no-inline=*island*grow*', '--no-inline=*Models*grow*', '--flatten', '--rereloop', '-Oz', '-Oz'];
 
 function uint(value) {
   const bytes = [];

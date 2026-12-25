@@ -17,8 +17,8 @@ uniform vec4 E;  // eye and time
 uniform vec4 S;  // of the model: height, radius of the ball around it, the trunk's pulse, and how
                  // much of its size the crown follows (src/plant.rs).
                  // Of pictures: how much larger they are drawn
-uniform vec3 U[144];  // the outline of each picture: six lines from below up, their left and right end and height
-uniform vec4 R[8];  // of every model: height, radius of its ball, reach to the side and S.w
+uniform vec3 U[OUTLINE_ROWS];  // the outline of each picture: six lines from below up, their left and right end and height
+uniform vec4 R[PICTURES];  // of every model with a picture: height, radius of its ball, reach to the side and S.w
 uniform vec4 Y;  // middle of the sun's shadow map, and its layer
 out vec3 P, N;
 out vec4 W;  // u, v, layer and light
@@ -87,7 +87,8 @@ void main() {
   if (PART == 4) {
     // A picture stands in the middle of the tree and turns to the eye. Each tree
     // changes from one to the next at an angle of its own.
-    float kind = floor(a.w / PLANT_KIND), size = mod(a.w, PLANT_KIND) * S.x, far = distance(a.xz, E.xz) / max(22., size * 1.6), tone = hash(a.xz);
+    // What grows on the floor has no picture, so the rock is the next after the trees.
+    float kind = min(floor(a.w / PLANT_KIND), float(PICTURES - 1)), size = mod(a.w, PLANT_KIND) * S.x, far = distance(a.xz, E.xz) / max(22., size * 1.6), tone = hash(a.xz);
     vec4 model = R[int(kind)];
     vec3 mid = a.xyz + vec3(0, size * .5, 0);
     vec3 v = normalize(E.xyz - mid), x = normalize(vec3(v.z, 0, -v.x)), y = cross(v, x);
@@ -100,7 +101,7 @@ void main() {
     // If the crown keeps its size, a line parts it from the stem, as in the model.
     float scale = size / model.x, thick = mix(1., scale, model.w), rim = model.x * .5 * cos(up * .5 - .25) / model.y;
     P = mid + (x * q.x * side * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y;
-    W = vec4((vec2(kind, up) + .5 + q * .5) / vec2(8, 4), size, side);
+    W = vec4((vec2(kind, up) + .5 + q * .5) / vec2(PICTURES, 4), size, side);
     N = v;
     vec2 on = grid(a.xyz);
     vec4 g = textureLod(G, on, 0.);

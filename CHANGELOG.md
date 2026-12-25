@@ -9,7 +9,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The pictures of far trees are drawn inside a traced outline instead of a full square. That is about 45% fewer pixels to look at, under the canopy and at the mountain. The island's colours are worked out in 16 bits, and far leaves have no highlights. How much faster a phone gets is not measured yet: 0.57.0-alpha took 20 ms per frame on one ([numbers](docs/development.md#the-island)).
 - Single pixels on leaves seen from their edge no longer flash.
 - The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/?island) of the island also walks, and draws twice the pixels to show how much time is left.
-- The page grows by 65 bytes to 93,394.
+- The page grows by 193 bytes to 93,487.
+
+## 0.57.1-alpha
+
+- Claude can show a plant while it changes: `preview_plant` grows it from its recipe and draws it with the game's own shaders, from the side, as the player sees it, of the crown, the foot or from above, at any height and in any wind, next to the one in the file ([how](assets/plants/README.md#try-a-change)). It needs Playwright.
+- A new palm no longer breaks the pictures of far trees and rocks. Only what stands above the floor takes a column of their atlas, so there is room for two more, and the build fails when it is full or when a layer has a kind that would never grow.
+- `npm run system-size` counts the plant builder as **Plant models**, 5,019 bytes, and all of the island's code as **Island**. Most of both hid in the shared code.
+- The page shrinks by 35 bytes to 93,294.
 
 ## 0.57.0-alpha
 

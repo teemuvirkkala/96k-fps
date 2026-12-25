@@ -12,6 +12,7 @@ import {OPERATIONS} from './changes.mjs';
 import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
 import {CHANNELS, STATES, VIEWS} from './picture.mjs';
+import {PLANT_VIEWS} from './plant-picture.mjs';
 
 const text = value => ({type: 'text', text: value});
 const image = picture => ({type: 'image', data: picture.toString('base64'), mimeType: 'image/png'});
@@ -151,6 +152,33 @@ const TOOLS = {
       return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes`), image(picture)];
     },
   },
+  preview_plant: {
+    description: 'Grows plants of the island from their recipes in assets/plants with the game\'s own code and returns a picture drawn by the game\'s own shaders on flat, sunny ground, ' +
+      'the size of each model and what all plants together take of the game\'s limits. Several plants, views or heights, or before, make one sheet, where one view of plants of about the same size has one scale. ' +
+      'Shows models as they are close by, not the flat pictures of far trees. Draws in a headless browser, so it needs Playwright. Changes no file. Fields: assets/plants/README.md.',
+    properties: {
+      plant: {type: 'string', description: 'The plant\'s id, such as "huasai"'},
+      plants: {type: 'array', items: {type: 'string'}, description: 'Several ids, in place of plant'},
+      view: {type: 'string', enum: PLANT_VIEWS, description: '"side", the default, shows all of it with a ruler. "player" is what one sees standing near it. "crown" and "foot" fit only that part, and "above" looks down'},
+      views: {type: 'array', items: {type: 'string', enum: PLANT_VIEWS}, description: 'Several views, in place of view'},
+      heights: {type: 'array', items: {type: 'number', minimum: .1, maximum: 80}, description: 'Heights in metres to draw each plant at, in place of the recipe\'s, such as [9, 14, 20] for a young, a grown and an old one. The island grows it from range[0] to range[1] times height'},
+      wind: {type: 'number', minimum: 0, maximum: 20, description: 'How strong the wind presses, in times the island\'s steady wind: 1 by default, 0 for still air'},
+      changes: changes([{op: 'replace', path: '/plants/plants/2/hang', value: 1}]),
+      source: {type: 'object', description: 'A changed document to try, whole, as {"plants": {...}}. The other comes from assets/plants/plants.json'},
+      before: {type: 'boolean', description: 'With changes or source: show the file on disk next to it, at the same scale'},
+    },
+    async run(args) {
+      const {previewPlant} = await import('./preview.mjs');
+      const {plants, room, cells, picture} = await previewPlant(args);
+      const notes = plants.flatMap(({id, path, recipe, model, size, before}) => {
+        const was = before?.model ?? model, count = of => step(of(was), of(model));
+        return [`${id}: ${count(m => m.corners.length / 12)} corners, ${count(m => m.triangles.length / 3)} triangles, ${size.high.toFixed(1)} m to the top and ${size.wide.toFixed(1)} m wide` +
+          `, its trunk swings once in ${(2 * Math.PI / model.pulse).toFixed(1)} s`, `${path}: ${JSON.stringify(recipe)}`];
+      });
+      const used = ([n, most]) => `${number(n)}/${number(most)}`;
+      return [text([...notes, `all plants and the rock: corners ${used(room.corners)}, triangles ${used(room.triangles)}`, ...cells.length > 1 ? [`cells: ${cells.join(', ')}`] : []].join('\n')), image(picture)];
+    },
+  },
   preview_map: {
     description: 'Compiles the maps and returns a picture of one, or of one room, with the number of vertices drawn. From above it names the rooms and marks the start, the doors and the lift. ' +
       'Shows shape and placement in a flat colour per material, not the game\'s textures or light. Leaves out door slabs, pickups and enemies. Changes no file. Fields: assets/maps/README.md.',
@@ -274,7 +302,7 @@ const METHODS = {
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials, weapons, meshes, enemies and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: 'Try changes to materials, weapons, meshes, enemies, plants and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>

@@ -1,5 +1,5 @@
 import {checkPrograms, outdoorPrograms} from './render.js';
-/* global EXIT_X, EXIT_Z, KINDS, FLOOR */
+/* global EXIT_X, EXIT_Z, KINDS, FLOOR, PICTURES */
 
 // Draws the island outside the exit from what src/island.rs and src/plant.rs grew.
 // The ground is patches of a grid of heights, coarser with distance. A tree is its
@@ -125,7 +125,9 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const afar = mesh(), farBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, farBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, rows, gl.STATIC_DRAW);
-  const sizes = Float32Array.from({length: KINDS * 4}, (_, i) => table[(i >> 2) * 8 + [2, 3, 5, 6][i & 3]]);
+  // The trees come first and the rock last. What lies between grows only close by.
+  const pictured = (i) => i < FLOOR ? i : KINDS - 1;
+  const sizes = Float32Array.from({length: PICTURES * 4}, (_, i) => table[pictured(i >> 2) * 8 + [2, 3, 5, 6][i & 3]]);
   gl.useProgram(programs[4]);
   gl.uniform4fv(at[4].R, sizes);
 
@@ -137,10 +139,10 @@ export function* loadIsland(gl, M, ptr, F, count) {
   // Take a picture of each tree and rock from four heights, without its vines, and
   // trace what shows of it. An outline has six lines across the picture where they
   // leave the least of it empty.
-  const SLICES = 32, outlines = new Float32Array(KINDS * 4 * 18), seen = new Uint8Array(PICTURE * PICTURE * 4);
-  const trace = (kind, up) => {
-    gl.readPixels(kind * PICTURE, up * PICTURE, PICTURE, PICTURE, gl.RGBA, gl.UNSIGNED_BYTE, seen);
-    const [, , height, ball, , , crown] = table.subarray(kind * 8), ends = Array.from({length: SLICES}, () => [1, -1]), join = (a, b) => [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
+  const SLICES = 32, outlines = new Float32Array(PICTURES * 4 * 18), seen = new Uint8Array(PICTURE * PICTURE * 4);
+  const trace = (picture, up) => {
+    gl.readPixels(picture * PICTURE, up * PICTURE, PICTURE, PICTURE, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    const [, , height, ball, , , crown] = table.subarray(pictured(picture) * 8), ends = Array.from({length: SLICES}, () => [1, -1]), join = (a, b) => [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
     for (let i = 0; i < PICTURE * PICTURE; i++) if (seen[i * 4 + 3]) {
       const x = i % PICTURE / PICTURE * 2 - 1, slice = i * SLICES / PICTURE / PICTURE | 0;
       // A little more all around, for the blur of small pictures.
@@ -162,37 +164,36 @@ export function* loadIsland(gl, M, ptr, F, count) {
       const area = wide.reduce((sum, [a, b], k) => sum + (b - a) * ((lines[k + 1] ?? high) - (lines[k - 1] ?? low)), 0) / SLICES;
       if (area >= least) return;
       least = area;
-      lines.forEach((s, k) => outlines.set([...wide[k], parts(s) ? rim : s * 2 / SLICES - 1 + (k ? k < 5 ? 0 : .02 : -.02)], ((kind * 4 + up) * 6 + k) * 3));
+      lines.forEach((s, k) => outlines.set([...wide[k], parts(s) ? rim : s * 2 / SLICES - 1 + (k ? k < 5 ? 0 : .02 : -.02)], ((picture * 4 + up) * 6 + k) * 3));
     };
     choose([low]);
   };
   const depth = gl.createRenderbuffer(), pictures = [gl.SRGB8_ALPHA8, gl.RGBA8].map((format, i) => {
     const t = texture(18 + i, D, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texStorage2D(D, 5, format, 8 * PICTURE, 4 * PICTURE);
+    gl.texStorage2D(D, 5, format, PICTURES * PICTURE, 4 * PICTURE);
     return t;
   });
   target();
   pictures.forEach((t, i) => gl.framebufferTexture2D(FB, both[i], D, t, 0));
   gl.bindRenderbuffer(RB, depth);
-  gl.renderbufferStorage(RB, gl.DEPTH_COMPONENT16, 8 * PICTURE, 4 * PICTURE);
+  gl.renderbufferStorage(RB, gl.DEPTH_COMPONENT16, PICTURES * PICTURE, 4 * PICTURE);
   gl.framebufferRenderbuffer(FB, gl.DEPTH_ATTACHMENT, RB, depth);
   // Bare edges take the colour of leaves, not black.
   gl.clearColor(.03, .06, .015, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.clearColor(0, 0, 0, 0);
-  for (let n = 0; n < KINDS * 4; n++) {
-    const kind = n >> 2, up = n & 3;
-    if (kind >= FLOOR && kind < KINDS - 1) continue;
+  for (let n = 0; n < PICTURES * 4; n++) {
+    const i = n >> 2, up = n & 3, kind = pictured(i);
     target();
     gl.useProgram(programs[6]);
     gl.bindVertexArray(models);
     gl.disableVertexAttribArray(0);
     gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 8 + 2]);
     gl.disable(gl.CULL_FACE);
-    gl.viewport(kind * PICTURE, up * PICTURE, PICTURE, PICTURE);
+    gl.viewport(i * PICTURE, up * PICTURE, PICTURE, PICTURE);
     gl.uniform4f(at[6].E, 0, 0, 0, up / 2 - .25);
     model(6, kind, 1);
-    trace(kind, up);
+    trace(i, up);
     gl.enableVertexAttribArray(0);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);

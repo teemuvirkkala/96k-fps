@@ -1,5 +1,7 @@
 //! Opt-in development API. All calls reuse the shipping generator routines.
 use crate::enemy::portrait::PLAIN;
+#[cfg(feature = "preview-api")]
+use crate::plant::Species;
 use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
 use crate::structure::{self, Count, Part, Sink};
 use crate::{materials, mesh, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
@@ -339,6 +341,29 @@ pub extern "C" fn preview_mesh_output() -> *const f32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_mesh_stride() -> usize { VERTEX_STRIDE }
+
+/// Grow the model of one plant from the staged floats, in the order of `FIELDS` in
+/// tools/plant-rows.mjs, as the plant in place `seed` of assets/plants. It is where
+/// PTR_MODELS, PTR_MODEL_INDICES and the first row of PTR_MODEL_TABLE say, and
+/// `island_count` has its size. Returns 0 or a negative status. One that needs more
+/// room than all plants have together stops the module.
+#[cfg(feature = "preview-api")]
+#[unsafe(no_mangle)]
+pub extern "C" fn preview_plant(length: usize, seed: u32) -> i32 {
+    // SAFETY: as in preview_enemy().
+    let (state, bytes) = unsafe { (&mut *(&raw mut STATE), &*(&raw const STAGE)) };
+    const WORDS: usize = 21;
+    if length != 4 * WORDS {
+        return -1;
+    }
+    let w: [f32; WORDS] = core::array::from_fn(|i| f32::from_le_bytes([0, 1, 2, 3].map(|k| bytes[4 * i + k])));
+    let [blade, height, trunk, shaft, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, least, most, tall, reach, count] = w;
+    let [limbs, cards, vines] = [limbs, cards, vines].map(|n| n as usize);
+    let (range, roots) = ([least, most], [tall, reach, count]);
+    let s = Species { blade, height, trunk, shaft, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, range, roots };
+    state.island.models.alone(&s, seed);
+    0
+}
 
 // Words of a structural record as build.rs writes them: kind, turn, place, size,
 // arguments, layers, flags and target.

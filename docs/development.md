@@ -322,7 +322,7 @@ serve it over HTTP. It does not run when opened as a file.
 - [Editing the sound effects](../assets/sounds/README.md)
 - [Weapon sounds and how to inspect them](adr/0023-weapon-recipes.md)
 - [Editing the level: rooms, connections, fixtures and themes](../assets/maps/README.md)
-- [Previewing materials, weapons, enemies, meshes and maps](wasm-preview.md), with Claude or in Wasm
+- [Previewing materials, weapons, enemies, meshes, plants and maps](wasm-preview.md), with Claude or in Wasm
 - [Fitting a material or a sound to a target](recipe-fitting.md)
 
 ## Layout

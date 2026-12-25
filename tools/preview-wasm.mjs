@@ -78,5 +78,21 @@ export function createPreviewWasm(instance) {
     return {vertices: new Float32Array(wasm.memory.buffer, wasm.preview_map_output(), count * stride).slice(), count, stride};
   }
 
-  return {previewMaterial, previewWeapon, previewEnemy, previewMesh, previewMap};
+  // words: plantWords() of tools/plant-rows.mjs. place: the plant's in the recipes,
+  // which seeds it. Returns the model as src/plant.rs describes it, or nothing if it
+  // needs more room than the game has for all plants. Load the module again then.
+  function previewPlant(words, place, {PTR_MODELS, PTR_MODEL_INDICES, PTR_MODEL_TABLE}) {
+    try {
+      const status = wasm.preview_plant(stage(new Uint8Array(words.buffer)), place);
+      if (status < 0) throw Object.assign(new Error(`plant preview failed with status ${status}`), {status});
+    } catch (error) {
+      if (error instanceof WebAssembly.RuntimeError) return;
+      throw error;
+    }
+    const {buffer} = wasm.memory, [first, count, height, ball, pulse, side, crown] = new Float32Array(buffer, wasm.ptr(PTR_MODEL_TABLE), 7);
+    return {corners: new Float32Array(buffer, wasm.ptr(PTR_MODELS), wasm.island_count(1) * 12).slice(),
+      triangles: new Uint16Array(buffer, wasm.ptr(PTR_MODEL_INDICES) + first * 2, count).slice(), height, ball, pulse, side, crown};
+  }
+
+  return {previewMaterial, previewWeapon, previewEnemy, previewMesh, previewMap, previewPlant};
 }

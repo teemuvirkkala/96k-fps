@@ -198,12 +198,13 @@ impl Models {
     }
 
     /// Grow every species.
+    #[inline(never)]
     pub fn grow(&mut self) {
         (self.nc, self.ni) = (0, 0);
         for (i, s) in SPECIES.iter().enumerate() {
             let (start, foot) = (self.ni, self.nc);
             let (pulse, bare) = self.plant(s, i as u32);
-            self.list(i, start, foot, s.height, pulse, bare);
+            self.list(i, start, foot, s.height, pulse, s.crown, bare);
         }
         // A rock 1 m high: a ball with a rough skin.
         let (start, foot) = (self.ni, self.nc);
@@ -220,17 +221,26 @@ impl Models {
             self.corner([p[0] * r * 1.15, p[1] * r * 0.9, 0.3 + p[2] * r * 0.75], turn * 0.3, up * 0.5, 0.75 + 0.25 * p[2], [0.; 3]);
         }
         self.join(9, 13, true);
-        self.list(SPECIES.len(), start, foot, 1., 0., self.ni);
+        self.list(SPECIES.len(), start, foot, 1., 0., 1., self.ni);
     }
 
-    fn list(&mut self, kind: usize, start: usize, foot: usize, height: f32, pulse: f32, bare: usize) {
+    /// Grow one plant alone, as the one in place `seed` of the recipes, for the previews.
+    #[cfg(feature = "preview-api")]
+    pub fn alone(&mut self, s: &Species, seed: u32) {
+        (self.nc, self.ni) = (0, 0);
+        let (pulse, bare) = self.plant(s, seed);
+        self.list(0, 0, 0, s.height, pulse, s.crown, bare);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn list(&mut self, kind: usize, start: usize, foot: usize, height: f32, pulse: f32, crown: f32, bare: usize) {
         let (mut ball, mut side) = (0., 0.);
         for c in &self.corners[foot..self.nc] {
             let (out, up) = (c[0] * c[0] + c[1] * c[1], c[2] - height / 2.);
             side = mx(side, out);
             ball = mx(ball, out + up * up);
         }
-        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side), SPECIES.get(kind).map_or(1., |s| s.crown), (bare - start) as f32];
+        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side), crown, (bare - start) as f32];
     }
 
     /// Grow one, and return how fast its trunk swings and where its vines start.
