@@ -304,6 +304,8 @@ if (process.argv.includes('--island')) {
 // --lamps: the lists of lamps that Rust gives each room (ADR-0106) against a loop over all
 // of them. Every scene must come out the same both ways, and not without any lamps. One that
 // fails is saved as lamps-<viewport>-<scene>-rooms.png and -all.png; --save keeps every one.
+// The Rust tests prove the lists. This checks what carries them to the screen: the upload and
+// the shaders. --quick draws only a doorway and the room with the most lamps, as CI does.
 if (process.argv.includes('--lamps')) {
   const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8')), save = process.argv.includes('--save');
   await perform(async (page, _, name) => {
@@ -360,6 +362,15 @@ if (process.argv.includes('--lamps')) {
       if (off > .05) { failed = true; console.error(name, scene, `the eye is ${off} m off`); }
       await same(scene);
     };
+    const doorway = ['bay-doorway', 0, -30.3, 0, .1], fork = ['fork', 0, -31.5, 0, .05];
+    const breach = () => page.evaluate(() => (wasm.shoot(100, 2), wasm.shoot(100, 2), play(20)));
+    if (process.argv.includes('--quick')) {
+      await page.evaluate(() => stand([0, -25.5, 0, 0]));
+      await breach();
+      await at(...doorway);
+      await at(...fork);
+      return;
+    }
     // The gun in a doorway, and what is seen through it.
     await at('hall', 0, 7, 0, .05);
     await at('lift-shut', 0, -10.8, 0, .1);
@@ -370,9 +381,9 @@ if (process.argv.includes('--lamps')) {
     await at('lift-from-bay', 0, -16, Math.PI, .2);
     await at('passage', 0, -20.3, 0, .12);
     await at('bay-door', 0, -25.5, 0, 0);
-    await page.evaluate(() => (wasm.shoot(100, 2), wasm.shoot(100, 2), play(20)));
-    await at('bay-doorway', 0, -30.3, 0, .1);
-    await at('fork', 0, -31.5, 0, .05);
+    await breach();
+    await at(...doorway);
+    await at(...fork);
     await at('stairs', -1.5, -33.5, -Math.PI / 2, -.12);
     await at('fork-doorway', 0, -36, 0, .1);
     await at('tunnel', -18, -35, 0, .05, 4);

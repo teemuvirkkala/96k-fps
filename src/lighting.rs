@@ -353,4 +353,4 @@ pub(super) fn bake_fill(fill: &mut Fill, level: &Level) {
 
 #[cfg(test)]
 #[path = "tests/lighting.rs"]
-mod tests;
+pub(super) mod tests;

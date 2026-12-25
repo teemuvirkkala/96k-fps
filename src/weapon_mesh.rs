@@ -26,4 +26,4 @@ pub extern "C" fn weapon_ptr() -> *const f32 {
 
 #[cfg(test)]
 #[path = "tests/weapon_mesh.rs"]
-mod tests;
+pub(crate) mod tests;

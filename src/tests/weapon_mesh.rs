@@ -4,6 +4,14 @@ use std::sync::Mutex;
 // The tests share the scratch buffers.
 static SCRATCH: Mutex<()> = Mutex::new(());
 
+/// Where the vertices of weapon mode `slot` are, in its own axes and units of 10 cm.
+pub(crate) fn places(slot: usize) -> Vec<[f32; 3]> {
+    let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    let n = weapon_generate(slot);
+    // SAFETY: the lock is held.
+    unsafe { (0..n).map(|i| [OUT[i][0], OUT[i][1], OUT[i][2]]).collect() }
+}
+
 // WRC1 numbers: zigzag varints of 1e-5 units below a clear flag bit.
 fn q(out: &mut Vec<u8>, x: f32) {
     let n = (x * 100000.).round() as i32;
