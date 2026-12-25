@@ -41,6 +41,7 @@ mod materials;
 mod math;
 mod mesh;
 mod movement;
+mod music;
 mod part_pack;
 mod ray;
 mod scatter;
@@ -212,6 +213,7 @@ struct State {
     stick: [f32; 2],
     boost: u32, // ticks of the speed boost left
     health: health::Health,
+    tension: music::Tension,
     enemies: enemy::Enemies,
     island: island::Island,
     place: usize, // PLACE_*, see src/airlock.rs
@@ -304,6 +306,7 @@ static mut STATE: State = State {
     stick: [0.; 2],
     boost: 0,
     health: health::Health::NEW,
+    tension: music::Tension::NEW,
     enemies: enemy::Enemies::NEW,
     island: island::Island::NEW,
     place: PLACE_LEVEL,
@@ -339,6 +342,7 @@ impl State {
         s.frame.time = 0.;
         s.boost = 0;
         s.health = health::Health::NEW;
+        s.tension = music::Tension::NEW;
         s.doors = [Door::NEW; DOORS];
         s.near = 0;
         s.place = PLACE_LEVEL;
@@ -979,6 +983,7 @@ impl State {
     /// One tick of the player, the door and the pickups.
     fn step(&mut self) {
         let s = self;
+        s.tension.tick();
         let (event, restart) = s.health.tick();
         s.report(SUIT_EVENTS, event);
         if restart {
@@ -1067,6 +1072,7 @@ impl State {
     /// Add to the changes or events (`slot`) that the next frame reports.
     fn report(&mut self, slot: usize, bits: usize) {
         self.frame.report(slot, bits);
+        self.tension.report(slot, bits);
     }
 }
 
@@ -1125,6 +1131,7 @@ impl State {
         s.frame.values[HEALTH] = s.health.left() as f32;
         s.frame.values[SHIELD] = s.health.shield();
         s.frame.values[DOWN] = sinking;
+        s.frame.values[INTENSITY] = s.tension.level(&s.health) as f32;
         s.hack.draw();
         s.frame.values[PLACE] = s.place as f32;
         s.frame.values[DOOR_ACTION] = if s.at_lock() {

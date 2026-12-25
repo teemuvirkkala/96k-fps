@@ -2,11 +2,20 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.62.1-alpha
+## 0.63.1-alpha
 
 - The level's structural records are packed into short numbers, and Wasm unpacks them one at a time (#333). The level is the same to the byte. In Node, building it takes about 2% longer, 1.81 ms in place of 1.78 ms. Phones are not measured.
 - Stored copies of a detail now cost so little that seeded runs of them ([ADR-0092](docs/adr/0092-scatter-runs.md)) pay from about 120 copies in place of 40. No level has as many.
-- The page shrinks by 2,092 bytes to 92,973.
+- The page shrinks by 2,006 bytes to 93,944.
+
+## 0.63.0-alpha
+
+- The music no longer repeats every 12 seconds. The game writes it as you play, from a scale, chords and a rhythm: 48 seconds of form inside the facility, whose melody changes each time it comes back ([ADR-0105](docs/adr/0105-music-from-styles.md)).
+- The island has music of its own, in another scale and slower. It starts at the next bar when the outer door opens.
+- The music follows the danger. A pulse joins in while the shield is down or your health is low, and a faster one when the crawler hunts you or something hits you. It calms down in two steps of eight seconds.
+- After a pause the music comes back about a second later and goes on where it was, instead of from its beginning.
+- Styles are recipes in [assets/music](assets/music/README.md), and `npm run music` writes them to WAV files. Nobody has listened to the shipped seeds for long yet, and no phone has timed them.
+- The page grows by 885 bytes to 95,950.
 
 ## 0.62.0-alpha
 

@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.62.1-alpha",
+  "version": "0.63.1-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -16,6 +16,7 @@
     "asset-size": "node tools/asset-size.mjs",
     "maps": "node tools/maps.mjs",
     "island": "node tools/island.mjs",
+    "music": "node tools/music.mjs",
     "plan": "node tools/terminal-plan.mjs",
     "test": "npm run test:rust && npm run test:page",
     "test:rust": "cargo test --quiet --locked --lib --target host-tuple",

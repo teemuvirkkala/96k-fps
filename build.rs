@@ -11,6 +11,7 @@ fn main() {
         "maps",
         "mesh",
         "mesh_source",
+        "music_source",
         "scatter",
         "structure",
         "entity",
@@ -65,6 +66,12 @@ fn main() {
         let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
         panic!("map sources:\n{}", lines.join("\n"))
     };
+    println!("cargo:rerun-if-changed=assets/music");
+    let styles = rooms::maps::styles("assets/maps".as_ref(), "assets/maps").unwrap_or_else(|errors| {
+        let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
+        panic!("music sources:\n{}", lines.join("\n"))
+    });
+    std::fs::write(out.join("styles.rs"), styles).unwrap();
     // Each map is then walked on foot with the player's limits and the
     // weapon modes' piercing (#155): unreachable rooms, leaks, obstructions,
     // gates and declared routes fail the build with their source fields.

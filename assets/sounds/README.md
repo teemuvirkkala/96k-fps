@@ -1,6 +1,6 @@
 # Sound effects
 
-[cues.json](cues.json) holds every sound effect but the music, with `version` 1. The build checks
+[cues.json](cues.json) holds every sound effect, with `version` 1. The [music](../music/README.md) is apart. The build checks
 the numbers and [src/audio.rs](../../src/audio.rs) makes the samples from them at the first touch or
 click ([ADR-0101](../../docs/adr/0101-struck-sounds.md)). Edit the file and run `npm run build`.
 `npm run fit -- sound crash --target clank.wav` [searches for numbers](../../docs/recipe-fitting.md)

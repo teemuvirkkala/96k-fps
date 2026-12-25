@@ -23,6 +23,8 @@ npm run serve      # serves dist/ on port 8000
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
+- `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
+  `dist/music/` ([styles](../assets/music/README.md)). Alone it writes what the game plays.
 - [Page size](size.md) tells how to compare two builds. [`npm run compare-level`](#compare-the-level)
   shows what a change did to the level, and [`npm run compare-weapons`](#compare-the-weapons) what it
   did to the weapons.
@@ -375,7 +377,9 @@ src/plant.rs           grows the models of the plants and works out how their li
 src/lighting.rs        baked probe lighting and the choice of lights per frame
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
-src/audio.rs           music and sound effects
+src/audio.rs           sound effects
+src/music.rs           writes and plays the music, and how tense it is
+src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes
 src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors

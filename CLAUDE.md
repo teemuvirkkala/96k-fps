@@ -59,6 +59,7 @@ source file.
 | Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
+| Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
 The names with underscores are tools of the `recipes` MCP server. Run one page test with
