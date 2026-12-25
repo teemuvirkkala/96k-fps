@@ -54,7 +54,7 @@ test('the two room programs share out every material, by the same list', () => {
   const {plain} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
   const [, test, metal] = /if\((F\*\((.*?)\?1\.:-1\.\)<0\.)\)gl_Position=vec4\(2,2,2,1\);/.exec(plain['room.vert']);
   assert.ok(test);
-  const picks = Function('m', `return ${metal}`);
+  const picks = Function('l', `return ${metal}`);
   const finished = Array.from({length: 45}, (_, m) => m).filter((m) => picks(m));
   assert.deepEqual(finished, [2, 3, 6, 8]);
   assert.match(plain['room.frag'], /#define METAL true\n/);

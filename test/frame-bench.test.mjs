@@ -3,8 +3,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {HEALTH, ISLAND_RUNS, REACH, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {FORK, ISLAND_RUNS, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
 import {layout} from './frame.mjs';
+import {lampSizes, readLamps} from '../tools/lamps.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const {plain, small} = JSON.parse(read('target/shaders.json'));
@@ -57,27 +58,22 @@ test('each place has its own normal runs', () => {
   ]);
 });
 
-test('the second place is the health pickup, unhurt, and REACH holds the slots of its lamps', () => {
+test('the second place has the most lamps in its list, and they stay as they are', () => {
   const {exports: e} = new WebAssembly.Instance(new WebAssembly.Module(read('dist/game.wasm')));
-  const count = e.init(256), f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME));
-  stand(e, HEALTH);
-  // The level decides how many clip boxes a slot has, and so how long it is.
-  const lamps = layout.FRAME_LIGHTS_LEN / 8, stride = 4 * /uniform vec4 O\[(\d+)\]/.exec(plain['room.frag'])[1] / lamps;
-  const slots = () => Array.from({length: lamps}, (_, i) => f[layout.FRAME_CLIP_START + i * stride + 11]);
-  const first = slots();
+  const count = e.init(256), f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME)), sizes = lampSizes();
+  stand(e, FORK);
+  const {lists} = readLamps(new Uint32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words), sizes);
+  assert.equal(lists[f[layout.ROOM]].length, Math.max(...lists.map((list) => list.length)));
   // The page's clock starts after all that, and ten seconds change nothing.
   for (let now = 700; now < 10700; now += 21) {
     e.frame(now, 2);
-    assert.deepEqual(slots(), first);
+    assert.ok(!(f[layout.WORLD_CHANGES] & layout.ROOM_RELIT));
   }
-  const [x, y, z] = f.slice(layout.FRAME_EYE_START), [px, py, pz] = HEALTH.feet;
+  const [x, y, z] = f.slice(layout.FRAME_EYE_START), [px, py, pz] = FORK.feet;
   assert.ok(Math.hypot(x - px, z + py, y - 1.65 - pz) < .01, `the eye is at ${x}, ${y}, ${z}`);
   assert.deepEqual([f[layout.HEALTH], e.mesh_count()], [100, count]);
-  // It looks up and to the left, down render -z, as the lamps in view were counted.
-  const [ahead, up, back] = [3, 7, 11].map((k) => f[layout.FRAME_VIEW_START + k]);
-  assert.ok(Math.abs(Math.atan2(ahead, -back) + .75) < .01 && Math.abs(Math.asin(up) - .2) < .01, `it looks along ${ahead}, ${up}, ${back}`);
-  // Lamps 23 and 28 (test/lights.test.mjs) hang in that room or shine into it.
-  assert.deepEqual(first.flatMap((light, i) => [23, 28].includes(light) ? [i] : []), first.flatMap((_, i) => REACH >> i & 1 ? [i] : []), `slots hold ${first}`);
+  // It looks ahead into the hall, down render -z.
+  assert.ok(f[layout.FRAME_VIEW_START + 11] < -.99);
 });
 
 test('long frames are counted and traced to an upload', () => {

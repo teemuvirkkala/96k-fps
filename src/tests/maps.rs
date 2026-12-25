@@ -730,11 +730,6 @@ fn the_terminal_is_dressed_throughout() {
     }
     assert_eq!(colours("vault"), [orange, cyan]);
     assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [lights::colour([8, 84, 150])]));
-    // What a phone shades in any one room.
-    for h in 0..c.hosts.len() {
-        let reach = || c.lights.iter().filter(move |l| l.cover >> h & 1 != 0);
-        assert!(reach().count() <= lights::HOST_LIGHTS && reach().filter(|l| l.shadow).count() <= lights::HOST_SHADOWS, "{}", c.host_name(h));
-    }
     // Only the ribs, against the walls, join the collision.
     assert!(c.placements.iter().filter(|p| c.host_name(p.host).starts_with("terminal")).all(|p| p.solid == (p.fixture == "rib")));
 }
@@ -782,6 +777,51 @@ fn placements_turn_and_move_with_their_host() {
     turns_with_its_host(&c, c.map("crossing").unwrap());
     let (c, src) = dressed(FRAMES);
     turns_with_its_host(&c, &src);
+}
+
+// The lists that the page lights each room by (ADR-0105). The level's baked room
+// cannot turn, so its hosts and lights do.
+#[test]
+fn a_turned_level_has_the_same_lamps_in_each_room() {
+    let c = catalog();
+    let base = crate::rooms::hosted(&c.resolve(c.map("level").unwrap()).unwrap());
+    let lists = |map: &crate::rooms::lamps::Map| {
+        let t = crate::rooms::lamps::table(map);
+        (0..map.hosts.len()).map(|h| t.list(h)).collect::<Vec<_>>()
+    };
+    let expected = lists(&base);
+    assert!(expected.iter().filter(|&&l| l != 0).count() > 15);
+    for turn in 1..4 {
+        let mut map = base.clone();
+        for h in &mut map.hosts {
+            let v = h.volume;
+            let ([a, b], [c, d]) = (graph::rotate([v[0], v[1]], turn), graph::rotate([v[3], v[4]], turn));
+            h.volume = [a.min(c), b.min(d), v[2], a.max(c), b.max(d), v[5]];
+        }
+        for l in &mut map.lights {
+            let [x, y] = graph::rotate([l.at[0], l.at[1]], turn);
+            l.at = [x, y, l.at[2]];
+        }
+        assert_eq!(lists(&map), expected, "turn {turn}");
+    }
+}
+
+// More than a phone shaded before: a warning, and every one is in the list.
+#[test]
+fn eight_lamps_in_a_room_build_with_a_warning() {
+    let item = "\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"";
+    let (from, to) = (format!("\"count\":2,{item}"), format!("\"count\":8,{}", item.replace("600", "90")));
+    let maps = build(&[("themes/cargo.json", &from, &to)]).unwrap_or_else(|e| panic!("{e:#?}"));
+    let c = maps.iter().find(|c| c.graph.id == "depot").unwrap();
+    let h = host(c, "cargo");
+    let t = crate::rooms::lamps::table(&crate::rooms::hosted(c));
+    let own = (0..t.lights.len()).filter(|&i| t.lights[i].host as usize == h).fold(0u64, |m, i| m | 1 << i);
+    assert_eq!((own.count_ones(), t.list(h) & own), (8, own));
+    // The page's unpacker gives each a shadow map of its own.
+    let layers: Vec<_> = (0..64).filter(|i| own >> i & 1 != 0).map(|i| t.layer(i)).collect();
+    assert!(!t.pack().is_empty() && layers.iter().all(|&l| l >= 0) && layers.windows(2).all(|w| w[0] < w[1]), "{layers:?}");
+    let n = t.list(h).count_ones();
+    assert!(c.listing().contains(&format!("\nLAMPS   cargo  lamps={n}  shadow maps={n}\nWARNING cargo: {n} lamps shine in it")), "{}", c.listing());
 }
 
 fn turns_with_its_host(c: &Catalog, src: &MapSource) {
@@ -1384,11 +1424,7 @@ fn stacked_corridors_do_not_share_light() {
     let probe = [0, 0, 400 + lights::PROBE_HEIGHT];
     assert!(lights::direct(&leaky, high, probe)[0] > 0.5);
     assert_eq!(lights::direct(&amber, high, probe), [0.; 3]);
-    // The phone limits hold everywhere.
-    for h in 0..c.hosts.len() {
-        let reach: Vec<_> = c.lights.iter().filter(|l| l.cover >> h & 1 != 0).collect();
-        assert!(reach.len() <= HOST_LIGHTS && reach.iter().filter(|l| l.shadow).count() <= HOST_SHADOWS);
-    }
+    assert!(!c.listing().contains("WARNING"));
     assert!(c.listing().contains("LEVEL   1  z=400"));
 }
 
@@ -1598,12 +1634,6 @@ fn diagnose_themes_and_fixtures() {
         "maps/themes/maintenance.json: items[0].item: `strip` at [0, -1050, 290] blocks the corridor's end in corridor `s.n` → `n.s` (maps/crossing.json: connections[1][2].theme)",
     );
     check(&[theme("{\"op\":\"scatter\",\"count\":2", "{\"op\":\"scatter\",\"count\":12")], "items[3]: copy");
-    // Phone limits: seven floods would reach the hall.
-    check(&[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":7,\"offset\":[0,100,0],\n     \"item\":{\"op\":\"light\"")], "maps/depot.json: room `cargo` is reached by 7 lights; phones shade at most 6");
-    check(
-        &[theme("\"count\":2,\"offset\":[0,600,0],\n     \"item\":{\"op\":\"light\"", "\"count\":6,\"offset\":[0,120,0],\n     \"item\":{\"op\":\"light\"")],
-        "room `cargo` is reached by 6 shadow-casting lights; phones keep at most 5 shadow maps",
-    );
 }
 
 /// What the runtime makes of the packed form of `c`.

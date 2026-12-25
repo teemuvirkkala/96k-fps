@@ -65,14 +65,14 @@ for (const [file, data] of Object.entries(weaponFiles)) {
     throw new Error('Stale weapon output ' + file);
 }
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
-const lights = layout.FRAME_LIGHTS_LEN / 8;
 const plantKinds = readPlants(JSON.parse(readFileSync(at('assets/plants/plants.json'), 'utf8'))), pictures = picturesOf(plantKinds);
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
 // The most lights in a level, and the terminal's probe grid (src/lamps.rs).
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
-const lamps = constant('MAX_LIGHTS'), island = constant('ISLAND'), exit = constant('EXIT');
+const lamps = constant('MAX_LIGHTS'), boxes = constant('CLIP_BOXES'), hosts = constant('MAX_HOSTS');
+const lampRows = 2 + 3 * boxes, island = constant('ISLAND'), exit = constant('EXIT');
 const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
 // Each floor's probes take over over the last metre below it.
 const fillLevel = fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, P.y)`).join(' + ') || '0.';
@@ -84,8 +84,9 @@ const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), pro
 const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
 const shaderConstants = {
   ...gun,
-  LIGHT_COUNT: String(lights), LIGHT_ROWS: String(2 * lights), LAMP_COUNT: String(lamps),
-  CLIP_ROWS: String(layout.FRAME_CLIP_LEN / 4), CLIP_BOXES: String(layout.FRAME_CLIP_LEN / 12 / lights),
+  // The uniform buffer of src/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
+  LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
+  LAMP_WORDS: String(Math.ceil(lamps / 32)),
   FILL_LEVEL: fillLevel, FILL_SIZE: vec(fillSize), FILL_AT: vec(constant('FILL_AT').map((v) => v / 100)),
   TERMINAL_START_Z: terminalStart, BAY_DEPTH: float(depth),
   PROBE_AT: vec(probeAt), PROBE_STEP: vec(probeStep),
@@ -102,6 +103,11 @@ const shaderConstants = {
   LIFT_TOP: float(liftAt[1] + .001), LIFT_AT: vec([liftAt[0], liftAt[2]]), LIFT_HALF: vec(liftHalf.map(v => v + .001)),
 };
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
+// For tools/lamps.mjs.
+const lampSizes = {count: lamps, stride: 4 * lampRows, hosts, shadows: constant('SHADOW_COUNT'), words: 4 * (lampRows * lamps + hosts)};
+writeFileSync(at('target/lamps.json'), JSON.stringify(lampSizes) + '\n');
+// What every WebGL2 device takes in one uniform block.
+if (lampSizes.words * 4 > 16384) throw Error(`the lamps take ${lampSizes.words * 4} bytes of at most 16384`);
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   ...OPTIMIZE, ...STRIP,
   at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', at(output + 'game.wasm'),
@@ -163,10 +169,11 @@ const options = {
     KINDS: String(plantKinds.length + 1),
     FLOOR: String(pictures - 1),
     PICTURES: String(pictures),
-    LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
+    LAMP_STRIDE: String(lampSizes.stride),
+    LAMP_BUFFER: String(lampSizes.words),
+    SHADOW_COUNT: String(lampSizes.shadows),
     ENEMY_PARTS: String(constant('ENEMY_PARTS')),
-    CLIP_STRIDE: String(layout.FRAME_CLIP_LEN / lights),
     FILL_SIZE: JSON.stringify(fillSize),
     DIAGNOSTICS: JSON.stringify(diagnostics),
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),

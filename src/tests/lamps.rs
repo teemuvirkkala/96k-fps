@@ -43,7 +43,7 @@ fn level(more: Map) -> Map {
 // The shader's weight at a point.
 fn weight(c: &[Clip], p: [i32; 3]) -> f32 {
     let one = |c: &Clip| {
-        let rows = c.rows(false, 0);
+        let rows = c.rows(-1);
         let (x, z) = (p[0] as f32 / 100., -p[1] as f32 / 100.);
         let w = [x, z, -x, -z].iter().enumerate().map(|(k, v)| (v * rows[k] + rows[k + 4]).clamp(0., 1.)).product::<f32>();
         if p[2] < c.floor - light_pack::WALL.0 { 0. } else { w }
@@ -94,11 +94,14 @@ fn a_light_fades_past_a_doorway_and_stops_at_a_wall() {
     assert_eq!([at(400), at(450), at(500), at(0), at(-10), at(-15)], [100., 50., 0., 100., 100., 0.]);
 }
 
+// Each of the map's lamps shines a metre into the bay, and the bay's own into
+// the room: both sides of a doorway hold what lights them.
 #[test]
-#[should_panic(expected = "level `test`: 7 lights reach host 1; the page shades 6")]
-fn more_lights_than_slots_fail_the_build() {
-    // The bay takes the corridor's two near lamps, its own and four of the map's.
-    table(&level(room((0..4).map(|k| light([100 * k, 2500, 400], 0, 1)).collect(), vec![false; 4])));
+fn a_list_holds_the_lamps_that_fade_past_a_doorway() {
+    let t = table(&level(room((0..4).map(|k| light([100 * k - 150, 2500, 400], 0, 1)).collect(), vec![false; 4])));
+    assert_eq!(t.lights[5].cover, 0b110, "it opens onto the bay");
+    assert_eq!([0, 1, 2].map(|h| t.list(h)), [0b11111, 0b111110011, 0b111110000]);
+    assert_eq!([0, 4, 8].map(|i| t.layer(i)), [0, 4, 8]);
 }
 
 fn room(lights: Vec<Light>, breakable: Vec<bool>) -> Map {

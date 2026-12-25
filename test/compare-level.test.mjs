@@ -14,6 +14,8 @@ import {layout} from './frame.mjs';
 const wasm = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
 const vertices = wasm.init();
 const mesh = new Float32Array(wasm.memory.buffer, wasm.ptr(layout.PTR_VERTICES), 9 * vertices).slice();
+// Without the rooms that each triangle faces, which the comparison leaves out.
+for (let i = 8; i < mesh.length; i += 9) mesh[i] %= layout.LAYER_SPAN;
 const level = (triangles, more = {}) => ({page: 1, budget: {}, items: {}, grids: {}, triangles, ...more});
 const report = (now, more) => reportLevels(level(mesh), level(now, more), ['old', 'new']);
 const same = 'level: same mesh as old';

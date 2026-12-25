@@ -413,11 +413,11 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    panel faces down, so one 2D map per light, not a cube map. *Done in 0.2.0-alpha for the
    four lights; since 0.2.2-alpha drawn only when the scene changes
    ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).* Since 0.37.0-alpha every light of the
-   level is in one table, and Rust picks the six near the player, each with its own shadow map
-   ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.54.1-alpha a lamp of the player's own
-   room gives way when it is behind them and one ahead adds more to the view
-   ([the rule](../../src/lighting.rs)). Still to do: once objects move, cache the static depth and redraw
-   only the moving objects.
+   level is in one table ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.63.0-alpha each room has
+   a list of the lamps that shine in it, worked out at load, and each lamp that casts shadows its own
+   shadow map ([ADR-0105](../adr/0105-lamps-per-room.md)). So a room may hold any number of lamps, and
+   none switches on or off as the player walks. Not timed on a phone. Still to do: once objects move,
+   cache the static depth and redraw only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls

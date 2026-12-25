@@ -16,8 +16,9 @@
 //! - clip boxes in the lights' order: bounds 4 × i16; floor i16; flags u8 (one
 //!   bit per open side, then LAST for the last box of its light)
 //!
-//! What follows from these is worked out here: the hosts a light reaches, the
-//! hosts within two doorways, and the clip rows the shader takes.
+//! What follows from these is worked out here: the hosts a light reaches, and
+//! the uniform buffer that the shaders read (src/shaders/lamps.glsl), with the
+//! list of lamps of each host.
 #![allow(dead_code)]
 use super::lights::{distance2, Host, Light};
 
@@ -42,50 +43,82 @@ pub struct Clip {
     pub open: [bool; 4],
 }
 
-/// A clip box as light.glsl takes it: scale, offset, then (floor, casts
-/// shadows, broken, light). The frame fills in `broken`.
+/// A clip box as light.glsl takes it: scale, offset, then (floor, layer of the
+/// light's shadow map or -1, broken, 0). The game fills in `broken`.
 pub type Rows = [f32; 12];
+/// Where `broken` is in the first box.
+pub const BROKEN: usize = 10;
+
+/// A light as the shaders take it.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Row<const B: usize> {
+    /// Render metres and the radius.
+    pub at: [f32; 4],
+    /// Linear colour and live power, which the game fills in.
+    pub colour: [f32; 4],
+    /// A light with fewer boxes repeats its last one.
+    pub clips: [Rows; B],
+}
+
+/// The uniform buffer, in the std140 layout of src/shaders/lamps.glsl.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Buffer<const H: usize, const L: usize, const B: usize> {
+    pub lamps: [Row<B>; L],
+    /// Per host, a bit for each light that shines on anything in it, and padding.
+    pub lists: [[u64; 2]; H],
+}
+
+/// What WebGL2 lets a uniform buffer hold on every device.
+pub const BUFFER: usize = 16384;
 
 impl Clip {
     /// Rows for light.glsl, in render metres: `clamp(vec4(P.xz, -P.xz) * r[0]
     /// + r[1], 0, 1)` is 1 inside each bound and 0 past its margin.
-    pub fn rows(&self, shadow: bool, light: usize) -> Rows {
-        let mut rows = tail(self.floor, shadow, light);
+    pub fn rows(&self, layer: i32) -> Rows {
+        let mut rows = [0., 0., 0., 0., 0., 0., 0., 0., self.floor as f32 / 100., layer as f32, 0., 0.];
         for side in 0..4 {
-            bound(&mut rows, side, self.bounds[side], self.open[side]);
+            let (margin, fade) = if self.open[side] { (0., SPILL as f32 / 100.) } else { (WALL.0 as f32 / 100., WALL.1 as f32 / 100.) };
+            let at = self.bounds[side] as f32 / 100.;
+            // Render z is -y, so the low z bound is y1: x0, y1, x1, y0.
+            let k = (4 - side) % 4;
+            rows[k] = 1. / fade;
+            rows[k + 4] = 1. + (if side < 2 { -at } else { at } + margin) / fade;
         }
         rows
     }
-}
 
-fn tail(floor: i32, shadow: bool, light: usize) -> Rows {
-    [0., 0., 0., 0., 0., 0., 0., 0., floor as f32 / 100., shadow as u8 as f32, 0., light as f32]
-}
-
-/// Write one side's bound, `at` cm, to its column of the rows.
-fn bound(rows: &mut Rows, side: usize, at: i32, open: bool) {
-    let (margin, fade) = if open { (0., SPILL as f32 / 100.) } else { (WALL.0 as f32 / 100., WALL.1 as f32 / 100.) };
-    let at = at as f32 / 100.;
-    // Render z is -y, so the low z bound is y1: x0, y1, x1, y0.
-    let k = (4 - side) % 4;
-    rows[k] = 1. / fade;
-    rows[k + 4] = 1. + (if side < 2 { -at } else { at } + margin) / fade;
+    /// Whether light `l` shines on anything in the volume `v`, in this box or
+    /// where it fades past it. No light goes up from a lamp.
+    pub fn reaches(&self, l: &Light, v: &[i32; 6]) -> bool {
+        let mut v = *v;
+        for side in 0..4 {
+            let margin = if self.open[side] { SPILL } else { WALL.0 + WALL.1 };
+            let at = self.bounds[side];
+            if side < 2 {
+                v[side] = v[side].max(at - margin);
+            } else {
+                v[side + 1] = v[side + 1].min(at + margin);
+            }
+        }
+        v[2] = v[2].max(self.floor - WALL.0);
+        v[5] = v[5].min(l.at[2]);
+        (0..3).all(|k| v[k] < v[k + 3]) && distance2(l.at, &v) < (l.radius as i64).pow(2)
+    }
 }
 
 /// An unpacked level in arrays that hold up to `H` hosts, `L` lights and `B`
 /// clip boxes per light. Zeroed, it is empty: a light of zeros reaches no host.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Level<const H: usize, const L: usize, const B: usize> {
-    host: [Host; H],
+    pub host: [Host; H],
     hosts: usize,
-    /// Hosts within two doorways of each host, itself included, as a mask.
-    pub near: [u64; H],
     pub lights: [Light; L],
     count: usize,
     /// The first lights are mesh targets; those that never break follow them.
     breakable: usize,
-    /// A light with fewer boxes repeats its last one.
-    pub clips: [[Rows; B]; L],
+    pub buffer: Buffer<H, L, B>,
 }
 
 /// The 16-bit word at `at`. Kept out of line: the unpacker calls it a lot.
@@ -108,11 +141,10 @@ impl<const H: usize, const L: usize, const B: usize> Level<H, L, B> {
     pub const EMPTY: Self = Level {
         host: [Host { volume: [0; 6], level: 0 }; H],
         hosts: 0,
-        near: [0; H],
         lights: [Light { at: [0; 3], colour: [0; 3], intensity: 0, radius: 0, shadow: false, flicker: false, host: 0, cover: 0 }; L],
         count: 0,
         breakable: 0,
-        clips: [[[0.; 12]; B]; L],
+        buffer: Buffer { lamps: [Row { at: [0.; 4], colour: [0.; 4], clips: [[0.; 12]; B] }; L], lists: [[0; 2]; H] },
     };
 
     pub fn hosts(&self) -> &[Host] {
@@ -141,14 +173,16 @@ impl<const H: usize, const L: usize, const B: usize> Level<H, L, B> {
         let bytes = radii + 4 * lights;
         let bounds = bytes + 3 * lights;
         let doorways = &data[doorways..colours];
-        for (h, (host, near)) in self.host.iter_mut().zip(&mut self.near).enumerate().take(hosts) {
+        for (h, host) in self.host.iter_mut().enumerate().take(hosts) {
             for (k, v) in host.volume.iter_mut().enumerate() {
                 *v = cm(data, volumes + 12 * h + 2 * k);
             }
             host.level = data[levels + h];
-            *near = step(doorways, step(doorways, 1 << h));
         }
-        for (i, l) in self.lights.iter_mut().enumerate().take(lights) {
+        // The clip box to read next, and the shadow maps given out.
+        let mut next = 0;
+        let mut maps = 0;
+        for (i, (l, row)) in self.lights.iter_mut().zip(&mut self.buffer.lamps).enumerate().take(lights) {
             for k in 0..3 {
                 l.at[k] = cm(data, places + 6 * i + 2 * k);
                 l.colour[k] = cm(data, colours + 6 * count(bytes + i) + 2 * k) as u16;
@@ -167,20 +201,28 @@ impl<const H: usize, const L: usize, const B: usize> Level<H, L, B> {
                     l.cover |= 1 << h;
                 }
             }
-        }
-        let (mut light, mut first) = (0, 0);
-        for i in 0..boxes {
-            let flags = data[bounds + 10 * boxes + i];
-            let mut rows = tail(cm(data, bounds + 8 * boxes + 2 * i), self.lights[light].shadow, light);
-            for side in 0..4 {
-                bound(&mut rows, side, cm(data, bounds + 8 * i + 2 * side), flags >> side & 1 != 0);
-            }
-            // The light's next box, if any, takes over from here on.
-            self.clips[light][first..].fill(rows);
-            first += 1;
-            if flags & LAST != 0 {
-                light += 1;
-                first = 0;
+            let [x, y, z] = l.at.map(|v| v as f32 / 100.);
+            row.at = [x, z, -y, l.radius as f32 / 100.];
+            row.colour[..3].copy_from_slice(&l.tint());
+            // Each light that casts shadows has a map of its own.
+            let layer = if l.shadow { maps } else { -1 };
+            maps += l.shadow as i32;
+            for first in 0.. {
+                let flags = data[bounds + 10 * boxes + next];
+                let clip = Clip {
+                    bounds: [0, 1, 2, 3].map(|side| cm(data, bounds + 8 * next + 2 * side)),
+                    floor: cm(data, bounds + 8 * boxes + 2 * next),
+                    open: [0, 1, 2, 3].map(|side| flags >> side & 1 != 0),
+                };
+                next += 1;
+                // The light's next box, if any, takes over from here on.
+                row.clips[first..].fill(clip.rows(layer));
+                for (host, list) in self.host.iter().zip(&mut self.buffer.lists).take(hosts) {
+                    list[0] |= (clip.reaches(l, &host.volume) as u64) << i;
+                }
+                if flags & LAST != 0 {
+                    break;
+                }
             }
         }
     }

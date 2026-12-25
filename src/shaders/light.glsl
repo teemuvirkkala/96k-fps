@@ -13,15 +13,13 @@
 // level pays for daylight. REFLECT is true for a third set, used while the
 // Reflections setting is on (reflections.js).
 #include tone.glsl
+#include lamps.glsl
 precision highp sampler2DArrayShadow;
 precision mediump sampler3D;
-uniform sampler2DArrayShadow S;  // depth from each light (shadow.vert)
+uniform sampler2DArrayShadow S;  // depth from each lamp that casts shadows (shadow.vert)
 uniform sampler3D I;       // bounce light: PROBE_X x PROBE_Y x PROBE_Z probes, red, green and blue side by side along x
 uniform sampler3D probes;  // the terminal's bounce light: columns, rows and floor levels (lighting.rs)
-uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, live power)
-// Per light, CLIP_BOXES boxes it may shine in: scale and offset of the weight
-// inside each side, then (floor, casts shadows, lamp broken, light index).
-uniform vec4 O[CLIP_ROWS];
+flat in highp uvec2 list;  // the lamps that shine here, a bit for each (lamps.glsl)
 uniform mediump samplerCube cube;  // the player's room without its lamps, whose highlights panels() adds
 uniform vec4 room[3];  // the box it fills: (low corner, strength), high corner, where the cube was drawn from
 uniform mediump vec2 open;  // of the sun and the sky, the share at the eye (island.js)
@@ -29,7 +27,7 @@ uniform mediump vec2 open;  // of the sun and the sky, the share at the eye (isl
 mediump float outside(float z) { return smoothstep(-(EXIT_Z) - .1, -(EXIT_Z) + .1, -z); }
 mediump vec3 cd, f0, R;  // diffuse colour, face-on reflectance, reflected eye direction
 mediump float nv, ar;    // n.v and the squared roughness after anti-aliasing
-int panel = -1;  // the panel within 1 m of P, set by panels()
+highp int panel = -1;  // the first row of the lamp within 1 m of P, set by panels()
 
 // Metallic-roughness PBR for albedo a, metalness m and perceptual roughness r.
 // Light colours include the factor pi, so diffuse is just the albedo.
@@ -81,12 +79,14 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
   return cd * max(up * sh, 0.) + (f0 * g.x + g.y) * mirror;
 }
 
-// Direct light from every panel at its live power, with shadows.
+// Direct light from the panels in list at their live power, with shadows.
 mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
   mediump vec3 c = vec3(0), N = n, V = v;
-  for (int i = 0; i < LIGHT_COUNT; i++) {
+  // From the lowest bit up. A float's exponent is the number of its highest bit.
+  for (int w = 0; w < LAMP_WORDS; w++) for (highp uint b = list[w]; b != 0u; b &= b - 1u) {
+    highp int i = (32 * w + (floatBitsToInt(float(b & -b)) >> 23) - 127) * LAMP_ROWS;
     vec3 l = L[i].xyz - P;
-    mediump vec4 light = L[i + LIGHT_COUNT];
+    mediump vec4 light = L[i + 1];
     float far = length(l);
     mediump vec3 u = l / far;
     mediump float d = far, s = d / L[i].w, nl = max(dot(N, u), 0.);
@@ -102,20 +102,20 @@ mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
     // Stay in the rooms the light reaches (lamps.rs), also without shadows.
     mediump float inside = 0.;
     for (int j = 0; j < CLIP_BOXES; j++) {
-      int k = (i * CLIP_BOXES + j) * 3;
-      mediump vec4 b = clamp(vec4(P.xz, -P.xz) * O[k] + O[k + 1], 0., 1.);
-      inside = max(inside, b.x * b.y * b.z * b.w * step(O[k + 2].x - .1, P.y));
+      highp int k = i + 2 + 3 * j;
+      mediump vec4 e = clamp(vec4(P.xz, -P.xz) * L[k] + L[k + 1], 0., 1.);
+      inside = max(inside, e.x * e.y * e.z * e.w * step(L[k + 2].x - .1, P.y));
     }
     f *= inside;
     if (f <= 0.) continue;
     // Shadow: project like shadow.vert and compare depths. Four bilinear
-    // comparisons 3 texels apart soften the edge. A point too high for the
+    // comparisons 1.5 texels apart soften the edge. A point too high for the
     // map's angle is as far out as one lower down on its edge: test that one.
-    if (O[i * CLIP_BOXES * 3 + 2].y > 0.) {
+    if (L[i + 4].y >= 0.) {
       float q = max(l.y, max(abs(l.x), abs(l.z)) / 3.9);
       mediump float sh = 0.;
       for (int j = 0; j < 4; j++)
-        sh += texture(S, vec4(-l.xz / q / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, i, 1. - .1 / q));
+        sh += texture(S, vec4(-l.xz / q / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, L[i + 4].y, 1. - .1 / q));
       f *= sh * .25;
     }
     // The panel is a 1.2 x 0.6 m diffuser, not a point. Highlight towards the

@@ -5,7 +5,7 @@ import {drive, place, sealIn, solve} from '../../tools/drive.mjs';
 // Shader edits name the readable shaders the build makes (target/shaders.json).
 // frame-bench.test.mjs fails when a shader changes and an edit no longer fits.
 const LIT = ['room.frag', 'gun.frag'];
-const LAMPS = /for\(int i=0;i<\d+;i\+\+\)(?=\{vec3 l=L\[i\])/;
+const NO_LAMPS = [LIT, /int w=0;w<\d+/, 'int w=0;w<0'], NO_SHADOWS = [LIT, 'f*=sh*.25;', ''];
 // The finish and the filter without their code. Everywhere gives the program for
 // the other surfaces the finish's code too, behind a test that no pixel passes,
 // which the compiler cannot know: what the second program saves (#293).
@@ -16,19 +16,9 @@ const NO_FINISH = finish('false'), FINISH_EVERYWHERE = finish('METAL||layer<0.')
 const OTHERS_IN_METAL = ['bool side=!METAL&&', 'if(!METAL&&dot(', 'if(!METAL&&M==4.', 'if(!METAL&&M>=9.', 'if(!METAL&&fracture']
   .map((test) => [['room.frag'], test, test.replace('!METAL&&', '')]);
 
-// The second place to stand, where few lamps reach (#313): in front of the health
-// pickup. feet are gameplay metres, look radians to the right and down.
-export const HEALTH = {name: 'Health', feet: [-17.6, 57, 4], look: [-.75, -.2]};
-// The slots of the lamps that reach that room, one bit each. Every other lamp is
-// skipped by a mask that comes with the surface. Its value hangs on the door's
-// height, so the compiler cannot know it and drop the loop.
-export const REACH = 0b000011;
-const ONLY_REACHING = [
-  [['room.vert'], 'flat out float M;', 'flat out float M;flat out int near;'],
-  [['room.vert'], 'void main(){', `void main(){near=H<0.?63:${REACH};`],
-  [['room.frag'], 'flat in float M;', 'flat in float M;flat in int near;'],
-  [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
-];
+// The second place to stand, where the most lamps shine in one room. feet are
+// gameplay metres, look radians to the right and down.
+export const FORK = {name: 'Fork', feet: [0, 33.5, 0], look: [0, 0]};
 
 const NO_FXAA = [[['post.frag'], /c=fxaa\(.*?,size\);/, 'c=a.rgb;']];
 
@@ -64,9 +54,8 @@ export const RUNS = [
   {name: 'FXAA', edits: NO_FXAA},
   {name: 'FXAA and 4x multisampling', samples: 0, edits: NO_FXAA},
   {name: '2 of the 4 samples', samples: 2},
-  {name: 'Shadow lookups', edits: [[LIT, 'f*=sh*.25;', '']]},
-  {name: 'Lamps 5 and 6, behind the door', edits: [[LIT, LAMPS, 'for(int i=0;i<4;i++)']]},
-  {name: 'All lamps', edits: [[LIT, LAMPS, 'for(int i=0;i<0;i++)']]},
+  {name: 'Shadow lookups', edits: [NO_SHADOWS]},
+  {name: 'All lamps', edits: [NO_LAMPS]},
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
   {name: 'Fine metal finish', edits: [NO_FINISH]},
   {name: 'Hidden metal streaks, scratches', edits: NO_HIDDEN_MARKS},
@@ -83,8 +72,8 @@ export const RUNS = [
   {name: 'Reflections added', mirror: true},
   {name: 'Flashlight added', light: true},
   {name: 'Half of the pixels', pixels: .5},
-  // The game does not do this yet: a minus is what it would save.
-  {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
+  {name: 'Shadow lookups', at: FORK, edits: [NO_SHADOWS]},
+  {name: 'All lamps', at: FORK, edits: [NO_LAMPS]},
 ];
 
 // Not left out but added, so a plus is what they cost. Frames last whole refreshes,
@@ -118,8 +107,7 @@ export const schedule = (runs) => byPlace(runs).flatMap((here) => {
   return [normal, ...here.flatMap((run, i) => i % 4 == 3 || i == here.length - 1 ? [run, normal] : [run])];
 });
 
-// Puts the player at a place, before the first frame, and lets the lamps there
-// fade in. raw holds a new game's exports by their readable names. All of it
+// Puts the player at a place, before the first frame. raw holds a new game's exports by their readable names. All of it
 // happens before the page's own clock starts at 0, so that no frame waits for it.
 // An outside place lies past the airlock, whose door opens once the page has the island.
 export function stand(raw, {feet, look, outside}) {

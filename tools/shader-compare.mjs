@@ -16,6 +16,7 @@ import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {server} from './serve.mjs';
 import {install, layout} from './capture.mjs';
+import {lampSizes} from './lamps.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const out = new URL('../dist/shots/shaders/', import.meta.url).pathname;
@@ -78,14 +79,9 @@ function shim({plain, small, want}) {
   }
   // Frames nobody compares need no picture of the room, which is most of the
   // time on software WebGL. Shadow maps persist, so they are always drawn.
-  const {drawArrays, viewport} = proto;
-  let width = 0;
-  proto.viewport = function (x, y, w, h) {
-    if (this.canvas == document.querySelector('canvas')) width = w;
-    viewport.call(this, x, y, w, h);
-  };
+  const {drawArrays} = proto;
   proto.drawArrays = function (...args) {
-    if (!compare.skip || this.canvas != document.querySelector('canvas') || width == 1024) forced(this, () => drawArrays.apply(this, args));
+    if (!compare.skip || this.canvas != document.querySelector('canvas') || this.getParameter(this.CURRENT_PROGRAM) == programs['shadow.vert']) forced(this, () => drawArrays.apply(this, args));
   };
   const hash = async (bytes) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('');
   window.compare = {
@@ -215,7 +211,6 @@ async function play(shaders, want, keep) {
   return frames;
 }
 
-const CLIP_ROWS = layout.FRAME_CLIP_LEN / layout.FRAME_LIGHTS_LEN * 2;
 // [x, z, yaw, pitch, feet], and uniforms to force.
 const cameras = {
   corridor: [[0, 10, 0, 0]], floor: [[0, 10, 0, -.47]], cargo: [[-3.4, 7.72, 0, 0]], wall: [[5.5, 2, Math.PI / 2, 0]],
@@ -223,8 +218,8 @@ const cameras = {
   stores: [[.9, -26.6, -.42, .16]], return: [[-.5, -29, Math.PI, .1]], hall: [[0, -40, 0, .05]], upper: [[-18, -35, 0, .05, 4]],
   vault: [[0, -61, 0, .05]],
   flashlight: [[0, 6, 0, -.3], {'uniform3f Y': [0, -.2955, -.9553]}],
-  // The first clip box of each light slot also says that its lamp is broken.
-  broken: [[0, 8, 0, .9], Object.fromEntries([0, 1, 2, 3, 4, 5].map((i) => [`uniform4f O[${i * CLIP_ROWS + 2}]`, [0, 1, 1, i]]))],
+  // Every lamp shows its fracture.
+  broken: [[0, 8, 0, .9]],
   impact: [[0, 10, 0, 0], {'uniform4f J': [0, 1.5, 5, 4]}],
   vapor: [[0, 10, 0, 0], {'uniform4f Z': [0, 1, 4, 3.5]}],
   slab: [[0, -9.5, 0, 0], {'uniform2f W': [.7, .7], 'uniform4f T': [.2, 1.6, -.2, 1.5]}],
@@ -245,14 +240,21 @@ async function views(shaders, want, keep, hash = '') {
   for (const [name, [view, force = {}]] of Object.entries(cameras)) {
     if (hash && name != 'close') continue;
     const id = 'view-' + name + hash.replace('#', '-');
-    frames[id] = await page.evaluate(({view, force, effects, keep}) => {
+    frames[id] = await page.evaluate(({view, force, effects, broken, keep, sizes}) => {
       Object.assign(compare.force, force);
+      // The first clip box of each lamp says whether it is broken (lamps.glsl).
+      const gl = document.querySelector('canvas').getContext('webgl2');
+      const mark = (value) => {
+        for (let i = 0; broken && i < sizes.count; i++) gl.bufferSubData(gl.UNIFORM_BUFFER, (i * sizes.stride + 18) * 4, new Float32Array([value]));
+      };
+      mark(1);
       // capture.time draws at any size and reads one pixel back.
       capture.time({view, frames: 1, warm: 0});
       if (effects) compare.effects();
+      mark(0);
       for (const k in force) delete compare.force[k];
       return compare.grab(keep);
-    }, {view, force, effects: name == 'effects', keep: keep && keep.has(id)});
+    }, {view, force, effects: name == 'effects', broken: name == 'broken', sizes: lampSizes(), keep: keep && keep.has(id)});
   }
   await check();
   await page.close();

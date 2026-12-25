@@ -8,7 +8,7 @@ fn every_triangle(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
     for i in (0..s.mesh.nv).step_by(3) {
         let project = |j: usize| {
             let v = &s.mesh.verts[i + j];
-            let y = v[1] + if v[8] == 6. { lift } else { 0. };
+            let y = v[1] + if lighting::layer(v) == 6 { lift } else { 0. };
             let row = |r: usize| f[r] * v[0] + f[r + 4] * y + f[r + 8] * v[2] + f[r + 12];
             [row(0), row(1), row(3)]
         };

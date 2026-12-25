@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.0-alpha
+
+- Lamps no longer fade in and out as you walk or turn. Each room now has its own list of the lamps that shine in it, where a frame used to choose six for the whole view ([ADR-0105](docs/adr/0105-lamps-per-room.md)).
+- A room of a map may hold any number of lamps. `npm run maps` lists the lamps and shadow maps of each room and warns above six, where the build used to stop.
+- Shadow edges are slightly softer. Every lamp keeps a shadow map of its own at half the old size, and only those that light a moving door or a vanished crate are drawn again.
+- No phone has measured it. More than six lamps now shine in two rooms, so the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) stands in one of them for its last rows, **Fork: …**.
+- The page grows by 310 bytes to 95,375.
+
 ## 0.62.0-alpha
 
 - Edges are smoother. FXAA now follows the 4x multisampling, so bright lamps have no steps against dark walls, and seams, grilles and highlights flicker less as you move: 13% to 22% fewer flashing pixels in three slow camera moves, with the flashlight on or off. Fine detail gets a little softer ([how](docs/spec/concept.md#lighting)).

@@ -37,11 +37,8 @@ export function createReflections(gl, fit, fitGun) {
   // the programs to draw with, or nothing before the first map is there.
   return (F, on, shoot) => {
     if (!on) return void (stale = true);
-    // The lamps' power, the door's height and the room's corners, as one number.
-    let now = 0;
-    for (let i = 0; i < 55; i++) now = now * 1.01 + F[i < 49 ? FRAME_LIGHTS_START + i : ROOM_START - 49 + i];
-    if (now != seen || F[WORLD_CHANGES] & WORLD_REBUILT) stale = true;
-    seen = now;
+    if (F[ROOM] != seen || F[WORLD_CHANGES] & (WORLD_REBUILT | LIFT_MOVED | ROOM_RELIT)) stale = true;
+    seen = F[ROOM];
     if (stale && face > 5 && !waiting) {
       stale = false;
       face = 0;

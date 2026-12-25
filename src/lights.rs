@@ -10,19 +10,15 @@
 //! nothing even if it is within reach, so stacked passages do not leak.
 #![allow(dead_code)]
 
-/// Lights that may reach one host. Phones shade every light that reaches
-/// the player's host in one fragment loop.
-pub const HOST_LIGHTS: usize = 6;
-/// Shadow-casting lights that may reach one host: each needs a 1024² depth
-/// layer (4 MiB) and a depth pass when the scene changes.
-/// The starting corridor has five: its own four lamps and the service bay's.
-pub const HOST_SHADOWS: usize = 5;
+/// Lights that may shine in one host before the build warns: each costs time on
+/// every pixel of it.
+pub const MANY_LIGHTS: usize = 6;
 /// Probe spacing and height above each level's floor.
 pub const PROBE_STEP: i32 = 150;
 pub const PROBE_HEIGHT: i32 = 120;
 /// Hosts per level: 32 rooms and 32 connectors, one bit each.
 pub const MAX_HOSTS: usize = 64;
-/// Lights per level: the slots are picked from a mask with a bit for each.
+/// Lights per level: a host's list is a mask with a bit for each.
 pub const MAX_LIGHTS: usize = 64;
 /// Lamps per level that a shot can break: `broken_lights` has a bit for each.
 pub const MAX_BREAKABLE: usize = 32;

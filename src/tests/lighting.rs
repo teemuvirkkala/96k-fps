@@ -1,18 +1,9 @@
 use super::*;
 
-fn lighting() -> Box<Lighting> {
-    let mut l = unsafe { Box::<Lighting>::new_zeroed().assume_init() };
-    l.slots = [NO_LIGHT; SLOTS];
-    l.level = shipped().clone();
-    // The airlock's door is shut.
-    l.hidden = [false, true];
-    l
-}
-
 // The clip test of light.glsl at gameplay point `p`.
 fn inside(i: usize, p: [f32; 3]) -> f32 {
     let q = to_render(p);
-    shipped().clips[i].iter().fold(0., |best, rows| {
+    shipped().buffer.lamps[i].clips.iter().fold(0., |best, rows| {
         let w: f32 = [q[0], q[2], -q[0], -q[2]].iter().enumerate().map(|(k, v)| sat(v * rows[k] + rows[k + 4])).product();
         mx(best, if q[1] >= rows[8] - 0.1 { w } else { 0. })
     })
@@ -76,61 +67,38 @@ fn lights_stay_in_the_hosts_they_reach() {
     }
 }
 
-// Steps of 50 ms: a light changes by an eighth at most, takes a slot from
-// nothing, and gives it up at nothing.
+// Every triangle of the level, against what light.glsl does with every lamp:
+// one that lights a point of its front must be in the lists of the hosts it
+// faces. Shadows would only take light away.
 #[test]
-fn slots_fade_and_never_trade_places() {
-    let mut l = lighting();
-    let at = |y: f32| [0., y, 0.];
-    let eye = |y: f32| [0., 1.65, -y];
-    l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
-    assert!(l.slots.iter().all(|s| s.fade == 1.));
-    // Steps each light has been short of full in a host it reaches, ahead of the eye.
-    let mut late = [0; MAX_LIGHTS];
-    for k in 0..340 {
-        // North to the vault, then back.
-        let (y, ahead) = if k < 170 { (30. + k as f32 * 0.225, -1.) } else { (68.25 - (k - 170) as f32 * 0.225, 1.) };
-        let before = l.slots;
-        l.select(at(y), eye(y), [0., 0., ahead], 0.05, false);
-        for (a, b) in before.iter().zip(&l.slots) {
-            if a.light == b.light {
-                assert!((a.fade - b.fade).abs() <= 0.1251, "step {k}");
-            } else {
-                assert!((a.light == EMPTY || a.fade <= 0.1251) && b.fade <= 0.1251, "step {k}: {} to {}", a.light, b.light);
+fn every_surface_lists_the_lamps_that_light_it() {
+    let mut s = State::fresh();
+    s.rebuild();
+    let Level { lights, buffer, .. } = &s.lighting.level;
+    let hosts = s.lighting.level.hosts();
+    let (mut lit, mut doorways) = (0, 0);
+    for t in s.mesh.verts[..s.mesh.nv].chunks_exact(3) {
+        let faces = faced(&t[0]);
+        assert!(faces.iter().all(|&h| h < hosts.len() && buffer.lists[h][0] != 0), "{faces:?} at {:?}", &t[0][..3]);
+        assert!(t.iter().all(|v| v[8] == t[0][8]));
+        doorways += (faces[0] != faces[1]) as usize;
+        let list = buffer.lists[faces[0]][0] | buffer.lists[faces[1]][0];
+        let n = [3, 4, 5].map(|k| t[0][k]);
+        // The points of the triangle, up to its sides.
+        let points = (0..=6).flat_map(|a| (0..=6 - a).map(move |b| [a, b, 6 - a - b].map(|w| w as f32 / 6.)));
+        let points: Vec<Vec3> = points.map(|w| [0, 1, 2].map(|k| t[0][k] * w[0] + t[1][k] * w[1] + t[2][k] * w[2])).collect();
+        for (i, l) in lights.iter().enumerate().filter(|(i, _)| list >> i & 1 == 0) {
+            let at = lpos(l);
+            for p in &points {
+                let d = [0, 1, 2].map(|k| at[k] - p[k]);
+                let far = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+                let power = if far < radius(l) * radius(l) { mx(0., d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) * mx(0., d[1]) } else { 0. };
+                assert!(power * inside(i, [p[0], -p[2], p[1]]) == 0., "lamp {i} lights {p:?}, which faces {faces:?} along {n:?}");
             }
         }
-        for (i, light) in shipped().lights.iter().enumerate() {
-            assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
-            // Such a light is up when the player steps into its reach, or,
-            // in a room that needs every slot, once the lamp left behind
-            // has faded out and it has faded in (ADR-0081).
-            let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
-            let near = light.cover >> host(shipped().hosts(), at(y)) & 1 != 0 && (lpos(light)[2] + y) * ahead > 1.;
-            late[i] = if near && !up { late[i] + 1 } else { 0 };
-            assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
-        }
+        lit += list.count_ones();
     }
-}
-
-// The lamp past the fork, light 24, hangs 38 m north. It reaches neither the
-// passage nor the fork's south door, and still lights the floor in view there.
-#[test]
-fn a_lamp_ahead_keeps_its_slot_while_the_player_walks_to_it() {
-    let mut l = lighting();
-    let mut held = 0u64;
-    let mut trades = 0;
-    for k in 0..=70 {
-        // 3.6 m/s, looking 0.4 rad to either side.
-        let y = 24. + k as f32 * 0.18;
-        let turn = 0.4 * (y * 0.8).sin();
-        l.select([0.4, y, 0.], [0.4, 1.65, -y], [turn.sin(), 0., -turn.cos()], 0.05, k == 0);
-        assert!(l.slots.iter().any(|s| s.light == 25 && s.fade == 1.), "dark at {y} m");
-        let now = l.slots.iter().filter(|s| s.light != EMPTY).fold(0u64, |m, s| m | 1 << s.light);
-        trades += if k > 0 { (now & !held).count_ones() } else { 0 };
-        held = now;
-    }
-    // Six slots for the eleven lights along the way.
-    assert!(trades <= 8, "{trades} lights took a slot");
+    assert!(lit > 0 && doorways > 0, "{lit} lamps, {doorways} triangles in doorways");
 }
 
 // Any level fits these, so a second one can be loaded over the first.
@@ -153,13 +121,13 @@ fn every_level_unpacks_to_the_hosts_table() {
         for (a, b) in l.hosts().iter().zip(&t.hosts) {
             assert_eq!((a.volume, a.level), (b.volume, b.level));
         }
-        assert_eq!(l.near[..t.hosts.len()], t.near);
+        assert!(l.buffer.lists[..t.hosts.len()].iter().enumerate().all(|(h, list)| *list == [t.list(h), 0]), "{}", t.id);
         for (i, (a, b)) in l.lights.iter().zip(&t.lights).enumerate() {
             assert_eq!((a.at, a.colour, a.intensity, a.radius), (b.at, b.colour, b.intensity, b.radius), "{} light {i}", t.id);
             assert_eq!((a.shadow, a.flicker, a.host, a.cover), (b.shadow, b.flicker, b.host, b.cover), "{} light {i}", t.id);
             let boxes = &t.clips[i];
-            for (k, rows) in l.clips[i].iter().enumerate() {
-                assert_eq!(*rows, boxes[k.min(boxes.len() - 1)].rows(b.shadow, i), "{} light {i} box {k}", t.id);
+            for (k, rows) in l.buffer.lamps[i].clips.iter().enumerate() {
+                assert_eq!(*rows, boxes[k.min(boxes.len() - 1)].rows(t.layer(i)), "{} light {i} box {k}", t.id);
             }
         }
         assert!(l.lights[n..].iter().all(|l| l.cover == 0 && l.intensity == 0));

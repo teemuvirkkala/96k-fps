@@ -150,31 +150,14 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, boxes, end, enemies } = rooms::generate(&level);
+    let rooms::Generated { mut source, lights, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
-    // The frame ends in the lights' clip boxes: three vec4s for each of six
-    // slots and each box past the first. ENEMY_VERTICES starts at 0.
-    let mut layout = String::new();
-    for line in include_str!("src/layout.rs").lines() {
-        let name = line.split_whitespace().nth(2);
-        let more = match name {
-            Some("FRAME_LEN:" | "FRAME_CLIP_LEN:") => (boxes - 1) * 12 * rooms::lamps::SLOTS,
-            Some("ENEMY_VERTICES:") => enemies,
-            _ => 0,
-        };
-        if more > 0 {
-            let (name, value) = line.split(';').next().unwrap().split_once(" = ").unwrap();
-            let n = value.parse::<usize>().unwrap() + more;
-            layout.push_str(&format!("{name} = {n};"));
-        } else {
-            layout.push_str(line);
-        }
-        layout.push('\n');
-    }
+    // ENEMY_VERTICES starts at 0.
+    let layout = include_str!("src/layout.rs").replace("ENEMY_VERTICES: usize = 0;", &format!("ENEMY_VERTICES: usize = {enemies};"));
     std::fs::write(out.join("layout.rs"), layout).unwrap();
     std::fs::write(out.join("end"), end.to_string()).unwrap();
 }

@@ -216,109 +216,80 @@ impl Lighting {
     }
 }
 
-// ---------------------------------------------------------------- light slots
+// ---------------------------------------------------------------- lamps per room
 //
-// The page shades SLOTS lights a frame (#217, ADR-0064). Rust picks them from
-// those that reach a host, a room or connector, within two doorways of the
-// player's, ranked by what they add to the view: power over squared distance,
-// less for a short reach, times the factors below. A light in the player's own host gets no
-// slot for certain: one behind the player that shows nothing would keep out one
-// ahead that does. The factors were fitted to 200 views of the level, each drawn
-// with every light and then without each one. A light fades in and out as it
-// takes and leaves a slot, so walking through a doorway never switches one.
-pub(super) const SLOTS: usize = FRAME_LIGHTS_LEN / 8;
-const FADE: f32 = 0.4; // seconds
-/// The player's own host: its light is the nearest and nothing hides it.
-const OWN: f32 = 4.;
-/// A lamp behind the player: it lights little in view, but a turn needs it soon.
-const BEHIND: f32 = 0.1;
-/// A light with a slot, so that two close scores do not trade it back and forth.
-const HELD: f32 = 1.5;
-const EMPTY: usize = usize::MAX;
+// Every surface is lit by the lamps that shine in its room (ADR-0105), however
+// many rooms are in view. src/light_pack.rs works out the list of each host, a
+// room or connector, when it unpacks the level. A vertex says which hosts its
+// triangle faces, and room.vert looks up their lists.
+//
+// A triangle's material number is its layer, below LAYER_SPAN, plus that times
+// the two hosts: the lower one, and MAX_HOSTS of src/lights.rs times the other.
+// They are the same host unless the triangle lies in a doorway.
 
-#[derive(Clone, Copy)]
-pub(super) struct Slot {
-    pub(super) light: usize,
-    pub(super) fade: f32,
+/// The material layer of a vertex.
+pub(super) fn layer(v: &[f32; VERTEX_STRIDE]) -> usize {
+    v[8] as usize % LAYER_SPAN
 }
-pub(super) const NO_LIGHT: Slot = Slot { light: EMPTY, fade: 0. };
 
-/// The host at gameplay point `p`, or the nearest one.
-fn host(hosts: &[lights::Host], p: [f32; 3]) -> usize {
-    let p = p.map(|v| (v * 100.) as i32);
+/// The two hosts that the triangle of a vertex faces.
+pub(super) fn faced(v: &[f32; VERTEX_STRIDE]) -> [usize; 2] {
+    let pair = v[8] as usize / LAYER_SPAN;
+    [pair % lights::MAX_HOSTS, pair / lights::MAX_HOSTS]
+}
+
+/// The host at render point `p`, or the nearest one.
+pub(super) fn host(hosts: &[lights::Host], [x, y, z]: Vec3) -> usize {
+    let p = [x, -z, y].map(|v| (v * 100.) as i32);
     let mut best = (i64::MAX, 0);
     for (h, host) in hosts.iter().enumerate() {
         let d = lights::distance2(p, &host.volume);
         if d < best.0 {
             best = (d, h);
+            if d == 0 {
+                break;
+            }
         }
     }
     best.1
 }
 
-impl Lighting {
-    /// Advance the slots by `dt` for feet at `feet` (gameplay), an eye at
-    /// `eye` looking along `ahead` (render). `cut` skips the fades.
-    pub(super) fn select(&mut self, feet: [f32; 3], eye: Vec3, ahead: Vec3, dt: f32, cut: bool) {
-        let h = host(self.level.hosts(), feet);
-        self.room = self.level.hosts().get(h).map_or([0; 6], |h| h.volume);
-        // The best light first.
-        let mut want = [EMPTY; SLOTS];
-        for n in 0..SLOTS {
-            let mut best = (0., EMPTY);
-            for (i, l) in self.level.lights.iter().enumerate() {
-                if l.cover & self.level.near[h] == 0 || self.hidden[(l.at[1] > LOCK as i32) as usize] || want.contains(&i) {
-                    continue;
-                }
-                let p = lpos(l);
-                let d = [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2]];
-                // A lamp with a short reach lights a small pool.
-                let mut v = steady(l) * sqrtf(sqrtf(radius(l))) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] + 1.);
-                // From BEHIND at the eye and behind it to 1 at 4 m ahead.
-                v *= BEHIND + (1. - BEHIND) * sat((d[0] * ahead[0] + d[1] * ahead[1] + d[2] * ahead[2]) / 4.);
-                if l.cover >> h & 1 != 0 {
-                    v *= OWN;
-                }
-                if !cut && self.slots.iter().any(|s| s.light == i) {
-                    v *= HELD;
-                }
-                if v > best.0 {
-                    best = (v, i);
+impl State {
+    /// Note in every triangle of the level which hosts it faces: those a little in
+    /// front of its corners, seen from just inside them, and of its sides' middles.
+    pub(super) fn assign_hosts(&mut self) {
+        let hosts = self.lighting.level.hosts();
+        for t in self.mesh.verts[..self.mesh.nv].chunks_exact_mut(3) {
+            let sum = [0, 1, 2].map(|k| t[0][k] + t[1][k] + t[2][k]);
+            let (mut low, mut high) = (lights::MAX_HOSTS, 0);
+            // The far corner's weight, against the sum of all three.
+            for w in [0.94, -0.47] {
+                for v in t.iter() {
+                    let h = host(hosts, [0, 1, 2].map(|k| v[k] * w + sum[k] * (1. - w) / 3. + v[k + 3] * 0.05));
+                    low = low.min(h);
+                    high = high.max(h);
                 }
             }
-            want[n] = best.1;
-        }
-        let step = if cut { 1. } else { dt / FADE };
-        for s in &mut self.slots {
-            if s.light != EMPTY {
-                if let Some(w) = want.iter_mut().find(|w| **w == s.light) {
-                    *w = EMPTY;
-                    s.fade = mn(1., s.fade + step);
-                } else {
-                    s.fade -= step;
-                    if s.fade <= 0. {
-                        *s = NO_LIGHT;
-                    }
-                }
+            for v in t {
+                v[8] += (LAYER_SPAN * (low + lights::MAX_HOSTS * high)) as f32;
             }
         }
-        // A light without a free slot waits for one to fade out. After a cut
-        // none waits, so they go by number: light n starts in slot n.
-        for n in 0..SLOTS {
-            let mut k = n;
-            for j in 0..SLOTS {
-                if cut && want[j] < want[k] {
-                    k = j;
-                }
-            }
-            let i = want[k];
-            want[k] = EMPTY;
-            if i != EMPTY {
-                if let Some(s) = self.slots.iter_mut().find(|s| s.light == EMPTY) {
-                    *s = Slot { light: i, fade: step };
-                }
-            }
+    }
+
+    /// The lamps that shine in a room which the triangles from vertex `from` to
+    /// `to` face, a bit for each.
+    pub(super) fn shining(&self, (from, to): (usize, usize)) -> u64 {
+        let mut lamps = 0;
+        for v in &self.mesh.verts[from..to] {
+            let [a, b] = faced(v);
+            lamps |= self.lighting.level.buffer.lists[a][0] | self.lighting.level.buffer.lists[b][0];
         }
+        lamps
+    }
+
+    /// Those triangles moved or go: draw these lamps' shadow maps again.
+    pub(super) fn unshadow(&mut self, triangles: (usize, usize)) {
+        self.lighting.stale |= self.shining(triangles);
     }
 }
 

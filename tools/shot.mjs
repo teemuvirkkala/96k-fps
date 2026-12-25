@@ -8,6 +8,7 @@ import {mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
 import {measureLevel, annotate} from './level-map.mjs';
 import {install} from './capture.mjs';
+import {lampSizes} from './lamps.mjs';
 import {readLayout} from './layout.mjs';
 import {EXIT, nextNode} from './drive.mjs';
 
@@ -38,7 +39,7 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
   page.on('pageerror', (e) => { failed = true; console.error('capture page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error('capture console:', m.text()));
   await page.addInitScript(install, {
-    layout: generated, overhead, mode: map ? 'overhead' : weaponLight ? 'no-fxaa' : 'baseline', side: 512, scale: 1, exportMaps: false,
+    layout: generated, overhead, mode: map ? 'overhead' : weaponLight ? 'no-fxaa' : 'baseline', side: 512, scale: 1, exportMaps: false, lamps: lampSizes(),
   });
   await page.goto(base + 'diagnostics/index.html');
   await page.waitForFunction(() => {
@@ -325,7 +326,7 @@ if (process.argv.includes('--crawler')) {
         await play(0);
       };
     }, [PTR_FRAME, PTR_ENEMIES]);
-    // The lights fade in while the player waits in the doorway, unseen.
+    // The crawler goes on working while the player waits in the doorway, unseen.
     await page.evaluate(() => (stand(0, 39.3), play(1500)));
     await page.evaluate(() => (stand(1, 45.4), scene(0)));
     await shot('crawler-*-repair');

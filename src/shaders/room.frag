@@ -252,7 +252,7 @@ void main() {
   vec2 fracture = vec2(0);
   // glow is the lamp this pixel belongs to. A broken one shows its fracture.
   mediump vec3 em = glow;
-  if (!METAL && M == 4. && panel >= 0 && O[panel * CLIP_BOXES * 3 + 2].z > 0.) fracture = P.xz - L[panel].xz;
+  if (!METAL && M == 4. && panel >= 0 && L[panel + 4].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
   if (!METAL && M >= 9.) {
     // Indicators reflect nothing: their paint is teal, so a lamp close by would

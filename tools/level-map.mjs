@@ -5,15 +5,15 @@ export function measureLevel(wasm, layout) {
   const count = e.init();
   const stride = layout.VERTEX_STRIDE;
   const vertices = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * stride);
-  return measureMesh(vertices, stride);
+  return measureMesh(vertices, layout);
 }
 
-export function measureMesh(vertices, stride) {
+export function measureMesh(vertices, {VERTEX_STRIDE: stride, LAYER_SPAN}) {
   const floors = [], doors = [];
   // Floors and slabs are emitted as pairs of triangles. Read horizontal
   // faces only, so the four sides of a door don't create extra markers.
   for (let i = 0; i < vertices.length; i += 6 * stride) {
-    const material = vertices[i + 8];
+    const material = vertices[i + 8] % LAYER_SPAN;
     if (vertices[i + 4] !== 1 || ![0, 6, 8].includes(material)) continue;
     const axis = k => Array.from({length: 6}, (_, j) => vertices[i + j * stride + k]);
     const x = axis(0), z = axis(2);

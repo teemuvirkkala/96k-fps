@@ -459,7 +459,7 @@ function game(script, times, frames, start = 0, feet) {
     watch();
     enemy |= F[ENEMY_EVENTS];
     lock |= F[layout.HACK_EVENTS];
-    if (times.includes(at)) log.push({at, enemy, crawler: [...crawler], view: [...F.subarray(0, 20)], door: [...F.subarray(68, 70)], ...state, shot: 0,
+    if (times.includes(at)) log.push({at, enemy, crawler: [...crawler], view: [...F.subarray(0, 20)], door: [...F.subarray(layout.DOOR_HEIGHT, layout.DOOR_HEIGHT + 2)], ...state, shot: 0,
       boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())],
       lock, place: F[layout.PLACE], action: F[layout.DOOR_ACTION], net: net[NODES * 4] ? [...net] : []}), enemy = lock = 0;
   }
@@ -529,7 +529,7 @@ test('a game copied by starter() plays like a generated one', () => {
 });
 
 test('clock: a one-second hitch gives every system the same 250 ms', () => {
-  const smooth = [...BUSY, ['event', 1, 5040]], read = w => [...frameOf(w).subarray(0, 20), frameOf(w)[68],
+  const smooth = [...BUSY, ['event', 1, 5040]], read = w => [...frameOf(w).subarray(0, 20), frameOf(w)[layout.DOOR_HEIGHT],
     w.projectile_count(), ...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())];
   const upTo = script => {
     const w = newGame(256);
@@ -785,7 +785,7 @@ const everything = w => {
     enemies: [...new Float32Array(w.memory.buffer, w.ptr(PTR_ENEMIES), 64)],
     bolts: w.projectile_count(), vertices: w.mesh_count(),
     ...Object.fromEntries(Object.entries({mesh: [PTR_VERTICES, w.mesh_count() * VERTEX_STRIDE * 4], contact: [PTR_CONTACT, 65536],
-      probes: [PTR_PROBES, 65536], glow: [PTR_LAMPS, 29 * 12], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536],
+      probes: [PTR_PROBES, 65536], glow: [PTR_LAMPS, 29 * 128], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536],
       model: [PTR_ENEMY_MESH, 65536 / 2]})
       .map(([k, [id, n]]) => [k, createHash('sha256').update(at(id, n)).digest('hex')]))};
 };
