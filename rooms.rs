@@ -122,14 +122,14 @@ struct Bounds {
     sides: [f32; 2],
 }
 
-fn bounds(map: &maps::Compiled, baked: usize, lift: usize) -> Bounds {
+fn bounds(map: &maps::Compiled, baked: usize, lift: Option<usize>) -> Bounds {
     let id = &map.graph.rooms[baked].id;
     let m = |cm: i32| cm as f32 / 100.;
     let (deck, clear) = (map.graph.rooms[baked].volume(), map.hosts[baked].volume);
-    let lift = &map.graph.connectors[lift];
+    let lift = lift.map(|lift| &map.graph.connectors[lift]);
     // The wall around the lift stands on the shared plane, half in the room.
-    assert!(lift.start[1] == deck[4], "baked room `{id}` must hold the lift in its north wall");
-    let far = deck[4] - graph::WALL;
+    assert!(lift.is_none_or(|lift| lift.start[1] == deck[4]), "baked room `{id}` must hold the lift in its north wall");
+    let far = deck[4] - lift.map_or(0, |_| graph::WALL);
     let others = || map.hosts.iter().take(map.graph.rooms.len()).enumerate().filter(move |(h, _)| *h != baked).map(|(_, h)| h);
     assert!(others().all(|h| h.volume[1] >= deck[4]), "baked room `{id}` must lie south of every other room");
     let texels = [layout::CONTACT_W, layout::CONTACT_H].map(|n| n as i32 * 5);
@@ -146,9 +146,10 @@ fn bounds(map: &maps::Compiled, baked: usize, lift: usize) -> Bounds {
         probe_at: lo.map(m),
         probe_step: std::array::from_fn(|k| (hi[k] - lo[k]) as f32 / count[k] / 100.),
         contact: [(deck[0] + deck[3] - texels[0]) / 2, -(deck[1] + far + texels[1]) / 2].map(m),
-        lift_at: [lift.start[0], lift.start[2] + lift.clearance, -lift.start[1]].map(m),
-        lift_half: [lift.width / 2, graph::LIFT_SLOT].map(m),
-        sides: [dark().map(|h| h.volume[0]).min().unwrap(), dark().map(|h| h.volume[3]).max().unwrap()].map(m),
+        // Without a lift the slot is above everything.
+        lift_at: lift.map_or([0, 100_000, 0], |lift| [lift.start[0], lift.start[2] + lift.clearance, -lift.start[1]]).map(m),
+        lift_half: [lift.map_or(0, |lift| lift.width / 2), graph::LIFT_SLOT].map(m),
+        sides: [dark().map(|h| h.volume[0]).min().unwrap_or(0), dark().map(|h| h.volume[3]).max().unwrap_or(0)].map(m),
     }
 }
 
@@ -179,15 +180,21 @@ fn level(map: &maps::Compiled) -> Level {
         panic!("the page has no weapon pickups: `{}`", o.id);
     }
     let doors: Vec<_> = kinds(ObjectKind::Door).collect();
-    let [door] = doors[..] else { panic!("the page needs exactly one door, found {}", doors.len()) };
-    assert!(g.openings[door.index].face.normal()[0] == 0, "the page draws damage only on doors across Y: `{}`", door.id);
     let lifts: Vec<_> = (0..g.connectors.len()).filter(|&c| g.connectors[c].kind == graph::Kind::Lift).collect();
-    assert!(lifts.len() == 1 + 2 * map.island.is_some() as usize, "the page needs exactly one lift, and two more for the airlock to an island, found {}", lifts.len());
+    // One room alone has no doors, and nothing whose place follows theirs in the table.
+    let closed = g.rooms.len() == 1 && doors.is_empty() && lifts.is_empty();
+    assert!(!closed || map.objects.is_empty(), "a page of one room without doors holds no objects: `{}`", map.objects[0].id);
+    assert!(closed || doors.len() == 1, "the page needs exactly one door, found {}", doors.len());
+    let door = doors.first().copied();
+    if let Some(door) = door {
+        assert!(g.openings[door.index].face.normal()[0] == 0, "the page draws damage only on doors across Y: `{}`", door.id);
+    }
+    assert!(closed || lifts.len() == 1 + 2 * map.island.is_some() as usize, "the page needs exactly one lift, and two more for the airlock to an island, found {}", lifts.len());
     assert!(lifts.iter().all(|&l| g.connectors[l].dir == [0, 1]), "the page moves only a lift that is written from south to north");
     let baked = map.baked.expect("the page needs one baked room");
     let airlock = map.island.map(|_| airlock(map));
     let exits: Vec<usize> = airlock.iter().flatten().copied().collect();
-    let lift = lifts.into_iter().find(|l| !exits.contains(l)).unwrap();
+    let lift = lifts.into_iter().find(|l| !exits.contains(l));
     let lit = |breakable: bool| map.lights.iter().zip(&map.breakable).filter(|(l, b)| l.host as usize == baked && **b == breakable).count();
     assert!((lit(true), lit(false)) == (BAKED_LIGHTS, 0), "baked room `{}` needs exactly {BAKED_LIGHTS} lights, all breakable", g.rooms[baked].id);
     // The shader changes from the baked room's bounce light to the map's
@@ -220,9 +227,11 @@ fn level(map: &maps::Compiled) -> Level {
     // and its pickups.
     let table = lamps::table(&hosted(map));
     entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
-    entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), g.connectors[lift].start, -1));
-    entities.push(Spawn::new(Kind::Slab, door.durability, door.at, -1));
-    let slab = entities.len() - 1;
+    let slab = entities.len() + 1;
+    if let (Some(lift), Some(door)) = (lift, door) {
+        entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), g.connectors[lift].start, -1));
+        entities.push(Spawn::new(Kind::Slab, door.durability, door.at, -1));
+    }
     entities.extend(exits.iter().map(|&l| Spawn::new(Kind::Lift, Some(entity::Durability { hp: entity::DOOR.hp, armor: entity::IMMUNE }), g.connectors[l].start, -1)));
     for (object, entity) in [(ObjectKind::Boost, Kind::Boost), (ObjectKind::Health, Kind::Health)] {
         entities.extend(kinds(object).map(|o| Spawn::new(entity, None, o.at, -1)));
@@ -260,11 +269,14 @@ fn level(map: &maps::Compiled) -> Level {
         })
         .collect();
 
-    let mut parts = vec![g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)];
-    parts.extend((1..).zip(&exits).map(|(n, &l)| g.lift(l, slab as i8 + n)));
-    // The door's status lamp over its frame, red once the door is damaged.
-    let (w, d) = (140, door.size[1] + 4);
-    parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
+    let mut parts = vec![];
+    if let (Some(lift), Some(door)) = (lift, door) {
+        parts.extend([g.lift(lift, slab as i8 - 1), g.door(door.index, slab as i8)]);
+        parts.extend((1..).zip(&exits).map(|(n, &l)| g.lift(l, slab as i8 + n)));
+        // The door's status lamp over its frame, red once the door is damaged.
+        let (w, d) = (140, door.size[1] + 4);
+        parts.push(Part::new(BOX, [door.at[0] - w / 2, door.at[1] - d / 2, door.at[2] + door.size[2] + 3], [w, d, 14], [10; 3], FIT));
+    }
     // Objects before the shells: depth testing then skips hidden fragments.
     let (shells, details) = map.parts.split_at(map.structure);
     let scatters = map.scatters.iter().map(|s| Scatter { at: s.at - map.structure + parts.len(), ..*s }).collect();

@@ -7,36 +7,45 @@ import {buildSync} from 'esbuild';
 import {OPTIMIZE} from './wasm.mjs';
 
 // Order matches docs/spec/concept.md. Each detail belongs to exactly one row.
+// The word is whose the part is (#339): the core, an optional module or the
+// game. A mixed part does work of both and counts as the game's until it is
+// split. Only the core page (CORE=1), which has nothing of the game, counts it
+// as the core's.
 const systems = [
-  ['Loader', 3, 5, ['HTML and boot', 'JS glue', 'Wasm metadata']],
-  ['Engine core', 15, 20, ['World construction', 'Renderer', 'Simulation and shared code', 'Init and lighting', 'Island', 'Airlock lock']],
-  ['Textures', 6, 10, ['Material generator', 'Progressive textures']],
-  ['Meshes', 8, 12, ['Geometry and recipes', 'Weapon meshes', 'Plant models']],
-  ['Shaders', 5, 8, ['GLSL']],
-  ['Audio', 5, 8, ['Playback', 'Synth and cues']],
-  ['Game', 10, 15, ['Input and menus', 'Weapon overlay', 'Gameplay', 'Frame feedback', 'HUD', 'Bolts', 'Weapon helpers']],
-  ['Content data', 25, 35, ['Wasm data and constants', 'Anchors', 'Weapon rows', 'Recoil tracks']],
+  ['Loader', 3, 5, {'HTML and boot': 'core', 'JS glue': 'core', 'Wasm metadata': 'core'}],
+  ['Engine core', 15, 20, {'World construction': 'core', 'Renderer': 'core', 'Reflections': 'game', 'Simulation and shared code': 'core',
+    'Start, tick and frame': 'mixed', 'Init and lighting': 'core', 'Island': 'module', 'Airlock lock': 'game'}],
+  ['Textures', 6, 10, {'Material generator': 'core', 'Texture encoder': 'core', 'Progressive textures': 'core'}],
+  ['Meshes', 8, 12, {'Geometry and recipes': 'core', 'Weapon meshes': 'module', 'Plant models': 'module'}],
+  ['Shaders', 5, 8, {'Room, shadow and post': 'core', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
+  ['Audio', 5, 8, {'Playback': 'mixed', 'Synth and cues': 'core', 'Music': 'module'}],
+  ['Game', 10, 15, {'Input and menus': 'mixed', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
+    'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
+  ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
-  'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
+  'input.js': 'Input and menus', 'walk.js': 'Input and menus', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
-  '<define:FILL_SIZE>': 'Renderer', 'shaders.js': 'GLSL',
+  '<define:FILL_SIZE>': 'Renderer',
 };
+// target/shaders.js has one shader a line, in the order of shaderNames in build.mjs.
+const shaderLabel = (file) => /^island/.test(file) ? 'Island shaders' : /^(gun|bolt)/.test(file) ? 'Gun and bolts' :
+  /^(room|shadow|post)/.test(file) ? 'Room, shadow and post' : undefined;
 
-function jsLabels(options, jsBytes) {
+function jsLabels(options, jsBytes, shaders) {
   const {outputFiles} = buildSync({...options, sourcemap: 'external', outfile: 'bundle.js'});
   const [mapping, bundle] = outputFiles;
   assert(jsBytes.equals(bundle.contents), 'Source mapping changed the bundle');
   const source = JSON.parse(mapping.text);
   const map = new SourceMap(source);
-  const game = source.sourcesContent[source.sources.findIndex(s => s.endsWith('/game.js'))].split('\n');
+  const game = source.sourcesContent[source.sources.findIndex(s => s.endsWith('/game.js'))]?.split('\n');
   // The main module starts the page, then runs the frame loop. Anchor the
   // boundary to a statement so line shifts are harmless.
-  const feedback = game.findIndex(line => line.includes('createOverlay(c,'));
-  assert(feedback >= 0, 'Update game.js system boundaries');
+  const feedback = game?.findIndex(line => line.includes('createOverlay(c,'));
+  assert(!game || feedback >= 0, 'Update game.js system boundaries');
   const labels = [];
   let line = 0, column = 0;
   for (const char of bundle.text) {
@@ -45,7 +54,7 @@ function jsLabels(options, jsBytes) {
     let label = file ? modules[file] : 'JS glue';
     if (file === 'game.js') {
       label = row < feedback ? 'JS glue' : 'Frame feedback';
-    }
+    } else if (file === 'shaders.js') label = shaderLabel(shaders[row]);
     assert(label, 'Classify bundled module ' + file);
     for (let i = 0; i < Buffer.byteLength(char); i++) labels.push(label);
     if (char === '\n') { line++; column = 0; }
@@ -54,19 +63,37 @@ function jsLabels(options, jsBytes) {
   return labels;
 }
 
+// The first rule that knows a function names its part. Rust's mangled names hold
+// the module's name behind its length, as in 4game6encode6blocks. A new module or
+// export needs a rule: without one the report stops.
+const functions = [
+  [/hack|airlock/, 'Airlock lock'],
+  [/island/, 'Island'],
+  [/game5plant/, 'Plant models'],
+  [/game6encode|^encode_layer$/, 'Texture encoder'],
+  [/game9materials|material_(program|end)|^(generate_layer|texture_size)$/, 'Material generator'],
+  [/game11weapon_mesh|^weapon_generate$/, 'Weapon meshes'],
+  [/game5music|^music(_len)?$/, 'Music'],
+  [/game5audio|^synth$|^cue_/, 'Synth and cues'],
+  // mesh.rs builds the enemies' sculpted models.
+  [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
+  [/game(8gameplay|6health|5trace|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
+  [/^(weapon_|projectile_|aim_)|^(shoot|advance|ray_ptr|hurt|interact|boost_time|broken_lights|light_at)$/, 'Gameplay'],
+  // Before the modules that hold parts of Collision.
+  [/9Collision|game(8movement|3ray|6limits)/, 'Simulation and shared code'],
+  [/8geometry|9structure|7scatter|9part_pack/, 'Geometry and recipes'],
+  [/game(5world|6entity)/, 'World construction'],
+  [/^init$|game(8lighting|6lights|5lamps|10light_pack)/, 'Init and lighting'],
+  [/^frame$|game10advance_to|5State(5start|4step|4view)/, 'Start, tick and frame'],
+  [/game(4math|4simd|5clock|6camera|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation and shared code'],
+  // Rust's own library, unless it names one of the modules above.
+  [/^_R(?!.*game(\d|Nt)).*_4core/, 'Simulation and shared code'],
+];
+
 export function functionLabel(name) {
-  if (/hack|airlock/.test(name)) return 'Airlock lock';
-  if (/island/.test(name)) return 'Island';
-  if (/game5plant/.test(name)) return 'Plant models';
-  if (/materials|material_end|texture_size/.test(name)) return 'Material generator';
-  if (/weapon_mesh|weapon_generate/.test(name)) return 'Weapon meshes';
-  if (/Collision|movement/.test(name)) return 'Simulation and shared code';
-  if (/geometry|recipe|structure/.test(name)) return 'Geometry and recipes';
-  if (/world/.test(name)) return 'World construction';
-  if (/^init$|lighting/.test(name)) return 'Init and lighting';
-  if (/cue|synth|music/.test(name)) return 'Synth and cues';
-  if (/gameplay|enemy|crawler|health|hurt|weapon_|projectile|shoot|look|aim_|interact|boost|trace/.test(name)) return 'Gameplay';
-  return 'Simulation and shared code';
+  const label = functions.find(([rule]) => rule.test(name))?.[1];
+  assert(label, `No rule for the Wasm function ${name}: add it to functions in tools/system-size.mjs`);
+  return label;
 }
 
 // Wasm sections, name subsections and function bodies all use length-prefixed blobs.
@@ -154,27 +181,32 @@ export async function attribute(payload, raw, labels) {
   return counts;
 }
 
-export async function systemSize({options, at, jsBytes, wasm, raw, payload, html, budget}) {
-  const named = execFileSync(at('node_modules/.bin/wasm-opt'), [
-    ...OPTIMIZE, '-g', at('target/wasm32-unknown-unknown/release/game.wasm'), '-o', '-',
-  ]);
-  const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes), wasmLabels(wasm, named));
+export async function systemSize({options, compiled, shaders, core, at, jsBytes, wasm, raw, payload, html, budget}) {
+  const named = execFileSync(at('node_modules/.bin/wasm-opt'), [...OPTIMIZE, '-g', compiled, '-o', '-']);
+  const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes, shaders), wasmLabels(wasm, named));
   const counts = await attribute(payload, raw, labels);
   counts.set('HTML and boot', html.length - payload.length);
-  const rows = systems.map(([name, minKiB, maxKiB, parts]) => {
-    const details = Object.fromEntries(parts.map(part => [part, counts.get(part) ?? 0]));
+  const owners = {core: 0, module: 0, game: 0}, parts = {};
+  const rows = systems.map(([name, minKiB, maxKiB, whose]) => {
+    const details = Object.fromEntries(Object.keys(whose).map(part => [part, counts.get(part) ?? 0]));
+    for (const [part, size] of Object.entries(details)) {
+      parts[part] = whose[part];
+      owners[whose[part] == 'mixed' ? core ? 'core' : 'game' : whose[part]] += size;
+    }
     const bytes = Object.values(details).reduce((a, b) => a + b, 0);
     return {name, minKiB, maxKiB, bytes, details};
   });
   assert.equal(rows.reduce((sum, row) => sum + row.bytes, 0), html.length);
-  const print = (name, bytes, range = '') => console.log(name.padEnd(32) +
-    String(bytes).padStart(7) + (bytes / 1024).toFixed(2).padStart(9) + range.padStart(13));
-  console.log('\nEstimated system sizes            bytes      KiB   target KiB');
+  const print = (name, bytes, note = '') => console.log(name.padEnd(32) +
+    String(bytes).padStart(7) + (bytes / 1024).toFixed(2).padStart(9) + note.padStart(13));
+  console.log(`\nEstimated system sizes${core ? ', core page' : ''}`.padEnd(33) + '  bytes      KiB   target KiB');
   for (const {name, bytes, minKiB, maxKiB, details} of rows) {
     print(name, bytes, minKiB + '–' + maxKiB + (bytes > maxKiB * 1024 ? ' over' : ''));
-    for (const [part, size] of Object.entries(details)) print('  ' + part, size);
+    for (const [part, size] of Object.entries(details)) if (size) print('  ' + part, size, parts[part]);
   }
   print('Total', html.length);
   print('Remaining', budget - html.length);
-  return {budget, bytes: html.length, remaining: budget - html.length, systems: rows};
+  console.log(`\nWhose they are${core ? '' : ' (mixed parts count as game)'}`);
+  for (const [owner, size] of Object.entries(owners)) print('  ' + owner, size);
+  return {budget, bytes: html.length, remaining: budget - html.length, systems: rows, owners, parts};
 }

@@ -1,6 +1,7 @@
 // Opens dist/index.html in headless Chromium as a desktop and as a phone,
 // walks a few steps, and saves screenshots to dist/shots/. Fails on page errors.
 // --only desktop or --only phone opens one of the two.
+// --core opens dist/core/index.html on both instead (npm run build:core).
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -391,6 +392,80 @@ if (process.argv.includes('--walker')) {
     await page.evaluate(async () => { for (let i = 0; i < 8 && !(wasm.shoot(100, 3), 0); i++) await play(60); await play(1200); face(); await play(0); });
     await shot('walker-*-wreck');
   });
+}
+
+// --core: the core page (#339) on both viewports, as core-<viewport>-<state>.png. The
+// player walks through the page's own controls until the wall ahead stops them.
+if (process.argv.includes('--core')) {
+  const names = JSON.parse(readFileSync(new URL('../target/core/exports.json', import.meta.url)));
+  const {PTR_FRAME, FRAME_EYE_START} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  await Promise.all([
+    ['desktop', {viewport: {width: 1280, height: 720}}],
+    ['phone', {...devices['Pixel 7 landscape']}],
+  ].map(async ([name, options]) => {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(180000);
+    const fail = (...why) => { failed = true; console.error(name, ...why); };
+    page.on('pageerror', (e) => fail('page error:', e.message));
+    page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
+    await page.addInitScript(holdFrames);
+    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START}) => {
+      localStorage.maps = '256';
+      const start = WebAssembly.instantiate;
+      WebAssembly.instantiate = async (...args) => {
+        const made = await start(...args), e = made.instance.exports;
+        if (!e[frame]) throw Error('No export frame');
+        globalThis.eye = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME) + 4 * FRAME_EYE_START, 3)];
+        return made;
+      };
+    }, {...names, PTR_FRAME, FRAME_EYE_START});
+    await page.goto(base + 'core/index.html');
+    await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
+    const status = await page.textContent('#h');
+    if (!/walk/.test(status)) fail('status:', status);
+    await page.evaluate(() => draw(2));
+    const shot = (state) => page.screenshot({path: `${out}core-${name}-${state}.png`});
+    await shot('start');
+    // Rust plays at most 250 ms a frame, so eight frames of walking cross the room.
+    const [from, near, far] = await page.evaluate(async (touch) => {
+      const send = (type, id, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
+          {pointerType: 'touch', pointerId: id, clientX: x * innerWidth, clientY: y * innerHeight}));
+      const from = eye();
+      if (touch) send('pointerdown', 1, .2, .7), send('pointermove', 1, .2, .1);
+      else dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyW'}));
+      const pace = async (n) => {
+        for (; n; n--) {
+          await new Promise((r) => setTimeout(r, 250));
+          await draw(1);
+        }
+        return eye();
+      };
+      const near = await pace(16), far = await pace(4);
+      if (touch) send('pointerup', 1, .2, .1);
+      else dispatchEvent(new KeyboardEvent('keyup', {code: 'KeyW'}));
+      return [from, near, far];
+    }, !!options.hasTouch);
+    const gone = (a, b) => Math.hypot(b[0] - a[0], b[2] - a[2]);
+    console.log(name, status, '| walked', gone(from, near).toFixed(2), 'm to the wall, then', gone(near, far).toFixed(2), 'm');
+    if (gone(from, near) < 1) fail('the player did not move');
+    if (gone(near, far) > .05) fail('the wall did not stop the player');
+    // Turn around by touch, which both pages take.
+    await page.evaluate(async () => {
+      const send = (type, x) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
+          {pointerType: 'touch', pointerId: 2, clientX: x, clientY: innerHeight / 2}));
+      send('pointerdown', innerWidth - 9);
+      send('pointermove', innerWidth - 9 - 2.6 / .006);
+      send('pointerup', innerWidth - 9 - 2.6 / .006);
+      await draw(2);
+    });
+    await shot('walked');
+    const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
+    if (error) fail('WebGL error', error);
+    await page.close();
+  }));
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
 }
 
 // Aim and inspect captures of every equipped mode: weapon-<viewport>-<slot>-<view>.png.

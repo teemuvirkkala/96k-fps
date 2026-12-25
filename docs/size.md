@@ -45,3 +45,23 @@ fail the command.
   ([ADR-0045](adr/0045-system-size.md)).
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).
+- The same report says whose each part is, and adds them up to three sums: the **core**, the
+  optional **modules** (weapon meshes, enemies, music, plants and the island) and the **game**. A
+  **mixed** part does work of the core and of the game. It counts as the game's until it is split.
+- Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,
+  stops at a function that no rule knows. Add a rule for a new module or export.
+
+## The core page
+
+`npm run build:core` builds [the core page](spec/concept.md#the-core-page) and prints its table and
+budget. The limit, `CORE_BUDGET` in `tools/budget.mjs`, is the size it first had plus 1,024 bytes.
+The build fails above it, and so does `npm test`, which builds both pages. The CI summary has a
+second table for it, with the change from the base branch.
+
+- Its size is exact. The core's sum in the game's report is an estimate, and differs: the game
+  shares its dictionary between all parts, uses more of the core, and counts mixed parts elsewhere.
+- `npm run build:core -- --systems` gives the core page's own report, in
+  `target/core/system-size.json`.
+- esbuild gives its short names by how often each letter occurs in the source. A longer or shorter
+  name for the `FULL` switch, or one more use of it, can so move the game's page by a few bytes
+  without a change in its code.

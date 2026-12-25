@@ -1,4 +1,4 @@
-/* global GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, IV, IF, DIAGNOSTICS */
+/* global FULL, GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, IV, IF, DIAGNOSTICS */
 
 // Starts every program without waiting for one, so that the driver compiles them
 // side by side and while Wasm generates the level. Asking anything about a
@@ -23,20 +23,20 @@ function start(gl, vs, fs) {
 export const lit = (gl, sky, reflect = false) => [
   ...[true, false].map((metal) => () => start(gl, VS, FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear'))
       .replace('METAL true', 'METAL ' + metal).replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect))),
-  () => start(gl, GV, GF.replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect)),
+  ...FULL ? [() => start(gl, GV, GF.replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect))] : [],
 ];
 
 export function startPrograms(gl) {
   const [metal, rest, gun] = lit(gl, false).map((start) => start());
   const programs = {
     rooms: [metal, rest],
-    gun,
+    ...FULL && {gun},
     // room.vert again for the depth alone.
     depth: start(gl, VS, SF),
-    gunDepth: start(gl, GV, SF),
+    ...FULL && {gunDepth: start(gl, GV, SF)},
     shadow: start(gl, SV, SF),
     post: start(gl, PV, PF),
-    bolt: start(gl, BV, BF),
+    ...FULL && {bolt: start(gl, BV, BF)},
   };
   // Without this the browser may hold the work back until the first question.
   gl.flush();

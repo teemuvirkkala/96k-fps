@@ -1,0 +1,7 @@
+{
+  "version":1,"id":"core-room",
+  "items":[
+    {"name":"lamps","op":"repeat","count":2,"offset":[600,0,0],"item":
+      {"op":"repeat","count":2,"offset":[0,800,0],"item":{"op":"light","fixture":"hung-lamp","at":[-300,-400,440],"intensity":300,"embed":true}}}
+  ]
+}

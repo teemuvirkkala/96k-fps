@@ -121,6 +121,24 @@ fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
 }
 
 #[test]
+fn a_room_alone_needs_no_lift_and_holds_only_its_lamps() {
+    let core = map("core");
+    let t = level(&core);
+    assert_eq!((core.graph.rooms.len(), t.entities.len(), t.lamp), (1, 4, 0));
+    assert!(t.parts.iter().all(|p| p.target < 4), "nothing follows a door");
+    let g = generate(&core);
+    assert!(g.source.contains("const LIFT_AT: [f32; 3] = [0.0, 1000.0, 0.0];"), "the lift's slot is above everything");
+    // Anything else comes after the doors in the table, so it needs them.
+    let mut m = core.clone();
+    m.objects.push(map("level").objects.iter().find(|o| o.kind == ObjectKind::Boost).unwrap().clone());
+    assert!(refusal(&m).starts_with("a page of one room without doors holds no objects: "));
+    // More rooms need the lift and the door, as before.
+    let mut m = core;
+    m.graph.rooms.push(m.graph.rooms[0].clone());
+    assert_eq!(refusal(&m), "the page needs exactly one door, found 0");
+}
+
+#[test]
 fn walkers_come_last_and_share_their_kind() {
     let mut map = map("walker");
     let mut twin = map.objects[find(&map, "strider")].clone();

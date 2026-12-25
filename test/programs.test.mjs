@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {checkPrograms, lit, outdoorPrograms, startPrograms} from '../src/render.js';
 
 test('every program starts before the first one is waited for', (t) => {
-  const env = {DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};
+  const env = {FULL: true, DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};
   for (const name of ['VS', 'GV', 'SV', 'SF', 'PV', 'PF', 'BV', 'BF']) env[name] = name;
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);

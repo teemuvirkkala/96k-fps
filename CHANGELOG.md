@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.0-alpha
+
+- A second, small page shows what the game stands on: [one plain room](https://teemuvirkkala.github.io/96k-fps/core/) to walk around with keys or touch, without weapons, enemies, music or the island (#339). It takes 33,161 bytes and has [a budget of its own](docs/size.md#the-core-page). It is silent.
+- `npm run system-size` says whose each part is, core, module or game, and prints the three sums. The texture encoder, the music, the enemies and the functions that mix core and game have rows of their own, and a Wasm function without a rule stops the report.
+- A map of a single room needs no lift.
+- The game plays and looks as before. Its page shrinks by 2 bytes to 93,942, because esbuild picked other short names.
+
 ## 0.63.1-alpha
 
 - The level's structural records are packed into short numbers, and Wasm unpacks them one at a time (#333). The level is the same to the byte. In Node, building it takes about 2% longer, 1.81 ms in place of 1.78 ms. Phones are not measured.
