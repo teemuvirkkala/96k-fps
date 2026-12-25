@@ -261,6 +261,7 @@ impl Lighting {
     /// `eye` looking along `ahead` (render). `cut` skips the fades.
     pub(super) fn select(&mut self, feet: [f32; 3], eye: Vec3, ahead: Vec3, dt: f32, cut: bool) {
         let h = host(self.level.hosts(), feet);
+        self.room = self.level.hosts().get(h).map_or([0; 6], |h| h.volume);
         // The best light first.
         let mut want = [EMPTY; SLOTS];
         for n in 0..SLOTS {

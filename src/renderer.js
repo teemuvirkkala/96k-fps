@@ -1,6 +1,7 @@
 import {createMaterials, workerProducer} from './refine.js';
 import {boltRadius} from './bolt.js';
 import {loadIsland} from './island.js';
+import {createReflections} from './reflections.js';
 import {createPostPass, drawVisible, resolveScene} from './render.js';
 /* global ISLAND, DIAGNOSTICS */
 
@@ -13,10 +14,12 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   const still = (at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
   // Two programs that draw rooms, for the metal finish and the rest, each with
   // the locations of its uniforms and its samplers pointed at their units.
+  // cube is an empty unit until reflections.js gives it a map: a driver may keep
+  // a sampler that no pixel reads, and it must not share a unit with another kind.
   const fit = (rooms) => rooms.map((p, i) => {
     gl.useProgram(p);
     const u = (s) => gl.getUniformLocation(p, s);
-    for (const [name, unit] of Object.entries({A: 0, B: 1, S: 2, I: 3, D: 4, C: 5, probes: 11, surface: 12})) gl.uniform1i(u(name), unit);
+    for (const [name, unit] of Object.entries({A: 0, B: 1, S: 2, I: 3, D: 4, C: 5, probes: 11, surface: 12, cube: 23})) gl.uniform1i(u(name), unit);
     gl.uniform1f(u('F'), i ? -1 : 1);
     still(u('K'));
     return {p, damage: u('W'), origins: u('T'), impact: u('J'), view: u('V'), eye: u('E'), lights: u('L'), height: u('H'), lamp: u('Y'),
@@ -98,7 +101,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   gl.texImage3D(T3, 0, gl.RGBA16F, FW, FH, FD, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, ptr(PTR_FILL), FW * FH * FD * 4));
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(T3, wrap, gl.CLAMP_TO_EDGE);
-  const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_COUNT * 3);
+  const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_COUNT * 3), dark = lamps.slice().fill(0);
+  let reflect;
 
   stage('Uploads');
   // Shadow maps: one depth layer per light slot, sampled with hardware comparison.
@@ -204,7 +208,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     },
     // gun is the overlay with its posed weapon, lit whether the flashlight is
     // on, and projectiles Rust's rows of six floats, one per bolt in flight.
-    draw(w, h, now, zoom, lit, projectiles, gun, reduced) {
+    // mirror is the Reflections setting.
+    draw(w, h, now, zoom, lit, projectiles, gun, reduced, mirror) {
       const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && island;
       rooms = daylight ? outdoors : indoors;
       for (let i = 0; i < LIGHT_COUNT; i++) {
@@ -223,26 +228,10 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       }
       if (daylight) sunlight();
       if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
-      gl.bindFramebuffer(FB, sceneBuffer);
-      gl.viewport(0, 0, w, h);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      // The weapon takes the nearest hundredth of the depth range, so walls never
-      // cut into it. Drawn first, it saves shading the room behind it.
-      if (!DIAGNOSTICS || globalThis.capture.weapon) {
-        gl.depthRange(0, .01);
-        gun.render(F, hdr ? 1 : 0, daylight ? outdoorGun : undefined);
-      }
-      gl.depthRange(.01, 1);
-      view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
-      const [jx, jy] = effects.jolt(now, reduced);
-      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
-      gl.useProgram(Z);
-      gl.uniformMatrix4fv(zV, false, view);
-      gl.uniform1f(zH, F[DOOR_HEIGHT]);
-      const flash = effects.flash(now), {age, at, glass} = effects;
-      both((u) => {
+      // What the level is lit by, for a camera at eye.
+      const light = (view, eye, lamps, flash, lit) => both((u) => {
         gl.uniformMatrix4fv(u.view, false, view);
-        gl.uniform4fv(u.eye, F, FRAME_EYE_START, FRAME_EYE_LEN);
+        gl.uniform4f(u.eye, ...eye, F[FRAME_EYE_START + 3]);
         gl.uniform4fv(u.lights, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
         gl.uniform4fv(u.clips, F, FRAME_CLIP_START, FRAME_CLIP_LEN);
         gl.uniform3fv(u.lamps, lamps);
@@ -254,6 +243,30 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.uniform1f(u.linear, hdr ? 1 : 0);
       });
       const level = () => gl.drawArrays(gl.TRIANGLES, 0, n);
+      if (mirror && hdr) reflect ??= createReflections(gl, fit, gun.fit);
+      const mirrored = reflect?.(F, mirror && hdr && !sealed, (view, eye) => {
+        light(view, eye, dark, 0, false);
+        both(level);
+      });
+      if (mirrored) rooms = mirrored.rooms;
+      gl.bindFramebuffer(FB, sceneBuffer);
+      gl.viewport(0, 0, w, h);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // The weapon takes the nearest hundredth of the depth range, so walls never
+      // cut into it. Drawn first, it saves shading the room behind it.
+      if (!DIAGNOSTICS || globalThis.capture.weapon) {
+        gl.depthRange(0, .01);
+        gun.render(F, hdr ? 1 : 0, daylight ? outdoorGun : mirrored?.gun);
+      }
+      gl.depthRange(.01, 1);
+      view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
+      const [jx, jy] = effects.jolt(now, reduced);
+      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
+      gl.useProgram(Z);
+      gl.uniformMatrix4fv(zV, false, view);
+      gl.uniform1f(zH, F[DOOR_HEIGHT]);
+      const flash = effects.flash(now), {age, at, glass} = effects;
+      light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), lamps, flash, lit);
       drawVisible(gl, Z, level, () => both(level));
       both((u) => {
         // Moving parts take the room's light and cast no shadow (ADR-0090). They

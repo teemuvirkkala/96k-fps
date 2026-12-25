@@ -17,8 +17,8 @@ test('a pose is four or five plain numbers', () => {
 
 test('options repeat places and refuse what they do not know', () => {
   assert.deepEqual(parseArgs(['--at', '0,1,2,3', '--count', '--at', '-4,5,6,7,8', '--time', '--hash', 'nodepth']),
-    {at: [[0, 1, 2, 3], [-4, 5, 6, 7, 8]], count: true, time: true, hash: 'nodepth'});
-  assert.deepEqual(parseArgs(['--at', '0,1,2,3']), {at: [[0, 1, 2, 3]], count: false, time: false, hash: ''});
+    {at: [[0, 1, 2, 3], [-4, 5, 6, 7, 8]], count: true, time: true, mirror: false, hash: 'nodepth'});
+  assert.deepEqual(parseArgs(['--at', '0,1,2,3']), {at: [[0, 1, 2, 3]], count: false, time: false, mirror: false, hash: ''});
   assert.throws(() => parseArgs([]), /No place given/);
   assert.throws(() => parseArgs(['--at']), /Bad pose/);
   assert.throws(() => parseArgs(['--at', '0,1,2,3', '--cuont']), /Unknown option "--cuont"/);

@@ -8,6 +8,8 @@
 #define METAL true
 // Whether daylight can reach what is drawn (light.glsl).
 #define SKY false
+// Whether the room is mirrored: a setting (light.glsl).
+#define REFLECT false
 precision highp float;
 precision mediump sampler2DArray;
 in vec3 P, N;
@@ -212,6 +214,17 @@ void main() {
     a.rgb *= mix(vec3(1.), vec3(.82, .88, .91), stripe);
     a.rgb *= 1. - .10 * base - .05 * streak - .04 * wear;
     a.a = max(0., a.a - .06 * base - .04 * streak - .06 * wear);
+  }
+  // With reflections the deck is damp. Dry paint would hardly show them. The film
+  // lies in patches, darkens what it soaks and levels the fine relief.
+  if (REFLECT && !METAL && M == 0. && N.y > .9) {
+    vec2 p = P.xz + .5 * sin(P.zx * 1.9);
+    mediump float film = smoothstep(-.6, .1, sin(p.x * 1.1 + 1.3) * sin(p.y * .8) + .4 * sin(p.x * 2.7 - p.y * 2.1) + micro.z);
+    a.a = mix(a.a, .98, film);
+    a.rgb *= 1. - .35 * film;
+    b.z *= 1. - film;
+    h *= 1. - .9 * film;
+    micro.xy *= 1. - .97 * film;
   }
   vec3 c2 = cross(d2, n), c1 = cross(n, d1);
   vec3 t = c2 * t1.x + c1 * t2.x, s = c2 * t1.y + c1 * t2.y;

@@ -96,6 +96,9 @@ against the normal runs of that place, on the line **Health: normal**. **Lamps o
 other four before any work on them, with the same picture. The game does not do that, so a minus is
 the most that a list of lamps per room could save (#313).
 
+**Reflections added** turns on the setting of that name, so a plus is what it costs. It has its own
+programs, so the other rows hold none of its code. No phone has measured it yet.
+
 **Separate programs for daylight** puts the island's light back into the shaders that draw the level,
 as they were in 0.55.0-alpha. A plus is what leaving it out saves
 ([ADR-0102](adr/0102-places-behind-airlocks.md)). No phone has measured it yet.
@@ -236,6 +239,7 @@ npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
 | `--at x,z,yaw,pitch[,feet]` | The camera in render metres and radians, and the height of the feet. Repeat it to compare places |
 | `--count` | How often each pixel is shaded, for the room without the gun and for the gun, with heat maps: black is 0, blue 1, green 2, yellow 3 and white 4 or more |
 | `--time` | The median frame time. Only comparable on one machine |
+| `--mirror` | Turns on the **Reflections** setting |
 | `--hash nodepth` | Opens the page with that switch, or with `bilinear` or `shadows` |
 
 The counts follow the depth test. A phone GPU that shades before that test shades more, so they do
@@ -391,6 +395,7 @@ src/game.js            start-up, frame loop and calls into Wasm
 src/input.js           keyboard, pointer, touch, pause and firing controls
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers
+src/reflections.js     the Reflections setting: draws the player's room into a cube map
 src/island.js          loads the island in small steps and draws it
 src/hack.js            draws the lock's net and takes its taps
 src/effects.js         state of glass, hit flash, steam and vaporization

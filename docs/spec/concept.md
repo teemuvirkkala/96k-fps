@@ -426,11 +426,21 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    ([ADR-0061](../adr/0061-live-bounce-light.md)). Since 0.37.0-alpha the terminal's
    bounce light comes from its own lamps ([ADR-0064](../adr/0064-one-light-table.md)). Still to do: objects
    inside the corridor neither block the probes nor reflect bounce light.
-4. **Post-processing:** bloom on the panels and box-projected reflections of the room.
+4. **Post-processing:** bloom on the panels, then the response of a camera.
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
    direct highlight of each panel has its rectangular shape ([ADR-0005](../adr/0005-metallic-roughness-shading.md)).
    Since 0.60.0-alpha the glow spreads through mips
-   ([ADR-0104](../adr/0104-wide-bloom.md)). Still to do: reflections of the room.
+   ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.61.0-alpha very bright light spills into the
+   other colours, as on film, and the lens darkens the corners and adds grain (`tone.glsl`, `post.frag`).
+5. **Reflections of the room:** a setting, off by default. *Done in 0.61.0-alpha, not timed on a phone.*
+   Rust names the clear volume the player is in, and [`src/reflections.js`](../../src/reflections.js)
+   draws it from its middle into a 128² cube map, one face a frame and only after something changed.
+   `light.glsl` reads the map once per pixel, projected onto the room's box, in place of the bounce
+   light's highlight. Rough surfaces read a smaller mip.
+   - Dry deck paint returns only about 4% of the light, so the setting also lays a film of water on it.
+   - The lamps are left out of the map: their highlights are already worked out per pixel.
+   - Only the player's own room is mirrored, as an empty box: enemies are missing, and what stands in
+     the middle of a room shows up on its walls. Nothing is mirrored in the closed airlock or on the island.
 
 ### Look
 
