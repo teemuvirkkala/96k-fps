@@ -51,15 +51,18 @@ jobs:
           cd ../base
           npm ci
           node tools/build.mjs --report "$RUNNER_TEMP/base-size.json"
+          CORE=1 node tools/build.mjs --report "$RUNNER_TEMP/base-core-size.json"
       - name: Size table
         if: ${{ !cancelled() }}
         env:
-          BASE: ${{ steps.base.outcome == 'success' && format('{0}/base-size.json', runner.temp) || '' }}
+          BASE: ${{ steps.base.outcome == 'success' && format('{0}/base-size.json {0}/base-core-size.json', runner.temp) || '' }}
         run: node .github/size-summary.mjs $BASE >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: page
-          path: dist/index.html
+          path: |
+            dist/index.html
+            dist/core/index.html
       - if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@v3
         with:
@@ -77,6 +80,10 @@ jobs:
             shots: dist/shots/
           - check: shot-phone
             run: npm run build && npm run shot -- --only phone
+            shots: dist/shots/
+          # The core page on both viewports (#339).
+          - check: core
+            run: npm run build:core && npm run shot:core
             shots: dist/shots/
           # The texture worker's cases that need a browser (ADR-0056).
           - check: worker
