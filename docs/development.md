@@ -58,6 +58,7 @@ build, so run `npm run build` first.
 | `npm run shot -- --walker` | The strider on the floor, the stairs and the ramp, and as a wreck. Needs a build with `WALKER=1` |
 | `npm run shot -- --island` | The airlock, its lock and the door as it opens, then the island from fixed places. Add `--seed 7` for another one |
 | `npm run shot -- --connected` | Fixed views through the level |
+| `npm run shot -- --lamps` | Draws doorways, the lift, the crawler, a dissolving crate and the gun with the lamps of each room and with every lamp, and fails if a pixel differs. The Rust tests check the lists, so run it after changing how the shaders read them. Add `--quick` for the two places that CI draws |
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
 | `npm run shot:materials` | The weapon finishes under a sweep of light |
@@ -70,7 +71,7 @@ build, so run `npm run build` first.
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
 
 To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to the address.
-`#shadows` redraws the shadow maps every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
+`#shadows` redraws every shadow map in every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
 `#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
 `#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
 
@@ -92,11 +93,10 @@ keeps the bright picture and its format, which `#ldr` drops as well. **Wide glow
 glow's reach of [ADR-0104](adr/0104-wide-bloom.md), but still makes its mips. **2 of the 4 samples** makes edges
 rougher, and fails on a device that has no 2 samples. No phone has measured them.
 
-The last row, **Health: …**, stands in front of the health pickup instead of at the start of the level.
-Only two of the six lamps reach anything in view there, against five at the start. Its change is
-against the normal runs of that place, on the line **Health: normal**. **Lamps out of reach** skips the
-other four before any work on them, with the same picture. The game does not do that, so a minus is
-the most that a list of lamps per room could save (#313).
+The last rows, **Fork: …**, stand at the start of the terminal instead, where the most lamps shine in one
+room: `npm run maps` lists them. Their changes are against the normal runs of that place, on the line
+**Fork: normal**. To see what lamps per room cost ([ADR-0106](adr/0106-lamps-per-room.md)), compare the
+normal runs of both places with those of an older version. No phone has measured it yet.
 
 **4x multisampling** leaves FXAA on, so it shows the game with FXAA alone. **FXAA** leaves only the
 samples, and **FXAA and 4x multisampling** smooths no edges at all. The results below are from before the
@@ -173,10 +173,9 @@ one thing is off:
 - **Hidden metal streaks, scratches** is not measured yet. At the start of the level 78% of the streaks
   on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
   leaves them out, and the cells without a scratch. The picture stays the same.
-- **What lamps per room could save is still open** (#313). In front of the health pickup, where they drop
-  the most lamps, the game already holds 16.6 ms: 607 normal frames in two tests, none over 16.7. So the
-  test cannot show a saving there. At the start of the level only one of the six lamps does not reach the
-  room, and leaving out two saves 0.6 to 1.0 ms. The rooms in between are not measured.
+- These results are from before each room had its own list of lamps
+  ([ADR-0106](adr/0106-lamps-per-room.md)): every pixel then went through six lamps, wherever it was.
+  In front of the health pickup, where only two of them reach, the game already held 16.6 ms.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
 - The test stands at the start of the level, so it cannot show what the terminal saves by not reading
@@ -236,8 +235,8 @@ npm run test:precision -- --at 1,-38,-.5,-.5 --size 1280x720   # one place, anot
 
 ### From any place
 
-`npm run view` draws the built level with the gun, as the game does, and lists the lamps that Rust
-lights from there with their power. This compares both sides of the damaged bay door:
+`npm run view` draws the built level with the gun, as the game does, and lists the lamps that shine
+in that room with their power. This compares both sides of the damaged bay door:
 
 ```sh
 npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
@@ -374,7 +373,7 @@ src/airlock.rs         swaps the level for the island while the player is betwee
 src/hack.rs            the game at the airlock's lock
 src/island.rs          the island outside the exit: ground, what grows where and where feet can go
 src/plant.rs           grows the models of the plants and works out how their limbs bend
-src/lighting.rs        baked probe lighting and the choice of lights per frame
+src/lighting.rs        baked probe lighting and the rooms each triangle faces
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           sound effects
@@ -387,7 +386,7 @@ src/validate.rs        host: walks each map on foot
 src/structure.rs       structural records: one expansion into mesh, solids and supports
 src/scatter.rs         seeded copies of records, placed by the host and expanded in Wasm
 src/lights.rs          light coverage and probes per elevation of a room graph
-src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level
+src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
 src/light_pack.rs      a level's packed lights, unpacked at load
 src/part_pack.rs       reads the level's packed structural records one at a time
 src/build_cache.rs     host: reuses compiled maps when no input changed

@@ -47,7 +47,7 @@ fn the_level_goes_and_the_island_comes_behind_shut_doors() {
     assert!(s.mesh.nv * 5 < all && s.collision.nsolid * 5 < solids);
     // Nothing of the level is left, and what is left has no moving slab.
     for v in &s.mesh.verts[..s.mesh.nv] {
-        assert!(-v[2] > SILL - 0.5 && v[8] != 6. && v[8] != 9., "{v:?}");
+        assert!(-v[2] > SILL - 0.5 && ![6, 9].contains(&lighting::layer(v)), "{v:?}");
     }
     // The room still stands all round.
     let mut n = 0;
@@ -69,7 +69,7 @@ fn the_level_goes_and_the_island_comes_behind_shut_doors() {
     s.hack.solved = true;
     ticks(&mut s, 1, false);
     assert_eq!(s.place, PLACE_OPEN);
-    let slabs: Vec<f32> = s.mesh.verts[..s.mesh.nv].iter().filter(|v| v[8] == 6.).map(|v| -v[2]).collect();
+    let slabs: Vec<f32> = s.mesh.verts[..s.mesh.nv].iter().filter(|v| lighting::layer(v) == 6).map(|v| -v[2]).collect();
     assert!(!slabs.is_empty() && slabs.iter().all(|y| (y - EXIT[1]).abs() < 0.5));
     // And out on foot.
     s.player.pos[0] = 0.;

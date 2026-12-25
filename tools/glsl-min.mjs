@@ -6,14 +6,15 @@
 // Each source is parsed into a tree, simplified, and printed. Arithmetic is
 // never reordered or regrouped, so the GPU computes the same values:
 //   - uniforms, ins, outs and macros keep their names; everything else is renamed
+//   - a uniform block stays whole if any of its members is used
 //   - unused functions, variables and uniforms go, and so do branches on
 //     literal true or false
 //   - literals are respelled, and folded only where the result is exact
 //   - neighbouring declarations of one type merge; spare braces and parentheses go
 //   - .rgba and .stpq become .xyzw
 // parse and print are exported for tools that rewrite shaders (glsl-half.mjs).
-// Syntax it does not know is an error, never a guess: structs, interface
-// blocks, switch, conditional compilation and function-like macros.
+// Syntax it does not know is an error, never a guess: structs, blocks with an
+// instance name, switch, conditional compilation and function-like macros.
 
 const TYPE = /^(?:void|bool|int|uint|float|[biu]?vec[234]|mat[234](?:x[234])?|[iu]?sampler(?:2D|3D|Cube|2DArray)|sampler(?:2D|Cube|2DArray)Shadow)$/;
 const QUALIFIER = /^(?:const|uniform|in|out|inout|flat|smooth|centroid|invariant|highp|mediump|lowp|layout)$/;
@@ -247,9 +248,9 @@ export function parse(body, macros) {
     return dims;
   }
 
-  function declaration(head) {
-    const list = [], fixed = head.qualifiers.some((q) => /^(?:uniform|in|out)$/.test(q));
-    if (peek() == '{') fail('interface blocks are unsupported');
+  function declaration(head, fixed = head.qualifiers.some((q) => /^(?:uniform|in|out)$/.test(q))) {
+    const list = [];
+    if (peek() == '{') fail('unsupported block');
     do {
       const name = next(), dims = dimensions();
       // The initializer cannot see the new name.
@@ -327,6 +328,21 @@ export function parse(body, macros) {
     return {k: 'expression', value};
   }
 
+  // layout(std140) uniform Name {members}; whose members are globals.
+  function uniformBlock() {
+    let n = 0;
+    if (peek() == 'layout') while (tokens[at + n] && peek(n++) != ')');
+    if (peek(n) != 'uniform' || peek(n + 2) != '{') return null;
+    const text = tokens.slice(at, at + n + 2).map((t) => t.text), members = [];
+    at += n + 3;
+    while (!accept('}')) {
+      const head = typed() ?? fail('expected a member');
+      members.push(declaration(head, true));
+    }
+    expect(';');
+    return {k: 'uniforms', text, members};
+  }
+
   function external() {
     if (accept('precision')) {
       const text = `precision ${next()} ${next()}`;
@@ -339,6 +355,8 @@ export function parse(body, macros) {
       expect(';');
       return {k: 'precision', text};
     }
+    const uniforms = uniformBlock();
+    if (uniforms) return uniforms;
     const head = typed() ?? fail('expected a declaration');
     if (peek(1) != '(') return declaration(head);
     const name = next();
@@ -401,6 +419,7 @@ function mapExpressions(node, fn) {
       }
       break;
     case 'block': node.body.forEach((s) => mapExpressions(s, fn)); break;
+    case 'uniforms': node.members.forEach((s) => mapExpressions(s, fn)); break;
     case 'if':
       node.test = visit(node.test);
       mapExpressions(node.yes, fn);
@@ -616,7 +635,7 @@ function simplify({program, root}, macros) {
         // Ins and outs are the interface with the other stage and the page.
         s.list = s.list.filter((d) => used.has(d.symbol) || s.qualifiers.some((q) => q == 'in' || q == 'out') || d.init && !pure(d.init));
         return s.list.length;
-      }
+      } else if (s.k == 'uniforms') return s.members.some((m) => m.list.some((d) => used.has(d.symbol)));
       return true;
     });
   }
@@ -694,6 +713,7 @@ export function print(program) {
   function statement(s) {
     switch (s.k) {
       case 'precision': put(s.text, ';'); break;
+      case 'uniforms': put(...s.text, '{'); s.members.forEach(statement); put('}', ';'); break;
       case 'block': put('{'); s.body.forEach(statement); put('}'); break;
       case 'expression': expression(s.value, COMMA); put(';'); break;
       case 'jump': put(s.word, ';'); break;
@@ -796,6 +816,7 @@ function mentions(program) {
       switch (s.k) {
         case 'function': expressions(...s.dims, ...s.params.flatMap((p) => [...p.dims, ...p.after])); visit(s.body); break;
         case 'block': s.body.forEach(visit); break;
+        case 'uniforms': s.members.forEach(visit); break;
         case 'if': expressions(s.test); visit(s.yes); visit(s.no); break;
         case 'for': visit(s.init); expressions(s.test, s.step); visit(s.body); break;
         case 'do': visit(s.body); expressions(s.test); break;

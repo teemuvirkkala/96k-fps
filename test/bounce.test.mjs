@@ -4,6 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {drive} from './frame.mjs';
+import {lampSizes} from '../tools/lamps.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
 // Bounce light follows the panels' live power (ADR-0061): Rust bakes one part
@@ -21,14 +22,14 @@ test('the failing tube darkens the bounce light around it and restores it exactl
   const probes = () => new Float32Array(e.memory.buffer, e.ptr(layout.PTR_PROBES), 27 * 6 * 13 * 4).slice();
   // Constant term of channel c at grid cell (ix, iy, iz), as room.frag reads it.
   const at = (p, ix, iy, iz, c) => p[((iz * 6 + iy) * 27 + c * 9 + ix) * 4];
-  const tube = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 3 * layout.FRAME_ROW_STRIDE + 3;
+  const sizes = lampSizes(), tube = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words).subarray(3 * sizes.stride);
   const lit = probes();
   // Standing still; the tube's bursts follow the game clock.
   const until = (on) => {
     for (let i = 0; i < 4000; i++) {
       e.step(.05, 0, 0, 0, 0, 0, 1);
       const changed = f[layout.WORLD_CHANGES] & layout.PROBES_CHANGED;
-      if ((f[tube] > 0) == on) return assert.ok(changed, 'flagged when the tube changes');
+      if ((tube[7] > 0) == on) return assert.ok(changed, 'flagged when the tube changes');
       assert.ok(!changed || i == 0, 'not flagged while the panels hold');
     }
     assert.fail('the tube never changed');

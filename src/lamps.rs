@@ -8,9 +8,6 @@ use super::light_pack::{self, Clip, SPILL};
 use super::lights::{self, distance2, Host, Light};
 use super::structure::{Part, LIGHT};
 
-/// Lights one frame shades. No more than this may reach a host, so a room's
-/// own lights always fit.
-pub const SLOTS: usize = lights::HOST_LIGHTS;
 /// Layer of a lamp's diffuser in map parts, and of light 0's in the page's
 /// mesh: a diffuser carries its light's index as LAMP + index.
 const DIFFUSER: i8 = 4;
@@ -38,8 +35,6 @@ pub struct Table {
     /// The map's ID, for messages.
     pub id: String,
     pub hosts: Vec<Host>,
-    /// Hosts within two doorways of each host, itself included, as a mask.
-    pub near: Vec<u64>,
     /// The two hosts each doorway joins, low index first.
     pub doorways: Vec<[u8; 2]>,
     pub lights: Vec<Light>,
@@ -65,10 +60,10 @@ pub fn table(map: &Map) -> Table {
     let mut order: Vec<usize> = (0..map.lights.len()).collect();
     order.sort_by_key(|&i| (!map.breakable[i], map.baked != Some(map.lights[i].host as usize)));
     let lights = order.iter().map(|&i| map.lights[i]).collect();
-    let mut table = Table { id: map.id.clone(), hosts: map.hosts.clone(), near: vec![], doorways, lights, clips: vec![], breakable, levels: map.levels.clone() };
+    let mut table = Table { id: map.id.clone(), hosts: map.hosts.clone(), doorways, lights, clips: vec![], breakable, levels: map.levels.clone() };
     // The rule of src/maps.rs, which src/light_pack.rs repeats at load: a
     // light reaches its own host and those it opens onto within its radius.
-    let Table { hosts, lights, near, clips, .. } = &mut table;
+    let Table { hosts, lights, clips, .. } = &mut table;
     for l in lights.iter_mut() {
         l.cover |= 1 << l.host;
         for &n in &doors[l.host as usize] {
@@ -78,13 +73,9 @@ pub fn table(map: &Map) -> Table {
         }
         clips.push(clip(hosts, doors, l));
     }
-    for h in 0..hosts.len() {
-        let step = |m: u64| doors.iter().enumerate().filter(|(n, _)| m >> n & 1 != 0).flat_map(|(_, d)| d).fold(m, |m, n| m | 1 << n);
-        near.push(step(step(1 << h)));
-        let n = lights.iter().filter(|l| l.cover >> h & 1 != 0).count();
-        assert!(n <= SLOTS, "level `{}`: {n} lights reach host {h}; the page shades {SLOTS}", map.id);
-    }
     assert!(table.boxes() <= MAX_BOXES, "level `{}`: a light needs {} clip boxes; it can have {MAX_BOXES}", map.id, table.boxes());
+    let bytes = 16 * (table.lights.len() * (2 + 3 * table.boxes()) + table.hosts.len());
+    assert!(bytes <= light_pack::BUFFER, "level `{}`: its lights take {bytes} bytes; a uniform buffer holds {}", map.id, light_pack::BUFFER);
     table
 }
 
@@ -138,6 +129,18 @@ impl Table {
     /// Boxes per light in the frame: one unless some light needs more.
     pub fn boxes(&self) -> usize {
         self.clips.iter().map(Vec::len).max().unwrap()
+    }
+
+    /// The lights that shine on anything in host `h`, as a mask: those the page
+    /// tries on its surfaces.
+    pub fn list(&self, h: usize) -> u64 {
+        let reach = |i: &usize| self.clips[*i].iter().any(|c| c.reaches(&self.lights[*i], &self.hosts[h].volume));
+        (0..self.lights.len()).filter(reach).fold(0, |m, i| m | 1 << i)
+    }
+
+    /// The layer of light `i`'s shadow map, or -1 without one.
+    pub fn layer(&self, i: usize) -> i32 {
+        if self.lights[i].shadow { self.lights[..i].iter().filter(|l| l.shadow).count() as i32 } else { -1 }
     }
 
     /// Give each diffuser face its light's index: the nearest light, which
@@ -215,13 +218,13 @@ impl Table {
     /// Whether an unpacked level holds this table and nothing else.
     fn matches(&self, level: &Unpacked) -> bool {
         let n = self.lights.len();
-        let rows = |i: usize, k: usize| self.clips[i][k.min(self.clips[i].len() - 1)].rows(self.lights[i].shadow, i);
+        let rows = |i: usize, k: usize| self.clips[i][k.min(self.clips[i].len() - 1)].rows(self.layer(i));
         level.hosts() == self.hosts
-            && level.near[..self.hosts.len()] == self.near
+            && level.buffer.lists.iter().enumerate().all(|(h, list)| list[0] == if h < self.hosts.len() { self.list(h) } else { 0 })
             && level.lights[..n] == self.lights
             && level.lights[n..] == Unpacked::EMPTY.lights[n..]
             && level.fixed() == &self.lights[self.breakable..]
-            && (0..n).all(|i| (0..MAX_BOXES).all(|k| level.clips[i][k] == rows(i, k)))
+            && (0..n).all(|i| (0..MAX_BOXES).all(|k| level.buffer.lamps[i].clips[k] == rows(i, k)))
     }
 }
 
@@ -239,6 +242,9 @@ pub fn source(levels: &[&Table]) -> String {
         pub(super) const MAX_HOSTS: usize = {};
         pub(super) const MAX_LIGHTS: usize = {};
         pub(super) const CLIP_BOXES: usize = {};
+        /// Lights with a shadow map. The page keeps at least one map: only it uses this.
+        #[allow(dead_code)]
+        pub(super) const SHADOW_COUNT: usize = {};
         /// Lights that are mesh targets; those that never break follow them.
         pub(super) const BREAKABLE: usize = {};
         /// The map's bounce probes: low corner in gameplay centimetres,
@@ -251,6 +257,7 @@ pub fn source(levels: &[&Table]) -> String {
         most(&|t| t.hosts.len()),
         most(&|t| t.lights.len()),
         most(&Table::boxes),
+        most(&|t| t.lights.iter().filter(|l| l.shadow).count()).max(1),
         levels[0].breakable,
         [x, y],
         floors.len(),

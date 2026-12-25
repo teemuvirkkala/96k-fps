@@ -1,18 +1,9 @@
 use super::*;
 
-fn lighting() -> Box<Lighting> {
-    let mut l = unsafe { Box::<Lighting>::new_zeroed().assume_init() };
-    l.slots = [NO_LIGHT; SLOTS];
-    l.level = shipped().clone();
-    // The airlock's door is shut.
-    l.hidden = [false, true];
-    l
-}
-
 // The clip test of light.glsl at gameplay point `p`.
 fn inside(i: usize, p: [f32; 3]) -> f32 {
     let q = to_render(p);
-    shipped().clips[i].iter().fold(0., |best, rows| {
+    shipped().buffer.lamps[i].clips.iter().fold(0., |best, rows| {
         let w: f32 = [q[0], q[2], -q[0], -q[2]].iter().enumerate().map(|(k, v)| sat(v * rows[k] + rows[k + 4])).product();
         mx(best, if q[1] >= rows[8] - 0.1 { w } else { 0. })
     })
@@ -76,61 +67,203 @@ fn lights_stay_in_the_hosts_they_reach() {
     }
 }
 
-// Steps of 50 ms: a light changes by an eighth at most, takes a slot from
-// nothing, and gives it up at nothing.
-#[test]
-fn slots_fade_and_never_trade_places() {
-    let mut l = lighting();
-    let at = |y: f32| [0., y, 0.];
-    let eye = |y: f32| [0., 1.65, -y];
-    l.select(at(30.), eye(30.), [0., 0., -1.], 0., true);
-    assert!(l.slots.iter().all(|s| s.fade == 1.));
-    // Steps each light has been short of full in a host it reaches, ahead of the eye.
-    let mut late = [0; MAX_LIGHTS];
-    for k in 0..340 {
-        // North to the vault, then back.
-        let (y, ahead) = if k < 170 { (30. + k as f32 * 0.225, -1.) } else { (68.25 - (k - 170) as f32 * 0.225, 1.) };
-        let before = l.slots;
-        l.select(at(y), eye(y), [0., 0., ahead], 0.05, false);
-        for (a, b) in before.iter().zip(&l.slots) {
-            if a.light == b.light {
-                assert!((a.fade - b.fade).abs() <= 0.1251, "step {k}");
-            } else {
-                assert!((a.light == EMPTY || a.fade <= 0.1251) && b.fade <= 0.1251, "step {k}: {} to {}", a.light, b.light);
+// The part of a convex shape on the inner side of every plane, a normal and an offset.
+fn cut(mut shape: Vec<Vec3>, planes: &[(Vec3, f32)]) -> Vec<Vec3> {
+    for &(n, offset) in planes {
+        let side = |p: Vec3| p[0] * n[0] + p[1] * n[1] + p[2] * n[2] + offset;
+        let mut kept = vec![];
+        for i in 0..shape.len() {
+            let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+            let (u, v) = (side(a), side(b));
+            if u > 0. {
+                kept.push(a);
+            }
+            if (u > 0.) != (v > 0.) {
+                kept.push([0, 1, 2].map(|k| lerp(a[k], b[k], u / (u - v))));
             }
         }
-        for (i, light) in shipped().lights.iter().enumerate() {
-            assert!(l.slots.iter().filter(|s| s.light == i).count() <= 1);
-            // Such a light is up when the player steps into its reach, or,
-            // in a room that needs every slot, once the lamp left behind
-            // has faded out and it has faded in (ADR-0081).
-            let up = l.slots.iter().any(|s| s.light == i && s.fade == 1.);
-            let near = light.cover >> host(shipped().hosts(), at(y)) & 1 != 0 && (lpos(light)[2] + y) * ahead > 1.;
-            late[i] = if near && !up { late[i] + 1 } else { 0 };
-            assert!(late[i] as f32 * 0.05 <= 2. * FADE, "step {k}: light {i} is late");
-        }
+        shape = kept;
     }
+    shape
 }
 
-// The lamp past the fork, light 24, hangs 38 m north. It reaches neither the
-// passage nor the fork's south door, and still lights the floor in view there.
-#[test]
-fn a_lamp_ahead_keeps_its_slot_while_the_player_walks_to_it() {
-    let mut l = lighting();
-    let mut held = 0u64;
-    let mut trades = 0;
-    for k in 0..=70 {
-        // 3.6 m/s, looking 0.4 rad to either side.
-        let y = 24. + k as f32 * 0.18;
-        let turn = 0.4 * (y * 0.8).sin();
-        l.select([0.4, y, 0.], [0.4, 1.65, -y], [turn.sin(), 0., -turn.cos()], 0.05, k == 0);
-        assert!(l.slots.iter().any(|s| s.light == 25 && s.fade == 1.), "dark at {y} m");
-        let now = l.slots.iter().filter(|s| s.light != EMPTY).fold(0u64, |m, s| m | 1 << s.light);
-        trades += if k > 0 { (now & !held).count_ones() } else { 0 };
-        held = now;
+fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [0, 1, 2].map(|k| a[k] - b[k])
+}
+fn dot(a: Vec3, b: Vec3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+// The square of the distance from `p` to a flat convex shape.
+fn away(shape: &[Vec3], p: Vec3) -> f32 {
+    let mut least = f32::MAX;
+    for i in 0..shape.len() {
+        let (a, side) = (shape[i], sub(shape[(i + 1) % shape.len()], shape[i]));
+        let t = sat(dot(sub(p, a), side) / mx(dot(side, side), 1e-12));
+        let d = sub(p, [0, 1, 2].map(|k| a[k] + side[k] * t));
+        least = mn(least, dot(d, d));
     }
-    // Six slots for the eleven lights along the way.
-    assert!(trades <= 8, "{trades} lights took a slot");
+    // Over its inside, the distance to its plane.
+    for i in 2..shape.len() {
+        let t = [shape[0], shape[i - 1], shape[i]];
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        if dot(n, n) > 1e-12 && (0..3).all(|k| dot(cross(sub(t[(k + 1) % 3], t[k]), sub(p, t[k])), n) >= 0.) {
+            let h = dot(sub(p, t[0]), n);
+            least = mn(least, h * h / dot(n, n));
+        }
+    }
+    least
+}
+
+// 1% of a standard lamp's power a metre below it.
+pub(crate) const FAINT: f32 = lights::OUTPUT / 100.;
+
+// What lamp `i` gives a surface that faces it in light.glsl, before its boxes: `far`
+// is the square of the distance and `below` how far down it is.
+fn falloff(i: usize, far: f32, below: f32) -> f32 {
+    let l = &shipped().lights[i];
+    let s = sat(1. - (far / (radius(l) * radius(l))).powi(2));
+    steady(l) * s * s / (far + 1.) * mn(mx(below, 0.) / sqr(mx(far, 1e-12)), 1.)
+}
+
+// At least what lamp `i` gives any point of a flat convex shape in light.glsl,
+// whichever way it faces, and 0 only if it lights none. Without shadows, which
+// only take light away.
+pub(crate) fn most(i: usize, shape: &[Vec3]) -> f32 {
+    let at = lpos(&shipped().lights[i]);
+    shipped().buffer.lamps[i].clips.iter().fold(0., |best, r| {
+        // Inside the box and its fade, above its floor and below the lamp.
+        let sides = [([r[0], 0., 0.], r[4]), ([0., 0., r[1]], r[5]), ([-r[2], 0., 0.], r[6]), ([0., 0., -r[3]], r[7])];
+        let lit = cut(cut(shape.to_vec(), &sides), &[([0., 1., 0.], 0.1 - r[8]), ([0., -1., 0.], at[1])]);
+        if lit.is_empty() {
+            return best;
+        }
+        mx(best, falloff(i, away(&lit, at), lit.iter().map(|p| at[1] - p[1]).fold(0., mx)))
+    })
+}
+
+// The lamps that are not in the lists of these hosts.
+pub(crate) fn unlisted(rooms: &[usize]) -> impl Iterator<Item = usize> + use<> {
+    let level = shipped();
+    let list = rooms.iter().fold(0, |all, &h| all | level.buffer.lists[h][0]);
+    (0..level.lights.len()).filter(move |i| list >> i & 1 == 0)
+}
+
+// Every triangle of the level against every lamp that its rooms do not list: with
+// all in place and all that can go gone, and with the lifts at any height. A lamp in
+// front of it must give it nothing. One behind it could light only a normal that
+// the material tilts, and no more than faintly.
+#[test]
+fn every_surface_lists_the_lamps_that_light_it() {
+    let mut s = State::fresh();
+    let hosts = shipped().hosts().len();
+    let (mut doorways, mut lifted) = (0, 0);
+    for razed in [0, !0] {
+        s.raze(razed);
+        s.rebuild();
+        for t in s.mesh.verts[..s.mesh.nv].chunks_exact(3) {
+            let faces = faced(&t[0]);
+            assert!(faces.iter().all(|&h| h < hosts && shipped().buffer.lists[h][0] != 0), "{faces:?} at {:?}", &t[0][..3]);
+            assert!(t.iter().all(|v| v[8] == t[0][8]));
+            doorways += (faces[0] != faces[1]) as usize;
+            // room.vert raises this layer by the height of the lift.
+            let lift = layer(&t[0]) == 6;
+            lifted += lift as usize;
+            let n = [t[0][3], t[0][4], t[0][5]];
+            for step in 0..if lift { 9 } else { 1 } {
+                let up = ray::LIFT_HEIGHT * step as f32 / 8.;
+                let corners = [0, 1, 2].map(|k| [t[k][0], t[k][1] + up, t[k][2]]);
+                for i in unlisted(&faces) {
+                    let power = most(i, &corners);
+                    let front = dot(sub(lpos(&shipped().lights[i]), corners[0]), n) > 0.;
+                    assert!(power == 0. || !front && power < FAINT, "lamp {i} gives {power} to {corners:?} along {n:?}, which faces {faces:?}");
+                }
+            }
+        }
+    }
+    assert!(doorways > 0 && lifted > 0, "{doorways} triangles in doorways, {lifted} of lifts");
+}
+
+// The vertices of every weapon mode, in metres right of, above and ahead of the
+// eye, as gun.vert places them for the light: on a wide screen and on a phone
+// held upright. One for each 5 cm.
+fn gun() -> Vec<Vec3> {
+    let turn = sqr(1. - GUN_TURN * GUN_TURN);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = vec![];
+    for slot in 0..gameplay::MUZZLES.len() {
+        for p in weapon_mesh::tests::places(slot) {
+            let d = GUN_TURN * p[0] + turn * p[2];
+            let z = GUN_DEPTH - d;
+            for (right, tall) in [(GUN_RIGHT, 0.), (GUN_RIGHT_NARROW, -0.64)] {
+                let q = [GUN_TURN * p[2] - turn * p[0] + right, p[1] - GUN_TILT * d - GUN_DOWN + tall * z, z].map(|v| v / 10.);
+                if seen.insert(q.map(|v| (v * 20.).round() as i32)) {
+                    out.push(q);
+                }
+            }
+        }
+    }
+    out
+}
+
+// The gun takes the lamps of the room the eye is in, but reaches a metre ahead: past
+// a doorway another lamp may shine on its end. Wherever the player can stand and
+// look, that light must be faint.
+#[test]
+fn the_gun_lists_the_lamps_that_light_it() {
+    let gun = gun();
+    let far = sqr(gun.iter().map(|&p| dot(p, p)).fold(0., mx));
+    assert!((0.8..1.3).contains(&far), "the gun reaches {far} m");
+    // All doors and crates gone: the most room to stand and to see.
+    let mut s = State::fresh();
+    s.raze(!0);
+    s.rebuild();
+    let c = &s.collision;
+    let hosts = shipped().hosts();
+    let (mut eyes, mut near) = (0, 0);
+    for (h, room) in hosts.iter().enumerate() {
+        let v = room.volume.map(|v| v as f32 / 100.);
+        let steps = |k: usize| ((v[k + 3] - v[k]) * 5.) as usize + 1;
+        for n in 0..steps(0) * steps(1) {
+            let p = [v[0] + (n / steps(1)) as f32 * 0.2, v[1] + (n % steps(1)) as f32 * 0.2, 0.];
+            let (floor, ceiling) = movement::probe(&c.solid[..c.nsolid], &c.support[..c.nsupport], p, v[5] - BODY_HEIGHT);
+            let from = [p[0], p[1], floor + EYE_HEIGHT];
+            let eye = to_render(from);
+            // Over nothing to stand on, the floor is far below.
+            if floor < v[2] - 1. || ceiling - floor < BODY_HEIGHT || host(hosts, eye) != h {
+                continue;
+            }
+            eyes += 1;
+            // The lamps that shine less than the gun's reach from the eye.
+            let around = |i: &usize| [-far, 0., far].iter().any(|y| {
+                most(*i, &[[-far, -far], [far, -far], [far, far], [-far, far]].map(|q| [eye[0] + q[0], eye[1] + y, eye[2] + q[1]])) > 0.
+            });
+            let lamps: Vec<_> = unlisted(&[h]).filter(around).collect();
+            if lamps.is_empty() {
+                continue;
+            }
+            near += 1;
+            for turn in 0..24 * 3 {
+                let (yaw, pitch) = ((turn / 3) as f32 * PI / 12., (turn % 3) as f32 * 0.8 - 0.8);
+                let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
+                let (right, up, ahead) = ([cy, 0., sy], [-sy * sp, cp, cy * sp], [sy * cp, sp, -cy * cp]);
+                for q in &gun {
+                    let at = [0, 1, 2].map(|k| eye[k] + right[k] * q[0] + up[k] * q[1] + ahead[k] * q[2]);
+                    let place = [at[0], -at[2], at[1]];
+                    for &i in &lamps {
+                        let to = sub(lpos(&shipped().lights[i]), at);
+                        let power = falloff(i, dot(to, to), to[1]) * inside(i, place);
+                        // The gun may reach through a wall. What shines there is not to light it.
+                        assert!(power < FAINT || !c.clear(from, place), "lamp {i} gives {power} to the gun at {place:?}, held in host {h} at {from:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(eyes > 10000 && near > 100, "{eyes} places to stand, {near} of them near a lamp of another room");
 }
 
 // Any level fits these, so a second one can be loaded over the first.
@@ -153,13 +286,13 @@ fn every_level_unpacks_to_the_hosts_table() {
         for (a, b) in l.hosts().iter().zip(&t.hosts) {
             assert_eq!((a.volume, a.level), (b.volume, b.level));
         }
-        assert_eq!(l.near[..t.hosts.len()], t.near);
+        assert!(l.buffer.lists[..t.hosts.len()].iter().enumerate().all(|(h, list)| *list == [t.list(h), 0]), "{}", t.id);
         for (i, (a, b)) in l.lights.iter().zip(&t.lights).enumerate() {
             assert_eq!((a.at, a.colour, a.intensity, a.radius), (b.at, b.colour, b.intensity, b.radius), "{} light {i}", t.id);
             assert_eq!((a.shadow, a.flicker, a.host, a.cover), (b.shadow, b.flicker, b.host, b.cover), "{} light {i}", t.id);
             let boxes = &t.clips[i];
-            for (k, rows) in l.clips[i].iter().enumerate() {
-                assert_eq!(*rows, boxes[k.min(boxes.len() - 1)].rows(b.shadow, i), "{} light {i} box {k}", t.id);
+            for (k, rows) in l.buffer.lamps[i].clips.iter().enumerate() {
+                assert_eq!(*rows, boxes[k.min(boxes.len() - 1)].rows(t.layer(i)), "{} light {i} box {k}", t.id);
             }
         }
         assert!(l.lights[n..].iter().all(|l| l.cover == 0 && l.intensity == 0));

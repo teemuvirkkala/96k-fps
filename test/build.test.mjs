@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'd662746ca3a7e6022a094ddea07df9a7cefc39c1a24e99fe3446a54510a86268';
+const GOLDEN = 'b73c65a1b22eec7eb079a623c4addc4192934a326b7ac183cb21822efd1a6fe9';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -66,10 +66,10 @@ test('the page shortens every Wasm export name, and nothing else differs from di
 });
 
 test('shared layout constants fold into production JS without runtime metadata', () => {
-  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'ENEMY_PARTS', 'CLIP_STRIDE', 'FILL_SIZE']) {
+  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'LAMP_STRIDE', 'LAMP_BUFFER', 'SHADOW_COUNT', 'ENEMY_PARTS', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,240\)/); // 168, plus a second clip box for six lights
+  assert.match(js, /new Float32Array\([^;]+,49\)/);
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
@@ -92,7 +92,7 @@ test('five pipes clear the ribs and the low return runs through the buttresses',
   const v = new Float32Array(e.memory.buffer, e.ptr(2), count * 9);
   let ends = 0, low = 0;
   for (let i = 0; i < v.length; i += 9) {
-    if (v[i + 8] !== 3 || Math.abs(v[i + 2]) !== 12) continue;
+    if (v[i + 8] % layout.LAYER_SPAN !== 3 || Math.abs(v[i + 2]) !== 12) continue;
     if (v[i + 1] < 1) {
       assert.ok(Math.abs(Math.hypot(v[i] + 5.2, v[i + 1] - .55) - .18) < .001);
       low++;
@@ -107,7 +107,7 @@ test('five pipes clear the ribs and the low return runs through the buttresses',
   // No buttress triangle may span the return's clearance at any crossing.
   for (const z of [-8, 0, 8]) {
     for (let i = 0; i < v.length; i += 27) {
-      if (v[i + 8] !== 2 || Math.abs(v[i + 2] - z) > .31) continue;
+      if (v[i + 8] % layout.LAYER_SPAN !== 2 || Math.abs(v[i + 2] - z) > .31) continue;
       const overlaps = (j, center, half) => {
         const a = v[i + j], b = v[i + j + 9], c = v[i + j + 18];
         return Math.min(a, b, c) < center + half && Math.max(a, b, c) > center - half;
@@ -124,10 +124,10 @@ test('production shot hits the front of the closed door', () => {
   // Strafe right from spawn for 100 ms at 4.5 m/s, then aim straight down -Z.
   e.step(.1, 0, 1, 0, 0, 0, 1);
   e.settle();
-  f.fill(NaN, 70, 73);
+  f.fill(NaN, 22, 25);
   e.shoot(...CHARGED);
   for (const [axis, expected] of [.45, 1.65, -12.1].entries()) {
-    assert.ok(Math.abs(f[70 + axis] - expected) < .001, `hit axis ${axis}: ${f[70 + axis]}`);
+    assert.ok(Math.abs(f[22 + axis] - expected) < .001, `hit axis ${axis}: ${f[22 + axis]}`);
   }
 });
 
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '7d96d3a716322e9546bd8468ba22d6a243529edd613895e6ca7d418dc3fa269f',
+  256: '56cf83e2c335ababe3968723ae309f7c235c2043c04bc8fbe291715a0eddaeef',
   512: GOLDEN,
-  1024: 'ea1d60ddf4d53d7ddd712e21686ffef878e7d88fcfb3e6864d05b79bd676f9c2',
+  1024: 'ce2f05fc1ce4a2485d0081db43954610db74e7d252acc8e01ffbec4a030075f8',
 };
 
 const contentHash = (e, nv, side) => {
@@ -264,17 +264,17 @@ test('the dark steel map is flat: room.frag draws its seams and rivets', () => {
 test('corridor lights keep their gains when the failing tube flickers', () => {
   const e = newGame();
   const f = frameOf(e);
-  const gains = [4, 2, 3.5, 2.5];
+  const lamps = new Float32Array(e.memory.buffer, e.ptr(8), 4 * 32), gains = [4, 2, 3.5, 2.5];
   let on = false, off = false;
   for (let step = 0; step < 200; step++) {
     e.step(.05, 0, 0, 0, 0, 0, 16 / 9);
-    const dark = f[59] === 0;
+    const dark = lamps[3 * 32 + 7] === 0;
     off ||= dark;
     on ||= !dark;
     for (let i = 0; i < 4; i++) {
-      assert.equal(f[23 + 4 * i], 12);
+      assert.equal(lamps[32 * i + 3], 12);
       const power = i === 3 && dark ? 0 : 12 * gains[i];
-      assert.ok(Math.abs(f[47 + 4 * i] - power) < 1e-5);
+      assert.ok(Math.abs(lamps[32 * i + 7] - power) < 1e-5);
     }
   }
   assert.ok(on && off);
@@ -292,7 +292,7 @@ test('the player stays in the corridor and out of buttresses and cargo', () => {
       for (const pz of [-8, 0, 8]) assert.ok(!(Math.abs(x) > 4.6 - .34 && Math.abs(z - pz) < .3 + .34), `in a buttress: ${x}, ${z}`);
     }
   }
-  assert.ok(f.slice(0, 62).every(Number.isFinite));
+  assert.ok(f.slice(0, 48).every(Number.isFinite));
 });
 
 test('the contact map is dark only at contacts', () => {
@@ -349,28 +349,28 @@ test('the lift door works from both sides and protects the threshold', () => {
     return f[18];
   };
   e.step(0, 0, 0, 0, 0, 1);
-  assert.equal(f[73], 0);
+  assert.equal(f[25] & 31, 0);
   e.interact(); // Out of reach at spawn.
   assert.ok(Math.abs(walk(1, 60) + 11.75) < .001);
-  assert.equal(f[69], 1);
+  assert.equal(f[21], 1);
   e.interact();
   assert.ok(walk(1, 3) > -12);
-  assert.equal(f[73], 1);
-  assert.ok(f[68] > 0 && f[68] < 1.7);
+  assert.equal(f[25] & 31, 1);
+  assert.ok(f[20] > 0 && f[20] < 1.7);
   assert.ok(walk(1, 1) < -12);
-  assert.equal(f[69], 0);
+  assert.equal(f[21], 0);
   e.interact(); // Standing under the door.
   walk(0, 8);
-  assert.ok(f[68] > 3.7);
+  assert.ok(f[20] > 3.7);
   walk(1, 3);
-  assert.equal(f[69], -1);
+  assert.equal(f[21], -1);
   e.interact();
   walk(0, 8);
   assert.ok(Math.abs(walk(-1, 8) + 12.65) < .001);
-  assert.equal(f[68], 0);
+  assert.equal(f[20], 0);
   e.interact();
   assert.ok(Math.abs(walk(1, 40) + 25.55) < .001);
-  assert.equal(f[69], 0);
+  assert.equal(f[21], 0);
   assert.ok(walk(-1, 40) > -11);
 });
 
@@ -379,24 +379,24 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   const f = frameOf(e);
   const contact = new Uint8Array(e.memory.buffer, e.ptr(6), 256 * 512 * 4);
   const before = contact.slice();
-  // f[73] is WORLD_CHANGES; bit 4 (PROBES_CHANGED) follows the failing tube.
+  // f[25] is WORLD_CHANGES; bit 4 (PROBES_CHANGED) follows the failing tube.
   // Walk up to the single box to the right of spawn.
   for (let i = 0; i < 2; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   for (let i = 0; i < 8; i++) e.step(.1, 0, 1, 0, 0, 0, 1);
   assert.ok(Math.abs(f[16] - 2.95) < .001);
   e.step(0, 0, 0, 0, Math.PI / 2, .85, 1);
   assert.equal(e.shoot(...NORMAL), 0);
-  assert.equal(f[73] & 3, 0);
+  assert.equal(f[25] & 3, 0);
   assert.equal(e.shoot(...SNIPER), 0);
-  assert.equal(f[73] & 3, 0);
+  assert.equal(f[25] & 3, 0);
   assert.deepEqual(contact, before);
   const remaining = e.shoot(...CHARGED);
   assert.ok(remaining > 0 && remaining < count);
-  assert.equal(f[73] & 11, 2 | 8); // bit 8 is CONTACT_CHANGED
+  assert.equal(f[25] & 11, 2 | 8); // bit 8 is CONTACT_CHANGED
   assert.notDeepEqual(contact, before);
   assert.equal(e.shoot(...CHARGED), 0);
   for (let i = 0; i < 3; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
-  assert.equal(f[73] & 11, 0);
+  assert.equal(f[25] & 11, 0);
   assert.ok(f[16] > 4);
   assert.equal(e.init(), count);
   assert.deepEqual(contact, before, 'a new game bakes the whole map again');
@@ -406,7 +406,7 @@ test('only a full charge breaks cargo and clears its collision and contact', () 
   e.step(0, 0, 0, 0, Math.atan2(x, -z), -Math.atan2(y, Math.hypot(x, z)), 1);
   assert.equal(e.shoot(...CHARGED), count - 36);
   assert.equal(e.broken_lights(), 1 << 3);
-  assert.equal(f[73] & 11, 2);
+  assert.equal(f[25] & 11, 2);
   assert.deepEqual(contact, before);
 });
 
@@ -477,8 +477,8 @@ function checkRifle(data, k) {
 
 test('packed shadow pass and vertex attributes use the production ABI before and after door movement', () => {
   const e = load(), uploads = [], strides = [], arrays = [];
-  let meshUploads = 0, contactUploads = 0;
-  let dissolves = 0, steam = 0, glows;
+  let meshUploads = 0, contactUploads = 0, lampUploads = 0;
+  let dissolves = 0, steam = 0;
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
@@ -516,6 +516,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     },
     bufferData(_, data) {
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
+      if (data.byteOffset === e.ptr(8)) return assert.equal(data.length, 29 * 32 + 30 * 4), lampUploads++;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
@@ -530,7 +531,6 @@ test('packed shadow pass and vertex attributes use the production ABI before and
       ({gun: gunStrides, crawler: crawlerStrides}[vertexArray] ?? strides).push([size, stride, offset]),
     uniform3fv(name, data, offset, length) {
       if (name === 'E') return; // the weapon's eye position
-      if (name === 'G') return void (glows = data);
       assert.equal(name, 'Q');
       uploads.push(Array.from(data.subarray(offset, offset + length)));
     },
@@ -574,8 +574,9 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(strides, [[3, 36, 0], [3, 36, 12], [2, 36, 24], [1, 36, 32]]);
   assert.deepEqual(crawlerStrides, strides);
   const y = Math.fround(4.38);
-  // One shadow map per light slot: the corridor, the bay and the first passage.
-  const expected = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25]];
+  // One shadow map per lamp that casts shadows, first those that light either side of the lift:
+  // the corridor's, the bay's and the passage's.
+  const either = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25], [0, y, -24.75]];
   tick(1);
   // The page starts at 256². Without a Worker the 512 request fails and keeps them.
   assert.deepEqual(arrays, [[9, 256], [9, 256]]);
@@ -592,9 +593,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const finish = gunShaders.find(source => source.includes('flat in float M;uniform vec4 K;'));
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
-  assert.deepEqual(uploads.splice(0), expected);
-  assert.equal(glows.length, 29 * 3, 'one glow per light of the page');
-  assert.ok(glows[0] > 0 && glows[4 * 3] > 0, 'the lamps glow');
+  const every = uploads.splice(0);
+  assert.equal(every.length, 17);
+  assert.deepEqual(every.slice(0, 7), either);
+  assert.equal(lampUploads, 1);
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);
   e.weapon_event(1, 1);
@@ -604,22 +606,21 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.equal(contactUploads, 0, 'a shot that changes no geometry does not upload contacts');
   for (let i = 0; i < 60; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   tick(e.now + 50);
-  // At the bay door the second passage lamp has the slot of the tube far behind.
-  const passage = [0, y, -24.75], atDoor = expected.with(3, passage);
-  assert.deepEqual(uploads.splice(0), [passage], 'only a new light draws its shadows');
+  assert.deepEqual(uploads.splice(0), [], 'movement draws no shadows again');
   assert.equal(meshUploads, 0, 'movement does not upload the mesh');
   assert.equal(contactUploads, 0, 'movement does not upload contacts');
   e.interact();
   tick(e.now + 100);
-  assert.ok(frameOf(e)[68] > 0);
-  assert.deepEqual(uploads, atDoor);
+  assert.ok(frameOf(e)[20] > 0);
+  assert.deepEqual(uploads, either);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);
   location.hash = '#shadows';
+  tick(e.now + 1);
   uploads.splice(0);
   tick(e.now + 1);
-  assert.deepEqual(uploads, atDoor, '#shadows keeps refreshing shadows every frame');
+  assert.deepEqual(uploads, every, '#shadows keeps refreshing shadows every frame');
   assert.equal(meshUploads, 0);
   assert.equal(contactUploads, 0);
   location.hash = '';
@@ -758,7 +759,7 @@ test('a bolt retains its launch direction and only hits in the segment it crosse
   e.step(0, 0, 0, 0, 1, 0, 1);
   assert.equal(e.advance(0, 22), -1);
   assert.equal(e.advance(22, 23), 0);
-  assert.ok(Math.abs(frame[72] + 12.1) < .001);
+  assert.ok(Math.abs(frame[24] + 12.1) < .001);
 });
 
 // Fire the active mode through Rust's own weapon rules, then draw a frame at
@@ -865,9 +866,9 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
     assert.ok(Math.abs(Math.hypot(ray[3],ray[7],ray[11]) - 1) < 1e-6);
     assert.equal(e.advance(0,range-.41),-1);
     assert.equal(e.advance(range-.41,range),0);
-    assert.ok(Math.abs(frame[70]) < .001);
-    assert.ok(Math.abs(frame[71]-frame[17]) < .001);
-    assert.ok(Math.abs(frame[72]+12.1) < .001);
+    assert.ok(Math.abs(frame[22]) < .001);
+    assert.ok(Math.abs(frame[23]-frame[17]) < .001);
+    assert.ok(Math.abs(frame[24]+12.1) < .001);
   }
 
   // Put a 2 cm triangle in the bolt's path, clear of the eye ray.
@@ -891,7 +892,7 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
   assert.ok(e.aim_distance() > 20);
   assert.equal(e.advance(0,.019),-1);
   assert.equal(e.advance(.019,.021),0);
-  target.forEach((v,j) => assert.ok(Math.abs(frame[70+j]-v) < .00001));
+  target.forEach((v,j) => assert.ok(Math.abs(frame[22+j]-v) < .00001));
 });
 
 test('both service frames have outward normals and matching triangle winding', () => {
@@ -901,7 +902,7 @@ test('both service frames have outward normals and matching triangle winding', (
     // Identify the five dark-metal boxes by their wall-local bounds.
     let triangles = 0;
     for (let i = 0; i < v.length; i += 27) {
-      if (v[i+8] !== 2 || Math.abs(v[i] - wall * 6) > .19 ||
+      if (v[i+8] % layout.LAYER_SPAN !== 2 || Math.abs(v[i] - wall * 6) > .19 ||
           Math.abs(v[i+1] - 1.66) > .35 || Math.abs(v[i+2] - wall * 4) > .49) continue;
       const axis = Math.floor(triangles % 12 / 4);
       const sign = triangles % 4 < 2 ? -1 : 1;
@@ -923,13 +924,12 @@ test('normal fire disables a fixture and high power removes its housing', () => 
   const f = frameOf(e);
   const yaw = Math.atan2(3, 6);
   e.step(0, 0, 0, 0, -yaw, -Math.atan2(2.75, Math.hypot(3, 6)), 1);
-  const distance = e.aim_distance();
-  assert.ok(f[55] > 0);
+  const distance = e.aim_distance(), power = (lamp) => new Float32Array(e.memory.buffer, e.ptr(8))[lamp * 32 + 7];
+  assert.ok(power(2) > 0);
   assert.equal(e.shoot(...NORMAL), 0);
-  assert.equal(f[55], 0);
   assert.equal(e.broken_lights(), 4);
   e.step(.1, 0, 0, 0, 0, 0, 1);
-  assert.equal(f[55], 0);
+  assert.equal(power(2), 0);
   assert.equal(e.aim_distance(), distance);
   const remaining = e.shoot(...CHARGED);
   assert.equal(remaining, count - 36);
@@ -938,8 +938,8 @@ test('normal fire disables a fixture and high power removes its housing', () => 
   assert.equal(e.shoot(...CHARGED), remaining - 36);
   for (let i = 0; i < 50; i++) {
     e.step(.1, 0, 0, 0, 0, 0, 1);
-    assert.equal(f[59], 0, 'flicker cannot restore a destroyed light');
-    assert.ok(f[47] > 0);
+    assert.equal(power(3), 0, 'flicker cannot restore a destroyed light');
+    assert.ok(power(0) > 0);
   }
 });
 
@@ -951,30 +951,30 @@ test('three charged hits remove the lift, its collision and its prompt', () => {
   // 300 HP, armor 2: normal and sniper bolts cannot pierce it.
   for (let i = 0; i < 20; i++) {
     assert.equal(e.shoot(...(i % 2 ? SNIPER : NORMAL)), 0);
-    assert.equal(f[74], 0);
+    assert.equal(f[26], 0);
   }
   for (const stage of [1, 2]) {
     assert.equal(e.shoot(...CHARGED), 0);
-    assert.equal(f[74], stage);
-    assert.deepEqual(f.slice(76, 78), f.slice(70, 72));
-    assert.equal(f[69], 0);
+    assert.equal(f[26], stage);
+    assert.deepEqual(f.slice(28, 30), f.slice(22, 24));
+    assert.equal(f[21], 0);
     e.interact();
     for (let i = 0; i < 10; i++) walk();
-    assert.equal(f[68], 0);
-    assert.equal(f[69], 0);
-    assert.ok(Math.abs(f[72] + 12.1) < .001);
+    assert.equal(f[20], 0);
+    assert.equal(f[21], 0);
+    assert.ok(Math.abs(f[24] + 12.1) < .001);
   }
   assert.equal(e.shoot(...CHARGED), count - 36);
-  assert.equal(f[69], 0);
+  assert.equal(f[21], 0);
   e.interact();
   for (let i = 0; i < 10; i++) walk();
   assert.ok(f[18] < -14);
-  assert.equal(f[68], 0);
-  assert.equal(f[69], 0);
-  assert.equal(f[75], 1); // The cargo-bay door starts with one hit.
+  assert.equal(f[20], 0);
+  assert.equal(f[21], 0);
+  assert.equal(f[27], 1); // The cargo-bay door starts with one hit.
   e.step(0, 0, 0, 0, Math.PI, 0, 1);
   assert.equal(e.shoot(...CHARGED), 0);
-  assert.equal(f[75], 1); // The reinforced rear door cannot be damaged.
+  assert.equal(f[27], 1); // The reinforced rear door cannot be damaged.
 });
 
 test('two heavy hits remove a fresh lift door; the destruction happens once', () => {
@@ -982,13 +982,13 @@ test('two heavy hits remove a fresh lift door; the destruction happens once', ()
   const f = frameOf(e);
   for (let i = 0; i < 45; i++) e.step(.1, 0, 0, 1, 0, 0, 1);
   assert.equal(e.shoot(...HEAVY), 0);
-  assert.equal(f[74], 2);
+  assert.equal(f[26], 2);
   assert.equal(e.shoot(...HEAVY), count - 36);
-  assert.equal(f[74], 3);
-  assert.equal(f[73], 2, 'one rebuild');
+  assert.equal(f[26], 3);
+  assert.equal(f[25] & 31, 2, 'one rebuild');
   e.step(0, 0, 0, 0, 0, 0, 1);
   // The next bolt passes the empty lift frame and breaks the bay door behind,
   // which starts at 200 HP. The lift is not destroyed again.
   assert.equal(e.shoot(...HEAVY), count - 36 - 30);
-  assert.deepEqual([f[74], f[75]], [3, 3]);
+  assert.deepEqual([f[26], f[27]], [3, 3]);
 });

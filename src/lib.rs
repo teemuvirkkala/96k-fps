@@ -112,10 +112,11 @@ impl Materials {
 struct Door {
     lift: f32, // progress from closed at 0 to open at 1
     opening: bool,
+    shadow: f32, // its height in the shadow maps
 }
 
 impl Door {
-    const NEW: Door = Door { lift: 0., opening: false };
+    const NEW: Door = Door { lift: 0., opening: false, shadow: 0. };
 }
 
 // The hand-written level and the map's parts. rooms.rs checks the total.
@@ -154,12 +155,9 @@ struct Lighting {
     parts: [Grid; BAKE_PARTS],
     prev: [Grid; BAKE_PARTS],
     on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
-    slots: [Slot; SLOTS],
-    room: [i32; 6], // the clear volume the player is in, or the nearest one
-    level: Level, // hosts, lights and clip boxes, unpacked by spawn()
-    lamps: [Vec3; MAX_LIGHTS], // each diffuser's glow (PTR_LAMPS)
+    level: Level, // hosts, lights and the uniform buffer (PTR_LAMPS), unpacked by spawn()
+    stale: u64, // the lamps whose shadow maps the page must draw again (PTR_STALE)
     fill: Fill, // the terminal's bounce light (PTR_FILL)
-    hidden: [bool; 2], // the lamps south and north of the airlock's inner door
 }
 
 struct Materials {
@@ -185,7 +183,6 @@ struct Materials {
 
 struct FrameOutput {
     values: [f32; FRAME_LEN],
-    time: f64, // the clock when it was drawn, in milliseconds
     // JS has read this frame's changes and impacts: the next call starts new ones.
     read: bool,
 }
@@ -272,12 +269,9 @@ static mut STATE: State = State {
         parts: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         on: [0.; BAKE_PARTS - 1],
-        slots: [NO_LIGHT; SLOTS],
-        room: [0; 6],
         level: Level::EMPTY,
-        lamps: [[0.; 3]; MAX_LIGHTS],
+        stale: 0,
         fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
-        hidden: [false; 2],
     },
     materials: Materials {
         ts: 0,
@@ -298,7 +292,6 @@ static mut STATE: State = State {
     },
     frame: FrameOutput {
         values: [0.; FRAME_LEN],
-        time: 0.,
         read: false,
     },
     clock: Clock::NEW,
@@ -339,7 +332,6 @@ impl State {
         }
         s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: 0., pitch: 0. };
         s.before = (SPAWN, 0.);
-        s.frame.time = 0.;
         s.boost = 0;
         s.health = health::Health::NEW;
         s.tension = music::Tension::NEW;
@@ -350,8 +342,9 @@ impl State {
         s.spawn();
         s.enemies.spawn();
         s.model();
-        s.lighting.slots = [NO_LIGHT; SLOTS];
+        s.lighting.stale = !0;
         s.frame.values.fill(0.);
+        s.frame.read = false;
         // The bay door may start damaged.
         let hp = ENTITIES[FIXED_DOOR].hp;
         if hp < DOOR.hp {
@@ -514,7 +507,8 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
             PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
             PTR_BLOCKS => (*s).materials.blocks,
-            PTR_LAMPS => (&raw mut (*s).lighting.lamps).cast(),
+            PTR_LAMPS => (&raw mut (*s).lighting.level.buffer).cast(),
+            PTR_STALE => (&raw mut (*s).lighting.stale).cast(),
             PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
             PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
@@ -724,6 +718,7 @@ fn advance_to(at: f64) -> f64 {
             (*state).frame.values[SUIT_EVENTS] = 0.;
             (*state).frame.values[ENEMY_EVENTS] = 0.;
             (*state).frame.values[HACK_EVENTS] = 0.;
+            (*state).lighting.stale = 0;
             PROJECTILE_EVENT_COUNT = 0;
         }
         (*state).clock.pass(at);
@@ -807,12 +802,6 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             if e.kind == Kind::Lamp {
                 // Any hit darkens a lamp, whatever its armor.
                 e.state = 1;
-                let i = id - LIGHT;
-                for (k, slot) in s.lighting.slots.iter().enumerate() {
-                    if slot.light == i {
-                        s.frame.values[FRAME_LIGHTS_START + FRAME_LIGHTS_LEN / 2 + k * FRAME_ROW_STRIDE + 3] = 0.;
-                    }
-                }
             }
             // Piercing below the target's armor deals nothing. No current
             // target has a head zone, so every hit counts as a body hit.
@@ -846,6 +835,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             // Stacked crates are emitted together, bottom first.
             let last = entity::destroy(&mut s.entities[..TARGETS], id);
             let stop = s.mesh.targets[last].1;
+            s.unshadow((start, stop));
             let tail = s.mesh.nv - (stop - start);
             s.mesh.verts.copy_within(start..stop, tail);
             let changes = s.rebuild();
@@ -1039,6 +1029,8 @@ impl State {
                 _ => continue,
             }
             e.state = 1;
+            let room = host(s.lighting.level.hosts(), to_render(e.at));
+            s.lighting.stale |= s.lighting.level.buffer.lists[room][0];
             let changes = s.rebuild();
             s.report(WORLD_CHANGES, changes);
         }
@@ -1090,7 +1082,8 @@ pub extern "C" fn pose(x: f32, z: f32, yaw: f32, pitch: f32, feet: f32) {
 }
 
 /// Bring the game to `now` and write what to draw then to ptr(PTR_FRAME):
-/// view-projection, eye and time, the light slots, door height and action. The
+/// view-projection, eye and time, door height and action, and the lamps' live
+/// power to ptr(PTR_LAMPS). The
 /// eye, the door and the bolts lie between the last two ticks; the aim is the
 /// present one. Returns the weapon's state, packed as STATE_* in src/layout.rs.
 #[unsafe(no_mangle)]
@@ -1109,8 +1102,6 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> u32 {
 impl State {
     fn view(&mut self, now: f64, aspect: f32) {
         let s = self;
-        let dt = (now - s.frame.time) as f32 * 0.001;
-        s.frame.time = now;
         let part = s.clock.part();
         let between = |a: f32, b: f32| a + (b - a) * part;
         let ([ax, ay, az], [bx, by, bz]) = (s.before.0, s.player.pos);
@@ -1120,14 +1111,29 @@ impl State {
         let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + height]);
         let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
         s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
-        let forward = [view[3], view[7], view[11]];
         let t = if cfg!(feature = "diagnostics") { 0. } else { (now / 1000.) as f32 };
         let lift = gameplay::raised(between(s.before.1, s.doors[s.near].lift));
         if s.frame.values[DOOR_HEIGHT] != lift {
             s.frame.values[DOOR_HEIGHT] = lift;
             s.report(WORLD_CHANGES, LIFT_MOVED);
         }
+        if s.doors[s.near].shadow != lift {
+            s.unshadow(s.mesh.targets[LIFTS[s.near]]);
+        }
+        // The page draws every lift at the height of the near one, so a map drawn
+        // now may show another at that height until that one is near.
+        for i in 0..DOORS {
+            if s.lighting.stale & s.shining(s.mesh.targets[LIFTS[i]]) != 0 {
+                s.doors[i].shadow = lift;
+            }
+        }
+        let hosts = s.lighting.level.hosts();
         s.enemies.draw(part);
+        for i in 0..ENEMY_PARTS {
+            let row = &s.enemies.parts[i];
+            let room = host(hosts, [row[9], row[10], row[11]]) as f32;
+            s.enemies.parts[ENEMY_PARTS + i / 16][i % 16] = room;
+        }
         s.frame.values[HEALTH] = s.health.left() as f32;
         s.frame.values[SHIELD] = s.health.shield();
         s.frame.values[DOWN] = sinking;
@@ -1143,65 +1149,37 @@ impl State {
         } else {
             1.
         };
-        // A new game starts with its lights up, and captures jump between poses.
-        let cut = cfg!(feature = "diagnostics") || s.lighting.slots.iter().all(|k| k.light == NO_LIGHT.light);
-        // Lamps behind a shut door show nothing, so they take no slot.
-        s.lighting.hidden = [s.place != PLACE_LEVEL, ISLAND && s.place == PLACE_LEVEL && s.doors[airlock::INNER].lift == 0.];
-        s.lighting.select(s.player.pos, [ex, ey, ez], forward, dt, cut);
-        let mut on = [1.; BAKE_PARTS - 1];
+        // The room to mirror (src/reflections.js), turned to render axes, and to
+        // light the gun by.
+        let room = host(hosts, [ex, ey, ez]);
+        // Before a level is there, an empty one.
+        let v = s.lighting.level.host[room].volume.map(|v| v as f32 / 100.);
         let fr = &mut s.frame.values;
-        fr[FRAME_EYE_START] = ex;
-        fr[FRAME_EYE_START + 1] = ey;
-        fr[FRAME_EYE_START + 2] = ez;
-        fr[FRAME_EYE_START + 3] = t;
-        // Each lamp's diffuser glows with its own tint, squared to keep its hue
-        // through ACES, at its live power.
-        let mut live = [1.; MAX_LIGHTS];
-        for (i, l) in s.lighting.level.lights.iter().enumerate() {
-            // A failing tube goes dark in bursts, panel and light together.
-            if dark(&s.entities, i) || l.flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 {
-                live[i] = 0.;
-            }
-            if i < BAKE_PARTS - 1 {
-                on[i] = live[i];
-            }
-            let tint = l.tint();
-            for j in 0..3 {
-                s.lighting.lamps[i][j] = tint[j] * tint[j] * steady(l) * live[i] / lights::OUTPUT;
-            }
-        }
-        // The room to mirror (src/reflections.js), turned to render axes.
-        let v = s.lighting.room.map(|v| v as f32 / 100.);
+        fr[FRAME_EYE_START..FRAME_EYE_START + 4].copy_from_slice(&[ex, ey, ez, t]);
         fr[ROOM_START..ROOM_START + 6].copy_from_slice(&[v[0], v[2], -v[4], v[3], v[5], -v[1]]);
-        // Two equal banks of vec4s: position/radius, then color/intensity. Then
-        // each slot's clip boxes: scale, offset, (floor, shadow, broken, light).
-        const BANK: usize = FRAME_LIGHTS_LEN / 2;
-        for (k, slot) in s.lighting.slots.iter().enumerate() {
-            let pos = FRAME_LIGHTS_START + k * FRAME_ROW_STRIDE;
-            let color = pos + BANK;
-            let clips = FRAME_CLIP_START + k * CLIP_BOXES * 12;
-            let i = slot.light;
-            if i >= MAX_LIGHTS {
-                // An empty slot: dark, with a radius to divide by.
-                fr[pos + 3] = 1.;
-                fr[color + 3] = 0.;
-                fr[clips + 11] = -1.;
-                continue;
+        fr[ROOM] = room as f32;
+        // Every lamp's live power. Those behind the airlock's shut door give none:
+        // what lies there is not drawn, or cannot be seen.
+        let hidden = [s.place != PLACE_LEVEL, ISLAND && s.place == PLACE_LEVEL && s.doors[airlock::INNER].lift == 0.];
+        let mut on = [1.; BAKE_PARTS - 1];
+        let mut changed = 0u64;
+        let light_pack::Level { lights, buffer, .. } = &mut s.lighting.level;
+        for (i, (l, row)) in lights.iter().zip(&mut buffer.lamps).enumerate() {
+            let broken = dark(&s.entities, i);
+            // A failing tube goes dark in bursts, panel and light together.
+            let live = if broken || l.flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 { 0. } else { 1. };
+            if i < BAKE_PARTS - 1 {
+                on[i] = live;
             }
-            let l = &s.lighting.level.lights[i];
-            let (p, tint) = (lpos(l), l.tint());
-            for j in 0..3 {
-                fr[pos + j] = p[j];
-                fr[color + j] = tint[j];
-            }
-            fr[pos + 3] = radius(l);
-            fr[color + 3] = steady(l) * live[i] * slot.fade;
-            for (b, rows) in s.lighting.level.clips[i].iter().enumerate() {
-                let out = &mut fr[clips + b * 12..][..12];
-                out.copy_from_slice(rows);
-                out[10] = dark(&s.entities, i) as u8 as f32;
-            }
+            let power = if hidden[(l.at[1] > LOCK as i32) as usize] { 0. } else { steady(l) * live };
+            // A dark tube may break: that changes no power.
+            let broken = broken as u8 as f32;
+            changed |= ((power != row.colour[3] || broken != row.clips[0][light_pack::BROKEN]) as u64) << i;
+            row.colour[3] = power;
+            row.clips[0][light_pack::BROKEN] = broken;
         }
+        let relit = changed & buffer.lists[room][0] != 0;
+        s.report(WORLD_CHANGES, (changed != 0) as usize * LAMPS_CHANGED + relit as usize * ROOM_RELIT);
         // Bounce light follows the panels that light it: sum the bake's parts
         // again when one goes dark or comes back, and tell JS to upload them.
         if on != s.lighting.on && s.place == PLACE_LEVEL {

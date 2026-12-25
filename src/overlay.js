@@ -1,6 +1,6 @@
 import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
-/* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_EYE_START, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_CLIP_START, FRAME_CLIP_LEN */
+/* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_EYE_START, ROOM */
 /* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
 import {drawVisible} from './render.js';
 
@@ -25,7 +25,7 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
     gl.uniform1i(u('probes'), 11);
     gl.uniform1i(u('cube'), 23); // empty, see renderer.js
     // What places the vertices, for both programs, then the rest.
-    return [program, [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]), [...'BlLEXO'].map(u)];
+    return [program, [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]), [...'BlREX'].map(u)];
   };
   const indoors = fit(gunProgram);
   // Upload synchronously before the next mode reuses the Wasm scratch.
@@ -122,7 +122,7 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
   // camera and panels. hdr is 1 to write linear colour, as room.frag's X.
   function render(frame, hdr, fitted = indoors) {
     if (!visible) return;
-    const [program, posed, [axes, lamp, roomLights, eye, linear, clips]] = fitted;
+    const [program, posed, [axes, lamp, room, eye, linear]] = fitted;
     gl.bindVertexArray(vertices);
     for (const [p, morph, view, projection, energy] of posed) {
       gl.useProgram(p);
@@ -140,8 +140,7 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
       return row.map((x) => x / size);
     }), [a, b] = pose;
     gl.uniformMatrix3fv(axes, false, [...right.map((x, i) => -b * x - a * ahead[i]), ...up, ...right.map((x, i) => a * x - b * ahead[i])]);
-    gl.uniform4fv(roomLights, frame, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
-    gl.uniform4fv(clips, frame, FRAME_CLIP_START, FRAME_CLIP_LEN);
+    gl.uniform1f(room, frame[ROOM]);
     gl.uniform3fv(eye, frame, FRAME_EYE_START, 3);
     // Mirrored parts and the switch's blend do not keep one winding.
     gl.disable(gl.CULL_FACE);

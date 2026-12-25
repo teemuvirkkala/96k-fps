@@ -11,16 +11,16 @@ export const layout = readLayout(readFileSync(new URL('../src/layout.rs', import
 // arrayAF, bias}. Unset: as shipped (trilinear detail, 8x AF on the arrays).
 // `size` is the picture of draw(), in CSS pixels. `swaps` holds shaders to compile
 // in place of the page's own, by the page's text; `swapped` counts them.
-export function install({mode, side, scale, exportMaps, sampling, layout, overhead, size = {width: 1280, height: 720}, swaps = {}}) {
-  const {PTR_ALBEDO, PTR_NORMALS, PTR_HEIGHT, PTR_DETAIL, FRAME_EYE_START,
-    FRAME_LIGHTS_START, FRAME_LIGHTS_LEN} = layout;
+// `lamps` is lampSizes() of lamps.mjs, for what reads the lamps or their maps.
+export function install({mode, side, scale, exportMaps, sampling, layout, overhead, size = {width: 1280, height: 720}, swaps = {}, lamps}) {
+  const {PTR_ALBEDO, PTR_NORMALS, PTR_HEIGHT, PTR_DETAIL, PTR_LAMPS, FRAME_EYE_START} = layout;
   sampling ??= {
     af16: {detail: 'linear', detailAF: 16, arrayAF: 16},
     bias: {bias: -.5},
   }[mode] ?? {};
   const anisotropy = [];
   let changes = 0;
-  let pose, maps, lights;
+  let pose, maps;
   function check(condition, message) {
     if (!condition) throw Error(message);
   }
@@ -139,7 +139,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
       if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
       this.frame = Array.from(F);
-      lights = Array.from(F.slice(FRAME_LIGHTS_START, FRAME_LIGHTS_START + FRAME_LIGHTS_LEN));
+      if (lamps) this.lamps = Array.from(new Uint32Array(F.buffer, e.ptr(PTR_LAMPS), lamps.words));
       return weapon;
     },
     ready(loop, gl, hdr) {
@@ -181,7 +181,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         }
         const error = gl.getError();
         check(!error && !gl.isContextLost(), 'WebGL error ' + error);
-        return {images, renderer, anisotropy, hdr: hdr(), lights, resolution: [gl.drawingBufferWidth, gl.drawingBufferHeight]};
+        return {images, renderer, anisotropy, hdr: hdr(), lamps: this.lamps, resolution: [gl.drawingBufferWidth, gl.drawingBufferHeight]};
       };
       // Draw the weapon too and read the resolved linear scene (unit 6) back.
       // Its alpha is the weapon's view depth and 0 on the world (gun.frag).
@@ -196,7 +196,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
           gl.activeTexture(gl.TEXTURE2);
           const t = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY), f = gl.createFramebuffer();
           gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-          for (let i = 0; i < layout.FRAME_LIGHTS_LEN / 8; i++) {
+          for (let i = 0; i < lamps.shadows; i++) {
             gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, t, 0, i);
             gl.clear(gl.DEPTH_BUFFER_BIT);
           }

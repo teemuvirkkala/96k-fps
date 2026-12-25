@@ -263,7 +263,8 @@ overlap earlier details and run into a vault's arch.
 
 **Lights.** A room whose theme places a light loses its default lamp. A light reaches its own room
 or corridor and, within its radius, those its doorways open onto, but not through floors and walls.
-At most 6 lights, 5 of them with shadows, may reach each.
+Any number may reach each, but `npm run maps` warns above 6: every one costs time on a phone
+([ADR-0106](../../docs/adr/0106-lamps-per-room.md)).
 
 **Applying themes.** A room's `theme` overrides its template's. A corridor takes `theme` in its
 operator. A map's own `theme` dresses the enclosed rooms and corridors that have none. Stairs,

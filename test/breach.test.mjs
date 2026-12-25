@@ -32,7 +32,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
     const mesh = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * layout.VERTEX_STRIDE);
     let n = 0;
     for (let i = 0; i < mesh.length; i += layout.VERTEX_STRIDE)
-      if (mesh[i + 8] === 8 && Math.abs(mesh[i + 2] + 26) < .2) n++;
+      if (mesh[i + 8] % layout.LAYER_SPAN === 8 && Math.abs(mesh[i + 2] + 26) < .2) n++;
     return n;
   };
 
@@ -104,12 +104,12 @@ test('the default bay door starts at 200 HP: one heavy or two charged hits break
     for (let i = 0; i < 16; i++) step(0);
     for (let i = 0; i < 80; i++) step(1);
     assert.ok(Math.abs(f[18] + 25.55) < .001);
-    assert.equal(f[75], 1, 'pre-damaged in the level data');
+    assert.equal(f[27], 1, 'pre-damaged in the level data');
     assert.equal(e.shoot(...NORMAL), 0);
     assert.equal(e.shoot(...SNIPER), 0);
-    assert.equal(f[75], 1, 'normal and sniper bolts cannot damage it');
+    assert.equal(f[27], 1, 'normal and sniper bolts cannot damage it');
     if (hits == 2) assert.equal(e.shoot(...shot), 0, 'the first charged hit leaves 100 HP');
     assert.equal(e.shoot(...shot), count - 30);
-    assert.equal(f[75], 3);
+    assert.equal(f[27], 3);
   }
 });

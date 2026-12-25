@@ -9,6 +9,7 @@
 // Places are centimetres as in assets/maps: X and Y horizontal, Z up.
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {layout} from './capture.mjs';
 import {LAYERS} from './operators.mjs';
 import {buildBoth, round} from './two-builds.mjs';
 
@@ -21,7 +22,8 @@ function trianglesOf({triangles: v}) {
   return Array.from({length: v.length / 27}, (_, i) => {
     const corners = [0, 9, 18].map(k => v.subarray(27 * i + k, 27 * i + k + 9));
     // Each lamp's face has a layer of its own from 16 on, in the lamps' order.
-    return {layer: corners[0][8] > 15 ? 4 : corners[0][8], at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
+    const layer = corners[0][8] % layout.LAYER_SPAN;
+    return {layer: layer > 15 ? 4 : layer, at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
   });
 }
 

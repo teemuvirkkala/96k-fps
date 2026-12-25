@@ -10,7 +10,7 @@ const {chromium} = createRequire(import.meta.url)('playwright');
 // Glass is centred on the origin here; P.yz is its lens-local position.
 const shader = fillShader('gun.frag', layout, {
   ...finishConstants(), GLASS_AXIS: 'vec2(0)',
-  LIGHT_COUNT: '1', LIGHT_ROWS: '2', CLIP_ROWS: '3', CLIP_BOXES: '1',
+  LAMP_COUNT: '1', LAMP_ROWS: '5', LAMP_WORDS: '1', CLIP_BOXES: '1', HOST_COUNT: '1',
   FILL_LEVEL: '0.', FILL_AT: 'vec2(0)', FILL_SIZE: 'vec3(1)',
   TERMINAL_START_Z: '-1e9', EXIT_Z: '-1e9', BAKED_FAR: '-1e8', BAKED_X: '4.5',
   PROBE_AT: 'vec3(-6, .3, -12)', PROBE_STEP: 'vec3(1.5, 1.18, 2)',
@@ -29,10 +29,11 @@ try {
       out vec3 P,N,Q;
       out float G;
       flat out float M;
+      flat out highp uvec2 list;
       void main(){
         vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
         gl_Position=vec4(p*2.-1.,0.,1.);
-        P=testP;N=testN;G=0.;M=testM;
+        P=testP;N=testN;G=0.;M=testM;list=uvec2(1,0);
         // The surface lies at the origin.
         Q=vec3(0);
       }`;
@@ -75,8 +76,11 @@ try {
     // The eye looks along v below.
     const key = [-.4, .84, .53].map(x => x / Math.hypot(-.4, .84, .53));
     gl.uniform3f(gl.getUniformLocation(program, 'E'), .32, .29, .95);
-    gl.uniform4fv(gl.getUniformLocation(program, 'L'), [...key.map(x => 100 * x), 1e4, 1, 1, 1, .2 * 10001 / key[1]]);
-    // Nothing casts a shadow: a far depth layer.
+    // The panel shines everywhere.
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
+    gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array([...key.map(x => 100 * x), 1e4, 1, 1, 1, .2 * 10001 / key[1],
+      0, 0, 0, 0, 1, 1, 1, 1, -9, 0, 0, 0, 0, 0, 0, 0]), gl.STATIC_DRAW);
+    // Nothing casts a shadow: a far depth layer, number 0.
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.DEPTH_COMPONENT24, 1, 1, 1, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, new Uint32Array([0xffffffff]));
@@ -84,8 +88,6 @@ try {
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform1i(gl.getUniformLocation(program, 'S'), 3);
-    // The panel shines everywhere.
-    gl.uniform4fv(gl.getUniformLocation(program, 'O'), [0, 0, 0, 0, 1, 1, 1, 1, -9, 1, 0, 0]);
     // Linear output: a point's peak on steel would saturate the display curve.
     gl.uniform1f(gl.getUniformLocation(program, 'X'), 1);
     // Uniform white bounce light: probe a + b.n with a = .24 / 9 and

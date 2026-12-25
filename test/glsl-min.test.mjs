@@ -193,8 +193,19 @@ test('a shared global keeps its letter where a local wants the same', () => {
   assert.equal(code(out['a.frag']), code(out['b.frag']));
 });
 
+test('a uniform block stays whole while one of its members is used', () => {
+  const block = 'layout(std140) uniform Lamps{highp vec4 L[2*3];highp uvec4 O[4];};';
+  const {'a.vert': used, 'b.vert': unused} = minify({
+    'a.vert': head + block + 'uniform vec3 other;void main(){vec4 place=L[1+1];gl_Position=place;}',
+    'b.vert': head + block + 'void main(){gl_Position=vec4(0);}',
+  });
+  assert.ok(used.includes('layout(std140)uniform Lamps{highp vec4 L[6];highp uvec4 O[4];};void main()'), used);
+  assert.ok(used.includes('=L[2];'), used);
+  assert.ok(!unused.includes('Lamps'), unused);
+});
+
 test('unknown syntax is an error with the file name', () => {
-  for (const body of ['struct S{float x;};', 'uniform Block{float x;};', 'void main(){switch(1){}}', 'void main(){float x=1.x;}',
+  for (const body of ['struct S{float x;};', 'uniform Block{float x;}block;', 'uniform Block{struct S{float x;};};', 'void main(){switch(1){}}', 'void main(){float x=1.x;}',
     'void main(){float x=$;}', 'void main(){', 'attribute float x;']) {
     assert.throws(() => minify({'bad.frag': head + body}), /^Error: bad\.frag: /, body);
   }

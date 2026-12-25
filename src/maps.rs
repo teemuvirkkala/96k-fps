@@ -8,7 +8,7 @@
 use super::graph::{
     self, Budget, Diagnostic, Edge, Face, Graph, Kind, Map, Op, Platform, PortDef, Ribs, RoomDef, Shell, Template, CATWALK_WIDTH, MAX_COORD, MAX_ROOMS, WALL, WALLS,
 };
-use super::lights::{self, Host, Light, HOST_LIGHTS, HOST_SHADOWS, NO_LEVEL};
+use super::lights::{self, Host, Light, MANY_LIGHTS, NO_LEVEL};
 use super::mesh;
 use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX_LEGS, MAX_PARTS, MOTIONS, STATES};
 use super::scatter::{self, Run, Stream};
@@ -3170,13 +3170,6 @@ impl Catalog {
             .iter()
             .map(|&(volume, probed)| Host { volume, level: if probed { levels.binary_search(&volume[2]).unwrap() as u8 } else { NO_LEVEL } })
             .collect();
-        let name = |h: usize| match h.checked_sub(rooms) {
-            None => format!("room `{}`", graph.rooms[h].id),
-            Some(c) => {
-                let e = &src.map.connections[c];
-                format!("corridor `{}` → `{}`", e.from, e.to)
-            }
-        };
 
         // The room with the dense bake. Its grid lies along the world's axes.
         let mut baked = None;
@@ -3325,16 +3318,6 @@ impl Catalog {
                 if distance2(l.at, &hosts[n].volume) < r2 {
                     l.cover |= 1 << n;
                 }
-            }
-        }
-        for h in 0..hosts.len() {
-            let reach: Vec<&Light> = lights.iter().filter(|l| l.cover >> h & 1 != 0).collect();
-            let shadows = reach.iter().filter(|l| l.shadow).count();
-            if reach.len() > HOST_LIGHTS {
-                e.at(&src.file, "", format!("{} is reached by {} lights; phones shade at most {HOST_LIGHTS}", name(h), reach.len()));
-            }
-            if shadows > HOST_SHADOWS {
-                e.at(&src.file, "", format!("{} is reached by {shadows} shadow-casting lights; phones keep at most {HOST_SHADOWS} shadow maps", name(h)));
             }
         }
         let mut parts = graph.parts_lit(|i| !lit[i]);
@@ -3884,20 +3867,20 @@ impl Compiled {
         for k in &self.skipped {
             writeln!(s, "SKIPPED {}  {}: {}", self.host_name(k.host), k.source, k.why).unwrap();
         }
-        let mut busiest = (0, 0, String::new());
+        // What the page tries on each room's surfaces (ADR-0106), fades included.
+        let table = super::lamps::table(&super::hosted(self));
+        let shadows = |list: u64| (0..table.lights.len()).filter(|&i| list >> i & 1 != 0 && table.lights[i].shadow).count();
         for h in 0..self.hosts.len() {
-            let reach = self.lights.iter().filter(|l| l.cover >> h & 1 != 0);
-            let (n, shadows) = reach.fold((0, 0), |(n, s), l| (n + 1, s + l.shadow as usize));
-            if (n, shadows) > (busiest.0, busiest.1) {
-                busiest = (n, shadows, self.host_name(h));
+            let (list, name) = (table.list(h), self.host_name(h));
+            let n = list.count_ones() as usize;
+            if n > 0 {
+                writeln!(s, "LAMPS   {name}  lamps={n}  shadow maps={}", shadows(list)).unwrap();
+            }
+            if n > MANY_LIGHTS {
+                writeln!(s, "WARNING {name}: {n} lamps shine in it, and each is shaded on every pixel; above {MANY_LIGHTS}, test the frame rate on a phone").unwrap();
             }
         }
-        writeln!(
-            s,
-            "LIGHTS  {} in all  busiest={} with {} lights and {} shadow maps (phones: {HOST_LIGHTS} and {HOST_SHADOWS})",
-            self.lights.len(), busiest.2, busiest.0, busiest.1
-        )
-        .unwrap();
+        writeln!(s, "LIGHTS  {} in all  shadow maps={}", self.lights.len(), shadows(!0)).unwrap();
         s.push_str(&self.view());
         s
     }

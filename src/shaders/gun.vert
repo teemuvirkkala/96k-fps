@@ -1,4 +1,5 @@
 #version 300 es
+#include lamps.glsl
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
 layout(location=2) in float m;
@@ -10,15 +11,18 @@ uniform vec4 K,J;
 uniform float q,T;
 uniform mat3 B; // weapon axes to world axes (overlay.js)
 uniform vec3 E; // eye position
+uniform float R; // the room it is in, whose lamps light the weapon
 out vec3 P,N,Q;
 out float G;
 flat out float M;
+flat out highp uvec2 list;
 invariant gl_Position; // the depth pass must match
 void main(){
  float s=clamp(T*1.6-clamp((p.x+2.7)*.18,0.,1.)*.6,0.,1.);
  G=s*(1.-s)*4.;
  s=s*s*(3.-2.*s);
  P=mix(p,p2,s);N=mix(n,n2,s);M=m;
+ list=O[int(R)].xy;
  // The tens digit selects spreading rails, rising fins or both.
  if(M>9.){
   float k=floor(M/10.);

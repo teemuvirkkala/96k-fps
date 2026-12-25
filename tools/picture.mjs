@@ -3,6 +3,7 @@
 // game's shading. Only exact arithmetic and square roots, so the same input
 // always gives the same bytes.
 import {deflateSync} from 'node:zlib';
+import {layout} from './capture.mjs';
 import {PLASMA} from './glsl.mjs';
 
 const crcTable = Uint32Array.from({length: 256}, (_, n) => {
@@ -437,7 +438,8 @@ export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts 
   for (let t = 0; t < count; t += 3) {
     const corners = [t, t + 1, t + 2].map(i => [vertices[i * stride], -vertices[i * stride + 2], vertices[i * stride + 1]]);
     // The page numbers each lamp's diffuser from 16.
-    add(corners, vertices[t * stride + 8] > 15 ? 4 : vertices[t * stride + 8]);
+    const layer = vertices[t * stride + 8] % layout.LAYER_SPAN;
+    add(corners, layer > 15 ? 4 : layer);
   }
   const inMesh = drawn;
   for (const [x0, y0, x1, y1, top] of cuts) {

@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.64.0-alpha
+
+- Lamps no longer fade in and out as you walk or turn. Each room now has its own list of the lamps that shine in it, where a frame used to choose six for the whole view ([ADR-0106](docs/adr/0106-lamps-per-room.md)).
+- A room of a map may hold any number of lamps. `npm run maps` lists the lamps and shadow maps of each room and warns above six, where the build used to stop.
+- Shadow edges are slightly softer. Every lamp keeps a shadow map of its own at half the old size, and only those that light a moving door or a vanished crate are drawn again.
+- No phone has measured it. More than six lamps now shine in two rooms, so the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) stands in one of them for its last rows, **Fork: …**.
+- The Rust tests check that the lists leave no lamp out: on every surface, the lifts, the crawler and the gun. `npm run shot -- --lamps` compares pictures too.
+- The page grows by 383 bytes to 94,327.
+
 ## 0.63.1-alpha
 
 - The level's structural records are packed into short numbers, and Wasm unpacks them one at a time (#333). The level is the same to the byte. In Node, building it takes about 2% longer, 1.81 ms in place of 1.78 ms. Phones are not measured.
