@@ -185,7 +185,9 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. The whole level is one map file, `assets/maps/level.json`: the first
+budgets with it. The page stores the records as a stream of short numbers, each place
+as the step from the one before, and Wasm unpacks them one at a time
+(`src/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
 rooms, from the starting corridor to the first bay, and the freight terminal
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
 grid and contact map lie, so neither Rust nor GLSL holds a room's place

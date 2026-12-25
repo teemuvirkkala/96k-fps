@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.62.1-alpha
+
+- The level's structural records are packed into short numbers, and Wasm unpacks them one at a time (#333). The level is the same to the byte. In Node, building it takes about 2% longer, 1.81 ms in place of 1.78 ms. Phones are not measured.
+- Stored copies of a detail now cost so little that seeded runs of them ([ADR-0092](docs/adr/0092-scatter-runs.md)) pay from about 120 copies in place of 40. No level has as many.
+- The page shrinks by 2,092 bytes to 92,973.
+
 ## 0.62.0-alpha
 
 - Edges are smoother. FXAA now follows the 4x multisampling, so bright lamps have no steps against dark walls, and seams, grilles and highlights flicker less as you move: 13% to 22% fewer flashing pixels in three slow camera moves, with the flashlight on or off. Fine detail gets a little softer ([how](docs/spec/concept.md#lighting)).

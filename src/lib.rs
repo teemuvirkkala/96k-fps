@@ -41,6 +41,7 @@ mod materials;
 mod math;
 mod mesh;
 mod movement;
+mod part_pack;
 mod ray;
 mod scatter;
 mod simd;

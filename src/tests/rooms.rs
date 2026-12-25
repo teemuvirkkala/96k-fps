@@ -183,27 +183,97 @@ fn copies_become_runs_only_where_they_save_the_page_bytes() {
     let mut m = map("level");
     let shipped = level(&m);
     assert_eq!(stored(shipped.parts.clone(), &shipped.scatters), (shipped.parts.clone(), vec![]));
-    // The same details with a scatter after them, of more and more copies.
+    // The same details with three scatters after them, the last of more and
+    // more copies.
     let run = |count: usize| Run { state: 7, skip: 0, spread: [150, 200, 0], len: 1, draws: count as u8, turn: 1 };
-    let mut with = |count: usize| {
-        let at = m.structure;
-        let panel = Part::new(BOX, [0, 4000, 300], [80, 10, 60], [0; 3], FIT);
-        m.parts.splice(at..at, run(count).offsets().map(|d| scatter::moved(&panel, d)));
-        m.scatters = vec![Scatter { at, run: run(count) }];
-        let t = level(&m);
-        m.parts.drain(at..at + count);
-        t
+    let panel = Part::new(BOX, [0, 4000, 300], [80, 10, 60], [0; 3], FIT);
+    let mut with = |last: usize| {
+        m = map("level");
+        m.scatters.clear();
+        for count in [scatter::MAX_DRAWS, scatter::MAX_DRAWS, last] {
+            m.scatters.push(Scatter { at: m.parts.len(), run: run(count) });
+            m.parts.extend(run(count).offsets().map(|d| scatter::moved(&panel, d)));
+        }
+        (level(&m), generate(&m).source)
     };
     // One copy's record stays, so `n` copies save `n - 1`.
-    let n = break_even(1);
-    let few = with(n);
+    let n = break_even(3);
+    let last = n - 2 * (scatter::MAX_DRAWS - 1);
+    let (few, source) = with(last);
     assert_eq!(stored(few.parts.clone(), &few.scatters), (few.parts, vec![]));
-    let many = with(n + 1);
+    assert!(source.contains("RUNS: [Run; 0]"));
+    let (many, source) = with(last + 1);
     let (parts, runs) = stored(many.parts.clone(), &many.scatters);
-    assert_eq!((parts.len(), runs.len()), (many.parts.len() - n, 3));
-    // The baked room's shell keeps its place from the end.
-    assert_eq!(parts[many.baked - n], many.parts[many.baked]);
+    assert_eq!((parts.len(), runs.len()), (many.parts.len() - n, 5));
     let mut made = vec![];
     scatter::expand(&parts, &runs, |p| made.push(*p));
     assert_eq!(made, many.parts);
+    // The page's bytes make the same copies, each from the run's own place.
+    let (looks, stream) = packed(&parts);
+    let mut read = vec![];
+    scatter::replay(Reader::new(&looks, &stream), &runs, |p| read.push(*p));
+    assert_eq!(read, many.parts);
+    // It finds the baked room's shell by its place among the copies.
+    assert!(source.contains("RUNS: [Run; 5]") && source.contains(&format!("BAKED: usize = {};", many.baked)));
+}
+
+fn unpacked(parts: &[Part]) -> Vec<Part> {
+    let (looks, stream) = packed(parts);
+    Reader::new(&looks, &stream).collect()
+}
+
+#[test]
+fn every_map_unpacks_to_its_own_records() {
+    let mut catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+    catalog.weapons = maps::weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")));
+    for source in &catalog.maps {
+        let map = catalog.resolve(source).unwrap();
+        assert!(!map.parts.is_empty() && unpacked(&map.parts) == map.parts, "{}", source.map.id);
+        // Runs of copies store other records than the map's.
+        let (parts, _) = maps::pack(&map.parts, &map.scatters);
+        assert!(unpacked(&parts) == parts, "{}", source.map.id);
+    }
+    // With what the page adds: targets, doors and lifts.
+    for id in ["level", "breach", "walker"] {
+        let parts = level(&map(id)).parts;
+        assert!(parts.iter().any(|p| p.target >= 0) && unpacked(&parts) == parts, "{id}");
+    }
+}
+
+#[test]
+fn a_record_packs_to_the_bytes_of_the_issue() {
+    let first = Part { turn: 2, target: 17, ..Part::new(BOX, [150, 1230, 0], [300, 20, 370], [6; 3], 6) };
+    let second = Part { at: [150, 2610, 0], arg: [0, 0, 0, -3], target: -1, ..first };
+    let (looks, stream) = packed(&[first, second]);
+    assert_eq!(looks, [[0, 2, 6, 6, 6, 6, 1], [0, 2, 6, 6, 6, 6, 0]]);
+    assert_eq!(stream[..11], [0, 120, 216, 7, 0, 240, 1, 16, 168, 2, 17]);
+    // The second look and its arguments, and a step of 1,380 cm in Y.
+    assert_eq!(stream[11..], [3, 0, 208, 8, 0, 240, 1, 16, 168, 2, 0, 0, 0, 9]);
+    assert_eq!(level(&map("level")).parts[0], first);
+}
+
+#[test]
+fn numbers_at_the_edges_survive_packing() {
+    let edges = [0, 1, -1, 5, -5, 4, -6, 63, 64, -64, -65, i16::MAX, i16::MIN, 32765, -32765];
+    let plain = Part::new(BOX, [0; 3], [0; 3], [-1; 3], 0);
+    let mut parts = vec![];
+    // Every step from one edge to another, up to the whole range both ways.
+    for a in edges {
+        for b in edges {
+            parts.push(Part { at: [a, b, a], ..plain });
+            parts.push(Part { at: [b, a, b], size: [a, b, a], arg: [b, a, 0, b], mat: [-1, i8::MAX, i8::MIN], target: i8::MAX, ..plain });
+            parts.push(Part { size: [b, 0, a], target: 0, flags: u8::MAX, turn: 3, ..plain });
+        }
+    }
+    assert_eq!(unpacked(&parts), parts);
+    assert_eq!(unpacked(&[]), []);
+}
+
+#[test]
+fn more_looks_than_a_byte_numbers_are_refused() {
+    let with = |n: usize| (0..n).map(|i| Part::new(BOX, [0; 3], [10; 3], [i as i8, 0, 0], 0)).collect::<Vec<_>>();
+    assert_eq!(unpacked(&with(MAX_LOOKS)), with(MAX_LOOKS));
+    let error = std::panic::catch_unwind(|| packed(&with(MAX_LOOKS + 1))).unwrap_err();
+    let error = error.downcast_ref::<String>().unwrap();
+    assert!(error.starts_with("the level's records have 129 looks") && error.contains("more than the 128"), "{error}");
 }

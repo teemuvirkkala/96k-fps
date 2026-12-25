@@ -385,6 +385,7 @@ src/scatter.rs         seeded copies of records, placed by the host and expanded
 src/lights.rs          light coverage and probes per elevation of a room graph
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level
 src/light_pack.rs      a level's packed lights, unpacked at load
+src/part_pack.rs       reads the level's packed structural records one at a time
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/preview.rs         development only: exports for the recipe previews
 src/bench.rs           benchmarks only: runs material layers one at a time
