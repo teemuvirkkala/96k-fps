@@ -58,7 +58,7 @@ build, so run `npm run build` first.
 | `npm run shot -- --walker` | The strider on the floor, the stairs and the ramp, and as a wreck. Needs a build with `WALKER=1` |
 | `npm run shot -- --island` | The airlock, its lock and the door as it opens, then the island from fixed places. Add `--seed 7` for another one |
 | `npm run shot -- --connected` | Fixed views through the level |
-| `npm run shot -- --lamps` | Draws doorways, the lift, the crawler, a dissolving crate and the gun with the lamps of each room and with every lamp, and fails if a pixel differs. Run it after changing which lamps a room lists |
+| `npm run shot -- --lamps` | Draws doorways, the lift, the crawler, a dissolving crate and the gun with the lamps of each room and with every lamp, and fails if a pixel differs. The Rust tests check the lists, so run it after changing how the shaders read them. Add `--quick` for the two places that CI draws |
 | `npm run shot:flashlight` | Five fixed views, each with the flashlight off and on |
 | `npm run shot:pipe-support-x` | One pipe bracket at an oblique angle |
 | `npm run shot:materials` | The weapon finishes under a sweep of light |
