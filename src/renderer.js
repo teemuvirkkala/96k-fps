@@ -323,7 +323,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.generateMipmap(D);
         pass(targets[2], qw, qh, 7, 7, 0, 0, 3);
         gl.uniform4f(uR, ...effects.ripple(now, reduced), F[DOWN]);
-        pass(null, w, h, 6, 8, ...gun.contact, 2);
+        pass(null, w, h, 6, 8, ...gun.contact, DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
       }
     },
   };

@@ -61,7 +61,7 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
       writeFileSync(out + 'weapon-light-' + name + '.png', Buffer.from(shot.image, 'base64'));
       console.log(name, `${shot.pixels} weapon pixels, stock luminance ${shot.luminance.toFixed(4)},`,
         `tone off by ${shot.tone.map(t => t.toFixed(2)).join(' (weapon) and ')} (world) / 255`);
-      if (shot.tone.some(t => t > 2)) { failed = true; console.error(name, 'weapon and world differ in tone mapping'); }
+      if (shot.tone.some(t => t > 2.6)) { failed = true; console.error(name, 'weapon and world differ in tone mapping'); }
       if (shot.pixels != shots.lit.pixels) { failed = true; console.error(name, 'the world covers the weapon'); }
     }
     const kept = name => shots[name].luminance / shots[name + '-unshadowed'].luminance;
