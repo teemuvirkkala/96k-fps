@@ -137,6 +137,7 @@ impl Island {
     /// the plants, then every row's heights, then its slopes and light, which look
     /// at the rows ahead, then the plants. Once complete it stays, also through a
     /// restart of the level.
+    #[inline(never)]
     pub(super) fn grow(&mut self) -> bool {
         for _ in 0..PACE {
             let step = self.grown;

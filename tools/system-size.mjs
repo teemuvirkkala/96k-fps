@@ -11,7 +11,7 @@ const systems = [
   ['Loader', 3, 5, ['HTML and boot', 'JS glue', 'Wasm metadata']],
   ['Engine core', 15, 20, ['World construction', 'Renderer', 'Simulation and shared code', 'Init and lighting', 'Island', 'Airlock lock']],
   ['Textures', 6, 10, ['Material generator', 'Progressive textures']],
-  ['Meshes', 8, 12, ['Geometry and recipes', 'Weapon meshes']],
+  ['Meshes', 8, 12, ['Geometry and recipes', 'Weapon meshes', 'Plant models']],
   ['Shaders', 5, 8, ['GLSL']],
   ['Audio', 5, 8, ['Playback', 'Synth and cues']],
   ['Game', 10, 15, ['Input and menus', 'Weapon overlay', 'Gameplay', 'Frame feedback', 'HUD', 'Bolts', 'Weapon helpers']],
@@ -57,6 +57,7 @@ function jsLabels(options, jsBytes) {
 export function functionLabel(name) {
   if (/hack|airlock/.test(name)) return 'Airlock lock';
   if (/island/.test(name)) return 'Island';
+  if (/game5plant/.test(name)) return 'Plant models';
   if (/materials|material_end|texture_size/.test(name)) return 'Material generator';
   if (/weapon_mesh|weapon_generate/.test(name)) return 'Weapon meshes';
   if (/Collision|movement/.test(name)) return 'Simulation and shared code';
