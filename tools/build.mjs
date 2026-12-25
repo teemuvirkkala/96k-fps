@@ -92,6 +92,7 @@ const shaderConstants = {
   CONTACT_AT: vec(constant('CONTACT_AT')), CONTACT_SIZE: vec([layout.CONTACT_W, layout.CONTACT_H].map(n => n * .05)),
   BAKED_FAR: float(bakedFar),
   PICTURES: String(pictures),
+  OUTLINE_ROWS: String(pictures * 4 * 6),
   // Where the exit's sill is, in render space, or past the end of a level without one.
   EXIT_X: float(exit[0]), EXIT_Z: float(island ? -exit[1] : -1e4),
   // Takes x to the probe grid's cells, one per metre around its middle.

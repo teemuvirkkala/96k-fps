@@ -276,7 +276,7 @@ test('saved view options load; a short or malformed value keeps the HUD on', t =
   let {input, fields, stats} = setup(t, undefined, {view: '[true]'});
   assert.ok(input.hud && fields['#hud'].checked && fields['#fps'].checked);
   assert.deepEqual(stats, [true]);
-  assert.equal(input.full, false, 'a value saved before 0.58.0 keeps the default resolution');
+  assert.equal(input.full, false, 'a value saved before 0.59.0 keeps the default resolution');
   ({input} = setup(t, undefined, {view: '[false,true,true]'}));
   assert.equal(input.full, true);
   ({input, stats} = setup(t, undefined, {view: '{'}));

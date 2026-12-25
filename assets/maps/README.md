@@ -367,7 +367,7 @@ one connection from its last room, as `level.json` does:
 "connections":[["terminal/vault.n","airlock/lock.s",{"op":"door","kind":"lift"}]]
 ```
 
-The platform is the sill: make it as wide as the hill's cutting and taller than the hill,
+The platform is the sill: make it as wide as the notch in the hill and taller than the hill there,
 because the bulkhead behind it holds the hill up. The hill is shaped to cover the shipped terminal,
 and a test fails if a room sticks out. The checks on foot end at the platform: the ground is
 tested on its own, for several seeds.

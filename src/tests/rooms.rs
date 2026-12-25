@@ -111,8 +111,8 @@ fn maps_the_page_cannot_draw_are_refused() {
 #[test]
 fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
     let (standard, breach) = (generate(&map("level")), generate(&map("breach")));
-    // The terminal, the airlock and the porch reach 50 m past the first bay's far doorway.
-    assert_eq!((standard.end, breach.end), (-8050, -3050));
+    // The terminal, the airlock and the porch reach 47 m past the first bay's far doorway.
+    assert_eq!((standard.end, breach.end), (-7750, -3050));
     let (a, b) = (level(&map("level")).entities, level(&map("breach")).entities);
     assert_eq!((a[18].hp, a[18].armor, b[18].hp, b[18].armor), (200, 2, 300, 3));
     // Otherwise the same entities, up to the terminal's boost.

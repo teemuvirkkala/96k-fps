@@ -262,7 +262,7 @@ export async function previewPlant({plant, plants, view, views, heights, wind = 
   const grow = document => {
     const all = readPlants(document), models = all.map((one, i) => {
       const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(one), i, layout);
-      if (!model) throw new Error(`${one.id}: its model is larger than the game has room for: ${MODEL_CORNERS} corners and ${MODEL_INDICES / 3 | 0} triangles for all plants. Take fewer stems, limbs or cards`);
+      if (!model) throw new Error(`${one.id}: its model is larger than the game has room for: ${MODEL_CORNERS} corners and ${MODEL_INDICES / 3 | 0} triangles for all plants. Take fewer limbs or cards`);
       return model;
     });
     const sum = of => models.reduce((sum, model) => sum + of(model), 0);

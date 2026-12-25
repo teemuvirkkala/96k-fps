@@ -70,7 +70,7 @@ fn every_seed_gives_an_island_to_walk() {
                     // The door opens onto level ground, a little under its sill.
                     for x in [-3., 0., 3.] {
                         let (z, gx, gy) = i.sample(x, 3.);
-                        assert!((-0.1..0.).contains(&z) && gx == 0. && gy == 0., "seed {seed}: {z} at the door");
+                        assert!((-0.1..0.).contains(&z) && ab(gx) + ab(gy) < 0.1, "seed {seed}: {z} at the door");
                     }
                     // Sea on every side, where the grid ends and the ground stops.
                     for k in 0..N {
@@ -98,10 +98,15 @@ fn every_seed_gives_an_island_to_walk() {
                     assert!(tall.iter().all(|p| p[3] < PLANT_KIND * UNDERSTORY as f32 && p[3] % PLANT_KIND > 25.));
                     let emergent = tall.iter().filter(|p| p[3] < PLANT_KIND).count();
                     assert!(emergent * 100 > tall.len() && emergent * 12 < tall.len(), "seed {seed}: {emergent} of {} emergent", tall.len());
-                    // Every palm by the door, to compare them.
-                    for k in UNDERSTORY..UNDERSTORY + PALMS {
-                        let near = |p: &&[f32; 4]| (p[3] / PLANT_KIND) as usize == k && ab(p[0] - EXIT[0]) < 15. && ab(-p[2] - EXIT[1] - 22.) < 10.;
-                        assert!(i.plants[..i.nplants].iter().any(|p| near(&p)), "seed {seed}: no palm {k} by the door");
+                    // The forest hides the door: along every line from it stand trees, the
+                    // first of them close by, and no strip of ground is free of them.
+                    let trees = || i.plants[..i.nplants].iter().filter(|p| p[3] < PLANT_KIND * FLOOR as f32).map(|p| [p[0] - EXIT[0], -p[2] - EXIT[1]]);
+                    assert!(trees().filter(|[x, y]| x * x + y * y < 400. && *y > 0.).count() >= 14, "seed {seed}: no thicket at the door");
+                    for turn in -6..=6 {
+                        let (dx, dy) = (sn(turn as f32 * 0.2), cs(turn as f32 * 0.2));
+                        let beside = |from: f32, to: f32| trees().filter(|[x, y]| (from..to).contains(&(x * dx + y * dy)) && ab(x * dy - y * dx) < 5.).count();
+                        let (first, all) = (beside(5., 30.), beside(5., 100.));
+                        assert!(first >= 1 && all >= 8, "seed {seed}: {first} and {all} trees along line {turn} from the door");
                     }
                     // The hill buries the facility.
                     for v in &s.mesh.verts[..s.mesh.nv] {

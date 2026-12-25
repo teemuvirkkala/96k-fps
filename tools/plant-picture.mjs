@@ -97,7 +97,7 @@ export async function plantSheet(cells, across, layout) {
   const bytes = (array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength).toString('base64');
   const winds = [...new Set(cells.map(({wind}) => wind))];
   const shaders = winds.map((wind) => ['vert', 'frag'].map((kind) =>
-    fillShader('island.' + kind, {...layout, WIND_X: layout.WIND_X * wind, WIND_Z: layout.WIND_Z * wind}, {EXIT_X: '0.', EXIT_Z: '0.', PICTURES: '1'})));
+    fillShader('island.' + kind, {...layout, WIND_X: layout.WIND_X * wind, WIND_Z: layout.WIND_Z * wind}, {EXIT_X: '0.', EXIT_Z: '0.', PICTURES: '1', OUTLINE_ROWS: '24'})));
   const models = [...new Set(cells.map(({model}) => model))];
   const browser = await playwright.chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   try {

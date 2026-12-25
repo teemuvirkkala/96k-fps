@@ -2,11 +2,20 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.58.0-alpha
+## 0.59.0-alpha
 
 - **Full resolution (slower)** in the pause menu draws every pixel of a phone's sharp screen. It is off by default, so the frame rate target still holds for the default. On a screen with three pixels per CSS pixel it draws 2.25 times as many. No phone has measured it.
 - The game fills the screen beside a phone's camera cutout, where there was a black strip. Buttons and text keep clear of the cutout.
-- The page grows by 131 bytes to 93,425.
+- The page grows by 127 bytes to 93,614.
+
+## 0.58.0-alpha
+
+- The forest grows right up to the door on the island and hides it. The bare strip from the door to the beach is gone, the wall around the door is smaller and stands in the shade of the trees, and a thicket grows in front of it.
+- Of the three huasai only the solitary one is left, now called `huasai`, with stems of 9 to 20 m.
+- The pictures of far trees are drawn inside a traced outline instead of a full square. That is about 45% fewer pixels to look at, under the canopy and at the mountain. The island's colours are worked out in 16 bits, and far leaves have no highlights. How much faster a phone gets is not measured yet: 0.57.0-alpha took 20 ms per frame on one ([numbers](docs/development.md#the-island)).
+- Single pixels on leaves seen from their edge no longer flash.
+- The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/?island) of the island also walks, and draws twice the pixels to show how much time is left.
+- The page grows by 193 bytes to 93,487.
 
 ## 0.57.1-alpha
 

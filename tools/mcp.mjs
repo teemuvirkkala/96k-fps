@@ -157,7 +157,7 @@ const TOOLS = {
       'the size of each model and what all plants together take of the game\'s limits. Several plants, views or heights, or before, make one sheet, where one view of plants of about the same size has one scale. ' +
       'Shows models as they are close by, not the flat pictures of far trees. Draws in a headless browser, so it needs Playwright. Changes no file. Fields: assets/plants/README.md.',
     properties: {
-      plant: {type: 'string', description: 'The plant\'s id, such as "huasai-solitary"'},
+      plant: {type: 'string', description: 'The plant\'s id, such as "huasai"'},
       plants: {type: 'array', items: {type: 'string'}, description: 'Several ids, in place of plant'},
       view: {type: 'string', enum: PLANT_VIEWS, description: '"side", the default, shows all of it with a ruler. "player" is what one sees standing near it. "crown" and "foot" fit only that part, and "above" looks down'},
       views: {type: 'array', items: {type: 'string', enum: PLANT_VIEWS}, description: 'Several views, in place of view'},

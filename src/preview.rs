@@ -352,15 +352,15 @@ pub extern "C" fn preview_mesh_stride() -> usize { VERTEX_STRIDE }
 pub extern "C" fn preview_plant(length: usize, seed: u32) -> i32 {
     // SAFETY: as in preview_enemy().
     let (state, bytes) = unsafe { (&mut *(&raw mut STATE), &*(&raw const STAGE)) };
-    const WORDS: usize = 23;
+    const WORDS: usize = 21;
     if length != 4 * WORDS {
         return -1;
     }
     let w: [f32; WORDS] = core::array::from_fn(|i| f32::from_le_bytes([0, 1, 2, 3].map(|k| bytes[4 * i + k])));
-    let [blade, height, trunk, shaft, stems, spread, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, least, most, tall, reach, count] = w;
-    let [stems, limbs, cards, vines] = [stems, limbs, cards, vines].map(|n| n as usize);
+    let [blade, height, trunk, shaft, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, least, most, tall, reach, count] = w;
+    let [limbs, cards, vines] = [limbs, cards, vines].map(|n| n as usize);
     let (range, roots) = ([least, most], [tall, reach, count]);
-    let s = Species { blade, height, trunk, shaft, stems, spread, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, range, roots };
+    let s = Species { blade, height, trunk, shaft, limbs, from, length, thick, low, high, load, leaf, hang, cards, vines, crown, range, roots };
     state.island.models.alone(&s, seed);
     0
 }
