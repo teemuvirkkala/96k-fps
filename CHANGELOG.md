@@ -8,6 +8,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - A room of a map may hold any number of lamps. `npm run maps` lists the lamps and shadow maps of each room and warns above six, where the build used to stop.
 - Shadow edges are slightly softer. Every lamp keeps a shadow map of its own at half the old size, and only those that light a moving door or a vanished crate are drawn again.
 - No phone has measured it. More than six lamps now shine in two rooms, so the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) stands in one of them for its last rows, **Fork: …**.
+- `npm run shot -- --lamps` checks that the lists leave no lamp out.
 - The page grows by 310 bytes to 95,375.
 
 ## 0.62.0-alpha

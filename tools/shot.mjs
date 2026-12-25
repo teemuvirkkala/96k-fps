@@ -19,6 +19,8 @@ await new Promise((r) => server.listen(0, r));
 let base = `http://localhost:${server.address().port}/`;
 const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
 let failed = false;
+const onlyArg = process.argv.indexOf('--only'), only = onlyArg > 0 && process.argv[onlyArg + 1];
+if (onlyArg > 0 && !['desktop', 'phone'].includes(only)) throw Error('Usage: --only desktop|phone');
 
 const map = process.argv.includes('--map');
 const connected = map || process.argv.includes('--connected');
@@ -134,7 +136,7 @@ async function perform(run) {
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
-  ].map(async ([name, options]) => {
+  ].filter(([name]) => !only || name == only).map(async ([name, options]) => {
     const page = await browser.newPage(options);
     page.setDefaultTimeout(180000);
     page.on('pageerror', (e) => { failed = true; console.error(name, 'page error:', e.message); });
@@ -166,7 +168,7 @@ async function perform(run) {
       await page.screenshot({path});
       console.log(path);
     };
-    await run(page, shot);
+    await run(page, shot, name);
     await page.close();
   }));
   await browser.close();
@@ -295,6 +297,104 @@ if (process.argv.includes('--island')) {
     await shot('island-*-beach');
     await stand([-610, exit + 170], 2.68, .3);
     await shot('island-*-mountain');
+  });
+}
+
+// --lamps: the lists of lamps that Rust gives each room (ADR-0105) against a loop over all
+// of them. Every scene must come out the same both ways, and not without any lamps. One that
+// fails is saved as lamps-<viewport>-<scene>-rooms.png and -all.png; --save keeps every one.
+if (process.argv.includes('--lamps')) {
+  const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8')), save = process.argv.includes('--save');
+  await perform(async (page, _, name) => {
+    await page.evaluate(([l, sizes]) => {
+      const memory = new Float32Array(wasm.memory.buffer), E = wasm.ptr(l.PTR_FRAME) / 4 + l.FRAME_EYE_START, feet = [];
+      const gl = document.querySelector('canvas').getContext('webgl2'), lists = sizes.count * sizes.stride;
+      let turned = 0, nodded = 0;
+      Math.random = () => 0; // the film grain
+      // As --walker, find the feet in memory once, by the spawn.
+      for (let i = 0; i < memory.length; i++) if (memory[i] == memory[E] && memory[i + 1] == -memory[E + 2] && !memory[i + 2]) feet.push(i);
+      globalThis.stand = async ([x, z, yaw, pitch, height = 0]) => {
+        for (const i of feet) memory.set([x, -z, height], i);
+        wasm.look(yaw - turned, nodded - pitch, performance.now());
+        turned = yaw, nodded = pitch;
+        await play(20);
+        return Math.hypot(memory[E] - x, memory[E + 2] - z);
+      };
+      // Read in the task that drew, before the browser clears the canvas.
+      const read = async () => {
+        await play(0);
+        const {width: w, height: h} = gl.canvas, pixels = new Uint8Array(w * h * 4);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return [pixels, gl.canvas.toDataURL().split(',')[1]];
+      };
+      const rooms = new Uint32Array(memory.buffer, wasm.ptr(l.PTR_LAMPS) + lists * 4, sizes.hosts * 4), all = rooms.slice();
+      for (let i = 0; i < all.length; i++) all[i] = [2 ** Math.min(32, sizes.count) - 1, 2 ** Math.max(0, sizes.count - 32) - 1, 0, 0][i % 4];
+      globalThis.compare = async () => {
+        await play(0);
+        const draw = (to) => (gl.bufferSubData(gl.UNIFORM_BUFFER, lists * 4, to), read());
+        const [a, one] = await draw(rooms), [b, two] = await draw(all), [dark] = await draw(new Uint32Array(all.length));
+        await draw(rooms); // the glow keeps a trace of the frame before
+        const [c] = await draw(rooms);
+        let most = 0, changed = 0, unsteady = 0, lit = 0;
+        for (let i = 0; i < a.length; i += 4) {
+          const d = Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k])));
+          most = Math.max(most, d);
+          changed += d > 0;
+          lit += a[i + 1] != dark[i + 1];
+          unsteady += a[i] != c[i] || a[i + 1] != c[i + 1] || a[i + 2] != c[i + 2];
+        }
+        return {most, changed, unsteady, lit: lit / (a.length / 4), images: [one, two], error: gl.getError()};
+      };
+    }, [layout, lampSizes()]);
+    const same = async (scene) => {
+      const {images, ...found} = await page.evaluate(() => compare()), wrong = found.most || found.unsteady || found.error || !(found.lit > .2);
+      console.log(name, scene, `${found.changed} pixels differ, by ${found.most} at most; the lamps light ${Math.round(found.lit * 100)} %`, found.unsteady ? `(${found.unsteady} differ by themselves)` : '');
+      failed ||= !!wrong;
+      if (wrong || save) images.forEach((png, i) => writeFileSync(`${out}lamps-${name}-${scene}-${['rooms', 'all'][i]}.png`, Buffer.from(png, 'base64')));
+    };
+    // As --connected: x and z in render metres, yaw, pitch and the height of the feet.
+    const at = async (scene, ...view) => {
+      const off = await page.evaluate((view) => stand(view), view);
+      if (off > .05) { failed = true; console.error(name, scene, `the eye is ${off} m off`); }
+      await same(scene);
+    };
+    // The gun in a doorway, and what is seen through it.
+    await at('hall', 0, 7, 0, .05);
+    await at('lift-shut', 0, -10.8, 0, .1);
+    await page.evaluate(() => (wasm.interact(performance.now()), play(700)));
+    await same('lift-half-open');
+    await page.evaluate(() => play(1500));
+    await at('lift-doorway', 0, -12.1, 0, .1);
+    await at('lift-from-bay', 0, -16, Math.PI, .2);
+    await at('passage', 0, -20.3, 0, .12);
+    await at('bay-door', 0, -25.5, 0, 0);
+    await page.evaluate(() => (wasm.shoot(100, 2), wasm.shoot(100, 2), play(20)));
+    await at('bay-doorway', 0, -30.3, 0, .1);
+    await at('fork', 0, -31.5, 0, .05);
+    await at('stairs', -1.5, -33.5, -Math.PI / 2, -.12);
+    await at('fork-doorway', 0, -36, 0, .1);
+    await at('tunnel', -18, -35, 0, .05, 4);
+    await at('store', -18.5, -45.5, -Math.PI / 2, .1, 4);
+    await at('health', -17.6, -57, -.75, .2, 4);
+    await at('ramp', -16.5, -57.5, Math.PI / 2, .15, 4);
+    await at('join', 0, -55, 0, .05);
+    await at('vault', 0, -61, Math.PI, .05);
+    await at('crawler', 1, -45.4, .4, -.2);
+    // A charged bolt at the crate ahead: caught as it dissolves.
+    await page.evaluate(() => stand([-3.4, 7.72, 0, -.1]));
+    const vanishing = await page.evaluate(async () => {
+      const count = wasm.mesh_count();
+      wasm.weapon_event(8, performance.now());
+      wasm.weapon_event(3, performance.now());
+      await play(3000);
+      wasm.weapon_event(2, performance.now());
+      for (let i = 0; i < 40 && wasm.mesh_count() == count; i++) await play(25);
+      await play(150);
+      return wasm.mesh_count() < count;
+    });
+    if (!vanishing) { failed = true; console.error(name, 'the crate stays'); }
+    await same('dissolving-crate');
   });
 }
 
@@ -448,8 +548,6 @@ function holdFrames() {
   });
 }
 
-const onlyArg = process.argv.indexOf('--only'), only = onlyArg > 0 && process.argv[onlyArg + 1];
-if (onlyArg > 0 && !['desktop', 'phone'].includes(only)) throw Error('Usage: --only desktop|phone');
 for (const [name, options] of [
   ['desktop', {viewport: {width: 1280, height: 720}}],
   ['phone', {...devices['Pixel 7 landscape']}],
