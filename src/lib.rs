@@ -42,6 +42,7 @@ mod math;
 mod mesh;
 mod movement;
 mod music;
+mod part_pack;
 mod ray;
 mod scatter;
 mod simd;

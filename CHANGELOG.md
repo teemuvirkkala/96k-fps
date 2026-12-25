@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.1-alpha
+
+- The level's structural records are packed into short numbers, and Wasm unpacks them one at a time (#333). The level is the same to the byte. In Node, building it takes about 2% longer, 1.81 ms in place of 1.78 ms. Phones are not measured.
+- Stored copies of a detail now cost so little that seeded runs of them ([ADR-0092](docs/adr/0092-scatter-runs.md)) pay from about 120 copies in place of 40. No level has as many.
+- The page shrinks by 2,006 bytes to 93,944.
+
 ## 0.63.0-alpha
 
 - The music no longer repeats every 12 seconds. The game writes it as you play, from a scale, chords and a rhythm: 48 seconds of form inside the facility, whose melody changes each time it comes back ([ADR-0105](docs/adr/0105-music-from-styles.md)).

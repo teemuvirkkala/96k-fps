@@ -17,6 +17,7 @@ fn main() {
         "entity",
         "lights",
         "light_pack",
+        "part_pack",
         "lamps",
         "limits",
         "validate",

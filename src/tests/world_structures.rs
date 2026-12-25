@@ -213,7 +213,7 @@ const TURNS: [(u8, [i32; 3]); 4] = [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-4
 #[test]
 fn a_vault_has_the_corridors_cross_section() {
     let mut corridor = State::fresh();
-    structure::expand(&PARTS[BAKED], &mut *corridor);
+    structure::expand(&records().nth(BAKED).unwrap(), &mut *corridor);
     let end = corridor.mesh.nv;
     let g = vaulted(0, [0; 3]).graph;
     let vault = *g.parts().iter().find(|p| p.kind == host::VAULT).unwrap();

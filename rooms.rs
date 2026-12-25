@@ -16,6 +16,8 @@ pub mod entity;
 pub mod lights;
 #[path = "src/light_pack.rs"]
 pub mod light_pack;
+#[path = "src/part_pack.rs"]
+pub mod part_pack;
 #[path = "src/lamps.rs"]
 pub mod lamps;
 #[path = "src/validate.rs"]
@@ -25,6 +27,7 @@ pub mod validate;
 mod layout;
 use entity::{Enemy, Gait, Kind, Recipe, Spawn};
 use maps::{Look, ObjectKind, Scatter};
+use part_pack::{PartLook, Reader, MAX_LOOKS};
 use scatter::Run;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
@@ -33,10 +36,11 @@ use structure::{Part, BEVEL, BOX, FIT, SOLID};
 const BAKED_LIGHTS: usize = 4;
 
 /// Records that `scatters` runs must save before they make the page smaller:
-/// the code that expands them costs as much as 40 records, and each run as
-/// much as 3 (measured for ADR-0092).
+/// the code that expands them costs as much as 120 records, and each run as
+/// much as 3. Measured for #333 with 32 to 288 copies of a panel. ADR-0092 has 40,
+/// from when a copy took more bytes than src/part_pack.rs gives it.
 const fn break_even(scatters: usize) -> usize {
-    40 + 3 * scatters
+    120 + 3 * scatters
 }
 
 /// The hosts and lights of a map (#154), for the page's light table.
@@ -281,6 +285,45 @@ fn stored(parts: Vec<Part>, scatters: &[Scatter]) -> (Vec<Part>, Vec<Run>) {
     if parts.len() - packed.len() < break_even(scatters.len()) { (parts, vec![]) } else { (packed, runs) }
 }
 
+/// Write a number as src/part_pack.rs reads it.
+fn number(out: &mut Vec<u8>, v: i32) {
+    let w = if v % 5 == 0 { v / 5 * 2 } else { v * 2 + 1 };
+    let mut z = (w << 1 ^ w >> 31) as u32;
+    while z > 127 {
+        out.push(z as u8 | 128);
+        z >>= 7;
+    }
+    out.push(z as u8);
+}
+
+/// The table and the stream of src/part_pack.rs that unpack to `parts`.
+fn packed(parts: &[Part]) -> (Vec<PartLook>, Vec<u8>) {
+    let (mut looks, mut stream, mut last) = (vec![], vec![], [0; 3]);
+    for p in parts {
+        let [side, bottom, top] = p.mat.map(|m| m as u8);
+        let look = [p.kind, p.turn, side, bottom, top, p.flags, (p.target >= 0) as u8];
+        let i = looks.iter().position(|l| *l == look).unwrap_or_else(|| {
+            looks.push(look);
+            looks.len() - 1
+        });
+        let more = p.arg != [0; 4];
+        stream.push((i << 1) as u8 | more as u8);
+        for (v, was) in p.at.iter().zip(last) {
+            number(&mut stream, *v as i32 - was as i32);
+        }
+        last = p.at;
+        for v in p.size.iter().chain(p.arg.iter().filter(|_| more)) {
+            number(&mut stream, *v as i32);
+        }
+        if p.target >= 0 {
+            stream.push(p.target as u8);
+        }
+    }
+    assert!(looks.len() <= MAX_LOOKS, "the level's records have {} looks (kind, turn, layers and flags), more than the {MAX_LOOKS} that src/part_pack.rs can number", looks.len());
+    assert!(Reader::new(&looks, &stream).eq(parts.iter().copied()), "the level's records do not unpack to themselves (src/part_pack.rs)");
+    (looks, stream)
+}
+
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
     let Level { entities, enemies, models, kinds, walkers, lamp, parts, scatters, baked, bounds: b, table } = level(map);
@@ -325,10 +368,9 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     assert!(model_vertices <= layout::MAX_VERTICES, "the enemies' models have {model_vertices} vertices, more than the buffer they are built in");
     let limbs: usize = walkers.iter().map(|w| 1 + 2 * kinds[w.0].1.count).sum();
     let routes: Vec<_> = walkers.iter().map(|(kind, route)| format!("Walker {{ kind: {kind}, route: &{route:?} }}")).collect();
-    // The shells come after every scatter, so only records before them go.
-    let all = parts.len();
     let (parts, runs) = stored(parts, &scatters);
-    let baked = baked + parts.len() - all;
+    let (records, all_kinds) = (parts.len(), structure::kinds(&parts));
+    let (part_looks, stream) = packed(&parts);
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
@@ -365,7 +407,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
         {}        /// Vertices with every target intact.
         pub(super) const LEVEL_VERTICES: usize = {vertices};
-        /// The baked room's shell in `PARTS`.
+        /// The baked room's shell among the records, copies included.
         pub(super) const BAKED: usize = {baked};
         /// Its deck between the end walls, in render metres: [x0, z0, x1, z1].
         pub(super) const BAKED_ROOM: [f32; 4] = {:?};
@@ -383,8 +425,13 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const LIFT_HALF: [f32; 2] = {:?};
         #[allow(dead_code)]
         pub(super) const DARK_SIDES: [f32; 2] = {:?};
-        pub(super) const PARTS: [Part; {}] = {parts:?};
-        /// How many copies `PARTS` stand for. None: one each.
+        /// The {records} structural records (src/part_pack.rs), and what they are made of
+        /// (`Sink::KINDS`).
+        pub(super) const LOOKS: [PartLook; {}] = {part_looks:?};
+        pub(super) const STREAM: [u8; {}] = {stream:?};
+        #[allow(dead_code)]
+        pub(super) const PART_KINDS: u32 = {all_kinds};
+        /// How many copies they stand for. None: one each.
         pub(super) const RUNS: [Run; {}] = {runs:?};
         ",
         entities.len(),
@@ -411,7 +458,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         b.lift_at,
         b.lift_half,
         b.sides,
-        parts.len(),
+        part_looks.len(),
+        stream.len(),
         runs.len(),
     );
     Generated { source, lights: table.pack(), boxes: table.boxes(), end, enemies: model_vertices }
