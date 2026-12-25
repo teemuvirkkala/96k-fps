@@ -2,7 +2,7 @@
 // entry of runs.js, each in a fresh frame with that one thing switched off, and
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
-/* global SHADERS, EXPORTS */
+/* global SHADERS, EXPORTS, PTR_FRAME, FRAME_EYE_START */
 import {COLUMNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
@@ -43,6 +43,11 @@ function hook(win, run, log) {
     if (where != this.READ_FRAMEBUFFER) target = to;
     real.call(this, where, to);
   });
+  // The game draws 2 x 2 pixels per point at most, so more need a larger canvas.
+  if (run.pixels > 1) for (const name of ['clientWidth', 'clientHeight']) {
+    const {get} = Object.getOwnPropertyDescriptor(win.Element.prototype, name);
+    Object.defineProperty(win.HTMLCanvasElement.prototype, name, {get() { return get.call(this) * Math.sqrt(run.pixels); }});
+  }
   if (run.samples != null) wrap('renderbufferStorageMultisample', function(real, [buffer, , ...rest]) {
     real.call(this, buffer, run.samples, ...rest);
     log.samples = this.getRenderbufferParameter(buffer, this.RENDERBUFFER_SAMPLES);
@@ -59,11 +64,12 @@ function hook(win, run, log) {
 
 // The browser's WebAssembly, but the game's player starts at another place.
 // EXPORTS has the short name of each export (ADR-0071).
-const startAt = (at) => ({
+const startAt = (at, log) => ({
   async instantiate(bytes) {
     const {module, instance} = await WebAssembly.instantiate(bytes), e = instance.exports;
     const init = (side) => {
       const count = e[EXPORTS.init](side);
+      log.eye = () => [...new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + FRAME_EYE_START * 4, 3)];
       if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
       return count;
     };
@@ -87,8 +93,8 @@ async function play(page, run) {
       location: {hash: run.hash ?? '', search: '', reload() {}},
       // The player's texture size counts; the menu stays shut and nothing is saved.
       localStorage: {maps: saved('maps'), trigger: '[false]'},
-      WebAssembly: run.at ? startAt(run.at) : WebAssembly,
-      devicePixelRatio: Math.min(devicePixelRatio, 2) * Math.sqrt(run.pixels ?? 1),
+      WebAssembly: run.at ? startAt(run.at, log) : WebAssembly,
+      devicePixelRatio: Math.min(devicePixelRatio, 2) * Math.sqrt(Math.min(run.pixels ?? 1, 1)),
       requestAnimationFrame: (f) => win.requestAnimationFrame((now) => {
         if (!alive) return;
         log.upload = false;
@@ -113,10 +119,13 @@ async function play(page, run) {
       style.textContent = 'body *{visibility:hidden!important}body>canvas:first-of-type{visibility:visible!important}';
       doc.body.append(style);
     }
+    const from = run.walk && log.eye();
+    if (run.walk) doc.body.dispatchEvent(new win.KeyboardEvent('keydown', {code: 'KeyW', bubbles: true}));
     await wait(WARM);
     log.frames.length = 0;
     const start = performance.now();
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');
+    if (run.walk && Math.hypot(...log.eye().map((v, i) => v - from[i])) < .5) throw Error('Not a step was taken');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
     // WebGL takes the next larger number where the device lacks one.
     if (run.samples != null && log.samples != run.samples) throw Error(`${log.samples} samples`);

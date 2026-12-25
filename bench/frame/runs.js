@@ -32,7 +32,7 @@ const ONLY_REACHING = [
 
 // The places of ISLAND_RUNS: under the canopy, and on the beach with the mountain ahead.
 export const ISLAND = {name: 'Island', feet: [120, 190, 0], look: [.5, 0], outside: true};
-export const MOUNTAIN = {name: 'Mountain', feet: [2, 400, -24], look: [3.1, -.3], outside: true};
+export const MOUNTAIN = {name: 'Mountain', feet: [-610, 244.5, -26.4], look: [2.68, -.3], outside: true};
 const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
 
 // Metal streaks and scratches that cannot show, left before their hashes: a streak
@@ -46,6 +46,7 @@ const NO_HIDDEN_MARKS = [
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
+// walk: hold the key that walks ahead.
 // at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
@@ -76,6 +77,10 @@ export const RUNS = [
   {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
 ];
 
+// Not left out but added, so a plus is what they cost. Frames last whole refreshes,
+// so the normal ones do not show how much time they have left. Twice the pixels does.
+const COSTS = [{name: 'Walking added', walk: true}, {name: 'Twice the pixels', pixels: 2}];
+
 // The island outside, on a page of its own: bench/?island.
 export const ISLAND_RUNS = [
   // Island parts moved out of the picture: their corners are still worked out.
@@ -83,13 +88,13 @@ export const ISLAND_RUNS = [
   {name: 'Plants close by', at: ISLAND, edits: hidden('PART==1')},
   {name: 'Trees far off', at: ISLAND, edits: hidden('PART==4')},
   {name: 'Ground', at: ISLAND, edits: hidden('PART==0')},
-  {name: 'Sea and sky', at: ISLAND, edits: hidden('PART==2||PART==3')},
   {name: '4x multisampling', at: ISLAND, samples: 0},
   {name: 'Half of the pixels', at: ISLAND, pixels: .5},
+  ...COSTS.map((run) => ({...run, at: ISLAND})),
   {name: 'All of the island', at: MOUNTAIN, skip: 'island.vert'},
-  {name: 'Plants close by', at: MOUNTAIN, edits: hidden('PART==1')},
   {name: 'Trees far off', at: MOUNTAIN, edits: hidden('PART==4')},
   {name: 'Half of the pixels', at: MOUNTAIN, pixels: .5},
+  ...COSTS.map((run) => ({...run, at: MOUNTAIN})),
 ];
 
 // One list per place, in the order the places come in.
