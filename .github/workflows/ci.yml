@@ -89,8 +89,11 @@ jobs:
             run: npm run build && npm run test:frame-bench -- --island && node --test --test-name-pattern=plant test/mcp.test.mjs
             shots: dist/shots/
           # Each room's list of lamps against a loop over all of them (ADR-0106).
-          - check: lamps
-            run: npm run build && npm run shot -- --lamps
+          - check: lamps-desktop
+            run: npm run build && npm run shot -- --lamps --only desktop
+            shots: dist/shots/
+          - check: lamps-phone
+            run: npm run build && npm run shot -- --lamps --only phone
             shots: dist/shots/
           # The room's light on the weapon (ADR-0063). Builds its own diagnostics page.
           - check: weapon-light
