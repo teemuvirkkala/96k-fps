@@ -67,38 +67,203 @@ fn lights_stay_in_the_hosts_they_reach() {
     }
 }
 
-// Every triangle of the level, against what light.glsl does with every lamp:
-// one that lights a point of its front must be in the lists of the hosts it
-// faces. Shadows would only take light away.
+// The part of a convex shape on the inner side of every plane, a normal and an offset.
+fn cut(mut shape: Vec<Vec3>, planes: &[(Vec3, f32)]) -> Vec<Vec3> {
+    for &(n, offset) in planes {
+        let side = |p: Vec3| p[0] * n[0] + p[1] * n[1] + p[2] * n[2] + offset;
+        let mut kept = vec![];
+        for i in 0..shape.len() {
+            let (a, b) = (shape[i], shape[(i + 1) % shape.len()]);
+            let (u, v) = (side(a), side(b));
+            if u > 0. {
+                kept.push(a);
+            }
+            if (u > 0.) != (v > 0.) {
+                kept.push([0, 1, 2].map(|k| lerp(a[k], b[k], u / (u - v))));
+            }
+        }
+        shape = kept;
+    }
+    shape
+}
+
+fn sub(a: Vec3, b: Vec3) -> Vec3 {
+    [0, 1, 2].map(|k| a[k] - b[k])
+}
+fn dot(a: Vec3, b: Vec3) -> f32 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+fn cross(a: Vec3, b: Vec3) -> Vec3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+// The square of the distance from `p` to a flat convex shape.
+fn away(shape: &[Vec3], p: Vec3) -> f32 {
+    let mut least = f32::MAX;
+    for i in 0..shape.len() {
+        let (a, side) = (shape[i], sub(shape[(i + 1) % shape.len()], shape[i]));
+        let t = sat(dot(sub(p, a), side) / mx(dot(side, side), 1e-12));
+        let d = sub(p, [0, 1, 2].map(|k| a[k] + side[k] * t));
+        least = mn(least, dot(d, d));
+    }
+    // Over its inside, the distance to its plane.
+    for i in 2..shape.len() {
+        let t = [shape[0], shape[i - 1], shape[i]];
+        let n = cross(sub(t[1], t[0]), sub(t[2], t[0]));
+        if dot(n, n) > 1e-12 && (0..3).all(|k| dot(cross(sub(t[(k + 1) % 3], t[k]), sub(p, t[k])), n) >= 0.) {
+            let h = dot(sub(p, t[0]), n);
+            least = mn(least, h * h / dot(n, n));
+        }
+    }
+    least
+}
+
+// 1% of a standard lamp's power a metre below it.
+pub(crate) const FAINT: f32 = lights::OUTPUT / 100.;
+
+// What lamp `i` gives a surface that faces it in light.glsl, before its boxes: `far`
+// is the square of the distance and `below` how far down it is.
+fn falloff(i: usize, far: f32, below: f32) -> f32 {
+    let l = &shipped().lights[i];
+    let s = sat(1. - (far / (radius(l) * radius(l))).powi(2));
+    steady(l) * s * s / (far + 1.) * mn(mx(below, 0.) / sqr(mx(far, 1e-12)), 1.)
+}
+
+// At least what lamp `i` gives any point of a flat convex shape in light.glsl,
+// whichever way it faces, and 0 only if it lights none. Without shadows, which
+// only take light away.
+pub(crate) fn most(i: usize, shape: &[Vec3]) -> f32 {
+    let at = lpos(&shipped().lights[i]);
+    shipped().buffer.lamps[i].clips.iter().fold(0., |best, r| {
+        // Inside the box and its fade, above its floor and below the lamp.
+        let sides = [([r[0], 0., 0.], r[4]), ([0., 0., r[1]], r[5]), ([-r[2], 0., 0.], r[6]), ([0., 0., -r[3]], r[7])];
+        let lit = cut(cut(shape.to_vec(), &sides), &[([0., 1., 0.], 0.1 - r[8]), ([0., -1., 0.], at[1])]);
+        if lit.is_empty() {
+            return best;
+        }
+        mx(best, falloff(i, away(&lit, at), lit.iter().map(|p| at[1] - p[1]).fold(0., mx)))
+    })
+}
+
+// The lamps that are not in the lists of these hosts.
+pub(crate) fn unlisted(rooms: &[usize]) -> impl Iterator<Item = usize> + use<> {
+    let level = shipped();
+    let list = rooms.iter().fold(0, |all, &h| all | level.buffer.lists[h][0]);
+    (0..level.lights.len()).filter(move |i| list >> i & 1 == 0)
+}
+
+// Every triangle of the level against every lamp that its rooms do not list: with
+// all in place and all that can go gone, and with the lifts at any height. A lamp in
+// front of it must give it nothing. One behind it could light only a normal that
+// the material tilts, and no more than faintly.
 #[test]
 fn every_surface_lists_the_lamps_that_light_it() {
     let mut s = State::fresh();
-    s.rebuild();
-    let Level { lights, buffer, .. } = &s.lighting.level;
-    let hosts = s.lighting.level.hosts();
-    let (mut lit, mut doorways) = (0, 0);
-    for t in s.mesh.verts[..s.mesh.nv].chunks_exact(3) {
-        let faces = faced(&t[0]);
-        assert!(faces.iter().all(|&h| h < hosts.len() && buffer.lists[h][0] != 0), "{faces:?} at {:?}", &t[0][..3]);
-        assert!(t.iter().all(|v| v[8] == t[0][8]));
-        doorways += (faces[0] != faces[1]) as usize;
-        let list = buffer.lists[faces[0]][0] | buffer.lists[faces[1]][0];
-        let n = [3, 4, 5].map(|k| t[0][k]);
-        // The points of the triangle, up to its sides.
-        let points = (0..=6).flat_map(|a| (0..=6 - a).map(move |b| [a, b, 6 - a - b].map(|w| w as f32 / 6.)));
-        let points: Vec<Vec3> = points.map(|w| [0, 1, 2].map(|k| t[0][k] * w[0] + t[1][k] * w[1] + t[2][k] * w[2])).collect();
-        for (i, l) in lights.iter().enumerate().filter(|(i, _)| list >> i & 1 == 0) {
-            let at = lpos(l);
-            for p in &points {
-                let d = [0, 1, 2].map(|k| at[k] - p[k]);
-                let far = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-                let power = if far < radius(l) * radius(l) { mx(0., d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) * mx(0., d[1]) } else { 0. };
-                assert!(power * inside(i, [p[0], -p[2], p[1]]) == 0., "lamp {i} lights {p:?}, which faces {faces:?} along {n:?}");
+    let hosts = shipped().hosts().len();
+    let (mut doorways, mut lifted) = (0, 0);
+    for razed in [0, !0] {
+        s.raze(razed);
+        s.rebuild();
+        for t in s.mesh.verts[..s.mesh.nv].chunks_exact(3) {
+            let faces = faced(&t[0]);
+            assert!(faces.iter().all(|&h| h < hosts && shipped().buffer.lists[h][0] != 0), "{faces:?} at {:?}", &t[0][..3]);
+            assert!(t.iter().all(|v| v[8] == t[0][8]));
+            doorways += (faces[0] != faces[1]) as usize;
+            // room.vert raises this layer by the height of the lift.
+            let lift = layer(&t[0]) == 6;
+            lifted += lift as usize;
+            let n = [t[0][3], t[0][4], t[0][5]];
+            for step in 0..if lift { 9 } else { 1 } {
+                let up = ray::LIFT_HEIGHT * step as f32 / 8.;
+                let corners = [0, 1, 2].map(|k| [t[k][0], t[k][1] + up, t[k][2]]);
+                for i in unlisted(&faces) {
+                    let power = most(i, &corners);
+                    let front = dot(sub(lpos(&shipped().lights[i]), corners[0]), n) > 0.;
+                    assert!(power == 0. || !front && power < FAINT, "lamp {i} gives {power} to {corners:?} along {n:?}, which faces {faces:?}");
+                }
             }
         }
-        lit += list.count_ones();
     }
-    assert!(lit > 0 && doorways > 0, "{lit} lamps, {doorways} triangles in doorways");
+    assert!(doorways > 0 && lifted > 0, "{doorways} triangles in doorways, {lifted} of lifts");
+}
+
+// The vertices of every weapon mode, in metres right of, above and ahead of the
+// eye, as gun.vert places them for the light: on a wide screen and on a phone
+// held upright. One for each 5 cm.
+fn gun() -> Vec<Vec3> {
+    let turn = sqr(1. - GUN_TURN * GUN_TURN);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut out = vec![];
+    for slot in 0..gameplay::MUZZLES.len() {
+        for p in weapon_mesh::tests::places(slot) {
+            let d = GUN_TURN * p[0] + turn * p[2];
+            let z = GUN_DEPTH - d;
+            for (right, tall) in [(GUN_RIGHT, 0.), (GUN_RIGHT_NARROW, -0.64)] {
+                let q = [GUN_TURN * p[2] - turn * p[0] + right, p[1] - GUN_TILT * d - GUN_DOWN + tall * z, z].map(|v| v / 10.);
+                if seen.insert(q.map(|v| (v * 20.).round() as i32)) {
+                    out.push(q);
+                }
+            }
+        }
+    }
+    out
+}
+
+// The gun takes the lamps of the room the eye is in, but reaches a metre ahead: past
+// a doorway another lamp may shine on its end. Wherever the player can stand and
+// look, that light must be faint.
+#[test]
+fn the_gun_lists_the_lamps_that_light_it() {
+    let gun = gun();
+    let far = sqr(gun.iter().map(|&p| dot(p, p)).fold(0., mx));
+    assert!((0.8..1.3).contains(&far), "the gun reaches {far} m");
+    // All doors and crates gone: the most room to stand and to see.
+    let mut s = State::fresh();
+    s.raze(!0);
+    s.rebuild();
+    let c = &s.collision;
+    let hosts = shipped().hosts();
+    let (mut eyes, mut near) = (0, 0);
+    for (h, room) in hosts.iter().enumerate() {
+        let v = room.volume.map(|v| v as f32 / 100.);
+        let steps = |k: usize| ((v[k + 3] - v[k]) * 5.) as usize + 1;
+        for n in 0..steps(0) * steps(1) {
+            let p = [v[0] + (n / steps(1)) as f32 * 0.2, v[1] + (n % steps(1)) as f32 * 0.2, 0.];
+            let (floor, ceiling) = movement::probe(&c.solid[..c.nsolid], &c.support[..c.nsupport], p, v[5] - BODY_HEIGHT);
+            let from = [p[0], p[1], floor + EYE_HEIGHT];
+            let eye = to_render(from);
+            // Over nothing to stand on, the floor is far below.
+            if floor < v[2] - 1. || ceiling - floor < BODY_HEIGHT || host(hosts, eye) != h {
+                continue;
+            }
+            eyes += 1;
+            // The lamps that shine less than the gun's reach from the eye.
+            let around = |i: &usize| [-far, 0., far].iter().any(|y| {
+                most(*i, &[[-far, -far], [far, -far], [far, far], [-far, far]].map(|q| [eye[0] + q[0], eye[1] + y, eye[2] + q[1]])) > 0.
+            });
+            let lamps: Vec<_> = unlisted(&[h]).filter(around).collect();
+            if lamps.is_empty() {
+                continue;
+            }
+            near += 1;
+            for turn in 0..24 * 3 {
+                let (yaw, pitch) = ((turn / 3) as f32 * PI / 12., (turn % 3) as f32 * 0.8 - 0.8);
+                let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
+                let (right, up, ahead) = ([cy, 0., sy], [-sy * sp, cp, cy * sp], [sy * cp, sp, -cy * cp]);
+                for q in &gun {
+                    let at = [0, 1, 2].map(|k| eye[k] + right[k] * q[0] + up[k] * q[1] + ahead[k] * q[2]);
+                    let place = [at[0], -at[2], at[1]];
+                    for &i in &lamps {
+                        let to = sub(lpos(&shipped().lights[i]), at);
+                        let power = falloff(i, dot(to, to), to[1]) * inside(i, place);
+                        // The gun may reach through a wall. What shines there is not to light it.
+                        assert!(power < FAINT || !c.clear(from, place), "lamp {i} gives {power} to the gun at {place:?}, held in host {h} at {from:?}");
+                    }
+                }
+            }
+        }
+    }
+    assert!(eyes > 10000 && near > 100, "{eyes} places to stand, {near} of them near a lamp of another room");
 }
 
 // Any level fits these, so a second one can be loaded over the first.

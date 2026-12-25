@@ -302,3 +302,47 @@ fn the_mesh_builder_makes_the_same_hulls() {
         assert!(!bits(&a).is_empty() && bits(&a) == bits(&b), "{row:?}");
     }
 }
+
+// Each part takes the lamps of the room its origin is in (ADR-0106). In every
+// state, all over the room it keeps to, no other lamp may shine on it.
+#[test]
+fn every_part_lists_the_lamps_that_light_it() {
+    use lighting::tests::{most, unlisted, FAINT};
+    let mut s = hall(0., 39.4);
+    let mut parts = 0;
+    for mode in portrait::MODES {
+        for n in 0..6 * 6 * 4 {
+            let share = |k: usize| E.room[k] + (E.room[k + 3] - E.room[k]) * [n / 24, n / 4 % 6][k] as f32 / 5.;
+            let c = &mut s.enemies.units[0];
+            c.mode = mode;
+            [c.at[0], c.at[1], c.at[YAW]] = [share(0), share(1), (n % 4) as f32 * PI / 2.];
+            c.was = c.at;
+            s.view(0., 1.);
+            for (i, row) in s.enemies.parts[..ENEMY_PARTS].iter().enumerate().filter(|(_, row)| row[13] > 0.) {
+                let room = s.enemies.parts[ENEMY_PARTS + i / 16][i % 16] as usize;
+                let (first, count) = (row[12] as usize, row[13] as usize);
+                // The sides of the box around it, turned with it.
+                let mut b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9f32];
+                for v in &s.enemies.mesh[first..first + count] {
+                    for k in 0..3 {
+                        (b[k], b[k + 3]) = (mn(b[k], v[k]), mx(b[k + 3], v[k]));
+                    }
+                }
+                let corner = |x: usize, y: usize, z: usize| [0, 1, 2].map(|k| b[3 * x] * row[k] + b[1 + 3 * y] * row[3 + k] + b[2 + 3 * z] * row[6 + k] + row[9 + k]);
+                for side in 0..6 {
+                    let shape = [[0, 0], [0, 1], [1, 1], [1, 0]].map(|[u, v]| match side / 2 {
+                        0 => corner(side % 2, u, v),
+                        1 => corner(u, side % 2, v),
+                        _ => corner(u, v, side % 2),
+                    });
+                    for i in unlisted(&[room]) {
+                        let power = most(i, &shape);
+                        assert!(power < FAINT, "lamp {i} gives {power} to a part at {shape:?} in host {room}, {mode:?}");
+                    }
+                }
+                parts += 1;
+            }
+        }
+    }
+    assert!(parts > 1000, "{parts} parts");
+}
