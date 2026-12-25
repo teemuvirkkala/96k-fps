@@ -460,7 +460,7 @@ function game(script, times, frames, start = 0, feet) {
     enemy |= F[ENEMY_EVENTS];
     lock |= F[layout.HACK_EVENTS];
     if (times.includes(at)) log.push({at, enemy, crawler: [...crawler], view: [...F.subarray(0, 20)], door: [...F.subarray(layout.DOOR_HEIGHT, layout.DOOR_HEIGHT + 2)], ...state, shot: 0,
-      boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())],
+      boost: w.boost_time(), health: F[HEALTH], shield: F[SHIELD], tense: F[layout.INTENSITY], vertices: w.mesh_count(), hits: hits.length, bolts: [...new Float32Array(w.memory.buffer, w.projectile_ptr(), 6 * w.projectile_count())],
       lock, place: F[layout.PLACE], action: F[layout.DOOR_ACTION], net: net[NODES * 4] ? [...net] : []}), enemy = lock = 0;
   }
   return {log, hits, eye: i => log[i].view.slice(16, 19)};
@@ -853,6 +853,8 @@ test('crawler: the first table of #273 for a player who stands still', () => {
   assert.deepEqual(suit({log}).slice(8), [['ready', 100], ['broken', 100], ['broken', 75], ['broken', 50], ['broken', 25], ['broken', 0]]);
   assert.deepEqual(crawlerAt(log[7]), [2.5, 49], 'it waits at its post');
   assert.ok(Math.abs(crawlerAt(log[9])[1] - 44.05) < .06, `the bodies touch: ${crawlerAt(log[9])}`);
+  // The music is at its tensest from the first pulse, and calm for the dead.
+  assert.deepEqual(log.map(f => f.tense), [0, ...Array(12).fill(2), 0]);
   // The lamp pulses with the sound, and glows on in the charge.
   const glow = log.map(f => f.crawler[14]);
   assert.ok(glow[1] > .9 && glow[2] < .3 && glow[3] > .9 && glow[4] < .3 && glow[7] == 1, `${glow}`);
@@ -881,6 +883,7 @@ test('crawler: leaving the hall cancels the warning, and it stays inside', () =>
   assert.deepEqual(crawlerAt(log[3]), [2.5, 49]);
   assert.deepEqual(suit({log})[3], ['ready', 100]);
   assert.ok(log[1].crawler[15] == 0 && log[3].crawler[14] == .5, 'its lamp is calm');
+  assert.deepEqual(log.map(f => f.tense), [2, 2, 2, 1], 'the music calms down eight seconds after the only pulse');
 });
 
 test('crawler: real shots at the sensor kill it, others stop at a wall', () => {

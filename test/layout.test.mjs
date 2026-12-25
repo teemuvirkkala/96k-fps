@@ -17,7 +17,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
     PTR_ISLAND_BLOCKS: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
-  assert.equal(layout.FRAME_LEN, 48);
+  assert.equal(layout.FRAME_LEN, 49);
   assert.equal(layout.FRAME_VIEW_START, 0);
   assert.equal(layout.FRAME_ROW_STRIDE, 4);
   assert.equal(layout.FRAME_EYE_LEN, layout.FRAME_ROW_STRIDE);
@@ -28,8 +28,8 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.DOOR_DAMAGE, layout.WORLD_CHANGES + 1);
   assert.equal(layout.DOOR_DAMAGE + 2, layout.DOOR_ORIGINS);
   assert.equal(layout.DOOR_ORIGINS + 4, layout.HEALTH);
-  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'ROOM_START', 'ROOM'].map((k) => layout[k]),
-    [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 47]);
+  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'INTENSITY', 'ROOM_START', 'ROOM'].map((k) => layout[k]),
+    [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 48]);
   assert.equal(layout.ROOM + 1, layout.FRAME_LEN);
   assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED, layout.RESTARTED, layout.LAMPS_CHANGED, layout.ROOM_RELIT], [1, 2, 4, 8, 16, 32, 64]);
   // The page plays one cue per bit, in this order.
@@ -80,8 +80,8 @@ test('GLSL takes counts as ints and measures as floats, and other names stay', (
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {
   const valid = source.trimEnd();
   assert.throws(() => readLayout(valid + '\npub const FRAME_LEN: usize = 65;'), /Duplicate/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 48;', 'pub const FRAME_LEN = 72;')), /Malformed/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 48;\n', '')), /Missing/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;', 'pub const FRAME_LEN = 72;')), /Malformed/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;\n', '')), /Missing/);
   assert.throws(() => readLayout(valid + '\npub const EXTRA: usize = 1;'), /Unknown/);
   assert.throws(() => readLayout(valid + '\npub const FOCAL: f32 = 1.5;'), /Duplicate/);
   assert.throws(() => readLayout(valid.replace('pub const FOCAL: f32 = 1.43;\n', '')), /Missing.*FOCAL/);

@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 48;
+pub const FRAME_LEN: usize = 49;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -25,8 +25,9 @@ pub const DOWN: usize = 37; // progress from 0 HP to the restart
 pub const ENEMY_EVENTS: usize = 38; // CRAWLER_* since the last frame
 pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
 pub const HACK_EVENTS: usize = 40; // HACK_* since the last frame
-pub const ROOM_START: usize = 41; // the player's room: low, then high corner in render metres
-pub const ROOM: usize = 47; // the room the eye is in, by its number among the lists of lamps
+pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/music.rs)
+pub const ROOM_START: usize = 42; // the player's room: low, then high corner in render metres
+pub const ROOM: usize = 48; // the room the eye is in, by its number among the lists of lamps
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
 pub const PROBES_CHANGED: usize = 4;
@@ -82,7 +83,10 @@ pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer 
 pub const MAX_VERTICES: usize = 32768;
 pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them
 
-pub const CUE_RATE: usize = 32000; // samples of a sound effect per second; the music has 16000
+pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
+pub const MUSIC_RATE: usize = 16000; // of the music
+pub const MUSIC_STEP: usize = 4000; // the most samples in a sixteenth of the music
+pub const MUSIC_STEPS: usize = 17; // sixteenths made of a bar: the last fades out under the next bar
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).
 pub const PROBE_X: usize = 9;

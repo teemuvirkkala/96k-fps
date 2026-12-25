@@ -185,7 +185,9 @@ Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
-budgets with it. The whole level is one map file, `assets/maps/level.json`: the first
+budgets with it. The page stores the records as a stream of short numbers, each place
+as the step from the one before, and Wasm unpacks them one at a time
+(`src/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
 rooms, from the starting corridor to the first bay, and the freight terminal
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
 grid and contact map lie, so neither Rust nor GLSL holds a room's place
@@ -232,6 +234,9 @@ Keep editor metadata, validation tools and benchmark fixtures outside the page. 
 static assets at load or rebuild. Sample motion and play synthesized cues,
 each a sum of [layers](../../assets/sounds/README.md), on game events. Struck sounds are decaying
 tones and noise ([ADR-0101](../adr/0101-struck-sounds.md)).
+The music is written while it plays: Rust makes each bar's notes from a
+[style](../../assets/music/README.md), the place and the danger, and the page only puts the bars on the
+audio clock ([ADR-0105](../adr/0105-music-from-styles.md)).
 
 #### Mesh blueprint
 
@@ -413,9 +418,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    panel faces down, so one 2D map per light, not a cube map. *Done in 0.2.0-alpha for the
    four lights; since 0.2.2-alpha drawn only when the scene changes
    ([ADR-0007](../adr/0007-shadow-maps-on-demand.md)).* Since 0.37.0-alpha every light of the
-   level is in one table ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.63.0-alpha each room has
+   level is in one table ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.64.0-alpha each room has
    a list of the lamps that shine in it, worked out at load, and each lamp that casts shadows its own
-   shadow map ([ADR-0105](../adr/0105-lamps-per-room.md)). So a room may hold any number of lamps, and
+   shadow map ([ADR-0106](../adr/0106-lamps-per-room.md)). So a room may hold any number of lamps, and
    none switches on or off as the player walks. Not timed on a phone. Still to do: once objects move,
    cache the static depth and redraw only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
@@ -662,7 +667,7 @@ Next, roughly in order of effect:
 ### The island
 
 An airlock at the end of the first level opens onto a jungle island (#157) with one great mountain,
-beaches and a sea, all from one seed. It has no goal, enemies or sounds of its own yet.
+beaches and a sea, all from one seed. It has its own music, but no goal, enemies or sound effects yet.
 
 - **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
   cannot disagree. `src/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and

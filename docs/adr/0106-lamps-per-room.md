@@ -1,4 +1,4 @@
-# ADR-0105: Give each room its own list of lamps
+# ADR-0106: Give each room its own list of lamps
 
 **Status:** Accepted, 2026-12-25. Not timed on a phone. Amends [ADR-0064](0064-one-light-table.md).
 

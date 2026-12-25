@@ -779,7 +779,7 @@ fn placements_turn_and_move_with_their_host() {
     turns_with_its_host(&c, &src);
 }
 
-// The lists that the page lights each room by (ADR-0105). The level's baked room
+// The lists that the page lights each room by (ADR-0106). The level's baked room
 // cannot turn, so its hosts and lights do.
 #[test]
 fn a_turned_level_has_the_same_lamps_in_each_room() {

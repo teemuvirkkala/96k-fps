@@ -21,6 +21,10 @@ use std::path::Path;
 #[path = "mesh_source.rs"]
 mod mesh_source;
 pub use mesh_source::Sculpture;
+#[path = "music_source.rs"]
+mod music_source;
+#[cfg_attr(test, allow(unused_imports))]
+pub use music_source::styles;
 
 /// The only source version this build reads.
 pub const VERSION: i64 = 1;
@@ -3863,7 +3867,7 @@ impl Compiled {
         for k in &self.skipped {
             writeln!(s, "SKIPPED {}  {}: {}", self.host_name(k.host), k.source, k.why).unwrap();
         }
-        // What the page tries on each room's surfaces (ADR-0105), fades included.
+        // What the page tries on each room's surfaces (ADR-0106), fades included.
         let table = super::lamps::table(&super::hosted(self));
         let shadows = |list: u64| (0..table.lights.len()).filter(|&i| list >> i & 1 != 0 && table.lights[i].shadow).count();
         for h in 0..self.hosts.len() {

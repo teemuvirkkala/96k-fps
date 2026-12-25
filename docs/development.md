@@ -23,6 +23,8 @@ npm run serve      # serves dist/ on port 8000
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
+- `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
+  `dist/music/` ([styles](../assets/music/README.md)). Alone it writes what the game plays.
 - [Page size](size.md) tells how to compare two builds. [`npm run compare-level`](#compare-the-level)
   shows what a change did to the level, and [`npm run compare-weapons`](#compare-the-weapons) what it
   did to the weapons.
@@ -93,7 +95,7 @@ rougher, and fails on a device that has no 2 samples. No phone has measured them
 
 The last rows, **Fork: …**, stand at the start of the terminal instead, where the most lamps shine in one
 room: `npm run maps` lists them. Their changes are against the normal runs of that place, on the line
-**Fork: normal**. To see what lamps per room cost ([ADR-0105](adr/0105-lamps-per-room.md)), compare the
+**Fork: normal**. To see what lamps per room cost ([ADR-0106](adr/0106-lamps-per-room.md)), compare the
 normal runs of both places with those of an older version. No phone has measured it yet.
 
 **4x multisampling** leaves FXAA on, so it shows the game with FXAA alone. **FXAA** leaves only the
@@ -172,7 +174,7 @@ one thing is off:
   on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
   leaves them out, and the cells without a scratch. The picture stays the same.
 - These results are from before each room had its own list of lamps
-  ([ADR-0105](adr/0105-lamps-per-room.md)): every pixel then went through six lamps, wherever it was.
+  ([ADR-0106](adr/0106-lamps-per-room.md)): every pixel then went through six lamps, wherever it was.
   In front of the health pickup, where only two of them reach, the game already held 16.6 ms.
 - Test 1 without the fine metal finish holds one frame of 149 ms, which adds 1 ms to its average. Test 2
   and the row with the cubic filter agree on about 3.3 ms.
@@ -374,7 +376,9 @@ src/plant.rs           grows the models of the plants and works out how their li
 src/lighting.rs        baked probe lighting and the rooms each triangle faces
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
-src/audio.rs           music and sound effects
+src/audio.rs           sound effects
+src/music.rs           writes and plays the music, and how tense it is
+src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes
 src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors
@@ -384,6 +388,7 @@ src/scatter.rs         seeded copies of records, placed by the host and expanded
 src/lights.rs          light coverage and probes per elevation of a room graph
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
 src/light_pack.rs      a level's packed lights, unpacked at load
+src/part_pack.rs       reads the level's packed structural records one at a time
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/preview.rs         development only: exports for the recipe previews
 src/bench.rs           benchmarks only: runs material layers one at a time

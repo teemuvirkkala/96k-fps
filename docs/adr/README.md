@@ -8,7 +8,7 @@
 | [ADR-0004](0004-deterministic-generation.md) | Generation never uses JavaScript maths | Accepted |
 | [ADR-0005](0005-metallic-roughness-shading.md) | Metallic-roughness shading and texture channels | Accepted, fill light superseded by ADR-0008 |
 | [ADR-0006](0006-shadow-maps.md) | Real-time shadow maps for downward lights | Accepted, partly superseded by ADR-0007 |
-| [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted; its SIMD note is replaced by ADR-0054, which maps to draw by ADR-0105 |
+| [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted; its SIMD note is replaced by ADR-0054, which maps to draw by ADR-0106 |
 | [ADR-0008](0008-baked-bounce-light.md) | Bounce light baked into an irradiance volume | Accepted |
 | [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted |
 | [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted; rebuilds amended by ADR-0068 |
@@ -27,7 +27,7 @@
 | [ADR-0023](0023-weapon-recipes.md) | Sample weapon tracks and synthesize finite cues | Accepted |
 | [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Superseded by ADR-0085 |
 | [ADR-0025](0025-asset-size.md) | Measure adjacent packed pages for recipe changes | Accepted |
-| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted; effects amended by ADR-0101 |
+| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted; effects amended by ADR-0101, music by ADR-0105 |
 | [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Superseded by ADR-0085 |
 | [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Superseded by ADR-0085 |
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Superseded by ADR-0085 |
@@ -65,7 +65,7 @@
 | [ADR-0061](0061-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
 | [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
 | [ADR-0063](0063-weapon-in-the-room-pass.md) | Draw the weapon in the room's pass with the room's lighting | Accepted; real-phone cost is open |
-| [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted; slots, limit per room and size of the shadow maps replaced by ADR-0105 |
+| [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted; slots, limit per room and size of the shadow maps replaced by ADR-0106 |
 | [ADR-0065](0065-glsl-minifier.md) | Minify shaders with our own parser, without touching the arithmetic | Accepted; not checked on a real phone |
 | [ADR-0066](0066-compressed-maps.md) | Offer 2048² maps as ETC2 or BC blocks | Accepted; real phones and GPUs are open |
 | [ADR-0067](0067-weapon-data-on-the-host.md) | Author weapon finishes as recipes and check recipes only on the host | Accepted; not checked on a real phone |
@@ -106,7 +106,8 @@
 | [ADR-0102](0102-places-behind-airlocks.md) | Swap places behind the doors of an airlock | Accepted; not timed on a phone |
 | [ADR-0103](0103-trees-near-and-far.md) | Draw trees as models nearby and as pictures from afar | Accepted; not timed on a phone |
 | [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
-| [ADR-0105](0105-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
+| [ADR-0105](0105-music-from-styles.md) | Write the music from styles, a bar at a time | Accepted; not timed on a phone |
+| [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
 
 ## Rules
 

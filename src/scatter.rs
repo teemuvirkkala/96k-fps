@@ -59,22 +59,28 @@ impl Run {
     }
 }
 
+/// `replay` for records in memory.
+pub fn expand(parts: &[Part], runs: &[Run], emit: impl FnMut(&Part)) {
+    replay(parts.iter().copied(), runs, emit);
+}
+
 /// Pass every record to `emit`, copies included. `runs` cover all of `parts`,
 /// or are empty when there is nothing to copy: a page without scatter then
-/// keeps only the plain loop.
-pub fn expand(parts: &[Part], runs: &[Run], mut emit: impl FnMut(&Part)) {
+/// keeps only the plain loop. Each copy of a run reads its records again from a
+/// clone, and the last one leaves off where the next run starts, so every run
+/// needs a copy (`pack` in src/maps.rs makes no other).
+pub fn replay(mut parts: impl Iterator<Item = Part> + Clone, runs: &[Run], mut emit: impl FnMut(&Part)) {
     if runs.is_empty() {
-        return parts.iter().for_each(emit);
+        return parts.for_each(|p| emit(&p));
     }
-    let mut rest = parts;
     for r in runs {
-        let (run, after) = rest.split_at(r.len as usize);
+        let start = parts.clone();
         for d in r.offsets() {
-            for p in run {
-                emit(&moved(p, d));
+            parts = start.clone();
+            for p in parts.by_ref().take(r.len as usize) {
+                emit(&moved(&p, d));
             }
         }
-        rest = after;
     }
 }
 

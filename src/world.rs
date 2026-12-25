@@ -15,6 +15,7 @@ use entity::{Joint, Leg};
 
 include!(concat!(env!("OUT_DIR"), "/rooms.rs"));
 
+use part_pack::{PartLook, Reader};
 use scatter::Run;
 use structure::Part;
 
@@ -28,6 +29,11 @@ pub(super) const FIXED_DOOR: usize = LIFT + 1;
 pub(super) const DOORS: usize = 1 + 2 * ISLAND as usize;
 pub(super) const LIFTS: [usize; 3] = [LIFT, FIXED_DOOR + 1, FIXED_DOOR + 2];
 pub(super) const TARGETS: usize = ENTITIES.len();
+
+/// The level's structural records, unpacked one at a time.
+pub(super) fn records() -> Reader<'static> {
+    Reader::new(&LOOKS, &STREAM)
+}
 
 impl State {
     /// A flat face with its corners in gameplay centimetres.
@@ -55,7 +61,12 @@ impl State {
         self.collision.moving = [SOLIDS; DOORS];
         // What is not loaded has no triangles to hit.
         self.mesh.targets = [(0, 0); TARGETS];
-        scatter::expand(&PARTS, &RUNS, |p| {
+        let (mut i, mut shell) = (0, None);
+        scatter::replay(records(), &RUNS, |p| {
+            if i == BAKED {
+                shell = Some(*p);
+            }
+            i += 1;
             if self.loaded((p.at[1] as i32).min(p.point(p.size.map(i32::from))[1])) {
                 structure::expand(&Part { mat: self.lock_look(p.at[1], p.mat), ..*p }, self);
             }
@@ -81,7 +92,9 @@ impl State {
                 _ => {}
             }
         }
-        self.bake_planes(&PARTS[BAKED]);
+        if let Some(p) = shell {
+            self.bake_planes(&p);
+        }
         self.assign_hosts();
         self.mesh.bound();
         // The contact map is the baked room's. A restart bakes all of it again.
@@ -150,7 +163,7 @@ impl State {
 // one conversion in src/movement.rs: gameplay (x, y, z) is render (x, z, -y).
 impl structure::Sink for State {
     // Host tests expand room graphs with every kind.
-    const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { structure::kinds(&PARTS) };
+    const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { PART_KINDS };
 
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
         let m = |cm: i32| cm as f32 / 100.;

@@ -218,7 +218,7 @@ impl Lighting {
 
 // ---------------------------------------------------------------- lamps per room
 //
-// Every surface is lit by the lamps that shine in its room (ADR-0105), however
+// Every surface is lit by the lamps that shine in its room (ADR-0106), however
 // many rooms are in view. src/light_pack.rs works out the list of each host, a
 // room or connector, when it unpacks the level. A vertex says which hosts its
 // triangle faces, and room.vert looks up their lists.

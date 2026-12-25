@@ -300,7 +300,7 @@ if (process.argv.includes('--island')) {
   });
 }
 
-// --lamps: the lists of lamps that Rust gives each room (ADR-0105) against a loop over all
+// --lamps: the lists of lamps that Rust gives each room (ADR-0106) against a loop over all
 // of them. Every scene must come out the same both ways, and not without any lamps. One that
 // fails is saved as lamps-<viewport>-<scene>-rooms.png and -all.png; --save keeps every one.
 if (process.argv.includes('--lamps')) {

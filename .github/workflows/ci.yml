@@ -88,7 +88,7 @@ jobs:
           - check: frame-bench-island
             run: npm run build && npm run test:frame-bench -- --island && node --test --test-name-pattern=plant test/mcp.test.mjs
             shots: dist/shots/
-          # Each room's list of lamps against a loop over all of them (ADR-0105).
+          # Each room's list of lamps against a loop over all of them (ADR-0106).
           - check: lamps
             run: npm run build && npm run shot -- --lamps
             shots: dist/shots/

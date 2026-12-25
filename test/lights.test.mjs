@@ -7,7 +7,7 @@ import {drive} from './frame.mjs';
 import {lampSizes, readLamps} from '../tools/lamps.mjs';
 import {readLayout} from '../tools/layout.mjs';
 
-// The lamps of the packed page (#217, #337, ADR-0105), walked with the real
+// The lamps of the packed page (#217, #337, ADR-0106), walked with the real
 // movement: which of them light each room, and that none switches on or off.
 const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));

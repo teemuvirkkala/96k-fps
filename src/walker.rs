@@ -108,7 +108,7 @@ impl Walk {
         let (floor, _) = movement::probe(solids, supports, [x, y, self.z], self.z + STEP_HEIGHT);
         self.z = mx(floor, self.z - FALL * DT);
 
-        self.step(body, gait, world, &PARTS);
+        self.step(body, gait, world);
         self.rise += (180. * (self.z - low(body.mode, gait) - self.high) - 16. * self.rise) * DT;
         self.high += self.rise * DT;
     }
@@ -120,7 +120,7 @@ impl Walk {
         self.was = self.high;
     }
 
-    fn step(&mut self, body: &Crawler, gait: &Gait, world: &Collision, parts: &[structure::Part]) {
+    fn step(&mut self, body: &Crawler, gait: &Gait, world: &Collision) {
         let v = [body.rate[0], body.rate[1]];
         let (along, pace) = unit(v);
         let time = gait.ticks as f32 * DT;
@@ -147,7 +147,7 @@ impl Walk {
                 let ahead = LEAD * gait.trigger * mn(1., pace / gait.speed);
                 let at = [0, 1].map(|k| body.at[k] + v[k] * time + along[k] * ahead);
                 (f.from, f.left) = (f.at, gait.ticks);
-                f.to = footing(world, parts, below(leg.hip, at, body.at[YAW] + body.rate[YAW] * time), self.z);
+                f.to = footing(world, records(), below(leg.hip, at, body.at[YAW] + body.rate[YAW] * time), self.z);
             }
         }
     }
@@ -188,12 +188,13 @@ fn below(hip: Vec3, at: [f32; 2], yaw: f32) -> [f32; 2] {
 }
 
 /// Where a foot comes to stand at about `p`, near the body's ground `z`. The
-/// supports of stairs are smooth, so it looks for the drawn steps itself.
-pub(super) fn footing(world: &Collision, parts: &[structure::Part], mut p: [f32; 2], z: f32) -> Vec3 {
+/// supports of stairs are smooth, so it looks for the drawn steps itself. That
+/// unpacks all of the level's records: 30 µs in Node, once for each step a foot takes.
+pub(super) fn footing(world: &Collision, parts: impl Iterator<Item = structure::Part>, mut p: [f32; 2], z: f32) -> Vec3 {
     let mut floor = z - REACH;
     let mut on = |h: f32| if h <= z + REACH { floor = mx(floor, h) };
     let mut stairs = None;
-    for s in parts.iter().filter(|s| s.kind == structure::STAIRS) {
+    for s in parts.filter(|s| s.kind == structure::STAIRS) {
         let [run, width, rise] = s.size.map(|cm| cm as f32 / 100.);
         let ([dx, dy], at) = (structure::rotate([1, 0], s.turn).map(|v| v as f32), s.at.map(|cm| cm as f32 / 100.));
         let d = [p[0] - at[0], p[1] - at[1]];
