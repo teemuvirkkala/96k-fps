@@ -49,4 +49,20 @@ change the wind. `src/tests/plant.rs` compares the chain with the textbook formu
 | `huasai-palmito` | A young palm of 8 m with a large, upright crown, as it is cut for its heart |
 
 To add another palm, such as the barrigona, the walking palm or the palla, add an entry to the
-understory. No code changes.
+understory. No code changes. Each palm and tree takes a column in the atlas of pictures for afar
+([ADR-0103](../../docs/adr/0103-trees-near-and-far.md)), and the build fails when it is full. The other
+layers hold the kinds they have now: `src/island.rs` places one kind of each tree, and `src/island.js`
+two on the floor. A second kind of tree needs a rule for where it grows.
+
+## Try a change
+
+Ask Claude for a change, such as "let the fronds of the solitary huasai hang lower". Its tool
+`preview_plant` grows the plant and draws it with the game's shaders, next to the one in the file,
+before the file changes ([previews](../../docs/wasm-preview.md)):
+
+```json
+{"plant": "huasai-solitary", "views": ["side", "crown"], "before": true,
+ "changes": [{"op": "replace", "path": "/plants/plants/2/low", "value": -0.8}]}
+```
+
+Then look at a forest of them with `npm run shot -- --island`.

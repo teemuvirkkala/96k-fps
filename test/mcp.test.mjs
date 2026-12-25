@@ -4,17 +4,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {createInterface} from 'node:readline';
-import {drive, layout, starter} from './frame.mjs';
+import {drive, layout, sealIn, starter} from './frame.mjs';
 import {MITE} from './mite.mjs';
 import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
 import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
+import {camera, grown} from '../tools/plant-picture.mjs';
+import {plantWords, readPlants} from '../tools/plant-rows.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
 import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
 
@@ -92,7 +95,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_level', 'compare_weapons']);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -458,6 +461,58 @@ test('previews hold the texels and vertices that the page generates', async () =
   assert.ok(Math.abs(Math.asin(-lamp[7]) * 180 / Math.PI - warning.lamp) < .1);
   assert.deepEqual([...lamp.subarray(14)].map(v => Math.round(v * 100)), [100, warning.red]);
   assert.deepEqual(JSON.parse(/ STATES: \[&str; \d+\] = (\[[^\]]+\])/.exec(readFileSync('src/entity.rs', 'utf8'))[1]), STATES);
+});
+
+test('a plant alone is the model that the island grows', () => {
+  const e = starter(new WebAssembly.Module(readFileSync('dist/game.wasm')))(64), module = new WebAssembly.Module(previewWasm());
+  sealIn(e);
+  const all = (kind, ptr, length) => new kind(e.memory.buffer, e.ptr(ptr), length);
+  const corners = all(Float32Array, layout.PTR_MODELS, e.island_count(1) * 12), triangles = all(Uint16Array, layout.PTR_MODEL_INDICES, e.island_count(2));
+  const plants = readPlants(JSON.parse(readFileSync('assets/plants/plants.json')));
+  let nc = 0, ni = 0;
+  plants.forEach((plant, i) => {
+    const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(plant), i, layout), row = [...all(Float32Array, layout.PTR_MODEL_TABLE, plants.length * 7).subarray(i * 7 + 1, i * 7 + 7)];
+    assert.deepEqual([...model.corners], [...corners.subarray(nc, nc += model.corners.length)], plant.id);
+    assert.deepEqual([...model.triangles].map(n => n + (nc - model.corners.length) / 12), [...triangles.subarray(ni, ni += model.triangles.length)], plant.id);
+    assert.deepEqual([model.triangles.length, model.height, model.ball, model.pulse, model.side, model.crown], row, plant.id);
+    // Every view but the player's has all it is about in the picture.
+    const cell = {points: grown(model, plant.height), size: plant.height, from: plant.from, roots: plant.roots};
+    for (const view of ['side', 'above']) {
+      const {rows} = camera(view, [cell], .87, layout), at = (row, [x, y, z]) => row[0] * x + row[1] * y + row[2] * z + row[3];
+      assert.ok(cell.points.every(p => at(rows[3], p) > 0 && Math.abs(at(rows[0], p)) < at(rows[3], p) && Math.abs(at(rows[1], p)) < at(rows[3], p)), `${plant.id} ${view}`);
+    }
+  });
+  // The rock is the rest.
+  assert.deepEqual([corners.length - nc, triangles.length - ni], [117 * 12, 192 * 3]);
+});
+
+test('a plant recipe has pictures, next to the file if asked', async t => {
+  const {call} = connect(t, '.'), show = args => call('preview_plant', args), replace = (path, value) => [{op: 'replace', path, value}];
+  for (const [args, message] of [
+    [{}, 'plant: missing'],
+    [{plant: 'oak'}, /^plant: unknown "oak", must be one of emergent, canopy, /],
+    [{plant: 'fern', before: true}, 'before: needs changes or source'],
+    [{plant: 'fern', view: 'below'}, /^view: is "below", must be one of side, /],
+    [{plant: 'fern', source: {trees: {}}}, 'source: unknown document "trees", must be plants'],
+    [{plant: 'fern', changes: replace('/plants/plants/0/height', 99)}, 'assets/plants/plants.json: emergent.height is 99, must be 0.2 to 60'],
+    [{plant: 'canopy', changes: [{op: 'add', path: '/plants/plants/1/stems', value: 12}, ...replace('/plants/plants/1/cards', 16)]}, /^canopy: its model is larger than the game has room for: 12288 corners/],
+  ]) {
+    const {error} = await show(args);
+    typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);
+  }
+  const alone = await show({plant: 'fern'});
+  try {
+    createRequire(import.meta.url)('playwright');
+  } catch {
+    assert.match(alone.error, /Playwright is not installed/);
+    return t.skip('Playwright is not installed');
+  }
+  assert.equal(alone.error, undefined);
+  assert.match(alone.texts[0], /^fern: 212 corners, 264 triangles, [\d.]+ m to the top .*\n\/plants\/plants\/5: \{"id":"fern"/);
+  const both = await show({plant: 'fern', views: ['side', 'crown'], before: true, changes: replace('/plants/plants/5/limbs', 4)});
+  assert.match(both.texts?.[0] ?? both.error, /^fern: 212 → 137 \(-75\) corners/);
+  assert.match(both.texts[0], /cells: fern side before, fern side after, fern crown before, fern crown after$/);
+  assert.ok(alone.pictures[0].length > 1e5 && both.pictures[0].length > 1e5);
 });
 
 // The page adds what rooms.rs makes for it alone: the lift's slab, the door with
