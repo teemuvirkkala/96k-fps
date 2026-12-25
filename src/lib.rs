@@ -153,6 +153,7 @@ struct Lighting {
     prev: [Grid; BAKE_PARTS],
     on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
     slots: [Slot; SLOTS],
+    room: [i32; 6], // the clear volume the player is in, or the nearest one
     level: Level, // hosts, lights and clip boxes, unpacked by spawn()
     lamps: [Vec3; MAX_LIGHTS], // each diffuser's glow (PTR_LAMPS)
     fill: Fill, // the terminal's bounce light (PTR_FILL)
@@ -269,6 +270,7 @@ static mut STATE: State = State {
         prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
         on: [0.; BAKE_PARTS - 1],
         slots: [NO_LIGHT; SLOTS],
+        room: [0; 6],
         level: Level::EMPTY,
         lamps: [[0.; 3]; MAX_LIGHTS],
         fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
@@ -1160,6 +1162,9 @@ impl State {
                 s.lighting.lamps[i][j] = tint[j] * tint[j] * steady(l) * live[i] / lights::OUTPUT;
             }
         }
+        // The room to mirror (src/reflections.js), turned to render axes.
+        let v = s.lighting.room.map(|v| v as f32 / 100.);
+        fr[ROOM_START..ROOM_START + 6].copy_from_slice(&[v[0], v[2], -v[4], v[3], v[5], -v[1]]);
         // Two equal banks of vec4s: position/radius, then color/intensity. Then
         // each slot's clip boxes: scale, offset, (floor, shadow, broken, light).
         const BANK: usize = FRAME_LIGHTS_LEN / 2;

@@ -19,11 +19,11 @@ function start(gl, vs, fs) {
 // slows down every pixel of a shader that holds it, used or not (#293). So the
 // level is drawn without daylight, and room.frag comes twice, with and without
 // the metal finish. #bilinear in the address leaves out cubic magnification
-// (ADR-0055).
-const lit = (gl, sky) => [
+// (ADR-0055). reflect adds the room's reflection (reflections.js).
+export const lit = (gl, sky, reflect = false) => [
   ...[true, false].map((metal) => () => start(gl, VS, FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear'))
-      .replace('METAL true', 'METAL ' + metal).replace('SKY false', 'SKY ' + sky))),
-  () => start(gl, GV, GF.replace('SKY false', 'SKY ' + sky)),
+      .replace('METAL true', 'METAL ' + metal).replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect))),
+  () => start(gl, GV, GF.replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect)),
 ];
 
 export function startPrograms(gl) {

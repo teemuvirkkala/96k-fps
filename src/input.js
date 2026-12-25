@@ -82,6 +82,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     <label><input type=checkbox id=fps> Show FPS</label>
     <label><input type=checkbox id=hud> Show HUD</label>
     <label ${devicePixelRatio > 2 ? '' : 'hidden'}><input type=checkbox id=full> Full resolution (slower)</label>
+    <label><input type=checkbox id=mirror> Reflections (slower)</label>
     Without the HUD, tap the top-left corner or press Esc to pause.
     Toggle movement or Stop. Aim in steps. For High Power, activate Fire once to charge and again at Ready to release.
     <p>Switch modes with 1 to 3, Q, the mouse wheel or the buttons above Fire (Weapon with Tap controls). All modes share 30 energy: a Longrail shot costs 3, a Launcher shot 15. To zoom the Longrail or Launcher, hold the right button or set Scope.</p>
@@ -91,18 +92,19 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   option.checked = tap;
   const mute = button('Mute sound', () => mute.setAttribute('aria-pressed', audio.toggle()), menu);
   mute.setAttribute('aria-pressed', false);
-  // View options, saved as [fps, hud, full]. Hiding the HUD only makes the
+  // View options, saved as [fps, hud, full, mirror]. Hiding the HUD only makes the
   // pause button transparent: it still opens this menu on touch screens.
   // Full resolution is offered only where game.js would otherwise draw fewer pixels.
-  const fps = menu.querySelector('#fps'), hud = menu.querySelector('#hud'), full = menu.querySelector('#full');
+  const fps = menu.querySelector('#fps'), hud = menu.querySelector('#hud'), full = menu.querySelector('#full'), mirror = menu.querySelector('#mirror');
   hud.checked = true;
-  try { [fps.checked, hud.checked = true, full.checked = false] = JSON.parse(localStorage.view); } catch {}
-  (fps.onchange = hud.onchange = full.onchange = () => {
+  try { [fps.checked, hud.checked = true, full.checked = false, mirror.checked = false] = JSON.parse(localStorage.view); } catch {}
+  (fps.onchange = hud.onchange = full.onchange = mirror.onchange = () => {
     input.hud = hud.checked;
     input.full = full.checked;
+    input.mirror = mirror.checked;
     document.body.className = hud.checked ? '' : 'nohud';
     showStats(fps.checked);
-    try { localStorage.view = JSON.stringify([fps.checked, hud.checked, full.checked]); } catch {}
+    try { localStorage.view = JSON.stringify([fps.checked, hud.checked, full.checked, mirror.checked]); } catch {}
   });
   const maps = menu.querySelector('select');
   maps.value = side;
@@ -162,7 +164,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   const input = {
     startup: add('p', menu),
     audio, touches, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,
-    light: false, inspect: false, hud: true, full: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
+    light: false, inspect: false, hud: true, full: false, mirror: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
     get paused() { return menu.open || !rotate.hidden || away || !!document.hidden; },
     setDoorPrompt(value) {
       if (prompt == value) return;

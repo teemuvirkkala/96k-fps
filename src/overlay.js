@@ -23,6 +23,7 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
     gl.uniform1i(u('I'), 3);
     gl.uniform1i(u('D'), 10);
     gl.uniform1i(u('probes'), 11);
+    gl.uniform1i(u('cube'), 23); // empty, see renderer.js
     // What places the vertices, for both programs, then the rest.
     return [program, [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]), [...'BlLEXO'].map(u)];
   };

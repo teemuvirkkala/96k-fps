@@ -215,7 +215,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     }
     const bolts = e.projectile_count();
     renderer.draw(w, h, now, zoom, input.light && !input.inspect,
-        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, gun, reduced.matches);
+        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, gun, reduced.matches, input.mirror);
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     if (starting) {
       starting = false;

@@ -19,7 +19,7 @@ const systems = [
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Renderer', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
   'input.js': 'Input and menus', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',

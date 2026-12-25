@@ -186,7 +186,8 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       // Its alpha is the weapon's view depth and 0 on the world (gun.frag).
       // Returns the weapon's pixel count, its mean linear luminance in `crop`
       // and, for the weapon and the world, the median difference in 1/255
-      // between the canvas and exposure, ACES and gamma of the scene.
+      // between the canvas and exposure, ACES and gamma of the scene. The grain
+      // alone makes that 1.6.
       // `unshadowed` empties the cached shadow maps first, for good: the page
       // redraws them only when the door moves or the mesh changes.
       this.weaponLight = ({view, crop: [cx, cy, cw, ch], unshadowed}) => {
@@ -211,7 +212,8 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         const tone = [[], []];
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4, weapon = scene[i + 3] > .036, top = h - 1 - y;
-          const c = scene[i + 1] * 1.8;
+          // The lens darkens the corners before the tone curve (post.frag).
+          const c = scene[i + 1] * 1.8 * (1 - .14 * ((2 * (x + .5) / w - 1) ** 2 + (2 * (y + .5) / h - 1) ** 2));
           tone[+!weapon].push(Math.abs(shown[i + 1] -
               255 * Math.min(1, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14)) ** (1 / 2.2)));
           if (!weapon) continue;

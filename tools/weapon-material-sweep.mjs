@@ -131,8 +131,12 @@ try {
       [id, angles.map(angle => sample(id, normal(angle)))])),
       renderer: debug ? gl.getParameter(debug.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)};
   }, {shader, depth: layout.GUN_DEPTH});
-  // As on screen: exposure, ACES and gamma from tone.glsl.
-  const rgb = p => p.slice(0, 3).map(x => (x *= 1.8, Math.min(1, x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14)) ** (1 / 2.2)));
+  // As on screen: exposure, the spill of bright light, ACES and gamma from tone.glsl.
+  const rgb = p => {
+    const c = p.slice(0, 3).map(x => x * 1.8), [r, g, b] = c.map(x => Math.max(x - 2, 0));
+    return [c[0] + .35 * g, c[1] + .1 * (r + b), c[2] + .3 * g]
+        .map(x => Math.min(1, x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14)) ** (1 / 2.2));
+  };
   for (const [id, row] of Object.entries(result.sweep)) {
     for (const pixel of row) {
       if (!pixel.every(x => Number.isFinite(x) && x >= 0))

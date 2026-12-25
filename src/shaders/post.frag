@@ -5,7 +5,7 @@
 //     strips survive;
 //   1 blur: [1 4 6 4 1] / 16 along K.xy, edges clamped. The outer pairs are one
 //     filtered tap each, at 4 : 1 between their texels;
-//   2 composite: contact shade and glow within the weapon (ADR-0063), scene T
+//   2 to 2.5, by the grain's seed, composite: contact shade and glow within the weapon (ADR-0063), scene T
 //     plus the glow B, then exposure, ACES and gamma once. K.xy is the
 //     contact radius in screen fractions. T's alpha is 0 on the world and the
 //     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
@@ -67,7 +67,10 @@ void main() {
       c = c * (1. - min(.59, ao * .059)) + glow * .022;
     }
     c += .08 * texture(B, U).rgb + field * (.6 + .4 * wave) * vec3(.01, .11, .16);
-    c = display(c) * (1. - smoothstep(.6, 1., R.w));
+    // The lens darkens the corners. Grain moves with K.z and hides the steps of
+    // dark gradients.
+    c = display(c * (1. - .14 * r * r)) + .025 * (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + K.z * 99.) * 43758.5) - .5);
+    c *= 1. - smoothstep(.6, 1., R.w);
   }
   o = vec4(c, 1);
 }

@@ -46,7 +46,7 @@ const NO_HIDDEN_MARKS = [
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
-// walk: hold the key that walks ahead.
+// walk: hold the key that walks ahead. mirror: the Reflections setting.
 // at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
@@ -74,6 +74,8 @@ export const RUNS = [
   {name: 'All room shading', edits: [[['room.frag'], 'void main(){', 'void main(){o=vec4(.02,.03,.03,1.-X);return;']]},
   {name: 'Lamp flicker uploads', uploads: false},
   {name: 'Buttons and crosshair', bare: true},
+  // Off by default in the game, so a plus is what the setting costs.
+  {name: 'Reflections added', mirror: true},
   {name: 'Half of the pixels', pixels: .5},
   // The game does not do this yet: a minus is what it would save.
   {name: 'Lamps out of reach', at: HEALTH, edits: ONLY_REACHING},
@@ -127,7 +129,7 @@ export function stand(raw, {feet, look, outside}) {
 
 // The game's text of a shader as the build made it, and `set`, which makes the
 // same choices in another version of it: the page turns these two at run time.
-const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ...[1, 2, 3, 4, 5, 6, 7].map((part) => ['PART 0', 'PART ' + part])];
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ['REFLECT false', 'REFLECT true'], ...[1, 2, 3, 4, 5, 6, 7].map((part) => ['PART 0', 'PART ' + part])];
 export function switches(text) {
   const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
   return {

@@ -10,7 +10,8 @@
 //
 // SKY is defined by both: false for the level, true for the second set of
 // programs that takes over at the island (render.js), so that no pixel of the
-// level pays for daylight.
+// level pays for daylight. REFLECT is true for a third set, used while the
+// Reflections setting is on (reflections.js).
 #include tone.glsl
 precision highp sampler2DArrayShadow;
 precision mediump sampler3D;
@@ -21,6 +22,8 @@ uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, 
 // Per light, CLIP_BOXES boxes it may shine in: scale and offset of the weight
 // inside each side, then (floor, casts shadows, lamp broken, light index).
 uniform vec4 O[CLIP_ROWS];
+uniform mediump samplerCube cube;  // the player's room without its lamps, whose highlights panels() adds
+uniform vec4 room[3];  // the box it fills: (low corner, strength), high corner, where the cube was drawn from
 uniform mediump vec2 open;  // of the sun and the sky, the share at the eye (island.js)
 // Whether render z is past the exit, from 0 to 1 over a step through it.
 mediump float outside(float z) { return smoothstep(-(EXIT_Z) - .1, -(EXIT_Z) + .1, -z); }
@@ -67,7 +70,15 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
     sh[i] = mix(sh[i], open.x * SUN_LIGHT[i] * vec4(.33, .5 * SUN_X, .32, .5 * SUN_Z) + mix(vec3(.17, .21, .08), SKY_LIGHT, open.y)[i] * vec4(.7, 0, .3, 0), day);
   R = reflect(-v, n);
   mediump vec4 up = vec4(1, n);
-  return cd * max(up * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);
+  mediump vec3 mirror = max(vec4(1, R) * sh, 0.);
+  if (REFLECT) {
+    // Where the reflected ray leaves the room's box, seen from the cube's middle.
+    vec3 low = room[0].xyz - P, high = room[1].xyz - P, t = max(low / R, high / R), in3 = min(-low, high);
+    // A mip whose texels are as wide as the highlight. Outside the box the probes stay.
+    mediump vec3 seen = textureLod(cube, P + R * min(t.x, min(t.y, t.z)) - room[2].xyz, log2(1. + 98. * ar)).rgb;
+    mirror = mix(mirror, seen, room[0].w * smoothstep(-.4, -.1, min(in3.x, min(in3.y, in3.z))));
+  }
+  return cd * max(up * sh, 0.) + (f0 * g.x + g.y) * mirror;
 }
 
 // Direct light from every panel at its live power, with shadows.

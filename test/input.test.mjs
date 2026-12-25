@@ -261,9 +261,15 @@ test('Show FPS and Show HUD apply at once, persist, and the hidden pause button 
   assert.equal(document.body.className, 'nohud');
   assert.equal(input.full, fields['#full'].checked, 'the other options leave the resolution alone');
   fields['#full'].checked = true;
+  fields['#mirror'].checked = false;
   fields['#full'].onchange();
   assert.equal(input.full, true);
-  assert.equal(localStorage.view, '[true,false,true]');
+  assert.equal(localStorage.view, '[true,false,true,false]');
+  assert.equal(input.mirror, false, 'reflections start off');
+  fields['#mirror'].checked = true;
+  fields['#mirror'].onchange();
+  assert.equal(input.mirror, true);
+  assert.equal(localStorage.view, '[true,false,true,true]');
   // CSS only fades the pause bar under .nohud: the button keeps its handler.
   button('II').onclick();
   assert.ok(input.paused, 'the transparent pause button opens the menu');
@@ -279,6 +285,9 @@ test('saved view options load; a short or malformed value keeps the HUD on', t =
   assert.equal(input.full, false, 'a value saved before 0.59.0 keeps the default resolution');
   ({input} = setup(t, undefined, {view: '[false,true,true]'}));
   assert.equal(input.full, true);
+  assert.equal(input.mirror, false, 'a value saved before 0.61.0 keeps reflections off');
+  ({input} = setup(t, undefined, {view: '[false,true,false,true]'}));
+  assert.equal(input.mirror, true);
   ({input, stats} = setup(t, undefined, {view: '{'}));
   assert.ok(input.hud && !stats[0]);
   assert.equal(document.body.className, '');

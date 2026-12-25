@@ -126,6 +126,8 @@ Pausing, leaving the page or turning a phone to portrait stops the whole game, r
 - **Full resolution (slower)** draws every pixel of a sharp screen, such as a phone's. Without it the
   picture has at most twice the CSS pixel size and the browser enlarges it. It is listed only where it
   makes a difference.
+- **Reflections (slower)** mirrors the room you are in, in its metal, your gun and a damp deck. The game
+  may stop for a moment when you first turn it on.
 - **Textures (reloads)** picks the sharpness: 256 starts fastest, 512 is the default and 1024 is
   sharper. 2048 is listed on devices with 8 GB of memory and ETC2 or BC textures; elsewhere
   **About** says what is missing. Play starts with 256² textures, and the sharper ones replace them

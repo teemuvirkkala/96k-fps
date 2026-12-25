@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.61.0-alpha
+
+- The picture looks more like film. Light too bright for it turns pale instead of staying pure cyan or red, the corners are a little darker, and fine grain hides the steps in dark gradients. With reduced motion the grain stands still.
+- **Reflections (slower)** in the pause menu mirrors the room in its metal, the gun and the deck, which then lies under patches of water. It is off by default and then takes no time on the GPU ([how](docs/spec/concept.md#lighting)).
+- No phone has measured either. The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a new row for the setting, **Reflections added**.
+- `npm run view -- --mirror` draws a place with reflections.
+- The page grows by 1,144 bytes to 94,844.
+
 ## 0.60.0-alpha
 
 - The whole level is brighter. Most lamps run at two to four and a half times their old power, and all keep their colours. Most of the cool ones gain more than the orange-red ones, so walls, pipes and floors show their materials and the level stays cool.

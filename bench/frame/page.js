@@ -92,7 +92,7 @@ async function play(page, run) {
       W: page.wasm.slice(), Z: page.size,
       location: {hash: run.hash ?? '', search: '', reload() {}},
       // The player's texture size counts; the menu stays shut and nothing is saved.
-      localStorage: {maps: saved('maps'), trigger: '[false]'},
+      localStorage: {maps: saved('maps'), trigger: '[false]', view: JSON.stringify([false, true, false, !!run.mirror])},
       WebAssembly: run.at ? startAt(run.at, log) : WebAssembly,
       devicePixelRatio: Math.min(devicePixelRatio, 2) * Math.sqrt(Math.min(run.pixels ?? 1, 1)),
       requestAnimationFrame: (f) => win.requestAnimationFrame((now) => {
@@ -121,7 +121,8 @@ async function play(page, run) {
     }
     const from = run.walk && log.eye();
     if (run.walk) doc.body.dispatchEvent(new win.KeyboardEvent('keydown', {code: 'KeyW', bubbles: true}));
-    await wait(WARM);
+    // The setting's own shaders compile first, which stops the game for a moment.
+    await wait(run.mirror ? 4 * WARM : WARM);
     log.frames.length = 0;
     const start = performance.now();
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');

@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 161;
+pub const FRAME_LEN: usize = 167;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -27,7 +27,8 @@ pub const DOWN: usize = 85; // progress from 0 HP to the restart
 pub const ENEMY_EVENTS: usize = 86; // CRAWLER_* since the last frame
 pub const PLACE: usize = 87; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
 pub const HACK_EVENTS: usize = 88; // HACK_* since the last frame
-pub const FRAME_CLIP_START: usize = 89; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
+pub const ROOM_START: usize = 89; // the player's room: low, then high corner in render metres
+pub const FRAME_CLIP_START: usize = 95; // per slot and clip box: scale, offset, (floor, shadow, broken, light)
 pub const FRAME_CLIP_LEN: usize = 72; // build.rs grows this and FRAME_LEN when a light needs more boxes
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;

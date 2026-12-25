@@ -10,10 +10,11 @@ import {install} from './capture.mjs';
 
 // What the page reads from its address (docs/development.md).
 const HASHES = ['nodepth', 'bilinear', 'shadows'];
-export const USAGE = `Usage: npm run view -- --at x,z,yaw,pitch[,feet] [--at ...] [--count] [--time] [--hash ${HASHES.join('|')}]
+export const USAGE = `Usage: npm run view -- --at x,z,yaw,pitch[,feet] [--at ...] [--count] [--time] [--mirror] [--hash ${HASHES.join('|')}]
   --at     camera in render metres and radians, feet being their height; repeat it to compare places
   --count  shadings per pixel of the room and the gun, with heat maps
   --time   median frame time, only comparable on one machine
+  --mirror turns the Reflections setting on
   --hash   opens the page with a switch in its address`;
 
 // [x, z, yaw, pitch] or [x, z, yaw, pitch, feet], as capture.mjs takes it.
@@ -25,11 +26,11 @@ export function parsePose(text) {
 }
 
 export function parseArgs(args) {
-  const options = {at: [], count: false, time: false, hash: ''}, rest = [...args];
+  const options = {at: [], count: false, time: false, mirror: false, hash: ''}, rest = [...args];
   while (rest.length) {
     const name = rest.shift();
     if (name == '--at') options.at.push(parsePose(rest.shift()));
-    else if (name == '--count' || name == '--time') options[name.slice(2)] = true;
+    else if (['--count', '--time', '--mirror'].includes(name)) options[name.slice(2)] = true;
     else if (name == '--hash') {
       options.hash = rest.shift() ?? '';
       if (!HASHES.includes(options.hash)) throw Error(`Unknown switch "${options.hash}": expected ${HASHES.join(', ')}`);
@@ -66,11 +67,12 @@ async function open() {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   // Counting changes the shaders, so it has a page of its own and the picture
   // cannot depend on it.
-  const load = async (mode, hash) => {
+  const load = async (mode, hash, mirror) => {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.setDefaultTimeout(60000);
     page.on('pageerror', (e) => console.error('page error:', e.message));
     await page.addInitScript(install, {layout, mode, side: 512, scale: 1, exportMaps: false});
+    if (mirror) await page.addInitScript(() => localStorage.view = '[false,true,false,true]');
     await page.goto(`http://localhost:${server.address().port}/diagnostics/index.html${hash && '#' + hash}`);
     await page.waitForFunction(() => {
       const status = document.querySelector('#h').textContent;
@@ -80,17 +82,19 @@ async function open() {
     return page;
   };
   return {
-    async look({at, count, time, hash}) {
+    async look({at, count, time, mirror, hash}) {
       const places = [];
-      let page = await load('baseline', hash);
-      for (const view of at) places.push(await page.evaluate(({view, time}) => {
+      let page = await load('baseline', hash, mirror);
+      for (const view of at) places.push(await page.evaluate(({view, time, mirror}) => {
         capture.weapon = true;
+        // Six frames draw the room's faces, then ten fade them in.
+        if (mirror) for (let i = 0; i < 18; i++) capture.draw({view});
         const {images, renderer} = capture.draw({view});
         return {view, renderer, picture: images.full, frame: capture.frame, time: time && capture.time({view}).median};
-      }, {view, time}));
+      }, {view, time, mirror}));
       await page.close();
       if (count) {
-        page = await load('count', hash);
+        page = await load('count', hash, mirror);
         for (const place of places) place.count = await page.evaluate((view) => capture.count({view}), place.view);
         await page.close();
       }
@@ -104,7 +108,7 @@ async function open() {
   };
 }
 
-function report(places, {hash}) {
+function report(places, {hash, mirror}) {
   mkdirSync(out, {recursive: true});
   const save = (name, data) => {
     const path = `${out}${name}.png`;
@@ -113,7 +117,7 @@ function report(places, {hash}) {
   };
   console.log(places[0].renderer + (hash && `, #${hash}`));
   places.forEach(({view, picture, lamps, count, time}, i) => {
-    const name = `view-${i + 1}${hash && '-' + hash}`;
+    const name = `view-${i + 1}${hash && '-' + hash}${mirror ? '-mirror' : ''}`;
     console.log(`\n${view.join()}\n  picture  ${save(name, picture)}`);
     console.log(`  lamps    ${lamps.map(({light}) => light).join(', ') || 'none'}`);
     for (const {light, power, at} of lamps)
