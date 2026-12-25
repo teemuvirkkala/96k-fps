@@ -38,7 +38,10 @@ function setup(t) {
     uniform1i: (name, v) => sent[name] = v,
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const F = new Float32Array(layout.FRAME_LEN), step = createReflections(gl, (p) => p, (p) => p);
-  const enter = (...room) => F.set(room, layout.ROOM_START);
+  const enter = (...room) => {
+    F.set(room, layout.ROOM_START);
+    F[layout.ROOM]++;
+  };
   enter(-4, 0, -12, 4, 5, 12);
   return {F, shots, sent, faces, enter, frame: (on = true) => step(F, on, (view, eye) => shots.push({view: [...view], eye: [...eye]}))};
 }
@@ -58,13 +61,20 @@ test('a map takes six frames, and none while nothing changes', (t) => {
   assert.deepEqual(sent.room.map((v) => +v.toFixed(3)), [-4, 0, -12, 1, 4, 5, 12, 0, 0, 1.7, 0, 0]);
   // A lamp breaks: drawn once more and swapped without a fade.
   const before = sent.cube;
-  F[layout.FRAME_LIGHTS_START + 27] = 5;
+  F[layout.WORLD_CHANGES] = layout.LAMPS_CHANGED | layout.ROOM_RELIT;
   for (let i = 0; i < 20; i++) {
     frame();
+    F[layout.WORLD_CHANGES] = 0;
     assert.equal(sent.room[3], 1);
   }
   assert.equal(shots.length, 12);
   assert.notEqual(sent.cube, before);
+  // One that lights only other rooms changes nothing here.
+  F[layout.WORLD_CHANGES] = layout.LAMPS_CHANGED;
+  frame();
+  F[layout.WORLD_CHANGES] = 0;
+  for (let i = 0; i < 20; i++) frame();
+  assert.equal(shots.length, 12);
   // A crate vanishes while the map is being drawn: drawn again after it.
   F[layout.WORLD_CHANGES] = layout.WORLD_REBUILT;
   frame();

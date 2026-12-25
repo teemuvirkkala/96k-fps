@@ -6,6 +6,7 @@ import {inflateRawSync} from 'node:zlib';
 import {readable} from './page.mjs';
 import {measureMesh} from '../tools/level-map.mjs';
 import {drive} from './frame.mjs';
+import {lampSizes} from '../tools/lamps.mjs';
 import {readLayout} from '../tools/layout.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
@@ -31,7 +32,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const damage = layout.DOOR_DAMAGE + 1;
   near(f[damage], 1);
   const mesh = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_VERTICES), count * layout.VERTEX_STRIDE);
-  const map = measureMesh(mesh, layout.VERTEX_STRIDE);
+  const map = measureMesh(mesh, layout);
   step(0);
   near(map.spawn, f[layout.FRAME_EYE_START + 2]);
   near(map.length, 12 - Math.min(...map.floors.map(floor => floor.far)));
@@ -44,8 +45,8 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   near(pixel(Math.min(...map.floors.map(floor => floor.far))), map.width - 150);
   const vertices = Array.from({length: count}, (_, i) => mesh.subarray(i * layout.VERTEX_STRIDE, (i + 1) * layout.VERTEX_STRIDE));
   assert.ok(vertices.some(v => v[2] === 12 && v[1] === 0));
-  assert.ok(vertices.some(v => v[2] > 11 && v[8] === 11));
-  assert.ok(!vertices.some(v => v[2] > 11 && v[8] === 8));
+  assert.ok(vertices.some(v => v[2] > 11 && v[8] % layout.LAYER_SPAN === 11));
+  assert.ok(!vertices.some(v => v[2] > 11 && v[8] % layout.LAYER_SPAN === 8));
   for (let i = 0; i < 20; i++) step(-1);
   near(f[18], 11.35);
   e.step(0, 0, 0, 0, Math.PI, 0, 1);
@@ -63,14 +64,10 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   e.interact();
   for (let i = 0; i < 16; i++) step(0);
   assert.ok(f[layout.DOOR_HEIGHT] > 3.7);
-  // Slots show the light they hold at the end of their clip rows (ADR-0064).
-  const SLOTS = layout.FRAME_LIGHTS_LEN / 8, clips = layout.FRAME_CLIP_LEN / SLOTS;
-  const slot = light => Array.from({length: SLOTS}, (_, i) => i).find(i => f[layout.FRAME_CLIP_START + i * clips + 11] === light);
-  const power = i => f[layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * i + 3];
+  const sizes = lampSizes(), lamps = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words);
   // The service bay's lamp and the first passage's, whose recipe holds 8-bit colour.
   for (const [light, bayTint] of [[4, [.045, .3975, .435]], [5, [11, 101, 111].map(c => c / 255)]]) {
-    const colour = layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + 4 * slot(light);
-    for (let channel = 0; channel < 3; channel++) near(f[colour + channel], bayTint[channel]);
+    for (let channel = 0; channel < 3; channel++) near(lamps[light * sizes.stride + 4 + channel], bayTint[channel]);
   }
   const bays = 1;
   const stores = Array.from({length: bays}, (_, i) => -26 - 4.5 * i);
@@ -103,13 +100,8 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   assert.ok(f[18] < -29.8 && f[18] > -30.5);
   for (const [j, z] of [-22.25, -24.75, ...stores.map(z => z - 2.25)].entries()) {
     near(e.light_at(j + 5, 2), z);
-    // The lamps that reach the last bay. The first passage's, two doorways
-    // back, has given its slot to the dressed fork ahead (ADR-0081).
-    if (j) {
-      const i = slot(j + 5);
-      near(f[layout.FRAME_LIGHTS_START + 4 * i + 2], z);
-      near(power(i), 36);
-    }
+    near(lamps[(j + 5) * sizes.stride + 2], z);
+    near(lamps[(j + 5) * sizes.stride + 7], 36);
   }
   // Shoot the lower crate in the last bay. Both boxes disappear together.
   for (let i = 0; i < 7; i++) step(-1);
@@ -130,6 +122,6 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   assert.equal(e.shoot(...CHARGED), count - 132 - 36);
   assert.equal(e.broken_lights(), 1 << last);
   e.step(0, 0, 0, 0, 0, pitch, 1);
-  near(power(slot(last)), 0);
+  near(lamps[last * sizes.stride + 7], 0);
   for (const z of joins.reverse()) cross(z, -1);
 });

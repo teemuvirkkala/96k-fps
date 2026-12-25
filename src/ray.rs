@@ -28,7 +28,7 @@ impl Mesh {
             *b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
             for v in group {
                 for k in 0..3 {
-                    let rise = if k == 1 && v[8] == 6. { LIFT_HEIGHT } else { 0. };
+                    let rise = if k == 1 && layer(v) == 6 { LIFT_HEIGHT } else { 0. };
                     b[k] = mn(b[k], v[k] - MARGIN);
                     b[k + 3] = mx(b[k + 3], v[k] + rise + MARGIN);
                 }
@@ -92,7 +92,7 @@ pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usi
         TESTED.with(|t| t.set(t.get() + 1));
         let project = |j: usize| {
             let v = &s.mesh.verts[i + j];
-            let y = v[1] + if v[8] == 6. { lift } else { 0. };
+            let y = v[1] + if layer(v) == 6 { lift } else { 0. };
             let row = |r: usize| {
                 let k = FRAME_VIEW_START + r;
                 f[k] * v[0]

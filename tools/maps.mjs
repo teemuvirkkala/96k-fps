@@ -31,7 +31,7 @@ export function compileMaps(cwd = root, stderr = 'inherit', draft) {
 // The records of a listing that belong to each section.
 export const SECTIONS = {
   rooms: ['ROOM', 'SEALED', 'JOIN', 'LIFT', 'CORRIDOR', 'STAIRS', 'RAMP', 'BRIDGE'],
-  lights: ['LIGHT', 'LIGHTS'],
+  lights: ['LIGHT', 'LAMPS', 'WARNING', 'LIGHTS'],
   routes: ['SPAWN', 'STATE', 'ROUTE', 'CLOSED'],
   skipped: ['SKIPPED'],
 };

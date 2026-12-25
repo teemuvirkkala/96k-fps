@@ -98,6 +98,7 @@ impl State {
         if let Some(p) = shell {
             self.bake_planes(&p);
         }
+        self.assign_hosts();
         self.mesh.bound();
         // The contact map is the baked room's. A restart bakes all of it again.
         if self.place != PLACE_LEVEL {

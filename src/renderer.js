@@ -23,8 +23,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     for (const [name, unit] of Object.entries({A: 0, B: 1, S: 2, I: 3, D: 4, C: 5, probes: 11, surface: 12, cube: 23})) gl.uniform1i(u(name), unit);
     gl.uniform1f(u('F'), i ? -1 : 1);
     still(u('K'));
-    return {p, damage: u('W'), origins: u('T'), impact: u('J'), view: u('V'), eye: u('E'), lights: u('L'), height: u('H'), lamp: u('Y'),
-      vapor: u('Z'), clips: u('O'), lamps: u('G'), linear: u('X'), model: u('K'), glow: u('Q')};
+    return {p, damage: u('W'), origins: u('T'), impact: u('J'), view: u('V'), eye: u('E'), height: u('H'), lamp: u('Y'),
+      vapor: u('Z'), glare: u('G'), linear: u('X'), model: u('K'), glow: u('Q')};
   });
   // The pair in use, and the one for the island once it is loaded. both(fn) calls
   // fn with the uniforms of each program while that is in use.
@@ -53,7 +53,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   attributes();
   // What moves on its own (ADR-0090): the enemies' model, which never changes,
   // and Rust's rows of 16 floats, one per drawn part.
-  const parts = FULL && new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 16), model = FULL && gl.createVertexArray();
+  const parts = FULL && new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 17), model = FULL && gl.createVertexArray();
   gl.useProgram(Z);
   still(zK);
   if (FULL) {
@@ -104,25 +104,28 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   gl.texImage3D(T3, 0, gl.RGBA16F, FW, FH, FD, 0, gl.RGBA, gl.FLOAT, new Float32Array(M, ptr(PTR_FILL), FW * FH * FD * 4));
   gl.texParameteri(T3, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   for (const wrap of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(T3, wrap, gl.CLAMP_TO_EDGE);
-  const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_COUNT * 3), dark = lamps.slice().fill(0);
+  // Every lamp and each room's list of them (lamps.glsl). A program reads its only
+  // uniform block from binding 0 unless told otherwise. stale has a bit for each
+  // lamp whose shadow map Rust wants drawn again.
+  const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_BUFFER), stale = new Uint32Array(M, ptr(PTR_STALE), 2);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
   let reflect;
 
   stage('Uploads');
-  // Shadow maps: one depth layer per light slot, sampled with hardware comparison.
+  // Shadow maps: one depth layer per lamp that casts shadows, sampled with hardware comparison.
   // The light's projection mirrors the image, so back-face culling keeps the
   // faces turned away from the light: surfaces facing it never shadow themselves.
-  const SM = 1024, T = gl.TEXTURE_2D_ARRAY, shadowTexture = gl.createTexture();
+  const SM = 512, T = gl.TEXTURE_2D_ARRAY, shadowTexture = gl.createTexture();
   gl.activeTexture(gl.TEXTURE2);
   gl.bindTexture(T, shadowTexture);
-  gl.texStorage3D(T, 1, gl.DEPTH_COMPONENT24, SM, SM, LIGHT_COUNT);
+  gl.texStorage3D(T, 1, gl.DEPTH_COMPONENT24, SM, SM, SHADOW_COUNT);
   gl.texParameteri(T, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const FB = gl.FRAMEBUFFER, shadowBuffer = gl.createFramebuffer();
-  // Refresh cached shadows during door motion (ADR-0007), and a slot's when Rust
-  // gives it another light. #shadows in the address redraws them every frame, to
-  // measure what that costs. drawn: the light each layer holds.
-  const everyFrame = location.hash == '#shadows', drawn = Array(LIGHT_COUNT);
+  // Maps stay as drawn until something moves (ADR-0007). all: draw every one, in
+  // the first frame, or in each with #shadows in the address, to measure the cost.
+  let all = true;
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
 
@@ -207,7 +210,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.texSubImage2D(D, 0, 0, 0, CONTACT_W, CONTACT_H, gl.RGBA, gl.UNSIGNED_BYTE,
             new Uint8Array(M, ptr(PTR_CONTACT), CONTACT_W * CONTACT_H * 4));
       }
-      if (changes & (LIFT_MOVED | WORLD_REBUILT) || everyFrame) drawn.fill();
+      // A lamp flickered, broke or went behind a door.
+      if (all || changes & LAMPS_CHANGED) gl.bufferData(gl.UNIFORM_BUFFER, lamps, gl.DYNAMIC_DRAW);
     },
     // gun is the overlay with its posed weapon, lit whether the flashlight is
     // on, and projectiles Rust's rows of six floats, one per bolt in flight.
@@ -215,29 +219,27 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     draw(w, h, now, zoom, lit, projectiles, gun, reduced, mirror) {
       const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && island;
       rooms = daylight ? outdoors : indoors;
-      for (let i = 0; i < LIGHT_COUNT; i++) {
-        const row = FRAME_CLIP_START + i * CLIP_STRIDE, light = F[row + 11];
-        // Skip an empty slot (-1) and a light without shadows.
-        if (light < 0 || !F[row + 9] || drawn[i] == light) continue;
-        drawn[i] = light;
+      for (let i = 0; i < LAMP_COUNT; i++) {
+        // The layer of its map, or -1 without shadows.
+        const row = i * LAMP_STRIDE, layer = lamps[row + 17];
+        if (layer < 0 || !(all || stale[i >> 5] >> i & 1)) continue;
         gl.useProgram(Q);
         gl.uniform1f(qH, F[DOOR_HEIGHT]);
         gl.bindFramebuffer(FB, shadowBuffer);
         gl.viewport(0, 0, SM, SM);
-        gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, i);
+        gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, layer);
         gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.uniform3fv(uQ, F, FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE, 3);
+        gl.uniform3fv(uQ, lamps, row, 3);
         gl.drawArrays(gl.TRIANGLES, 0, n);
       }
+      all = location.hash == '#shadows';
       if (daylight) sunlight();
       if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
       // What the level is lit by, for a camera at eye.
-      const light = (view, eye, lamps, flash, lit) => both((u) => {
+      const light = (view, eye, glare, flash, lit) => both((u) => {
         gl.uniformMatrix4fv(u.view, false, view);
         gl.uniform4f(u.eye, ...eye, F[FRAME_EYE_START + 3]);
-        gl.uniform4fv(u.lights, F, FRAME_LIGHTS_START, FRAME_LIGHTS_LEN);
-        gl.uniform4fv(u.clips, F, FRAME_CLIP_START, FRAME_CLIP_LEN);
-        gl.uniform3fv(u.lamps, lamps);
+        gl.uniform1f(u.glare, glare);
         gl.uniform4f(u.impact, F[HIT_X], F[HIT_Y], F[HIT_Z], flash);
         gl.uniform3f(u.lamp, lit ? F[3] : 0, lit ? F[7] : 0, lit ? F[11] : 0);
         gl.uniform4fv(u.origins, F, DOOR_ORIGINS, 4);
@@ -248,7 +250,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       const level = () => gl.drawArrays(gl.TRIANGLES, 0, n);
       if (FULL && mirror && hdr) reflect ??= createReflections(gl, fit, gun.fit);
       const mirrored = FULL && reflect?.(F, mirror && hdr && !sealed, (view, eye) => {
-        light(view, eye, dark, 0, false);
+        light(view, eye, 0, 0, false);
         both(level);
       });
       if (mirrored) rooms = mirrored.rooms;
@@ -269,19 +271,20 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       gl.uniformMatrix4fv(zV, false, view);
       gl.uniform1f(zH, F[DOOR_HEIGHT]);
       const flash = FULL && effects.flash(now), {age, at, glass} = FULL && effects;
-      light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), lamps, flash, lit);
+      light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, flash, lit);
       drawVisible(gl, Z, level, () => both(level));
       if (FULL) both((u) => {
         // Moving parts take the room's light and cast no shadow (ADR-0090). They
         // left with the level.
         gl.bindVertexArray(model);
-        for (let i = 0; !sealed && i < parts.length; i += 16) {
+        for (let i = 0; !sealed && i < ENEMY_PARTS * 16; i += 16) {
           gl.uniformMatrix4x3fv(u.model, false, parts, i, 12);
-          gl.uniform2f(u.glow, parts[i + 14], parts[i + 15]);
+          gl.uniform2f(u.glow, parts[i + 14], parts[i + 15] + 2 * parts[i / 16 + ENEMY_PARTS * 16]);
           gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
         }
         gl.bindVertexArray(null);
         still(u.model);
+        gl.uniform2f(u.glow, 0, 0);
         // Only the colour pass sees the removed objects at the end of the buffer.
         if (age < .65) {
           gl.uniform4f(u.vapor, ...at, .01 + age * 8);

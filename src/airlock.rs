@@ -70,6 +70,10 @@ impl State {
             _ => return,
         }
         let changes = s.rebuild();
+        // What is left casts other shadows, and only the lamps by its doors still shine.
+        for door in [INNER, OUTER] {
+            s.unshadow(s.mesh.targets[LIFTS[door]]);
+        }
         s.report(WORLD_CHANGES, changes | LIFT_MOVED);
     }
 }

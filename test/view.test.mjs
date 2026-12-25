@@ -3,10 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import {USAGE, lampsOf, parseArgs, parsePose} from '../tools/view.mjs';
-import {drive, layout, place} from './frame.mjs';
-import {names} from './page.mjs';
+import {drive, frameOf, layout, place} from './frame.mjs';
+import {lampSizes} from '../tools/lamps.mjs';
 
 test('a pose is four or five plain numbers', () => {
   assert.deepEqual(parsePose('0,-12.2,0,-.33'), [0, -12.2, 0, -.33]);
@@ -34,41 +33,19 @@ test('a mistake shows the usage and fails', () => {
   }
 });
 
-test('lamps are read from the frame at any number of boxes per lamp', () => {
-  for (const boxes of [1, 2, 3]) {
-    const slots = layout.FRAME_LIGHTS_LEN / 8, FRAME_CLIP_LEN = slots * boxes * 12;
-    const frame = new Float32Array(layout.FRAME_CLIP_START + FRAME_CLIP_LEN);
-    [[7, 12], [-1, 0], [2, 0], [0, 6.5]].forEach(([light, power], i) => {
-      frame.set([i, 4, -i], layout.FRAME_LIGHTS_START + i * 4);
-      frame[layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2 + i * 4 + 3] = power;
-      frame[layout.FRAME_CLIP_START + i * boxes * 12 + 11] = light;
-    });
-    for (let i = 4; i < slots; i++) frame[layout.FRAME_CLIP_START + i * boxes * 12 + 11] = -1;
-    assert.deepEqual(lampsOf(frame, {...layout, FRAME_CLIP_LEN}), [
-      {light: 0, power: 6.5, at: [3, 4, -3]}, {light: 2, power: 0, at: [2, 4, -2]}, {light: 7, power: 12, at: [0, 4, -0]},
-    ]);
-  }
-});
-
-// The shipped build pushes the player out of the closed door, where one of the
-// places of `npm run test:view` lies, so this stands on either side of it.
-test('the lamps of a real frame change past the lift door', () => {
-  // The frame's length as built: it grows with the boxes per lamp.
-  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-  const payload = inflateRawSync(html.subarray(html.length - Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1])));
-  const source = payload.subarray(3, 3 + payload.readUIntLE(0, 3)).toString();
-  const length = Number(new RegExp(`new Float32Array\\([\\w$]+,[\\w$]+\\.${names.ptr}\\(${layout.PTR_FRAME}\\),(\\d+)\\)`).exec(source)[1]);
-  const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
-  const lit = (z) => {
+test('the lamps of a real frame are those of the room, on either side of the lift door', () => {
+  const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url))), sizes = lampSizes();
+  const lamps = (z) => {
     const e = drive(new WebAssembly.Instance(wasm).exports);
     e.init(256);
     place(e, [0, -z, 0]);
-    e.look(0, .33);
-    for (let i = 0; i < 20; i++) e.step(.1, 0, 0, 0);
-    const frame = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), length);
-    return lampsOf(frame, {...layout, FRAME_CLIP_LEN: length - layout.FRAME_CLIP_START}).filter(({power}) => power > 0).map(({light}) => light);
+    for (let i = 0; i < 2; i++) e.step(.1, 0, 0, 0);
+    return lampsOf(frameOf(e), new Uint32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words), sizes, layout);
   };
-  // Lamp 6 has the slot of lamp 3, 15 m behind the player.
-  assert.deepEqual(lit(-11.5), [0, 1, 2, 4, 5, 6]);
-  assert.deepEqual(lit(-13.3), [0, 1, 4, 5, 6, 7]);
+  const [corridor, bay] = [lamps(-11.5), lamps(-13.3)];
+  // The corridor's four, the bay's, and the passage's that fades past the bay's end.
+  assert.deepEqual(corridor.map(({light}) => light), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(bay.map(({light}) => light), [0, 1, 4, 5, 6]);
+  assert.deepEqual(bay[2].at.map((v) => +v.toFixed(2)), [0, 4.38, -17]);
+  assert.ok(corridor.every(({light, power}) => light == 3 || power > 0));
 });

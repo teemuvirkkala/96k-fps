@@ -2,12 +2,21 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.64.0-alpha
+## 0.65.0-alpha
 
-- A second, small page shows what the game stands on: [one plain room](https://teemuvirkkala.github.io/96k-fps/core/) to walk around with keys or touch, without weapons, enemies, music or the island (#339). It takes 33,161 bytes and has [a budget of its own](docs/size.md#the-core-page). It is silent.
+- A second, small page shows what the game stands on: [one plain room](https://teemuvirkkala.github.io/96k-fps/core/) to walk around with keys or touch, without weapons, enemies, music or the island (#339). It takes 33,383 bytes and has [a budget of its own](docs/size.md#the-core-page). It is silent.
 - `npm run system-size` says whose each part is, core, module or game, and prints the three sums. The texture encoder, the music, the enemies and the functions that mix core and game have rows of their own, and a Wasm function without a rule stops the report.
 - A map of a single room needs no lift.
-- The game plays and looks as before. Its page shrinks by 2 bytes to 93,942, because esbuild picked other short names.
+- The game plays and looks as before. Its page shrinks by 1 byte to 94,326, because esbuild picked other short names.
+
+## 0.64.0-alpha
+
+- Lamps no longer fade in and out as you walk or turn. Each room now has its own list of the lamps that shine in it, where a frame used to choose six for the whole view ([ADR-0106](docs/adr/0106-lamps-per-room.md)).
+- A room of a map may hold any number of lamps. `npm run maps` lists the lamps and shadow maps of each room and warns above six, where the build used to stop.
+- Shadow edges are slightly softer. Every lamp keeps a shadow map of its own at half the old size, and only those that light a moving door or a vanished crate are drawn again.
+- No phone has measured it. More than six lamps now shine in two rooms, so the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) stands in one of them for its last rows, **Fork: …**.
+- `npm run shot -- --lamps` checks that the lists leave no lamp out.
+- The page grows by 383 bytes to 94,327.
 
 ## 0.63.1-alpha
 

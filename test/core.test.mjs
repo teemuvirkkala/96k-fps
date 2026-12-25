@@ -74,7 +74,7 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
 
 test('a core page over its budget stops the build, which leaves the game alone', () => {
   assert.ok(html.length <= CORE_BUDGET);
-  const files = ['dist/index.html', 'dist/game.wasm', 'dist/size.json', 'target/exports.json', 'target/shaders.js', 'target/shaders.json'];
+  const files = ['dist/index.html', 'dist/game.wasm', 'dist/size.json', 'target/exports.json', 'target/lamps.json', 'target/shaders.js', 'target/shaders.json'];
   const state = () => files.map((path) => [path, statSync(new URL('../' + path, import.meta.url)).mtimeMs]);
   const before = state();
   const build = (limit) => spawnSync(process.execPath, ['tools/build.mjs'],

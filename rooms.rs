@@ -70,9 +70,6 @@ pub struct Generated {
     /// Its packed lights (src/light_pack.rs).
     #[cfg_attr(test, allow(dead_code))]
     pub lights: Vec<u8>,
-    /// Clip boxes per light, which size the frame buffer.
-    #[cfg_attr(test, allow(dead_code))]
-    pub boxes: usize,
     /// The level's far end.
     pub end: i32,
     /// Vertices of its enemies' models, which size their buffer.
@@ -474,7 +471,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         stream.len(),
         runs.len(),
     );
-    Generated { source, lights: table.pack(), boxes: table.boxes(), end, enemies: model_vertices }
+    Generated { source, lights: table.pack(), end, enemies: model_vertices }
 }
 
 #[cfg(test)]

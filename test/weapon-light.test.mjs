@@ -19,7 +19,7 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
   assert.equal(lit.length, 2, 'room.frag and gun.frag');
   assert.equal(lighting(lit[0]), lighting(lit[1]));
   // The same names in both, too: the second copy then packs to almost nothing.
-  const packed = s => /mediump vec3 \w+,\w+,\w+;mediump float \w+,\w+;int \w+=-1;mediump vec3 \w+\(.*?\}mediump vec3 \w+\(vec3 [^)]*\)\{.*?return \w+;\}/.exec(s)[0];
+  const packed = s => /mediump vec3 \w+,\w+,\w+;mediump float \w+,\w+;highp int \w+=-1;mediump vec3 \w+\(.*?\}mediump vec3 \w+\(vec3 [^)]*\)\{.*?return \w+;\}/.exec(s)[0];
   assert(packed(small['room.frag']).length > 1500);
   assert.equal(packed(small['room.frag']), packed(small['gun.frag']));
   const room = lit.find(s => s.includes('uniform sampler2DArray A;')), gun = lit.find(s => s.includes('uniform vec4 K;'));
@@ -36,7 +36,7 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
 test('the weapon has no lighting or tone curve of its own', () => {
   const gun = read('src/shaders/gun.frag');
   assert.equal(gun.match(/^#include light\.glsl$/gm).length, 1);
-  assert.doesNotMatch(gun, /environment\(|LIGHT_COUNT|col\/\(1\.\+col\)/);
+  assert.doesNotMatch(gun, /environment\(|LAMP_COUNT|col\/\(1\.\+col\)/);
   // Linear colour and view depth for post.frag; the curve only without HDR.
   assert.match(gun, /o=X<\.5\?vec4\(display\(col\),1\):vec4\(col,/);
   assert.match(read('src/shaders/room.frag'), /o = vec4\(c, 1\. - X\);/);

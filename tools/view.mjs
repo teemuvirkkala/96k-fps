@@ -7,6 +7,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {server} from './serve.mjs';
 import {install} from './capture.mjs';
+import {lampSizes, readLamps} from './lamps.mjs';
 
 // What the page reads from its address (docs/development.md).
 const HASHES = ['nodepth', 'bilinear', 'shadows'];
@@ -40,19 +41,12 @@ export function parseArgs(args) {
   return options;
 }
 
-// The lamps Rust chose, from the frame it wrote: {light, power, at} for each slot
-// in use, by light index. Power 0 is a lamp that is broken or flickers off.
-export function lampsOf(frame, layout) {
-  const {FRAME_LIGHTS_START, FRAME_LIGHTS_LEN, FRAME_ROW_STRIDE, FRAME_CLIP_START, FRAME_CLIP_LEN} = layout;
-  const slots = FRAME_LIGHTS_LEN / 2 / FRAME_ROW_STRIDE;
-  return Array.from({length: slots}, (_, i) => {
-    const row = FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE;
-    return {
-      light: frame[FRAME_CLIP_START + i * FRAME_CLIP_LEN / slots + 11],
-      power: frame[row + FRAME_LIGHTS_LEN / 2 + 3],
-      at: Array.from(frame.slice(row, row + 3)),
-    };
-  }).filter(({light}) => light >= 0).sort((a, b) => a.light - b.light);
+// The lamps that shine in the room the eye is in: {light, power, at} by number.
+// Power 0 is a lamp that is broken or flickers off. words is the lamps' buffer
+// and sizes its sizes (lamps.mjs).
+export function lampsOf(frame, words, sizes, layout) {
+  const {lamps, lists} = readLamps(words, sizes);
+  return lists[frame[layout.ROOM]].map((i) => ({light: i, power: lamps[i].power, at: lamps[i].at}));
 }
 
 const out = new URL('../dist/shots/', import.meta.url).pathname;
@@ -62,7 +56,7 @@ const out = new URL('../dist/shots/', import.meta.url).pathname;
 async function open() {
   const {chromium} = createRequire(import.meta.url)('playwright');
   execFileSync(process.execPath, ['tools/build.mjs', '--diagnostics'], {cwd: new URL('..', import.meta.url).pathname, stdio: 'inherit'});
-  const layout = JSON.parse(readFileSync(new URL('../dist/diagnostics/layout.json', import.meta.url)));
+  const layout = JSON.parse(readFileSync(new URL('../dist/diagnostics/layout.json', import.meta.url))), sizes = lampSizes();
   await new Promise((resolve) => server.listen(0, resolve));
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   // Counting changes the shaders, so it has a page of its own and the picture
@@ -71,7 +65,7 @@ async function open() {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.setDefaultTimeout(60000);
     page.on('pageerror', (e) => console.error('page error:', e.message));
-    await page.addInitScript(install, {layout, mode, side: 512, scale: 1, exportMaps: false});
+    await page.addInitScript(install, {layout, mode, side: 512, scale: 1, exportMaps: false, lamps: sizes});
     if (mirror) await page.addInitScript(() => localStorage.view = '[false,true,false,true]');
     await page.goto(`http://localhost:${server.address().port}/diagnostics/index.html${hash && '#' + hash}`);
     await page.waitForFunction(() => {
@@ -90,7 +84,7 @@ async function open() {
         // Six frames draw the room's faces, then ten fade them in.
         if (mirror) for (let i = 0; i < 18; i++) capture.draw({view});
         const {images, renderer} = capture.draw({view});
-        return {view, renderer, picture: images.full, frame: capture.frame, time: time && capture.time({view}).median};
+        return {view, renderer, picture: images.full, frame: capture.frame, words: capture.lamps, time: time && capture.time({view}).median};
       }, {view, time, mirror}));
       await page.close();
       if (count) {
@@ -98,7 +92,7 @@ async function open() {
         for (const place of places) place.count = await page.evaluate((view) => capture.count({view}), place.view);
         await page.close();
       }
-      for (const place of places) place.lamps = lampsOf(place.frame, layout);
+      for (const place of places) place.lamps = lampsOf(place.frame, place.words, sizes, layout);
       return places;
     },
     async close() {
@@ -141,9 +135,9 @@ async function check(look) {
   const lit = ({lamps}) => lamps.filter(({power}) => power > 0).map(({light}) => light);
   console.log('lamps', lit(first).join(), 'and', lit(counted).join());
   console.log('shadings', counted.count.means, 'and with #nodepth', hidden.count.means);
-  // Lamp 3 is behind the player and gives way to lamp 6 past the door.
-  assert.deepEqual(lit(first), [0, 1, 2, 4, 5, 6]);
-  assert.deepEqual(lit(counted), [0, 1, 4, 5, 6, 7]);
+  // The lists of the corridor and of the bay past its door.
+  assert.deepEqual(lit(first), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(lit(counted), [0, 1, 4, 5, 6]);
   for (const [part, mean] of Object.entries(counted.count.means))
     assert.ok(mean > .9 && mean <= 1.1, `the ${part} is shaded ${mean} times`);
   assert.ok(hidden.count.means.gun > 3, 'the gun\'s hidden parts are not counted');

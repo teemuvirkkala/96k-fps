@@ -127,7 +127,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const listing = (await maps).texts[0];
   const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
   assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
-  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/32, vertices [\d,]+\/32,000$/);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/32,000$/);
 
   // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [
@@ -524,9 +524,10 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
   const listing = readFileSync(join(compileMaps().out_dir, 'level.txt'), 'utf8');
   const mesh = preview.previewMap(mapRecords(listing).flat());
   assert.equal(mesh.stride, stride);
-  // The page numbers its lamps' diffusers (layer 4) from 16, and the strips beside
-  // the airlock's locked door (9) are red (11).
+  // The page adds the rooms that each triangle faces, numbers its lamps' diffusers
+  // (layer 4) from 16, and the strips beside the airlock's locked door (9) are red (11).
   for (let i = stride - 1; i < own.length; i += stride) {
+    own[i] %= layout.LAYER_SPAN;
     if (own[i] > 15) own[i] = 4;
     if (own[i] == 11 && own[i - 6] < -74) own[i] = 9;
   }

@@ -8,6 +8,6 @@ uniform float H;
 uniform vec3 Q;  // light position
 void main() {
   vec3 s = p - Q;
-  if (m == 6.) s.y += H;
+  if (int(m) % LAYER_SPAN == 6) s.y += H;
   gl_Position = vec4(s.xz * .25, -s.y - .2, -s.y);
 }

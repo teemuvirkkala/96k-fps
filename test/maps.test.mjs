@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {drive, layout} from './frame.mjs';
+import {lampSizes} from '../tools/lamps.mjs';
 
 test('the page carries map records but no map JSON or source names', () => {
   const page = readFileSync('dist/index.html', 'utf8');
@@ -47,16 +48,13 @@ test('direct Cargo rebuilds maps after a template edit and names a bad field', t
   writeFileSync(hall, source);
 });
 
-// Each light in the first frame, by its index: its row of colour and power.
-// `glow` has every lamp's diffuser, three floats each.
+// Each light in the first frame, by its index: its colour and power.
 function lights(wasm) {
   const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   e.init(256);
   e.draw();
-  const start = e.ptr(layout.PTR_FRAME), floats = (at, n) => Array.from(new Float32Array(e.memory.buffer, at, n));
-  const colours = floats(start + 4 * (layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN / 2), layout.FRAME_LIGHTS_LEN / 2);
-  return {rows: Array.from({length: layout.FRAME_LIGHTS_LEN / 8}, (_, i) => colours.slice(i * 4, i * 4 + 4)),
-    glow: floats(e.ptr(layout.PTR_LAMPS), 5 * 3)};
+  const {count, stride, words} = lampSizes(), rows = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), words);
+  return Array.from({length: count}, (_, i) => Array.from(rows.subarray(i * stride + 4, i * stride + 8)));
 }
 
 test('direct Cargo rebuilds themed maps after a theme edit and names a blocked doorway', t => {
@@ -89,12 +87,10 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   assert.match(after.listing, /rgb=\(80,255,120\)/);
   assert.ok(!after.depot.equals(before.depot));
   assert.ok(after.freight.equals(before.freight));
-  // That lamp's light and glow change and no other's.
+  // That lamp's light changes and no other's.
   const [old, now] = [before, after].map(b => lights(b.wasm));
-  const changed = old.rows.flatMap((row, i) => row.every((v, k) => v === now.rows[i][k]) ? [] : [[row, now.rows[i]]]);
+  const changed = old.flatMap((row, i) => row.every((v, k) => v === now[i][k]) ? [] : [[row, now[i]]]);
   assert.deepEqual(changed, [[[...Float32Array.of(.705, .12, .045), 24], [1, 1, 1, 24]]]);
-  assert.deepEqual(now.glow.slice(3, 6), [2, 2, 2]);
-  assert.deepEqual(now.glow.toSpliced(3, 3), old.glow.toSpliced(3, 3));
 
   // Ribs fill the hall's walls around the doorways, supports and panels, and
   // the listing names each one left out.

@@ -5,6 +5,7 @@ import {mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {server} from './serve.mjs';
 import {install, layout} from './capture.mjs';
+import {lampSizes} from './lamps.mjs';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const views = {
@@ -58,7 +59,7 @@ async function run(browser, mode) {
     ...(side == 1024 ? ['--large'] : [])], {stdio: 'inherit'});
   const page = await browser.newPage({viewport: {width: 1280, height: 720}, deviceScaleFactor: scale});
   page.on('pageerror', error => console.error(mode, error));
-  await page.addInitScript(install, {layout, mode, side, scale, exportMaps});
+  await page.addInitScript(install, {layout, mode, side, scale, exportMaps, lamps: lampSizes()});
   await page.goto('http://127.0.0.1:' + server.address().port + '/diagnostics/index.html');
   await page.waitForFunction(() => {
     const status = document.querySelector('#h').textContent;
@@ -68,9 +69,10 @@ async function run(browser, mode) {
   const hashes = {};
   for (const [name, view] of Object.entries(views)) {
     const crop = crops[name];
-    const {images, lights, ...settings} = await page.evaluate(args => capture.draw(args), {view, crop});
-    report.lights ??= lights;
-    assert.deepEqual(lights, report.lights);
+    const {images, lamps, ...settings} = await page.evaluate(args => capture.draw(args), {view, crop});
+    // The same power everywhere: no lamp flickers in a capture.
+    report.lamps ??= lamps;
+    assert.deepEqual(lamps, report.lamps);
     report.renderer ??= settings.renderer;
     assert.equal(settings.renderer, report.renderer);
     assert.equal(settings.anisotropy.length, 3);

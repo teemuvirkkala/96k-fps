@@ -175,6 +175,7 @@ export function halve(source, {everything = false} = {}) {
         returns = null;
         break;
       case 'declare': declare(s); break;
+      case 'uniforms': s.members.forEach(declare); break;
       case 'block': s.body.forEach(statement); break;
       case 'if': s.test = expression(s.test); statement(s.yes); statement(s.no); break;
       case 'for':

@@ -14,28 +14,24 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
     PTR_PROBES: 4, PTR_DETAIL: 5, PTR_CONTACT: 6, PTR_HEIGHT: 7,
     PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10, PTR_ENEMIES: 11, PTR_ENEMY_MESH: 12,
     PTR_ISLAND: 13, PTR_ISLAND_COVER: 14, PTR_ISLAND_PLANTS: 15, PTR_HACK: 16,
-    PTR_ISLAND_BLOCKS: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20,
+    PTR_ISLAND_BLOCKS: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
-  assert.equal(layout.FRAME_LEN, 168);
+  assert.equal(layout.FRAME_LEN, 49);
   assert.equal(layout.FRAME_VIEW_START, 0);
   assert.equal(layout.FRAME_ROW_STRIDE, 4);
   assert.equal(layout.FRAME_EYE_LEN, layout.FRAME_ROW_STRIDE);
-  assert.equal(layout.FRAME_LIGHTS_LEN, 2 * 6 * layout.FRAME_ROW_STRIDE);
   assert.equal(layout.FRAME_VIEW_START + layout.FRAME_VIEW_LEN, layout.FRAME_EYE_START);
-  assert.equal(layout.FRAME_EYE_START + layout.FRAME_EYE_LEN, layout.FRAME_LIGHTS_START);
-  assert.equal(layout.FRAME_LIGHTS_START + layout.FRAME_LIGHTS_LEN, layout.DOOR_HEIGHT);
+  assert.equal(layout.FRAME_EYE_START + layout.FRAME_EYE_LEN, layout.DOOR_HEIGHT);
   assert.equal(layout.FRAME_ROW_STRIDE * 4, layout.FRAME_VIEW_LEN);
   assert.equal(layout.HIT_Z, layout.WORLD_CHANGES - 1);
   assert.equal(layout.DOOR_DAMAGE, layout.WORLD_CHANGES + 1);
   assert.equal(layout.DOOR_DAMAGE + 2, layout.DOOR_ORIGINS);
   assert.equal(layout.DOOR_ORIGINS + 4, layout.HEALTH);
-  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'INTENSITY', 'ROOM_START', 'FRAME_CLIP_START'].map((k) => layout[k]),
-    [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 96]);
-  // Three rows per light slot and clip box end the frame, so build.rs can grow it.
-  assert.equal(layout.FRAME_CLIP_LEN, 3 * 6 * layout.FRAME_ROW_STRIDE);
-  assert.equal(layout.FRAME_CLIP_START + layout.FRAME_CLIP_LEN, layout.FRAME_LEN);
-  assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED, layout.RESTARTED], [1, 2, 4, 8, 16]);
+  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'INTENSITY', 'ROOM_START', 'ROOM'].map((k) => layout[k]),
+    [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 48]);
+  assert.equal(layout.ROOM + 1, layout.FRAME_LEN);
+  assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED, layout.RESTARTED, layout.LAMPS_CHANGED, layout.ROOM_RELIT], [1, 2, 4, 8, 16, 32, 64]);
   // The page plays one cue per bit, in this order.
   assert.deepEqual([layout.SHIELD_BROKEN, layout.SHIELD_READY, layout.HEALTH_LOST, layout.HEALTH_RESTORED], [1, 2, 4, 8]);
   assert.deepEqual([layout.CRAWLER_WARNS, layout.CRAWLER_CHARGES, layout.CRAWLER_STOPS, layout.CRAWLER_DIES], [1, 2, 4, 8]);
@@ -44,9 +40,11 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.DOOR_ACTION + 1, layout.HIT_X);
   assert.equal(layout.HIT_X + 1, layout.HIT_Y);
   assert.equal(layout.HIT_Y + 1, layout.HIT_Z);
-  assert.equal(layout.DOOR_HEIGHT, 68);
-  assert.equal(layout.DOOR_ACTION, 69);
+  assert.equal(layout.DOOR_HEIGHT, 20);
+  assert.equal(layout.DOOR_ACTION, 21);
   assert.equal(layout.VERTEX_STRIDE, 9);
+  // Two rooms of 64 fit beside the layer in a float, and a lamp's diffuser is a layer of its own.
+  assert.ok(layout.LAYER_SPAN * 64 * 64 <= 2 ** 24 && layout.LAYER_SPAN >= 16 + 64);
 });
 
 // Input, audio and the page depend on the meaning of these numbers, for
@@ -75,15 +73,15 @@ test('f32 values are read exactly, signs and whole numbers included', () => {
 
 test('GLSL takes counts as ints and measures as floats, and other names stay', () => {
   const layout = readLayout(source);
-  assert.equal(fillLayout('vec3(i * PROBE_X, GUN_FOCAL, GUN_TURN) * PROBE_XY + PROBE_Z. - LIGHT_COUNT', layout),
-    'vec3(i * 9, 435., -0.983) * PROBE_XY + 13. - LIGHT_COUNT');
+  assert.equal(fillLayout('vec3(i * PROBE_X, GUN_FOCAL, GUN_TURN) * PROBE_XY + PROBE_Z. - LAMP_COUNT', layout),
+    'vec3(i * 9, 435., -0.983) * PROBE_XY + 13. - LAMP_COUNT');
 });
 
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {
   const valid = source.trimEnd();
   assert.throws(() => readLayout(valid + '\npub const FRAME_LEN: usize = 65;'), /Duplicate/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 168;', 'pub const FRAME_LEN = 72;')), /Malformed/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 168;\n', '')), /Missing/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;', 'pub const FRAME_LEN = 72;')), /Malformed/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;\n', '')), /Missing/);
   assert.throws(() => readLayout(valid + '\npub const EXTRA: usize = 1;'), /Unknown/);
   assert.throws(() => readLayout(valid + '\npub const FOCAL: f32 = 1.5;'), /Duplicate/);
   assert.throws(() => readLayout(valid.replace('pub const FOCAL: f32 = 1.43;\n', '')), /Missing.*FOCAL/);
