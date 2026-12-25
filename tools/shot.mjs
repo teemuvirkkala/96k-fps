@@ -38,7 +38,7 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
   page.on('pageerror', (e) => { failed = true; console.error('capture page error:', e.message); });
   page.on('console', (m) => m.type() == 'error' && console.error('capture console:', m.text()));
   await page.addInitScript(install, {
-    layout: generated, overhead, mode: map ? 'overhead' : 'baseline', side: 512, scale: 1, exportMaps: false,
+    layout: generated, overhead, mode: map ? 'overhead' : weaponLight ? 'no-fxaa' : 'baseline', side: 512, scale: 1, exportMaps: false,
   });
   await page.goto(base + 'diagnostics/index.html');
   await page.waitForFunction(() => {
