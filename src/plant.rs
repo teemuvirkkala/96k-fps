@@ -36,6 +36,9 @@ pub struct Species {
     /// Cards of twigs per limb. Without any, the limb is a frond.
     pub cards: usize,
     pub vines: usize,
+    /// How much of a change of height the crown and the thickness follow: 1 all of
+    /// it, 0 only the stem gets longer.
+    pub crown: f32,
     /// Smallest and largest, as shares of the size above.
     pub range: [f32; 2],
     /// Height, reach and number of the stilts of a palm or the buttresses of a tree.
@@ -114,8 +117,8 @@ pub struct Models {
     pub ni: usize,
     /// Per species: its first index, how many, the height, the radius of a ball
     /// around it whose middle is at half the height, the trunk's pulse, and how far it
-    /// reaches to the side.
-    pub table: [[f32; 6]; KINDS],
+    /// reaches to the side, and `crown` above.
+    pub table: [[f32; 7]; KINDS],
     /// Where the next corners belong: sway of the trunk, light, layer.
     bough: [f32; 3],
 }
@@ -131,7 +134,7 @@ const STONE: f32 = 7.;
 pub const KINDS: usize = SPECIES.len() + 1;
 
 impl Models {
-    pub const NEW: Models = Models { corners: [[0.; 12]; MODEL_CORNERS], triangles: [0; MODEL_INDICES], nc: 0, ni: 0, table: [[0.; 6]; KINDS], bough: [0.; 3] };
+    pub const NEW: Models = Models { corners: [[0.; 12]; MODEL_CORNERS], triangles: [0; MODEL_INDICES], nc: 0, ni: 0, table: [[0.; 7]; KINDS], bough: [0.; 3] };
 
     fn corner(&mut self, p: Vec3, u: f32, v: f32, light: f32, sway: [f32; 3]) {
         // Half of a layer's step is the light.
@@ -229,7 +232,7 @@ impl Models {
             side = mx(side, out);
             ball = mx(ball, out + up * up);
         }
-        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side)];
+        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side), SPECIES.get(kind).map_or(1., |s| s.crown)];
     }
 
     fn plant(&mut self, s: &Species, seed: u32) -> f32 {

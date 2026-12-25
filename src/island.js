@@ -121,17 +121,17 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const cells = new Uint16Array([...first, ...patch, ...last]), land = mesh(cells), patches = new Float32Array(4 * 1024), patchBuffer = gl.createBuffer();
   const plants = count(0), rows = new Float32Array(M, ptr(PTR_ISLAND_PLANTS), plants * 4), blocks = new Uint16Array(M, ptr(PTR_ISLAND_BLOCKS), 2 * BLOCKS + 1);
   const models = mesh(new Uint16Array(M, ptr(PTR_MODEL_INDICES), count(2)), new Float32Array(M, ptr(PTR_MODELS), count(1) * 12));
-  const table = new Float32Array(M, ptr(PTR_MODEL_TABLE), KINDS * 6), near = Array.from({length: KINDS}, () => new Float32Array(NEAR * 4)), found = Array(KINDS), nearBuffer = gl.createBuffer();
+  const table = new Float32Array(M, ptr(PTR_MODEL_TABLE), KINDS * 7), near = Array.from({length: KINDS}, () => new Float32Array(NEAR * 4)), found = Array(KINDS), nearBuffer = gl.createBuffer();
   const afar = mesh(), farBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, farBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, rows, gl.STATIC_DRAW);
-  const sizes = Float32Array.from({length: KINDS * 3}, (_, i) => table[(i / 3 | 0) * 6 + [2, 3, 5][i % 3]]);
+  const sizes = Float32Array.from({length: KINDS * 4}, (_, i) => table[(i >> 2) * 7 + [2, 3, 5, 6][i & 3]]);
   gl.useProgram(programs[4]);
-  gl.uniform3fv(at[4].R, sizes);
+  gl.uniform4fv(at[4].R, sizes);
 
   const model = (part, kind, instances) => {
-    gl.uniform4f(at[part].S, table[kind * 6 + 2], table[kind * 6 + 3], table[kind * 6 + 4], kind);
-    gl.drawElementsInstanced(gl.TRIANGLES, table[kind * 6 + 1], gl.UNSIGNED_SHORT, table[kind * 6] * 2, instances);
+    gl.uniform4f(at[part].S, table[kind * 7 + 2], table[kind * 7 + 3], table[kind * 7 + 4], table[kind * 7 + 6]);
+    gl.drawElementsInstanced(gl.TRIANGLES, table[kind * 7 + 1], gl.UNSIGNED_SHORT, table[kind * 7] * 2, instances);
   };
 
   // Take a picture of each tree and rock from four heights.
@@ -155,7 +155,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     gl.useProgram(programs[6]);
     gl.bindVertexArray(models);
     gl.disableVertexAttribArray(0);
-    gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 6 + 2]);
+    gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 7 + 2]);
     gl.disable(gl.CULL_FACE);
     for (let up = 0; up < 4; up++) {
       gl.viewport(kind * PICTURE, up * PICTURE, PICTURE, PICTURE);
@@ -227,7 +227,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
       if (Math.max(Math.abs(px - EXIT_X), Math.abs(pz - EXIT_Z)) < 5) continue;
       const at = cellOf(px, pz), k = at[0] * 4, height = blend(at, ground, 4, 0);
       if (!(ground[k] > ISLAND_SEA + 4 && Math.hypot(ground[k + 1], ground[k + 2]) < .9)) continue;
-      low.set([px, height - .06, pz, table[kind * 6 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
+      low.set([px, height - .06, pz, table[kind * 7 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
     }
   };
 
@@ -345,7 +345,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     found.fill(0);
     for (const key of order.subarray(0, nearby).sort()) gather(key % 4096, (x, y, z, size) =>
-      Math.hypot(x - ex, z - ez) < Math.max(22, size * 1.6) && visible(x, y + size / 2, z, size * .7 + 1));
+      Math.hypot(x - ex, z - ez) < Math.max(22, size * 1.6) && visible(x, y + size / 2, z, size * .7 + 3));
     sow(ex, ez);
     for (let i = 0; i < lows * 4; i += 4) if (visible(low[i], low[i + 1], low[i + 2], 1)) keep(low, i);
     use(1);
@@ -377,7 +377,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
         const every = i < 11 ? 1 : i < 21 ? 2 : 4;
         rowsAt(first, every);
         gl.uniform4f(at[4].S, every ** .35, 0, 0, 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.floor((last - first) / every));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, list ? 6 : 4, Math.floor((last - first) / every));
       }
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

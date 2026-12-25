@@ -113,7 +113,7 @@ fn girth(kind: f32) -> f32 {
     let k = flo(kind / PLANT_KIND);
     let size = kind - k * PLANT_KIND;
     // The buttresses of a tree stand further out than its trunk.
-    SPECIES.get(k as usize).map_or(0.85 * size, |s| size / s.height * s.trunk * if s.cards > 0 { 1.5 } else { 1.2 })
+    SPECIES.get(k as usize).map_or(0.85 * size, |s| lerp(1., size / s.height, s.crown) * s.trunk * if s.cards > 0 { 1.5 } else { 1.2 })
 }
 
 /// The place of a vertex.
@@ -206,11 +206,13 @@ impl Island {
         // A block of the sea.
         let mid = s.ground[(front + ISLAND_BLOCK / 2) * N + left + ISLAND_BLOCK / 2][0];
         if mid > ISLAND_SEA - 2. * CLEAR {
-            // One of each palm by the door, to compare them (#157).
-            for (k, [x, y]) in [[-10., 25.], [11., 28.], [-8.5, 15.]].into_iter().enumerate() {
+            // One of each palm by the door, to compare them (#157), and two more of the
+            // first, from its lowest to its highest.
+            let lone = UNDERSTORY;
+            for (k, x, y, tall) in [(lone, -10., 25., 1.), (lone + 1, 11., 28., 1.), (lone + 2, -8.5, 15., 1.), (lone, -14., 21., SPECIES[lone].range[0]), (lone, -5.5, 29., 0.72)] {
                 let (u, v) = Self::cell(x, y);
                 if low && u as usize / ISLAND_BLOCK == left / ISLAND_BLOCK && v as usize / ISLAND_BLOCK == front / ISLAND_BLOCK {
-                    s.put(x, y, UNDERSTORY + k, SPECIES[UNDERSTORY + k].height);
+                    s.put(x, y, k, SPECIES[k].height * tall);
                 }
             }
             for n in if low { SLOTS * SLOTS..3 * SLOTS * SLOTS } else { 0..SLOTS * SLOTS } {

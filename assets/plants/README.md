@@ -6,7 +6,7 @@ file (`tools/plant-rows.mjs`) and names the plant and field of a mistake. `src/p
 
 List the plants from the top layer down: `emergent`, `canopy`, `understory`, `floor`. The palms are
 the ones in the understory, and the forest grows them in stands of one kind. One of each stands in
-the clearing by the island's door, to compare them.
+the clearing by the island's door, to compare them, and two shorter ones of `huasai-solitary`.
 
 Lengths are metres and angles radians.
 
@@ -15,6 +15,7 @@ Lengths are metres and angles radians.
 | `id`, `layer` | Its name and where it grows |
 | `height` | Of a tree. For a palm, of its stems up to the leaves |
 | `range` | The smallest and the largest that grow, as shares of `height` |
+| `crown` | How much of a change of height the crown and the stem's thickness follow. `1`, as without it: a small one is the same plant scaled down. `0`: only the stem gets shorter |
 | `trunk` | Radius at the foot |
 | `roots` | Height, reach and number: stilts of a palm, buttresses of a tree |
 | `shaft` | The green sleeve under a palm's leaves |
@@ -43,7 +44,7 @@ change the wind. `src/tests/plant.rs` compares the chain with the textbook formu
 
 | `id` | What it is |
 |---|---|
-| `huasai-solitary` | *Euterpe precatoria*, grown: one thin stem of 19 m with a small crown and drooping leaflets |
+| `huasai-solitary` | *Euterpe precatoria*, grown: one thin stem of 9 to 20 m with a small crown and drooping leaflets |
 | `huasai-clump` | *Euterpe oleracea*: six stems of up to 15 m from one foot |
 | `huasai-palmito` | A young palm of 8 m with a large, upright crown, as it is cut for its heart |
 
