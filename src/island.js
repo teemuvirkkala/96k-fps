@@ -224,7 +224,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
       // Each kind has places it likes.
       if (roll(1) > .3 + .5 * hash(x >> 2, y >> 2, kind)) continue;
       const px = (x + roll(2)) * GAP, pz = (y + roll(3)) * GAP;
-      if (Math.max(Math.abs(px - EXIT_X), Math.abs(pz - EXIT_Z)) < 5) continue;
+      if (Math.max(Math.abs(px - EXIT_X), Math.abs(pz - EXIT_Z) + 2) < 5) continue;
       const at = cellOf(px, pz), k = at[0] * 4, height = blend(at, ground, 4, 0);
       if (!(ground[k] > ISLAND_SEA + 4 && Math.hypot(ground[k + 1], ground[k + 2]) < .9)) continue;
       low.set([px, height - .06, pz, table[kind * 7 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
@@ -282,11 +282,11 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const order = new Float64Array(used.length), ends = new Int32Array(ACROSS * 2);
   return [[metal, rest], gun, () => {
     shade.next();
-    // The gun is in the shade its bearer stands in, the facility's wall never is.
-    const at = cellOf(eyeAt(0), Math.min(eyeAt(2), EXIT_Z)), sky = blend(at, cover, 2, 0) / 255, sun = blend(at, ground, 4, 3) * blend(at, cover, 2, 1) / 255;
+    // The gun is in the shade its bearer stands in, the facility's wall in that at the door.
     share.forEach(([p, to], i) => {
+      const at = i ? cellOf(EXIT_X, EXIT_Z - 5) : cellOf(eyeAt(0), Math.min(eyeAt(2), EXIT_Z));
       gl.useProgram(p);
-      gl.uniform2f(to, i ? 1 : sun, i ? 1 : sky);
+      gl.uniform2f(to, blend(at, ground, 4, 3) * blend(at, cover, 2, 1) / 255, blend(at, cover, 2, 0) / 255);
     });
   }, (view, hdr) => {
     if (drawn && !(F[PLACE] == PLACE_OPEN && (F[DOOR_HEIGHT] || eyeAt(2) < EXIT_Z))) return;

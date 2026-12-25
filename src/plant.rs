@@ -11,14 +11,12 @@ use crate::*;
 pub struct Species {
     /// 1 if a limb is one broad leaf instead of a row of leaflets.
     pub blade: f32,
-    /// Of the whole tree, or of a palm's stems up to their leaves.
+    /// Of the whole tree, or of a palm's stem up to its leaves.
     pub height: f32,
     /// Radius at the foot.
     pub trunk: f32,
     /// Length of the green sleeve under a palm's leaves.
     pub shaft: f32,
-    pub stems: usize,
-    pub spread: f32,
     /// Fronds or branches, the share of the height where they start, and their
     /// length, radius and angle over the horizon, oldest to youngest.
     pub limbs: usize,
@@ -117,7 +115,7 @@ pub struct Models {
     pub ni: usize,
     /// Per species: its first index, how many, the height, the radius of a ball
     /// around it whose middle is at half the height, the trunk's pulse, and how far it
-    /// reaches to the side, and `crown` above.
+    /// reaches to the side and `crown` above.
     pub table: [[f32; 7]; KINDS],
     /// Where the next corners belong: sway of the trunk, light, layer.
     bough: [f32; 3],
@@ -238,96 +236,86 @@ impl Models {
     fn plant(&mut self, s: &Species, seed: u32) -> f32 {
         let palm = s.cards == 0;
         let bark = if palm { PALM } else { BARK };
-        let mut pulse = 0.;
-        for stem in 0..s.stems {
-            let rand = |n: i32| rnd(n, stem as i32, 90 + seed);
-            let turn = stem as f32 * 2.4 + rand(0);
-            // Stems of a clump are of all ages and lean away from each other.
-            let age = 1. - 0.55 * stem as f32 / s.stems as f32;
-            let height = s.height * age;
-            let out = s.spread * sqr(stem as f32 / s.stems as f32);
-            // The crown rides on the trunk's end.
-            let crown = s.limbs as f32 * s.length * s.load * 0.8;
-            let lean = PI / 2. - 0.02 - 0.05 * out * rand(1);
-            let trunk = limb(height, s.trunk, if palm { 0.75 } else { 0.42 }, lean, 0., crown, s.length * s.leaf * 0.5);
-            let (cx, cy) = (cs(turn), sn(turn));
-            let stand = |t: f32| {
-                let (i, f) = ((t * RODS as f32) as usize, fra(t * RODS as f32));
-                let (i, f) = if i < RODS { (i, f) } else { (RODS - 1, 1.) };
-                let [x, z] = [0, 1].map(|k| lerp(trunk.at[i][k], trunk.at[i + 1][k], f));
-                ([(out + x) * cx, (out + x) * cy, z], lerp(trunk.sway[i], trunk.sway[i + 1], f))
-            };
-            if stem == 0 {
-                pulse = trunk.pulse;
-            }
-            self.bough = [0., 1., bark];
-            // Rows close up towards the foot, where the buttresses are.
-            let path: [Vec3; 11] = core::array::from_fn(|r| {
-                let t = r as f32 / 10.;
-                let mut p = stand(if palm { t } else { t * t }).0;
-                p[2] -= if r == 0 { 0.6 * sat(s.height / 8.) } else { 0. };
-                p
-            });
-            let across = if palm { 7 } else { 21 };
-            let taper = if palm { 0.75 } else { 0.35 };
-            let from = self.nc;
-            self.tube(&path, [s.trunk, s.trunk * taper], across, [0., if palm { 0.5 } else { flo(s.trunk * 5.) + 1. }], &|_| [0.; 3], if palm { [0.; 3] } else { s.roots });
-            // The trunk's own corners swing with it.
-            for (r, row) in self.corners[from..].chunks_mut(across).take(11).enumerate() {
-                let t = r as f32 / 10.;
-                for c in row {
-                    c[10] = stand(if palm { t } else { t * t }).1;
-                }
-            }
-            if palm && s.roots[2] > 0. {
-                // Stilts: a cone of thin roots that carries the foot.
-                self.bough[1] = 0.6;
-                for k in 0..s.roots[2] as usize {
-                    let a = k as f32 * 2.4 + rand(5);
-                    let far = s.roots[1] * (0.8 + 0.4 * rand(k as i32 + 20));
-                    let (dx, dy, foot) = (cs(a), sn(a), stand(0.).0);
-                    let ray = |t: f32| [foot[0] + dx * (s.trunk * 0.5 + far * t), foot[1] + dy * (s.trunk * 0.5 + far * t), s.roots[0] * (1. - t * t) - 0.1 * t];
-                    self.tube(&[ray(0.), ray(0.5), ray(1.)], [s.trunk * 0.26, s.trunk * 0.18], 4, [0.5, 0.], &|_| [0.; 3], [0.; 3]);
-                }
-            }
-            if s.shaft > 0. {
-                let (top, sway) = stand(1.);
-                self.bough = [sway, 1., PALM];
-                let low = stand(1. - s.shaft / height).0;
-                let mid = [0, 1, 2].map(|k| lerp(low[k], top[k], 0.35));
-                self.tube(&[low, mid, [top[0], top[1], top[2] + 0.1]], [s.trunk * 1.35, s.trunk * 0.5], 7, [0.52, 0.98], &|_| [0.; 3], [0.; 3]);
-            }
-            for i in 0..s.limbs {
-                self.limb(s, i, stem, seed, age, &stand);
-            }
-            for i in 0..s.vines {
-                // A vine is a rope: it hangs from a branch straight down.
-                let a = i as f32 * 2.4 + 1.;
-                let out = s.length * (0.25 + 0.4 * rnd(i as i32, 7, seed));
-                let top = s.height * (s.from + 0.1);
-                let drop = top * (0.55 + 0.45 * rnd(i as i32, 8, seed));
-                self.bough = [stand(s.from).1, 0.5, BARK];
-                let path: [Vec3; 5] = core::array::from_fn(|k| {
-                    let t = k as f32 / 4.;
-                    [cs(a) * out + 0.25 * sn(t * 7. + a), sn(a) * out + 0.25 * cs(t * 5.), top - drop * t]
-                });
-                // A pendulum of its length.
-                self.tube(&path, [0.05, 0.03], 4, [0., 1.], &|k| [0.12 * k as f32 * k as f32 / 16., sqr(GRAVITY / drop), a], [0.; 3]);
+        let rand = |n: i32| rnd(n, 0, 90 + seed);
+        let turn = rand(0);
+        // The crown rides on the trunk's end.
+        let crown = s.limbs as f32 * s.length * s.load * 0.8;
+        let lean = PI / 2. - 0.02;
+        let trunk = limb(s.height, s.trunk, if palm { 0.75 } else { 0.42 }, lean, 0., crown, s.length * s.leaf * 0.5);
+        let (cx, cy) = (cs(turn), sn(turn));
+        let stand = |t: f32| {
+            let (i, f) = ((t * RODS as f32) as usize, fra(t * RODS as f32));
+            let (i, f) = if i < RODS { (i, f) } else { (RODS - 1, 1.) };
+            let [x, z] = [0, 1].map(|k| lerp(trunk.at[i][k], trunk.at[i + 1][k], f));
+            ([x * cx, x * cy, z], lerp(trunk.sway[i], trunk.sway[i + 1], f))
+        };
+        self.bough = [0., 1., bark];
+        // Rows close up towards the foot, where the buttresses are.
+        let path: [Vec3; 11] = core::array::from_fn(|r| {
+            let t = r as f32 / 10.;
+            let mut p = stand(if palm { t } else { t * t }).0;
+            p[2] -= if r == 0 { 0.6 * sat(s.height / 8.) } else { 0. };
+            p
+        });
+        let across = if palm { 7 } else { 21 };
+        let taper = if palm { 0.75 } else { 0.35 };
+        let from = self.nc;
+        self.tube(&path, [s.trunk, s.trunk * taper], across, [0., if palm { 0.5 } else { flo(s.trunk * 5.) + 1. }], &|_| [0.; 3], if palm { [0.; 3] } else { s.roots });
+        // The trunk's own corners swing with it.
+        for (r, row) in self.corners[from..].chunks_mut(across).take(11).enumerate() {
+            let t = r as f32 / 10.;
+            for c in row {
+                c[10] = stand(if palm { t } else { t * t }).1;
             }
         }
-        pulse
+        if palm && s.roots[2] > 0. {
+            // Stilts: a cone of thin roots that carries the foot.
+            self.bough[1] = 0.6;
+            for k in 0..s.roots[2] as usize {
+                let a = k as f32 * 2.4 + rand(5);
+                let far = s.roots[1] * (0.8 + 0.4 * rand(k as i32 + 20));
+                let (dx, dy, foot) = (cs(a), sn(a), stand(0.).0);
+                let ray = |t: f32| [foot[0] + dx * (s.trunk * 0.5 + far * t), foot[1] + dy * (s.trunk * 0.5 + far * t), s.roots[0] * (1. - t * t) - 0.1 * t];
+                self.tube(&[ray(0.), ray(0.5), ray(1.)], [s.trunk * 0.26, s.trunk * 0.18], 4, [0.5, 0.], &|_| [0.; 3], [0.; 3]);
+            }
+        }
+        if s.shaft > 0. {
+            let (top, sway) = stand(1.);
+            self.bough = [sway, 1., PALM];
+            let low = stand(1. - s.shaft / s.height).0;
+            let mid = [0, 1, 2].map(|k| lerp(low[k], top[k], 0.35));
+            self.tube(&[low, mid, [top[0], top[1], top[2] + 0.1]], [s.trunk * 1.35, s.trunk * 0.5], 7, [0.52, 0.98], &|_| [0.; 3], [0.; 3]);
+        }
+        for i in 0..s.limbs {
+            self.limb(s, i, seed, &stand);
+        }
+        for i in 0..s.vines {
+            // A vine is a rope: it hangs from a branch straight down.
+            let a = i as f32 * 2.4 + 1.;
+            let out = s.length * (0.25 + 0.4 * rnd(i as i32, 7, seed));
+            let top = s.height * (s.from + 0.1);
+            let drop = top * (0.55 + 0.45 * rnd(i as i32, 8, seed));
+            self.bough = [stand(s.from).1, 0.5, BARK];
+            let path: [Vec3; 5] = core::array::from_fn(|k| {
+                let t = k as f32 / 4.;
+                [cs(a) * out + 0.25 * sn(t * 7. + a), sn(a) * out + 0.25 * cs(t * 5.), top - drop * t]
+            });
+            // A pendulum of its length.
+            self.tube(&path, [0.05, 0.03], 4, [0., 1.], &|k| [0.12 * k as f32 * k as f32 / 16., sqr(GRAVITY / drop), a], [0.; 3]);
+        }
+        trunk.pulse
     }
 
     /// Limb `i`, from the oldest at the bottom to the youngest at the top.
-    fn limb(&mut self, s: &Species, i: usize, stem: usize, seed: u32, age: f32, stand: &dyn Fn(f32) -> (Vec3, f32)) {
+    fn limb(&mut self, s: &Species, i: usize, seed: u32, stand: &dyn Fn(f32) -> (Vec3, f32)) {
         let t = (i as f32 + 0.5) / s.limbs as f32;
-        let rand = |n: i32| rnd(i as i32 + 64 * stem as i32, n, 40 + seed);
+        let rand = |n: i32| rnd(i as i32, n, 40 + seed);
         let (foot, sway) = stand(lerp(s.from, 1., t));
-        let turn = i as f32 * 2.4 + 0.5 * rand(0) + stem as f32;
+        let turn = i as f32 * 2.4 + 0.5 * rand(0);
         let (dx, dy) = (cs(turn), sn(turn));
         let palm = s.cards == 0;
         // The oldest leaves of a palm and the lowest branches of a tree reach furthest.
-        let length = s.length * (0.8 + 0.3 * rand(1)) * if palm { sqr(age) } else { 1. - 0.45 * t };
+        let length = s.length * (0.8 + 0.3 * rand(1)) * if palm { 1. } else { 1. - 0.45 * t };
         let l = limb(length, s.thick, if palm { 0.15 } else { 0.25 }, lerp(s.low, s.high, t) + 0.25 * (rand(2) - 0.5), s.load, 0., s.leaf * if palm { 0.8 } else { 0.5 });
         let phase = 6.28 * rand(3);
         let on = |r: usize| [foot[0] + dx * l.at[r][0], foot[1] + dy * l.at[r][0], foot[2] + l.at[r][1]];
@@ -339,7 +327,7 @@ impl Models {
             for r in (0..=RODS).step_by(step) {
                 let along = r as f32 / RODS as f32;
                 // A bare stalk, then leaflets that shorten to the tip.
-                let w = s.leaf * age * if s.blade > 0. { 0.5 } else { smooth(sat(along * 7. - 0.3)) * (1. - 0.88 * along * along * along) + 0.015 };
+                let w = s.leaf * if s.blade > 0. { 0.5 } else { smooth(sat(along * 7. - 0.3)) * (1. - 0.88 * along * along * along) + 0.015 };
                 let k = r.min(RODS - 1);
                 let rod = [l.at[k + 1][0] - l.at[k][0], l.at[k + 1][1] - l.at[k][1]];
                 let d = sqr(rod[0] * rod[0] + rod[1] * rod[1]);

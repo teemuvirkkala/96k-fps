@@ -278,9 +278,9 @@ if (process.argv.includes('--island')) {
     await shot('island-*-open');
     await stand([0, exit + 2.5, 0], 0, -.05);
     await shot('island-*-sill');
-    await stand([-3, exit + 6], -.75, .4);
+    await stand([0, exit + 20.5], Math.PI, .7);
     await shot('island-*-huasai');
-    await stand([3, exit + 22.5], Math.PI + .1, .1);
+    await stand([0, exit + 20.5], Math.PI, .05);
     await shot('island-*-back');
     await stand([120, 190], .5, 0);
     await shot('island-*-jungle');
@@ -292,7 +292,7 @@ if (process.argv.includes('--island')) {
     await shot('island-*-inland');
     await stand([2, exit + 332], .9, 0);
     await shot('island-*-beach');
-    await stand([2, exit + 318], 3.1, .3);
+    await stand([-610, exit + 170], 2.68, .3);
     await shot('island-*-mountain');
   });
 }

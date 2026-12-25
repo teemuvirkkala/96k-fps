@@ -5,8 +5,7 @@ grows one model, and the wood of its limbs decides how they hang and swing. The 
 file (`tools/plant-rows.mjs`) and names the plant and field of a mistake. `src/plant.rs` grows the models.
 
 List the plants from the top layer down: `emergent`, `canopy`, `understory`, `floor`. The palms are
-the ones in the understory, and the forest grows them in stands of one kind. One of each stands in
-the clearing by the island's door, to compare them, and two shorter ones of `huasai-solitary`.
+the ones in the understory, and the forest grows them in stands of one kind.
 
 Lengths are metres and angles radians.
 
@@ -19,7 +18,6 @@ Lengths are metres and angles radians.
 | `trunk` | Radius at the foot |
 | `roots` | Height, reach and number: stilts of a palm, buttresses of a tree |
 | `shaft` | The green sleeve under a palm's leaves |
-| `stems`, `spread` | Stems of a clump and how far apart they stand |
 | `limbs` | Fronds or branches of a stem |
 | `from` | Where they start, as a share of `height` |
 | `length`, `thick` | Of a limb: its length and its radius at the foot |
@@ -40,13 +38,9 @@ far a wind moves each point and how fast the limb swings. The model stores both,
 moves the leaves with a steady wind, `WIND_X` and `WIND_Z` in `src/layout.rs`. A storm only has to
 change the wind. `src/tests/plant.rs` compares the chain with the textbook formulas for a beam.
 
-## The three huasai
+## The palms
 
-| `id` | What it is |
-|---|---|
-| `huasai-solitary` | *Euterpe precatoria*, grown: one thin stem of 9 to 20 m with a small crown and drooping leaflets |
-| `huasai-clump` | *Euterpe oleracea*: six stems of up to 15 m from one foot |
-| `huasai-palmito` | A young palm of 8 m with a large, upright crown, as it is cut for its heart |
+`huasai` is *Euterpe precatoria*: one thin stem of 9 to 20 m with a small crown and drooping leaflets.
 
 To add another palm, such as the barrigona, the walking palm or the palla, add an entry to the
 understory. No code changes.

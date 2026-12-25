@@ -7,11 +7,11 @@ export const LAYERS = ['emergent', 'canopy', 'understory', 'floor'];
 
 // Each number of a plant with its lowest and highest value, and a default if it can be left out.
 const NUMBERS = {
-  height: [.2, 60], trunk: [.005, 3], shaft: [0, 4, 0], stems: [1, 12, 1], spread: [0, 4, 0],
+  height: [.2, 60], trunk: [.005, 3], shaft: [0, 4, 0],
   limbs: [1, 24], from: [0, 1], length: [.1, 25], thick: [.001, 1], low: [-1.5, 1.5], high: [-1.5, 1.5],
   load: [0, 100], leaf: [.02, 8], hang: [0, 1.5, 0], cards: [0, 16, 0], vines: [0, 8, 0], crown: [0, 1, 1],
 };
-const WHOLE = ['stems', 'limbs', 'cards', 'vines'];
+const WHOLE = ['limbs', 'cards', 'vines'];
 
 export function readPlants(document) {
   const fail = (where, problem) => { throw new Error(`${FILE}: ${where} ${problem}`); };

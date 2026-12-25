@@ -9,10 +9,10 @@ const changed = (change) => { const copy = structuredClone(file); change(copy.pl
 test('the plants come from the emergent layer down to the floor', () => {
   const plants = readPlants(file), layers = [...new Set(plants.map((p) => p.layer))];
   assert.deepEqual(layers, ['emergent', 'canopy', 'understory', 'floor']);
-  assert.deepEqual(plants.filter((p) => p.layer == 'understory').map((p) => p.id), ['huasai-solitary', 'huasai-clump', 'huasai-palmito']);
+  assert.deepEqual(plants.filter((p) => p.layer == 'understory').map((p) => p.id), ['huasai']);
   const rows = plantRows(plants);
   assert.match(rows, /EMERGENT: usize = 0;/);
-  assert.match(rows, /PALMS: usize = 3;/);
+  assert.match(rows, /PALMS: usize = 1;/);
   assert.equal(rows.match(/Species \{/g).length, plants.length);
 });
 
@@ -23,7 +23,7 @@ test('a wrong recipe is refused with the place of the mistake', () => {
   assert.throws(changed((p) => { delete p[0].load; }), /emergent\.load is missing/);
   assert.throws(changed((p) => { p[0].limbs = 2.5; }), /emergent\.limbs is 2\.5, must be a whole number/);
   assert.throws(changed((p) => { p[0].height = 900; }), /emergent\.height is 900, must be 0\.2 to 60/);
-  assert.throws(changed((p) => { p[2].crown = 2; }), /huasai-solitary\.crown is 2, must be 0 to 1/);
+  assert.throws(changed((p) => { p[2].crown = 2; }), /huasai\.crown is 2, must be 0 to 1/);
   assert.throws(changed((p) => { p[0].range = [1]; }), /emergent\.range must be 2 numbers/);
   assert.throws(changed((p) => { p.reverse(); }), /list them from the top down/);
   assert.throws(changed((p) => { p[0].layer = 'sky'; }), /emergent\.layer is "sky", must be emergent, canopy, understory, floor/);

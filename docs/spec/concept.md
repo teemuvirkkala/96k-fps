@@ -643,7 +643,7 @@ beaches and a sea, all from one seed. It has no goal, enemies or sounds of its o
 
 - **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
   cannot disagree. `src/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and
-  gullies, and a hill with a cutting that hides the facility and frames the first view.
+  gullies, and a hill that hides the facility. The forest hides the door in it: there is no path to it.
 - **The page keeps only rules**, no heights. So a second island costs a seed, and its size in metres
   or in trees costs nothing. What costs bytes is each new kind of thing.
 - **The seed** is in the map recipe, and `?seed=` in the page's address overrides it. Tests walk several
@@ -686,7 +686,7 @@ Next, roughly in this order:
 
 1. Time it on a phone. If it is too slow: a shorter reach for the models, fewer texture reads on the
    ground, then thinner woods far off.
-2. Pick one of the three huasai, and add the barrigona, the walking palm and the palla as recipes.
+2. Add the barrigona, the walking palm and the palla as recipes.
 3. Weather: a wind that changes, up to a storm that bends the trees.
 4. Landmarks as recipes: a mast, a shore camp or a river, each placed by a rule such as "on the
    highest point that can be reached", so that they fit any seed.

@@ -94,16 +94,17 @@ fn shape(x: f32, y: f32, seed: u32) -> f32 {
     let up = p * sqr(p);
     let crests = (fractal(x, y, 330., seed + 12, true) - 0.6) * 300. * p * mn(4. * (1. - p), 1.);
     let wild = ISLAND_SEA + lerp(hills, ISLAND_PEAK, up) + crests;
-    // The ground in front of the door falls, which shows the sea from inside.
-    let lawn = -0.1 * mx(y - 8., 0.);
-    let mut h = lerp(lawn, wild, smooth(sat(near / 90. - 0.1)));
-    // The hill over the facility, which is about 90 m long and 35 m wide.
-    let (dx, dy) = (mx(ab(x + 8.) - 18., 0.), mx(ab(y + 48.) - 40.5, 0.));
+    // The ground in front of the door lies at its sill, but a few steps on it is as
+    // uneven as anywhere in the forest.
+    let bumps = 7. * (fractal(x, y, 32., seed + 28, false) - 0.4) * sat(near / 16. - 0.6);
+    let mut h = lerp(bumps, wild, smooth(sat(near / 90. - 0.1)));
+    // The hill over the facility, which is about 90 m long and 35 m wide. It falls
+    // faster to the door, whose wall is low.
+    let (dx, dy) = (mx(ab(x + 8.) - 18., 0.), mx(ab(y + 48.) - 40.5, 0.) * if y > -48. { 1.35 } else { 1. });
     h = mx(h, 13. - 0.8 * sqr(dx * dx + dy * dy));
     if y >= 0. {
-        // A cutting from the door that opens towards the sea, with ever
-        // flatter sides. Past 30 m it only takes what would hide the sea.
-        h = mn(h, mx(lawn, -2.2) + 1.8 / (1. + y / 40.) * mx(ab(x) - 5.1 - 0.6 * y, 0.) - 0.05);
+        // A notch in the hill, as wide as the door, that ends where the hill does.
+        h = mn(h, 1.8 * mx(ab(x) - 5.1, 0.) + 0.3 * mx(y - 5., 0.) - 0.05);
     }
     h
 }
@@ -206,13 +207,15 @@ impl Island {
         // A block of the sea.
         let mid = s.ground[(front + ISLAND_BLOCK / 2) * N + left + ISLAND_BLOCK / 2][0];
         if mid > ISLAND_SEA - 2. * CLEAR {
-            // One of each palm by the door, to compare them (#157), and two more of the
-            // first, from its lowest to its highest.
-            let lone = UNDERSTORY;
-            for (k, x, y, tall) in [(lone, -10., 25., 1.), (lone + 1, 11., 28., 1.), (lone + 2, -8.5, 15., 1.), (lone, -14., 21., SPECIES[lone].range[0]), (lone, -5.5, 29., 0.72)] {
+            // A thicket of young trees and palms hides the door on every island. Their
+            // crowns are as low as its wall, and the gaps wide enough to walk through.
+            for n in 0..14 {
+                let [r, t] = [0, 1].map(|k| rnd(n, k, seed + 32));
+                let [x, y] = [n as f32 * 1.7 - 11., 8.3 + 5. * r + 3. * (n % 2) as f32];
                 let (u, v) = Self::cell(x, y);
                 if low && u as usize / ISLAND_BLOCK == left / ISLAND_BLOCK && v as usize / ISLAND_BLOCK == front / ISLAND_BLOCK {
-                    s.put(x, y, k, SPECIES[k].height * tall);
+                    let (kind, size) = if n % 5 == 2 { (UNDERSTORY, 9. + 3. * t) } else { (CANOPY, 2.4 + 2.6 * t) };
+                    s.put(x, y, kind, size);
                 }
             }
             for n in if low { SLOTS * SLOTS..3 * SLOTS * SLOTS } else { 0..SLOTS * SLOTS } {
@@ -226,14 +229,13 @@ impl Island {
                 let (z, gx, gy) = s.sample(x, y);
                 let over = z - ISLAND_SEA;
                 let steep = gx * gx + gy * gy;
-                // A clearing before the door, room to look out to the sea, and
-                // nothing over the facility's wall.
-                let clear = if pass == 0 { mx(27. - 0.25 * y, 13. + 0.08 * y) } else { 7. + 0.05 * y };
-                if over < -1. || (ab(x) < clear && y > -14. && y < 420.) || x * x + y * y < 300. {
+                // Nothing stands in the way out of the door or on the edge over it.
+                if over < -1. || ab(x) < 4. && y > -5. && y < 8. {
                     continue;
                 }
                 // Where trees thin out: gaps, the beach, steep rock and the heights.
-                let grove = fractal(x, y, 90., seed + 16, false);
+                // None of the gaps shows the door.
+                let grove = mx(fractal(x, y, 90., seed + 16, false), 0.4 * sat(3. - sqr(x * x + y * y) / 40.));
                 let wood = over > 3. + 5. * grove && steep < 1.5 && over < 480. + 260. * grove;
                 let (kind, size) = if pass == 2 {
                     if r > 0.04 + 0.08 * mn(steep, 1.) {
