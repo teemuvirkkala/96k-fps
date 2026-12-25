@@ -33,7 +33,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     gl.useProgram(p);
     // The textures' units, from 13 on.
     [...'TGCABDFQ'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(p, name), 13 + i));
-    return Object.fromEntries([...'VEXSYR'].map((name) => [name, gl.getUniformLocation(p, name)]));
+    return Object.fromEntries([...'VEXSYRU'].map((name) => [name, gl.getUniformLocation(p, name)]));
   });
   const texture = (unit, kind, wrap, small) => {
     const made = gl.createTexture();
@@ -121,20 +121,51 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const cells = new Uint16Array([...first, ...patch, ...last]), land = mesh(cells), patches = new Float32Array(4 * 1024), patchBuffer = gl.createBuffer();
   const plants = count(0), rows = new Float32Array(M, ptr(PTR_ISLAND_PLANTS), plants * 4), blocks = new Uint16Array(M, ptr(PTR_ISLAND_BLOCKS), 2 * BLOCKS + 1);
   const models = mesh(new Uint16Array(M, ptr(PTR_MODEL_INDICES), count(2)), new Float32Array(M, ptr(PTR_MODELS), count(1) * 12));
-  const table = new Float32Array(M, ptr(PTR_MODEL_TABLE), KINDS * 7), near = Array.from({length: KINDS}, () => new Float32Array(NEAR * 4)), found = Array(KINDS), nearBuffer = gl.createBuffer();
+  const table = new Float32Array(M, ptr(PTR_MODEL_TABLE), KINDS * 8), near = Array.from({length: KINDS}, () => new Float32Array(NEAR * 4)), found = Array(KINDS), nearBuffer = gl.createBuffer();
   const afar = mesh(), farBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, farBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, rows, gl.STATIC_DRAW);
-  const sizes = Float32Array.from({length: KINDS * 4}, (_, i) => table[(i >> 2) * 7 + [2, 3, 5, 6][i & 3]]);
+  const sizes = Float32Array.from({length: KINDS * 4}, (_, i) => table[(i >> 2) * 8 + [2, 3, 5, 6][i & 3]]);
   gl.useProgram(programs[4]);
   gl.uniform4fv(at[4].R, sizes);
 
   const model = (part, kind, instances) => {
-    gl.uniform4f(at[part].S, table[kind * 7 + 2], table[kind * 7 + 3], table[kind * 7 + 4], table[kind * 7 + 6]);
-    gl.drawElementsInstanced(gl.TRIANGLES, table[kind * 7 + 1], gl.UNSIGNED_SHORT, table[kind * 7] * 2, instances);
+    gl.uniform4f(at[part].S, table[kind * 8 + 2], table[kind * 8 + 3], table[kind * 8 + 4], table[kind * 8 + 6]);
+    gl.drawElementsInstanced(gl.TRIANGLES, table[kind * 8 + (part == 6 ? 7 : 1)], gl.UNSIGNED_SHORT, table[kind * 8] * 2, instances);
   };
 
-  // Take a picture of each tree and rock from four heights.
+  // Take a picture of each tree and rock from four heights, without its vines, and
+  // trace what shows of it. An outline has six lines across the picture where they
+  // leave the least of it empty.
+  const SLICES = 32, outlines = new Float32Array(KINDS * 4 * 18), seen = new Uint8Array(PICTURE * PICTURE * 4);
+  const trace = (kind, up) => {
+    gl.readPixels(kind * PICTURE, up * PICTURE, PICTURE, PICTURE, gl.RGBA, gl.UNSIGNED_BYTE, seen);
+    const [, , height, ball, , , crown] = table.subarray(kind * 8), ends = Array.from({length: SLICES}, () => [1, -1]), join = (a, b) => [Math.min(a[0], b[0]), Math.max(a[1], b[1])];
+    for (let i = 0; i < PICTURE * PICTURE; i++) if (seen[i * 4 + 3]) {
+      const x = i % PICTURE / PICTURE * 2 - 1, slice = i * SLICES / PICTURE / PICTURE | 0;
+      // A little more all around, for the blur of small pictures.
+      ends[slice] = join(ends[slice], [x - .02, x + .03]);
+    }
+    const low = ends.findIndex(([a, b]) => a < b), high = ends.findLastIndex(([a, b]) => a < b) + 1;
+    // Between slices a and b. One line has to part a crown that keeps its size.
+    const spans = ends.map((_, a) => ends.reduce((all, end, b) => [...all, b < a ? [1, -1] : join(all.at(-1) ?? end, end)], []));
+    const rim = height / 2 * Math.cos(up / 2 - .25) / ball, parts = (s) => crown < 1 && Math.abs(s * 2 / SLICES - 1 - rim) <= 1 / SLICES;
+    let least = 9;
+    const choose = (lines) => {
+      if (lines.length < 5) {
+        for (let next = lines.at(-1) + 1; next <= high - 5 + lines.length; next++) choose([...lines, next]);
+        return;
+      }
+      lines = [...lines, high];
+      if (crown < 1 && !lines.some(parts)) return;
+      const band = (k) => spans[lines[k]][lines[k + 1] - 1], wide = lines.map((_, k) => k ? k < 5 ? join(band(k - 1), band(k)) : band(4) : band(0));
+      const area = wide.reduce((sum, [a, b], k) => sum + (b - a) * ((lines[k + 1] ?? high) - (lines[k - 1] ?? low)), 0) / SLICES;
+      if (area >= least) return;
+      least = area;
+      lines.forEach((s, k) => outlines.set([...wide[k], parts(s) ? rim : s * 2 / SLICES - 1 + (k ? k < 5 ? 0 : .02 : -.02)], ((kind * 4 + up) * 6 + k) * 3));
+    };
+    choose([low]);
+  };
   const depth = gl.createRenderbuffer(), pictures = [gl.SRGB8_ALPHA8, gl.RGBA8].map((format, i) => {
     const t = texture(18 + i, D, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
     gl.texStorage2D(D, 5, format, 8 * PICTURE, 4 * PICTURE);
@@ -149,24 +180,26 @@ export function* loadIsland(gl, M, ptr, F, count) {
   gl.clearColor(.03, .06, .015, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.clearColor(0, 0, 0, 0);
-  for (let kind = 0; kind < KINDS; kind++) {
+  for (let n = 0; n < KINDS * 4; n++) {
+    const kind = n >> 2, up = n & 3;
     if (kind >= FLOOR && kind < KINDS - 1) continue;
     target();
     gl.useProgram(programs[6]);
     gl.bindVertexArray(models);
     gl.disableVertexAttribArray(0);
-    gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 7 + 2]);
+    gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 8 + 2]);
     gl.disable(gl.CULL_FACE);
-    for (let up = 0; up < 4; up++) {
-      gl.viewport(kind * PICTURE, up * PICTURE, PICTURE, PICTURE);
-      gl.uniform4f(at[6].E, 0, 0, 0, up / 2 - .25);
-      model(6, kind, 1);
-    }
+    gl.viewport(kind * PICTURE, up * PICTURE, PICTURE, PICTURE);
+    gl.uniform4f(at[6].E, 0, 0, 0, up / 2 - .25);
+    model(6, kind, 1);
+    trace(kind, up);
     gl.enableVertexAttribArray(0);
     gl.enable(gl.CULL_FACE);
     gl.bindVertexArray(null);
     yield;
   }
+  gl.useProgram(programs[4]);
+  gl.uniform3fv(at[4].U, outlines);
   gl.deleteRenderbuffer(depth);
   for (const unit of [18, 19]) {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -189,7 +222,8 @@ export function* loadIsland(gl, M, ptr, F, count) {
     gl.bindVertexArray(models);
     gl.bindBuffer(gl.ARRAY_BUFFER, nearBuffer);
     rowsAt(0);
-    for (let kind = 0; kind < KINDS; kind++) if (found[kind]) {
+    // What grows on the floor hides the feet of the trees, so it goes first.
+    for (let kind = KINDS - 1; kind >= 0; kind--) if (found[kind]) {
       gl.bufferData(gl.ARRAY_BUFFER, near[kind].subarray(0, found[kind] * 4), gl.STREAM_DRAW);
       model(part, kind, found[kind]);
     }
@@ -227,7 +261,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
       if (Math.max(Math.abs(px - EXIT_X), Math.abs(pz - EXIT_Z) + 2) < 5) continue;
       const at = cellOf(px, pz), k = at[0] * 4, height = blend(at, ground, 4, 0);
       if (!(ground[k] > ISLAND_SEA + 4 && Math.hypot(ground[k + 1], ground[k + 2]) < .9)) continue;
-      low.set([px, height - .06, pz, table[kind * 7 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
+      low.set([px, height - .06, pz, table[kind * 8 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
     }
   };
 
@@ -304,7 +338,11 @@ export function* loadIsland(gl, M, ptr, F, count) {
       const half = size * ISLAND_STEP / 2, px = EXIT_X + (x - ISLAND_SIDE / 2) * ISLAND_STEP + half, pz = EXIT_Z - (y - ISLAND_ROW) * ISLAND_STEP - half;
       const far = Math.hypot(Math.max(Math.abs(px - ex) - half, 0), Math.max(Math.abs(pz - ez) - half, 0));
       if (size > CELLS && far < half * 2.4) {
-        for (let k = 0; k < 4; k++) cut(x + (k & 1) * size / 2, y + (k >> 1) * size / 2, size / 2);
+        // The nearest first, to hide what lies behind.
+        for (let i = 0; i < 4; i++) {
+          const k = i ^ (ex > px) ^ (ez < pz) << 1;
+          cut(x + (k & 1) * size / 2, y + (k >> 1) * size / 2, size / 2);
+        }
         return;
       }
       // The heights along its diagonals say how high it reaches.
@@ -377,7 +415,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
         const every = i < 11 ? 1 : i < 21 ? 2 : 4;
         rowsAt(first, every);
         gl.uniform4f(at[4].S, every ** .35, 0, 0, 0);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, list ? 6 : 4, Math.floor((last - first) / every));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 12, Math.floor((last - first) / every));
       }
     }
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);

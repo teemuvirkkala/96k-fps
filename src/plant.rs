@@ -115,8 +115,8 @@ pub struct Models {
     pub ni: usize,
     /// Per species: its first index, how many, the height, the radius of a ball
     /// around it whose middle is at half the height, the trunk's pulse, and how far it
-    /// reaches to the side and `crown` above.
-    pub table: [[f32; 7]; KINDS],
+    /// reaches to the side, `crown` above, and how many indices it has without vines.
+    pub table: [[f32; 8]; KINDS],
     /// Where the next corners belong: sway of the trunk, light, layer.
     bough: [f32; 3],
 }
@@ -132,7 +132,7 @@ const STONE: f32 = 7.;
 pub const KINDS: usize = SPECIES.len() + 1;
 
 impl Models {
-    pub const NEW: Models = Models { corners: [[0.; 12]; MODEL_CORNERS], triangles: [0; MODEL_INDICES], nc: 0, ni: 0, table: [[0.; 7]; KINDS], bough: [0.; 3] };
+    pub const NEW: Models = Models { corners: [[0.; 12]; MODEL_CORNERS], triangles: [0; MODEL_INDICES], nc: 0, ni: 0, table: [[0.; 8]; KINDS], bough: [0.; 3] };
 
     fn corner(&mut self, p: Vec3, u: f32, v: f32, light: f32, sway: [f32; 3]) {
         // Half of a layer's step is the light.
@@ -202,8 +202,8 @@ impl Models {
         (self.nc, self.ni) = (0, 0);
         for (i, s) in SPECIES.iter().enumerate() {
             let (start, foot) = (self.ni, self.nc);
-            let pulse = self.plant(s, i as u32);
-            self.list(i, start, foot, s.height, pulse);
+            let (pulse, bare) = self.plant(s, i as u32);
+            self.list(i, start, foot, s.height, pulse, bare);
         }
         // A rock 1 m high: a ball with a rough skin.
         let (start, foot) = (self.ni, self.nc);
@@ -220,20 +220,21 @@ impl Models {
             self.corner([p[0] * r * 1.15, p[1] * r * 0.9, 0.3 + p[2] * r * 0.75], turn * 0.3, up * 0.5, 0.75 + 0.25 * p[2], [0.; 3]);
         }
         self.join(9, 13, true);
-        self.list(SPECIES.len(), start, foot, 1., 0.);
+        self.list(SPECIES.len(), start, foot, 1., 0., self.ni);
     }
 
-    fn list(&mut self, kind: usize, start: usize, foot: usize, height: f32, pulse: f32) {
+    fn list(&mut self, kind: usize, start: usize, foot: usize, height: f32, pulse: f32, bare: usize) {
         let (mut ball, mut side) = (0., 0.);
         for c in &self.corners[foot..self.nc] {
             let (out, up) = (c[0] * c[0] + c[1] * c[1], c[2] - height / 2.);
             side = mx(side, out);
             ball = mx(ball, out + up * up);
         }
-        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side), SPECIES.get(kind).map_or(1., |s| s.crown)];
+        self.table[kind] = [start as f32, (self.ni - start) as f32, height, sqr(ball), pulse, sqr(side), SPECIES.get(kind).map_or(1., |s| s.crown), (bare - start) as f32];
     }
 
-    fn plant(&mut self, s: &Species, seed: u32) -> f32 {
+    /// Grow one, and return how fast its trunk swings and where its vines start.
+    fn plant(&mut self, s: &Species, seed: u32) -> (f32, usize) {
         let palm = s.cards == 0;
         let bark = if palm { PALM } else { BARK };
         let rand = |n: i32| rnd(n, 0, 90 + seed);
@@ -289,6 +290,7 @@ impl Models {
         for i in 0..s.limbs {
             self.limb(s, i, seed, &stand);
         }
+        let bare = self.ni;
         for i in 0..s.vines {
             // A vine is a rope: it hangs from a branch straight down.
             let a = i as f32 * 2.4 + 1.;
@@ -303,7 +305,7 @@ impl Models {
             // A pendulum of its length.
             self.tube(&path, [0.05, 0.03], 4, [0., 1.], &|k| [0.12 * k as f32 * k as f32 / 16., sqr(GRAVITY / drop), a], [0.; 3]);
         }
-        trunk.pulse
+        (trunk.pulse, bare)
     }
 
     /// Limb `i`, from the oldest at the bottom to the youngest at the top.

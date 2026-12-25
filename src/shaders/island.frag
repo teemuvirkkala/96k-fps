@@ -10,7 +10,7 @@ in vec3 P, N;
 in vec4 W, K;
 uniform sampler2D G, C;
 uniform sampler2DArray A, B;  // the textures below: colour and cover or height; normal, gloss and thinness
-uniform sampler2D D, F;       // pictures of trees: colour and cover; normal and light
+uniform mediump sampler2D D, F;  // pictures of trees: colour and cover; normal and light
 uniform sampler2DArrayShadow Q;  // the sun's shadows of what is close by
 uniform vec4 E, Y;
 uniform float X;  // 1: write linear colour for bloom, as in room.frag. Or the texture to paint
@@ -19,7 +19,7 @@ layout(location=1) out vec4 q;
 #include tone.glsl
 #include sun.glsl
 const vec3 sun = vec3(SUN_X, SUN_Y, SUN_Z);
-in vec4 H;  // for plants, the air before them: its light, and how much passes
+in mediump vec4 H;  // for plants, the air before them: its light, and how much passes
 float sq(float x) { return x * x; }
 
 // ---- Painting the textures, once. All of them repeat.
@@ -180,7 +180,7 @@ void texture_(vec2 p, int layer) {
 
 // ---- Light.
 #include air.glsl
-vec3 haze(vec3 c, vec4 h) { return c * pow(vec3(h.a), vec3(.8, 1, 1.25)) + h.rgb; }
+mediump vec3 haze(mediump vec3 c, mediump vec4 h) { return c * pow(vec3(h.a), vec3(.8, 1, 1.25)) + h.rgb; }
 // The share of the sun that reaches p: shadows of the trees close by, further off
 // what the trees leave on average, in spots.
 float shine(vec3 p, vec3 n, float open, int taps) {
@@ -195,18 +195,22 @@ float shine(vec3 p, vec3 n, float open, int taps) {
   return l;
 }
 // base in the sun's light l, under a share of open sky. Leaves are thin: light
-// from behind comes through them, greener and warmer. Gloss mirrors the sky.
-vec3 lit(vec3 base, vec3 n, vec3 v, float l, float open, float thin, float gloss) {
-  float nl = dot(n, sun), nv = abs(dot(n, v)), f = .04 + .96 * pow(1. - nv, 5.) * gloss;
-  vec3 h = normalize(sun - v), r = reflect(v, n);
-  vec3 c = base * SUN_LIGHT * l * max(nl, 0.);
+// from behind comes through them, greener and warmer. Gloss mirrors the sky. Colours
+// need 16 bits only, as in light.glsl, but the highlight's high power needs more.
+mediump vec3 lit(mediump vec3 base, vec3 normal, vec3 view, mediump float l, mediump float open, mediump float thin, mediump float gloss) {
+  mediump vec3 n = normal, v = view;
+  mediump float nl = dot(n, sun), nv = abs(dot(n, v)), f = .04 + .96 * pow(max(1. - nv, 0.), 5.) * gloss;
+  mediump vec3 c = base * SUN_LIGHT * l * max(nl, 0.);
   c += thin * base * vec3(1., 1.15, .3) * SUN_LIGHT * l * (.4 * max(-nl, 0.) + .5 * pow(max(dot(v, sun), 0.), 4.) + .06);
   // What the crowns let through is green.
-  vec3 around = mix(vec3(.17, .21, .08), SKY_LIGHT * 1.15, open * (.6 + .4 * n.y)) * (.62 + .38 * n.y) + SUN_LIGHT * .035 * open * (.5 - .5 * n.y);
+  mediump vec3 around = mix(vec3(.17, .21, .08), SKY_LIGHT * 1.15, open * (.6 + .4 * n.y)) * (.62 + .38 * n.y) + SUN_LIGHT * .035 * open * (.5 - .5 * n.y);
   c += base * (around + thin * open * vec3(.3, .42, .1) * (.5 - .5 * n.y));
+  // Too far off to see a leaf shine.
+  if (PART == 4) return c;
   float shape = exp2(3. + 6. * gloss);
-  c += SUN_LIGHT * l * step(0., nl) * f * pow(max(dot(n, h), 0.), shape) * (shape + 8.) * .02;
-  return c + sky(r) * f * open * gloss * .6 * smoothstep(-.3, .5, r.y);
+  mediump float shine = pow(max(dot(normal, normalize(sun - view)), 0.), shape) * (shape + 8.) * .02;
+  vec3 r = reflect(view, normal);
+  return c + SUN_LIGHT * l * step(0., nl) * f * shine + sky(r) * f * open * gloss * .6 * smoothstep(-.3, .5, r.y);
 }
 // A texture's normal on a surface whose own is n, without tangents in the mesh.
 vec3 bump(vec3 n, vec2 uv, vec2 s) {
@@ -264,10 +268,9 @@ void main() {
     cover_ = (t.a - .5) / max(fwidth(t.a), .08) + .5;
     cover_ = min(cover_, 1.) * K.w;
     if (cover_ < .2) discard;
-    vec4 s = texture(F, W.xy);
-    vec3 x = normalize(vec3(N.z, 0, -N.x)), m = s.xyz * 2. - 1.;
-    vec3 n = normalize(x * m.x * W.w + cross(N, x) * m.y + N * m.z);
-    vec3 base = t.rgb * mix(vec3(.75, .8, .7), vec3(1.3, 1.15, 1.), K.z);
+    mediump vec4 s = texture(F, W.xy);
+    mediump vec3 z = N, x = normalize(vec3(z.z, 0, -z.x)), m = s.xyz * 2. - 1., n = normalize(x * m.x * W.w + cross(z, x) * m.y + z * m.z);
+    mediump vec3 base = t.rgb * mix(vec3(.75, .8, .7), vec3(1.3, 1.15, 1.), K.z);
     c = haze(lit(base, n, v, K.x * (.25 + .75 * smoothstep(.1, .75, s.a)), K.y * s.a, .45, .25), H);
   } else if (PART == 0) {
     vec2 on = grid(P);
@@ -348,7 +351,9 @@ void main() {
     }
     // Moss climbs the foot of rocks and trunks.
     if (k == 7.) base = mix(base, vec3(.05, .08, .018), smoothstep(.3, .8, n.y + s.x - .5) * .8 * step(ISLAND_SEA + 5., P.y));
-    c = haze(lit(base, n, v, K.x * shine(P, k < 3. ? sun * 2. : n, K.y, k < 3. ? 1 : 3), K.y * W.w, k < 2.5 ? .8 * s.a : 0., s.z), H);
+    // On a leaf seen from its edge, a pixel's middle can lie so far outside the leaf
+    // that these reach thousands: one pixel then glows.
+    c = haze(lit(base, n, v, K.x * shine(P, k < 3. ? sun * 2. : n, K.y, k < 3. ? 1 : 3), K.y * clamp(W.w, 0., 1.), k < 2.5 ? .8 * s.a : 0., s.z), clamp(H, 0., 1.));
   }
   if (X < .5) c = display(c);
   o = vec4(c, cover_);

@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.58.0-alpha
+
+- The forest grows right up to the door on the island and hides it. The bare strip from the door to the beach is gone, the wall around the door is smaller and stands in the shade of the trees, and a thicket grows in front of it.
+- Of the three huasai only the solitary one is left, now called `huasai`, with stems of 9 to 20 m.
+- The pictures of far trees are drawn inside a traced outline instead of a full square. That is about 45% fewer pixels to look at, under the canopy and at the mountain. The island's colours are worked out in 16 bits, and far leaves have no highlights. How much faster a phone gets is not measured yet: 0.57.0-alpha took 20 ms per frame on one ([numbers](docs/development.md#the-island)).
+- Single pixels on leaves seen from their edge no longer flash.
+- The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/?island) of the island also walks, and draws twice the pixels to show how much time is left.
+- The page grows by 65 bytes to 93,394.
+
 ## 0.57.0-alpha
 
 - The island is new (#157). One mountain rises 900 m over the sea. The forest has four layers: emergent trees of 40 to 50 m, a canopy at 30 m that closes over most of the sky, palms and young trees under it, and ferns and herbs on the floor. Sun comes through in flecks, leaves let light through, and the weapon is shaded where you stand.

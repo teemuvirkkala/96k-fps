@@ -101,7 +101,10 @@ as they were in 0.55.0-alpha. A plus is what leaving it out saves
 
 To time the island, open the [same page with `?island`](https://teemuvirkkala.github.io/96k-fps/bench/?island).
 It goes through the airlock before the first frame. Then it stands under the canopy, and on the beach
-with the mountain ahead, and leaves out one part of the island at a time. No phone has measured it yet. `npm run test:frame-bench -- --island` checks that page.
+with the mountain ahead, and leaves out one part of the island at a time. Two rows add something
+instead: **Walking added** holds the key that walks ahead, and **Twice the pixels** shows how much time
+is left once the normal frame has reached 16.6 ms. `npm run test:frame-bench -- --island` checks that
+page. [What a phone took](#the-island).
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
@@ -170,6 +173,32 @@ one thing is off:
   part causes them, and the browser and the phone on their own hardly ever do. They should all but go
   once the frame meets the target. Uploads do not cause them: no lamp flickered during the normal runs.
 
+### The island
+
+The same OnePlus 8T with the island of 0.57.0-alpha, 1532 x 720 with 1024² textures. Under the canopy
+the normal frames took 19.9 to 20.2 ms, and on the beach with the mountain ahead 19.4 to 19.6 ms. The
+change when one thing is off:
+
+| Switched off | Under the canopy, ms | At the mountain, ms |
+|---|---:|---:|
+| All of the island | -3.5 or more | -2.9 or more |
+| Plants close by | -3.5 or more | noise |
+| Trees far off | -3.2 | -2.9 or more |
+| 4x multisampling | -3.4 or more | – |
+| Half of the pixels | -3.4 or more | -2.9 or more |
+| Ground | -0.5 | – |
+| Sea and sky | noise | – |
+
+- Pixels limit the island too. Under the canopy the pictures of far trees covered the screen 4.0 times,
+  and three quarters of that was the empty part around each tree. Since 0.58.0-alpha a picture is drawn
+  inside an outline of six lines that the page traces from it, which leaves 2.3 times. On the beach
+  4.4 became 2.4. No phone has measured what that saves.
+- JavaScript took 4 to 8 ms at worst, whichever part was off.
+- These tests stood still. Walking has a row of its own since 0.58.0-alpha. Then the page also redraws a
+  part of the sun's shadow map every few metres.
+- The beach is another one since 0.58.0-alpha, because the forest now hides the mountain from the first.
+  So its numbers do not compare with these.
+
 ### 16-bit arithmetic
 
 Desktops and SwiftShader work out `mediump` in 32 bits, so `npm run shot` cannot show a value that
@@ -184,7 +213,8 @@ npm run test:precision -- --at 1,-38,-.5,-.5 --size 1280x720   # one place, anot
 
 - It assumes the least that GLSL allows, so a phone may be more exact but not less. The one
   exception is `mediump` integers: it keeps them in 32 bits.
-- It covers the room and the gun, not the bloom and tone mapping in `post.frag`.
+- It covers the room and the gun, not the bloom and tone mapping in `post.frag`, nor the island. Ten
+  views of the island of 0.58.0-alpha, compared by hand in the same way, stay within its limits.
 - It says nothing about speed. Only a phone does.
 
 ### From any place

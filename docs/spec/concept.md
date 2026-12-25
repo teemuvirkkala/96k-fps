@@ -678,14 +678,13 @@ but at the door.
 The same way can join any two places, so that the game feels like one world. For a second level
 indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.
 
-None of it has been timed on a phone, so it may miss the [target](../adr/0095-frame-rate-target.md).
-The phone's [frame test](../development.md#where-the-time-goes) has two places on the island for that:
-under the canopy, and on the beach with the mountain ahead.
+The phone's [frame test](../development.md#the-island) times it at two places: under the canopy, and
+on the beach with the mountain ahead. Pixels limit it there, so a change should shade fewer of them.
 
 Next, roughly in this order:
 
-1. Time it on a phone. If it is too slow: a shorter reach for the models, fewer texture reads on the
-   ground, then thinner woods far off.
+1. Reach the [target](../adr/0095-frame-rate-target.md), walking too. If it is still too slow: a shorter
+   reach for the models, and less redrawing of the sun's shadows on the way.
 2. Add the barrigona, the walking palm and the palla as recipes.
 3. Weather: a wind that changes, up to a storm that bends the trees.
 4. Landmarks as recipes: a mast, a shore camp or a river, each placed by a rule such as "on the
