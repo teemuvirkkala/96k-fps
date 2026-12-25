@@ -52,6 +52,11 @@ function hook(win, run, log) {
     real.call(this, buffer, run.samples, ...rest);
     log.samples = this.getRenderbufferParameter(buffer, this.RENDERBUFFER_SAMPLES);
   });
+  // The flashlight's direction in room.frag, zero while it is off.
+  if (run.light) wrap('uniform3f', function(real, [where, ...to]) {
+    if (current.includes('room.frag')) log.lit = to.some((v) => v);
+    real.call(this, where, ...to);
+  });
   // After the first frame only the bounce light that follows a lamp comes this way.
   wrap('texSubImage3D', function(real, args) {
     if (args.at(-2) == this.FLOAT) {
@@ -120,13 +125,16 @@ async function play(page, run) {
       doc.body.append(style);
     }
     const from = run.walk && log.eye();
-    if (run.walk) doc.body.dispatchEvent(new win.KeyboardEvent('keydown', {code: 'KeyW', bubbles: true}));
+    const press = (code) => doc.body.dispatchEvent(new win.KeyboardEvent('keydown', {code, bubbles: true}));
+    if (run.walk) press('KeyW');
+    if (run.light) press('KeyF');
     // The setting's own shaders compile first, which stops the game for a moment.
     await wait(run.mirror ? 4 * WARM : WARM);
     log.frames.length = 0;
     const start = performance.now();
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');
     if (run.walk && Math.hypot(...log.eye().map((v, i) => v - from[i])) < .5) throw Error('Not a step was taken');
+    if (run.light && !log.lit) throw Error('The flashlight stayed off');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
     // WebGL takes the next larger number where the device lacks one.
     if (run.samples != null && log.samples != run.samples) throw Error(`${log.samples} samples`);

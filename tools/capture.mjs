@@ -103,6 +103,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       }
       if (mode == 'count' && s.includes('o=X<.5?')) change('o=X<.5?vec4(display(col),1):vec4(col,.6+.115*dot(P.xz,K.xy));', 'o=vec4(0,1,0,0);');
       if (s.includes('uniform sampler2D T,B')) {
+        if (mode == 'no-fxaa') change('c=fxaa((vec2(p)+.5)/size,a.rgb,size);', 'c=a.rgb;');
         if (mode == 'no-bloom') change('.08*texture(B,U)', '0.*texture(B,U)');
         if (mode == 'unlit') change('o=vec4(c,1);',
             'o=vec4(pow(texelFetch(T,p,0).rgb,vec3(1./2.2)),1);');
@@ -143,7 +144,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
     },
     ready(loop, gl, hdr) {
       // room.frag is compiled twice.
-      const expected = {overhead: 8, unlit: 3, roughness: 3, 'fine-only': 2, 'large-fine-only': 2, 'no-detail': 2, 'no-bloom': 1, count: 3};
+      const expected = {overhead: 8, unlit: 3, roughness: 3, 'fine-only': 2, 'large-fine-only': 2, 'no-detail': 2, 'no-bloom': 1, 'no-fxaa': 1, count: 3};
       check(changes == (expected[mode] ?? 0) + (sampling.bias ? 6 : 0), 'Missing shader variant for ' + mode);
       const info = gl.getExtension('WEBGL_debug_renderer_info');
       const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
@@ -187,7 +188,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       // Returns the weapon's pixel count, its mean linear luminance in `crop`
       // and, for the weapon and the world, the median difference in 1/255
       // between the canvas and exposure, ACES and gamma of the scene. The grain
-      // alone makes that 1.6.
+      // alone makes that 1.6. Needs mode `no-fxaa`: FXAA mixes a pixel with others.
       // `unshadowed` empties the cached shadow maps first, for good: the page
       // redraws them only when the door moves or the mesh changes.
       this.weaponLight = ({view, crop: [cx, cy, cw, ch], unshadowed}) => {

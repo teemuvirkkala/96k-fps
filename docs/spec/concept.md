@@ -432,6 +432,11 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    Since 0.60.0-alpha the glow spreads through mips
    ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.61.0-alpha very bright light spills into the
    other colours, as on film, and the lens darkens the corners and adds grain (`tone.glsl`, `post.frag`).
+   Since 0.62.0-alpha FXAA in `post.frag` smooths what 4x multisampling cannot: the steps between a
+   bright lamp and a dark wall, and seams and highlights inside a surface, which flicker as the player
+   moves. It reads the bright picture squeezed below 1, and makes fine detail a little softer. It may
+   replace multisampling inside the level if a phone shows that this saves enough. The island needs the
+   samples for the soft edges of its leaves.
 5. **Reflections of the room:** a setting, off by default. *Done in 0.61.0-alpha, not timed on a phone.*
    Rust names the clear volume the player is in, and [`src/reflections.js`](../../src/reflections.js)
    draws it from its middle into a 128² cube map, one face a frame and only after something changed.
