@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.62.0-alpha
+
+- Edges are smoother. FXAA now follows the 4x multisampling, so bright lamps have no steps against dark walls, and seams, grilles and highlights flicker less as you move: 13% to 22% fewer flashing pixels in three slow camera moves, with the flashlight on or off. Fine detail gets a little softer ([how](docs/spec/concept.md#lighting)).
+- No phone has measured it. The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has new rows: **FXAA**, **FXAA and 4x multisampling**, and **Flashlight added**. Its row **4x multisampling** now shows the game with FXAA alone.
+- The page grows by 221 bytes to 95,065.
+
 ## 0.61.0-alpha
 
 - The picture looks more like film. Light too bright for it turns pale instead of staying pure cyan or red, the corners are a little darker, and fine grain hides the steps in dark gradients. With reduced motion the grain stands still.
