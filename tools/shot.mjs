@@ -221,7 +221,7 @@ if (process.argv.includes('--island')) {
       // Put them at gameplay [x, y], on the ground if no height follows, and look along yaw and pitch.
       globalThis.stand = async ([x, y, z], yaw, pitch) => {
         const cell = Math.round(x / l.ISLAND_STEP) + l.ISLAND_SIDE / 2 + (Math.round((y - l.exit) / l.ISLAND_STEP) + l.ISLAND_ROW) * l.ISLAND_SIDE;
-        for (const i of feet) memory.set([x, y, z ?? memory[H + cell * 4] + .8], i);
+        for (const i of feet) memory.set([x, y, z ?? memory[H + cell * 4] + 1.5], i);
         wasm.look(yaw - turned, nodded - pitch, performance.now());
         turned = yaw, nodded = pitch;
         await play(1500);
@@ -278,14 +278,22 @@ if (process.argv.includes('--island')) {
     await shot('island-*-open');
     await stand([0, exit + 2.5, 0], 0, -.05);
     await shot('island-*-sill');
+    await stand([-3, exit + 6], -.75, .4);
+    await shot('island-*-huasai');
     await stand([3, exit + 22.5], Math.PI + .1, .1);
     await shot('island-*-back');
+    await stand([120, 190], .5, 0);
+    await shot('island-*-jungle');
+    await stand([120, 190], .5, 1.2);
+    await shot('island-*-up');
     await stand([0, 197], .5, -.05);
     await shot('island-*-slope');
     await stand([-60, 247], 2.6, .05);
     await shot('island-*-inland');
-    await stand([0, 307], .9, 0);
+    await stand([2, exit + 332], .9, 0);
     await shot('island-*-beach');
+    await stand([2, exit + 318], 3.1, .3);
+    await shot('island-*-mountain');
   });
 }
 

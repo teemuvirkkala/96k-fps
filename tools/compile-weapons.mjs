@@ -6,6 +6,7 @@ import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {cues, cueRows} from '../src/sound-cues.js';
 import {tracks} from '../src/weapon-data.js';
 import {compile, MAX_VERTICES} from './wrc1.mjs';
+import {plantRows} from './plant-rows.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.
 export function anchors(weapons) {
@@ -47,6 +48,7 @@ export function compileWeapons(source = catalog(), compact = true) {
   const sounds = Object.entries(cues).map(([id, cue]) => cueRows(cue, id));
   const table = (name, rows) => `const ${name}: [[f32; ${rows[0].length}]; ${rows.length}] = [${rows.map(row => `[${row.map(float)}]`)}];\n`;
   return {
+    'plants.rs': plantRows(),
     'weapons.bin': bytes,
     'weapons.json': JSON.stringify(rows),
     'tracks.json': JSON.stringify(Object.values(tracks)),

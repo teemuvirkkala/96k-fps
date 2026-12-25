@@ -38,9 +38,9 @@ test('the player goes through the airlock and its lock out to the sea', () => {
   walk(1.5, 0, 0);
   assert.ok(f[layout.PLACE] == layout.PLACE_OPEN && f[layout.DOOR_HEIGHT] > 3);
   // Down to the water, round what stands in the way, and no further.
-  walk(200, .35, 1);
+  for (let i = 0; i < 24; i++) walk(8, i % 2 ? -.35 : .35, 1);
   const [, y, z] = feet(f);
-  assert.ok(y > EXIT + 150, `came to ${feet(f)}`);
+  assert.ok(y > EXIT + 300, `came to ${feet(f)}`);
   assert.ok(z < layout.ISLAND_SEA && z > layout.ISLAND_SEA - 1, `stands at ${z}`);
 });
 
@@ -76,11 +76,12 @@ test('the seed that starts the game picks the island and nothing else', () => {
     sealIn(e);
     return {
       level,
-      island: [hash(layout.PTR_ISLAND, layout.ISLAND_SIDE ** 2 * 16), hash(layout.PTR_ISLAND_CELLS, e.island_count(0) * 12), hash(layout.PTR_ISLAND_PLANTS, e.island_count(1) * 16)],
+      island: [hash(layout.PTR_ISLAND, layout.ISLAND_SIDE ** 2 * 16), hash(layout.PTR_ISLAND_COVER, layout.ISLAND_SIDE ** 2 * 2), hash(layout.PTR_ISLAND_PLANTS, e.island_count(0) * 16), hash(layout.PTR_MODELS, e.island_count(1) * 48)],
     };
   };
   const seven = game(7), eight = game(8);
   for (const k of [0, 1, 2]) assert.ok(seven.island[k] != eight.island[k]);
+  assert.ok(seven.island[3] == eight.island[3], 'the same plants grow on every island');
   assert.ok(seven.level == eight.level, 'the level inside stays as it is');
   // As the page passes it, from the address.
   assert.deepEqual(game('7'), seven);
@@ -91,5 +92,5 @@ test('the seed that starts the game picks the island and nothing else', () => {
 
 test('npm run island describes what the page draws', () => {
   const f = facts(grow(module, 42));
-  assert.ok(f['land ha'] > 40 && f['peak m'] > 80 && f.trees > 1000 && f.undergrowth > 5000, JSON.stringify(f));
+  assert.ok(f['land ha'] > 150 && f['peak m'] == 900 && f['under trees %'] > 60 && f.canopy > 10000 && f.emergent > 300 && f.palms > 5000, JSON.stringify(f));
 });

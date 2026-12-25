@@ -33,10 +33,10 @@ test('every program starts before the first one is waited for', (t) => {
   broken = programs.rooms[1];
   assert.throws(() => checkPrograms(gl, programs), (error) => error == 'log ' + broken);
   // The island's come one at a time: the rooms and the gun again in daylight,
-  // then its own four with a vertex and a fragment shader each.
+  // then its own eight with a vertex and a fragment shader each.
   const before = made;
   sources.length = 0;
   outdoorPrograms(gl).forEach((start, i) => assert.equal(start(), before + i + 1));
-  assert.deepEqual(['METAL true', 'METAL false', 'SKY true', 'SKY false', ...[0, 1, 2, 3].map((n) => 'PART ' + n)]
-      .map((s) => sources.filter((text) => text.includes(s)).length), [1, 1, 3, 0, 2, 2, 2, 2]);
+  assert.deepEqual(['METAL true', 'METAL false', 'SKY true', 'SKY false', ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => 'PART ' + n)]
+      .map((s) => sources.filter((text) => text.includes(s)).length), [1, 1, 3, 0, 2, 2, 2, 2, 2, 2, 2, 2]);
 });

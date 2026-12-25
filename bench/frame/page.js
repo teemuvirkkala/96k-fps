@@ -35,7 +35,7 @@ function hook(win, run, log) {
     current = held.get(program) ?? [];
     real.call(this, program);
   });
-  if (run.skip) wrap('drawArrays', function(real, args) {
+  if (run.skip) for (const name of ['drawArrays', 'drawArraysInstanced', 'drawElementsInstanced']) wrap(name, function(real, args) {
     if (!current.includes(run.skip) || run.offscreen && !target) real.apply(this, args);
     else log.skipped++;
   });

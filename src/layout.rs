@@ -69,9 +69,13 @@ pub const PTR_BLOCKS: usize = 10;
 pub const PTR_ENEMIES: usize = 11; // per drawn part: transform (12), first vertex, vertices, glow, heat
 pub const PTR_ENEMY_MESH: usize = 12;
 pub const PTR_ISLAND: usize = 13; // see src/island.rs
-pub const PTR_ISLAND_CELLS: usize = 14;
+pub const PTR_ISLAND_COVER: usize = 14;
 pub const PTR_ISLAND_PLANTS: usize = 15;
 pub const PTR_HACK: usize = 16; // see src/hack.rs
+pub const PTR_ISLAND_BLOCKS: usize = 17;
+pub const PTR_MODELS: usize = 18; // see src/plant.rs
+pub const PTR_MODEL_INDICES: usize = 19;
+pub const PTR_MODEL_TABLE: usize = 20;
 pub const VERTEX_STRIDE: usize = 9;
 pub const MAX_VERTICES: usize = 32768;
 pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them
@@ -88,16 +92,26 @@ pub const CONTACT_W: usize = 256;
 pub const CONTACT_H: usize = 512;
 
 // The island's grid (src/island.rs): vertices along a side, the first row in front of the exit, metres
-// between rows and between that row and the one behind it, and the sea's height over the exit's sill.
-pub const ISLAND_SIDE: usize = 256;
-pub const ISLAND_ROW: usize = 165;
-pub const ISLAND_STEP: f32 = 4.0;
+// between rows and between that row and the one behind it, the sea's height over the exit's sill, and the
+// mountain's over the sea. Plants are listed by blocks of this many cells along a side.
+pub const ISLAND_SIDE: usize = 512;
+pub const ISLAND_ROW: usize = 420;
+pub const ISLAND_STEP: f32 = 5.0;
 pub const ISLAND_SEAM: f32 = 0.1;
 pub const ISLAND_SEA: f32 = -26.0;
+pub const ISLAND_PEAK: f32 = 900.0;
+pub const ISLAND_BLOCK: usize = 16;
+// The models of its plants (src/plant.rs), and what a plant's number is per kind on top of its height.
+pub const MODEL_CORNERS: usize = 12288;
+pub const MODEL_INDICES: usize = 65536;
+pub const PLANT_KIND: f32 = 100.0;
 // Direction to the sun in render space.
-pub const SUN_X: f32 = -0.55;
-pub const SUN_Y: f32 = 0.42;
-pub const SUN_Z: f32 = -0.722;
+pub const SUN_X: f32 = -0.5;
+pub const SUN_Y: f32 = 0.74;
+pub const SUN_Z: f32 = 0.45;
+// How hard the wind presses, in Pa along render x and z: a breeze of 2 m/s. A storm can take its place.
+pub const WIND_X: f32 = 1.6;
+pub const WIND_Z: f32 = 1.9;
 
 // The camera's focal length over half the screen's short edge.
 pub const FOCAL: f32 = 1.43;

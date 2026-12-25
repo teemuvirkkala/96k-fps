@@ -91,8 +91,8 @@ lamp kills it, and so does a High Power or Launcher bolt anywhere. Heavy hits pu
   the crawler's sight.
 - **The airlock:** the lift at the end of the vault leads into a small room. It shuts behind you for
   good. The door ahead takes no damage and has [a lock](#the-lock).
-- **The island:** behind that door lies a jungle. You can walk to every beach and up the hills, but not up steep rock or into water deeper than your
-  waist. Trunks and rocks stop you, and leaves do not. Nothing lives there yet. Add `?seed=7` to the
+- **The island:** behind that door lies a jungle. You can walk to every beach and up the hills,
+  but not up steep rock or into water deeper than your waist. Trunks and rocks stop you, and leaves do not. Nothing lives there yet. Add `?seed=7` to the
   address for another island, with any number up to 4294967295.
 - **Speed boost:** 50% faster for 20 seconds. It stands in a hidden store off the tunnel.
 - **Health:** the blue cross at the end of the maintenance route restores 50 hit points, once. It

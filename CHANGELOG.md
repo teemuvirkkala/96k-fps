@@ -2,6 +2,16 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.57.0-alpha
+
+- The island is new (#157). One mountain rises 900 m over the sea. The forest has four layers: emergent trees of 40 to 50 m, a canopy at 30 m that closes over most of the sky, palms and young trees under it, and ferns and herbs on the floor. Sun comes through in flecks, leaves let light through, and the weapon is shaded where you stand.
+- The huasai is the first real species, in three versions to choose from: `huasai-solitary`, `huasai-clump` and `huasai-palmito`. All three stand in the clearing by the door and grow in stands in the forest. Plants are recipes in `assets/plants/plants.json` ([fields](assets/plants/README.md)).
+- Limbs are rods on springs that hang under their own weight. The same springs say how a wind moves them, so a storm only has to change the wind.
+- Trees nearby are models and the rest are pictures of them ([ADR-0103](docs/adr/0103-trees-near-and-far.md)). Seen from the beach, the view at the mountain draws about 200,000 vertices of the island instead of 711,000. Under the canopy it draws about 575,000 instead of 310,000, because there was no canopy before. Each pixel does more work than before.
+- No phone has measured it. In software rendering, which does not predict a phone, a frame of the new island takes two to six times as long as the old one. The [frame test](https://teemuvirkkala.github.io/96k-fps/bench/?island) now times both places and each part of the island.
+- The island takes about 5 seconds to grow behind the airlock's lock.
+- The page grows by 11,679 bytes to 93,174.
+
 ## 0.56.0-alpha
 
 - An airlock stands between the level and the island. The lift at the end of the vault leads into a small room and locks behind you. The way out has a lock to hack: take nodes from the port to the core before a trace gets back to you ([how to play](docs/playing.md#the-lock)). The weapon buttons of a touch screen are hidden meanwhile.

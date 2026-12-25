@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '82656ef03ff010eec36a1e94a9787385fedf292b6ad0766b801727c225ecee69';
+const GOLDEN = 'c7dd358c50b5fa82f9007d69ed1e3a13b8b1cb3a09c8354a25c1e4168d226f34';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '840d1885cc776451892d2f10417b2fc3503af83d2dcdb1915051d951a225dca2',
+  256: 'd8eb82d2d193749944eb0098ad8da0ea2325d11f46779ca868b9bf6896991207',
   512: GOLDEN,
-  1024: '83a1ed36cdde2b5d290d4ad19715f802cf1df9c94a5b493e84f28c1c1799358d',
+  1024: '970914bd4b2ef3e82ae022a683301e782b2097c833f6bbf4b2432cae2a05d516',
 };
 
 const contentHash = (e, nv, side) => {
@@ -208,9 +208,12 @@ const contentHash = (e, nv, side) => {
   // The island outside (#157), which grows once the player is shut in the airlock.
   sealIn(e);
   return hash
-      .update(mem.subarray(e.ptr(13), e.ptr(13) + 256 * 256 * 4 * 4))
-      .update(mem.subarray(e.ptr(14), e.ptr(14) + e.island_count(0) * 6 * 2))
-      .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(1) * 4 * 4))
+      .update(mem.subarray(e.ptr(13), e.ptr(13) + 512 * 512 * 4 * 4))
+      .update(mem.subarray(e.ptr(14), e.ptr(14) + 512 * 512 * 2))
+      .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(0) * 4 * 4))
+      .update(mem.subarray(e.ptr(17), e.ptr(17) + (2 * 32 * 32 + 1) * 2))
+      .update(mem.subarray(e.ptr(18), e.ptr(18) + e.island_count(1) * 12 * 4)) // the plants' models
+      .update(mem.subarray(e.ptr(19), e.ptr(19) + e.island_count(2) * 2))
       .digest('hex');
 };
 
@@ -505,7 +508,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
         gunDraws++;
       } else if (first > 0 && count > 3) dissolves++;
     },
-    drawElements: () => islandDraws++,
+    drawElementsInstanced: () => islandDraws++,
+    drawArraysInstanced: () => islandDraws++,
     uniform1f(name, value) {
       if (name === 'W' && value < 0) steam++;
       if (name === 'T') morph = value;

@@ -29,7 +29,7 @@ export function sealIn(e) {
   const F = new Float32Array(e.memory.buffer, e.ptr(PTR_FRAME));
   place(e, [0, AIRLOCK, 0]);
   for (let i = 0; F[PLACE] < PLACE_GROWN; i++) {
-    if (i == 200) throw new Error('the island does not grow');
+    if (i == 400) throw new Error('the island does not grow');
     e.step(.05, 0, 0, 0);
   }
 }

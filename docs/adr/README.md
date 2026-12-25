@@ -104,6 +104,7 @@
 | [ADR-0100](0100-wall-relief-from-rows.md) | Build the wall relief from ordinary rows | Accepted; not checked on a real phone |
 | [ADR-0101](0101-struck-sounds.md) | Make struck sounds from decaying tones at 32 kHz | Accepted; not timed on a phone |
 | [ADR-0102](0102-places-behind-airlocks.md) | Swap places behind the doors of an airlock | Accepted; not timed on a phone |
+| [ADR-0103](0103-trees-near-and-far.md) | Draw trees as models nearby and as pictures from afar | Accepted; not timed on a phone |
 
 ## Rules
 

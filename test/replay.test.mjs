@@ -599,8 +599,8 @@ test('airlock: the island, the lock and the door come at the same tick at any fr
     if (node >= 0) say('hack_node', node);
     w.draw(w.now + 20);
   }
-  const solved = script.at(-1).at(-1) + 1500, shown = Math.max(solved, 5000) + 500.5;
-  const {log} = sameGame([...script, ['island_shown', shown]], [tick(1), 2000, 4000, 4600, shown - 1, shown + 200, shown + 1000], AT_LOCK);
+  const solved = script.at(-1).at(-1) + 1500, shown = Math.max(solved, 5600) + 500.5;
+  const {log} = sameGame([...script, ['island_shown', shown]], [tick(1), 2000, 4000, 5400, shown - 1, shown + 200, shown + 1000], AT_LOCK);
   assert.deepEqual(log.map((f) => f.place), [PLACE_SEALED, PLACE_SEALED, PLACE_SEALED, PLACE_GROWN, PLACE_GROWN, PLACE_OPEN, PLACE_OPEN]);
   assert.ok(log.every((f) => f.vertices < 4000), 'the level is gone at once');
   assert.ok(log.some((f) => f.lock & HACK_TOOK) && log.some((f) => f.lock & HACK_SOLVED) && log[1].net.length, 'the moves count');
