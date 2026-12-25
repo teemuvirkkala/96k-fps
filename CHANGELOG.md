@@ -2,6 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.63.0-alpha
+
+- The music no longer repeats every 12 seconds. The game writes it as you play, from a scale, chords and a rhythm: 48 seconds of form inside the facility, whose melody changes each time it comes back ([ADR-0105](docs/adr/0105-music-from-styles.md)).
+- The island has music of its own, in another scale and slower. It starts at the next bar when the outer door opens.
+- The music follows the danger. A pulse joins in while the shield is down or your health is low, and a faster one when the crawler hunts you or something hits you. It calms down in two steps of eight seconds.
+- After a pause the music comes back about a second later and goes on where it was, instead of from its beginning.
+- Styles are recipes in [assets/music](assets/music/README.md), and `npm run music` writes them to WAV files. Nobody has listened to the shipped seeds for long yet, and no phone has timed them.
+- The page grows by 885 bytes to 95,950.
+
 ## 0.62.0-alpha
 
 - Edges are smoother. FXAA now follows the 4x multisampling, so bright lamps have no steps against dark walls, and seams, grilles and highlights flicker less as you move: 13% to 22% fewer flashing pixels in three slow camera moves, with the flashlight on or off. Fine detail gets a little softer ([how](docs/spec/concept.md#lighting)).

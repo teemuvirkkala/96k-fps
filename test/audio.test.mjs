@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createAudio} from '../src/audio.js';
 import {cues} from '../src/sound-cues.js';
 import {compile, createSynth, spectrum} from '../tools/fit/sound.mjs';
-import {drive} from './frame.mjs';
+import {join} from '../tools/music.mjs';
+import {drive, frameOf, layout} from './frame.mjs';
 
 const wasm = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 const instance = () => drive(new WebAssembly.Instance(wasm).exports);
@@ -60,7 +61,7 @@ test('sound effects play at the rate of the synth and the music at its own', t =
     createBuffer(_, n, rate) { rates.push(rate); return {copyToChannel() {}}; }
   };
   audio.unlock();
-  assert.deepEqual(rates, [...Object.keys(cues).map(() => 32000), 16000]);
+  assert.deepEqual(rates, [...Object.keys(cues).map(() => 32000), 16000, 16000]);
 });
 
 test('the cues that the page plays by number keep their places', () => {
@@ -105,7 +106,7 @@ test('accepted edges play once, fade on interruption and cap overlap', t => {
   }
   assert.equal(starts.length, 25);
   assert.equal(peak, 4);
-  assert.equal(copies, e.cue_count() + 1, 'every cue and the music loop');
+  assert.equal(copies, e.cue_count(), 'every cue once');
   audio.toggle(); frame(8000); edge(1,8001); frame(8001); audio.toggle();
   assert.equal(starts.length, 25);
 });
@@ -146,77 +147,181 @@ test('unavailable or blocked audio drops cues', t => {
   assert.equal(sources, 0);
 });
 
-test('music repeats deterministically with a continuous seam and headroom', () => {
+// A frame's PLACE and INTENSITY are what the music follows.
+const hear = (e, place, intensity) => Object.assign(frameOf(e), {[layout.PLACE]: place, [layout.INTENSITY]: intensity});
+const bars = (e, from, count) => join((bar, step) => {
+  const at = e.music(from + bar, step);
+  return new Float32Array(e.memory.buffer, at, e.music_len());
+}, count);
+const loudest = data => data.reduce((peak, v) => Math.max(peak, Math.abs(v)), 0);
+
+test('the same bars have the same samples, in range and without a click', () => {
   const e = instance();
-  const loop = () => new Float32Array(e.memory.buffer, e.synth(e.cue_count()), e.cue_len(e.cue_count())).slice();
-  const x = loop();
-  assert.equal(x.length, 12 * 16000);
-  assert.ok(x.every(v => Number.isFinite(v) && Math.abs(v) < .3));
-  assert.ok(x.some(v => Math.abs(v) > .1));
-  assert.ok(Math.abs(x[0] - x.at(-1)) < .005);
-  assert.ok(Math.abs(x[1] - 2*x[0] + x.at(-1)) < .001);
-  e.synth(2);
-  assert.deepEqual(loop(), x);
+  for (const [place, rate] of [[layout.PLACE_LEVEL, 3000], [layout.PLACE_OPEN, 3750]]) {
+    hear(e, place, 2);
+    const data = bars(e, 0, 16);
+    assert.equal(e.music_len(), rate);
+    assert.equal(data.length, (16 * 16 + 1) * rate);
+    assert.ok(data.every(Number.isFinite) && loudest(data) < .4 && loudest(data) > .1, `${loudest(data)}`);
+    assert.ok(data[0] === 0 && Math.abs(data.at(-1)) < 1e-3);
+    // A click is a jump: none is as high as a fifth of the loudest sample.
+    assert.ok(data.every((v, i) => !i || Math.abs(v - data[i - 1]) < .08));
+    e.synth(2);
+    hear(e, place, 2);
+    assert.deepEqual(bars(e, 0, 16), data);
+    hear(e, place, 0);
+    assert.notDeepEqual(bars(e, 0, 16), data);
+  }
 });
 
-test('one loop survives shot bursts, fades on pause and waits for unlock', t => {
-  const audio = createAudio(instance()), nodes = [];
-  let context;
+test('a bar keeps the style and the intensity that it began with', () => {
+  const e = instance(), alone = (place, intensity) => (hear(e, place, intensity), bars(e, 4, 1));
+  const calm = alone(layout.PLACE_LEVEL, 0), tense = alone(layout.PLACE_LEVEL, 2), shore = alone(layout.PLACE_OPEN, 0);
+  assert.equal(shore.length, 17 * 3750);
+  // The airlock still sounds like the inside.
+  for (const place of [layout.PLACE_SEALED, layout.PLACE_GROWN]) assert.deepEqual(alone(place, 0), calm);
+  hear(e, layout.PLACE_LEVEL, 0);
+  let made = 0;
+  const changed = join((bar, step) => {
+    if (made++ == 5) hear(e, layout.PLACE_OPEN, 2);
+    const at = e.music(4, step);
+    return new Float32Array(e.memory.buffer, at, e.music_len());
+  }, 1);
+  assert.deepEqual(changed, calm);
+  assert.notDeepEqual(tense, calm);
+});
+
+// An audio clock that the test moves, and every bar of music that was put on it.
+function clock(t) {
+  const played = [], sources = [];
+  const world = {played, sources, copies: 0, context: null};
   t.after(() => { delete globalThis.AudioContext; delete globalThis.document; });
   globalThis.document = {hasFocus: () => true};
   globalThis.AudioContext = class {
-    constructor() { context = this; }
-    state = 'suspended';
+    constructor() { world.context = this; }
+    state = 'running';
     currentTime = 0;
     resume() { return Promise.resolve(); }
-    createBuffer() { return {copyToChannel() {}}; }
+    createBuffer(_, n, rate) {
+      const data = new Float32Array(n);
+      return {n, rate, data, copyToChannel: (from, _, at = 0) => { data.set(from, at); world.copies++; }};
+    }
     createGain() {
       return {connect() {}, gain: {setValueAtTime() {}, linearRampToValueAtTime() {}}};
     }
     createBufferSource() {
       return {
         connect(g) { return g; },
-        start() { nodes.push(this); },
+        start(at, offset, length) {
+          sources.push(this);
+          if (this.buffer.rate != MUSIC_RATE) return;
+          assert.ok(at > world.context.currentTime && offset === 0 && !this.loop);
+          // Nothing may still play from this buffer when it was filled again.
+          assert.ok(played.every(p => p.buffer != this.buffer || p.at + p.length < world.context.currentTime || p.source.stopped));
+          played.push({at, length, buffer: this.buffer, source: this, data: this.buffer.data.slice(0, Math.round(length * MUSIC_RATE))});
+        },
         stop(at) { this.stopped = true; if (!at) this.onended(); },
       };
     }
   };
+  return world;
+}
+
+test('bars follow each other on the audio clock without gaps, a slice per frame', t => {
+  const e = instance(), audio = createAudio(e), world = clock(t), {played} = world;
   audio.unlock();
+  let most = 0;
+  const run = (seconds, fps) => {
+    for (let i = 0; i < seconds * fps; i++) {
+      const before = world.copies;
+      audio.frame(0);
+      most = Math.max(most, world.copies - before);
+      world.context.currentTime += 1 / fps;
+    }
+  };
+  run(30, 60);
+  assert.equal(most, 1, 'at most one sixteenth in a frame');
+  // A frame of half a second, a slow device, then a fast one.
+  world.context.currentTime += .5;
+  run(20, 8);
+  run(20, 120);
+  assert.ok(played.length >= 22, `${played.length} bars`);
+  // Heard together they are the bars of one long piece, to the sample.
+  const from = played[0].at, whole = new Float32Array((played.length * 16 + 1) * 3000);
+  for (const [i, {at, length, data}] of played.entries()) {
+    const start = (at - from) * MUSIC_RATE;
+    assert.ok(Math.abs(start - i * 16 * 3000) < 1e-3, `bar ${i} starts at ${start}`);
+    assert.equal(length * MUSIC_RATE, 17 * 3000);
+    data.forEach((v, k) => { whole[i * 16 * 3000 + k] += v; });
+  }
+  assert.deepEqual(whole, bars(e, 0, played.length));
+});
+
+test('going out to the island and back changes the style at a bar', t => {
+  const e = instance(), audio = createAudio(e), world = clock(t), {played} = world;
+  audio.unlock();
+  const until = seconds => { for (; world.context.currentTime < seconds; world.context.currentTime += 1 / 60) audio.frame(0); };
+  until(10);
+  hear(e, layout.PLACE_OPEN, 0);
+  until(30);
+  hear(e, layout.PLACE_LEVEL, 0);
+  until(45);
+  const lengths = played.map(p => Math.round(p.length * MUSIC_RATE / 17));
+  assert.match(lengths.join(' '), /^(3000 )+(3750 )+(3000 ?)+$/);
+  // Each bar starts sixteen sixteenths after the one before it, whatever its style.
+  for (let i = 1; i < played.length; i++) assert.ok(Math.abs(played[i].at - played[i - 1].at - lengths[i - 1] / 1000) < 1e-6);
+  // The change is heard within two bars.
+  assert.ok(played.find(p => p.length > 3.5).at < 10 + 2 * 3);
+});
+
+test('music survives shot bursts, stops on pause and waits for unlock', t => {
+  const e = instance(), audio = createAudio(e), world = clock(t), {played, sources} = world;
+  const until = seconds => { for (; world.context.currentTime < seconds; world.context.currentTime += 1 / 60) audio.frame(0); };
   audio.frame(0);
-  assert.equal(nodes.length, 0);
-  context.state = 'running';
-  for (const y of [0,1,2,3,3,2,1,0]) audio.frame(y);
-  assert.equal(nodes.length, 3);
-  assert.notEqual(nodes[1].buffer, nodes[2].buffer);
+  audio.unlock();
+  world.context.state = 'suspended';
+  audio.frame(0);
+  assert.equal(sources.length, 0);
+  world.context.state = 'running';
+  until(10);
+  const live = () => played.filter(p => !p.source.stopped);
+  const before = played.length;
+  assert.ok(before > 2);
+  // The lift going up and down is two cues.
+  for (const y of [1, 2, 3, 3, 2, 1, 0]) audio.frame(y);
+  assert.equal(sources.length - played.length, 2);
   for (let i = 0; i < 20; i++) audio.shot(i % 2 ? 2 : 0);
-  assert.equal(nodes.filter(n => !n.stopped).length, 5);
-  assert.ok(nodes[0].loop && !nodes[0].stopped);
+  assert.equal(live().length, played.length, 'no shot cuts the music off');
   // Low health breathes beside the music and the voices; the lift jumping back
   // at a restart is silent.
+  const count = sources.length;
   audio.frame(0, true);
   audio.frame(3, true, true);
-  assert.equal(nodes.length, 24);
-  assert.ok(nodes[23].loop && !nodes[23].stopped);
+  assert.equal(sources.length, count + 1);
+  const breath = sources.at(-1);
+  assert.ok(breath.loop && !breath.stopped);
   audio.frame(3);
-  assert.ok(nodes[23].stopped && !nodes[0].stopped);
-  nodes.pop();
+  assert.ok(breath.stopped);
   audio.frame(0, false, true);
-  audio.trigger(8);
-  assert.ok(nodes.every(n => n.stopped));
-  audio.unlock();
-  audio.frame(0);
-  assert.equal(nodes.length, 23);
-  nodes[0].onended();
-  audio.frame(0);
-  assert.ok(nodes[23].loop);
-  audio.toggle();
-  nodes[23].onended();
-  audio.frame(0);
-  assert.equal(nodes.length, 24);
-  audio.toggle();
-  audio.frame(0);
-  assert.ok(nodes[24].loop);
-  context.state = 'suspended';
-  context.onstatechange();
-  assert.ok(nodes[24].stopped);
+  // Pause, mute and a suspended context silence what plays and what is still to come.
+  const quiet = (name, stop, resume) => {
+    until(world.context.currentTime + 7);
+    const now = world.context.currentTime, playing = played.filter(p => p.at + p.length > now);
+    assert.ok(playing.length && playing.every(p => !p.source.stopped), name);
+    stop();
+    assert.ok(playing.every(p => p.source.stopped), name);
+    // Ended, as the browser reports it later.
+    playing.forEach(p => p.source.onended());
+    const count = played.length;
+    resume(() => { until(world.context.currentTime + 5); assert.equal(played.length, count, name); });
+    until(world.context.currentTime + 2);
+    assert.ok(played.length > count, name + ', then resumed');
+    assert.ok(played[count].at > now);
+  };
+  quiet('pause', () => audio.trigger(EVENT_RESET), () => audio.unlock());
+  quiet('mute', () => audio.toggle(), still => { still(); audio.toggle(); });
+  quiet('suspended', () => { world.context.state = 'suspended'; world.context.onstatechange(); },
+    still => { still(); world.context.state = 'running'; });
+  quiet('without focus', () => { audio.trigger(EVENT_RESET); document.hasFocus = () => false; },
+    still => { still(); document.hasFocus = () => true; });
 });

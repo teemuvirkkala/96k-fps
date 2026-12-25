@@ -1,0 +1,5 @@
+{"version":1,"id":"shore","area":"island","bpm":64,"root":65,"seed":511,
+ "scale":[0,2,4,7,9],"chords":[0,3,1,4],"form":"aABA",
+ "bass":{"hits":3,"steps":16,"turn":0},
+ "pulse":{"hits":3,"steps":8,"turn":0},
+ "lead":{"motif":5,"density":60,"octave":2}}

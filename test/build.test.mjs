@@ -69,7 +69,7 @@ test('shared layout constants fold into production JS without runtime metadata',
   for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'ENEMY_PARTS', 'CLIP_STRIDE', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,239\)/); // 167, plus a second clip box for six lights
+  assert.match(js, /new Float32Array\([^;]+,240\)/); // 168, plus a second clip box for six lights
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 

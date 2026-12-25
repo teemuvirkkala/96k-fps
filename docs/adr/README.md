@@ -27,7 +27,7 @@
 | [ADR-0023](0023-weapon-recipes.md) | Sample weapon tracks and synthesize finite cues | Accepted |
 | [ADR-0024](0024-extrusions.md) | Specialize profile extrusions and box bevels | Superseded by ADR-0085 |
 | [ADR-0025](0025-asset-size.md) | Measure adjacent packed pages for recipe changes | Accepted |
-| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted; effects amended by ADR-0101 |
+| [ADR-0026](0026-audio.md) | Render a bounded score and lift cues in Wasm | Accepted; effects amended by ADR-0101, music by ADR-0105 |
 | [ADR-0027](0027-nested-prefabs.md) | Resolve decorative prefab references on the host | Superseded by ADR-0085 |
 | [ADR-0028](0028-assembly-parameters.md) | Resolve typed assembly parameters at build time | Superseded by ADR-0085 |
 | [ADR-0029](0029-surface-details.md) | Place decorative clamps along local rails | Superseded by ADR-0085 |
@@ -106,6 +106,7 @@
 | [ADR-0102](0102-places-behind-airlocks.md) | Swap places behind the doors of an airlock | Accepted; not timed on a phone |
 | [ADR-0103](0103-trees-near-and-far.md) | Draw trees as models nearby and as pictures from afar | Accepted; not timed on a phone |
 | [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
+| [ADR-0105](0105-music-from-styles.md) | Write the music from styles, a bar at a time | Accepted; not timed on a phone |
 
 ## Rules
 

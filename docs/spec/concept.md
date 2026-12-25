@@ -232,6 +232,9 @@ Keep editor metadata, validation tools and benchmark fixtures outside the page. 
 static assets at load or rebuild. Sample motion and play synthesized cues,
 each a sum of [layers](../../assets/sounds/README.md), on game events. Struck sounds are decaying
 tones and noise ([ADR-0101](../adr/0101-struck-sounds.md)).
+The music is written while it plays: Rust makes each bar's notes from a
+[style](../../assets/music/README.md), the place and the danger, and the page only puts the bars on the
+audio clock ([ADR-0105](../adr/0105-music-from-styles.md)).
 
 #### Mesh blueprint
 
@@ -662,7 +665,7 @@ Next, roughly in order of effect:
 ### The island
 
 An airlock at the end of the first level opens onto a jungle island (#157) with one great mountain,
-beaches and a sea, all from one seed. It has no goal, enemies or sounds of its own yet.
+beaches and a sea, all from one seed. It has its own music, but no goal, enemies or sound effects yet.
 
 - **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
   cannot disagree. `src/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and
