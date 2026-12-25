@@ -87,7 +87,7 @@ function browser(t, w = instance()) {
   });
   const canvas = element();
   const env = {
-    window: {}, performance: {now: () => time}, localStorage: {}, navigator: {maxTouchPoints: 0}, innerWidth: 1280,
+    window: {}, performance: {now: () => time}, localStorage: {}, navigator: {maxTouchPoints: 0}, innerWidth: 1280, devicePixelRatio: 1,
     document: {createElement: element, body: {append() {}}, fullscreenElement: canvas, pointerLockElement: canvas, exitPointerLock() {}},
   };
   for (const [key, value] of Object.entries(env)) {

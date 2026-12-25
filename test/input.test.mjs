@@ -20,7 +20,7 @@ function setup(t, engine, storage, page = {}) {
   });
   const canvas = element();
   const env = {
-    window: page, performance: {now: () => time}, localStorage: {trigger: "[false,false]", ...storage}, navigator: {maxTouchPoints: 2}, innerWidth: 800,
+    window: page, performance: {now: () => time}, localStorage: {trigger: "[false,false]", ...storage}, navigator: {maxTouchPoints: 2}, innerWidth: 800, devicePixelRatio: 3,
     document: {createElement: element, body: {append: (...nodes) => elements.push(...nodes)},
       fullscreenElement: canvas, pointerLockElement: null},
   };
@@ -249,6 +249,7 @@ test('Show FPS and Show HUD apply at once, persist, and the hidden pause button 
   const {input, fields, stats, button} = setup(t);
   assert.ok(!fields['#fps'].checked, 'the FPS counter starts off');
   assert.equal(fields['#hud'].checked, true, 'the HUD starts on');
+  assert.ok(!input.full, 'full resolution starts off');
   assert.deepEqual(stats.map(Boolean), [false]);
   assert.equal(document.body.className, '');
   fields['#fps'].checked = true;
@@ -258,7 +259,11 @@ test('Show FPS and Show HUD apply at once, persist, and the hidden pause button 
   assert.deepEqual(stats.slice(-1), [true]);
   assert.equal(input.hud, false, 'drawGun skips the crosshair');
   assert.equal(document.body.className, 'nohud');
-  assert.equal(localStorage.view, '[true,false]');
+  assert.equal(input.full, fields['#full'].checked, 'the other options leave the resolution alone');
+  fields['#full'].checked = true;
+  fields['#full'].onchange();
+  assert.equal(input.full, true);
+  assert.equal(localStorage.view, '[true,false,true]');
   // CSS only fades the pause bar under .nohud: the button keeps its handler.
   button('II').onclick();
   assert.ok(input.paused, 'the transparent pause button opens the menu');
@@ -271,6 +276,9 @@ test('saved view options load; a short or malformed value keeps the HUD on', t =
   let {input, fields, stats} = setup(t, undefined, {view: '[true]'});
   assert.ok(input.hud && fields['#hud'].checked && fields['#fps'].checked);
   assert.deepEqual(stats, [true]);
+  assert.equal(input.full, false, 'a value saved before 0.59.0 keeps the default resolution');
+  ({input} = setup(t, undefined, {view: '[false,true,true]'}));
+  assert.equal(input.full, true);
   ({input, stats} = setup(t, undefined, {view: '{'}));
   assert.ok(input.hud && !stats[0]);
   assert.equal(document.body.className, '');

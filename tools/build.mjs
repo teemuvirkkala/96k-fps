@@ -188,9 +188,11 @@ const payload = deflateRawSync(raw, {level: 9, memLevel: 9, strategy: constants.
 
 // 5. Page. The payload must be the very last bytes of the file.
 const boot = `fetch('').then(r=>r.arrayBuffer()).then(b=>(Z=b.byteLength,new Response(new Blob([b.slice(-${payload.length})]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())).then(b=>{b=new Uint8Array(b);let n=b[0]|b[1]<<8|b[2]<<16;Function('W',new TextDecoder().decode(b.subarray(3,3+n)))(b.subarray(3+n))}).catch(e=>h.textContent=e)`;
-const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">' +
+// viewport-fit=cover draws beside a display cutout too. Text and buttons keep clear of it
+// with safe-area-inset, here and in src/input.js.
+const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
-  '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#d{right:0}</style>' +
+  '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +
   `<canvas></canvas><div id=h>loading</div><a id=d href="" download=96k-fps.html></a>` +
   `<script>${boot}</script><plaintext style=display:none>`;
 const html = Buffer.concat([Buffer.from(head), payload]);
