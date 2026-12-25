@@ -8,9 +8,10 @@ version and the `wasm32-unknown-unknown` target pinned in `rust-toolchain.toml`.
 ```sh
 npm install
 npm run build      # writes dist/index.html and prints its size
-npm test           # builds, then runs every test
+npm run build:core # writes dist/core/index.html, the core page
+npm test           # builds both, then runs every test
 npm run test:rust  # only the Rust unit tests
-npm run test:page  # builds, then runs the other tests; CI runs both parts at once
+npm run test:page  # builds both, then runs the other tests; CI runs both parts at once
 npm run serve      # serves dist/ on port 8000
 ```
 
@@ -21,6 +22,8 @@ npm run serve      # serves dist/ on port 8000
 - `node tools/build.mjs --debug` keeps the JS readable.
 - `BREACH=1 npm run build` builds a small test map with a reinforced door instead of the level.
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
+- `CORE=1 npm run build` is `npm run build:core`: [one room without the game](spec/concept.md#the-core-page).
+  It writes to `dist/core/` and `target/core/`, so the build of the game stays as it is.
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
@@ -29,7 +32,7 @@ npm run serve      # serves dist/ on port 8000
   shows what a change did to the level, and [`npm run compare-weapons`](#compare-the-weapons) what it
   did to the weapons.
 
-CI runs the tests and the first three browser checks below on every pull request. `main` is
+CI runs the tests and the first four browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
 
 The version is in `package.json` and shown in the page title. Versions follow
@@ -50,6 +53,7 @@ build, so run `npm run build` first.
 | Command | What it does |
 |---|---|
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
+| `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
@@ -403,6 +407,8 @@ src/splitrail.js       host: builds the parts of the base gun
 src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode
 src/game.js            start-up, frame loop and calls into Wasm
+src/core.js            the same for the core page
+src/walk.js            movement, look and pause controls of the core page
 src/input.js           keyboard, pointer, touch, pause and firing controls
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers

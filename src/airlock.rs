@@ -20,7 +20,7 @@ impl State {
     /// still in the game.
     pub(super) fn loaded(&self, y: i32) -> bool {
         // The inner door's own wall reaches this far south of it.
-        self.place == PLACE_LEVEL || y >= LOCK as i32 - 40
+        !GAME || self.place == PLACE_LEVEL || y >= LOCK as i32 - 40
     }
 
     /// The materials of a lift part at `y`: a locked door does not move, and its
@@ -79,7 +79,7 @@ impl State {
 }
 
 /// The page can draw the island.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn island_shown(at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -87,7 +87,7 @@ pub extern "C" fn island_shown(at: f64) {
 }
 
 /// The player picks node `i` of the lock and acts on it, at `at`.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn hack_node(i: usize, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.

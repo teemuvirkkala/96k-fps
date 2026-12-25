@@ -25,6 +25,9 @@ const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over 
 // then its boosts.
 pub(super) const LIFT: usize = LIGHT + BREAKABLE;
 pub(super) const FIXED_DOOR: usize = LIFT + 1;
+/// Whether the level has its lift and its door. Without them it has no
+/// pickups either (rooms.rs).
+pub(super) const LIFTED: bool = TARGETS > LIFT;
 /// The lift doors: the baked room's and, with an island, the airlock's two.
 pub(super) const DOORS: usize = 1 + 2 * ISLAND as usize;
 pub(super) const LIFTS: [usize; 3] = [LIFT, FIXED_DOOR + 1, FIXED_DOOR + 2];
@@ -73,7 +76,7 @@ impl State {
         });
         // The map's pickups (#156), drawn where step() collects them: a green
         // box for a boost and a blue cross for health, three bars about one centre.
-        for id in 0..TARGETS {
+        for id in 0..TARGETS * GAME as usize {
             let e = self.entities[id];
             let here = e.state == 0 && self.loaded((e.at[1] * 100.) as i32);
             let mut bar = |a: f32, b: f32, c: f32, m: i32| {
@@ -239,7 +242,7 @@ impl structure::Sink for State {
         let intact = self.entities[target as usize].hp > 0;
         // The lift's solid follows its slab: frame() raises it with the door
         // before movement.
-        for i in 0..DOORS {
+        for i in 0..DOORS * LIFTED as usize {
             if target as usize == LIFTS[i] && intact {
                 self.collision.moving[i] = self.collision.nsolid;
             }
@@ -250,7 +253,7 @@ impl structure::Sink for State {
     fn end(&mut self, target: i8) {
         self.mesh.targets[target as usize] = (self.mesh.mark, self.mesh.nv);
         let c = &mut self.collision;
-        for i in 0..DOORS {
+        for i in 0..DOORS * LIFTED as usize {
             if c.moving[i] < c.nsolid {
                 c.lift[i] = c.solid[c.moving[i]];
             }

@@ -23,7 +23,7 @@ test('Rust names the room the player is in, in render axes', () => {
 });
 
 function setup(t) {
-  for (const [key, value] of Object.entries({DIAGNOSTICS: false, location: {hash: ''}, VS: '', FS: '', GV: '', GF: ''})) {
+  for (const [key, value] of Object.entries({FULL: true, DIAGNOSTICS: false, location: {hash: ''}, VS: '', FS: '', GV: '', GF: ''})) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);

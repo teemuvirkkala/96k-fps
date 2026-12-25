@@ -98,10 +98,12 @@ fn main() {
     let cache = build_cache::MapCache::new(&out, &weapons);
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
     // The map the page plays (#234). BREACH=1 builds the small test map with a
-    // reinforced door instead, and WALKER=1 the level with a walker (#215).
+    // reinforced door instead, WALKER=1 the level with a walker (#215) and CORE=1
+    // the core page's empty room (#339).
     println!("cargo:rerun-if-env-changed=BREACH");
     println!("cargo:rerun-if-env-changed=WALKER");
-    let chosen = [("BREACH", "breach"), ("WALKER", "walker")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
+    println!("cargo:rerun-if-env-changed=CORE");
+    let chosen = [("BREACH", "breach"), ("WALKER", "walker"), ("CORE", "core")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
     let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();

@@ -8,7 +8,7 @@ const CHECK: bool = cfg!(any(test, feature = "preview-api"));
 include!("wrc1.rs");
 const RECIPE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weapons.bin"));
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_generate(slot: usize) -> usize {
     // SAFETY: single-threaded, import-free Wasm, no live references to OUT.
     unsafe { generate(RECIPE, slot) }
@@ -19,7 +19,7 @@ pub(super) unsafe fn preview_generate(bytes: &[u8], slot: usize, omit: &[(usize,
     generate_with_omit(bytes, slot, omit)
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_ptr() -> *const f32 {
     (&raw const OUT).cast()
 }

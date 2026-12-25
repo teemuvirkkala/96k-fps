@@ -287,7 +287,7 @@ pub fn muzzle(slot: usize, aspect: f32, narrow: bool, scope: f32) -> (f32, f32) 
 
 /// Takes an EVENT_* kind and returns an ANSWER_* (src/layout.rs). An accepted
 /// shot has launched its bolt from the aim of this moment when this returns.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
     let now = advance_to(at);
     if down() {
@@ -309,7 +309,7 @@ pub extern "C" fn weapon_event(kind: usize, at: f64) -> usize {
     answer
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_select(slot: usize, at: f64) -> bool {
     let now = advance_to(at);
     // SAFETY: the single-threaded wasm instance serializes JS event calls.
@@ -317,20 +317,20 @@ pub extern "C" fn weapon_select(slot: usize, at: f64) -> bool {
 }
 
 /// Scope progress (field 0) or zoom (field 1) now, for drawing.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_scope(field: u32) -> f32 {
     let (w, now) = unsafe { (&*(&raw const WEAPON), (*(&raw const STATE)).clock.ms()) };
     if field == 0 { w.scope(now) } else { w.zoom(now) }
 }
 
 /// Bits 0..7 displayed count, 8..15 displayed capacity.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_hud() -> u32 {
     unsafe { (*(&raw const WEAPON)).hud() }
 }
 
 /// Whether the active mode allows accessory `bit` (see src/weapon-data.js).
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_accessory(bit: u32) -> bool {
     unsafe { (*(&raw const WEAPON)).accessories() >> bit & 1 != 0 }
 }
@@ -339,7 +339,7 @@ pub extern "C" fn weapon_accessory(bit: u32) -> bool {
 /// 6 uncharged energy, 7 uncharged speed in metres per second, 8 damage,
 /// 9 piercing, 10 charged damage, 11 charged piercing, 12 head damage and
 /// 13 accessory bits.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
     if slot >= SLOTS {
         return 0;

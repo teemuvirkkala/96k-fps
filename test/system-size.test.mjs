@@ -13,6 +13,12 @@ test('production system estimates reconcile with the page and spec', () => {
   assert.equal(report.bytes, statSync(new URL('../dist/index.html', import.meta.url)).size);
   assert.equal(report.remaining + report.bytes, 96 * 1024);
   assert.equal(report.systems.reduce((sum, s) => sum + s.bytes, 0), report.bytes);
+  // Whose the bytes are (#339): each part is in one of the three sums.
+  const {core, module, game} = report.owners;
+  assert.equal(core + module + game, report.bytes);
+  const sum = (...whose) => report.systems.flatMap(s => Object.entries(s.details))
+    .reduce((n, [part, size]) => n + (whose.includes(report.parts[part]) ? size : 0), 0);
+  assert.deepEqual([core, module, game], [sum('core'), sum('module'), sum('game', 'mixed')]);
   for (const row of report.systems) {
     assert.equal(Object.values(row.details).reduce((a, b) => a + b), row.bytes);
     assert(row.bytes > 0, row.name);
@@ -37,4 +43,14 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('weapon_update'), 'Gameplay');
   assert.equal(functionLabel('game5plantNtB2_6Models4tube'), 'Plant models');
   assert.equal(functionLabel('game6islandNtB2_6Island4grow'), 'Island');
+  assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_4game6encode6blocks'), 'Texture encoder');
+  assert.equal(functionLabel('_RNvCsgeXg5kaBmzg_4game10advance_to'), 'Start, tick and frame');
+});
+
+test('a Wasm function that no rule knows stops the report', () => {
+  for (const name of ['fresh_export', '_RNvNtCsgeXg5kaBmzg_4game7weather4rain', '_RNvCsgeXg5kaBmzg_4game4rain',
+    // A function of Rust's library, made for a module without a rule.
+    '_RINvMsm_NtCsaLlAxGApxxT_4core5arrayAjj3_3mapNCNvNtCsgeXg5kaBmzg_4game7weather4rain0lEBM_'])
+    assert.throws(() => functionLabel(name), new RegExp(`No rule for the Wasm function ${name}`));
+  assert.equal(functionLabel('_RNvMs0_NtCsaLlAxGApxxT_4core3numl10rem_euclid'), 'Simulation and shared code');
 });

@@ -81,6 +81,23 @@ The engine takes about two thirds; content takes the rest. With a compact graph 
 - 3–5 music tracks at 1–3 KB each
 - 20–40 hand-built rooms at 300–1,000 bytes each, **or** levels generated from a seed at almost no cost
 
+## The core page
+
+A second, small page shows what the game stands on: one plain room with four lamps, which you walk
+around with keys or touch. It has the loader, movement and collision, geometry, lamps and baked
+light, the materials with their encoder, and the renderer with the room, shadow and post shaders.
+Weapons, enemies, music, the island, menus and every rule of the game are left out of its Rust, JS
+and GLSL. It makes no sound, because nothing in the room does.
+
+It is there to measure. It shows what that core costs alone, and has a budget of its own in
+`tools/budget.mjs`, apart from the game's, so growth of the core shows even when the game shrinks
+([page size](../size.md#the-core-page)). Another game could start from it.
+
+`CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It is the same source
+with parts switched off: the Cargo feature `game` in Rust and the define `FULL` in JS, which the
+compilers fold away. The code itself is not split yet. `src/lib.rs` still does the work of both in
+the same functions, and the core still names the game behind those switches.
+
 ## Answer: how big a game?
 
 - **Hand-built levels:** a 30–60 minute single-player game with 6–10 distinct areas. That is
@@ -111,7 +128,8 @@ applies gameplay rules and writes the camera, lights and other render data into 
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
 `src/game.js` makes every gameplay call and `src/renderer.js` only reads that memory
-([ADR-0075](../adr/0075-split-page-module.md)). Values that two languages need are literals in
+([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/core.js`
+makes the calls. Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
 
 Rust keeps the one game clock ([ADR-0077](../adr/0077-game-clock.md)). Every input carries its

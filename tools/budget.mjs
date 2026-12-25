@@ -1,5 +1,7 @@
 // The page's size limit, and when to switch to the context-mixing packer (ADR-0062).
 export const BUDGET = 96 * 1024;
+// The core page's own limit (#339): its first measured size plus 1,024 bytes.
+export const CORE_BUDGET = 34407;
 export const PACKER_SHARE = .9;
 
 // A notice once the page reaches the share, otherwise null. It never fails the build.

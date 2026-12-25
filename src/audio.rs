@@ -10,7 +10,7 @@ use crate::{PI, sn, sqr};
 //   3 ring   0, brightness; its end Hz is the number of tones
 include!(concat!(env!("OUT_DIR"), "/cues.rs"));
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn cue_count() -> usize {
     CUES.len()
 }
@@ -19,7 +19,7 @@ pub extern "C" fn cue_count() -> usize {
 const LONGEST: usize = 6 * CUE_RATE;
 static mut PCM: [f32; LONGEST] = [0.; LONGEST];
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn cue_len(id: usize) -> usize {
     (CUES[id][0] * MS) as usize
 }
@@ -167,7 +167,7 @@ fn finish(out: &mut [f32], &[_, loudest, drive, echo, tail]: &[f32; 5]) {
     }
 }
 
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn synth(id: usize) -> *const f32 {
     // SAFETY: single-threaded, copied out before the next export call.
     let out = unsafe { &mut *(&raw mut PCM) };

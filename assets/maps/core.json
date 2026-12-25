@@ -1,0 +1,5 @@
+{
+  "version":1, "id":"core", "spawn":"room", "exit":"room", "seed":339, "loadout":[],
+  "rooms":[{"id":"room","template":"core-room","at":[0,0,0]}],
+  "connections":[]
+}

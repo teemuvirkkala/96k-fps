@@ -1,0 +1,4 @@
+{
+  "version":1,"id":"core-room","size":[1000,1600,620],"theme":"core-room","probes":false,"baked":true,
+  "shell":{"profile":"vault","spring":320,"flare":100,"strip":true}
+}

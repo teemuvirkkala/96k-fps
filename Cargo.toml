@@ -4,6 +4,10 @@ edition = "2024"
 publish = false
 
 [features]
+default = ["game"]
+# Weapons, enemies, music, the island, health and the rest of the game. The core
+# page (CORE=1, #339) is built without it.
+game = []
 diagnostics = []
 large-maps = ["diagnostics"]
 preview-api = []

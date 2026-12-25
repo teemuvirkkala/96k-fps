@@ -154,7 +154,7 @@ static mut BAR: (usize, u8) = (0, 0);
 
 /// Make sixteenth `step` of `bar`, from 0 to MUSIC_STEPS - 1 in this order. The bar
 /// keeps the style and the intensity that the frame had at its first one.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn music(bar: u32, step: usize) -> *const f32 {
     // SAFETY: single-threaded, copied out before the next export call.
     let (state, now, out) = unsafe { (&*(&raw const STATE), &mut *(&raw mut BAR), &mut *(&raw mut STEP)) };
@@ -167,7 +167,7 @@ pub extern "C" fn music(bar: u32, step: usize) -> *const f32 {
 }
 
 /// Samples in a sixteenth of the bar being made.
-#[unsafe(no_mangle)]
+#[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn music_len() -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     STYLES[unsafe { BAR.0 }].step as usize

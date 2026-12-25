@@ -3,12 +3,13 @@ import {boltRadius} from './bolt.js';
 import {loadIsland} from './island.js';
 import {createReflections} from './reflections.js';
 import {createPostPass, drawVisible, resolveScene} from './render.js';
-/* global ISLAND, DIAGNOSTICS */
+/* global FULL, ISLAND, DIAGNOSTICS */
 
 // Programs, textures, targets and passes. It reads Wasm memory M at the
 // addresses ptr gives, and the frame F that Rust wrote there; game.js makes
 // every call into gameplay. programs come from startPrograms, already checked.
 // n is the mesh's vertex count, side the maps' size, count what loadIsland takes.
+// Without FULL, on the core page, there are no effects, moving parts, shots or gun.
 export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage, count) {
   const {shadow: Q, post: O, bolt: plasma, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q'), qH = gl.getUniformLocation(Q, 'H');
   const still = (at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
@@ -37,8 +38,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   const uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
       uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
 
-  const pw = gl.getUniformLocation(plasma, 'W'), pv = gl.getUniformLocation(plasma, 'V'), pg = gl.getUniformLocation(plasma, 'G'),
-      pr = gl.getUniformLocation(plasma, 'R');
+  const pw = FULL && gl.getUniformLocation(plasma, 'W'), pv = FULL && gl.getUniformLocation(plasma, 'V'), pg = FULL && gl.getUniformLocation(plasma, 'G'),
+      pr = FULL && gl.getUniformLocation(plasma, 'R');
   const zV = gl.getUniformLocation(Z, 'V'), zH = gl.getUniformLocation(Z, 'H'), zK = gl.getUniformLocation(Z, 'K');
 
   const meshBuffer = gl.createBuffer();
@@ -52,14 +53,16 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   attributes();
   // What moves on its own (ADR-0090): the enemies' model, which never changes,
   // and Rust's rows of 16 floats, one per drawn part.
-  const parts = new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 17), model = gl.createVertexArray();
+  const parts = FULL && new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 17), model = FULL && gl.createVertexArray();
   gl.useProgram(Z);
   still(zK);
-  gl.bindVertexArray(model);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
-  attributes();
-  gl.bindVertexArray(null);
+  if (FULL) {
+    gl.bindVertexArray(model);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
+    attributes();
+    gl.bindVertexArray(null);
+  }
 
   // 8x anisotropic filtering on both arrays, or what the device allows. The
   // detail map gets trilinear filtering but no AF, and no mip bias anywhere:
@@ -194,7 +197,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       if (changes & WORLD_REBUILT) {
         if (n > MAX_VERTICES) throw new RangeError('mesh exceeds Wasm vertex capacity');
         gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), (n + effects.removed) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), (n + (FULL ? effects.removed : 0)) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
       }
       // A panel went dark or came back: Rust summed the bounce light again.
       if (changes & PROBES_CHANGED) {
@@ -245,8 +248,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.uniform1f(u.linear, hdr ? 1 : 0);
       });
       const level = () => gl.drawArrays(gl.TRIANGLES, 0, n);
-      if (mirror && hdr) reflect ??= createReflections(gl, fit, gun.fit);
-      const mirrored = reflect?.(F, mirror && hdr && !sealed, (view, eye) => {
+      if (FULL && mirror && hdr) reflect ??= createReflections(gl, fit, gun.fit);
+      const mirrored = FULL && reflect?.(F, mirror && hdr && !sealed, (view, eye) => {
         light(view, eye, 0, 0, false);
         both(level);
       });
@@ -256,21 +259,21 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       // The weapon takes the nearest hundredth of the depth range, so walls never
       // cut into it. Drawn first, it saves shading the room behind it.
-      if (!DIAGNOSTICS || globalThis.capture.weapon) {
+      if (FULL && (!DIAGNOSTICS || globalThis.capture.weapon)) {
         gl.depthRange(0, .01);
         gun.render(F, hdr ? 1 : 0, daylight ? outdoorGun : mirrored?.gun);
       }
       gl.depthRange(.01, 1);
       view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
-      const [jx, jy] = effects.jolt(now, reduced);
+      const [jx, jy] = FULL ? effects.jolt(now, reduced) : [0, 0];
       for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
       gl.useProgram(Z);
       gl.uniformMatrix4fv(zV, false, view);
       gl.uniform1f(zH, F[DOOR_HEIGHT]);
-      const flash = effects.flash(now), {age, at, glass} = effects;
+      const flash = FULL && effects.flash(now), {age, at, glass} = FULL && effects;
       light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, flash, lit);
       drawVisible(gl, Z, level, () => both(level));
-      both((u) => {
+      if (FULL) both((u) => {
         // Moving parts take the room's light and cast no shadow (ADR-0090). They
         // left with the level.
         gl.bindVertexArray(model);
@@ -290,7 +293,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         }
       });
       if (daylight) island(view, hdr);
-      if (projectiles.length || age < 1 || glass.length) {
+      if (FULL && (projectiles.length || age < 1 || glass.length)) {
         gl.useProgram(plasma);
         gl.uniformMatrix4fv(pv, false, view);
         const scale = FOCAL * Math.min(w, h) * zoom;
@@ -338,8 +341,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.activeTexture(gl.TEXTURE7);
         gl.generateMipmap(D);
         pass(targets[2], qw, qh, 7, 7, 0, 0, 3);
-        gl.uniform4f(uR, ...effects.ripple(now, reduced), F[DOWN]);
-        pass(null, w, h, 6, 8, ...gun.contact, DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
+        gl.uniform4f(uR, ...FULL ? effects.ripple(now, reduced) : [0, 0, 0], F[DOWN]);
+        pass(null, w, h, 6, 8, ...FULL ? gun.contact : [0, 0], DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
       }
     },
   };
