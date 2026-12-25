@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {plantRows, readPlants} from '../tools/plant-rows.mjs';
+import {picturesOf, plantRows, readPlants} from '../tools/plant-rows.mjs';
 
 const file = JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url)));
 const changed = (change) => { const copy = structuredClone(file); change(copy.plants, copy); return () => readPlants(copy); };
@@ -14,6 +14,18 @@ test('the plants come from the emergent layer down to the floor', () => {
   assert.match(rows, /EMERGENT: usize = 0;/);
   assert.match(rows, /PALMS: usize = 3;/);
   assert.equal(rows.match(/Species \{/g).length, plants.length);
+});
+
+test('a new palm gets a picture, up to what the atlas holds', () => {
+  const grown = (n) => changed((p) => { for (let i = 0; i < n; i++) p.splice(2, 0, {...p[2], id: `palm-${i}`}); });
+  assert.equal(picturesOf(readPlants(file)), 6);
+  assert.equal(picturesOf(grown(2)()), 8);
+  assert.throws(grown(3), /plants has 8 above the floor, must have at most 7/);
+});
+
+test('a layer holds the kinds that the island grows', () => {
+  assert.throws(changed((p) => { p.splice(1, 0, {...p[1], id: 'cecropia'}); }), /plants has 2 of the layer canopy, must have 1$/);
+  assert.throws(changed((p) => { p.pop(); }), /plants has 1 of the layer floor, must have 2$/);
 });
 
 test('a wrong recipe is refused with the place of the mistake', () => {

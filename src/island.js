@@ -1,5 +1,5 @@
 import {checkPrograms, outdoorPrograms} from './render.js';
-/* global EXIT_X, EXIT_Z, KINDS, FLOOR */
+/* global EXIT_X, EXIT_Z, KINDS, FLOOR, PICTURES */
 
 // Draws the island outside the exit from what src/island.rs and src/plant.rs grew.
 // The ground is patches of a grid of heights, coarser with distance. A tree is its
@@ -125,7 +125,9 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const afar = mesh(), farBuffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, farBuffer);
   gl.bufferData(gl.ARRAY_BUFFER, rows, gl.STATIC_DRAW);
-  const sizes = Float32Array.from({length: KINDS * 4}, (_, i) => table[(i >> 2) * 7 + [2, 3, 5, 6][i & 3]]);
+  // The trees come first and the rock last. What lies between grows only close by.
+  const pictured = (i) => i < FLOOR ? i : KINDS - 1;
+  const sizes = Float32Array.from({length: PICTURES * 4}, (_, i) => table[pictured(i >> 2) * 7 + [2, 3, 5, 6][i & 3]]);
   gl.useProgram(programs[4]);
   gl.uniform4fv(at[4].R, sizes);
 
@@ -137,20 +139,20 @@ export function* loadIsland(gl, M, ptr, F, count) {
   // Take a picture of each tree and rock from four heights.
   const depth = gl.createRenderbuffer(), pictures = [gl.SRGB8_ALPHA8, gl.RGBA8].map((format, i) => {
     const t = texture(18 + i, D, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texStorage2D(D, 5, format, 8 * PICTURE, 4 * PICTURE);
+    gl.texStorage2D(D, 5, format, PICTURES * PICTURE, 4 * PICTURE);
     return t;
   });
   target();
   pictures.forEach((t, i) => gl.framebufferTexture2D(FB, both[i], D, t, 0));
   gl.bindRenderbuffer(RB, depth);
-  gl.renderbufferStorage(RB, gl.DEPTH_COMPONENT16, 8 * PICTURE, 4 * PICTURE);
+  gl.renderbufferStorage(RB, gl.DEPTH_COMPONENT16, PICTURES * PICTURE, 4 * PICTURE);
   gl.framebufferRenderbuffer(FB, gl.DEPTH_ATTACHMENT, RB, depth);
   // Bare edges take the colour of leaves, not black.
   gl.clearColor(.03, .06, .015, 0);
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.clearColor(0, 0, 0, 0);
-  for (let kind = 0; kind < KINDS; kind++) {
-    if (kind >= FLOOR && kind < KINDS - 1) continue;
+  for (let i = 0; i < PICTURES; i++) {
+    const kind = pictured(i);
     target();
     gl.useProgram(programs[6]);
     gl.bindVertexArray(models);
@@ -158,7 +160,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     gl.vertexAttrib4f(0, 0, 0, 0, table[kind * 7 + 2]);
     gl.disable(gl.CULL_FACE);
     for (let up = 0; up < 4; up++) {
-      gl.viewport(kind * PICTURE, up * PICTURE, PICTURE, PICTURE);
+      gl.viewport(i * PICTURE, up * PICTURE, PICTURE, PICTURE);
       gl.uniform4f(at[6].E, 0, 0, 0, up / 2 - .25);
       model(6, kind, 1);
     }

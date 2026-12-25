@@ -15,6 +15,7 @@ recipes and shows the pictures before it edits a source file.
 | `list_parts` | The rows of a weapon by assembly, with path, operator, materials, centre and size. It can keep one assembly, one material or the rows that reach into a box |
 | `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given, and new [meshes](../assets/meshes/README.md) for it |
 | `preview_mesh` | A picture of a mesh recipe from an angle, the front or above, with its vertices and compiled bytes |
+| `preview_plant` | Pictures of [plants](../assets/plants/README.md) of the island from the side, as the player sees them, of the crown, the foot or from above, at any height and in any wind, with [changes](#small-changes) if given, and `before` for the file on disk next to them. The size of the models too |
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_level` | What differs between the [built level](development.md#compare-the-level) and the one of a git revision |
@@ -24,11 +25,12 @@ The server needs Node and rustup but no `npm install`: the two comparisons bring
 they need. The first preview builds the generators, and so does the first one after a change to the
 Rust sources. An edited recipe or map needs no Wasm build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
-`npm run shot`. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+`npm run shot`. Only `preview_plant` needs a browser, through
+[Playwright](development.md#browser-checks), because leaves are nothing without the shaders that paint them. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
 
 ### Small changes
 
-`preview_weapon`, `list_parts`, `preview_map` and `check_maps` take `changes`: a list of `add`,
+`preview_weapon`, `list_parts`, `preview_plant`, `preview_map` and `check_maps` take `changes`: a list of `add`,
 `remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902), applied in order
 to the files on disk, or to whole documents in `source`. This shows the gun with and without the
 ribs on its display:
@@ -64,6 +66,16 @@ In pictures of enemies:
   game's code, so the picture cannot drift from the game.
 - If only a map refuses the enemy, the picture still comes, with the map's error.
 - `warning` shows the first pulse, when the lamp is brightest.
+
+In pictures of plants:
+
+- `src/plant.rs` grows the model and `island.vert` and `island.frag` draw it, on flat ground in full
+  sun. In the forest most plants stand in shade.
+- A test checks that a plant alone is the model that the island grows.
+- Each plant of the island turns by an angle of its own and has its own tone, from dark to light
+  green. The picture always shows the darkest tone and the same side.
+- It shows the model for close by. From afar the game draws a flat picture of it: check that with
+  `npm run shot -- --island`.
 
 In pictures of maps:
 
@@ -148,6 +160,7 @@ returns.
 | `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_ENEMIES` has them |
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_ENEMY_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
+| `preview_plant(length, seed) -> i32` | Grow the plant of 23 staged floats (`plantWords` in `tools/plant-rows.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
 | `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |
 | `preview_mesh_output() -> *const f32` | The page's vertex buffer |
 | `preview_mesh_stride() -> usize` | Vertex stride, as for a map |
@@ -179,8 +192,8 @@ omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
 The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
-`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)`, `previewMesh(stream)` and
-`previewMap(records)`.
+`previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)`, `previewMesh(stream)`,
+`previewPlant(words, place, layout)` and `previewMap(records)`.
 Its errors carry the `status`, and for materials the `instruction` and `operand`.
 `createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
 quantizes, validates graph/vertex limits and compiles WRC1 through the

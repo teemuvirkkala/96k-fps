@@ -17,6 +17,8 @@ test('production system estimates reconcile with the page and spec', () => {
     assert.equal(Object.values(row.details).reduce((a, b) => a + b), row.bytes);
     assert(row.bytes > 0, row.name);
   }
+  // Inlined into the clock's function, they would count as shared code (tools/wasm.mjs).
+  assert(report.systems.find(s => s.name === 'Meshes').details['Plant models'] > 3000);
 });
 
 test('one compressed stream charges both owners and checks the raw bytes', async () => {
@@ -33,4 +35,6 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('game11weapon_mesh4walk'), 'Weapon meshes');
   assert.equal(functionLabel('game8geometry9Collision4foot'), 'Simulation and shared code');
   assert.equal(functionLabel('weapon_update'), 'Gameplay');
+  assert.equal(functionLabel('game5plantNtB2_6Models4tube'), 'Plant models');
+  assert.equal(functionLabel('game6islandNtB2_6Island4grow'), 'Island');
 });
