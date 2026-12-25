@@ -1485,17 +1485,17 @@ fn diagnose_the_fields_of_the_first_rooms() {
     rejects(&[("fixtures/panel.json", "\"boxes\"", "\"breakable\":true,\"boxes\"")], "maps/fixtures/panel.json: breakable: unknown field");
 }
 
-// The five lights the page had before they became a recipe (#227).
+// The five lights the page had before they became a recipe (#227), at the power of 0.60.0-alpha.
 #[test]
-fn the_first_five_lights_are_the_ones_shipped_before() {
+fn the_first_five_lights_keep_their_places_and_colours() {
     let c = compiled("level");
     let start = &c.lights[..5];
     let expected: [([i32; 3], [f32; 3], u16, u8); 5] = [
-        ([-300, 400, 438], [0.03375, 0.4875, 0.495], 100, 0),
-        ([300, 400, 438], [0.705, 0.12, 0.045], 75, 0),
-        ([-300, -400, 438], [0.1575, 0.345, 0.405], 100, 0),
-        ([300, -400, 438], [0.01875, 0.36, 0.3075], 55, 0),
-        ([0, 1700, 438], [0.045, 0.3975, 0.435], 100, 1),
+        ([-300, 400, 438], [0.03375, 0.4875, 0.495], 400, 0),
+        ([300, 400, 438], [0.705, 0.12, 0.045], 200, 0),
+        ([-300, -400, 438], [0.1575, 0.345, 0.405], 350, 0),
+        ([300, -400, 438], [0.01875, 0.36, 0.3075], 250, 0),
+        ([0, 1700, 438], [0.045, 0.3975, 0.435], 180, 1),
     ];
     assert_eq!(start.iter().map(|l| (l.at, l.tint(), l.intensity, l.host)).collect::<Vec<_>>(), expected);
     assert!(start.iter().all(|l| l.radius == 1200 && l.shadow));

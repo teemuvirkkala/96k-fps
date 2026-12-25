@@ -26,8 +26,8 @@ const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'pass
   'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
   'airlock', 'corridor 1', 'corridor 2', 'strip a', 'strip b'];
 // Live power of each lamp at full: 12 times the intensity its theme gives it.
-const full = name => 12 * (/^(fork|join) /.test(name) ? .3 : {fork: .6, join: .6, 'cargo north': 1.7, 'cargo south': 1.2,
-  vault: .8, 'vault back': 1.4, stores: 1}[name] ?? .5);
+const full = name => 12 * (/^(fork|join) west/.test(name) ? .5 : /^(fork|join) /.test(name) ? .3 : /^corridor /.test(name) ? .9 :
+  {fork: 2.4, join: 2.4, 'cargo north': 4, 'cargo south': 2, vault: 2, 'vault back': 4, stores: 3}[name] ?? 1.7);
 const BRIGHTEST = full('cargo north');
 
 function game() {
@@ -45,7 +45,7 @@ function game() {
 }
 
 test('each view shades the lights ahead of it, first those of its own room', () => {
-  const {e, f, slots, lit, wait} = game();
+  const {e, f, slots, lit} = game();
   let last = null, worst = 0;
   const step = (x, y, turn = 0) => {
     e.step(.05, 0, x, y, turn, 0, 1);
@@ -60,6 +60,8 @@ test('each view shades the lights ahead of it, first those of its own room', () 
     });
     last = now;
   };
+  // Stand still while lights fade, checked like any other step.
+  const rest = () => { for (let i = 0; i < 12; i++) step(0, 0); };
   const go = ([x, y]) => {
     for (let i = 0; i < 800; i++) {
       const d = [x - f[16], y + f[18]], l = Math.hypot(...d);
@@ -120,12 +122,12 @@ test('each view shades the lights ahead of it, first those of its own room', () 
   assert.ok(!seen.fork[0].includes('passage 2') && seen.fork[2].includes('passage 2'), `${seen.fork[2]}`);
   // 50 ms of a 0.4 s fade is an eighth of the brightest light.
   assert.ok(worst <= BRIGHTEST * .126, `largest step ${worst}`);
-  wait();
+  rest();
   // The hall's floods cast shadows; the tunnel's strips do not.
   const shadows = prefix => slots().filter(s => names[s[0]]?.startsWith(prefix)).map(s => s[2]);
   for (const [stops, prefix, expected] of [[['cargo'], 'cargo', [1, 1]], [['join', 'b', 'node'], 'strip', [0, 0]]]) {
     for (const id of stops) go(at(id));
-    wait();
+    rest();
     assert.deepEqual(shadows(prefix), expected);
   }
 });

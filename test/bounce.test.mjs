@@ -35,12 +35,12 @@ test('the failing tube darkens the bounce light around it and restores it exactl
   };
   until(false);
   const dark = probes();
-  // Under the tube (x 3, z 4) the bounce light falls by about a sixth (the
-  // tube runs at 0.55 of a full panel); at the far end of the hall (x -6,
-  // z -12) it holds within 1%. Nothing goes negative.
+  // Under the tube (x 3, z 4) the bounce light falls by about two fifths
+  // (the tube runs at 2.5 times a full panel); at the far end of the hall
+  // (x -6, z -12) it holds within 2%. Nothing goes negative.
   for (let c = 1; c < 3; c++) {
-    assert.ok(at(dark, 6, 1, 8, c) < at(lit, 6, 1, 8, c) * .9, 'under the tube, channel ' + c);
-    assert.ok(at(dark, 0, 1, 0, c) > at(lit, 0, 1, 0, c) * .99, 'far from the tube, channel ' + c);
+    assert.ok(at(dark, 6, 1, 8, c) < at(lit, 6, 1, 8, c) * .7, 'under the tube, channel ' + c);
+    assert.ok(at(dark, 0, 1, 0, c) > at(lit, 0, 1, 0, c) * .98, 'far from the tube, channel ' + c);
   }
   for (let i = 0; i < dark.length; i += 4) assert.ok(dark[i] >= 0);
   until(true);

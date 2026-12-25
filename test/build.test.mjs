@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '6093e3c3c7e0238a50abaa7a69efc4595fe3fd55c94064cf2b57347ce24d3c30';
+const GOLDEN = 'd662746ca3a7e6022a094ddea07df9a7cefc39c1a24e99fe3446a54510a86268';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '81854a316c0f3e77f8b551b2b0b78e64832cd4e0498ed041983c9534ad789c5c',
+  256: '7d96d3a716322e9546bd8468ba22d6a243529edd613895e6ca7d418dc3fa269f',
   512: GOLDEN,
-  1024: '577906941a7b24bd110af08728baf8adf5675091501f0fa5479fe6c18af55805',
+  1024: 'ea1d60ddf4d53d7ddd712e21686ffef878e7d88fcfb3e6864d05b79bd676f9c2',
 };
 
 const contentHash = (e, nv, side) => {
@@ -264,7 +264,7 @@ test('the dark steel map is flat: room.frag draws its seams and rivets', () => {
 test('corridor lights keep their gains when the failing tube flickers', () => {
   const e = newGame();
   const f = frameOf(e);
-  const gains = [1, .75, 1, .55];
+  const gains = [4, 2, 3.5, 2.5];
   let on = false, off = false;
   for (let step = 0; step < 200; step++) {
     e.step(.05, 0, 0, 0, 0, 0, 16 / 9);

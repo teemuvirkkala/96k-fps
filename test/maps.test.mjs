@@ -92,8 +92,8 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   // That lamp's light and glow change and no other's.
   const [old, now] = [before, after].map(b => lights(b.wasm));
   const changed = old.rows.flatMap((row, i) => row.every((v, k) => v === now.rows[i][k]) ? [] : [[row, now.rows[i]]]);
-  assert.deepEqual(changed, [[[...Float32Array.of(.705, .12, .045), 9], [1, 1, 1, 9]]]);
-  assert.deepEqual(now.glow.slice(3, 6), [.75, .75, .75]);
+  assert.deepEqual(changed, [[[...Float32Array.of(.705, .12, .045), 24], [1, 1, 1, 24]]]);
+  assert.deepEqual(now.glow.slice(3, 6), [2, 2, 2]);
   assert.deepEqual(now.glow.toSpliced(3, 3), old.glow.toSpliced(3, 3));
 
   // Ribs fill the hall's walls around the doorways, supports and panels, and
