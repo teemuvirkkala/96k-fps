@@ -21,6 +21,7 @@ uniform vec4 L[LIGHT_ROWS];         // (light position, radius), (light colour, 
 // Per light, CLIP_BOXES boxes it may shine in: scale and offset of the weight
 // inside each side, then (floor, casts shadows, lamp broken, light index).
 uniform vec4 O[CLIP_ROWS];
+uniform mediump vec2 open;  // of the sun and the sky, the share at the eye (island.js)
 // Whether render z is past the exit, from 0 to 1 over a step through it.
 mediump float outside(float z) { return smoothstep(-(EXIT_Z) - .1, -(EXIT_Z) + .1, -z); }
 mediump vec3 cd, f0, R;  // diffuse colour, face-on reflectance, reflected eye direction
@@ -59,11 +60,11 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
     mediump float t = smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
     for (int i = 0; i < 3; i++) sh[i] = mix(sh[i], vec4(lit[i], 0, 0, 0), t);
   }
-  // Outside, the sky and the sun of island.frag, without their shadows. Both
-  // faces of the exit's wall lie in one plane: tell them apart by the normal.
+  // Outside, the sun and the sky of island.frag, as much of them as the trees
+  // leave where the eye is, and what the ground throws back. Both faces of the exit's wall lie in one plane: tell them apart by the normal.
   mediump float day = SKY ? outside(P.z + .5 * n.z) : 0.;
   if (SKY && day > 0.) for (int i = 0; i < 3; i++)
-    sh[i] = mix(sh[i], .5 * SUN_LIGHT[i] * vec4(.5, SUN_X, SUN_Y, SUN_Z) + SKY_LIGHT[i] * vec4(.6, 0, .4, 0), day);
+    sh[i] = mix(sh[i], open.x * SUN_LIGHT[i] * vec4(.33, .5 * SUN_X, .32, .5 * SUN_Z) + mix(vec3(.17, .21, .08), SKY_LIGHT, open.y)[i] * vec4(.7, 0, .3, 0), day);
   R = reflect(-v, n);
   mediump vec4 up = vec4(1, n);
   return cd * max(up * sh, 0.) + (f0 * g.x + g.y) * max(vec4(1, R) * sh, 0.);

@@ -26,6 +26,7 @@ mod entity;
 mod weapon_mesh;
 mod geometry;
 mod island;
+mod plant;
 mod airlock;
 mod hack;
 #[allow(dead_code)]
@@ -510,8 +511,12 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
             PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
-            PTR_ISLAND_CELLS => (&raw mut (*s).island.cells).cast(),
+            PTR_ISLAND_COVER => (&raw mut (*s).island.cover).cast(),
             PTR_ISLAND_PLANTS => (&raw mut (*s).island.plants).cast(),
+            PTR_ISLAND_BLOCKS => (&raw mut (*s).island.blocks).cast(),
+            PTR_MODELS => (&raw mut (*s).island.models.corners).cast(),
+            PTR_MODEL_INDICES => (&raw mut (*s).island.models.triangles).cast(),
+            PTR_MODEL_TABLE => (&raw mut (*s).island.models.table).cast(),
             PTR_HACK => (&raw mut (*s).hack.rows).cast(),
             PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
@@ -863,12 +868,13 @@ pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
-/// The island's drawn cells (0) or its plants (1), once it is grown.
+/// The island's plants (0), the corners of their models (1) or those of all
+/// triangles (2), once it is grown.
 #[unsafe(no_mangle)]
-pub extern "C" fn island_count(plants: bool) -> usize {
+pub extern "C" fn island_count(of: usize) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &(*(&raw const STATE)).island };
-    if plants { s.nplants } else { s.ncells }
+    [s.nplants, s.models.nc, s.models.ni][of.min(2)]
 }
 
 #[unsafe(no_mangle)]

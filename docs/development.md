@@ -100,8 +100,8 @@ as they were in 0.55.0-alpha. A plus is what leaving it out saves
 ([ADR-0102](adr/0102-places-behind-airlocks.md)). No phone has measured it yet.
 
 To time the island, open the [same page with `?island`](https://teemuvirkkala.github.io/96k-fps/bench/?island).
-It goes through the airlock before the first frame, stands in the jungle and leaves out the whole island, its plants, or its sea and sky. No phone has
-measured it yet. `npm run test:frame-bench -- --island` checks that page.
+It goes through the airlock before the first frame. Then it stands under the canopy, and on the beach
+with the mountain ahead, and leaves out one part of the island at a time. No phone has measured it yet. `npm run test:frame-bench -- --island` checks that page.
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
@@ -324,7 +324,8 @@ src/geometry.rs        mesh primitives
 src/world.rs           expands the level's records, doors and the contact map
 src/airlock.rs         swaps the level for the island while the player is between them
 src/hack.rs            the game at the airlock's lock
-src/island.rs          the island outside the exit: ground, plants and where feet can go
+src/island.rs          the island outside the exit: ground, what grows where and where feet can go
+src/plant.rs           grows the models of the plants and works out how their limbs bend
 src/lighting.rs        baked probe lighting and the choice of lights per frame
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator

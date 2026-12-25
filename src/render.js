@@ -44,9 +44,9 @@ export function startPrograms(gl) {
 }
 
 // The programs of the island, one function to start each: rooms and gun in
-// daylight, then ground, plants, sea and sky.
+// daylight, then the PARTs of island.vert in their order.
 export const outdoorPrograms = (gl) => [...lit(gl, true),
-  ...[0, 1, 2, 3].map((part) => () => start(gl, IV.replace('PART 0', 'PART ' + part), IF.replace('PART 0', 'PART ' + part)))];
+  ...[0, 1, 2, 3, 4, 5, 6, 7].map((part) => () => start(gl, IV.replace('PART 0', 'PART ' + part), IF.replace('PART 0', 'PART ' + part)))];
 
 export function checkPrograms(gl, programs) {
   for (const p of Object.values(programs).flat())

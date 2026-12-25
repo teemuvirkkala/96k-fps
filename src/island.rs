@@ -7,37 +7,43 @@
 //! are ISLAND_STEP apart, but the two at that wall only SEAM, so the hill can end
 //! in a cliff inside it.
 use crate::*;
+use plant::{Models, CANOPY, EMERGENT, FLOOR, KINDS, PALMS, SPECIES, UNDERSTORY};
 
 const N: usize = ISLAND_SIDE;
 /// The first row in front of the exit, and the column through its middle.
 const ROW: usize = ISLAND_ROW;
 const MIDDLE: usize = N / 2;
-pub(super) const PLANTS: usize = 20480;
-/// The kinds of plants, whose shapes are in island.vert, and the radius of each
-/// kind's trunk as a share of its size.
-const GIANT: usize = 0;
-const PALM: usize = 1;
-const TIERED: usize = 2;
-const ROCK: usize = 3;
-const GIRTH: [f32; 4] = [0.045, 0.03, 0.025, 0.8];
-/// A plant's last number is its size plus this much per kind.
-const SPECIES: f32 = 100.;
-/// Water deeper than this hides the ground, which then has no triangles.
-const CLEAR: f32 = 6.;
+pub(super) const PLANTS: usize = 61440;
+/// Blocks of plants along a side.
+const ACROSS: usize = N / ISLAND_BLOCK;
+pub(super) const BLOCKS: usize = ACROSS * ACROSS;
+const ROCK: usize = KINDS - 1;
+/// Deeper ground than this under the sea has no slopes, light or plants.
+const CLEAR: f32 = 12.;
 /// The deepest water one can stand in.
 const WADE: f32 = 0.9;
+/// The mountain's top and the middle of the island.
+const PEAK: [f32; 2] = [-60., -930.];
+const CENTRE: f32 = -820.;
+/// Steps of `grow` per tick. A step is a row of the grid or a block of plants.
+const PACE: usize = 5;
 
 pub(super) struct Island {
-    /// Per vertex: height, its slope east and north, and the sun it gets (PTR_ISLAND).
+    /// Per vertex: height, its slope east and north, and the sun it gets past the
+    /// mountains (PTR_ISLAND).
     pub(super) ground: [[f32; 4]; N * N],
-    /// Two triangles per drawn cell (PTR_ISLAND_CELLS).
-    pub(super) cells: [[u16; 6]; N * N],
-    /// Render position of each plant or rock, and its size and kind
-    /// (PTR_ISLAND_PLANTS). They lie in the order of the rows, whose first
-    /// ones `rows` holds.
+    /// Per vertex: how much sky the trees leave open over the ground, and how much
+    /// sun they let through (PTR_ISLAND_COVER).
+    pub(super) cover: [[u8; 2]; N * N],
+    /// Render position of each plant or rock, and its height and kind
+    /// (PTR_ISLAND_PLANTS). First come those that show from afar, block by block,
+    /// then those that grow under them.
     pub(super) plants: [[f32; 4]; PLANTS],
-    rows: [u16; N + 1],
-    pub(super) ncells: usize,
+    /// The first plant of each block among the tall ones and then, from
+    /// BLOCKS on, among the low ones (PTR_ISLAND_BLOCKS). A block ends where the
+    /// next one starts.
+    pub(super) blocks: [u16; 2 * BLOCKS + 1],
+    pub(super) models: Models,
     pub(super) nplants: usize,
     pub(super) seed: u32,
     /// Steps of `grow` done, and whether the page can draw the result.
@@ -53,13 +59,14 @@ fn noise(x: f32, y: f32, seed: u32) -> f32 {
     lerp(lerp(at(0, 0), at(1, 0), u), lerp(at(0, 1), at(1, 1), u), v)
 }
 
-/// Four octaves of it, from 0 to 1, or with sharp crests where it crosses the middle.
+/// Four octaves of it, from 0 to 1, or with sharp crests where it crosses the
+/// middle. Each is turned against the last, which hides the lattice.
 fn fractal(x: f32, y: f32, size: f32, seed: u32, ridged: bool) -> f32 {
-    let (mut sum, mut f, mut a) = (0., 1. / size, 0.5333);
+    let (mut sum, mut x, mut y, mut a) = (0., x / size, y / size, 0.5333);
     for k in 0..4 {
-        let n = noise(x * f, y * f, seed + k);
+        (x, y) = (1.6 * x + 1.2 * y, 1.6 * y - 1.2 * x);
+        let n = noise(x * 0.5, y * 0.5, seed + k);
         sum += a * if ridged { 1. - ab(2. * n - 1.) } else { n };
-        f *= 2.;
         a *= 0.5;
     }
     sum
@@ -68,19 +75,25 @@ fn fractal(x: f32, y: f32, size: f32, seed: u32, ridged: bool) -> f32 {
 /// The height the seed gives a point, with what the facility needs of it.
 fn shape(x: f32, y: f32, seed: u32) -> f32 {
     // Land falls from 1 in the middle to 0 at an uneven coast.
-    let (cx, cy) = (x, y + 148.);
-    let out = sqr(cx * cx + cy * cy);
-    if out > 480. {
-        return ISLAND_SEA - 20.;
+    let out = sqr(x * x + (y - CENTRE) * (y - CENTRE));
+    if out > 1300. {
+        return ISLAND_SEA - 60.;
     }
-    let land = 1. - out / 400. - 0.5 * (fractal(x, y, 170., seed, false) - 0.5);
+    let land = 1. - out / 1100. - 0.6 * (fractal(x, y, 640., seed, false) - 0.5);
     let near = sqr(x * x + y * y);
-    let crest = fractal(x, y, 190., seed + 8, true);
-    // Mountains stand back from the exit and from the coast.
-    let peaks = 125. * crest * crest * smooth(sat(land * 2.5 - 0.3)) * smooth(sat(near / 130. - 0.4));
-    let wild = ISLAND_SEA + 48. * land + 14. * (fractal(x, y, 60., seed + 4, false) - 0.5) + peaks
+    let inland = smooth(sat(land * 5.));
+    let hills = 90. * land + inland * 55. * (fractal(x, y, 230., seed + 4, true) - 0.45)
         // The grid ends in deep water.
-        - 0.4 * mx(out - 430., 0.);
+        - 0.002 * mx(out - 1140., 0.) * mx(out - 1140., 0.);
+    // One mountain rises over all of it. Its flanks steepen to the top, and
+    // ridges and gullies run down them, but none change the top itself.
+    let (dx, dy) = (x - PEAK[0], y - PEAK[1]);
+    let far = sqr(dx * dx + dy * dy);
+    let wide = 860. * (1. + 0.7 * (fractal(x, y, 460., seed + 8, false) - 0.5) * sat(far / 260.));
+    let p = sat(1. - far / wide);
+    let up = p * sqr(p);
+    let crests = (fractal(x, y, 330., seed + 12, true) - 0.6) * 300. * p * mn(4. * (1. - p), 1.);
+    let wild = ISLAND_SEA + lerp(hills, ISLAND_PEAK, up) + crests;
     // The ground in front of the door falls, which shows the sea from inside.
     let lawn = -0.1 * mx(y - 8., 0.);
     let mut h = lerp(lawn, wild, smooth(sat(near / 90. - 0.1)));
@@ -90,9 +103,17 @@ fn shape(x: f32, y: f32, seed: u32) -> f32 {
     if y >= 0. {
         // A cutting from the door that opens towards the sea, with ever
         // flatter sides. Past 30 m it only takes what would hide the sea.
-        h = mn(h, mx(lawn, -2.2) + 1.8 / (1. + y / 40.) * mx(ab(x) - 4.1 - 0.6 * y, 0.) - 0.05);
+        h = mn(h, mx(lawn, -2.2) + 1.8 / (1. + y / 40.) * mx(ab(x) - 5.1 - 0.6 * y, 0.) - 0.05);
     }
     h
+}
+
+/// Radius of what stops feet, from a plant's last number.
+fn girth(kind: f32) -> f32 {
+    let k = flo(kind / PLANT_KIND);
+    let size = kind - k * PLANT_KIND;
+    // The buttresses of a tree stand further out than its trunk.
+    SPECIES.get(k as usize).map_or(0.85 * size, |s| lerp(1., size / s.height, s.crown) * s.trunk * if s.cards > 0 { 1.5 } else { 1.2 })
 }
 
 /// The place of a vertex.
@@ -102,26 +123,32 @@ fn place(i: usize, j: usize) -> [f32; 2] {
 }
 
 impl Island {
-    pub(super) const NEW: Island = Island { ground: [[0.; 4]; N * N], cells: [[0; 6]; N * N], plants: [[0.; 4]; PLANTS], rows: [0; N + 1], ncells: 0, nplants: 0, seed: 0, grown: 0, shown: false };
+    pub(super) const NEW: Island = Island {
+        ground: [[0.; 4]; N * N], cover: [[0; 2]; N * N], plants: [[0.; 4]; PLANTS], blocks: [0; 2 * BLOCKS + 1],
+        models: Models::NEW, nplants: 0, seed: 0, grown: 0, shown: false,
+    };
 
     /// Forget the island. `grow` makes the one of `seed`.
     pub(super) fn plan(&mut self, seed: u32) {
         (self.seed, self.grown, self.shown) = (seed, 0, false);
     }
 
-    /// Make the next row and return whether the island is complete: first every
-    /// row's heights, then what lies on them, which looks at the rows ahead.
-    /// Once complete it stays, also through a restart of the level.
+    /// Grow it for a tick and return whether it is complete: first the models of
+    /// the plants, then every row's heights, then its slopes and light, which look
+    /// at the rows ahead, then the plants. Once complete it stays, also through a
+    /// restart of the level.
     pub(super) fn grow(&mut self) -> bool {
-        const HEIGHTS: usize = N - 1;
-        let row = self.grown;
-        match row {
-            0..N => self.heights(row),
-            N.. if row < N + HEIGHTS => self.cover(row - N),
-            _ if row == N + HEIGHTS => self.shade(),
-            _ => return true,
+        for _ in 0..PACE {
+            let step = self.grown;
+            match step {
+                0 => self.models.grow(),
+                _ if step <= N => self.heights(step - 1),
+                _ if step <= 2 * N => self.light(step - 1 - N),
+                _ if step <= 2 * N + 2 * BLOCKS => self.plant(step - 1 - 2 * N),
+                _ => return true,
+            }
+            self.grown += 1;
         }
-        self.grown += 1;
         false
     }
 
@@ -135,99 +162,134 @@ impl Island {
         for i in 0..N {
             let [x, y] = place(i, j);
             self.ground[j * N + i] = [shape(x, y, self.seed), 0., 0., 1.];
+            self.cover[j * N + i] = [255; 2];
         }
     }
 
-    /// The slopes, light, cells and plants of row `j`.
-    fn cover(&mut self, j: usize) {
-        let seed = self.seed;
+    /// The slopes and the sun of row `j`.
+    fn light(&mut self, j: usize) {
         let s = self;
-        if j == 0 {
-            (s.ncells, s.nplants) = (0, 0);
+        if j == 0 || j == N - 1 {
+            return;
         }
-        s.rows[j] = s.nplants as u16;
-        for i in 0..N {
+        for i in 1..N - 1 {
             let k = j * N + i;
-            if i == 0 || i == N - 1 || j == 0 {
-                continue;
-            }
             let h = |k: usize| s.ground[k][0];
-            let slope = [h(k + 1) - h(k - 1), h(k + N) - h(k - N)].map(|d| d / (2. * ISLAND_STEP));
             let own = h(k);
-            // Nothing shows or grows under deep water, and most of the grid is that.
-            if own < ISLAND_SEA - 2. * CLEAR {
+            if own < ISLAND_SEA - CLEAR {
                 continue;
             }
+            let slope = [h(k + 1) - h(k - 1), h(k + N) - h(k - N)].map(|d| d / (2. * ISLAND_STEP));
             // Look towards the sun: how far the ground rises over the line to it.
             let [x, y] = place(i, j);
-            let mut light = 1.;
-            for n in 1..32 {
-                let t = 8. * n as f32;
+            let (mut light, mut t) = (1., 6.);
+            for _ in 0..27 {
                 let over = own + 0.5 + SUN_Y * t - s.sample(x + SUN_X * t, y - SUN_Z * t).0;
-                light = mn(light, 0.5 + 8. * over / t);
+                light = mn(light, 0.5 + 10. * over / t);
+                t *= 1.2;
             }
             s.ground[k][1..].copy_from_slice(&[slope[0], slope[1], sat(light)]);
-            let [a, b, c, d] = [k, k + 1, k + N, k + N + 1];
-            let door = j == ROW - 1 && (i == MIDDLE || i == MIDDLE - 1);
-            if !door && [a, b, c, d].iter().any(|&k| s.ground[k][0] > ISLAND_SEA - CLEAR) {
-                s.cells[s.ncells] = [a, b, d, a, d, c].map(|k| k as u16);
-                s.ncells += 1;
+        }
+    }
+
+    /// The tall plants of block `b`, or the low ones of the block BLOCKS before it.
+    fn plant(&mut self, b: usize) {
+        let seed = self.seed;
+        let s = self;
+        let low = b >= BLOCKS;
+        if b == 0 {
+            s.nplants = 0;
+        }
+        const SLOTS: usize = ISLAND_BLOCK / 2;
+        let [left, front] = [b % ACROSS, b / ACROSS % ACROSS].map(|k| k * ISLAND_BLOCK);
+        s.blocks[b] = s.nplants as u16;
+        // A block of the sea.
+        let mid = s.ground[(front + ISLAND_BLOCK / 2) * N + left + ISLAND_BLOCK / 2][0];
+        if mid > ISLAND_SEA - 2. * CLEAR {
+            // One of each palm by the door, to compare them (#157), and two more of the
+            // first, from its lowest to its highest.
+            let lone = UNDERSTORY;
+            for (k, x, y, tall) in [(lone, -10., 25., 1.), (lone + 1, 11., 28., 1.), (lone + 2, -8.5, 15., 1.), (lone, -14., 21., SPECIES[lone].range[0]), (lone, -5.5, 29., 0.72)] {
+                let (u, v) = Self::cell(x, y);
+                if low && u as usize / ISLAND_BLOCK == left / ISLAND_BLOCK && v as usize / ISLAND_BLOCK == front / ISLAND_BLOCK {
+                    s.put(x, y, k, SPECIES[k].height * tall);
+                }
             }
-            // Per cell at most one tree or rock and one thing that grows under them.
-            for low in [false, true] {
-                let [r, u, v, size, kind] = [0, 1, 2, 3, 4].map(|n| rnd(k as i32, n + low as i32 * 5, seed + 20));
-                let (x, y) = (x + u * ISLAND_STEP, y + v * ISLAND_STEP);
+            for n in if low { SLOTS * SLOTS..3 * SLOTS * SLOTS } else { 0..SLOTS * SLOTS } {
+                let pass = n / (SLOTS * SLOTS);
+                let (i, j) = (left + n % SLOTS * 2, front + n / SLOTS % SLOTS * 2);
+                let [r, u, v, size, kind] = [0, 1, 2, 3, 4].map(|k| rnd((j * N + i) as i32, k + pass as i32 * 5, seed + 20));
+                // Crowns keep their distance, so they hold back from the slot's edge.
+                let margin = if pass == 0 { 0.6 } else { 1. };
+                let (u, v) = ((u - 0.5) * margin + 0.5, (v - 0.5) * margin + 0.5);
+                let [x, y] = [(i as f32 - MIDDLE as f32 + 2. * u) * ISLAND_STEP, place(i, j)[1] + 2. * v * ISLAND_STEP];
                 let (z, gx, gy) = s.sample(x, y);
                 let over = z - ISLAND_SEA;
                 let steep = gx * gx + gy * gy;
-                // Room to look out of the door, and nothing inside or in the seam.
-                let clear = if low { 2.5 + 0.05 * y } else { 5. + 0.25 * y };
-                if j == ROW - 1 || over < -1. || s.nplants == PLANTS || (ab(x) < clear && y > -8. && y < 100.) || x * x + y * y < 100. {
+                // A clearing before the door, room to look out to the sea, and
+                // nothing over the facility's wall.
+                let clear = if pass == 0 { mx(27. - 0.25 * y, 13. + 0.08 * y) } else { 7. + 0.05 * y };
+                if over < -1. || (ab(x) < clear && y > -14. && y < 420.) || x * x + y * y < 300. {
                     continue;
                 }
-                let grove = fractal(x, y, 45., seed + 12, false);
-                let grows = over > 2.5 && z < 80.;
-                let (species, size, sunk) = if low {
-                    if !grows || steep > 0.9 || r > 1.3 * grove - 0.15 {
+                // Where trees thin out: gaps, the beach, steep rock and the heights.
+                let grove = fractal(x, y, 90., seed + 16, false);
+                let wood = over > 3. + 5. * grove && steep < 1.5 && over < 480. + 260. * grove;
+                let (kind, size) = if pass == 2 {
+                    if r > 0.04 + 0.08 * mn(steep, 1.) {
                         continue;
                     }
-                    // Ferns and bushes are palms and tiered trees in the ground up to their crowns.
-                    if kind < 0.7 { (PALM, 3.5 + 3. * size, 0.76) } else { (TIERED, 3.5 + 3. * size, 0.6) }
-                } else if r > 0.992 {
-                    (ROCK, 0.5 + 2.5 * size * size, 0.)
-                } else if grows && steep < 0.6 && r < 0.6 * grove - 0.1 {
-                    if over < 8. || kind > 0.7 {
-                        (PALM, 8. + 5. * size, 0.)
-                    } else if kind < 0.35 {
-                        (GIANT, 15. + 12. * size, 0.)
-                    } else {
-                        (TIERED, 8. + 7. * size, 0.)
+                    (ROCK, 0.4 + 3.2 * size * size * size)
+                } else if pass == 0 {
+                    if !wood || r > 0.35 + 2.4 * grove {
+                        continue;
                     }
+                    (if kind < 0.035 { EMERGENT } else { CANOPY }, size)
+                } else if over > 2. && over < 9. && r < 0.35 || wood && r < 0.42 {
+                    // The palms grow in stands of one kind.
+                    let stand = fractal(x, y, 70., seed + 24, false) * 5. - 1. + 0.8 * (kind - 0.5);
+                    (UNDERSTORY + (mx(stand, 0.) as usize).min(PALMS - 1), size)
+                } else if wood && r < 0.68 {
+                    // A young tree of the canopy.
+                    s.put(x, y, CANOPY, 5. + 9. * size);
+                    continue;
                 } else {
                     continue;
                 };
-                s.plants[s.nplants] = [EXIT[0] + x, z - sunk * size, -EXIT[1] - y, size + SPECIES * species as f32];
-                s.nplants += 1;
+                let size = if kind < FLOOR { SPECIES[kind].height * lerp(SPECIES[kind].range[0], SPECIES[kind].range[1], size) } else { size };
+                s.put(x, y, kind, size);
+                if pass == 0 {
+                    s.shade(x, y, kind, size);
+                }
             }
+        }
+        s.blocks[b + 1] = s.nplants as u16;
+    }
+
+    fn put(&mut self, x: f32, y: f32, kind: usize, size: f32) {
+        if self.nplants < PLANTS {
+            let (z, gx, gy) = self.sample(x, y);
+            // Deep enough that no foot hangs over a slope.
+            let sunk = 0.15 + SPECIES.get(kind).map_or(0.2, |s| s.trunk) * mn(sqr(gx * gx + gy * gy), 1.5);
+            self.plants[self.nplants] = [EXIT[0] + x, z - sunk, -EXIT[1] - y, size + PLANT_KIND * kind as f32];
+            self.nplants += 1;
         }
     }
 
-    /// Close the list of plants, and let the giants shade the ground around them.
-    fn shade(&mut self) {
-        let s = self;
-        s.rows[N - 1] = s.nplants as u16;
-        s.rows[N] = s.nplants as u16;
-        for p in &s.plants[..s.nplants] {
-            let size = p[3] - SPECIES * GIANT as f32;
-            if size > 8. && size < SPECIES {
-                let (x, y) = (p[0] - EXIT[0], -p[2] - EXIT[1]);
-                let (i, j) = Self::cell(x, y);
-                for k in 0..36 {
-                    let k = (j as usize + k / 6 - 2) * N + i as usize + k % 6 - 2;
-                    let [vx, vy] = place(k % N, k / N);
-                    let d = sqr((vx - x) * (vx - x) + (vy - y) * (vy - y));
-                    s.ground[k][3] *= 1. - 0.6 * sat(1.3 - d / (0.45 * size));
-                }
+    /// The crown of a tree takes sky from the ground under it, and sun from where
+    /// its shadow falls.
+    fn shade(&mut self, x: f32, y: f32, kind: usize, size: f32) {
+        let own = &SPECIES[kind];
+        let r = size / own.height * (own.length + own.leaf * 0.5);
+        let t = 0.75 * size / SUN_Y;
+        for (n, [x, y]) in [[x, y], [x - SUN_X * t, y + SUN_Z * t]].into_iter().enumerate() {
+            let (i, j) = Self::cell(x, y);
+            for k in 0..49 {
+                let (i, j) = ((i as usize + k % 7).saturating_sub(3).min(N - 1), (j as usize + k / 7).saturating_sub(3).min(N - 1));
+                let [vx, vy] = place(i, j);
+                let d = sqr((vx - x) * (vx - x) + (vy - y) * (vy - y));
+                let c = &mut self.cover[j * N + i][n];
+                *c = (*c as f32 * (1. - 0.75 * smooth(sat(1.45 - d / r)))) as u8;
             }
         }
     }
@@ -253,16 +315,19 @@ impl Island {
     /// Whether feet cannot stand here: deep water, too steep, or a trunk or a rock.
     fn blocked(&self, x: f32, y: f32) -> bool {
         let (z, gx, gy) = self.sample(x, y);
-        // Nothing is wider than a cell, so only the rows around it matter: two
-        // each way, because one of them can be the seam.
-        let row = Self::cell(x, y).1 as usize;
-        let near = self.rows[row.saturating_sub(2)] as usize..self.rows[(row + 3).min(N)] as usize;
-        z < ISLAND_SEA - WADE || gx * gx + gy * gy > SLOPE_LIMIT * SLOPE_LIMIT || self.plants[near].iter().any(|p| {
-            let (dx, dy) = (p[0] - EXIT[0] - x, -p[2] - EXIT[1] - y);
-            let species = flo(p[3] / SPECIES);
-            let r = PLAYER_RADIUS + GIRTH[species as usize] * (p[3] - SPECIES * species);
-            // One can walk through what is sunk into the ground.
-            dx * dx + dy * dy < r * r && p[1] > z - 1.5
+        if z < ISLAND_SEA - WADE || gx * gx + gy * gy > SLOPE_LIMIT * SLOPE_LIMIT {
+            return true;
+        }
+        // No trunk or rock reaches further than a cell, so only the blocks that
+        // the corners of a square around the point lie in matter.
+        [[-1., -1.], [1., -1.], [-1., 1.], [1., 1.]].iter().any(|d| {
+            let (i, j) = Self::cell(x + d[0] * ISLAND_STEP, y + d[1] * ISLAND_STEP);
+            let b = j as usize / ISLAND_BLOCK * ACROSS + i as usize / ISLAND_BLOCK;
+            [b, b + BLOCKS].iter().flat_map(|&b| &self.plants[self.blocks[b] as usize..self.blocks[b + 1] as usize]).any(|p| {
+                let (dx, dy) = (p[0] - EXIT[0] - x, -p[2] - EXIT[1] - y);
+                let r = PLAYER_RADIUS + girth(p[3]);
+                dx * dx + dy * dy < r * r
+            })
         })
     }
 

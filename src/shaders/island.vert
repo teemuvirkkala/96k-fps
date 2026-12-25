@@ -1,68 +1,123 @@
 #version 300 es
 // The island (src/island.rs). The page compiles this and island.frag once for each
-// PART: 0 ground, 1 plants, 2 sea, 3 sky.
+// PART: 0 ground, 1 plants close by, 2 sea, 3 sky, 4 pictures of trees far off,
+// 5 the sun's shadows, 6 taking those pictures, 7 the textures.
 #define PART 0
-layout(location=0) in vec4 a;  // a plant's foot, and its size and kind
+precision highp float;
+precision highp sampler2D;
+layout(location=0) in vec4 a;  // a plant's foot, and its height and kind; or a patch's first cell and the cells per step
+layout(location=1) in vec4 b;  // a model's corner and its packed normal (src/plant.rs)
+layout(location=2) in vec4 c;  // u, v, layer and light
+layout(location=3) in vec4 d;  // sway and pulse of its limb, sway of its trunk, phase
 uniform highp sampler2D T;  // the ground: height, slope east and north, sun
+uniform sampler2D G;        // the same, blended by the hardware
+uniform sampler2D C;        // how much sky and sun the trees leave the ground
 uniform mat4 V;
 uniform vec4 E;  // eye and time
-out vec3 P;
-out vec3 N;  // of a plant: how high up, its own tone, and 0 leaf, 1 bark or 2 rock
-// Six pieces per kind: radius and height of the ring, those of the tips, how
-// much of the ring its corners span and whether it is bark. In parts of the
-// plant's size.
-const mat3x2 SHAPES[24] = mat3x2[24](
-  // The giant: trunk, buttress roots, two crowns, the fringe of the lower one and vines.
-  mat3x2(.04, 0, 0, .95, 1, 1), mat3x2(.02, .2, .12, -.02, .5, 1),
-  mat3x2(.4, .64, 0, .82, 1, 0), mat3x2(.25, .8, 0, 1, 1, 0),
-  mat3x2(.36, .67, .52, .56, .8, 0), mat3x2(.3, .7, .31, .15, .035, 0),
-  // The palm: trunk, dead leaves, then two rounds of leaves in two halves each.
-  mat3x2(.03, 0, 0, .9, 1, 1), mat3x2(.05, .84, .12, .62, .4, 1),
-  mat3x2(.24, .95, 0, .86, .3, 0), mat3x2(.24, .95, .46, .74, .3, 0),
-  mat3x2(.17, 1, 0, .86, .3, 0), mat3x2(.17, 1, .36, .93, .3, 0),
-  // The tiered tree: trunk, then rounds of broad leaves.
-  mat3x2(.025, 0, 0, 1, 1, 1), mat3x2(.2, .52, 0, .5, .7, 0),
-  mat3x2(.2, .52, .34, .44, .7, 0), mat3x2(.17, .74, 0, .7, .7, 0),
-  mat3x2(.17, .74, .28, .66, .7, 0), mat3x2(.13, .93, .04, 1.1, .8, 0),
-  // The rock: above ground and below.
-  mat3x2(1, .1, 0, .7, 1, 0), mat3x2(1, .1, 0, -.5, 1, 0),
-  mat3x2(0), mat3x2(0), mat3x2(0), mat3x2(0));
+uniform vec4 S;  // of the model: height, radius of the ball around it, the trunk's pulse, and how
+                 // much of its size the crown follows (src/plant.rs).
+                 // Of pictures: how much larger they are drawn
+uniform vec4 R[8];  // of every model: height, radius of its ball, reach to the side and S.w
+uniform vec4 Y;  // middle of the sun's shadow map, and its layer
+out vec3 P, N;
+out vec4 W;  // u, v, layer and light
+out vec4 K;  // sun past the mountains, open sky, own tone, and cover from 0 to 1
+out vec4 H;  // air.glsl, for plants
+#include sun.glsl
+#include air.glsl
+// Where a point lies on the ground's grid, from 0 to 1.
+vec2 grid(vec3 p) {
+  float row = (EXIT_Z - p.z) / ISLAND_STEP;
+  return (vec2((p.x - EXIT_X) / ISLAND_STEP + .5 * float(ISLAND_SIDE), (row < 0. ? row - 1. : row) + float(ISLAND_ROW)) + .5) / float(ISLAND_SIDE);
+}
+float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// Every number here comes from the plant's own wood: the wind holds a limb where
+// its springs balance, and its gusts swing it around that.
+vec3 blown(vec4 d, float tone) {
+  float t = E.w, own = tone * 6.28;
+  return vec3(WIND_X, 0, WIND_Z) * (d.z * (1. + .5 * sin(S.z * t + own)) + d.x * (.7 + .5 * sin(d.y * t + d.w + own) * (1. + sin(t * .4 + own + a.x * .05))));
+}
 void main() {
   int i = gl_VertexID;
-  N = vec3(0);
+  vec2 p = vec2(i == 1 ? 3 : -1, i == 2 ? 3 : -1);
+  P = N = vec3(0);
+  W = K = H = vec4(1);
   if (PART == 0) {
-    ivec2 c = ivec2(i % ISLAND_SIDE, i / ISLAND_SIDE);
-    float row = float(c.y - ISLAND_ROW);
-    P = vec3(EXIT_X + float(c.x - ISLAND_SIDE / 2) * ISLAND_STEP, texelFetch(T, c, 0).x,
+    // 16 x 16 cells, and a skirt around them that hides the gap to coarser ones.
+    ivec2 at = ivec2(i % 19, i / 19) - 1, on = clamp(at, 0, 16);
+    ivec2 cell = min(ivec2(a.xy) + on * int(a.z), ISLAND_SIDE - 1);
+    float row = float(cell.y - ISLAND_ROW);
+    P = vec3(EXIT_X + float(cell.x - ISLAND_SIDE / 2) * ISLAND_STEP, texelFetch(T, cell, 0).x - (at == on ? 0. : a.z * 3.),
         EXIT_Z - row * ISLAND_STEP - (row < 0. ? ISLAND_STEP - ISLAND_SEAM : 0.));
   }
-  if (PART == 1) {
-    // Pieces of six triangles. Each has two corners on a ring and one at a tip.
-    // A full ring with its tips in the middle is a cone: a trunk or a crown.
-    // A narrow one with its tips far out or down is six leaves, roots or vines.
-    int side = i % 18 / 3, corner = i % 3;
-    float kind = floor(a.w / 100.), size = a.w - kind * 100., tone = fract(a.x * 7.31 + a.z * 3.17);
-    mat3x2 k = SHAPES[int(kind) * 6 + i / 18];
-    // Small ones shrink away before island.js leaves them out.
-    if (size < 7.) size *= 1. - smoothstep(55., 75., distance(a.xyz, E.xyz));
-    vec2 at = corner < 2 ? k[0] : k[1];
-    float turn = float(side) + .5 + (corner < 2 ? float(corner) - .5 : 0.) * k[2].x + tone * 6. + float(i / 18) * .37;
-    // Uneven, but the same where two triangles of a full ring meet.
-    float uneven = fract(sin(float(k[2].x < 1. ? side : (side + corner) % 6) * 4.1 + tone * 9. + float(i / 18)) * 43.);
-    at.x *= .75 + .5 * uneven;
-    at.y -= k[2].x < .2 ? .3 * uneven * at.y : 0.;
-    P = vec3(at.x * cos(turn * 1.0472), at.y, at.x * sin(turn * 1.0472));
-    // Trunks lean, and all but rocks sway.
-    if (kind < 3.) P.xz += at.y * at.y * (.12 * vec2(sin(tone * 40.), cos(tone * 40.)) * kind + .008 * sin(E.w * 1.3 + a.xz * .2 + float(i / 18)));
-    P = P * size + a.xyz;
-    N = vec3(at.y, tone, kind < 3. ? k[2].y : 2.);
+  if (PART == 1 || PART == 5 || PART == 6) {
+    float size = mod(a.w, PLANT_KIND), scale = size / S.x, thick = mix(1., scale, S.w);
+    float tone = PART == 6 ? 0. : hash(a.xz), turn = tone * 40.;
+    mat2 spin = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
+    // Models have z up.
+    P = b.xzy * vec3(1, 1, -1);
+    N = floor(mod(vec3(b.w, floor(b.w / 65536.), floor(b.w / 256.)), 256.)) - 128.;
+    N.z = -N.z;
+    P.xz = spin * P.xz;
+    N.xz = spin * N.xz;
+    if (PART != 6) P += blown(d, tone) * vec3(1, 0, 1);
+    // The stem takes the height, and the crown over it keeps more of its size.
+    P = vec3(P.x * thick, min(P.y, S.x) * scale + max(P.y - S.x, 0.) * thick, P.z * thick) + a.xyz;
+    W = vec4(c.xy, floor(c.z), fract(c.z) * 2.);
+    float reach = max(22., size * 1.6);
+    K = vec4(1, 1, tone, PART == 1 && S.x > 1. ? smoothstep(1., .94, distance(a.xz, E.xz) / reach) : 1.);
+    if (PART == 1) {
+      vec2 on = grid(P);
+      vec4 g = textureLod(G, on, 0.);
+      K.x = g.w;
+      K.y = mix(textureLod(C, on, 0.).x, 1., smoothstep(5., 27., P.y - g.x));
+    }
+    if (PART == 5) gl_Position = vec4(sunward(P), 1);
+    if (PART == 6) {
+      // From E.w over the horizon, as in the pictures' use below.
+      float e = E.w;
+      P -= vec3(0, S.x * .5, 0);
+      gl_Position = vec4(P.x, P.y * cos(e) - P.z * sin(e), -P.y * sin(e) - P.z * cos(e), S.y);
+      N = vec3(N.x, N.y * cos(e) - N.z * sin(e), N.y * sin(e) + N.z * cos(e));
+      return;
+    }
+    if (PART == 5) return;
   }
+  if (PART == 4) {
+    // A picture stands in the middle of the tree and turns to the eye. Each tree
+    // changes from one to the next at an angle of its own.
+    float kind = floor(a.w / PLANT_KIND), size = mod(a.w, PLANT_KIND) * S.x, far = distance(a.xz, E.xz) / max(22., size * 1.6), tone = hash(a.xz);
+    vec4 model = R[int(kind)];
+    vec3 mid = a.xyz + vec3(0, size * .5, 0);
+    vec3 v = normalize(E.xyz - mid), x = normalize(vec3(v.z, 0, -v.x)), y = cross(v, x);
+    vec2 q = vec2(i & 1, min(i >> 1, 1)) * 2. - 1.;
+    float up = clamp(floor(asin(v.y) * 2. + .5 + tone), 0., 3.);
+    // Only as much of the picture as the tree can fill at this angle.
+    float tilt = up * .5 - .25;
+    q *= min(vec2(model.z, model.x * .53 * cos(tilt) + model.z * abs(sin(tilt))) / model.y, 1.);
+    // The last two corners are the top. If the crown keeps its size, the two before
+    // them part it from the stem, as in the model.
+    float scale = size / model.x, thick = mix(1., scale, model.w), rim = model.x * .5 * cos(tilt) / model.y;
+    if (model.w < 1. && i >> 1 == 1) q.y = min(q.y, rim);
+    P = mid + (x * q.x * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y;
+    W = vec4((vec2(kind, up) + .5 + q * vec2(tone > .5 ? .5 : -.5, .5)) / vec2(8, 4), size, tone > .5 ? 1. : -1.);
+    N = v;
+    vec2 on = grid(a.xyz);
+    vec4 g = textureLod(G, on, 0.);
+    float open = smoothstep(5., 27., P.y - a.y);
+    K = vec4(g.w * mix(textureLod(C, on, 0.).y, 1., open), mix(textureLod(C, on, 0.).x, 1., open), tone, smoothstep(.86, .93, far));
+    if (K.w <= 0.) {
+      gl_Position = vec4(2, 2, 2, 1);
+      return;
+    }
+  }
+  if (PART == 1 || PART == 4) H = air(P);
   // The sea is one triangle that reaches into the haze, the sky one over the screen.
-  vec2 p = vec2(i == 1 ? 3 : -1, i == 2 ? 3 : -1);
-  if (PART == 2) P = vec3(E.x + p.x * 4000., ISLAND_SEA, E.z + p.y * 4000.);
+  if (PART == 2) P = vec3(E.x + p.x * 4900., ISLAND_SEA, E.z + p.y * 4900.);
   gl_Position = V * vec4(P, 1);
-  if (PART == 3) {
+  if (PART == 3 || PART == 7) {
     gl_Position = vec4(p, 1, 1);
+    W.xy = p * .5 + .5;
     // The rows of V hold the camera's right, up and forward, scaled.
     vec3 r = vec3(V[0].x, V[1].x, V[2].x), u = vec3(V[0].y, V[1].y, V[2].y), f = vec3(V[0].w, V[1].w, V[2].w);
     P = f + r / dot(r, r) * (p.x - dot(r, f)) + u / dot(u, u) * (p.y - dot(u, f));

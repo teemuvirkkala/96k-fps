@@ -8,7 +8,7 @@ import {fillLayout} from './layout.mjs';
 export const PLASMA = {idle: [1, .776, .42], hot: [1, .329, .2]};
 
 // The island's daylight in linear colour: from the sun face-on, and from the sky.
-const DAY = {SUN_LIGHT: 'vec3(3.2, 2.3, 1.5)', SKY_LIGHT: 'vec3(.28, .36, .46)'};
+const DAY = {SUN_LIGHT: 'vec3(3.7, 3.1, 2.3)', SKY_LIGHT: 'vec3(.3, .38, .46)'};
 
 export const shaderSource = file => readFileSync(new URL('../src/shaders/' + file, import.meta.url), 'utf8')
     .replace(/^#include (\S+)$/gm, (_, name) => shaderSource(name));

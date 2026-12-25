@@ -30,8 +30,9 @@ const ONLY_REACHING = [
   [['room.frag'], /for\(int i=0;i<\d+;i\+\+\)\{(?=vec3 l=L\[i\])/, '$&if((near>>i&1)==0)continue;'],
 ];
 
-// The place of ISLAND_RUNS, in the jungle outside, with the sea between the trees.
-export const ISLAND = {name: 'Island', feet: [0, 190, -4.5], look: [.5, .05], outside: true};
+// The places of ISLAND_RUNS: under the canopy, and on the beach with the mountain ahead.
+export const ISLAND = {name: 'Island', feet: [120, 190, 0], look: [.5, 0], outside: true};
+export const MOUNTAIN = {name: 'Mountain', feet: [2, 400, -24], look: [3.1, -.3], outside: true};
 const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
 
 // Metal streaks and scratches that cannot show, left before their hashes: a streak
@@ -79,8 +80,16 @@ export const RUNS = [
 export const ISLAND_RUNS = [
   // Island parts moved out of the picture: their corners are still worked out.
   {name: 'All of the island', at: ISLAND, skip: 'island.vert'},
-  {name: 'Trees and undergrowth', at: ISLAND, edits: hidden('PART==1')},
-  {name: 'Sea and sky', at: ISLAND, edits: hidden('PART>1')},
+  {name: 'Plants close by', at: ISLAND, edits: hidden('PART==1')},
+  {name: 'Trees far off', at: ISLAND, edits: hidden('PART==4')},
+  {name: 'Ground', at: ISLAND, edits: hidden('PART==0')},
+  {name: 'Sea and sky', at: ISLAND, edits: hidden('PART==2||PART==3')},
+  {name: '4x multisampling', at: ISLAND, samples: 0},
+  {name: 'Half of the pixels', at: ISLAND, pixels: .5},
+  {name: 'All of the island', at: MOUNTAIN, skip: 'island.vert'},
+  {name: 'Plants close by', at: MOUNTAIN, edits: hidden('PART==1')},
+  {name: 'Trees far off', at: MOUNTAIN, edits: hidden('PART==4')},
+  {name: 'Half of the pixels', at: MOUNTAIN, pixels: .5},
 ];
 
 // One list per place, in the order the places come in.
@@ -111,7 +120,7 @@ export function stand(raw, {feet, look, outside}) {
 
 // The game's text of a shader as the build made it, and `set`, which makes the
 // same choices in another version of it: the page turns these two at run time.
-const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ...[1, 2, 3].map((part) => ['PART 0', 'PART ' + part])];
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ...[1, 2, 3, 4, 5, 6, 7].map((part) => ['PART 0', 'PART ' + part])];
 export function switches(text) {
   const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
   return {

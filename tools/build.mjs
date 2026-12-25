@@ -18,6 +18,7 @@ import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
 import {compileWeapons, glassAxis} from './compile-weapons.mjs';
 import {finishConstants} from './weapon-finishes.mjs';
+import {readPlants} from './plant-rows.mjs';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
@@ -65,6 +66,7 @@ for (const [file, data] of Object.entries(weaponFiles)) {
 }
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
 const lights = layout.FRAME_LIGHTS_LEN / 8;
+const plantKinds = readPlants(JSON.parse(readFileSync(at('assets/plants/plants.json'), 'utf8')));
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
@@ -154,7 +156,10 @@ const options = {
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],
     ISLAND: String(island),
+    EXIT_X: String(exit[0]),
     EXIT_Z: String(-exit[1]),
+    KINDS: String(plantKinds.length + 1),
+    FLOOR: String(plantKinds.findIndex((p) => p.layer == 'floor')),
     LIGHT_COUNT: String(lights),
     LAMP_COUNT: String(lamps),
     ENEMY_PARTS: String(constant('ENEMY_PARTS')),

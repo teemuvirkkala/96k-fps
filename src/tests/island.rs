@@ -12,8 +12,8 @@ fn grown(seed: u32) -> Box<State> {
 // Everything the page draws.
 fn bits(i: &Island) -> Vec<u32> {
     let ground = i.ground.iter().flatten().map(|v| v.to_bits());
-    let cells = i.cells[..i.ncells].iter().flatten().map(|&v| v as u32);
-    ground.chain(cells).chain(i.plants[..i.nplants].iter().flatten().map(|v| v.to_bits())).collect()
+    let cover = i.cover.iter().flatten().map(|&v| v as u32).chain(i.blocks.iter().map(|&v| v as u32));
+    ground.chain(cover).chain(i.plants[..i.nplants].iter().flatten().map(|v| v.to_bits())).collect()
 }
 
 #[test]
@@ -27,12 +27,12 @@ fn a_seed_gives_one_island() {
     assert!(bits(&s.island) == first);
 }
 
-// The cells one can reach on foot from the exit, on a grid of 2 m. Every step
+// The cells one can reach on foot from the exit, on a grid of 5 m. Every step
 // goes through the rule the player walks by, both ways.
 fn reached(i: &Island) -> Vec<[f32; 3]> {
     const SIDE: i32 = 512;
-    let at = |c: [i32; 2]| [(c[0] - SIDE / 2) as f32 * 2., (c[1] - SIDE * 5 / 8) as f32 * 2.];
-    let start = [SIDE / 2, SIDE * 5 / 8 + 4];
+    let at = |c: [i32; 2]| [(c[0] - SIDE / 2) as f32 * 5., (c[1] - ISLAND_ROW as i32) as f32 * 5.];
+    let start = [SIDE / 2, ISLAND_ROW as i32 + 1];
     let mut seen = vec![false; (SIDE * SIDE) as usize];
     let (mut queue, mut found) = (VecDeque::from([start]), vec![]);
     seen[(start[1] * SIDE + start[0]) as usize] = true;
@@ -48,7 +48,7 @@ fn reached(i: &Island) -> Vec<[f32; 3]> {
             let clear = |n: i32| i.blocked(x + dx as f32 * 0.5 * n as f32, y + dy as f32 * 0.5 * n as f32);
             // Not back in over the facility's wall, which stands in the seam.
             let wall = ab(at(to)[0]) < 9. && (y > 0.) != (at(to)[1] > 0.);
-            if !seen[k] && !wall && !(1..=4).any(clear) {
+            if !seen[k] && !wall && !(1..=10).any(clear) {
                 seen[k] = true;
                 queue.push_back(to);
             }
@@ -78,7 +78,31 @@ fn every_seed_gives_an_island_to_walk() {
                             assert!(i.ground[v][0] < ISLAND_SEA - CLEAR, "seed {seed}: land at the edge, vertex {v}");
                         }
                     }
-                    assert!(i.ncells < N * N && i.nplants > 5000 && i.nplants < PLANTS, "seed {seed}: {} cells, {} plants", i.ncells, i.nplants);
+                    assert!(i.nplants > 20000 && i.nplants < PLANTS, "seed {seed}: {} plants", i.nplants);
+                    // The mountain is the highest ground, 900 m over the sea.
+                    let top = i.ground.iter().map(|g| g[0]).fold(-1e9, mx);
+                    assert!(ab(top - ISLAND_SEA - 900.) < 1., "seed {seed}: a mountain of {} m", top - ISLAND_SEA);
+                    // The canopy closes over most of the sky in the jungle below it.
+                    let mut open = [0, 0];
+                    for (g, c) in i.ground.iter().zip(&i.cover) {
+                        if (ISLAND_SEA + 12. ..ISLAND_SEA + 400.).contains(&g[0]) && g[1] * g[1] + g[2] * g[2] < 1. {
+                            open[0] += 1;
+                            open[1] += c[0] as usize;
+                        }
+                    }
+                    let share = open[1] as f32 / open[0] as f32 / 255.;
+                    assert!(share < 0.35, "seed {seed}: the trees leave {share} of the sky open");
+                    // Each block's plants stand in it, the tall ones first.
+                    assert!(i.blocks.windows(2).all(|b| b[0] <= b[1]) && i.blocks[2 * BLOCKS] as usize == i.nplants);
+                    let tall = &i.plants[..i.blocks[BLOCKS] as usize];
+                    assert!(tall.iter().all(|p| p[3] < PLANT_KIND * UNDERSTORY as f32 && p[3] % PLANT_KIND > 25.));
+                    let emergent = tall.iter().filter(|p| p[3] < PLANT_KIND).count();
+                    assert!(emergent * 100 > tall.len() && emergent * 12 < tall.len(), "seed {seed}: {emergent} of {} emergent", tall.len());
+                    // Every palm by the door, to compare them.
+                    for k in UNDERSTORY..UNDERSTORY + PALMS {
+                        let near = |p: &&[f32; 4]| (p[3] / PLANT_KIND) as usize == k && ab(p[0] - EXIT[0]) < 15. && ab(-p[2] - EXIT[1] - 22.) < 10.;
+                        assert!(i.plants[..i.nplants].iter().any(|p| near(&p)), "seed {seed}: no palm {k} by the door");
+                    }
                     // The hill buries the facility.
                     for v in &s.mesh.verts[..s.mesh.nv] {
                         let (x, y) = (v[0] - EXIT[0], -v[2] - EXIT[1]);
@@ -87,8 +111,8 @@ fn every_seed_gives_an_island_to_walk() {
                     let land = reached(i);
                     let count = |f: fn(&&[f32; 3]) -> bool| land.iter().filter(f).count();
                     let (beach, high, south) = (count(|p| p[2] < ISLAND_SEA + 1.), count(|p| p[2] > 25.), count(|p| p[1] < -150.));
-                    println!("seed {seed}: {} m² on foot, beach {beach}, high ground {high}, behind the hill {south}, {} plants", land.len() * 4, i.nplants);
-                    assert!(land.len() > 20000 && beach > 200 && high > 100 && south > 1000, "seed {seed}");
+                    println!("seed {seed}: {} m² on foot, beach {beach}, high ground {high}, behind the hill {south}, {} plants", land.len() * 25, i.nplants);
+                    assert!(land.len() > 10000 && beach > 200 && high > 1000 && south > 1000, "seed {seed}");
                 }
             });
         }
@@ -108,22 +132,23 @@ fn feet_stop_at_deep_water_and_trunks() {
         p = [p[0] + d[0], p[1] + d[1], p[2]];
     }
     assert!(p[2] < ISLAND_SEA && p[2] > ISLAND_SEA - WADE - 0.05, "{p:?}");
-    // Every trunk and rock blocks from all sides, and what is sunk in does not.
+    // Every trunk and rock blocks from all sides, but for the few sides where the
+    // ground rises over it.
     let mut sunk = 0;
     for p in &i.plants[..i.nplants] {
-        let (x, y, kind) = (p[0] - EXIT[0], -p[2] - EXIT[1], (p[3] / SPECIES) as usize);
-        let r = GIRTH[kind] * (p[3] % SPECIES);
+        let (x, y, kind) = (p[0] - EXIT[0], -p[2] - EXIT[1], p[3]);
+        let r = girth(kind) * 0.98;
         for [dx, dy] in [[1., 0.], [-1., 0.], [0., 1.], [0., -1.]] {
             let low = i.sample(x + dx * r, y + dy * r).0 > p[1] + 1.5;
             sunk += low as usize;
             assert!(low || i.blocked(x + dx * r, y + dy * r), "{p:?}");
         }
     }
-    assert!(sunk > i.nplants);
-    // Towards a tree from a metre off.
-    let tree = i.plants[..i.nplants].iter().find(|p| p[3] > 15. && p[3] < SPECIES).unwrap();
-    let from = [tree[0] - 1.5, -tree[2], tree[1]];
-    let mut d = [1.2, 0.];
+    assert!(sunk * 100 < i.nplants * 4, "{sunk} sides of {} plants", i.nplants);
+    // Towards a tree from a step off.
+    let tree = i.plants[..i.nplants].iter().find(|p| p[3] > 25. && p[3] < PLANT_KIND * UNDERSTORY as f32).unwrap();
+    let from = [tree[0] - 2.5, -tree[2], tree[1]];
+    let mut d = [2., 0.];
     i.tread(from, &mut d);
     assert_eq!(d, [0., 0.]);
 }

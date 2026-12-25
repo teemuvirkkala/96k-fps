@@ -837,8 +837,9 @@ function rename(program, parts, macros, {context, earlier, fixed, common}) {
   const order = all.filter((s) => !s.fixed).sort((a, b) => common(b) - common(a) || counts.get(b) - counts.get(a));
   const takenFor = (s) => new Set(all.filter((o) => o.short && clash(o, s)).map((o) => o.short));
   // Code that two shaders share packs to almost nothing if it stays the same,
-  // so what an earlier shader named already gets the same letters here.
-  for (const s of order) {
+  // so what an earlier shader named already gets the same letters here. Globals go
+  // first: the shared functions mention them, and a local may want the same letter.
+  for (const s of [...order].sort((a, b) => !!a.scope.parent - !!b.scope.parent)) {
     const short = earlier.get(s.path);
     if (!short || macros.has(short) || takenFor(s).has(short)) continue;
     s.short = short;

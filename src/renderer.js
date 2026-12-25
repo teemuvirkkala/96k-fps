@@ -25,7 +25,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   // The pair in use, and the one for the island once it is loaded. both(fn) calls
   // fn with the uniforms of each program while that is in use.
   const indoors = fit(programs.rooms);
-  let rooms = indoors, outdoors, outdoorGun, island, shown;
+  let rooms = indoors, outdoors, outdoorGun, sunlight, island, shown;
   const both = (fn) => rooms.forEach((u) => {
     gl.useProgram(u.p);
     fn(u);
@@ -172,7 +172,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       if (!done) return;
       outdoors = fit(value[0]);
       outdoorGun = fitGun(value[1]);
-      island = value[2];
+      [, , sunlight, island] = value;
     },
     // Follow the changes Rust flagged in the frame, whatever action caused
     // them. count is the mesh's vertex count now.
@@ -218,6 +218,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.uniform3fv(uQ, F, FRAME_LIGHTS_START + i * FRAME_ROW_STRIDE, 3);
         gl.drawArrays(gl.TRIANGLES, 0, n);
       }
+      if (daylight) sunlight();
       if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
       gl.bindFramebuffer(FB, sceneBuffer);
       gl.viewport(0, 0, w, h);

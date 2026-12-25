@@ -638,25 +638,26 @@ Next, roughly in order of effect:
 
 ### The island
 
-The prototype of #157: an airlock at the end of the first level opens onto a jungle island with
-mountains, beaches and a sea, all from one seed. It answers what an outdoor place costs and looks
-like. It has no goal, enemies or sounds of its own yet.
+An airlock at the end of the first level opens onto a jungle island (#157) with one great mountain,
+beaches and a sea, all from one seed. It has no goal, enemies or sounds of its own yet.
 
 - **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
-  cannot disagree. `src/island.rs` fills it: a falling coast, ridged noise for mountains, and a hill
-  with a cutting that hides the facility and frames the first view.
+  cannot disagree. `src/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and
+  gullies, and a hill with a cutting that hides the facility and frames the first view.
 - **The page keeps only rules**, no heights. So a second island costs a seed, and its size in metres
   or in trees costs nothing. What costs bytes is each new kind of thing.
 - **The seed** is in the map recipe, and `?seed=` in the page's address overrides it. Tests walk several
   seeds from the door to the beach and into the hills.
-- **Every plant is six pieces of one primitive:** six triangles between a ring and its tips. A full
-  ring makes a trunk or a crown, a narrow one leaves, roots or vines. `island.vert` holds one row of
-  six numbers per piece, so another species is six rows. A plant on the map is four numbers.
-- **Undergrowth is trees sunk into the ground** up to their crowns: a palm becomes a fern and a tiered
-  tree a leafy bush, with no shapes of their own.
-- **Light** outdoors is one sun and the sky. The shade of mountains and of the giant trees is baked
-  per vertex of the ground. The weapon and the bulkhead take the same sun and sky without shadows
-  (`light.glsl`).
+- **The forest has four layers.** Emergent trees of 40 to 50 m stand over a canopy at 30 m, which
+  closes over most of the sky. Under it grow palms and young trees, and on the floor ferns and herbs.
+  Each tree that grows shades the ground below it, and the page lights the floor with what is left.
+- **Plants are recipes** ([fields](../../assets/plants/README.md)). Their limbs are rods on springs that
+  bend under their own weight, and the same springs move them in the wind, so a storm can come later.
+- **Trees nearby are models and the rest are pictures** of them
+  ([ADR-0103](../adr/0103-trees-near-and-far.md)). Ferns and herbs grow only around the player.
+- **Light** outdoors is one sun and the sky. Rust bakes the shade of the mountain and how much of
+  the sun and the sky the trees leave. Close to the player a shadow map adds the sun flecks. Leaves
+  let light through. The weapon takes the light of the place where the player stands (`light.glsl`).
 
 **The airlock** ([ADR-0102](../adr/0102-places-behind-airlocks.md)) swaps the level for the island
 while the player is shut in between them. `PLACE` in the frame says how far it is:
@@ -664,7 +665,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 | `PLACE` | When | Rust | Page |
 |---|---|---|---|
 | level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
-| sealed | From then on | Keeps the airlock alone, makes one row of the island per tick | Starts one program of the island per frame |
+| sealed | From then on | Keeps the airlock alone, makes a few rows of the island per tick | Starts one program of the island per frame |
 | grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, draws it once behind the door, then calls `island_shown` |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 
@@ -677,19 +678,19 @@ but at the door.
 The same way can join any two places, so that the game feels like one world. For a second level
 indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.
 
-Plants behind the player and undergrowth far away are not drawn. All of the ground is. None of it has
-been timed on a phone, so it may miss the [target](../adr/0095-frame-rate-target.md). The phone's
-[frame test](../development.md#where-the-time-goes) has a place on the island for that.
+None of it has been timed on a phone, so it may miss the [target](../adr/0095-frame-rate-target.md).
+The phone's [frame test](../development.md#where-the-time-goes) has two places on the island for that:
+under the canopy, and on the beach with the mountain ahead.
 
 Next, roughly in this order:
 
-1. Time it on a phone. If it is too slow: fewer pieces for trees far away, the ground in blocks that
-   can be left out, then cheaper noise in `island.frag`.
-2. Landmarks as recipes: a mast, a shore camp or a river, each placed by a rule such as "on the
+1. Time it on a phone. If it is too slow: a shorter reach for the models, fewer texture reads on the
+   ground, then thinner woods far off.
+2. Pick one of the three huasai, and add the barrigona, the walking palm and the palla as recipes.
+3. Weather: a wind that changes, up to a storm that bends the trees.
+4. Landmarks as recipes: a mast, a shore camp or a river, each placed by a rule such as "on the
    highest point that can be reached", so that they fit any seed.
-3. Species and rules for what grows where (height, slope, distance to water) as recipes in JSON, with
-   a preview tool, like the materials.
-4. Sounds: surf, birds and insects, and steps on sand and leaves.
+5. Sounds: surf, birds and insects, and steps on sand and leaves.
 5. Bolts that stop at trunks. They fly through all plants now.
 
 ## Testing on an Android phone
