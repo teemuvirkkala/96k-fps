@@ -135,6 +135,7 @@ function shim({plain, small, want}) {
 function clock() {
   let now = 1000, queue = [];
   performance.now = () => now;
+  Math.random = () => 0; // the film grain
   window.requestAnimationFrame = (fn) => queue.push(fn);
   localStorage.maps = '256';
   window.step = (n = 1, ms = 20) => {
@@ -191,7 +192,8 @@ async function open(url, data, scripts) {
   await page.goto(url);
   return {page, check: async () => {
     assert.deepEqual([...errors, ...await page.evaluate(() => compare.errors)], []);
-    assert.deepEqual(await page.evaluate(() => [...compare.compiled].sort()), Object.keys(data.plain).sort());
+    // The island's shaders wait for the airlock, which no run goes through.
+    assert.deepEqual(await page.evaluate(() => [...compare.compiled].sort()), Object.keys(data.plain).filter((f) => !f.startsWith('island')).sort());
   }};
 }
 
