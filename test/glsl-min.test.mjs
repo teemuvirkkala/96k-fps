@@ -181,6 +181,18 @@ test('code shared by two shaders stays the same in both', () => {
   assert(from.length > 90 && b.includes(from), `${from}\n  is not in\n${b}`);
 });
 
+test('a shared global keeps its letter where a local wants the same', () => {
+  // In a.frag the local n and the global g may share a letter: main never mentions g.
+  // In b.frag main uses both, and n more often.
+  const shared = 'float g;float f(float x){return x*g+g;}';
+  const out = minify({
+    'a.frag': `out vec4 c;${shared}void main(){float n=c.x;n+=n*n;c=vec4(f(n)+n);}`,
+    'b.frag': `out vec4 c;${shared}void main(){float n=c.x;g=n;n+=n*n*n*n;c=vec4(f(n)+n);}`,
+  });
+  const code = (s) => /float \w+;float \w+\(.*?\}/.exec(s)[0];
+  assert.equal(code(out['a.frag']), code(out['b.frag']));
+});
+
 test('unknown syntax is an error with the file name', () => {
   for (const body of ['struct S{float x;};', 'uniform Block{float x;};', 'void main(){switch(1){}}', 'void main(){float x=1.x;}',
     'void main(){float x=$;}', 'void main(){', 'attribute float x;']) {
