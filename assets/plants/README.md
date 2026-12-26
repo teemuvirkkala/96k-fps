@@ -2,7 +2,8 @@
 
 `plants.json` holds the plants of the [island](../../docs/spec/concept.md#the-island). Each entry
 grows one model, and the wood of its limbs decides how they hang and swing. The build checks the
-file (`tools/plant-rows.mjs`) and names the plant and field of a mistake. `src/plant.rs` grows the models.
+file (`recipes/src/plants.rs`, with the limits of each field) and lists every mistake by its plant and
+field. `src/plant.rs` grows the models.
 
 List the plants from the top layer down: `emergent`, `canopy`, `understory`, `floor`. The palms are
 the ones in the understory, and the forest grows them in stands of one kind.

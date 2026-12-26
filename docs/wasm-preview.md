@@ -23,7 +23,9 @@ recipes and shows the pictures before it edits a source file.
 
 The server needs Node and rustup but no `npm install`: the two comparisons bring the packages
 they need. The first preview builds the generators, and so does the first one after a change to the
-Rust sources. An edited recipe or map needs no Wasm build. No tool changes a source file.
+Rust sources. Plants also need the recipe checker ([ADR-0107](adr/0107-one-recipe-checker.md)), a
+small module that is built in the same way. An edited recipe or map needs no Wasm build. No tool
+changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. Only `preview_plant` needs a browser, through
 [Playwright](development.md#browser-checks), because leaves are nothing without the shaders that paint them. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
@@ -160,7 +162,7 @@ returns.
 | `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_PARTS` has them |
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_PART_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
-| `preview_plant(length, seed) -> i32` | Grow the plant of 21 staged floats (`plantWords` in `tools/plant-rows.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
+| `preview_plant(length, seed) -> i32` | Grow the plant of 21 staged floats (`words` of `readPlants` in `tools/recipes.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
 | `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |
 | `preview_mesh_output() -> *const f32` | The page's vertex buffer |
 | `preview_mesh_stride() -> usize` | Vertex stride, as for a map |

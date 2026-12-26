@@ -18,7 +18,7 @@ test('direct Cargo rebuilds maps after a template edit and names a bad field', t
   // No generated files, npm packages or local build artifacts enter this copy.
   const cwd = mkdtempSync(join(tmpdir(), 'maps-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const build = () => {
     const r = spawnSync('cargo', ['build', '--locked', '--release', '--target-dir', 'target',
@@ -60,7 +60,7 @@ function lights(wasm) {
 test('direct Cargo rebuilds themed maps after a theme edit and names a blocked doorway', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'themes-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const build = () => {
     const r = spawnSync('cargo', ['build', '--locked', '--release', '--target-dir', 'target',

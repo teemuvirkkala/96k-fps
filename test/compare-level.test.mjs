@@ -100,7 +100,7 @@ test('values printed by Rust are read back', () => {
 test('the tool builds both sides, reports a moved crate alone and leaves the clone as it is', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'compare-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'package-lock.json', 'src', 'tools', 'assets', 'bench/frame']) cpSync(path, join(cwd, path), {recursive: true});
   symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'));
   // As if npm test ran in a git hook, whose variables must not reach the clone.

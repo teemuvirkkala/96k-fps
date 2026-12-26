@@ -5,9 +5,10 @@
 // bounded records that carry no source names.
 // The build script uses only part of this API; tests and #153 use the rest.
 #![allow(dead_code)]
+pub use super::recipes::fields::Diagnostic;
 use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, REST, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
 use std::collections::BTreeMap;
-use std::fmt::{self, Write};
+use std::fmt::Write;
 
 #[allow(dead_code)]
 mod limits {
@@ -245,19 +246,6 @@ pub struct Map {
 }
 
 // ----- Diagnostics -----
-
-/// A source field path and what is wrong with it.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Diagnostic {
-    pub path: String,
-    pub message: String,
-}
-
-impl fmt::Display for Diagnostic {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}: {}", self.path, self.message)
-    }
-}
 
 #[derive(Default)]
 struct Report(Vec<Diagnostic>);
