@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.1-alpha
+
+- The core gets a page's WebGL2 context, or stops with the reason, and sizes its canvas (`openGl` and `fitCanvas` in `src/core/render.js`). Each of the three pages had its own copy.
+- The core has unit tests of its own in `src/core/tests/`: the error of the fast sine, boxes without a chamfer, faces left out, and fitted tiles.
+- The pages look as before. The game grows by 23 bytes to 97,217, the core page by 27 to 32,432 and the minimal page by 45 to 3,370.
+
 ## 0.68.0-alpha
 
 - The corridor, service bay and terminal share a research station design with staggered plates, amber lamps, instruments and observation windows.
