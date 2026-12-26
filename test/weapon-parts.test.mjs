@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {read} from './png.mjs';
-import {VIEWS, markVertices, weaponPicture} from '../tools/picture.mjs';
-import {compileWeapon, generateWeapon, listParts, previewWeapon} from '../tools/preview.mjs';
+import {VIEWS} from '../tools/picture.mjs';
+import {compileWeapon, generateWeapon, listParts, previewWeapon} from '../tools/preview/weapons.mjs';
+import {markVertices, weaponPicture} from '../tools/weapon-picture.mjs';
 import {findRows} from '../tools/weapon-parts.mjs';
 
 const document = name => JSON.parse(readFileSync(`assets/weapons/${name}.json`));

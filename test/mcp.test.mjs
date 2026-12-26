@@ -2,61 +2,33 @@
 // shows what the game generates.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFileSync, spawn} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {createRequire} from 'node:module';
 import {cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
-import {createInterface} from 'node:readline';
 import {drive, layout, sealIn, starter} from './frame.mjs';
 import {MITE} from './mite.mjs';
+import {connect} from './mcp-client.mjs';
 import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
-import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
+import {STATES} from '../tools/enemy-picture.mjs';
+import {MARKS} from '../tools/map-picture.mjs';
+import {VIEWS, materialPicture} from '../tools/picture.mjs';
 import {camera, grown} from '../tools/plant-picture.mjs';
 import {readPlants} from '../tools/recipes.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
-import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
+import {previewWasm} from '../tools/preview/crate.mjs';
+import {previewEnemy} from '../tools/preview/enemies.mjs';
+import {mapRecords, previewMap} from '../tools/preview/maps.mjs';
+import {compileWeapon} from '../tools/preview/weapons.mjs';
 
 const PLATE = {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2}, NORMAL = {op: 'normal', in: 'plate', strength: 12};
 const EXAMPLE = [PLATE, {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]}, NORMAL];
 const catalog = JSON.parse(readFileSync('assets/weapons/catalog.json'));
-
-// Starts the server as .mcp.json says. Every line on stdout must be an answer.
-function connect(t, cwd, env = process.env) {
-  const {command, args} = JSON.parse(readFileSync(join(cwd, '.mcp.json'))).mcpServers.recipes;
-  const server = spawn(command, args, {cwd, env, stdio: ['pipe', 'pipe', 'pipe']}), waiting = new Map();
-  t.after(() => server.kill());
-  let last = 0, errors = '';
-  server.stderr.on('data', data => errors += data);
-  createInterface({input: server.stdout}).on('line', line => {
-    const message = JSON.parse(line);
-    assert.equal(message.jsonrpc, '2.0');
-    assert.ok(waiting.has(message.id), line.slice(0, 200));
-    waiting.get(message.id)(message);
-    waiting.delete(message.id);
-  });
-  server.on('exit', () => waiting.forEach(done => done({error: {message: 'exited: ' + errors}})));
-  const write = text => server.stdin.write(text + '\n');
-  const ask = (method, params, id = ++last) => new Promise(done => {
-    waiting.set(id, done);
-    write(JSON.stringify({jsonrpc: '2.0', id, method, params}));
-  });
-  return {server, write, ask, waiting, async call(name, args) {
-    const {result, error} = await ask('tools/call', {name, arguments: args});
-    assert.equal(error, undefined);
-    const texts = result.content.filter(c => c.type === 'text').map(c => c.text);
-    if (result.isError) return {error: texts.join('\n')};
-    const pictures = result.content.filter(c => c.type === 'image').map(c => {
-      assert.equal(c.mimeType, 'image/png');
-      return Buffer.from(c.data, 'base64');
-    });
-    return {texts, pictures};
-  }};
-}
 
 // A PATH whose cargo installs a toolchain on its first run, as rustup does in a
 // fresh container: a second run that starts meanwhile fails.

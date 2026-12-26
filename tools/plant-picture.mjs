@@ -1,4 +1,4 @@
-// Pictures of plants for tools/preview.mjs: the game's own shaders draw a model on
+// Pictures of plants for tools/preview/plants.mjs: the game's own shaders draw a model on
 // flat, sunny ground in a headless browser, so leaves, bark, light and wind look as
 // they do on the island. Needs Playwright, unlike the other previews.
 import {createRequire} from 'node:module';

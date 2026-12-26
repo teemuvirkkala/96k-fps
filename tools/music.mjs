@@ -53,7 +53,7 @@ async function main(args) {
       .map(file => JSON.parse(readFileSync(new URL('assets/music/' + file, root), 'utf8'))).filter(style => style.area);
   const known = styles.map(style => style.id), wrong = names.find(name => !known.includes(name));
   if (wrong) throw new Error(`No style ${wrong} with an area: ${known.join(', ')}`);
-  const {previewWasm} = await import('./preview.mjs');
+  const {previewWasm} = await import('./preview/crate.mjs');
   const e = new WebAssembly.Instance(new WebAssembly.Module(previewWasm())).exports;
   mkdirSync(new URL('dist/music/', root), {recursive: true});
   for (const style of styles) {
