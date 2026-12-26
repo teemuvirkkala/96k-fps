@@ -19,7 +19,7 @@ recipes and shows the pictures before it edits a source file.
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
-| `view_level` | The real picture of the level [from any place](development.md#from-any-place), with its lamps, and with `revision` the picture of that one too, how many pixels differ, by how much and where. `count` adds how often each pixel is shaded |
+| `view_level` | The real picture of the level [from any place](development.md#from-any-place), with its lamps, and with `revision` the picture of that one too, how many pixels differ, by how much and where. `count` adds how often each pixel is shaded, and `weapon` and `pose` choose the gun and [how it is held](#poses-of-the-gun) |
 | `walk_level` | What happens on a walk through the level, with the times: rooms, lamps, doors, shots, the suit and enemies, and where the player ends up |
 | `measure_cost` | What [changes](#small-changes) to any recipes cost in the page: its bytes before and after, and what is left of the budget |
 
@@ -142,6 +142,26 @@ How `view_level` works:
 - The picture of the difference is black where nothing differs, and even a step of 1 of 255 shows.
 - It gives no frame times, because software rendering says nothing about a phone. The
   [frame test](development.md#where-the-time-goes) does.
+
+#### Poses of the gun
+
+`{"places": [...], "weapon": "longrail", "pose": "switch", "revision": "main"}` compares the same moment of
+a switch on both sides. Without `weapon` it is the first one, and without `pose` it is at rest.
+
+| `pose` | What the player does |
+|---|---|
+| `rest` | Holds the weapon |
+| `aim` | Looks through the raised scope. Only for a weapon that has one |
+| `inspect` | Inspects the weapon |
+| `charge` | Is halfway through charging High Power. Only for a weapon that has it |
+| `switch` | Is halfway through the switch from the weapon before it in `assets/weapons/catalog.json`, and to the first from the last |
+
+- With `weapon` or `pose`, the pictures also have what the page draws over the scene: the lens, the plasma
+  and the crosshair.
+- `holdGun()` in `tools/view.mjs` presses the page's own keys and moves its clock, so the gun gets there as
+  in the game. The player does this at the start of the level, and nothing moves after it.
+- The clock stops at the same moment for every pose, also where a revision charges or switches in another time.
+- Nothing of it is in the page, so it also poses the gun of a revision from before it.
 
 How `walk_level` works. This stands in front of the crawler, then steps aside:
 
