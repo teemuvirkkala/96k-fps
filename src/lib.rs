@@ -1,9 +1,8 @@
 //! Deterministic game generator. The wasm instance is single-threaded and has
-//! no imports, so calls from JavaScript cannot re-enter an export.
+//! no imports, so calls from JavaScript cannot re-enter an export. The core page's
+//! module is src/core_page.rs.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case)]
-// The core page (#339) compiles the game's modules and calls none of them.
-#![cfg_attr(not(feature = "game"), allow(dead_code, unused_imports))]
 
 #[cfg(not(test))]
 #[panic_handler]
@@ -70,10 +69,6 @@ mod preview;
 #[cfg(feature = "bench")]
 mod bench;
 
-/// Whether this is the game. Without it only the core is left (#339): the
-/// linker drops what nothing calls, and the game's exports go with the feature.
-const GAME: bool = cfg!(feature = "game");
-
 use clock::DT;
 use collision::*;
 use entity::{Entity, Kind, DOOR};
@@ -81,7 +76,6 @@ use geometry::*;
 use layout::*;
 use level::*;
 use lighting::*;
-use materials::*;
 use math::*;
 use movement::*;
 use ray::*;
@@ -134,10 +128,6 @@ impl State {
     fn start(&mut self) {
         let s = self;
         s.core.start();
-        if !GAME {
-            s.core.rebuild(0, true, |p| Some(*p), |_| {});
-            return;
-        }
         // SAFETY: single-threaded, non-reentrant wasm instance; no caller holds
         // a reference to the weapon or the bolts.
         unsafe {
@@ -233,18 +223,13 @@ pub extern "C" fn texture_size() -> usize {
     unsafe { (*(&raw const STATE)).core.materials.ts }
 }
 
-// Unspecified sizes use the build default, including large-map diagnostics.
-// `seed` will grow another island than the map's, unless it is 0.
+// `size` is that of Core::load. `seed` will grow another island than the map's, unless it is 0.
 // Returns the vertex count or zero on allocation failure.
 #[unsafe(no_mangle)]
 pub extern "C" fn init(size: i32, seed: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    let side = match size {
-        256 | 512 | 1024 => size as usize,
-        _ => DEFAULT_SIZE,
-    };
-    if !s.core.load(side) {
+    if !s.core.load(size) {
         return 0;
     }
     s.start();
@@ -256,42 +241,22 @@ pub extern "C" fn init(size: i32, seed: u32) -> i32 {
     s.core.mesh.nv as i32
 }
 
-// Material-only generation for the private instance of a worker (#169):
-// logical layer `layer` at `size`² into one shared output slot, read through
-// ptr(PTR_ALBEDO) and ptr(PTR_NORMALS). The bytes equal that layer after
-// init(size), whatever was generated before. No world, lighting, weapon or
-// player state is touched, but the maps' memory is reserved again, so never
-// call it on the instance that draws the game. Returns the byte length of each
-// output (4 * size²), 0 when memory cannot grow, or -1 for a side other than
-// 256, 512 or 1024 or a layer outside 0..=9 or the reserved 6.
+// One material layer for the private instance of a worker (see the function it
+// calls), read through ptr(PTR_ALBEDO) and ptr(PTR_NORMALS). No world, lighting,
+// weapon or player state is touched, but the maps' memory is reserved again, so
+// never call it on the instance that draws the game.
 #[unsafe(no_mangle)]
 pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut (*(&raw mut STATE)).core.materials };
-    if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=5 | 7..=9) {
-        return -1;
-    }
-    if !s.reserve(size as usize, 1) {
-        return 0;
-    }
-    s.single(layer as usize);
-    4 * size * size
+    unsafe { (*(&raw mut STATE)).core.materials.generate_layer(size, layer) }
 }
 
-// One layer at `size`² with its mips, compressed for the GPU (encode.rs,
-// ADR-0066), also only for a worker's private instance: ETC2 and EAC blocks
-// when `etc` is set, else BC3 and BC5. The albedo, normal and metalness maps
-// follow each other at ptr(PTR_BLOCKS). Returns their byte length, 0 when
-// memory cannot grow, or -1 for a side other than 256, 512, 1024 or 2048 or
-// a layer that generate_layer refuses.
+// The same compressed for the GPU, also only for a worker's private instance,
+// at ptr(PTR_BLOCKS).
 #[unsafe(no_mangle)]
 pub extern "C" fn encode_layer(size: i32, layer: i32, etc: bool) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut (*(&raw mut STATE)).core.materials };
-    if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=5 | 7..=9) {
-        return -1;
-    }
-    s.encode(size as usize, layer as usize, etc) as i32
+    unsafe { (*(&raw mut STATE)).core.materials.encode_layer(size, layer, etc) }
 }
 
 #[unsafe(no_mangle)]
@@ -300,47 +265,23 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     // SAFETY: only form raw addresses of fields in static storage.
     unsafe {
         match i as usize {
-            PTR_ALBEDO => (*s).core.materials.albedo.ptr(),
-            PTR_NORMALS => (*s).core.materials.normals.ptr(),
-            PTR_VERTICES => (&raw mut (*s).core.mesh.verts).cast(),
-            PTR_FRAME => (&raw mut (*s).core.frame.values).cast(),
-            PTR_PROBES => (&raw mut (*s).core.lighting.probe).cast(),
-            PTR_DETAIL => (&raw mut (*s).core.materials.detail).cast(),
-            PTR_BLOCKS => (*s).core.materials.blocks,
-            PTR_LAMPS => (&raw mut (*s).core.lighting.level.buffer).cast(),
-            PTR_STALE => (&raw mut (*s).core.lighting.stale).cast(),
-            #[cfg(feature = "game")]
             PTR_PARTS => (&raw mut (*s).enemies.parts).cast(),
-            #[cfg(feature = "game")]
             PTR_PART_MESH => (&raw mut (*s).enemies.mesh).cast(),
-            #[cfg(feature = "game")]
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
-            #[cfg(feature = "game")]
             PTR_ISLAND_COVER => (&raw mut (*s).island.cover).cast(),
-            #[cfg(feature = "game")]
             PTR_ISLAND_PLANTS => (&raw mut (*s).island.plants).cast(),
-            #[cfg(feature = "game")]
             PTR_ISLAND_VIEW => (&raw mut (*s).outside).cast(),
-            #[cfg(feature = "game")]
             PTR_MODELS => (&raw mut (*s).island.models.corners).cast(),
-            #[cfg(feature = "game")]
             PTR_MODEL_INDICES => (&raw mut (*s).island.models.triangles).cast(),
-            #[cfg(feature = "game")]
             PTR_MODEL_TABLE => (&raw mut (*s).island.models.table).cast(),
-            #[cfg(feature = "game")]
             PTR_HACK => (&raw mut (*s).hack.rows).cast(),
-            PTR_FILL => (&raw mut (*s).core.lighting.fill).cast(),
-            #[cfg(feature = "diagnostics")]
-            PTR_HEIGHT => (*s).core.materials.height.ptr(),
-            // Unknown selectors historically alias contact, including height in production.
-            PTR_CONTACT => (&raw mut (*s).core.collision.contact).cast(),
-            _ => (&raw mut (*s).core.collision.contact).cast(),
+            i => Core::ptr(&raw mut (*s).core, i),
         }
     }
 }
 
 // Host fixtures hit the crosshair target with a given damage and piercing.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
@@ -349,13 +290,13 @@ pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     trace(&ray, &gameplay::Hit { damage, piercing, head: damage }, 0., 60.).max(0)
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn ray_ptr() -> *mut f32 { (&raw mut RAY).cast() }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn advance(start: f32, end: f32) -> i32 {
+#[unsafe(no_mangle)] pub extern "C" fn ray_ptr() -> *mut f32 { (&raw mut RAY).cast() }
+#[unsafe(no_mangle)] pub extern "C" fn advance(start: f32, end: f32) -> i32 {
     unsafe { trace(&*(&raw const RAY), &gameplay::Hit::NONE, start, end) }
 }
 
 /// Host fixtures hurt the player at `at`, from gameplay (x, y).
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn hurt(damage: u32, x: f32, y: f32, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -371,7 +312,7 @@ fn down() -> bool {
 /// The overlay's layout: narrow touch screens move the gun in. With the
 /// frame's aspect and Rust's own scope progress it places the equipped
 /// muzzle; it cannot fire anything.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn aim_pose(narrow: bool) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     unsafe { (*(&raw mut STATE)).narrow = narrow; }
@@ -386,8 +327,8 @@ pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
     let now = advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance; the weapon is a static of
     // its own.
-    let (s, zoom) = unsafe { (&mut *(&raw mut STATE), if GAME { (*(&raw const WEAPON)).zoom(now) } else { 1. }) };
-    if !GAME || !s.health.dead() && !s.hack.open {
+    let (s, zoom) = unsafe { (&mut *(&raw mut STATE), (*(&raw const WEAPON)).zoom(now)) };
+    if !s.health.dead() && !s.hack.open {
         s.core.turn(dyaw / zoom, dpitch / zoom);
     }
 }
@@ -498,7 +439,7 @@ fn advance_to(at: f64) -> f64 {
     // SAFETY: single-threaded, non-reentrant wasm instance. No reference into
     // the state outlives its statement: fly() takes its own.
     unsafe {
-        if (*state).core.pass(at) && GAME {
+        if (*state).core.pass(at) {
             let frame = &mut (*state).core.frame.values;
             frame[SUIT_EVENTS] = 0.;
             frame[ENEMY_EVENTS] = 0.;
@@ -510,9 +451,7 @@ fn advance_to(at: f64) -> f64 {
             if !cfg!(feature = "diagnostics") {
                 (*state).step();
             }
-            if GAME {
-                fly((*state).core.clock.tick);
-            }
+            fly((*state).core.clock.tick);
         }
         (*state).core.clock.ms()
     }
@@ -539,25 +478,25 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     // At the lock a new direction, by key or stick, moves the cursor.
-    if GAME && s.hack.open {
+    if s.hack.open {
         let held = |keys: u32, [x, y]: [f32; 2]| keys | (x > 0.5) as u32 | ((x < -0.5) as u32) << 1 | ((y > 0.5) as u32) << 2 | ((y < -0.5) as u32) << 3;
         s.hack.steer(held(keys, [x, y]) & !held(s.core.keys, s.core.stick));
     }
     s.core.keys = keys;
     s.core.stick = [x, y];
 }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_count() -> usize { unsafe { *(&raw const PROJECTILE_COUNT) } }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_ptr() -> *const f32 { (&raw const PROJECTILE_RENDER).cast() }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_event_count() -> usize { unsafe { *(&raw const PROJECTILE_EVENT_COUNT) } }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_event_ptr() -> *const f32 { (&raw const PROJECTILE_EVENTS).cast() }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_count() -> usize { unsafe { *(&raw const PROJECTILE_COUNT) } }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_ptr() -> *const f32 { (&raw const PROJECTILE_RENDER).cast() }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_event_count() -> usize { unsafe { *(&raw const PROJECTILE_EVENT_COUNT) } }
+#[unsafe(no_mangle)] pub extern "C" fn projectile_event_ptr() -> *const f32 { (&raw const PROJECTILE_EVENTS).cast() }
 
 // The sound effects, by their number in assets/sounds/cues.json.
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn cue_count() -> usize { synth::count() }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn cue_len(id: usize) -> usize { synth::length(id) }
-#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn synth(id: usize) -> *const f32 { synth::samples(id) }
+#[unsafe(no_mangle)] pub extern "C" fn cue_count() -> usize { synth::count() }
+#[unsafe(no_mangle)] pub extern "C" fn cue_len(id: usize) -> usize { synth::length(id) }
+#[unsafe(no_mangle)] pub extern "C" fn synth(id: usize) -> *const f32 { synth::samples(id) }
 
 // Aiming only selects a point. Damage and effects wait for the bolt.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
     nearest(s, &s.core.frame.values, 0., 60.).0
@@ -659,7 +598,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
     0
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn broken_lights() -> u32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &*(&raw const STATE) };
@@ -667,32 +606,32 @@ pub extern "C" fn broken_lights() -> u32 {
 }
 
 /// Coordinate `axis` of light `i` in render metres, for the glass it sheds.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn light_at(i: usize, axis: usize) -> f32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     lpos(unsafe { &(&(*(&raw const STATE)).core.lighting.level.lights)[i] })[axis]
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
 /// The island's plants (0), the corners of their models (1) or those of all
 /// triangles (2), once it is grown.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn island_count(of: usize) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &(*(&raw const STATE)).island };
     [s.nplants, s.models.nc, s.models.ni][of.min(2)]
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn mesh_count() -> usize {
     unsafe { (*(&raw const STATE)).core.mesh.nv }
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn interact(at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -785,12 +724,7 @@ pub extern "C" fn collision_at(supports: bool) -> *const f32 {
 impl State {
     /// One tick of the player, the doors, the pickups and the enemies.
     fn step(&mut self) {
-        const WALK: f32 = 4.5;
         let s = self;
-        if !GAME {
-            let d = s.core.step(true, WALK, |_| true);
-            return s.core.walk(d, None);
-        }
         s.tension.tick();
         let (event, restart) = s.health.tick();
         s.report(SUIT_EVENTS, event);
@@ -884,29 +818,23 @@ pub extern "C" fn pose(x: f32, z: f32, yaw: f32, pitch: f32, feet: f32) {
 /// view-projection, eye and time, door height and action, and the lamps' live
 /// power to ptr(PTR_LAMPS). The
 /// eye, the door and the bolts lie between the last two ticks; the aim is the
-/// present one. Returns the weapon's state, packed as STATE_* in src/layout.rs, or 0
-/// from the core alone.
+/// present one. Returns the weapon's state, packed as STATE_* in src/layout.rs.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(now: f64, aspect: f32) -> u32 {
     let now = advance_to(now);
-    if GAME {
-        draw_bolts(now);
-    }
+    draw_bolts(now);
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     s.aspect = aspect;
     s.view(now, aspect);
     s.core.frame.read = true;
     // SAFETY: as above; the weapon is a static of its own.
-    if GAME { unsafe { (*(&raw mut WEAPON)).update(now) } } else { 0 }
+    unsafe { (*(&raw mut WEAPON)).update(now) }
 }
 
 impl State {
     fn view(&mut self, now: f64, aspect: f32) {
         let s = self;
-        if !GAME {
-            return s.core.view(now, aspect, EYE_HEIGHT, true, |_, _| (false, false));
-        }
         let part = s.core.clock.part();
         // At 0 HP the view sinks towards the deck. Only the drawing does.
         let sinking = s.health.sinking(part);

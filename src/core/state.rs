@@ -4,17 +4,17 @@ use super::clock::{Clock, DT};
 use super::collision::Collision;
 use super::door::{raised, Door};
 use super::geometry::Mesh;
-use super::layout::{
-    DOOR_HEIGHT, FOCAL, FRAME_EYE_START, FRAME_LEN, FRAME_VIEW_LEN, LAMPS_CHANGED, LIFT_MOVED, PROBES_CHANGED, ROOM, ROOM_RELIT, ROOM_START,
-    WORLD_CHANGES,
-};
+use super::layout::*;
 use super::level::{DOORS, FAR, LEVELS, LIFTED, LIFTS, SPAWN};
 use super::light_pack;
 use super::lighting::{host, steady, Lighting, BAKE_PARTS};
 use super::lights::Light;
-use super::materials::Materials;
+use super::materials::{Materials, DEFAULT_SIZE};
 use super::math::{cs, mn, mx, rnd, sn, sqr, Vec3};
 use super::movement::{to_render, Player, Support};
+
+/// How fast a player walks, in m/s.
+pub(super) const WALK: f32 = 4.5;
 
 pub(super) struct FrameOutput {
     pub(super) values: [f32; FRAME_LEN],
@@ -71,9 +71,14 @@ impl Core {
         before: ([0.; 3], 0.),
     };
 
-    /// Make the materials with maps of `side`² texels and set the clock to 0. Returns
-    /// false when memory cannot grow. `start` and `Lighting::bake` come next.
-    pub(super) fn load(&mut self, side: usize) -> bool {
+    /// Make the materials with maps of `size`² texels and set the clock to 0. Other sizes
+    /// than 256, 512 and 1024 use the build's default, large-map diagnostics included.
+    /// Returns false when memory cannot grow. `start` and `Lighting::bake` come next.
+    pub(super) fn load(&mut self, size: i32) -> bool {
+        let side = match size {
+            256 | 512 | 1024 => size as usize,
+            _ => DEFAULT_SIZE,
+        };
         if !self.materials.allocate(side) {
             return false;
         }
@@ -84,6 +89,32 @@ impl Core {
         // Forget the last game's footprints: a new one bakes the whole map.
         self.collision.nfeet = 0;
         true
+    }
+
+    /// Where the page reads what PTR_* in src/layout.rs names. Only forms the address.
+    ///
+    /// # Safety
+    /// `s` must point to a `Core` in static storage.
+    pub(super) unsafe fn ptr(s: *mut Core, i: usize) -> *mut u8 {
+        // SAFETY: as above, and no reference to a field outlives its line.
+        unsafe {
+            match i {
+                PTR_ALBEDO => (*s).materials.albedo.ptr(),
+                PTR_NORMALS => (*s).materials.normals.ptr(),
+                PTR_VERTICES => (&raw mut (*s).mesh.verts).cast(),
+                PTR_FRAME => (&raw mut (*s).frame.values).cast(),
+                PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
+                PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
+                PTR_BLOCKS => (*s).materials.blocks,
+                PTR_LAMPS => (&raw mut (*s).lighting.level.buffer).cast(),
+                PTR_STALE => (&raw mut (*s).lighting.stale).cast(),
+                PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
+                #[cfg(feature = "diagnostics")]
+                PTR_HEIGHT => (*s).materials.height.ptr(),
+                // Unknown selectors historically alias contact, including height in production.
+                _ => (&raw mut (*s).collision.contact).cast(),
+            }
+        }
     }
 
     /// Put the player, the doors, the lights and the frame back as a new game has

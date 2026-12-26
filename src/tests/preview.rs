@@ -4,7 +4,7 @@ use crate::materials::*;
 #[test]
 fn accepts_every_shipped_material() {
     for m in 0..NMAT {
-        let program = crate::material_program(m);
+        let program = crate::materials::material_program(m);
         assert_eq!(check_program(program), Ok(()), "layer {m}");
     }
 }

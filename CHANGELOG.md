@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.4-alpha
+
+- The core page has a crate root of its own, `src/core_page.rs`, with a state of its own and only its exports (#359, stage 4). `src/lib.rs` is the game's alone, and the Cargo feature `game` is gone. What both roots need, such as the checks of a material layer, is in `src/core/`.
+- The game looks and plays as before. Its page grows by 1 byte to 96,337, and the core page shrinks by 31 bytes to 32,033.
+
 ## 0.67.3-alpha
 
 - The renderer lies in `src/core/` (#359). What the game draws around the level, such as the gun, moving parts, bolts, the island and the reflections, is in `src/passes.js` and comes in through [four places in a frame](docs/spec/concept.md#the-boundary). The switch `FULL` is gone.

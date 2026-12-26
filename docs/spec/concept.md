@@ -93,9 +93,9 @@ It is there to measure. It shows what that core costs alone, and has a budget of
 `tools/budget.mjs`, apart from the game's, so growth of the core shows even when the game shrinks
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
-`CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It is the same source
-without the game's parts: the Cargo feature `game` switches them off in Rust, and `src/core.js`
-imports none of them.
+`CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It has a
+crate root of its own, `src/core_page.rs`, and `src/core.js`. Both use `src/core/` and nothing of the
+game. The root is an `[[example]]` in `Cargo.toml`, because a package has one library.
 
 ### The boundary
 
@@ -114,7 +114,8 @@ The game may use the core, and **the core never names the game**
   first is the game's, and so is the music
 
 The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
-(`src/core/state.rs`) and adds the game's rules around it. The core asks the game only what it cannot
+(`src/core/state.rs`) and adds the game's rules around it. The core page's `src/core_page.rs` holds
+only a `Core` and exports only what that needs, so no code asks which page it is in. The core asks the game only what it cannot
 know, through closures: whether a door works, what a lamp's state is, and which records are there.
 What the level decides, such as the number of doors, targets and lights, reaches the core as constants
 in a generated file, `level.rs`. Const generics gave the same bytes and more to write.
@@ -139,8 +140,6 @@ It also moves the picture when a hit knocks the view (`shift`).
 
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
-
-The split is not finished. The exports in `src/lib.rs` still serve both pages.
 
 ## Answer: how big a game?
 

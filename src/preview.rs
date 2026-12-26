@@ -4,7 +4,8 @@ use crate::enemy::portrait::PLAIN;
 use crate::plant::Species;
 use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
 use crate::structure::{self, Count, Part, Sink};
-use crate::{materials, mesh, Core, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
+use crate::materials::{self, DEFAULT_SIZE, NMAT, PARAM_COUNT};
+use crate::{mesh, Core, State, MAX_VERTICES, STATE, VERTEX_STRIDE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];

@@ -64,7 +64,8 @@ function jsLabels(options, jsBytes, shaders) {
 }
 
 // The first rule that knows a function names its part. Rust's mangled names hold
-// the module's name behind its length, as in 4game6encode6blocks. A new module or
+// the module's name behind its length, as in 4game6encode6blocks. The core page's
+// crate is core_page, and its functions count as those of the game's. A new module or
 // export needs a rule: without one the report stops.
 const functions = [
   [/hack|airlock/, 'Airlock lock'],
@@ -91,7 +92,7 @@ const functions = [
 ];
 
 export function functionLabel(name) {
-  const label = functions.find(([rule]) => rule.test(name))?.[1];
+  const known = name.replaceAll('9core_page', '4game'), label = functions.find(([rule]) => rule.test(known))?.[1];
   assert(label, `No rule for the Wasm function ${name}: add it to functions in tools/system-size.mjs`);
   return label;
 }

@@ -81,7 +81,7 @@ impl State {
 
 /// The page has done what the last frame named of `piece` (LOAD_*), and before that
 /// all the pieces before it. After LOAD_SHOW it can draw the island.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn island_loaded(piece: usize, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
@@ -89,7 +89,7 @@ pub extern "C" fn island_loaded(piece: usize, at: f64) {
 }
 
 /// The player picks node `i` of the lock and acts on it, at `at`.
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
+#[unsafe(no_mangle)]
 pub extern "C" fn hack_node(i: usize, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.

@@ -4,10 +4,6 @@ edition = "2024"
 publish = false
 
 [features]
-default = ["game"]
-# Weapons, enemies, music, the island, health and the rest of the game. The core
-# page (CORE=1, #339) is built without it.
-game = []
 diagnostics = []
 large-maps = ["diagnostics"]
 preview-api = []
@@ -24,6 +20,13 @@ map-walk = []
 level-data = []
 
 [lib]
+crate-type = ["cdylib"]
+
+# The core page (#339), a root of its own with nothing of the game. A package has one
+# library, and an example can be a Wasm module too. `CORE=1` builds it.
+[[example]]
+name = "core_page"
+path = "src/core_page.rs"
 crate-type = ["cdylib"]
 
 [profile.release]

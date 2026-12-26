@@ -1,9 +1,10 @@
 //! Benchmark-only exports (#167). Built with `--features bench` by
 //! tools/material-bench.mjs, never into the page. They run the shipping
 //! generator routines one layer at a time and expose the material means.
-use crate::{material_program, DEFAULT_SIZE, NMAT, STATE};
+use crate::materials::{material_program, Materials, DEFAULT_SIZE, END, NMAT};
+use crate::STATE;
 
-fn materials() -> &'static mut crate::Materials {
+fn materials() -> &'static mut Materials {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     unsafe { &mut (*(&raw mut STATE)).core.materials }
 }
@@ -64,7 +65,7 @@ pub extern "C" fn bench_stage_ptr() -> *mut u8 {
 pub extern "C" fn bench_program(m: i32, len: usize) -> i32 {
     // SAFETY: single-threaded; STAGE is only read here.
     let bytes = unsafe { &(&*(&raw const STAGE))[..len.min(STAGE_CAPACITY)] };
-    if m as usize >= NMAT || materials().ts == 0 || bytes.last() != Some(&crate::END) {
+    if m as usize >= NMAT || materials().ts == 0 || bytes.last() != Some(&END) {
         return -1;
     }
     materials().run(m as usize, bytes);
