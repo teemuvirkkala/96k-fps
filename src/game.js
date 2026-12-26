@@ -8,7 +8,7 @@ import {startPrograms} from './programs.js';
 import {createRenderer} from './modules/level/renderer.js';
 import {NAMES, SAMPLERS, createPasses} from './passes.js';
 import {createOverlay} from './overlay.js';
-import {checkPrograms} from './core/render.js';
+import {checkPrograms, fitCanvas, openGl} from './core/render.js';
 import {createHud} from './hud.js';
 import {createHack} from './hack.js';
 import {createInput} from './input.js';
@@ -28,8 +28,7 @@ const c = document.querySelector('canvas');
 const {hud, bytes, updateFrameStats, showStats} = createHud();
 // Laptops with two GPUs may otherwise give the page the slower one. The scene
 // is drawn into its own multisampled target, so the canvas needs neither.
-const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialias: false, depth: false});
-if (!gl) throw 'WebGL2 is not available';
+const gl = openGl(c, {powerPreference: 'high-performance', antialias: false, depth: false});
 
 stage('WebGL');
 const programs = startPrograms(gl);
@@ -101,9 +100,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       second = now;
     }
     // Twice the CSS pixels at most, unless the player asks for all of the screen's (ADR-0095).
-    const r = input.full ? devicePixelRatio : Math.min(devicePixelRatio, 2);
-    const w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
-    if (c.width != w || c.height != h) c.width = w, c.height = h;
+    const [w, h] = fitCanvas(c, input.full ? Infinity : 2);
     // Rust brings the game to this moment; dt below only drives drawing.
     const weapon = DIAGNOSTICS ? globalThis.capture.camera(e, F, w / h) : e.frame(now, w / h);
     effects.advance(dt);
