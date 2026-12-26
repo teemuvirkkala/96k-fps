@@ -8,7 +8,7 @@ import {readPlants} from '../recipes.mjs';
 import {previewWasm} from './crate.mjs';
 import {listOf, readDocument} from './documents.mjs';
 
-// The last model, which src/plant.rs makes without a recipe.
+// The last model, which src/applications/game/plant.rs makes without a recipe.
 const ROCK = {corners: 9 * 13, triangles: 8 * 12 * 2};
 
 // Plants as the game draws them, one cell for each plant, height and view, and with

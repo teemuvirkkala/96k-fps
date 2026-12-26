@@ -1,4 +1,4 @@
-//! Host only: reads `assets/music` (#216) into the styles of src/music.rs. A part of
+//! Host only: reads `assets/music` (#216) into the styles of src/applications/game/music.rs. A part of
 //! src/maps.rs, whose JSON readers it uses.
 use super::*;
 

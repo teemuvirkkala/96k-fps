@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdtempSync, readFileSync, readdirSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {cues} from '../src/sound-cues.js';
+import {cues} from '../src/applications/game/sound-cues.js';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {USAGE, adopt, buildGenerators, confirm, fit, materialGenerator, pageChanges, parseArgs, prepare, problemOf, searchAll, sourceText, table} from '../tools/fit.mjs';
 import {readPng, readWav, wav} from '../tools/fit/files.mjs';

@@ -6,10 +6,12 @@ import {readFileSync} from 'node:fs';
 import {frameOf, layout, starter} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
 import {createRenderer} from '../src/modules/level/renderer.js';
+import {createPost} from '../src/modules/post/post.js';
+import {createShadows} from '../src/modules/shadows/shadows.js';
 
 const newGame = starter(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url))));
 
-function setup(t, hash = '') {
+function setup(t, hash = '', shadows = createShadows, post = createPost) {
   const lamps = lampSizes();
   for (const [key, value] of Object.entries({DIAGNOSTICS: false, location: {hash}, FILL_SIZE: [1, 1, 1],
     LAMP_COUNT: lamps.count, LAMP_STRIDE: lamps.stride, LAMP_BUFFER: lamps.words, SHADOW_COUNT: lamps.shadows})) {
@@ -17,7 +19,7 @@ function setup(t, hash = '') {
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
-  const e = newGame(256), F = frameOf(e), sent = {}, units = {}, log = [];
+  const e = newGame(256), F = frameOf(e), sent = {}, units = {}, log = [], made = [];
   let program, range = '0,1', colour = true;
   const gl = new Proxy({
     TEXTURE0: 0, TEXTURE6: 6, FRAMEBUFFER_COMPLETE: 1,
@@ -28,14 +30,15 @@ function setup(t, hash = '') {
     depthRange: (...to) => range = to.join(),
     colorMask: (on) => colour = on,
     uniform1i: (at, v) => units[at] = +v,
+    bindFramebuffer: (_, to) => made.push(to),
     drawArrays: (_, first, count) => { if (program != 'shadow') log.push([program, range, colour, first, count].join(' ')); },
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : /^uniform/.test(k) ? (at, ...v) => sent[at] = v : () => ({})});
   const programs = {rooms: ['metal', 'rest'], shadow: 'shadow', post: 'post', depth: 'depth'};
-  const n = e.mesh_count(), renderer = createRenderer(gl, programs, null, e.memory.buffer, e.ptr, F, n, 256, () => {}, 'JZ', {23: 'cube'});
+  const n = e.mesh_count(), renderer = createRenderer(gl, programs, null, e.memory.buffer, e.ptr, F, n, 256, () => {}, shadows, post, 'JZ', {23: 'cube'});
   e.draw(e.now + 10);
   renderer.upload(n);
   const draw = (passes) => (log.length = 0, renderer.draw(640, 360, 1, true, true, passes), [...log]);
-  return {gl, renderer, n, draw, sent, units, log};
+  return {gl, renderer, n, draw, sent, units, log, made};
 }
 // The level's depth, then both programs, behind the nearest hundredth.
 const level = (n, a = 'metal', b = 'rest') => [`depth 0.01,1 false 0 ${n}`, `${a} 0.01,1 true 0 ${n}`, `${b} 0.01,1 true 0 ${n}`];
@@ -83,4 +86,13 @@ test('a page may draw the rooms with programs of its own for a frame', (t) => {
 test('without float targets nothing asks for the composite', (t) => {
   const {draw, n} = setup(t, '#ldr');
   assert.deepEqual(draw({before: (rooms, hdr) => assert.equal(hdr, 0), post: () => assert.fail('no composite')}), level(n));
+});
+
+test('without the shadow and post modules the level goes straight to the canvas', (t) => {
+  const {draw, n, sent, made, renderer} = setup(t, '', null, null);
+  assert.deepEqual(draw({post: () => assert.fail('no composite')}), level(n));
+  assert.deepEqual(made, [undefined], 'no target but the canvas');
+  // The room's shaders tone map by themselves.
+  assert.deepEqual(sent['metal.X'], [0]);
+  assert.ok(renderer.materials);
 });

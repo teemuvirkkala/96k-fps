@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
-import {createInput} from '../src/input.js';
+import {createInput} from '../src/applications/game/input.js';
 import {EXIT, drive, frameOf, layout, nextNode, place, starter} from './frame.mjs';
 
 // Headless replay of the authoritative weapon rules in dist/game.wasm. No DOM
@@ -13,7 +13,7 @@ const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', 
 const instance = () => drive(new WebAssembly.Instance(module).exports);
 const newGame = starter(module);
 
-// Same bit layout as Weapon::update in src/gameplay.rs: ammo is the shared
+// Same bit layout as Weapon::update in src/applications/game/gameplay.rs: ammo is the shared
 // energy and cooling the reload state.
 const decode = bits => ({slot: bits >>> 29, ammo: bits >>> 22 & 127, shot: !!(bits & 1 << 21),
   power: (bits >>> 11 & 1023) / 1000, cooling: !!(bits & 1 << 10)});
@@ -71,7 +71,7 @@ test('replay check fails on a skipped input or a duplicate deduction', () => {
   assert.throws(() => checkOneRound(replay(doubled)));
 });
 
-// Browser boundary: drive the real handlers in src/input.js against the real
+// Browser boundary: drive the real handlers in src/applications/game/input.js against the real
 // Wasm, record every call JS makes into Rust, and replay that record into a
 // fresh instance. JS must forward each device edge once, unchanged and with
 // its timestamp; it must not drop, add or alter actions.
@@ -100,7 +100,7 @@ function browser(t, w = instance()) {
   for (const op of ['look', 'walk', 'interact', 'pause', 'resume', 'event', 'select'])
     exports[CALLS[op] ?? op] = (...args) => (record.push([op, ...args]), act(w, [op, ...args]));
   const input = createInput(canvas, exports, '0', '', '');
-  // The frame loop in src/game.js calls frame once and stops while paused.
+  // The frame loop in src/applications/game/game.js calls frame once and stops while paused.
   const frame = () => {
     if (input.paused) return;
     record.push(['frame', time]);
@@ -663,7 +663,7 @@ test('browser boundary: movement, the door and pauses reach Rust once with their
   assert.deepEqual([...frameOf(again).subarray(0, 20)], views.at(-1), 'the same view');
 });
 
-// The browser path: the real handlers in src/input.js and the page's frame
+// The browser path: the real handlers in src/applications/game/input.js and the page's frame
 // order, with reduced motion on and off. Reduced motion only changes the scope
 // pose handed to the overlay; Rust never sees it.
 function scopedSession(t, {reduced, step, touch}) {

@@ -43,7 +43,7 @@ impl MapCache {
         println!("cargo:rerun-if-env-changed=MAP_CACHE");
         println!("cargo:rerun-if-env-changed=MAP_BENCH");
         println!("cargo:rerun-if-changed=src/build_cache.rs");
-        println!("cargo:rerun-if-changed=src/modules/level/limits.rs");
+        println!("cargo:rerun-if-changed=src/modules/collision/limits.rs");
         let mut common = Digest::new();
         common.add(SCHEMA.as_bytes());
         common.add(weapons);

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {brake, launcher, optic} from '../src/attachments.js';
-import {baseNames} from '../src/splitrail.js';
-import {weapons, compose} from '../src/weapons.js';
+import {brake, launcher, optic} from '../src/applications/game/attachments.js';
+import {baseNames} from '../src/applications/game/splitrail.js';
+import {weapons, compose} from '../src/applications/game/weapons.js';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {compile} from '../bench/weapon-mesh/recipe.mjs';

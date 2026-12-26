@@ -13,7 +13,7 @@ The launcher is the third mode in [the catalog](../../assets/weapons/catalog.jso
 It keeps the Splitrail's frame, grip, stock, receiver, hardware, vents,
 panels, display and wiring, and collapses the rails, lamp, lens, fasteners,
 fins and collar that would pierce the tube. A new host assembly,
-[`launcher()`](../../src/attachments.js), places a 3.7-unit tube of radius
+[`launcher()`](../../src/applications/game/attachments.js), places a 3.7-unit tube of radius
 0.5, a beveled breech, a trim ring, four repeated bands and a hexagonal flare
 with a stepped amber bore. Catalog rows add a reflex sight, two feed couplers
 and a fore grip. The muzzle anchor sits on the bore axis at `[4.4, .2, 0]`.

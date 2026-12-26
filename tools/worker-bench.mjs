@@ -22,7 +22,7 @@
 import {createRequire} from 'node:module';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {server} from './serve.mjs';
-import {LAYERS, produce} from '../src/modules/level/refine.js';
+import {LAYERS, produce} from '../src/modules/materials/refine.js';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const arg = (name, fallback) => {

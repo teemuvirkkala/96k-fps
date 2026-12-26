@@ -4,7 +4,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {catalog} from '../src/weapon-catalog.js';
+import {catalog} from '../src/applications/game/weapon-catalog.js';
 import {compileWeapons} from '../tools/compile-weapons.mjs';
 import {createPreviewApi} from '../tools/preview-api.mjs';
 

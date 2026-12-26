@@ -1,6 +1,6 @@
 // The programs that draw a level, and the steps that its frame is made of.
 import {start} from '../../core/render.js';
-/* global VS, FS, SV, SF, PV, PF */
+/* global VS, FS, DF */
 
 // The two programs that draw rooms, one function to start each. On a phone, code
 // slows down every pixel of a shader that holds it, used or not (#293). So
@@ -10,14 +10,13 @@ import {start} from '../../core/render.js';
 export const roomPrograms = (gl, change = (text) => text) => [true, false].map((metal) => () =>
   start(gl, VS, change(FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')).replace('METAL true', 'METAL ' + metal))));
 
-// more: what else the page has started, by name.
+// more: what else the page has started, by name: `shadow` and `post` for those modules, and
+// programs of its own.
 export function startPrograms(gl, more) {
   const programs = {
     rooms: roomPrograms(gl).map((start) => start()),
     // room.vert again for the depth alone.
-    depth: start(gl, VS, SF),
-    shadow: start(gl, SV, SF),
-    post: start(gl, PV, PF),
+    depth: start(gl, VS, DF),
     ...more,
   };
   // Without this the browser may hold the work back until the first question.
@@ -44,26 +43,4 @@ export function drawVisible(gl, depth, draw, shade) {
   shade();
   gl.depthMask(true);
   gl.depthFunc(gl.LESS);
-}
-
-// Resolve the multisampled scene, bound as gl.FRAMEBUFFER, into target (null:
-// the canvas). Nothing reads the samples or their depth again. Say so, or a phone
-// may write both to memory every frame.
-export function resolveScene(gl, target, w, h) {
-  gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
-  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target);
-  gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-  gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
-}
-
-export function createPostPass(gl, program) {
-  const [uT, uB, uK] = [...'TBK'].map((name) => gl.getUniformLocation(program, name));
-  return (f, w, h, t, b, x, y, mode) => {
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.viewport(0, 0, w, h);
-    gl.uniform1i(uT, t);
-    gl.uniform1i(uB, b);
-    gl.uniform3f(uK, x, y, mode);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-  };
 }

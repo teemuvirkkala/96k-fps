@@ -21,7 +21,7 @@ Every Splitrail mode states its shot in the recipes. One 30-unit pool funds all 
 **Recipes.** A mode sets `energy`, `damage`, `piercing` and an optional
 `headshot`. A High Power mode also sets `charged: {damage, piercing}` next to
 its `cost`. `accessories` lists names from `accessories` in
-[src/weapon-data.js](../../src/weapon-data.js): Normal allows only `flashlight`.
+[src/weapon-data.js](../../src/applications/game/weapon-data.js): Normal allows only `flashlight`.
 Longrail and the launcher keep `flashlight` and `scope` until their inventories
 are specified. The host rejects unknown or repeated names, and a Scope secondary
 without `scope`. [compile-weapons.mjs](../../tools/compile-weapons.mjs) writes a

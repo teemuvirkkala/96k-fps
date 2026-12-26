@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createOverlay} from '../src/overlay.js';
-import {weapons} from '../src/weapons.js';
+import {createOverlay} from '../src/applications/game/overlay.js';
+import {weapons} from '../src/applications/game/weapons.js';
 import {anchors} from '../tools/compile-weapons.mjs';
 import {drive, layout, rayOf} from './frame.mjs';
 
-// Rust launches a bolt from muzzle() in src/gameplay.rs, and src/overlay.js
+// Rust launches a bolt from muzzle() in src/applications/game/gameplay.rs, and src/applications/game/overlay.js
 // projects the drawn gun. Both use GUN_* from src/layout.rs and must agree on
 // where the barrel ends (#235). Units: 600 on the short edge, +y down.
 const TOLERANCE = .01;

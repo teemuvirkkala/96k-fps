@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-[src/wrc1.rs](../../src/wrc1.rs) gave each weapon triangle its own face
+[src/wrc1.rs](../../src/applications/game/wrc1.rs) gave each weapon triangle its own face
 normal. Tubes, the launcher barrel and cables showed facet bands, and the
 narrow chamfers that plates, blocks and bevels already emit lit as flat strips
 with a hard line on each side. Tubes had no chamfer at all. The shared mesh

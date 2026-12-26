@@ -97,7 +97,7 @@ pub struct Recipe {
 }
 
 /// The states of an enemy as recipes name them, in the order of `Mode` in
-/// src/enemy.rs.
+/// src/applications/game/enemy.rs.
 pub const STATES: [&str; 6] = ["repair", "search", "warning", "charge", "recover", "dead"];
 
 /// A row of a model (#277): the operator, plus TWIN for a mirror image on the
@@ -200,7 +200,7 @@ pub struct Gait {
 /// Radius of a foot, whose middle the lower limb ends in, in centimetres.
 pub const FOOT: i32 = 5;
 pub const DRUM_VERTICES: usize = 6 * (PIPE_SIDES + 2 * PIPE_CAP) as usize;
-/// Vertices of a walker's body, upper limb and lower limb (src/walker.rs).
+/// Vertices of a walker's body, upper limb and lower limb (src/applications/game/walker.rs).
 pub const LIMBS: [usize; 3] = [4 * 36, 36 + DRUM_VERTICES, 36 + 2 * DRUM_VERTICES];
 
 /// A walker of the level: its row in `WALKER_KINDS`, and the points it passes, again

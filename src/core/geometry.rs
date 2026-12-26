@@ -1,6 +1,12 @@
 //! What a solid is built from, in render metres: quads and boxes.
 use super::layout::VERTEX_STRIDE;
-use super::math::{mn, mx};
+use super::math::{mn, mx, Vec3};
+
+/// Points and directions of a world with X and Y horizontal and Z up, in the Y-up axes of
+/// the renderer: (x, y, z) is (x, z, -y).
+pub(super) fn to_render(p: Vec3) -> Vec3 {
+    [p[0], p[2], -p[1]]
+}
 
 /// Position, normal, UV and material, as `uploadMesh` in render.js hands them to a shader.
 pub(super) type Vertex = [f32; VERTEX_STRIDE];

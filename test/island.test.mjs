@@ -4,10 +4,10 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {EXIT, drive, frameOf, layout, place, sealIn, solve, starter} from './frame.mjs';
 import {facts, grow} from '../tools/island.mjs';
-import {createIsland} from '../src/island.js';
+import {createIsland} from '../src/applications/game/island.js';
 
 // The island outside the level's last door (#157), in the page's own Wasm.
-// src/tests/island.rs checks its shape for many seeds.
+// src/applications/game/tests/island.rs checks its shape for many seeds.
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 const newGame = starter(module);
 const INNER = 67.5; // the airlock's inner door, in gameplay y
@@ -97,8 +97,8 @@ test('npm run island describes what the page draws', () => {
   assert.ok(f['land ha'] > 150 && f['peak m'] == 900 && f['under trees %'] > 60 && f.canopy > 10000 && f.emergent > 300 && f.palms > 5000, JSON.stringify(f));
 });
 
-// What src/island_view.rs lists for the page: the draws, each with its rows.
-const PATCH = 0, NEAR = 1, SHADOWS = 5; // PARTs of src/shaders/island.vert
+// What src/applications/game/island_view.rs lists for the page: the draws, each with its rows.
+const PATCH = 0, NEAR = 1, SHADOWS = 5; // PARTs of src/applications/game/shaders/island.vert
 const {plants: PLANTS} = JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url)));
 const FLOOR = PLANTS.findIndex(({layer}) => layer == 'floor');
 function listed(e) {
@@ -127,7 +127,7 @@ test('the same place, view and seed list the same draws, however the player got 
   outside(e, [120, 190, 0]);
   const first = look(0), ferns = only(first, NEAR).filter(([, , , kind]) => [FLOOR, FLOOR + 1].includes(kind / layout.PLANT_KIND | 0));
   assert.ok(ferns.length > 50 && only(first, PATCH).length > 20, `${ferns.length} ferns and herbs`);
-  // These change only with the island, its plants or the rules of src/island_view.rs.
+  // These change only with the island, its plants or the rules of src/applications/game/island_view.rs.
   assert.equal(digest(first), 'bea3672baa00ba7f');
   assert.equal(digest(ferns), 'beed000e7d2b6285');
   assert.notEqual(digest(look(1.5)), digest(first));
@@ -159,7 +159,7 @@ test('the page loads and draws the island as Rust lists it, a piece per frame', 
     readPixels: (...args) => args.at(-1).fill(255),
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const island = createIsland(gl, e.memory.buffer, e.ptr, F), view = new Float32Array(16);
-  // One frame as in src/game.js. The draw calls must be those of the list.
+  // One frame as in src/applications/game/game.js. The draw calls must be those of the list.
   const frame = () => {
     e.draw(e.now + 10);
     calls = [];
@@ -196,7 +196,7 @@ test('the page loads and draws the island as Rust lists it, a piece per frame', 
   assert.ok(frame().list.length > 10);
 });
 
-test('src/island.js knows no place, distance, view or rule of growth', () => {
-  const js = readFileSync(new URL('../src/island.js', import.meta.url), 'utf8').replace(/\/\/.*/g, '');
+test('src/applications/game/island.js knows no place, distance, view or rule of growth', () => {
+  const js = readFileSync(new URL('../src/applications/game/island.js', import.meta.url), 'utf8').replace(/\/\/.*/g, '');
   assert.doesNotMatch(js, /PLACE|hypot|Math\.(sin|sqrt|random|imul)|ISLAND_(STEP|SEA|BLOCK|SEAM)|EXIT|DOOR|SUN_|JOLT|\bF\[|\be\./);
 });
