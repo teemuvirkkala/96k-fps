@@ -122,6 +122,11 @@ pub const ISLAND_BLOCK: usize = 16;
 pub const MODEL_CORNERS: usize = 12288;
 pub const MODEL_INDICES: usize = 65536;
 pub const PLANT_KIND: f32 = 100.0;
+// Metres from the eye by which the low plants, every second tall tree and three in four of them have shrunk
+// to nothing (island.vert). No row of blocks that src/island_view.rs draws without them is nearer.
+pub const THIN_LOW: f32 = 232.0;
+pub const THIN_HALF: f32 = 312.0;
+pub const THIN_MOST: f32 = 712.0;
 // Slots of what src/island_view.rs lists for each frame.
 pub const VIEW_DRAWN: usize = 0; // how many draws
 pub const VIEW_ROWS: usize = 1; // how many rows

@@ -766,6 +766,9 @@ beaches and a sea, all from one seed. It has its own music, but no goal, enemies
 - **Trees nearby are models and the rest are pictures** of them
   ([ADR-0103](../adr/0103-trees-near-and-far.md)). Ferns and herbs grow only around the player,
   where the seed says.
+- **No plant comes or goes at once.** Ferns grow out of the ground as the player comes closer. Far off,
+  a half and then a quarter of the tall trees are drawn, larger, and none of the low plants. The others
+  shrink by their own distance first (`THIN_*`), so Rust can leave them out a whole row of blocks at a time.
 - **Rust picks what to draw and what to load next, and JS carries it out.** For every frame
   `src/island_view.rs` lists the draws from first to last, with the rows of their instances, and names
   the next piece to load. All rules of distance, view, order and detail lie there, so tests need no

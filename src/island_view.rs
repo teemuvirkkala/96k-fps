@@ -6,7 +6,7 @@
 //!
 //! Points are in render metres, as the rows of the plants are.
 use crate::*;
-use island::{size_of, Island, ACROSS, BLOCKS, CLEAR, ROCK};
+use island::{size_of, Island, ACROSS, BLOCKS, CLEAR, ROCK, SOWN};
 use plant::{FLOOR, KINDS};
 
 const DRAWS: usize = (VIEW_FIRST_ROW - VIEW_DRAWS) / VIEW_DRAW;
@@ -306,8 +306,11 @@ impl View {
         for key in &order[..n] {
             s.gather(land, key % BLOCKS, sight, false);
         }
-        land.sow(ex - EXIT[0], -ez - EXIT[1], |p| {
-            if sight.sees(p[0], p[1], p[2], 1.) {
+        land.sow(ex - EXIT[0], -ez - EXIT[1], |mut p| {
+            // They grow out of the ground as the eye comes closer.
+            let far = sight.far(p[0], p[2]) / SOWN;
+            if far < 1. && sight.sees(p[0], p[1], p[2], 1.) {
+                p[3] -= size_of(p[3]) * smooth(sat(far * 4. - 3.));
                 s.keep(p);
             }
         });
@@ -328,21 +331,20 @@ impl View {
         s.push([GROUND, MESH_PATCH, 0, PATCH_INDICES], [first + 2, s.nrows - first - 2, 1, 0], [0.; 4]);
 
         // Rows of blocks from the nearest on. What grows under the trees does not show
-        // from afar, and far off every second tree or every fourth, drawn larger, is as
-        // dense as all of them.
+        // from afar, and far off every second tree or every fourth is enough. By then
+        // island.vert has shrunk the others to nothing (THIN_*).
         let own = ((-ez - EXIT[1]) / ISLAND_STEP + ISLAND_ROW as f32 + 0.5) as usize / ISLAND_BLOCK;
         for i in 1..ACROSS * 2 {
             let row = if i % 2 == 1 { own + i / 2 } else { own.wrapping_sub(i / 2) };
             let Some(&[from, to]) = ends.get(row) else { continue };
-            // Of a picture's S only how much larger it is counts: step to the power of 0.35.
-            let (step, larger) = if i < 11 { (1, 1.) } else if i < 21 { (2, 1.2746) } else { (4, 1.6245) };
+            let step = if i < 11 { 1 } else if i < 21 { 2 } else { 4 };
             for n in 0..if i < 8 { 2 } else { 1 } {
                 if from <= to {
                     // Whole steps, so that the same trees are left out wherever the row starts.
                     let at = |b: usize| (land.blocks[b + n * BLOCKS] as usize + step - 1) / step;
                     let (a, b) = (at(from), at(to + 1));
                     if b > a {
-                        s.push([AFAR, MESH_PICTURE, 0, 12], [a * step, b - a, step, 0], [larger, 0., 0., 0.]);
+                        s.push([AFAR, MESH_PICTURE, 0, 12], [a * step, b - a, step, 0], [(a * step % 4) as f32, step as f32, n as f32, 0.]);
                     }
                 }
             }
