@@ -107,7 +107,7 @@ The game may use the core, and **the core never names the game**
 - structural records with their packing and seeded copies, and the geometry built from them
 - lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
-- the shaders of the level, its lamps' shadows and the post passes
+- the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
 
@@ -123,11 +123,23 @@ The core's shaders have places for the game's code: a line `#slot sky` takes in
 a removed object, the light of a hit, the suit or the weapon. The marks of damage and the signs on
 doors and pickups are still in the core's `room.frag`.
 
+The renderer has places too, in `draw` of `src/core/renderer.js`. The core page calls it without
+passes of its own. The game (`src/passes.js`) gives a function for each place, in the order of a frame:
+
+| Place | When | What the game does there |
+|---|---|---|
+| `before` | the lamps' shadows are drawn | the island's shadow and the faces of the reflections, and which programs draw the rooms in this frame |
+| `nearest` | first in the scene, in the nearest hundredth of the depth range | the gun |
+| `after` | the level is drawn | moving parts and vapor with the rooms' programs, the island, then bolts, glass and steam |
+| `post` | before the composite | the suit's ripple, the restart and the radius of the gun's contact shade |
+
+It also moves the picture when a hit knocks the view (`shift`).
+
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. The renderer and the sound synth belong to the core too, but still share
-files with the game.
+The split is not finished. The sound synth belongs to the core too, but still shares files with the
+game, and so do the exports in `src/lib.rs`.
 
 ## Answer: how big a game?
 

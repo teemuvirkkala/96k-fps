@@ -195,8 +195,7 @@ impl Core {
                 }
             }
         }
-        // The room to mirror (src/reflections.js), turned to render axes, and to
-        // light the gun by.
+        // The room the eye is in and the box it fills, turned to render axes.
         let room = host(s.lighting.level.hosts(), [ex, ey, ez]);
         // Before a level is there, an empty one.
         let v = s.lighting.level.host[room].volume.map(|v| v as f32 / 100.);

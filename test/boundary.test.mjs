@@ -1,6 +1,7 @@
 // The core never names the game (#339, ADR-0109): nothing in src/core/ uses code
 // outside it. The compiler checks the Rust, as src/core/ must build alone. The rest
-// is in the text: files a module or shader pulls in, imports in JS and the game's switches.
+// is in the text: files a module or shader pulls in, imports in JS, the game's switches,
+// the shared values that are the game's, and its things by name, comments included.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
@@ -20,12 +21,18 @@ const level = page => readFileSync(root + page + 'level.rs', 'utf8');
 // Pulled in by movement.rs with include!, so it is no module of its own.
 const INCLUDED = ['limits.rs'];
 
+// The shared values of src/layout.rs that are the game's, for JS and GLSL.
+const GAMES = new RegExp(`\\b(${[...games.matchAll(/^pub const (\w+):/gm)].map(([, name]) => name).join('|')})\\b`);
+const THINGS = /\b(guns?|weapons?|bolts?|islands?|reflections|suits?|daylight|plasma|enemy|enemies)\b/i;
+
 // files: path in src/core/ -> text. Returns what they pull in from elsewhere.
 function reachesOut(files) {
   const mistakes = [];
   for (const [file, text] of Object.entries(files)) {
     const code = text.replace(/\/\*[^]*?\*\/|(^|\s)\/\/.*/g, '$1'), fail = what => mistakes.push(`src/core/${file} ${what}`);
     const inside = path => posix.join(posix.dirname(file), path) in files;
+    if (!file.startsWith('tests/') && THINGS.test(text)) fail(`speaks of the ${THINGS.exec(text)[1]}`);
+    if (!file.endsWith('.rs') && GAMES.test(code)) fail(`reads ${GAMES.exec(code)[1]} of the game`);
     if (file.endsWith('.rs')) {
       for (const [, path] of code.matchAll(/(?:#\[path\s*=\s*|\binclude(?:_str|_bytes)?!\s*\(\s*)"([^"]*)"/g)) if (!inside(path)) fail(`includes ${path}`);
       for (const [, path] of code.matchAll(/env!\("OUT_DIR"\),\s*"([^"]*)"/g)) if (!GENERATED.includes(path)) fail(`includes ${path} of the build`);
@@ -34,7 +41,7 @@ function reachesOut(files) {
       if (/feature\s*=\s*"game"/.test(code)) fail('asks whether this is the game');
     } else if (file.endsWith('.js')) {
       for (const [, path] of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]*)['"]/g)) if (!inside(path)) fail(`imports ${path}`);
-      if (/\bFULL\b/.test(code)) fail('asks whether this is the game');
+      if (/\b(FULL|ISLAND)\b/.test(code)) fail('asks whether this is the game');
     } else {
       for (const [, path] of code.matchAll(/^#include (\S+)/gm)) if (!inside(path)) fail(`includes ${path}`);
       if (/\b(SKY|REFLECT)\b/.test(code)) fail('asks for daylight or reflections');
@@ -69,26 +76,30 @@ async function compile(files, page, ...options) {
 const wasm = '--target=wasm32-unknown-unknown', GAME = 'target/', CORE = 'target/core/';
 
 test('the core includes, imports and asks for nothing outside src/core/', () => {
-  assert.ok('math.rs' in core && 'refine.js' in core && 'shaders/room.frag' in core);
+  assert.ok('math.rs' in core && 'refine.js' in core && 'renderer.js' in core && 'shaders/room.frag' in core);
   assert.deepEqual(reachesOut(core), []);
   assert.deepEqual(reachesOut({
     'a.rs': '// include!("../x.rs")\nuse crate::*;\n#[path = "tests/a.rs"]\nmod tests;\n#[path = "../enemy.rs"]\nmod enemy;\ninclude!("b.rs");\n' +
         'include!(concat!(env!("OUT_DIR"), "/rules.rs"));\nstatic M: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/materials.bin"));',
     'b.rs': 'use super::*;\nconst GAME: bool = cfg!(feature = "game");',
-    'c.js': "import {a} from './d.js';\nimport {weapons} from '../weapons.js';\nimport('../hud.js');\nif (FULL) a();",
-    'd.js': '// FULL\nexport const a = 1;',
+    'c.js': "import {a} from './d.js';\nimport {weapons} from '../weapons.js';\nimport('../hud.js');\nif (FULL) a(F[HIT_X]);",
+    'd.js': '// FULL\nexport const a = 1; // as the gun has it',
     'tests/a.rs': 'use super::*;',
     'shaders/a.frag': '#version 300 es\n#include b.glsl\n// #include c.glsl\n#include ../../shaders/sun.glsl',
     'shaders/b.glsl': '// SKY\n#slot sky\nfloat x = REFLECT ? 1. : 0.;',
   }), [
+    'src/core/a.rs speaks of the enemy',
     'src/core/a.rs includes ../enemy.rs',
     'src/core/a.rs includes /rules.rs of the build',
     'src/core/a.rs imports the whole crate',
     'src/core/b.rs imports the whole crate',
     'src/core/b.rs asks whether this is the game',
+    'src/core/c.js speaks of the weapons',
+    'src/core/c.js reads HIT_X of the game',
     'src/core/c.js imports ../weapons.js',
     'src/core/c.js imports ../hud.js',
     'src/core/c.js asks whether this is the game',
+    'src/core/d.js speaks of the gun',
     'src/core/shaders/a.frag includes ../../shaders/sun.glsl',
     'src/core/shaders/b.glsl asks for daylight or reflections',
   ]);

@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.2-alpha
+
+- The renderer lies in `src/core/` (#359). What the game draws around the level, such as the gun, moving parts, bolts, the island and the reflections, is in `src/passes.js` and comes in through [four places in a frame](docs/spec/concept.md#the-boundary). The switch `FULL` is gone.
+- The game looks and plays as before, with the same shaders. Its page grows by 14 bytes to 96,298, and the core page shrinks by 250 bytes to 32,064.
+
 ## 0.67.1-alpha
 
 - The shaders of the level, its lamps' shadows and the post passes lie in `src/core/shaders/` (#359). What the game adds, such as daylight, reflections, the ripple of a broken shield and the weapon's contact shade, comes in through named slots from `src/shaders/slots/`.
