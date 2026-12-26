@@ -1,6 +1,7 @@
 //! The plants of the island: `assets/plants/plants.json`. src/plant.rs grows them.
 use super::fields::{array, flag, header, list, number, one_of, whole, Errors, Field, Obj};
 use super::json::Json;
+use super::schema::{document, id, list as list_of, names, need, object, part, Description, Part, Shape};
 use super::{Documents, Files};
 use std::fmt::Write;
 
@@ -16,24 +17,24 @@ const MOST_PICTURES: usize = 8;
 /// The numbers of a plant, named and ordered as in `Species` of src/plant.rs.
 /// preview_plant() of src/preview.rs takes them in this order.
 const FIELDS: [Field; 18] = [
-    flag("blade"),
-    number("height", 0.2, 60.),
-    number("trunk", 0.005, 3.),
-    number("shaft", 0., 4.).or(&[0.]),
-    whole("limbs", 1., 24.),
-    number("from", 0., 1.),
-    number("length", 0.1, 25.),
-    number("thick", 0.001, 1.),
-    number("low", -1.5, 1.5),
-    number("high", -1.5, 1.5),
-    number("load", 0., 100.),
-    number("leaf", 0.02, 8.),
-    number("hang", 0., 1.5).or(&[0.]),
-    whole("cards", 0., 16.).or(&[0.]),
-    whole("vines", 0., 8.).or(&[0.]),
-    number("crown", 0., 1.).or(&[1.]),
-    list("range", 2, 0., 2.),
-    list("roots", 3, 0., 24.).or(&[0.; 3]),
+    flag("blade", "One broad leaf in place of a frond"),
+    number("height", 0.2, 60., "In metres: of a tree, or of a palm's stems up to the leaves"),
+    number("trunk", 0.005, 3., "Radius at the foot in metres"),
+    number("shaft", 0., 4., "Length in metres of the green sleeve under a palm's leaves").or(&[0.]),
+    whole("limbs", 1., 24., "Fronds or branches of a stem"),
+    number("from", 0., 1., "Where they start, as a share of `height`"),
+    number("length", 0.1, 25., "Of a limb, in metres"),
+    number("thick", 0.001, 1., "Radius of a limb at its foot in metres"),
+    number("low", -1.5, 1.5, "How steep the oldest limb grows over the horizon, in radians"),
+    number("high", -1.5, 1.5, "How steep the youngest limb grows, in radians"),
+    number("load", 0., 100., "Leaves of a limb in kg per metre: gravity bends it"),
+    number("leaf", 0.02, 8., "Length of a leaflet, or side of a card of twigs, in metres"),
+    number("hang", 0., 1.5, "How far leaflets droop, in radians").or(&[0.]),
+    whole("cards", 0., 16., "Cards of twigs per branch. Without any, the limb is a frond").or(&[0.]),
+    whole("vines", 0., 8., "Vines on the branches").or(&[0.]),
+    number("crown", 0., 1., "How much of a change of height the crown and the stem's thickness follow. 0: only the stem gets shorter").or(&[1.]),
+    list("range", 2, 0., 2., "The smallest and the largest that grow, as shares of `height`"),
+    list("roots", 3, 0., 24., "Height and reach in metres and number: stilts of a palm, buttresses of a tree").or(&[0.; 3]),
 ];
 
 struct Plant {
@@ -137,13 +138,38 @@ fn words(plants: &[Plant]) -> Vec<u8> {
     plants.iter().flat_map(|p| p.values.iter().flatten()).flat_map(|&n| (n as f32).to_le_bytes()).collect()
 }
 
-pub(crate) fn describe() -> String {
-    let layers = LAYERS.map(|(name, least, most)| {
-        let most = if most == usize::MAX { "null".into() } else { most.to_string() };
-        format!(r#"{{"name":"{name}","least":{least},"most":{most}}}"#)
-    });
-    format!(r#"{{"layers":[{}],"fields":[{}]}}"#, layers.join(","), FIELDS.each_ref().map(Field::describe).join(","))
+pub(crate) fn describe() -> Description {
+    let mut fields = vec![need("id", id().note("Its name, unlike any other")),
+        need("layer", names(LAYERS.map(|l| l.0)).note("Where it grows"))];
+    fields.extend(FIELDS.each_ref().map(Field::schema));
+    let counts: Vec<_> = LAYERS.iter().map(|(name, least, most)| format!("{least}{} of `{name}`", if least == most { "" } else { " or more" })).collect();
+    Description {
+        about: "The plants of the island. The wood of a limb decides how it hangs and swings. Lengths are metres and angles radians.",
+        rules: vec![
+            format!("List the plants from the top layer down. Each layer has a number of them: {}.", counts.join(", ")),
+            format!("At most {} plants grow above the floor: each needs a column in the atlas of pictures.", MOST_PICTURES - 1),
+            "`low` is at most `high`.".into(),
+        ],
+        shapes: vec![Shape {
+            name: "plants",
+            path: "plants",
+            when: None,
+            holds: Some("plants"),
+            about: "All plants. The palms are those in the understory.",
+            schema: document(vec![need("plants", list_of(part("plant"), LAYERS.iter().map(|l| l.1).sum(), usize::MAX))]),
+            example: EXAMPLE,
+        }],
+        parts: vec![Part { name: "plant", about: "One plant", schema: object(fields), example: None }],
+    }
 }
+
+/// A plant of each layer, with only the fields it needs.
+const EXAMPLE: &str = r#"{"version":1,"plants":[
+{"id":"giant","layer":"emergent","height":40,"trunk":0.7,"limbs":12,"from":0.7,"length":9,"thick":0.12,"low":0.2,"high":1.1,"load":3,"leaf":1.4,"cards":5,"range":[0.9,1.1]},
+{"id":"tree","layer":"canopy","height":24,"trunk":0.3,"limbs":10,"from":0.6,"length":5,"thick":0.07,"low":0.2,"high":1.1,"load":2,"leaf":1.1,"cards":4,"range":[0.9,1.1]},
+{"id":"palm","layer":"understory","height":12,"trunk":0.07,"limbs":10,"from":0.95,"length":2.5,"thick":0.02,"low":-0.3,"high":1.2,"load":0.4,"leaf":0.6,"range":[0.6,1]},
+{"id":"fern","layer":"floor","height":0.4,"trunk":0.02,"limbs":9,"from":0.8,"length":0.9,"thick":0.006,"low":0.3,"high":1.2,"load":0.05,"leaf":0.2,"range":[0.7,1.2]},
+{"id":"herb","layer":"floor","blade":true,"height":0.3,"trunk":0.01,"limbs":6,"from":0.2,"length":0.7,"thick":0.008,"low":0.5,"high":1.3,"load":0.1,"leaf":0.2,"range":[0.7,1.2]}]}"#;
 
 #[cfg(test)]
 #[path = "tests/plants.rs"]

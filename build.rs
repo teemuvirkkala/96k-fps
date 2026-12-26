@@ -98,6 +98,7 @@ fn level(out: &std::path::Path) {
         "src/modules/audio/cues.js",
         "src/attachments.js",
         "src/splitrail.js",
+        "src/weapon-fields.js",
         "src/weapon-rows.js",
         "src/weapons.js",
     ];

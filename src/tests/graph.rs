@@ -121,6 +121,8 @@ fn diagnose_missing_endpoints() {
     rejects(|_, m| m.spawn = "lift".into(), "freight.spawn: unknown room `lift`");
     rejects(|_, m| m.rooms[2].template = "bend".into(), "freight.rooms[2].template: unknown template `bend`");
     rejects(|_, m| m.rooms[3].id = "a".into(), "freight.rooms[3].id: duplicate room ID `a`");
+    // A connection still finds the first of the two.
+    rejects(|_, m| m.rooms.push(m.rooms[0].clone()), "duplicate room ID");
 }
 
 #[test]

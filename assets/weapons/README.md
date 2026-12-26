@@ -94,7 +94,7 @@ Lengths are in 10 cm units, as forward, up and left.
 | `block` | `at`, its centre, and `size`. `bevel` is the edge, 0.008 without it, and 0 leaves the edges sharp |
 | `bevel` | A block with cut corners. `at` is the rear end, the bottom and the middle across. `size`, and `cut`, the size of the corners |
 | `plate` | An outline of `points`, each `[forward, up]`, around the height `z` across. `depth` is its thickness and `bevel` its edge |
-| `tube` | `at`, its centre, `radius` and `length`. `axis` is `x` (without it), `y` or `z`, and `sides` is 24 without it. `rim` chamfers both ends, by less than the radius and half the length. `bore` is the inner radius of a hollow tube, less than the radius minus the rim |
+| `tube` | `at`, its centre, `radius` and `length`. `axis` is `x` (without it), `y` or `z`, and `sides` is 24 without it. `rim` chamfers both ends, by less than half the radius and half the length. `bore` is the inner radius of a hollow tube, less than the radius minus the rim |
 | `cable` | `radius` and four `points` of a Bézier curve |
 | `screw` | `at` and `radius`: a hex socket screw on a side face, pointing away from the middle. It has no `material`, and the build makes it from three tubes |
 

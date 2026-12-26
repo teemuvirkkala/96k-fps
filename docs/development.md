@@ -405,6 +405,7 @@ serve it over HTTP. It does not run when opened as a file.
 ```
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 recipes/               host: checks and compiles recipes, in the build and as a Wasm module for the tools
+recipes/schemas/       the formats that host Rust checks, for the recipe server. Written by `npm run schemas`
 assets/maps/           map recipes
 assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
@@ -468,6 +469,7 @@ src/music.rs           writes and plays the music, and how tense it is
 src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes
 src/mesh_source.rs     host: checks the mesh recipes
+src/recipe_schema.rs   tests only: describes the formats of maps, enemies and meshes for recipes/schemas/
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
@@ -477,6 +479,7 @@ src/bench.rs           benchmarks only: runs material layers one at a time
 src/tests/             Rust unit tests of the other files and of the level module with the game's level, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
+src/weapon-fields.js   host: what each field of a weapon recipe may be, as a check and as JSON Schema
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
 src/weapon-data.js     host: motion tracks and accessories that recipes name
 src/sound-cues.js      host: reads the game's sound effects

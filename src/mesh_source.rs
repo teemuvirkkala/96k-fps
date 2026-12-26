@@ -46,17 +46,23 @@ pub(super) fn hull(o: &mut Obj, e: &mut Errors) -> Option<[i32; 10]> {
     (e.0.len() == before).then_some(v)
 }
 
+pub(super) const ROWS: [&str; 6] = ["box", "hull", "select", "inset", "extrude", "material"];
+/// The sides of a `box`: up to the whole of the reach.
+pub(super) const BOX_SIDE: (i32, i32) = (1, 2 * REACH);
+pub(super) const INSETS: (i32, i32) = (1, REACH);
+pub(super) const EXTRUSIONS: (i32, i32) = (-REACH, REACH);
+
 /// A `box` row as the hull with two equal rectangles that it is.
 fn cuboid(o: &mut Obj, e: &mut Errors) -> Option<[i32; 10]> {
     let (size, at) = (o.triple("size", e), o.triple_opt("at", e));
     let ([w, l, h], [x, y, z]) = (size?, at?.unwrap_or_default());
-    if [w, l, h].iter().any(|n| !(1..=254).contains(n)) || w % 2 != 0 || l % 2 != 0 {
-        e.at(o.file, &o.field("size"), "expected 1 to 254 cm, with an even width and length");
+    if [w, l, h].iter().any(|n| !(BOX_SIDE.0..=BOX_SIDE.1).contains(n)) || w % 2 != 0 || l % 2 != 0 {
+        e.at(o.file, &o.field("size"), format!("expected {} to {} cm, with an even width and length", BOX_SIDE.0, BOX_SIDE.1));
         return None;
     }
     let side = [x - w / 2, x + w / 2, y - l / 2, y + l / 2];
-    if side.iter().chain(&[z, z + h]).any(|n| n.abs() > 127) {
-        e.at(o.file, &o.path, "outside -127..=127 cm");
+    if side.iter().chain(&[z, z + h]).any(|n| n.abs() > REACH) {
+        e.at(o.file, &o.path, format!("outside -{REACH}..={REACH} cm"));
         return None;
     }
     let [x0, x1, y0, y1] = side;
@@ -119,7 +125,7 @@ struct Sculptor {
 impl Sculptor {
     fn row(&mut self, mut o: Obj, e: &mut Errors) -> Option<()> {
         let (file, path) = (o.file, o.path.clone());
-        let op = one_of(&mut o, "op", "operator", ["box", "hull", "select", "inset", "extrude", "material"].into_iter(), e)?;
+        let op = one_of(&mut o, "op", "operator", ROWS.into_iter(), e)?;
         let layer = |o: &mut Obj, e: &mut Errors| one_of(o, "material", "material", SHAPE_MATERIALS.iter().map(|m| m.0), e).map(|m| SHAPE_MATERIALS[m].1);
         let before = e.0.len();
         let mut made = 0;
@@ -147,8 +153,8 @@ impl Sculptor {
             }
             _ => {
                 let (code, operand) = match op {
-                    3 => (INSET, o.int("by", (1, 127), e)),
-                    4 => (EXTRUDE, o.int("by", (-127, 127), e)),
+                    3 => (INSET, o.int("by", INSETS, e)),
+                    4 => (EXTRUDE, o.int("by", EXTRUSIONS, e)),
                     _ => (MATERIAL, layer(&mut o, e).map(i32::from)),
                 };
                 o.finish(e);

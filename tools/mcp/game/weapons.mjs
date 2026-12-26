@@ -11,11 +11,13 @@ const litRows = (lit, note) => lit && [`highlighted${note}: ${lit.length ? '' : 
 const WEAPON_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'};
 const WEAPON_CHANGES = changes([{op: 'remove', path: '/assemblies/assemblies/display/6'}, {op: 'replace', path: '/finishes/finishes/0/color', value: [.2, .2, .25]}]);
 
+export const weaponRecipes = {kind: 'weapons', describe: async () => (await import('../../describe-weapons.mjs')).describeWeapons()};
+
 export const weapons = {
   preview_weapon: {
     description: 'Compiles the weapon recipes in assets/weapons, generates a weapon\'s mesh and returns a shaded picture, its vertex count and the recipe\'s size. ' +
       'With several weapons or views, or with before, it is one sheet with a name on each cell. ' +
-      'Shows shape and finishes with a fixed 30 on the screen, but not carvings, wear or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
+      'Shows shape and finishes with a fixed 30 on the screen, but not carvings, wear or the game\'s exact shading. Changes no file. Format: describe_recipe with kind "weapons".',
     cargo: true,
     guide: {when: TRY, say: 'preview_weapon (list_parts finds the row behind a part)'},
     properties: {

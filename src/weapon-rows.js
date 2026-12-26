@@ -1,21 +1,23 @@
 // Reads weapon shapes written as named rows, {"op": "tube", "material": 2, ...}
 // as in assets/enemies, into the positional rows that tools/wrc1.mjs packs.
 // Host only.
+import {REACH, coordinate, flag, list, material, noted, oneOf, part, parts, point, positive, rule, size, tuple, whole, within} from './weapon-fields.js';
+
 const AXES = ['x', 'y', 'z'];
-const number = Number.isFinite;
-const numbers = n => v => Array.isArray(v) && v.length === n && v.every(number);
-const points = v => Array.isArray(v) && v.length >= 3 && v.every(numbers(2));
-const axis = v => AXES.includes(v);
+const sizes = noted(list(size, 3, 3), '[length, height, width]'), edge = within(0, REACH);
 
 // The fields of each operator, with a default for those that can be left out.
-const FIELDS = {
-  plate: {z: [number], depth: [number], bevel: [number], points: [points]},
-  block: {at: [numbers(3)], size: [numbers(3)], bevel: [number, undefined]},
-  bevel: {at: [numbers(3)], size: [numbers(3)], cut: [number]},
-  tube: {at: [numbers(3)], radius: [number], length: [number], axis: [axis, 'x'], sides: [number, 24], rim: [number, 0], bore: [number, 0]},
-  cable: {radius: [number], points: [v => Array.isArray(v) && v.length === 4 && v.every(numbers(3))]},
-  screw: {at: [v => numbers(3)(v) && v[2] !== 0], radius: [v => number(v) && v > 0]},
+export const FIELDS = {
+  plate: {z: noted(coordinate, 'The middle of its thickness'), depth: noted(size, 'Its thickness across'), bevel: edge, points: noted(list(tuple(coordinate, coordinate), 3, 64), 'The outline, [forward, up] each')},
+  block: {at: noted(point, 'Its centre'), size: sizes, bevel: [noted(edge, 'Of its edges. 0.008 without it, and 0 leaves them sharp'), undefined]},
+  bevel: {at: noted(point, 'The rear end, the bottom and the middle across'), size: sizes, cut: noted(size, 'Of the corners, less than half the length and height')},
+  tube: {at: noted(point, 'Its centre'), radius: size, length: size, axis: [noted(oneOf(AXES), 'x forward, y up, z left'), 'x'], sides: [whole(3, 64), 24],
+    rim: [noted(edge, 'Chamfer of both ends, less than half the radius and half the length'), 0], bore: [noted(edge, 'Inner radius of a hollow tube, less than the radius minus the rim'), 0]},
+  cable: {radius: size, points: noted(list(point, 4, 4), 'Of a Bézier curve')},
+  screw: {at: noted(rule(v => point(v) && v[2] !== 0, point.schema), 'On a side face. It points away from the middle, so left is not 0'), radius: size},
 };
+// Fields of every row above. A screw has materials of its own.
+export const SHARED = {material, mirror: [noted(flag, 'Adds its mirror image on the other side'), false]};
 const POSITIONAL = {
   plate: r => [r.z, r.depth, r.bevel, ...r.points.flat()],
   block: r => [...r.at, ...r.size, ...r.bevel === undefined ? [] : [r.bevel]],
@@ -24,12 +26,19 @@ const POSITIONAL = {
   cable: r => [r.radius, ...r.points],
 };
 
+// Every field of an operator that is one shape.
+export const fieldsOf = op => {
+  const {material, mirror} = SHARED;
+  return {...op !== 'screw' && {material}, ...FIELDS[op], mirror};
+};
+
 const fail = path => { throw new Error('Invalid ' + path); };
 
 // Checks one row's fields and fills in the defaults.
 function read(row, fields, path) {
   const out = {};
-  for (const [name, [ok, ...rest]] of Object.entries(fields)) {
+  for (const [name, of] of Object.entries(fields)) {
+    const [ok, ...rest] = [of].flat();
     if (row[name] === undefined && !rest.length) fail(`${path}.${name}`);
     if (row[name] !== undefined && !ok(row[name])) fail(`${path}.${name}`);
     out[name] = row[name] ?? rest[0];
@@ -59,19 +68,17 @@ function mirrored([op, material, ...p]) {
 
 // `mirror` groups rows whose other halves follow them all. One row of its own
 // says "mirror": true instead, as an enemy's does.
-const list = v => Array.isArray(v) && v.length > 0;
-const count = low => v => Number.isInteger(v) && v >= low && v <= 32;
-const GROUPS = {
-  mirror: [{rows: [list]}, ({rows}, path, ring) => {
+export const GROUPS = {
+  mirror: [{rows: noted(parts('row', 1), 'All their mirror images follow them')}, ({rows}, path, ring) => {
     const half = positional(rows, path + '.rows', ring);
     return [...half, ...half.map(mirrored)];
   }],
-  repeat: [{count: [count(1)], step: [numbers(3)], rows: [list]}, ({count, step, rows}, path, ring) => {
+  repeat: [{count: whole(1, 32), step: noted(point, 'From each copy to the next'), rows: noted(parts('row', 1), 'At most 8 blocks, bevels and tubes')}, ({count, step, rows}, path, ring) => {
     const body = positional(rows, path + '.rows', ring);
     if (body.length > 8 || !body.every(([op]) => ['block', 'tube', 'bevel'].includes(op))) fail(path + '.rows');
     return Array.from({length: count}, (_, k) => body.map(row => row.map((v, i) => i > 1 && i < 5 ? v + step[i - 2] * k : v))).flat();
   }],
-  ring: [{count: [count(3)], radius: [v => number(v) && v > 0], row: [v => v?.op === 'tube']}, ({count, radius, row}, path, ring) => {
+  ring: [{count: whole(3, 32), radius: noted(positive(REACH), 'Of the circle around the tube\'s own centre'), row: rule(v => v?.op === 'tube', part('row.tube').schema)}, ({count, radius, row}, path, ring) => {
     const [tube] = positional([row], path + '.row', ring);
     return ring(count, radius).map(([u, v]) => tube.map((x, i) => i === 3 ? x + u : i === 4 ? x + v : x));
   }],
@@ -88,7 +95,7 @@ export function positional(rows, path, ring) {
       return expand(read(row, fields, at), at, ring);
     }
     if (!Object.hasOwn(FIELDS, op)) fail(at + '.op');
-    const {material, mirror, ...shape} = read(row, {...op !== 'screw' && {material: [Number.isInteger]}, ...FIELDS[op], mirror: [v => typeof v === 'boolean', false]}, at);
+    const {material, mirror, ...shape} = read(row, fieldsOf(op), at);
     const made = op === 'screw' ? screw(shape) : [[op, material, ...POSITIONAL[op](shape)]];
     return mirror ? [...made, ...made.map(mirrored)] : made;
   });

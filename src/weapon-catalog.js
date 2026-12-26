@@ -1,5 +1,6 @@
 import {readRecipe} from './weapon-source.js';
 import {tracks, accessories} from './weapon-data.js';
+import {CATALOG, CHARGED, MODE, WARP, id as isId, isObject} from './weapon-fields.js';
 import {cues} from './sound-cues.js';
 import {optic, brake, launcher, mounted} from './attachments.js';
 import {baseNames} from './splitrail.js';
@@ -24,7 +25,7 @@ export function catalog(read = readRecipe) {
   check(Array.isArray(modes), 'catalog.json modes');
   const builders = {optic, brake, launcher};
   return {...gun, modes: modes.map((id, i) => {
-    check(typeof id === 'string' && /^[a-z][a-z0-9_-]*$/.test(id), 'catalog.json modes[' + i + ']');
+    check(isId(id), 'catalog.json modes[' + i + ']');
     const {version, ...mode} = read(id);
     check(version === 1, id + '.json version');
     check(mode.id === id, id + '.json id');
@@ -49,14 +50,14 @@ export function catalog(read = readRecipe) {
 function check(ok, path) {
   if (!ok) throw new Error('Invalid weapon field ' + path);
 }
-const uint = (x, max = 65535) => Number.isInteger(x) && x >= 0 && x <= max;
-const axis = x => uint(x, 2);
-const coordinate = x => Number.isFinite(x) && Math.abs(x) <= 8;
+
+// What a mode has if neither it nor one that it extends says it.
+const DEFAULTS = Object.fromEntries(Object.entries(MODE).flatMap(([name, of]) => of[1] === undefined ? [] : [[name, of[1]]]));
 
 export function resolveModes({capacity, reload, base, modes, equipped}) {
-  check(uint(capacity, 127) && capacity, 'capacity');
-  check(uint(reload) && reload, 'reload');
-  check(Array.isArray(equipped) && equipped.length <= 3, 'equipped');
+  check(CATALOG.capacity(capacity), 'capacity');
+  check(CATALOG.reload(reload), 'reload');
+  check(CATALOG.equipped(equipped), 'equipped');
   check(Array.isArray(modes), 'modes');
   const ids = [base, ...equipped];
   check(new Set(ids).size === ids.length, 'equipped duplicate');
@@ -80,31 +81,27 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
   }
   const rows = new Map();
   for (const id of byId.keys()) {
-    // Defaults: one unit per uncharged shot, no piercing, a 7.62 mm bolt, no accessories.
-    const m = {energy: 1, piercing: 0, caliber: .00762, accessories: [], ...lookup(id, id)};
+    const m = {...DEFAULTS, ...lookup(id, id)};
     const valid = (field, ok) => check(ok, id + '.' + field);
-    valid('name', typeof m.name === 'string' && m.name.length);
-    valid('cost', uint(m.cost, capacity));
-    valid('energy', uint(m.energy, capacity) && m.energy);
-    valid('damage', uint(m.damage) && m.damage);
-    valid('piercing', uint(m.piercing, 15));
-    valid('headshot', m.headshot === undefined || uint(m.headshot) && m.headshot >= m.damage);
+    // Whether a field alone is as the table says.
+    const fits = field => [MODE[field]].flat()[0](m[field]);
+    valid('name', fits('name'));
+    valid('cost', fits('cost') && m.cost <= capacity);
+    valid('energy', fits('energy') && m.energy <= capacity);
+    valid('damage', fits('damage'));
+    valid('piercing', fits('piercing'));
+    valid('headshot', m.headshot === undefined || fits('headshot') && m.headshot >= m.damage);
     const high = m.secondary === 'High Power';
-    valid('charged', high ? uint(m.charged?.damage) && m.charged.damage && uint(m.charged.piercing, 15) &&
+    valid('charged', high ? isObject(m.charged) && Object.entries(CHARGED).every(([name, ok]) => ok(m.charged[name])) &&
       Object.keys(m.charged).length === 2 : m.charged === undefined);
-    valid('accessories', Array.isArray(m.accessories) && new Set(m.accessories).size === m.accessories.length &&
-      m.accessories.every(name => accessories.includes(name)) &&
-      m.accessories.includes('scope') === (m.secondary === 'Scope'));
-    valid('caliber', Number.isFinite(m.caliber) && m.caliber > 0 && m.caliber <= .2);
-    for (const key of ['charge', 'cycle', 'equip']) valid(key, uint(m[key]) && (key !== 'equip' || m[key]));
-    valid('zoom', Number.isFinite(m.zoom) && m.zoom >= 1);
-    valid('speed', Number.isFinite(m.speed) && m.speed > 0);
+    valid('accessories', fits('accessories') && m.accessories.includes('scope') === (m.secondary === 'Scope'));
+    for (const field of ['caliber', 'charge', 'cycle', 'equip', 'zoom', 'speed']) valid(field, fits(field));
     valid('secondary', m.secondary === 'Scope' ? !m.charge && !m.cost :
       m.secondary === 'High Power' && m.charge && m.cost && m.zoom === 1);
     const cue = Object.keys(cues).indexOf(m.cue);
     const track = Object.keys(tracks).indexOf(m.kick?.[0]);
     valid('cue', cue >= 0);
-    valid('kick', track >= 0 && m.kick[0] !== 'spread' && m.kick.length === 2 && uint(m.kick[1]) && m.kick[1]);
+    valid('kick', fits('kick'));
     valid('omit', m.omit === undefined);
     valid('parts', m.parts === undefined || Array.isArray(m.parts) && m.parts.every(Array.isArray));
     valid('warps', m.warps === undefined || Array.isArray(m.warps));
@@ -113,9 +110,8 @@ export function resolveModes({capacity, reload, base, modes, equipped}) {
     try { row = compose({...m, headshot: m.headshot ?? m.damage, cue, kick: [track, m.kick[1]],
       accessories: m.accessories.reduce((bits, name) => bits | 1 << accessories.indexOf(name), 0)}); }
     catch (err) { throw new Error(id + '.assemblies ' + err.message); }
-    valid('muzzle', row.muzzle === undefined || Array.isArray(row.muzzle) && row.muzzle.length === 3 && row.muzzle.every(coordinate));
-    row.warps.forEach((op, i) => valid('warps[' + i + ']', Array.isArray(op) && op.length === 6 &&
-      uint(op[0], 1) && axis(op[1]) && axis(op[2]) && op.slice(3).every(coordinate) &&
+    valid('muzzle', row.muzzle === undefined || MODE.muzzle[0](row.muzzle));
+    row.warps.forEach((op, i) => valid('warps[' + i + ']', WARP(op) &&
       Math.round(op[3]*1e5) !== Math.round(op[4]*1e5)));
     rows.set(id, row);
   }

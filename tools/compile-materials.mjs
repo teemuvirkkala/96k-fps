@@ -7,15 +7,15 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
-import {LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
+import {ID, LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const FOLDER = 'assets/materials';
-const EMPTY = LAYERS.indexOf('empty');
+export const EMPTY = LAYERS.indexOf('empty');
 
 const show = JSON.stringify;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const validId = v => typeof v === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(v);
+const validId = v => typeof v === 'string' && ID.test(v);
 
 function checkFields(value, allowed, optional, where) {
   const unknown = Object.keys(value).find(key => !allowed.includes(key));
