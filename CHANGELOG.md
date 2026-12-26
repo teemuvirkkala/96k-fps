@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.0-alpha
+
+- The stairs up to the maintenance route and the ramp back down have ribs, beams and light strips like the rooms they join, and a lamp each (#223). The strips climb with the slope.
+- A map theme works on stairs and ramps, and a map's default theme covers them ([ADR-0107](docs/adr/0107-themes-on-slopes.md)). Pipes do not climb yet: the build leaves them out and lists them.
+- The level has 1,272 more vertices, 4%. No phone has measured it. Only the two shafts have one more lamp, seven in place of six.
+- The page grows by 211 bytes to 94,537.
+
 ## 0.65.0-alpha
 
 - A second, small page shows what the game stands on: [one plain room](https://teemuvirkkala.github.io/96k-fps/core/) to walk around with keys or touch, without weapons, enemies, music or the island (#339). It takes 33,383 bytes and has [a budget of its own](docs/size.md#the-core-page). It is silent.

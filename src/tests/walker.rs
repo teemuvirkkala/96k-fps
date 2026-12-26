@@ -154,6 +154,43 @@ fn feet_stand_on_the_drawn_floor_stairs_and_ramp_all_the_way_round() {
     assert!(steps[0].abs_diff(steps[1]) < 8, "{steps:?}");
 }
 
+// The ribs on the stairs and the ramp leave 188 cm between them.
+#[test]
+fn it_climbs_and_descends_both_slopes_between_the_ribs() {
+    for back in [false, true] {
+        let mut t = Trip::new();
+        if back {
+            t.route.reverse();
+        }
+        let (mut beside, mut round) = ([0; 2], false);
+        for n in 0.. {
+            assert!(n < 120 * 200, "back {back}: stuck at {:?}", t.body.at);
+            t.tick();
+            let [x, y] = t.body.position();
+            let z = t.walk.z;
+            if z > 0.01 && z < 3.99 {
+                // 60 cm wide, and clear of what is higher than a step.
+                let within = |b: &Solid, p: [f32; 2], r: f32| (0..2).all(|k| p[k] + r > b[k] && p[k] - r < b[k + 3]);
+                for b in &t.s.collision.solid[..t.s.collision.nsolid] {
+                    if b[2] < z + 1.25 && b[5] > z + STEP_HEIGHT {
+                        assert!(!within(b, [x, y], 0.3), "back {back}: in {b:?} at {x}, {y}, {z}");
+                        // The foot of a rib is 80 cm long and 56 cm deep.
+                        let foot = ab(b[3] - b[0] - 0.8) < 0.001 && ab(b[4] - b[1] - 0.56) < 0.001;
+                        beside[(y > 45.) as usize] += (foot && x > b[0] && x < b[3]) as usize;
+                    }
+                    let inside = |f: &Foot| within(b, [f.at[0], f.at[1]], 0.) && f.at[2] > b[2] && f.at[2] < b[5];
+                    assert!(!t.walk.feet[..t.gait.count].iter().any(inside), "back {back}: a foot in {b:?}");
+                }
+            }
+            round |= t.walk.stop == t.route.len() - 1;
+            if round && t.walk.stop == 0 {
+                break;
+            }
+        }
+        assert!(beside.iter().all(|&n| n > 100), "back {back}: stairs, ramp: {beside:?}");
+    }
+}
+
 #[test]
 fn on_a_level_floor_the_groups_take_turns_at_full_speed() {
     let mut t = Trip::new();
