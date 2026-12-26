@@ -26,8 +26,8 @@ fn recipes(kind: &str, out: &std::path::Path) {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=rooms.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=rooms.rs");
     for file in [
         "layout",
         "graph",
@@ -35,20 +35,20 @@ fn main() {
         "mesh",
         "mesh_source",
         "music_source",
-        "core/scatter",
-        "core/structure",
+        "modules/level/scatter",
+        "modules/level/structure",
         "entity",
-        "core/lights",
-        "core/light_pack",
-        "core/part_pack",
+        "modules/level/lights",
+        "modules/level/light_pack",
+        "modules/level/part_pack",
         "lamps",
-        "core/limits",
+        "modules/level/limits",
         "validate",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    // CORE=1 builds the core page, which has no modules and nothing of the game (#339,
+    // CORE=1 builds the core page, which has a level and nothing else of the game (#339,
     // #361): no weapon or cue is read for it, and of the maps only its own.
     println!("cargo:rerun-if-env-changed=CORE");
     let core = std::env::var("CORE").as_deref() == Ok("1");
@@ -95,7 +95,7 @@ fn main() {
     }
     // Compile every map in assets/maps (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
-    // src/core/structure.rs, so a map that overflows the runtime's buffers fails
+    // src/modules/level/structure.rs, so a map that overflows the runtime's buffers fails
     // here (#151). Errors name the source file and field. The records are not
     // part of the page until a map selects them. Themes (#154) add details,
     // lights and their coverage, written as <id>.decor.

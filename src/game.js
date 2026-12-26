@@ -3,9 +3,9 @@
 // next to each other, within deflate's 32 KiB window.
 import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
-import {compression, savedSide} from './core/refine.js';
+import {compression, savedSide} from './modules/level/refine.js';
 import {startPrograms} from './programs.js';
-import {createRenderer} from './core/renderer.js';
+import {createRenderer} from './modules/level/renderer.js';
 import {NAMES, SAMPLERS, createPasses} from './passes.js';
 import {createOverlay} from './overlay.js';
 import {checkPrograms} from './core/render.js';

@@ -54,7 +54,7 @@ build, so run `npm run build` first.
 |---|---|
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
-| `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/core/refine.js` |
+| `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/level/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
 | `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
@@ -229,7 +229,7 @@ change when one thing is off:
 ### 16-bit arithmetic
 
 Desktops and SwiftShader work out `mediump` in 32 bits, so `npm run shot` cannot show a value that
-needed them. `src/core/shaders/light.glsl` says which values do. `npm run test:precision` rewrites the
+needed them. `src/modules/level/shaders/light.glsl` says which values do. `npm run test:precision` rewrites the
 shaders so that every `mediump` step is rounded (`tools/glsl-half.mjs`). It compares the pictures
 and saves them to `dist/shots/precision/`. Each run also draws one view with everything in 16 bits
 and fails if that passes.
@@ -385,36 +385,40 @@ assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
-src/lib.rs             Wasm exports, and the game's state around the core's
-src/core_page.rs       Wasm exports of the core page, around the core alone
+src/lib.rs             Wasm exports, and the game's state around the level's
+src/core_page.rs       Wasm exports of the core page, around the core and the level module
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
-src/core/              what any game could use: names nothing outside it (ADR-0109)
-src/core/state.rs      the core's state, and its part of a start, a tick and a frame
-src/core/level.rs      builds the level from its records: mesh, collision and light
-src/core/clock.rs      the game's clock: pauses, hitches and ticks
-src/core/movement.rs   walking, falling and collision
-src/core/collision.rs  the solids and supports of the level, and its contact map
-src/core/door.rs       a sliding door: opening, closing and reversing
-src/core/ray.rs        shots against the drawn triangles, and sight against the collision
-src/core/limits.rs     the player's body and movement limits, shared with the map checks
+src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library
-src/core/materials.rs  runs the compiled materials and generates their maps
-src/core/encode.rs     2048² material layers as ETC2 or BC blocks
-src/core/structure.rs  structural records: one expansion into mesh, solids and supports
-src/core/geometry.rs   mesh primitives
-src/core/scatter.rs    seeded copies of records, placed by the host and expanded in Wasm
-src/core/lights.rs     light coverage and probes per elevation of a room graph
-src/core/lighting.rs   baked probe lighting and the rooms each triangle faces
-src/core/light_pack.rs a level's packed lights, unpacked at load
-src/core/part_pack.rs  reads the level's packed structural records one at a time
-src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
-src/core/simd.rs       benchmarks only: four-lane material kernels
-src/core/refine.js     larger material maps from a worker, uploaded and swapped in
-src/core/walk.js       movement, look, touch and pause controls of both pages
-src/core/renderer.js   the level's textures, targets and passes, with places for the page's own
-src/core/render.js     the level's programs, and WebGL helpers
-src/core/shaders/      room, shadow and post shaders, and the lighting they share
-src/core/tests/        its Rust unit tests
+src/core/geometry.rs   quads and boxes, for a list of triangles that the page brings
+src/core/camera.rs     the view-projection of a pose
+src/core/layout.rs     the values of src/layout.rs, as the build writes them
+src/core/render.js     WebGL helpers: programs and meshes
+src/modules/level/     a level to walk in: names nothing of the game (ADR-0111)
+src/modules/level/state.rs       the level's state, and its part of a start, a tick and a frame
+src/modules/level/level.rs       builds the level from its records: mesh, collision and light
+src/modules/level/clock.rs       the game's clock: pauses, hitches and ticks
+src/modules/level/movement.rs    walking, falling and collision
+src/modules/level/collision.rs   the solids and supports of the level, and its contact map
+src/modules/level/door.rs        a sliding door: opening, closing and reversing
+src/modules/level/ray.rs         shots against the drawn triangles, and sight against the collision
+src/modules/level/limits.rs      the player's body and movement limits, shared with the map checks
+src/modules/level/materials.rs   runs the compiled materials and generates their maps
+src/modules/level/encode.rs      2048² material layers as ETC2 or BC blocks
+src/modules/level/structure.rs   structural records: one expansion into mesh, solids and supports
+src/modules/level/shapes.rs      the level's mesh, and the pipes, vaults and other shapes swept from a profile
+src/modules/level/scatter.rs     seeded copies of records, placed by the host and expanded in Wasm
+src/modules/level/lights.rs      light coverage and probes per elevation of a room graph
+src/modules/level/lighting.rs    baked probe lighting and the rooms each triangle faces
+src/modules/level/light_pack.rs  a level's packed lights, unpacked at load
+src/modules/level/part_pack.rs   reads the level's packed structural records one at a time
+src/modules/level/simd.rs        benchmarks only: four-lane material kernels
+src/modules/level/refine.js      larger material maps from a worker, uploaded and swapped in
+src/modules/level/walk.js        movement, look, touch and pause controls of both pages
+src/modules/level/renderer.js    the level's textures, targets and passes, with places for the page's own
+src/modules/level/scene.js       the level's programs, and the steps its frame is made of
+src/modules/level/shaders/       room, shadow and post shaders, and the lighting they share
+src/modules/level/tests/         its Rust unit tests
 src/modules/audio/synth.rs   makes the samples of sound effects from the rows of the build
 src/modules/audio/voices.js  Web Audio playback: voices, buffers, fades and unlocking
 src/modules/audio/cues.js    host: checks cues and compiles them into those rows
@@ -442,7 +446,7 @@ src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, pa
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/preview.rs         development only: exports for the recipe previews
 src/bench.rs           benchmarks only: runs material layers one at a time
-src/tests/             Rust unit tests of the other files and of the core with the game's level, named after the file they test
+src/tests/             Rust unit tests of the other files and of the level module with the game's level, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
@@ -453,7 +457,7 @@ src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode
 src/game.js            start-up, frame loop and calls into Wasm
 src/core.js            the same for the core page
-src/input.js           menus, touch layout and weapon controls around src/core/walk.js
+src/input.js           menus, touch layout and weapon controls around src/modules/level/walk.js
 src/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
 src/programs.js        the game's programs, and the level's with daylight or reflections
 src/reflections.js     the Reflections setting: draws the player's room into a cube map
@@ -465,7 +469,7 @@ src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display
 src/audio.js           when the charge, the lift, the breathing and the music play
 src/shaders/           shaders of the gun, bolts and island
-src/shaders/slots/     what the game adds to the core's shaders, a file for each #slot in them
+src/shaders/slots/     what the game adds to the level's shaders, a file for each #slot in them
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
 bench/                 benchmark sources and recorded results; frame/ is the phone's frame test page

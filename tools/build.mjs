@@ -1,7 +1,7 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
 //   src/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/core/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
+//   src/modules/level/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
@@ -79,8 +79,8 @@ for (const [file, data] of Object.entries(weaponFiles)) {
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
 const {plants: plantKinds, pictures} = JSON.parse(readFileSync(out_dir + '/plants.json', 'utf8'));
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
-// The level's constants: the core's, then the game's. test/boundary.test.mjs compiles
-// the core with its own.
+// The level's constants: the level module's, then the game's. test/boundary.test.mjs
+// compiles the module with its own.
 const [level, game] = ['level', 'rooms'].map(file => readFileSync(`${out_dir}/${file}.rs`, 'utf8')), rooms = level + game;
 writeFileSync(at(work + 'level.rs'), level);
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
@@ -99,7 +99,7 @@ const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), pro
 const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
 const shaderConstants = {
   ...gun,
-  // The uniform buffer of src/core/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
+  // The uniform buffer of src/modules/level/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
   LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
   LAMP_WORDS: String(Math.ceil(lamps / 32)),
   FILL_LEVEL: fillLevel, FILL_SIZE: vec(fillSize), FILL_AT: vec(constant('FILL_AT').map((v) => v / 100)),
