@@ -95,10 +95,10 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'measure_cost']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'walk_level', 'measure_cost']);
   // A client may show only the names and these instructions until a tool is looked up.
   for (const {name} of tools) assert.match(hello.instructions, new RegExp(`\\b${name}\\b`));
-  for (const name of ['view_level', 'measure_cost']) assert.ok(JSON.stringify(tools.find(tool => tool.name === name)).length <= 1500, name);
+  for (const name of ['view_level', 'walk_level', 'measure_cost']) assert.ok(JSON.stringify(tools.find(tool => tool.name === name)).length <= 1500, name);
   for (const tool of tools) assert.ok(tool.description && tool.inputSchema.type === 'object' && tool.annotations.readOnlyHint, tool.name);
   assert.equal((await ask('tools/call', {name: 'write_file'})).error.code, -32602);
   assert.equal((await ask('resources/list')).error.code, -32601);
@@ -227,9 +227,10 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
   }
 
-  // This copy has no history. test/compare-builds.test.mjs, test/measure-cost.test.mjs and
+  // This copy has no history. test/compare-builds.test.mjs, test/kept-builds.test.mjs and
   // test/view-level.test.mjs use one that has.
   assert.equal((await call('measure_cost', {changes: []})).error, 'measure_cost needs a git clone');
+  assert.equal((await call('walk_level', {actions: []})).error, 'walk_level needs a git clone');
   assert.equal((await call('compare_builds', {})).error, 'the comparison needs a git clone');
   assert.match((await call('compare_builds', {parts: ['shaders']})).error, /^parts\[0\]: is "shaders", must be one of materials, plants, /);
 

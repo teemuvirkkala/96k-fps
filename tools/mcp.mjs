@@ -249,6 +249,21 @@ const TOOLS = {
       return (await viewLevel(args)).map(part => typeof part === 'string' ? text(part) : image(part));
     },
   },
+  walk_level: {
+    description: 'Plays the built level without a browser: sends timed actions to the game\'s own Wasm as the page does, and lists what changed, when and where the player ends up. ' +
+      'Times are in ms from the start, in game ticks. The same actions give the same reply. Under 10 KB. Changes no file.',
+    properties: {
+      from: {type: 'object', description: 'Where to start, as a place of view_level: {"room":"terminal/cargo","turn":1} or {"at":[x,y,z],"heading":90,"pitch":0}. The level\'s start if not given'},
+      actions: {type: 'array', items: {type: 'object'}, description: 'One after another: {"walk":2000,"way":"left"} for that many ms, forward if no way is given. {"turn":90} by degrees to the right. ' +
+        '{"aim":10} by degrees up, or {"aim":[x,y,z]} at a point of the map in cm. {"shoot":100} holds the trigger so long, with "power":true that of High Power. {"open":true} uses a door. {"wait":500}'},
+      watch: {type: 'array', items: {type: 'string', enum: ['rooms', 'lamps', 'doors', 'shots', 'suit', 'enemies']}, description: 'What to report. All if not given'},
+    },
+    required: ['actions'],
+    async run(args) {
+      const {walkLevel} = await import('./walk-level.mjs');
+      return [text(await walkLevel(args))];
+    },
+  },
   measure_cost: {
     description: 'Says what a change to any recipes in assets/ costs in the page: its bytes before and after, and what is left of the budget. ' +
       'Runs the real build on a copy with the changes, so it also checks them. Takes about 10 seconds, the first time longer. Changes no file.',
@@ -327,6 +342,7 @@ const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
 - After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
 - To see the real picture of the level from any place, its lamps, and what differs from another revision: view_level.
+- To see what happens on a walk through the level, such as doors, shots, lamps and enemies: walk_level.
 - To see what a change to recipes costs in the page's bytes, before an edit: measure_cost.
 The first call that builds can take a minute in a fresh container.`;
 

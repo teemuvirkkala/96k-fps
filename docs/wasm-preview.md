@@ -20,6 +20,7 @@ recipes and shows the pictures before it edits a source file.
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
 | `view_level` | The real picture of the level [from any place](development.md#from-any-place), with its lamps, and with `revision` the picture of that one too, how many pixels differ, by how much and where. `count` adds how often each pixel is shaded |
+| `walk_level` | What happens on a walk through the level, with the times: rooms, lamps, doors, shots, the suit and enemies, and where the player ends up |
 | `measure_cost` | What [changes](#small-changes) to any recipes cost in the page: its bytes before and after, and what is left of the budget |
 
 The server needs Node and rustup but no `npm install`: the tools that build the page bring the
@@ -123,10 +124,10 @@ How `compare_builds` works. `tools/two-builds.mjs` builds and reads both sides:
 - The meshes are compared like the level's, so rows that the compiler packs in another way are no
   difference.
 
-A place, for `view_level`:
+A place, for `view_level` and for `from` of `walk_level`:
 
 - `{"room": "terminal/cargo", "turn": 1}` is where `preview_map` stands for `inside`, but half a metre
-  in from that side.
+  in from that side. `walk_level` goes on to the first free floor, since a door frame may be there.
 - `{"at": [0, 1330, 0], "heading": 90, "pitch": -19}` is the player's feet in map centimetres, with
   degrees clockwise from north (+Y) and up. `"at"` with a `"room"` counts from the middle of its floor and
   turns with it, as in the map's file.
@@ -142,6 +143,21 @@ How `view_level` works:
 - It gives no frame times, because software rendering says nothing about a phone. The
   [frame test](development.md#where-the-time-goes) does.
 
+How `walk_level` works. This stands in front of the crawler, then steps aside:
+
+```json
+{"from": {"room": "terminal/cargo", "at": [250, -250, 0]}, "watch": ["enemies", "suit"],
+ "actions": [{"wait": 1100}, {"walk": 1000, "way": "left"}, {"wait": 2000}]}
+```
+
+- It sends the same timestamped calls to the page's own Wasm as `src/input.js`, one action after
+  another, and draws a frame for each tick of the game. It decides no rule: exact times stay the job
+  of `test/replay.test.mjs`.
+- Times count from the first action, in ms, rounded down. A tick is 8.33 ms.
+- It reads the state through the exports and the layout that the build wrote, not the one in `src/`:
+  the build makes some of it longer.
+- A lamp that flickers is one line. Too long a reply loses lines in the middle, and says how many.
+
 How `measure_cost` works:
 
 - It runs the real build and never estimates, because what a recipe costs depends on the rest of the
@@ -153,7 +169,8 @@ How `measure_cost` works:
   build removes the last page first, which would otherwise pass for the answer.
 - `keptBuilds()` in `tools/two-builds.mjs` builds in one copy of the sources, `target/kept/page/copy`.
   It keeps its `target/`, so a build takes about half as long as in a new folder. Git writes only the
-  files that differ from the build before. `view_level` has another copy for its page.
+  files that differ from the build before. `walk_level` uses the same builds, and `view_level` has
+  another copy for its page.
 - Only one call at a time uses the copy, also with several servers. The others wait for its `lock`,
   which its owner touches every second. One that nobody touched for 30 seconds counts for nothing.
 - What it built is kept under the hash of the git tree, the last eight, so the working tree is built

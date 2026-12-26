@@ -41,12 +41,12 @@ source file.
 
 | Task | Read | Quick check |
 |---|---|---|
-| Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
+| Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `walk_level`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
 | Sculpted meshes | `assets/meshes/README.md`, `src/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs` |
 | Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
-| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
+| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `walk_level`, `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
 | The island outside | `src/island.rs`, `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
