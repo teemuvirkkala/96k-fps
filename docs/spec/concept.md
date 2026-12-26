@@ -122,7 +122,7 @@ so far none needs another.
 - maths
 - quads and chamfered boxes, written to a list of triangles that the page brings
 - the camera's projection
-- WebGL helpers: starting and checking programs, and uploading a mesh
+- WebGL helpers: getting the context, sizing the canvas, starting and checking programs, and uploading a mesh
 
 | Module | Has | Used by |
 |---|---|---|

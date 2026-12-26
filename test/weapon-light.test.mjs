@@ -48,6 +48,6 @@ test('the weapon has no lighting or tone curve of its own', () => {
 
 test('world and weapon share one WebGL context', () => {
   assert.doesNotMatch(read('src/overlay.js'), /webgl2/);
-  assert.equal(read('src/game.js').match(/getContext\('webgl2'/g).length, 1);
+  assert.equal(read('src/game.js').match(/getContext\('webgl2'|= openGl\(/g).length, 1);
   assert.ok(!existsSync(new URL('../src/shaders/gun-post.frag', import.meta.url)));
 });

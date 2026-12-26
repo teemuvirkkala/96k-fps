@@ -5,12 +5,11 @@ import {compression, savedSide} from './modules/level/refine.js';
 import {createWalk} from './modules/level/walk.js';
 import {createRenderer} from './modules/level/renderer.js';
 import {startPrograms} from './modules/level/scene.js';
-import {checkPrograms} from './core/render.js';
+import {checkPrograms, fitCanvas, openGl} from './core/render.js';
 /* global W */
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };
-const gl = c.getContext('webgl2', {powerPreference: 'high-performance', antialias: false, depth: false});
-if (!gl) throw 'WebGL2 is not available';
+const gl = openGl(c, {powerPreference: 'high-performance', antialias: false, depth: false});
 
 const programs = startPrograms(gl);
 WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
@@ -36,8 +35,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const loop = (now) => {
     requestAnimationFrame(loop);
     if (walk.paused) return;
-    const r = Math.min(devicePixelRatio, 2), w = c.clientWidth * r | 0, h = c.clientHeight * r | 0;
-    if (c.width != w || c.height != h) c.width = w, c.height = h;
+    const [w, h] = fitCanvas(c);
     e.frame(now, w / h);
     renderer.upload(n);
     materials.frame();

@@ -425,7 +425,8 @@ src/core/math.rs       maths without the standard library
 src/core/geometry.rs   quads and boxes, for a list of triangles that the page brings
 src/core/camera.rs     the view-projection of a pose
 src/core/layout.rs     the values of src/layout.rs, as the build writes them
-src/core/render.js     WebGL helpers: programs and meshes
+src/core/render.js     WebGL helpers: the context, the canvas's size, programs and meshes
+src/core/tests/        its Rust unit tests
 src/modules/level/     a level to walk in: names nothing of the game (ADR-0111)
 src/modules/level/state.rs       the level's state, and its part of a start, a tick and a frame
 src/modules/level/level.rs       builds the level from its records: mesh, collision and light

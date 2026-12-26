@@ -93,7 +93,7 @@ async function compile({core: files = core, module, page}, ...options) {
 const wasm = '--target=wasm32-unknown-unknown', GAME = 'target/', CORE = 'target/core/';
 
 test('the core includes, imports and asks for nothing outside src/core/', () => {
-  assert.deepEqual(Object.keys(core), ['camera.rs', 'geometry.rs', 'layout.rs', 'math.rs', 'render.js']);
+  assert.deepEqual(Object.keys(core), ['camera.rs', 'geometry.rs', 'layout.rs', 'math.rs', 'render.js', 'tests/geometry.rs', 'tests/math.rs']);
   assert.deepEqual(reachesOut(core), []);
   assert.deepEqual(reachesOut({
     'a.rs': '// include!("../x.rs")\nuse crate::*;\n#[path = "tests/a.rs"]\nmod tests;\n#[path = "../enemy.rs"]\nmod enemy;\ninclude!("b.rs");\n' +
@@ -194,10 +194,10 @@ test('every slot in the level module\'s shaders has one file of the game, and no
   assert.deepEqual(slots.sort(), readdirSync(root + 'src/shaders/slots').sort());
 });
 
-test('src/core/ compiles alone, and with the level module for both pages, with its tests and for the tools', async () => {
+test('src/core/ compiles alone, also with its tests, and with the level module for both pages, with its tests and for the tools', async () => {
   const tools = ['diagnostics', 'preview-api', 'bench', 'map-walk'].flatMap(name => ['--cfg', `feature="${name}"`]), module = levels;
-  assert.deepEqual(await Promise.all([compile({}, wasm), compile({module, page: CORE}, wasm), compile({module, page: GAME}, wasm),
-    compile({module, page: GAME}, wasm, ...tools), compile({module, page: CORE}, '--test')]), [[], [], [], [], []]);
+  assert.deepEqual(await Promise.all([compile({}, wasm), compile({}, '--test'), compile({module, page: CORE}, wasm), compile({module, page: GAME}, wasm),
+    compile({module, page: GAME}, wasm, ...tools), compile({module, page: CORE}, '--test')]), [[], [], [], [], [], []]);
 });
 
 test('the build hands the core and the level module nothing of the game', () => {
