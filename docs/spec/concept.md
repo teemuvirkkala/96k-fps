@@ -370,9 +370,9 @@ shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
 owns trigger acceptance, timing and energy.
 
 The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
-polymer and rubber fixed metallic-roughness responses while keeping broad
-surfaces free of random grain and wear. Seams, grip patterns and cable braid
-remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
+polymer and rubber metallic-roughness responses, with scuffs and stains from the
+room's detail map ([ADR-0110](../adr/0110-worn-weapons.md)). Seams, grip patterns
+and cable braid remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
 the room's own pass with the [lighting](../../src/core/shaders/light.glsl) the room

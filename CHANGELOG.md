@@ -2,10 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.66.6-alpha
+## 0.67.1-alpha
 
 - The shaders of the level, its lamps' shadows and the post passes lie in `src/core/shaders/` (#359). What the game adds, such as daylight, reflections, the ripple of a broken shield and the weapon's contact shade, comes in through named slots from `src/shaders/slots/`.
-- The game's shaders are the same as before, byte for byte, and its page stays at 96,095 bytes. The core page shrinks by 749 bytes to 32,314, because its shaders no longer hold any of that.
+- The game's shaders are the same as before, byte for byte, and its page stays at 96,284 bytes. The core page shrinks by 749 bytes to 32,314, because its shaders no longer hold any of that.
+
+## 0.67.0-alpha
+
+- The weapons look used. Scuffs and stains break up plates that were one flat colour, and metal is rubbed bare along its edges. The marks come from the detail map that the room already uses ([ADR-0110](docs/adr/0110-worn-weapons.md)), and `wear` in the finishes says how much each material takes.
+- The orange and red lights on the weapons look like small lenses, darker towards the rim, in place of flat discs.
+- The weapon's display has faint scan lines over its digits and bars, and its big number glows.
+- Each pixel of the weapon costs two more texture reads. No phone has measured it.
+- The page grows by 189 bytes to 96,284. The core page does not change.
 
 ## 0.66.5-alpha
 

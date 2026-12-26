@@ -18,9 +18,10 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
   const fit = (program) => {
     gl.useProgram(program);
     const u = (k) => gl.getUniformLocation(program, k);
-    // The shadow maps and probes game.js binds for room.frag, and the display.
+    // The shadow maps, probes and detail map game.js binds for room.frag, and the display.
     gl.uniform1i(u('S'), 2);
     gl.uniform1i(u('I'), 3);
+    gl.uniform1i(u('H'), 4);
     gl.uniform1i(u('D'), 10);
     gl.uniform1i(u('probes'), 11);
     gl.uniform1i(u('cube'), 23); // empty, see renderer.js
@@ -98,13 +99,14 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
     gl.generateMipmap(gl.TEXTURE_2D);
   }
   function drawReadout(cells, shield, value, note, level, ink, noteInk, barInk) {
-    p.fillStyle = '#132528';
-    for (let y = 1; y < 48; y += 2) p.fillRect(0, y, 112, 1);
     p.font = 'bold 36px monospace';
     p.fillStyle = '#20393C';
     p.fillText('88', 5, 32);
     p.fillStyle = ink;
+    p.shadowColor = ink;
+    p.shadowBlur = 20;
     p.fillText(value, 5, 32);
+    p.shadowBlur = 0;
     p.fillStyle = noteInk;
     p.font = 'bold 16px monospace';
     p.fillText(note, 56, 17);
@@ -113,6 +115,9 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
       p.fillStyle = i < level ? barInk : '#264447';
       p.fillRect(5 + i * 6.4, 37, 5, 7);
     }
+    // Scan lines over everything, faint enough to leave the small text whole.
+    p.fillStyle = '#1325284D';
+    for (let y = 1; y < 48; y += 2) p.fillRect(0, y, 112, 1);
   }
   // Phones and narrow windows move the gun in. src/gameplay.rs places the
   // launch muzzle with the same layout.

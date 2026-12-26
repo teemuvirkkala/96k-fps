@@ -148,7 +148,7 @@
         {"op":"repeat","count":4,"step":[0.128,0,0],"rows":[
           {"op":"block","material":3,"at":[-1.08,0.574,-0.471],"size":[0.056,0.138,0.022],"bevel":0.006}]},
         {"op":"tube","material":2,"at":[-1.208,0.846,-0.353],"radius":0.061,"length":0.215},
-        {"op":"tube","material":6,"at":[-1.322,0.846,-0.353],"radius":0.039,"length":0.017},
+        {"op":"tube","material":6,"at":[-1.322,0.846,-0.353],"radius":0.039,"length":0.045,"rim":0.018,"sides":12},
         {"op":"tube","material":5,"at":[-1.76,-0.132,-0.227],"radius":0.079,"length":0.929},
         {"op":"tube","material":0,"at":[-1.932,-0.132,-0.227],"radius":0.101,"length":0.563},
         {"op":"repeat","count":5,"step":[0.095,0,0],"rows":[
@@ -219,7 +219,7 @@
         {"op":"block","material":0,"at":[-0.978,0.882,-0.404],"size":[0.52,0.153,0.134],"bevel":0.027},
         {"op":"tube","material":2,"at":[-1.041,0.924,-0.414],"radius":0.076,"length":0.57,"sides":8},
         {"op":"tube","material":3,"at":[-1.332,0.924,-0.414],"radius":0.052,"length":0.04,"sides":8},
-        {"op":"tube","material":6,"at":[-1.361,0.924,-0.414],"radius":0.033,"length":0.02,"sides":8},
+        {"op":"tube","material":6,"at":[-1.361,0.924,-0.414],"radius":0.033,"length":0.04,"rim":0.015,"sides":8},
         {"op":"plate","material":1,"z":-0.381,"depth":0.186,"bevel":0.018,"points":[[2.413,0.48],[2.659,0.449],[2.804,0.666],[2.759,0.713],[2.542,0.67]]},
         {"op":"block","material":6,"at":[2.661,0.69,-0.406],"size":[0.139,0.043,0.039]},
         {"op":"tube","material":2,"at":[0.627,0.283,-0.577],"radius":0.099,"length":0.131,"axis":"z","sides":12},

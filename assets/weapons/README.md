@@ -46,8 +46,12 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   height to `gun.frag` ([ADR-0059](../../docs/adr/0059-weapon-screen.md)). The
   flanks have no screen: it only repeated the rear one.
 - [finishes.json](finishes.json) gives each material its display `color`,
-  `metalness` and `roughness` (0 to 1). Materials 6 and 7 only glow, so they
-  have none. `carvings` cuts grooves and screw heads into flat faces without
+  `metalness`, `roughness` and `wear` (0 to 1). `wear` is how much the room's
+  detail map scuffs and stains the surface, 0 leaving it clean. Metal gets marks
+  drawn out along it and bare bevels as well
+  ([ADR-0110](../../docs/adr/0110-worn-weapons.md)). Materials 6 and 7 only glow,
+  like lamps behind a lens, so they have none of these: a `rim` on a tube rounds
+  the lens. `carvings` cuts grooves and screw heads into flat faces without
   geometry. `face` is `back`, `top` or `side` (both flanks). `material` and the
   `x`, `y` and `z` ranges choose the surfaces that carry it: `null` leaves an
   end open, and `z` is the distance from the centre plane. Points are in base
