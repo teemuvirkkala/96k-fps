@@ -616,10 +616,12 @@ pub fn compile_within(
     }
     for (i, r) in map.rooms.iter().enumerate() {
         let path = format!("{m}.rooms[{i}]");
-        if room_index.insert(r.id.clone(), rooms.len()).is_some() {
+        // The first of the name keeps it, for the connections checked below.
+        if room_index.contains_key(&r.id) {
             report.error(format!("{path}.id"), format!("duplicate room ID `{}`", r.id));
             continue;
         }
+        room_index.insert(r.id.clone(), rooms.len());
         let Some((template, t)) = resolved.get(&r.template) else {
             report.error(format!("{path}.template"), format!("unknown template `{}`", r.template));
             room_index.remove(&r.id);
