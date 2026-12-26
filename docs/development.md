@@ -409,6 +409,7 @@ src/core/part_pack.rs  reads the level's packed structural records one at a time
 src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
+src/core/walk.js       movement, look, touch and pause controls of both pages
 src/core/tests/        its Rust unit tests
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
@@ -446,8 +447,7 @@ src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode
 src/game.js            start-up, frame loop and calls into Wasm
 src/core.js            the same for the core page
-src/walk.js            movement, look and pause controls of the core page
-src/input.js           keyboard, pointer, touch, pause and firing controls
+src/input.js           menus, touch layout and weapon controls around src/core/walk.js
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers
 src/reflections.js     the Reflections setting: draws the player's room into a cube map

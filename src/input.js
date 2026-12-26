@@ -1,15 +1,14 @@
 import {createAudio} from './audio.js';
+import {createWalk} from './core/walk.js';
 import {weapons} from './weapons.js';
+// The menu, the touch layout and the weapon's controls, around the core's movement,
+// look, touch and pause (src/core/walk.js).
 // The EVENT_* kinds sent to Rust and its ANSWER_* are in src/layout.rs.
 /* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD, EVENT_SCOPE, EVENT_INSPECT, EVENT_AIM */
 /* global ANSWER_CHARGING, ANSWER_CANCELLED, ANSWER_INSUFFICIENT */
 export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}, large) {
   const audio = createAudio(e);
   const TAP_MS = 250;
-  const keys = {};
-  const bindings = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1,
-    KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-  const held = [0, 0, 0, 0], touches = {};
   const add = (tag, parent = document.body) => {
     const node = document.createElement(tag);
     parent.append(node);
@@ -131,13 +130,10 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   // EVENT_SECONDARY, and button 0 no bit at all.
   // highPower is the latched secondary mode: High Power, or Scope on a weapon without a charge.
   // scopeHeld pairs a forwarded secondary press with its release.
-  // steered is what Rust last heard from steer(), and stopped whether its clock is.
-  let steered = '0,0,0', away = false, stopped = false;
-  let prompt = 0, movement = 0, latched = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
+  let prompt = 0, owner, relock, highPower = false, powerAtStart = false, scopeHeld = false;
   // Accessory bits follow src/weapon-data.js: 0 flashlight, 1 scope.
   const rule = f => e.weapon_rule(input.slot, f), charges = () => rule(3) > 0, scopes = () => e.weapon_accessory(1);
   let start = 0, tapCharging = false;
-  const look = (x, y) => e.look(x, y, performance.now());
   let notice = '', noticeUntil = 0;
   function announce(message) {
     notice = message;
@@ -150,8 +146,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   rotate.hidden = !portrait?.matches;
   if (portrait) portrait.onchange = () => {
     rotate.hidden = !portrait.matches;
-    if (portrait.matches) reset();
-    sync();
+    if (portrait.matches) input.release();
+    input.sync();
   };
   async function landscape() {
     if (!navigator.maxTouchPoints) return;
@@ -161,11 +157,11 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     try { await screen.orientation.lock('landscape'); } catch {}
   }
   rotate.onclick = landscape;
-  const input = {
+  const input = createWalk(c, e, () => menu.open || !rotate.hidden, letGo, resetStats);
+  Object.assign(input, {
     startup: add('p', menu),
-    audio, touches, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,
+    audio, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,
     light: false, inspect: false, hud: true, full: false, mirror: false, dirty: true, kickPower: 0, firedAt: -Infinity, charge: 0,
-    get paused() { return menu.open || !rotate.hidden || away || !!document.hidden; },
     setDoorPrompt(value) {
       if (prompt == value) return;
       prompt = value;
@@ -184,7 +180,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       if (status.textContent != text) status.textContent = text;
       return charge;
     },
-  };
+  });
   // Rust started the level again, with the first weapon and every switch off.
   input.restart = () => {
     abort();
@@ -193,22 +189,6 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     input.dirty = true;
     labels();
   };
-  // Rust's clock stops while anything pauses the game, and hears each change once.
-  function sync() {
-    if (stopped == input.paused) return;
-    stopped = !stopped;
-    if (stopped) e.pause(performance.now());
-    else e.resume(performance.now());
-    resetStats();
-  }
-  // Rust hears the held directions and the stick when they change.
-  function steer() {
-    const t = Object.values(touches).find(t => t[4]);
-    const held = [movement | latched, t ? (t[0] - t[2]) / 50 : 0, t ? (t[3] - t[1]) / 50 : 0];
-    if (steered == held) return;
-    steered = '' + held;
-    e.walk(...held, performance.now());
-  }
   // Input only presents Rust's answer.
   const send = kind => {
     input.dirty = true;
@@ -222,22 +202,22 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (tapCharging || owner === fire && powerAtStart) send(EVENT_SECONDARY | EVENT_CANCEL);
     tapCharging = false;
     powerAtStart = false;
-    if (owner === fire) delete touches[triggerId];
+    if (owner === fire) delete input.touches[triggerId];
     if (owner === fire) owner = null;
     cancel.hidden = true;
     cancel.className = tap ? '' : 'cancel';
     fire.textContent = fireLabel();
   }
   const directions = ['Right','Left','Forward','Back'].map((name, i) =>
-    button(name, () => latch(latched ^ 1 << i), pad));
+    button(name, () => latch(input.latched ^ 1 << i), pad));
   function latch(bits) {
-    latched = bits;
+    input.latched = bits;
     directions.forEach((b,i) => b.setAttribute('aria-pressed', !!(bits & 1 << i)));
-    steer();
+    input.steer();
   }
   button('Stop', () => latch(0), pad);
   for (const [name,x,y] of [['←',-1,0],['→',1,0],['↑',0,-1],['↓',0,1]]) {
-    button(name, () => look(x * .06, y * .06), pad).setAttribute('aria-label', 'Aim ' + (x ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'));
+    button(name, () => input.look(x * .06, y * .06), pad).setAttribute('aria-label', 'Aim ' + (x ? x < 0 ? 'left' : 'right' : y < 0 ? 'up' : 'down'));
   }
   function shootSelected() {
     if (highPower && charges()) {
@@ -345,11 +325,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   }
   layout();
   fps.onchange();
-  function reset() {
-    for (const key in keys) keys[key] = 0;
-    held.fill(0);
-    movement = 0;
-    for (const id in touches) delete touches[id];
+  // The core let go of the movement, the touches and the latches.
+  function letGo() {
     latch(0);
     owner = null;
     scopeHeld = false;
@@ -361,26 +338,12 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (tap) fire.textContent = fireLabel();
     send(EVENT_RESET);
   }
-  window.onpagehide = reset;
-  window.onblur = () => {
-    reset();
-    away = true;
-    sync();
-  };
-  const back = window.onfocus = () => {
-    away = false;
-    sync();
-  };
-  document.onvisibilitychange = () => {
-    if (document.hidden) reset();
-    sync();
-  };
   function showMenu() {
     if (menu.open) return;
-    reset();
+    input.release();
     if (document.pointerLockElement) document.exitPointerLock();
     menu.showModal();
-    sync();
+    input.sync();
     option.focus();
   }
   document.onpointerlockchange = () => {
@@ -395,7 +358,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     try { localStorage.trigger = JSON.stringify([tap]); } catch {}
     layout();
     menu.close();
-    sync();
+    input.sync();
     announce(tap ? 'Tap controls' : 'Drag Fire to aim');
     c.focus();
     if (relock && !tap) c.requestPointerLock()?.catch(() => {});
@@ -420,7 +383,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     }
     light.setAttribute('aria-pressed', input.light);
   }
-  c.oncontextmenu = fire.oncontextmenu = ev => ev.preventDefault();
+  fire.oncontextmenu = c.oncontextmenu;
   c.onmousedown = ev => {
     // A scope is held on the secondary button and leaves the trigger free.
     if (ev.button == 2 && scopes()) scopeHeld = true, send(EVENT_SECONDARY | EVENT_PRESS);
@@ -438,7 +401,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     }
   };
   window.onkeydown = (ev) => {
-    back(); // input proves the focus, even without its event
+    input.back(); // input proves the focus, even without its event
     const playing = !ev.target || ev.target == c || ev.target == document.body;
     if (ev.code == 'Escape' || (ev.code == 'KeyP' && (menu.open || playing))) {
       ev.preventDefault();
@@ -451,22 +414,8 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     if (!ev.repeat && ev.code == 'KeyI') toggle('inspect');
     if (!ev.repeat && ev.code == 'KeyQ') equip(input.slot + 1);
     if (!ev.repeat && /^Digit[1-9]$/.test(ev.code) && ev.code[5] <= weapons.length) equip(ev.code[5] - 1);
-    const bit = bindings[ev.code];
-    if (bit !== undefined && !keys[ev.code] && ++held[bit] == 1) movement |= 1 << bit;
-    keys[ev.code] = 1;
-    steer();
+    input.press(ev);
     if (ev.code == 'KeyE' && !ev.repeat) interact();
-  };
-  window.onkeyup = (ev) => {
-    const bit = bindings[ev.code];
-    if (keys[ev.code] && bit !== undefined && --held[bit] == 0) movement &= ~(1 << bit);
-    keys[ev.code] = 0;
-    steer();
-  };
-  // Pointer and touch movement reaches Rust at once, in radians at 1x, with
-  // its timestamp. Rust divides by the scope's zoom at that time.
-  window.onmousemove = (ev) => {
-    if (document.pointerLockElement) look(ev.movementX * .0025, ev.movementY * .0025);
   };
   // One switch per wheel gesture: trackpads send many small events.
   let wheelAt = 0;
@@ -476,68 +425,55 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     wheelAt = now;
     equip(input.slot + Math.sign(ev.deltaY));
   };
-  // Track roles by origin. Pointer IDs (including zero) can arrive in any order.
+  // The touch on Fire, and what each touch does beyond walking and looking.
   let triggerId;
   function begin(ev, surface) {
-    back();
-    if (input.paused || ev.button || surface == fire && tap) return;
+    input.back();
+    if (input.paused || ev.button || surface == fire && (tap || owner != null)) return;
     audio.unlock();
     if (surface == c && ev.pointerType == 'mouse') {
       c.focus();
       if (!tap && !document.pointerLockElement) c.requestPointerLock();
       return;
     }
-    const {pointerId:id, clientX:x, clientY:y} = ev;
-    const left = surface == c && x < innerWidth / 2;
-    if (touches[id] || Object.values(touches).some(t => t[4] == left)) return;
+    const t = input.begin(ev, surface);
+    if (!t) return;
     if (surface == fire) {
-      if (owner != null) return;
       ev.preventDefault();
       cancel.className = 'cancel';
       owner = fire;
-      triggerId = id;
+      triggerId = ev.pointerId;
       powerAtStart = highPower && charges();
       start = performance.now();
       returnToAim();
       cancel.hidden = false;
       if (powerAtStart) send(EVENT_SECONDARY | EVENT_PRESS);
     } else if (!document.fullscreenElement) landscape();
-    // The screenshot tool dispatches synthetic events with no active pointer.
-    if (ev.isTrusted !== false) surface.setPointerCapture(id);
-    touches[id] = [x,y,x,y,left];
-    if (left) {
+    if (t[4]) {
       stick.hidden = false;
-      stick.style.left = x + 'px';
-      stick.style.top = y + 'px';
+      stick.style.left = t[2] + 'px';
+      stick.style.top = t[3] + 'px';
       knob.style.transform = '';
     }
   }
   function move(ev) {
-    const t = touches[ev.pointerId];
+    const t = input.move(ev);
     if (!t) return;
-    const x = ev.clientX, y = ev.clientY;
-    if (t[4]) {
-      const dx = x - t[2], dy = y - t[3], k = Math.max(1, Math.hypot(dx,dy) / 50);
+    const [x, y, x0, y0, left] = t;
+    if (left) {
+      const dx = x - x0, dy = y - y0, k = Math.max(1, Math.hypot(dx,dy) / 50);
       knob.style.transform = 'translate(' + dx/k*.4 + 'px,' + dy/k*.4 + 'px)';
-    } else {
-      look((x - t[0]) * .006, (y - t[1]) * .006);
-      if (owner == fire && triggerId == ev.pointerId) {
-        const r = cancel.getBoundingClientRect();
-        cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'cancel armed' : 'cancel';
-      }
+    } else if (owner == fire && triggerId == ev.pointerId) {
+      const r = cancel.getBoundingClientRect();
+      cancel.className = x >= r.left && x <= r.right && y >= r.top && y <= r.bottom ? 'cancel armed' : 'cancel';
     }
-    t[0] = x;
-    t[1] = y;
-    steer();
   }
   function finish(ev, up) {
-    const id = ev.pointerId, t = touches[id];
-    if (!t) return;
     if (up) move(ev);
-    delete touches[id];
+    const t = input.end(ev);
+    if (!t) return;
     if (t[4]) stick.hidden = true;
-    steer();
-    if (owner !== fire || id !== triggerId) return;
+    if (owner !== fire || ev.pointerId !== triggerId) return;
     if (!up || cancel.className.includes('armed')) return abort();
     send(powerAtStart ? EVENT_SECONDARY : EVENT_PRESS);
     owner = null;
@@ -551,6 +487,5 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     surface.onpointercancel = surface.onlostpointercapture = ev => finish(ev,false);
   }
   if (!seen && navigator.maxTouchPoints) showMenu();
-  sync();
   return input;
 }

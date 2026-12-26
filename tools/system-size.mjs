@@ -13,20 +13,20 @@ import {OPTIMIZE} from './wasm.mjs';
 // as the core's.
 const systems = [
   ['Loader', 3, 5, {'HTML and boot': 'core', 'JS glue': 'core', 'Wasm metadata': 'core'}],
-  ['Engine core', 15, 20, {'World construction': 'core', 'Renderer': 'core', 'Reflections': 'game', 'Simulation and shared code': 'core',
+  ['Engine core', 15, 20, {'World construction': 'core', 'Renderer': 'core', 'Reflections': 'game', 'Simulation and shared code': 'core', 'Movement controls': 'core',
     'Start, tick and frame': 'mixed', 'Init and lighting': 'core', 'Island': 'module', 'Airlock lock': 'game'}],
   ['Textures', 6, 10, {'Material generator': 'core', 'Texture encoder': 'core', 'Progressive textures': 'core'}],
   ['Meshes', 8, 12, {'Geometry and recipes': 'core', 'Weapon meshes': 'module', 'Plant models': 'module'}],
   ['Shaders', 5, 8, {'Room, shadow and post': 'core', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
   ['Audio', 5, 8, {'Playback': 'mixed', 'Synth and cues': 'core', 'Music': 'module'}],
-  ['Game', 10, 15, {'Input and menus': 'mixed', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
+  ['Game', 10, 15, {'Input and menus': 'game', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
     'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
   ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
   'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
-  'input.js': 'Input and menus', 'walk.js': 'Input and menus', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
+  'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
   '<define:FILL_SIZE>': 'Renderer',

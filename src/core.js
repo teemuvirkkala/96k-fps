@@ -2,9 +2,9 @@
 // of the game. Start-up, the frame loop and every call into Wasm, as game.js has
 // them for the game. The loader passes the wasm bytes as `W`.
 import {compression, savedSide} from './core/refine.js';
+import {createWalk} from './core/walk.js';
 import {createRenderer} from './renderer.js';
 import {checkPrograms, startPrograms} from './render.js';
-import {createWalk} from './walk.js';
 /* global W */
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };
@@ -22,6 +22,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, 256, null, () => {}), {materials} = renderer;
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)'), walk = createWalk(c, e);
+  window.onkeydown = walk.press;
+  c.onpointerdown = (ev) => {
+    walk.back();
+    if (ev.pointerType != 'mouse') walk.begin(ev, c);
+    else if (!document.pointerLockElement) c.requestPointerLock();
+  };
+  c.onpointermove = walk.move;
+  c.onpointerup = c.onpointercancel = walk.end;
   h.textContent = navigator.maxTouchPoints ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, click to look, Esc to let go';
   let starting = target > 256;
   const loop = (now) => {

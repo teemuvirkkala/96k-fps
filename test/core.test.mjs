@@ -70,6 +70,8 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
   const found = systems.flatMap(({details}) => Object.entries(details)).filter(([, size]) => size).map(([part]) => part);
   assert.deepEqual(found.filter((part) => !['core', 'mixed'].includes(parts[part])), []);
   assert.deepEqual(owners, {core: bytes, module: 0, game: 0});
+  // It walks with the game's own movement controls, without the weapon's around them.
+  assert.ok(found.includes('Movement controls') && !found.includes('Input and menus'));
 });
 
 test('a core page over its budget stops the build, which leaves the game alone', () => {

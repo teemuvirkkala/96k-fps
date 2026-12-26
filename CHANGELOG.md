@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.5-alpha
+
+- Movement, look, touch and pause are one file in `src/core/`, used by the game and the core page (#339). They were written twice, once between the weapon's controls.
+- The game plays as before. Its page grows by 97 bytes to 96,095, and the core page by 144 bytes to 33,063: the shared file has names and hooks that neither needed alone.
+
 ## 0.66.4-alpha
 
 - Rust decides what the page draws of the island and what it loads next (#339). Each frame it lists the draws in memory, and JS carries them out. Rules of distance, view, order and detail now have tests that need no browser.
