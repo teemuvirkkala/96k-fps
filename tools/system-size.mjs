@@ -77,15 +77,15 @@ const functions = [
   [/game5audio|^synth$|^cue_/, 'Synth and cues'],
   // mesh.rs builds the enemies' sculpted models.
   [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
-  [/game(8gameplay|6health|5trace|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
+  [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
   [/^(weapon_|projectile_|aim_)|^(shoot|advance|ray_ptr|hurt|interact|boost_time|broken_lights|light_at)$/, 'Gameplay'],
   // Before the modules that hold parts of Collision.
-  [/9Collision|game(8movement|3ray|6limits)/, 'Simulation and shared code'],
+  [/9Collision|game(8movement|3ray|6limits|9collision|4door|5state)/, 'Simulation and shared code'],
   [/8geometry|9structure|7scatter|9part_pack/, 'Geometry and recipes'],
-  [/game(5world|6entity)/, 'World construction'],
+  [/game(5world|5level|6entity)/, 'World construction'],
   [/^init$|game(8lighting|6lights|5lamps|10light_pack)/, 'Init and lighting'],
   [/^frame$|game10advance_to|5State(5start|4step|4view)/, 'Start, tick and frame'],
-  [/game(4math|4simd|5clock|6camera|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation and shared code'],
+  [/game(4math|4simd|5clock|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation and shared code'],
   // Rust's own library, unless it names one of the modules above.
   [/^_R(?!.*game(\d|Nt)).*_4core/, 'Simulation and shared code'],
 ];

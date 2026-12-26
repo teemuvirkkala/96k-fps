@@ -112,13 +112,14 @@ test('the tool builds both sides, names every change and leaves the clone as it 
   assert.match(texts.weapons, /^weapons: changed since \w+\nlongrail: [\d,]+ → [\d,]+ \(-\d+\) vertices, triangles /);
   assert.match(texts.weapons, /^rows: 1 changed\n {2}changed \/longrail\/\w+\/\d+ {2}\/parameters\/rings 3 → 2 {2}\(longrail\)$/m);
   assert.match(texts.weapons, /^ {2}test\/attachments\.test\.mjs, mesh of longrail: \w+ → \w+, not there yet$/m);
-  for (const file of ['cues.rs', 'materials.bin', 'plants.bin']) assert.ok(texts.compiled.includes(`\n  ${file}: `), texts.compiled);
+  assert.match(texts.compiled, /\n {2}and \d+ lines more: npm run compare-builds -- \w+ --parts compiled --all$/);
   assert.match(texts.page, /^page: [\d,]+ (→|bytes as in)/);
   assert.match(changed, /^\| index\.html \| [\d,]+ \| [\d,]+ \| \S+ \| \S+ \|$/m);
   assert.match(changed, /^not compared: the enemy strider, which the page's level does not place\nCode and shaders are not compared, only the bytes of the page\.$/m);
   // Both sides are kept by now. One part has all of its lines.
   const compiled = await reply('main', '--parts', 'compiled');
   assert.equal(compiled.split('\n').length, 3 + +/^compiled: (\d+) of /m.exec(compiled)[1]);
+  for (const file of ['cues.rs', 'materials.bin', 'plants.bin']) assert.ok(compiled.includes(`\n  ${file}: `), compiled);
   assert.doesNotMatch(compiled, /^(page|same|materials)/m);
   assert.deepEqual(state(), before);
 

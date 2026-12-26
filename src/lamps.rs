@@ -246,6 +246,7 @@ pub fn source(levels: &[&Table]) -> String {
         #[allow(dead_code)]
         pub(super) const SHADOW_COUNT: usize = {};
         /// Lights that are mesh targets; those that never break follow them.
+        #[allow(dead_code)]
         pub(super) const BREAKABLE: usize = {};
         /// The map's bounce probes: low corner in gameplay centimetres,
         /// columns, rows and floor elevations in metres.

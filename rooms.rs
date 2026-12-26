@@ -1,5 +1,6 @@
 //! Host only: turns a compiled map (src/maps.rs) into the constants of the
-//! page's level, which build.rs writes as `rooms.rs` in OUT_DIR.
+//! page's level, which build.rs writes in OUT_DIR: `level.rs` for the core
+//! (ADR-0109) and `rooms.rs` for the game.
 #[allow(dead_code)]
 #[path = "recipes/src/lib.rs"]
 pub mod recipes;
@@ -68,7 +69,9 @@ pub fn light_levels() -> [lamps::Table; 2] {
 }
 
 pub struct Generated {
-    /// Rust source of the level's constants.
+    /// Rust source of the level's constants for src/core/level.rs.
+    pub level: String,
+    /// The same for src/world.rs: those that are only the game's.
     pub source: String,
     /// Its packed lights (src/core/light_pack.rs).
     #[cfg_attr(test, allow(dead_code))]
@@ -383,6 +386,54 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let (parts, runs) = stored(parts, &scatters);
     let (records, all_kinds) = (parts.len(), structure::kinds(&parts));
     let (part_looks, stream) = packed(&parts);
+    let lift = lamp + table.breakable;
+    // The baked room's lift is followed by the map's door, and that by the airlock's lifts.
+    let lifts: Vec<_> = [lift, lift + 2, lift + 3].into_iter().take(if map.island.is_some() { 3 } else { 1 }).collect();
+    let core = format!(
+        "/// Where the player's feet start, in gameplay metres.
+        pub(super) const SPAWN: [f32; 3] = {spawn:?};
+        /// The farthest that is drawn, in metres.
+        pub(super) const FAR: f32 = {:?};
+        /// Runs of triangles that can leave the level, by the number in their records.
+        pub(super) const TARGETS: usize = {};
+        /// Those of them that are doors which lift. A level without any still has one
+        /// here, and LIFTED is false.
+        pub(super) const DOORS: usize = {};
+        pub(super) const LIFTS: [usize; DOORS] = {lifts:?};
+        pub(super) const LIFTED: bool = {};
+        {}        /// Vertices with every target intact.
+        pub(super) const LEVEL_VERTICES: usize = {vertices};
+        /// The baked room's shell among the records, copies included.
+        pub(super) const BAKED: usize = {baked};
+        /// Its deck between the end walls, in render metres: [x0, z0, x1, z1].
+        pub(super) const BAKED_ROOM: [f32; 4] = {:?};
+        /// Its first bounce probe and their spacing.
+        pub(super) const PROBE_AT: [f32; 3] = {:?};
+        pub(super) const PROBE_STEP: [f32; 3] = {:?};
+        /// The low corner of its contact map.
+        pub(super) const CONTACT_AT: [f32; 2] = {:?};
+        /// The {records} structural records (src/core/part_pack.rs), and what they are made of
+        /// (`Sink::KINDS`).
+        pub(super) const LOOKS: [PartLook; {}] = {part_looks:?};
+        pub(super) const STREAM: [u8; {}] = {stream:?};
+        #[allow(dead_code)]
+        pub(super) const PART_KINDS: u32 = {all_kinds};
+        /// How many copies they stand for. None: one each.
+        pub(super) const RUNS: [Run; {}] = {runs:?};
+        ",
+        if map.island.is_some() { 5000. } else { 60. },
+        entities.len(),
+        lifts.len(),
+        entities.len() > lift,
+        lamps::source(&[&table]),
+        b.room,
+        b.probe_at,
+        b.probe_step,
+        b.contact,
+        part_looks.len(),
+        stream.len(),
+        runs.len(),
+    );
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
@@ -402,8 +453,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ENEMY_PARTS: usize = {};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
-        /// Where the player's feet start, in gameplay metres.
-        pub(super) const SPAWN: [f32; 3] = {spawn:?};
         /// Whether an island lies outside (src/island.rs), its seed, the
         /// middle of the exit's sill and the airlock's south end in centimetres.
         pub(super) const ISLAND: bool = {};
@@ -417,17 +466,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         /// probes.
         #[allow(dead_code)]
         pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
-        {}        /// Vertices with every target intact.
-        pub(super) const LEVEL_VERTICES: usize = {vertices};
-        /// The baked room's shell among the records, copies included.
-        pub(super) const BAKED: usize = {baked};
-        /// Its deck between the end walls, in render metres: [x0, z0, x1, z1].
-        pub(super) const BAKED_ROOM: [f32; 4] = {:?};
-        /// Its first bounce probe and their spacing.
-        pub(super) const PROBE_AT: [f32; 3] = {:?};
-        pub(super) const PROBE_STEP: [f32; 3] = {:?};
-        /// The low corner of its contact map.
-        pub(super) const CONTACT_AT: [f32; 2] = {:?};
         /// For room.frag: the lift's doorway at its top edge, half the size
         /// of the slot over it, and the side walls of the other rooms without
         /// probes.
@@ -437,14 +475,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const LIFT_HALF: [f32; 2] = {:?};
         #[allow(dead_code)]
         pub(super) const DARK_SIDES: [f32; 2] = {:?};
-        /// The {records} structural records (src/core/part_pack.rs), and what they are made of
-        /// (`Sink::KINDS`).
-        pub(super) const LOOKS: [PartLook; {}] = {part_looks:?};
-        pub(super) const STREAM: [u8; {}] = {stream:?};
-        #[allow(dead_code)]
-        pub(super) const PART_KINDS: u32 = {all_kinds};
-        /// How many copies they stand for. None: one each.
-        pub(super) const RUNS: [Run; {}] = {runs:?};
         ",
         entities.len(),
         enemies.len(),
@@ -462,19 +492,11 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         map.island.unwrap_or(0),
         lock[1],
         -probed[1] as f32 / 100.,
-        lamps::source(&[&table]),
-        b.room,
-        b.probe_at,
-        b.probe_step,
-        b.contact,
         b.lift_at,
         b.lift_half,
         b.sides,
-        part_looks.len(),
-        stream.len(),
-        runs.len(),
     );
-    Generated { source, lights: table.pack(), end, enemies: model_vertices }
+    Generated { level: core, source, lights: table.pack(), end, enemies: model_vertices }
 }
 
 #[cfg(test)]

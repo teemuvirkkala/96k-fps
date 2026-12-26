@@ -109,7 +109,7 @@ fn every_seed_gives_an_island_to_walk() {
                         assert!(first >= 1 && all >= 8, "seed {seed}: {first} and {all} trees along line {turn} from the door");
                     }
                     // The hill buries the facility.
-                    for v in &s.mesh.verts[..s.mesh.nv] {
+                    for v in &s.core.mesh.verts[..s.core.mesh.nv] {
                         let (x, y) = (v[0] - EXIT[0], -v[2] - EXIT[1]);
                         assert!(y > -0.5 || v[1] < i.sample(x, y).0 - 0.3, "seed {seed}: the level shows at {x}, {y}, {}", v[1]);
                     }

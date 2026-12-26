@@ -10,7 +10,7 @@ fn walkable(s: &Support) -> bool {
 fn level_surfaces_respect_the_limits() {
     let s = &mut *crate::State::fresh();
     s.rebuild();
-    let c = &s.collision;
+    let c = &s.core.collision;
     assert!(c.support[..c.nsupport].iter().all(walkable));
     assert!(FIXTURES.iter().all(walkable));
     // The first rooms play as before: over their decks no box is low enough
@@ -46,11 +46,11 @@ fn walls_from_level_data_keep_the_player_inside() {
     // Breach the door so the walk reaches the first bay and the terminal.
     s.raze(1 << crate::FIXED_DOOR);
     s.rebuild();
-    let open = s.collision.lift[0];
+    let open = s.core.collision.lift[0];
     let (mut seed, mut far) = (7u32, 0f32);
     for raised in [0., 3.94] {
         // The lift's solid at rest, then raised with the slab.
-        let c = &mut s.collision;
+        let c = &mut s.core.collision;
         c.solid[c.moving[0]] = [open[0], open[1], open[2] + raised, open[3], open[4], open[5] + raised];
         let mut p = Player { pos: [0., -10., 0.], vz: 0., airborne: false, yaw: 0., pitch: 0. };
         let mut dir = [0., 1.];

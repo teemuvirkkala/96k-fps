@@ -4,7 +4,7 @@ use crate::enemy::portrait::PLAIN;
 use crate::plant::Species;
 use crate::entity::{self, Gait, Joint, Leg, Recipe, MAX_LEGS, MAX_PARTS};
 use crate::structure::{self, Count, Part, Sink};
-use crate::{materials, mesh, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
+use crate::{materials, mesh, Core, State, DEFAULT_SIZE, MAX_VERTICES, NMAT, PARAM_COUNT, STATE, VERTEX_STRIDE};
 
 const STAGE_CAPACITY: usize = 65_536;
 static mut STAGE: [u8; STAGE_CAPACITY] = [0; STAGE_CAPACITY];
@@ -104,7 +104,7 @@ pub extern "C" fn preview_material(slot: usize, length: usize) -> i32 {
         return status;
     }
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let materials = unsafe { &mut (*(&raw mut STATE)).materials };
+    let materials = unsafe { &mut (*(&raw mut STATE)).core.materials };
     // Before init() the maps are not reserved yet; reserve the default size.
     if !materials.allocate(if materials.ts == 0 { DEFAULT_SIZE } else { materials.ts }) {
         return -1;
@@ -135,7 +135,7 @@ pub extern "C" fn preview_material_output_for(slot: usize, channel: usize) -> *c
     }
     // SAFETY: pointer remains valid until a subsequent generation or memory growth.
     unsafe {
-        let materials = &(*(&raw const STATE)).materials;
+        let materials = &(*(&raw const STATE)).core.materials;
         if channel == 0 {
             materials.albedo[slot].as_ptr().cast()
         } else {
@@ -147,13 +147,13 @@ pub extern "C" fn preview_material_output_for(slot: usize, channel: usize) -> *c
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_material_width() -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { (*(&raw const STATE)).materials.ts }
+    unsafe { (*(&raw const STATE)).core.materials.ts }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_material_height() -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { (*(&raw const STATE)).materials.ts }
+    unsafe { (*(&raw const STATE)).core.materials.ts }
 }
 
 #[unsafe(no_mangle)]
@@ -295,7 +295,7 @@ pub extern "C" fn preview_enemy_rows() -> *const f32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_enemy_output() -> *const f32 {
     // SAFETY: only the address is taken.
-    unsafe { (&raw const (*(&raw const STATE)).mesh.verts).cast() }
+    unsafe { (&raw const (*(&raw const STATE)).core.mesh.verts).cast() }
 }
 
 #[unsafe(no_mangle)]
@@ -325,9 +325,9 @@ pub extern "C" fn preview_mesh(length: usize) -> i32 {
     let stream = signed(&bytes[..length]);
     match check_mesh(stream) {
         Ok(faces) => {
-            state.mesh.nv = 0;
+            state.core.mesh.nv = 0;
             state.shapes(&[[entity::MESH + entity::COPY, 0, 0, 0, 0, faces as i8, 0, 0, 0, 0, 0, 0]], &[stream]);
-            state.mesh.nv as i32
+            state.core.mesh.nv as i32
         }
         Err(status) => status,
     }
@@ -405,7 +405,7 @@ fn check_map(bytes: &[u8]) -> Result<usize, i32> {
 
 /// The page's own mesh of any map: every kind of record, each target intact,
 /// and no collision, which has room for the level only.
-struct Drawn<'a>(&'a mut State);
+struct Drawn<'a>(&'a mut Core);
 
 impl Sink for Drawn<'_> {
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
@@ -436,18 +436,18 @@ pub extern "C" fn preview_map(length: usize) -> i32 {
         return status;
     }
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let state = unsafe { &mut *(&raw mut STATE) };
-    state.mesh.nv = 0;
+    let core = unsafe { &mut (*(&raw mut STATE)).core };
+    core.mesh.nv = 0;
     for p in records(bytes) {
-        structure::expand(&p, &mut Drawn(state));
+        structure::expand(&p, &mut Drawn(core));
     }
-    state.mesh.nv as i32
+    core.mesh.nv as i32
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_map_output() -> *const f32 {
     // SAFETY: the pointer stays valid; the next generation overwrites what it points at.
-    unsafe { (&raw const STATE.mesh.verts).cast() }
+    unsafe { (&raw const STATE.core.mesh.verts).cast() }
 }
 
 #[unsafe(no_mangle)]

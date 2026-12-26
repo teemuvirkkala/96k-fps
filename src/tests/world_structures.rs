@@ -18,7 +18,7 @@ fn world(parts: &[host::Part], destroyed: u64) -> Box<State> {
     let mut s = State::fresh();
     s.raze(destroyed);
     for p in parts {
-        structure::expand(&convert(p), &mut *s);
+        structure::expand(&convert(p), &mut s.core);
     }
     s
 }
@@ -34,7 +34,7 @@ fn cm(p: [i32; 3]) -> [f32; 3] {
 // Walk straight toward `to` at boosted speed in 50 ms frames. Returns
 // whether the feet got within a centimetre.
 fn walk(s: &State, p: &mut Player, to: [f32; 2]) -> bool {
-    let c = &s.collision;
+    let c = &s.core.collision;
     for _ in 0..2000 {
         let d = [to[0] - p.pos[0], to[1] - p.pos[1]];
         let l = sqr(d[0] * d[0] + d[1] * d[1]);
@@ -56,7 +56,7 @@ fn aim(s: &State, from: [f32; 3], dir: [f32; 3]) -> f32 {
 fn hit(s: &State, from: [f32; 3], dir: [f32; 3]) -> (f32, usize) {
     let (o, d) = (to_render(from), to_render(dir));
     let mut best = (1e9, usize::MAX);
-    for (i, t) in s.mesh.verts[..s.mesh.nv].chunks(3).enumerate() {
+    for (i, t) in s.core.mesh.verts[..s.core.mesh.nv].chunks(3).enumerate() {
         let (a, b, c) = (t[0], t[1], t[2]);
         let e1 = sub([b[0], b[1], b[2]], [a[0], a[1], a[2]]);
         let e2 = sub([c[0], c[1], c[2]], [a[0], a[1], a[2]]);
@@ -127,8 +127,8 @@ fn freight_loop_walks_both_routes_in_both_directions() {
             let parts = g.parts();
             let s = world(&parts, 0);
             // The host's budget is exactly what the runtime emitted.
-            let c = &s.collision;
-            assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
+            let c = &s.core.collision;
+            assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
             for stops in [&main[..], &service[..]] {
                 let mut stops = route(&g, stops);
                 follow(&s, &stops);
@@ -150,8 +150,8 @@ fn fixture_parts_expand_as_the_host_counts_them_in_every_turn() {
         source.map = transformed(&source.map, turn, offset);
         let m = catalog.resolve(&source).unwrap();
         let s = world(&m.parts, 0);
-        let c = &s.collision;
-        assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
+        let c = &s.core.collision;
+        assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
         // Part by part: a pipe's normals point away from its axis, one per
         // side edge, and out of its ends if it is closed. Its triangles
         // face the same way.
@@ -161,14 +161,14 @@ fn fixture_parts_expand_as_the_host_counts_them_in_every_turn() {
         for p in pipes {
             let s = world(&[*p], 0);
             let ends = if p.mat[1] < 0 { 0 } else { 2 };
-            assert_eq!((s.mesh.nv, s.collision.nsolid), (6 * (host::PIPE_SIDES + ends * host::PIPE_CAP) as usize, 1));
+            assert_eq!((s.core.mesh.nv, s.core.collision.nsolid), (6 * (host::PIPE_SIDES + ends * host::PIPE_CAP) as usize, 1));
             let (a, b) = (cm(p.at.map(i32::from)), cm(p.point(p.size.map(i32::from))));
             let centre = to_render([0, 1, 2].map(|k| (a[k] + b[k]) / 2.));
             let r = p.size[0] as f32 / 200.;
             let along = if turn % 2 == 1 { 0 } else { 2 };
             let mut normals = std::collections::HashSet::new();
             let mut closed = 0.;
-            for t in s.mesh.verts[..s.mesh.nv].chunks(3) {
+            for t in s.core.mesh.verts[..s.core.mesh.nv].chunks(3) {
                 let end = ab(t[0][3 + along]) > 0.5;
                 for v in t {
                     let mut out = sub([v[0], v[1], v[2]], centre);
@@ -213,16 +213,16 @@ const TURNS: [(u8, [i32; 3]); 4] = [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-4
 #[test]
 fn a_vault_has_the_corridors_cross_section() {
     let mut corridor = State::fresh();
-    structure::expand(&records().nth(BAKED).unwrap(), &mut *corridor);
-    let end = corridor.mesh.nv;
+    structure::expand(&records().nth(BAKED).unwrap(), &mut corridor.core);
+    let end = corridor.core.mesh.nv;
     let g = vaulted(0, [0; 3]).graph;
     let vault = *g.parts().iter().find(|p| p.kind == host::VAULT).unwrap();
     for turn in 0..4 {
         let mut p = vault;
         (p.turn, p.at) = (turn, [0; 3]);
         let s = world(&[p], 0);
-        assert_eq!(s.mesh.nv, 186);
-        for (v, c) in s.mesh.verts[..186].iter().zip(&corridor.mesh.verts[end - 186..end]) {
+        assert_eq!(s.core.mesh.nv, 186);
+        for (v, c) in s.core.mesh.verts[..186].iter().zip(&corridor.core.mesh.verts[end - 186..end]) {
             // Back into the room's own frame, centred on its deck.
             let local = |x: f32, z: f32| [rotate([1, 0], turn), rotate([0, 1], turn)].map(|[i, j]| x * i as f32 - z * j as f32);
             let ([x, y], [nx, ny]) = (local(v[0], v[2]), local(v[3], v[5]));
@@ -236,11 +236,11 @@ fn a_vault_has_the_corridors_cross_section() {
     }
     // The numbers of the issue.
     let mut s = world(&[vault], 0);
-    s.mesh.verts[..186].iter_mut().for_each(|v| v[0] -= (vault.at[0] as f32 + 500.) / 100.);
-    let at = |f: &dyn Fn(&[f32; 9]) -> bool| s.mesh.verts[..186].iter().filter(|v| f(*v)).count();
+    s.core.mesh.verts[..186].iter_mut().for_each(|v| v[0] -= (vault.at[0] as f32 + 500.) / 100.);
+    let at = |f: &dyn Fn(&[f32; 9]) -> bool| s.core.mesh.verts[..186].iter().filter(|v| f(*v)).count();
     assert!(at(&|v| near(ab(v[0]), 6.) && near(v[1], 1.)) > 0 && at(&|v| near(ab(v[0]), 6.) && near(v[1], 3.2)) > 0);
     assert_eq!(at(&|v| ab(v[0]) > 6.001 || v[1] > 6.201), 0);
-    assert!(s.mesh.verts[..186].iter().map(|v| v[1]).fold(0., mx) > 6.19);
+    assert!(s.core.mesh.verts[..186].iter().map(|v| v[1]).fold(0., mx) > 6.19);
 }
 
 #[test]
@@ -250,8 +250,8 @@ fn a_vault_is_closed_and_walks_like_the_corridor_in_every_turn() {
         let m = vaulted(turn, offset);
         let g = &m.graph;
         let s = world(&m.parts, 0);
-        let c = &s.collision;
-        assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
+        let c = &s.core.collision;
+        assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports));
         let mut stops = route(g, &stops);
         follow(&s, &stops);
         stops.reverse();
@@ -289,7 +289,7 @@ fn a_vault_is_closed_and_walks_like_the_corridor_in_every_turn() {
                         let dir = [a.sin() * b.cos(), a.sin() * b.sin(), a.cos()];
                         let (t, k) = hit(s, from, dir);
                         assert!(t < 50., "turn {turn}: a gap toward {dir:?}");
-                        let (n, d) = (&s.mesh.verts[3 * k], to_render(dir));
+                        let (n, d) = (&s.core.mesh.verts[3 * k], to_render(dir));
                         assert!(n[3] * d[0] + n[4] * d[1] + n[5] * d[2] < 0., "turn {turn}: a back face toward {dir:?}");
                         if sealed {
                             let p = [0, 1, 2].map(|k| from[k] + dir[k] * t - hall[k]);
@@ -378,8 +378,8 @@ fn the_gantry_walks_over_and_under_its_catwalk_both_ways_in_any_orientation() {
     for (turn, offset) in [(0, [0; 3]), (1, [700, -1300, 200]), (2, [-400, 900, -100]), (3, [2500, 0, 50])] {
         let g = graph::compile(&catalog.templates, &transformed(source, turn, offset)).unwrap();
         let s = world(&g.parts(), 0);
-        let c = &s.collision;
-        assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
+        let c = &s.core.collision;
+        assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (g.budget.vertices, g.budget.solids, g.budget.supports));
         let mut stops = route(&g, &stops);
         follow(&s, &stops);
         stops.reverse();
@@ -429,13 +429,13 @@ fn a_breached_door_opens_the_path_for_walking_aiming_and_drawing() {
         let travelled = (p.pos[0] - from[0]) * dir[0] + (p.pos[1] - from[1]) * dir[1];
         assert!(near(travelled, 3. - PLAYER_RADIUS), "{:?}", p.pos);
         assert!(near(aim(&intact, eye, ahead), 3.));
-        let (start, end) = intact.mesh.targets[0];
+        let (start, end) = intact.core.mesh.targets[0];
         assert_eq!(end - start, 30, "four sides and the top");
         // One rebuild with the target destroyed updates every output.
         let breached = world(&parts, 1);
-        assert_eq!(breached.mesh.nv, intact.mesh.nv - 30);
-        assert_eq!(breached.collision.nsolid, intact.collision.nsolid - 1);
-        assert_eq!(breached.mesh.targets[0].0, breached.mesh.targets[0].1);
+        assert_eq!(breached.core.mesh.nv, intact.core.mesh.nv - 30);
+        assert_eq!(breached.core.collision.nsolid, intact.core.collision.nsolid - 1);
+        assert_eq!(breached.core.mesh.targets[0].0, breached.core.mesh.targets[0].1);
         let mut p = player(from);
         assert!(walk(&breached, &mut p, [to[0], to[1]]));
         assert!(aim(&breached, eye, ahead) > 15., "the bolt now crosses the hall");
@@ -452,20 +452,20 @@ fn sloped_faces_point_out_of_their_wedge_in_every_turn() {
         let s = world(&[ramp], 0);
         // The wedge's centroid, in render space.
         let c = to_render(cm(ramp.point([800, 150, 133])));
-        assert_eq!(s.mesh.nv, 30);
-        for v in &s.mesh.verts[..s.mesh.nv] {
+        assert_eq!(s.core.mesh.nv, 30);
+        for v in &s.core.mesh.verts[..s.core.mesh.nv] {
             let out = (v[0] - c[0]) * v[3] + (v[1] - c[1]) * v[4] + (v[2] - c[2]) * v[5];
             assert!(out > 0., "turn {turn}: {v:?}");
         }
         // The support climbs along the turned axis from the low end.
-        let sup = s.collision.support[0];
+        let sup = s.core.collision.support[0];
         let low = cm(ramp.point([0, 150, 0]));
         assert!(near(probe(&[], &[sup], low, 10.).0, 0.5));
         assert!(near(probe(&[], &[sup], cm(ramp.point([600, 150, 0])), 10.).0, 2.5));
         // A rail is a two-sided strip: one face each way.
         let s = world(&[rail], 0);
-        assert_eq!(s.mesh.nv, 12);
-        assert!(s.mesh.verts[0][3] * s.mesh.verts[6][3] + s.mesh.verts[0][5] * s.mesh.verts[6][5] < -0.99);
+        assert_eq!(s.core.mesh.nv, 12);
+        assert!(s.core.mesh.verts[0][3] * s.core.mesh.verts[6][3] + s.core.mesh.verts[0][5] * s.core.mesh.verts[6][5] < -0.99);
     }
 }
 
@@ -492,25 +492,25 @@ fn sight_passes_trim_and_railings_but_no_deck_or_slope() {
     let g = compile(&graph::overpass(400));
     let s = world(&g.parts(), 0);
     let eye = 4. + EYE_HEIGHT;
-    assert!(!s.collision.clear([0., 0., eye], [0., 0., EYE_HEIGHT]), "through the bridge's deck");
+    assert!(!s.core.collision.clear([0., 0., eye], [0., 0., EYE_HEIGHT]), "through the bridge's deck");
     // The bridge is 3 m wide. Its railings are solid bars 1 m tall.
-    assert!(s.collision.clear([0., 0., eye], [2.5, 0., eye]), "over the railing");
-    assert!(!s.collision.clear([0., 0., 4.5], [2.5, 0., 4.5]), "through the bar");
+    assert!(s.core.collision.clear([0., 0., eye], [2.5, 0., eye]), "over the railing");
+    assert!(!s.core.collision.clear([0., 0., 4.5], [2.5, 0., 4.5]), "through the bar");
     let g = compile(&graph::freight());
     let mut parts = g.parts();
     // A pipe across the fork at eye height: a shot hits it, sight does not.
     parts.push(host::Part::new(host::BOX, [-300, -10, 155], [600, 20, 20], [3; 3], 0));
     let s = world(&parts, 0);
     assert!(near(aim(&s, [0., -1., EYE_HEIGHT], [0., 1., 0.]), 0.9));
-    assert!(s.collision.clear([0., -1., EYE_HEIGHT], [0., 1., EYE_HEIGHT]), "past the pipe");
+    assert!(s.core.collision.clear([0., -1., EYE_HEIGHT], [0., 1., EYE_HEIGHT]), "past the pipe");
     // Halfway up a flight, across its handrail (5 cm off the wall, 90 to
     // 95 cm up) and through its smooth slope.
     let stairs = g.parts().into_iter().find(|p| p.kind == host::STAIRS).unwrap();
     let [run, width, rise] = stairs.size.map(i32::from);
     let at = |y: i32, z: i32| cm(stairs.point([run / 2, y, rise / 2 + z]));
-    assert!(s.collision.clear(at(2, 92), at(width / 2, 92)), "across the handrail");
-    assert!(!s.collision.clear(at(width / 2, 100), at(width / 2, -100)), "through the stairs");
-    assert!(s.collision.clear(at(width / 2, 100), at(width / 2 + 50, 10)), "above the stairs");
+    assert!(s.core.collision.clear(at(2, 92), at(width / 2, 92)), "across the handrail");
+    assert!(!s.core.collision.clear(at(width / 2, 100), at(width / 2, -100)), "through the stairs");
+    assert!(s.core.collision.clear(at(width / 2, 100), at(width / 2 + 50, 10)), "above the stairs");
 }
 
 // Themed maps (#154): the details and lights compiled on the host from
@@ -526,8 +526,8 @@ fn dressed_slopes_walk_both_ways_and_draw_what_the_host_counts() {
         source.map = transformed(&source.map, turn, [700, -1300, 200]);
         let m = catalog.resolve(&source).unwrap();
         let s = world(&m.parts, 0);
-        let c = &s.collision;
-        assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "turn {turn}");
+        let c = &s.core.collision;
+        assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "turn {turn}");
         for stops in [["fork", "fork.w", "a.e", "a"], ["b", "b.e", "join.w", "join"]] {
             let mut stops = route(&m.graph, &stops);
             follow(&s, &stops);
@@ -542,7 +542,7 @@ fn dressed_slopes_walk_both_ways_and_draw_what_the_host_counts() {
                 let mut dir = [0.; 3];
                 dir[across] = side;
                 let (far, triangle) = hit(&s, at, dir);
-                assert!(near(far, 1.44) && s.mesh.verts[3 * triangle][8] == 7., "turn {turn}: {far}");
+                assert!(near(far, 1.44) && s.core.mesh.verts[3 * triangle][8] == 7., "turn {turn}: {far}");
             }
         }
     }
@@ -564,8 +564,8 @@ fn themed_maps_stay_walkable_and_bake_the_same_probes() {
             src.map = transformed(&src.map, turn, offset);
             let m = catalog.compile(&src).unwrap();
             let s = world(&m.parts, 0);
-            let c = &s.collision;
-            assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "{id} turn {turn}");
+            let c = &s.core.collision;
+            assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "{id} turn {turn}");
             for stops in stops {
                 let mut stops = route(&m.graph, stops);
                 follow(&s, &stops);

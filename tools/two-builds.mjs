@@ -106,6 +106,9 @@ function outputs(dir) {
   return readdirSync(builds).map(name => join(builds, name, 'out')).find(path => existsSync(join(path, 'rooms.rs')));
 }
 
+// The level's constants, in Rust. Older revisions have them all in rooms.rs.
+const levelSource = out => ['level.rs', 'rooms.rs'].map(file => join(out, file)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('');
+
 // The useful part of a failed build. tools/build.mjs ends in Node's own trace,
 // also for a Cargo run that has already said what is wrong.
 function reason(error) {
@@ -180,7 +183,7 @@ function readLights(data) {
 // - rooms: their low and high corners
 // What a revision does not have is undefined.
 function readLevel(dir, collision) {
-  const out = outputs(dir), read = file => readFileSync(join(out, file), 'utf8'), rooms = read('rooms.rs');
+  const out = outputs(dir), read = file => readFileSync(join(out, file), 'utf8'), rooms = levelSource(out);
   const listing = read('level.txt'), constant = name => {
     const found = new RegExp(`\\bconst ${name}: [^=]+ = `).exec(rooms);
     return found ? readDebug(rooms.slice(found.index + found[0].length)) : undefined;

@@ -528,14 +528,14 @@ pub(super) fn ray_of(f: &[f32]) -> (Vec3, Vec3) {
 impl State {
     /// Build the models in the level's buffer, before the level, and keep a copy.
     pub(super) fn model(&mut self) {
-        self.mesh.nv = 0;
+        self.core.mesh.nv = 0;
         for m in &MODELS {
             self.shapes(m.shapes, &MESHES);
         }
         for (recipe, gait) in &WALKER_KINDS {
             self.walker_model(recipe, gait);
         }
-        self.enemies.mesh.copy_from_slice(&self.mesh.verts[..self.mesh.nv]);
+        self.enemies.mesh.copy_from_slice(&self.core.mesh.verts[..self.core.mesh.nv]);
     }
 
     /// Build the rows of a model. `meshes` are the streams (src/mesh.rs) that MESH
@@ -548,7 +548,7 @@ impl State {
             let v = lengths.map(i32::from);
             let copies = op / COPY;
             for i in 0..copies {
-                let start = self.mesh.nv;
+                let start = self.core.mesh.nv;
                 for side in [1, -1] {
                     if side < 0 && op & TWIN == 0 {
                         continue;
@@ -564,18 +564,18 @@ impl State {
                             mesh::build::<OPS>(stream, |c, mat| self.sculpted(c, at, mat, side));
                         }
                         HULL => self.hull(v, mat, side),
-                        DRUM => structure::Sink::pipe(self, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
+                        DRUM => structure::Sink::pipe(&mut self.core, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
                         _ => {
                             let m = |half: i32| half as f32 / 200.;
                             let mat = mat as i32;
-                            self.cuboid(m(x0), m(z0), m(-y1), m(x1), m(z1), m(-y0), mat, mat, mat, 0);
+                            self.core.cuboid(m(x0), m(z0), m(-y1), m(x1), m(z1), m(-y0), mat, mat, mat, 0);
                         }
                     }
                 }
                 if copies > 1 {
                     let angle = i as f32 * 2. * PI / copies as f32;
                     let (s, c) = (sn(angle), cs(angle));
-                    for v in &mut self.mesh.verts[start..self.mesh.nv] {
+                    for v in &mut self.core.mesh.verts[start..self.core.mesh.nv] {
                         for k in [1, 4] {
                             // As a whole matrix would, down to the sign of a zero.
                             let x = v[k - 1] * 0.;
@@ -594,7 +594,7 @@ impl State {
         for f in mesh::SIDES {
             // A twin is a mirror image, so its corners run backwards.
             let f = if side > 0 { f } else { [f[3], f[2], f[1], f[0]] };
-            structure::Sink::quad(self, f.map(|i| {
+            structure::Sink::quad(&mut self.core, f.map(|i| {
                 let [x, y, z] = mesh::corner(&v, i);
                 [side * x, y, z]
             }), mat);
@@ -617,7 +617,7 @@ impl State {
                 to[0] = 0. - to[0];
             }
         }
-        self.face(out, mat);
+        self.core.face(out, mat);
     }
 
     /// One tick of the enemies, after the player's.
@@ -625,11 +625,11 @@ impl State {
         let s = &mut self.enemies;
         for (i, w) in s.walks.iter_mut().enumerate() {
             let (n, Walker { kind, route }) = (CRAWLERS + i, &WALKERS[i]);
-            w.tick(&mut s.units[n], &ENEMIES[n], &WALKER_KINDS[*kind].1, route, &self.collision, &self.player);
+            w.tick(&mut s.units[n], &ENEMIES[n], &WALKER_KINDS[*kind].1, route, &self.core.collision, &self.core.player);
         }
         for i in 0..CRAWLERS {
             let u = &mut self.enemies.units[i];
-            let (event, rams) = u.tick(&ENEMIES[i], &self.collision, &self.player, !self.health.dead());
+            let (event, rams) = u.tick(&ENEMIES[i], &self.core.collision, &self.core.player, !self.health.dead());
             let at = u.position();
             self.report(ENEMY_EVENTS, event);
             if rams {
@@ -660,7 +660,7 @@ pub(super) mod portrait {
     impl State {
         /// An enemy with these shapes at rest in a state, at the start of it.
         pub fn pose(&mut self, shapes: &[Shape], meshes: &[&[i8]], parts: &[Joint], poses: [Pose; STATES.len()], mode: usize, rows: &mut [[f32; 16]]) {
-            self.mesh.nv = 0;
+            self.core.mesh.nv = 0;
             self.shapes(shapes, meshes);
             let (e, mut body) = alone(PLAIN, mode);
             body.rest(&poses[mode]);
@@ -669,7 +669,7 @@ pub(super) mod portrait {
 
         /// A walker with every foot below its hip.
         pub fn stand(&mut self, recipe: Recipe, gait: &Gait, mode: usize, rows: &mut [[f32; 16]]) {
-            self.mesh.nv = 0;
+            self.core.mesh.nv = 0;
             self.walker_model(&recipe, gait);
             let (e, mut body) = alone(recipe, mode);
             body.rest(&[0.; 5]);
