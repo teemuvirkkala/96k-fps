@@ -2,7 +2,7 @@ import {spreadAt} from './bolt.js';
 import {sweep, weapons} from './weapons.js';
 /* global WEAPON_ANCHORS, FRAME_VIEW_START, FRAME_EYE_START, ROOM */
 /* global GUN_TURN, GUN_TILT, GUN_DEPTH, GUN_FOCAL, GUN_RIGHT, GUN_RIGHT_NARROW, GUN_DOWN, GUN_SCOPE_DROP, GUN_LIFT, GUN_LIFT_MAX */
-import {drawVisible} from './render.js';
+import {drawVisible} from './core/render.js';
 
 // drawGun poses the weapon and draws the 2D overlay: scope, plasma and crosshair.
 // render draws the posed weapon with gl, the room's own context (ADR-0063), and
@@ -24,7 +24,7 @@ export function createOverlay(c, e, gl, {gun: gunProgram, gunDepth: depth}) {
     gl.uniform1i(u('H'), 4);
     gl.uniform1i(u('D'), 10);
     gl.uniform1i(u('probes'), 11);
-    gl.uniform1i(u('cube'), 23); // empty, see renderer.js
+    gl.uniform1i(u('cube'), 23); // empty, see passes.js
     // What places the vertices, for both programs, then the rest.
     return [program, [depth, program].map((p) => [p, ...[...'TKJq'].map((k) => gl.getUniformLocation(p, k))]), [...'BlREX'].map(u)];
   };

@@ -172,7 +172,7 @@ one thing is off:
 - Pixels limit the frame.
 - **Code costs a phone time even where it does not run.** In 0.52.3-alpha, running the finish took
   3.2 ms, on the 27% of the room's pixels that have it. Having its code in the shader took about 9 ms
-  more, on all of them. So `src/renderer.js` compiles `room.frag` twice, and only the metal's program
+  more, on all of them. So `src/core/render.js` compiles `room.frag` twice, and only the metal's program
   holds the finish. Keep heavy code that few pixels need out of the shader that all of them use.
 - What a plus adds is what the game saves by having that thing. The split saves 5.7 ms, 16-bit lighting
   ([how to check a `mediump`](#16-bit-arithmetic)) 2.0 and keeping the other surfaces' code out of the
@@ -411,6 +411,8 @@ src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/walk.js       movement, look, touch and pause controls of both pages
+src/core/renderer.js   the level's textures, targets and passes, with places for the page's own
+src/core/render.js     the level's programs, and WebGL helpers
 src/core/voices.js     Web Audio playback: voices, buffers, fades and unlocking
 src/core/shaders/      room, shadow and post shaders, and the lighting they share
 src/core/tests/        its Rust unit tests
@@ -450,8 +452,8 @@ src/weapons.js         the weapon table: motion, warps and parts of each mode
 src/game.js            start-up, frame loop and calls into Wasm
 src/core.js            the same for the core page
 src/input.js           menus, touch layout and weapon controls around src/core/walk.js
-src/renderer.js        WebGL programs, textures, targets and passes
-src/render.js          WebGL shader and post-process helpers
+src/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
+src/programs.js        the game's programs, and the level's with daylight or reflections
 src/reflections.js     the Reflections setting: draws the player's room into a cube map
 src/island.js          loads and draws the island as src/island_view.rs lists it
 src/hack.js            draws the lock's net and takes its taps

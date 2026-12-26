@@ -2,7 +2,7 @@
 // never before they are read.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {resolveScene} from '../src/render.js';
+import {resolveScene} from '../src/core/render.js';
 
 for (const target of ['texture', null]) test(`the resolve into ${target ?? 'the canvas'} drops depth before it and colour after it`, () => {
   const calls = [];

@@ -1,11 +1,10 @@
 {
   "name": "96k-fps",
-  "version": "0.67.2-alpha",
+  "version": "0.67.3-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
   "type": "module",
-  "sideEffects": false,
   "scripts": {
     "build": "node tools/build.mjs",
     "build:core": "CORE=1 node tools/build.mjs",

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {drawVisible} from '../src/render.js';
+import {drawVisible} from '../src/core/render.js';
 
 // The draws of one pass with the state each one saw, and the state it left.
 function record(hash) {

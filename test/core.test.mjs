@@ -62,7 +62,7 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
   for (const [file, text] of Object.entries(game))
     if (/^(gun|bolt|island)/.test(file)) assert.ok(!js.includes(text.split('\n').at(-1)), file);
   assert.equal(js.match(/#version 300 es/g).length, 6);
-  assert.doesNotMatch(js, /AudioContext|SPLITRAIL|createIsland|Resume/);
+  assert.doesNotMatch(js, /AudioContext|SPLITRAIL|createIsland|Resume|cube|blendFunc/);
   assert.deepEqual(Object.keys(names).sort(),
     ['encode_layer', 'frame', 'generate_layer', 'init', 'look', 'memory', 'pause', 'ptr', 'resume', 'walk']);
   // The size report knows whose each function and module is.

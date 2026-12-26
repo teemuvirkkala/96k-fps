@@ -1,6 +1,6 @@
 //! The game's one clock. Every timestamped export moves it to its own time
 //! before it acts, so events need no queue and nothing depends on when frames
-//! are drawn. World state advances in whole ticks. Weapons read exact times.
+//! are drawn. World state advances in whole ticks. A game's own rules may read exact times.
 //! Whole microseconds keep both the same however long the page has been open.
 
 pub(super) const TICKS: i64 = 120; // per second

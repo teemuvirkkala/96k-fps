@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.3-alpha
+
+- The renderer lies in `src/core/` (#359). What the game draws around the level, such as the gun, moving parts, bolts, the island and the reflections, is in `src/passes.js` and comes in through [four places in a frame](docs/spec/concept.md#the-boundary). The switch `FULL` is gone.
+- The game looks and plays as before, with the same shaders. Its page grows by 26 bytes to 96,336, and the core page shrinks by 250 bytes to 32,064.
+
 ## 0.67.2-alpha
 
 - The synth and the playback of its cues lie in `src/core/`, so another game can bring its own sounds (#359, stage 3). What is left in `src/audio.js` is when the game's sounds play.

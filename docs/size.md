@@ -64,5 +64,5 @@ second table for it, with the change from the base branch.
 - `npm run build:core -- --systems` gives the core page's own report, in
   `target/core/system-size.json`.
 - esbuild gives its short names by how often each letter occurs in the source. A longer or shorter
-  name for the `FULL` switch, or one more use of it, can so move the game's page by a few bytes
-  without a change in its code.
+  name, or one more use of it, can so move the game's page by a few bytes without a change in its
+  code.

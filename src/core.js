@@ -3,8 +3,8 @@
 // them for the game. The loader passes the wasm bytes as `W`.
 import {compression, savedSide} from './core/refine.js';
 import {createWalk} from './core/walk.js';
-import {createRenderer} from './renderer.js';
-import {checkPrograms, startPrograms} from './render.js';
+import {createRenderer} from './core/renderer.js';
+import {checkPrograms, startPrograms} from './core/render.js';
 /* global W */
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };
@@ -19,7 +19,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   if (!n) throw 'Texture allocation failed';
   const M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
   checkPrograms(gl, programs);
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, 256, null, () => {}), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, 256, () => {}), {materials} = renderer;
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)'), walk = createWalk(c, e);
   window.onkeydown = walk.press;
@@ -40,7 +40,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     e.frame(now, w / h);
     renderer.upload(n);
     materials.frame();
-    renderer.draw(w, h, now, 1, false, [], null, reduced.matches);
+    renderer.draw(w, h, 1, false, reduced.matches);
     if (starting) materials.refine(target, target > 1024 && packed);
     starting = false;
   };

@@ -1,6 +1,6 @@
 // State of the short-lived effects: falling glass, the hit flash, steam and
 // the vaporization of a destroyed object. game.js reports what Rust's bolts
-// did, and renderer.js draws from the fields.
+// did, and passes.js draws from the fields.
 /* global JOLT */
 export function createEffects() {
   let hitUntil = 0, hitPower = 0, brokenAt = -1e9, hurtAt = -1e9, side = [0, 0];

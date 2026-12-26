@@ -49,7 +49,7 @@ export function parseArgs(args) {
 export const visible = ({mean, share}) => mean > LIMITS.mean || share > LIMITS.share;
 
 // The shaders to compile instead of the page's own, by the page's text. The page
-// compiles room.frag twice, with one macro changed (src/render.js).
+// compiles room.frag twice, with one macro changed (src/core/render.js).
 export function swapsFor(plain, options) {
   return Object.fromEntries(LIT.flatMap((file) => [...new Set([plain[file], plain[file].replace('METAL true', 'METAL false')])]
       .map((text) => [text, halve(text, options).text])));

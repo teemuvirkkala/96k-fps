@@ -94,8 +94,8 @@ It is there to measure. It shows what that core costs alone, and has a budget of
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It is the same source
-with parts switched off: the Cargo feature `game` in Rust and the define `FULL` in JS, which the
-compilers fold away.
+without the game's parts: the Cargo feature `game` switches them off in Rust, and `src/core.js`
+imports none of them.
 
 ### The boundary
 
@@ -107,7 +107,7 @@ The game may use the core, and **the core never names the game**
 - structural records with their packing and seeded copies, and the geometry built from them
 - lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
-- the shaders of the level, its lamps' shadows and the post passes
+- the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
 - the synth, and the voices that play its cues. Which cues there are, when they play and which gives way
@@ -125,10 +125,22 @@ The core's shaders have places for the game's code: a line `#slot sky` takes in
 a removed object, the light of a hit, the suit or the weapon. The marks of damage and the signs on
 doors and pickups are still in the core's `room.frag`.
 
+The renderer has places too, in `draw` of `src/core/renderer.js`. The core page calls it without
+passes of its own. The game (`src/passes.js`) gives a function for each place, in the order of a frame:
+
+| Place | When | What the game does there |
+|---|---|---|
+| `before` | the lamps' shadows are drawn | the island's shadow and the faces of the reflections, and which programs draw the rooms in this frame |
+| `nearest` | first in the scene, in the nearest hundredth of the depth range | the gun |
+| `after` | the level is drawn | moving parts and vapor with the rooms' programs, the island, then bolts, glass and steam |
+| `post` | before the composite | the suit's ripple, the restart and the radius of the gun's contact shade |
+
+It also moves the picture when a hit knocks the view (`shift`).
+
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. The renderer belongs to the core too, but still shares files with the game.
+The split is not finished. The exports in `src/lib.rs` still serve both pages.
 
 ## Answer: how big a game?
 
@@ -159,7 +171,7 @@ Preserve the order and timing of presses and releases that happen between frames
 applies gameplay rules and writes the camera, lights and other render data into Wasm
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
-`src/game.js` makes every gameplay call and `src/renderer.js` only reads that memory
+`src/game.js` makes every gameplay call and `src/core/renderer.js` only reads that memory
 ([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/core.js`
 makes the calls. Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
