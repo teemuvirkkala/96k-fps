@@ -11,17 +11,12 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-// core has no stable floor or sqrt for f32. LLVM turns these libm calls into
-// the f32.floor and f32.sqrt instructions, so the module still imports nothing.
-unsafe extern "C" {
-    safe fn floorf(x: f32) -> f32;
-    safe fn sqrtf(x: f32) -> f32;
-}
-
 mod audio;
+#[path = "core/clock.rs"]
 mod clock;
 mod gameplay;
 mod health;
+#[path = "core/encode.rs"]
 mod encode;
 mod enemy;
 mod entity;
@@ -37,17 +32,26 @@ mod layout {
 }
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
+#[path = "core/lights.rs"]
 mod lights;
+#[path = "core/light_pack.rs"]
 mod light_pack;
+#[path = "core/materials.rs"]
 mod materials;
+#[path = "core/math.rs"]
 mod math;
 mod mesh;
+#[path = "core/movement.rs"]
 mod movement;
 mod music;
+#[path = "core/part_pack.rs"]
 mod part_pack;
 mod ray;
+#[path = "core/scatter.rs"]
 mod scatter;
+#[path = "core/simd.rs"]
 mod simd;
+#[path = "core/structure.rs"]
 mod structure;
 mod world;
 #[cfg(any(test, feature = "preview-api"))]
@@ -69,49 +73,6 @@ use math::*;
 use movement::*;
 use ray::*;
 use world::*;
-
-fn material_end(mut pc: usize) -> usize {
-    while MATERIALS[pc] != END {
-        pc += PARAM_COUNT[MATERIALS[pc] as usize] as usize + 1;
-    }
-    pc
-}
-
-// The program of logical layer m in MATERIALS, END included. Layer 6 has none.
-fn material_program(m: usize) -> &'static [u8] {
-    let mut p = 0;
-    for k in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
-        let end = material_end(p);
-        if k == m {
-            return &MATERIALS[p..=end];
-        }
-        p = end + 1;
-    }
-    &[END]
-}
-
-impl Materials {
-    // Runs layer m's program. The three wall layers share their NOISE
-    // planes, from the first (8) to the last (1).
-    fn layer(&mut self, m: usize) {
-        self.memo_on = m >= 8 || m == 1;
-        if m == 8 {
-            self.memo = [None; MEMO_SLOTS];
-        }
-        self.run(m, material_program(m));
-        self.memo_on = false;
-    }
-
-    // Every populated layer, then the detail tile. The walls come first: two
-    // tall plates (8), one full plate (9) and the panels (1).
-    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
-    fn generate(&mut self) {
-        for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
-            self.layer(m);
-        }
-        self.make_detail();
-    }
-}
 
 // Keep static storage zeroed so the linker can omit the large buffers.
 // An initial value for even one field would put the whole struct in the file.
@@ -141,7 +102,7 @@ struct Mesh {
 }
 
 struct Collision {
-    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/movement.rs
+    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/core/movement.rs
     support: [Support; 9],  // walkable floors and slopes, and the island's ground
     nsupport: usize,
     feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
@@ -164,27 +125,6 @@ struct Lighting {
     level: Level, // hosts, lights and the uniform buffer (PTR_LAMPS), unpacked by spawn()
     stale: u64, // the lamps whose shadow maps the page must draw again (PTR_STALE)
     fill: Fill, // the terminal's bounce light (PTR_FILL)
-}
-
-struct Materials {
-    ts: usize, // side of the maps below, 0 before init
-    rows: usize, // rows of each plane: ts, or fewer for a band (encode.rs)
-    top: usize, // the tile row that a band starts at, else 0
-    slots: usize, // output layers reserved: NMAT, or 1 for generate_layer
-    #[cfg(feature = "diagnostics")]
-    height: Layers<f32>,
-    albedo: Layers<Texel>,  // sRGB colour + gloss
-    normals: Layers<Texel>, // normal x and y + metalness + emission
-    reg: Layers<f32>,
-    col: Layers<[f32; 3]>,
-    // Per material, linear: average diffuse colour, average emitted light.
-    mean: [[f32; 6]; NMAT],
-    // NOISE planes kept for the next wall layer, by parameters, while
-    // generate() makes three wall layers from the same noise (#167). Empty otherwise.
-    memo: [Option<[u8; 3]>; MEMO_SLOTS],
-    memo_on: bool,
-    blocks: *mut u8, // encode_layer's output (PTR_BLOCKS)
-    detail: [Texel; 256 * 256],
 }
 
 struct FrameOutput {
@@ -279,23 +219,7 @@ static mut STATE: State = State {
         stale: 0,
         fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
     },
-    materials: Materials {
-        ts: 0,
-        rows: 0,
-        top: 0,
-        slots: 0,
-        #[cfg(feature = "diagnostics")]
-        height: Layers::EMPTY,
-        albedo: Layers::EMPTY,
-        normals: Layers::EMPTY,
-        reg: Layers::EMPTY,
-        col: Layers::EMPTY,
-        mean: [[0.0; 6]; NMAT],
-        memo: [None; MEMO_SLOTS],
-        memo_on: false,
-        blocks: core::ptr::null_mut(),
-        detail: [[0; 4]; 256 * 256],
-    },
+    materials: Materials::NEW,
     frame: FrameOutput {
         values: [0.; FRAME_LEN],
         read: false,
@@ -1234,6 +1158,9 @@ impl State {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/movement_level.rs"]
+mod movement_level;
 #[cfg(test)]
 #[path = "../rooms.rs"]
 mod rooms;

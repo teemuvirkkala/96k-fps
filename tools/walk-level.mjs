@@ -8,7 +8,7 @@ import {keptBuilds} from './two-builds.mjs';
 import {checkPlace, findPlace, hostNames} from './view-level.mjs';
 
 const WAYS = {right: 1, left: 2, forward: 4, back: 8}; // the keys of walk() in src/lib.rs
-const FRAME = 1000 / 120; // milliseconds: one frame for each tick of src/clock.rs
+const FRAME = 1000 / 120; // milliseconds: one frame for each tick of src/core/clock.rs
 const EYE = 165, LONGEST = 600_000, MOST = 200; // centimetres, milliseconds, actions
 const STEP = 50; // centimetres between the places to try in a room
 const FLICKERS = 4; // more changes than these are one line for the lamp

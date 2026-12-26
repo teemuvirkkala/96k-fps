@@ -18,11 +18,10 @@ pub(super) const GY: usize = PROBE_Y;
 pub(super) const GZ: usize = PROBE_Z;
 const RAYS: usize = 128;
 pub(super) type Grid = [[[[f32; 4]; 3 * GX]; GY]; GZ];
-pub(super) type Vec3 = [f32; 3];
 const ORG: Vec3 = PROBE_AT;
 const STP: Vec3 = PROBE_STEP;
 
-// Every light of the level in play (src/light_pack.rs): the corridor's four
+// Every light of the level in play (src/core/light_pack.rs): the corridor's four
 // panels, the bay's, then the map's, breakable ones first.
 pub(super) type Level = light_pack::Level<MAX_HOSTS, MAX_LIGHTS, CLIP_BOXES>;
 
@@ -219,12 +218,12 @@ impl Lighting {
 // ---------------------------------------------------------------- lamps per room
 //
 // Every surface is lit by the lamps that shine in its room (ADR-0106), however
-// many rooms are in view. src/light_pack.rs works out the list of each host, a
+// many rooms are in view. src/core/light_pack.rs works out the list of each host, a
 // room or connector, when it unpacks the level. A vertex says which hosts its
 // triangle faces, and room.vert looks up their lists.
 //
 // A triangle's material number is its layer, below LAYER_SPAN, plus that times
-// the two hosts: the lower one, and MAX_HOSTS of src/lights.rs times the other.
+// the two hosts: the lower one, and MAX_HOSTS of src/core/lights.rs times the other.
 // They are the same host unless the triangle lies in a doorway.
 
 /// The material layer of a vertex.
@@ -296,7 +295,7 @@ impl State {
 // ---------------------------------------------------------------- terminal bounce
 //
 // Past the bay, bounce light comes from the map's own lamps: the probes of
-// src/lights.rs, one plane per floor level over the terminal's footprint.
+// src/core/lights.rs, one plane per floor level over the terminal's footprint.
 // Between floors light.glsl blends the two planes over the last metre below
 // the upper one, so a plane also holds values where it has no host.
 pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];

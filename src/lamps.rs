@@ -1,7 +1,7 @@
 //! The page's one light table (#217, ADR-0064), built on the host from the
 //! level's map: its lamps, each with the hosts it reaches and the bounds that
 //! keep it from shining through walls. Hosts are rooms and connectors, as in
-//! src/lights.rs, indexed the same way.
+//! src/core/lights.rs, indexed the same way.
 //!
 //! Gameplay centimetres, X/Y horizontal and Z up.
 use super::light_pack::{self, Clip, SPILL};
@@ -61,7 +61,7 @@ pub fn table(map: &Map) -> Table {
     order.sort_by_key(|&i| (!map.breakable[i], map.baked != Some(map.lights[i].host as usize)));
     let lights = order.iter().map(|&i| map.lights[i]).collect();
     let mut table = Table { id: map.id.clone(), hosts: map.hosts.clone(), doorways, lights, clips: vec![], breakable, levels: map.levels.clone() };
-    // The rule of src/maps.rs, which src/light_pack.rs repeats at load: a
+    // The rule of src/maps.rs, which src/core/light_pack.rs repeats at load: a
     // light reaches its own host and those it opens onto within its radius.
     let Table { hosts, lights, clips, .. } = &mut table;
     for l in lights.iter_mut() {
@@ -173,7 +173,7 @@ impl Table {
         self.probed().map_or(([0; 2], (1, 1)), |e| ([e[0], e[1]], lights::grid(e)))
     }
 
-    /// The level as the page carries it, in the format of src/light_pack.rs.
+    /// The level as the page carries it, in the format of src/core/light_pack.rs.
     /// The page's own unpacker must give this table back.
     pub fn pack(&self) -> Vec<u8> {
         let mut colours: Vec<[u16; 3]> = vec![];
@@ -238,7 +238,7 @@ pub fn source(levels: &[&Table]) -> String {
     let ([x, y], (cols, rows)) = levels[0].grid();
     let floors: Vec<_> = if levels[0].levels.is_empty() { vec![0.] } else { levels[0].levels.iter().map(|&z| z as f32 / 100.).collect() };
     format!(
-        "/// The arrays a level's lights unpack into (src/light_pack.rs).
+        "/// The arrays a level's lights unpack into (src/core/light_pack.rs).
         pub(super) const MAX_HOSTS: usize = {};
         pub(super) const MAX_LIGHTS: usize = {};
         pub(super) const CLIP_BOXES: usize = {};

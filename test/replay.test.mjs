@@ -334,7 +334,7 @@ test('replay: scoped aim, zoom and hits are the same for every render schedule',
   assert.deepEqual([hits.length, launches.length], [2, 2], 'both Longrail shots land');
   // Inverse response: .02 rad at 1x turns .02, at 10x .002.
   const turn = (from, to) => Math.atan2(rows[to].forward[0], -rows[to].forward[2]) - Math.atan2(rows[from].forward[0], -rows[from].forward[2]);
-  // The forward vector goes through src/math.rs's fast sine, within 2% here.
+  // The forward vector goes through src/core/math.rs's fast sine, within 2% here.
   assert.ok(Math.abs(turn(900, 950) / .002 - 1) < .02, '10x');
   assert.ok(Math.abs(turn(2100, 2200) / .02 - 1) < .02, '1x');
   assert.ok(Math.abs(turn(2100, 2200) / turn(900, 950) - 10) < .01, 'ten times slower at 10x');

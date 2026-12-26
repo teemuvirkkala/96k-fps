@@ -67,7 +67,7 @@ const SCOPE_RATE: f32 = 0.007;
 
 /// Weapon timing is independent of rendering and ticks: it takes every input
 /// edge at its exact time, so a complete tap between frames is retained. All
-/// times are milliseconds of the game's clock (src/clock.rs), as f64: f32
+/// times are milliseconds of the game's clock (src/core/clock.rs), as f64: f32
 /// would lose whole milliseconds in a long session.
 pub struct Weapon {
     slot: usize,

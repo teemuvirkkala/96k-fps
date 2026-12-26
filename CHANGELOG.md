@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.1-alpha
+
+- What any game could use has a folder of its own, `src/core/`: maths, clock, movement, structural records, lights and materials so far (#339). Nothing in it names the game ([ADR-0109](docs/adr/0109-core-boundary.md)), and a test compiles it alone to check that.
+- The game plays and looks as before. Its page grows by 11 bytes to 94,549, because the compiler orders its functions differently, and the core page shrinks by 7 bytes to 33,380.
+
 ## 0.66.0-alpha
 
 - The stairs up to the maintenance route and the ramp back down have ribs, beams and light strips like the rooms they join, and a lamp each (#223). The strips climb with the slope.

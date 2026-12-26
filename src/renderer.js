@@ -1,4 +1,4 @@
-import {createMaterials, workerProducer} from './refine.js';
+import {createMaterials, workerProducer} from './core/refine.js';
 import {boltRadius} from './bolt.js';
 import {loadIsland} from './island.js';
 import {createReflections} from './reflections.js';

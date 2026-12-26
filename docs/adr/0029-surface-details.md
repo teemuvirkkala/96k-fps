@@ -4,7 +4,7 @@
 
 ## Decision
 
-Keep shallow seams and dots in the [material programs](../../src/materials.rs)
+Keep shallow seams and dots in the [material programs](../../src/core/materials.rs)
 with DOTS and [wall relief](0021-wall-relief.md) feeding NORMAL. Only a
 change in silhouette needs a mesh. A Clamps leaf in the existing prefab
 graph generates boxes on the host. It shares the typed length and material
