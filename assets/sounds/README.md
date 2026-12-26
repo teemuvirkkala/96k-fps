@@ -1,7 +1,7 @@
 # Sound effects
 
 [cues.json](cues.json) holds every sound effect, with `version` 1. The [music](../music/README.md) is apart. The build checks
-the numbers and [src/core/synth.rs](../../src/core/synth.rs) makes the samples from them at the first touch or
+the numbers and [synth.rs](../../src/modules/audio/synth.rs) makes the samples from them at the first touch or
 click ([ADR-0101](../../docs/adr/0101-struck-sounds.md)). Edit the file and run `npm run build`.
 `npm run fit -- sound crash --target clank.wav` [searches for numbers](../../docs/recipe-fitting.md)
 that match a target sound.
@@ -38,7 +38,7 @@ The layers add up. Then `drive`, the echo and `gain` work on the whole cue, in t
 - Any layer can start later, with `at` in whole milliseconds.
 
 To make a sound heavier, give the `thump` more `gain` or a lower `to`. For a sharper one, give a short
-`noise` more `gain`. For a smaller room, lower `echo` and `tail`. [src/sound-cues.js](../../src/sound-cues.js)
+`noise` more `gain`. For a smaller room, lower `echo` and `tail`. [cues.js](../../src/modules/audio/cues.js)
 has the limits, and the build names the cue and the field of a mistake.
 
 ## Order

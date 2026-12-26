@@ -1,8 +1,8 @@
 // Values shared by Rust, JavaScript, GLSL and the tests. tools/layout.mjs reads
 // these literals; keep each definition on one line.
 //
-// The core's come first, up to the line "// The game's." (ADR-0109).
-// test/boundary.test.mjs compiles src/core/ with those alone.
+// The core's come first, then the audio module's and the game's, each after a line
+// that says so (ADR-0111). test/boundary.test.mjs compiles src/core/ with its own alone.
 
 // Memory layout. The slots of a frame and the pointers left out here are the game's.
 pub const FRAME_LEN: usize = 50;
@@ -50,6 +50,7 @@ pub const CONTACT_H: usize = 512;
 // The camera's focal length over half the screen's short edge.
 pub const FOCAL: f32 = 1.43;
 
+// The audio module's.
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
 
 // The game's.

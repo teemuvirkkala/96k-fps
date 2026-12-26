@@ -1,6 +1,6 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
-//   src/lib.rs + src/core/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
+//   src/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
 //   src/core/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
@@ -21,9 +21,6 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
-import {compileWeapons, glassAxis} from './compile-weapons.mjs';
-import {finishConstants} from './weapon-finishes.mjs';
-import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, CORE_BUDGET, packerNotice} from './budget.mjs';
@@ -62,8 +59,13 @@ mkdirSync(at(output), {recursive: true});
 const target = core ? ['--example', 'core_page'] : diagnostics ? ['--features', process.argv.includes('--large') ? 'large-maps' : 'diagnostics'] : [];
 
 // Fail at the authoring path before compiling Rust. Cargo owns OUT_DIR.
-const weaponFiles = compileWeapons();
-const gun = {GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()};
+// The core page has no weapons, and so not even their files or the cues they name.
+async function weapons() {
+  const [{compileWeapons, glassAxis}, {finishConstants}, {catalog, resolveModes}] =
+      await Promise.all([import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('../src/weapon-catalog.js')]);
+  return {weaponFiles: compileWeapons(), gun: {GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()}};
+}
+const {weaponFiles, gun} = core ? {weaponFiles: {}, gun: {}} : await weapons();
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
 const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...target, '--target-dir', at(work)], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
@@ -173,9 +175,11 @@ const options = {
   target: 'es2022',
   define: {
     BUNDLED: 'true',
-    RECOIL_TRACKS: weaponFiles['tracks.json'],
-    WEAPON_ANCHORS: weaponFiles['anchors.json'],
-    WEAPON_ROWS: weaponFiles['weapons.json'],
+    ...!core && {
+      RECOIL_TRACKS: weaponFiles['tracks.json'],
+      WEAPON_ANCHORS: weaponFiles['anchors.json'],
+      WEAPON_ROWS: weaponFiles['weapons.json'],
+    },
     ISLAND: String(island),
     EXIT_X: String(exit[0]),
     EXIT_Z: String(-exit[1]),

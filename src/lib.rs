@@ -61,7 +61,7 @@ mod simd;
 mod state;
 #[path = "core/structure.rs"]
 mod structure;
-#[path = "core/synth.rs"]
+#[path = "modules/audio/synth.rs"]
 mod synth;
 mod world;
 #[cfg(any(test, feature = "preview-api"))]

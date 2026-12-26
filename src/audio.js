@@ -1,4 +1,4 @@
-import {createVoices} from './core/voices.js';
+import {createVoices} from './modules/audio/voices.js';
 /* global MUSIC_RATE, MUSIC_STEP, MUSIC_STEPS, EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD */
 // When the game's sounds play: the charge, the lift, the breathing and the music.
 export function createAudio(e) {
