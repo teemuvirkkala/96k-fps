@@ -9,6 +9,7 @@ import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {OPERATIONS} from './changes.mjs';
+import {PARTS} from './compare-builds.mjs';
 import {SECTIONS} from './maps.mjs';
 import {LAYERS, listOperators} from './operators.mjs';
 import {CHANNELS, STATES, VIEWS} from './picture.mjs';
@@ -215,28 +216,18 @@ const TOOLS = {
       ].join('\n')).join('\n'))];
     },
   },
-  compare_level: {
-    description: 'Builds the working tree and a git revision apart, and returns what differs in the level: triangles, texture mapping, solids, supports, entities, lights, ' +
-      'bounce light, contact map, budget and page size. Use it after a refactor or a map edit to see that only the intended things moved. ' +
-      'Takes about half a minute, less for a revision it has seen. Changes no file, index or branch.',
+  compare_builds: {
+    description: 'Builds the working tree and a git revision apart, each with its own tools, and names what differs in everything generated: materials, plants, enemies, sounds, music, ' +
+      'the island, the level by room, weapons, the recipes\' compiled files and the page\'s bytes, with the size table for a pull request. It says so if nothing does. ' +
+      'Use it after a refactor or an edit to see that only the intended things changed. Code and shaders are not compared. ' +
+      'Takes about half a minute, less for a revision it has seen. Changes no file, index or branch. A reply stays under 10 KB and says what it left out.',
     properties: {
       revision: {type: 'string', description: 'A commit, branch or tag. Where the branch left main, as last fetched, if not given'},
+      parts: {type: 'array', items: {type: 'string', enum: PARTS}, description: 'Compare only these, with longer lists. Without it, every part that differs gets a few lines'},
     },
     async run(args) {
-      const {compareLevel} = await import('./compare-level.mjs');
-      return [text(await compareLevel(args))];
-    },
-  },
-  compare_weapons: {
-    description: 'Builds the working tree and a git revision apart, each with its own compiler, and returns what differs in the weapons: the vertices and triangles that each draws, ' +
-      'the rows added, removed and changed, the recipe\'s size and the old and new values that tests record. Use it after a change to assets/weapons, before the tests. ' +
-      'Takes about half a minute, less for a revision that it or compare_level has seen. Changes no file, index or branch.',
-    properties: {
-      revision: {type: 'string', description: 'A commit, branch or tag. Where the branch left main, as last fetched, if not given'},
-    },
-    async run(args) {
-      const {compareWeapons} = await import('./compare-weapons.mjs');
-      return [text(await compareWeapons(args))];
+      const {compareBuilds} = await import('./compare-builds.mjs');
+      return [text(await compareBuilds(args))];
     },
   },
 };
@@ -301,7 +292,7 @@ class RpcError extends Error {
 const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own. They change no source file.
 - Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
-- After an edit or a refactor, to see what differs from main or another revision: compare_level for the level and the page size, compare_weapons for the weapons. They do not name changes to materials, plants or sounds.
+- After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
 The first call that builds can take a minute in a fresh container.`;
 
 const METHODS = {

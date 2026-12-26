@@ -1,21 +1,23 @@
 // Builds the working tree and a git revision apart and reads what each gives, for
-// tools/compare-level.mjs and tools/compare-weapons.mjs. See docs/wasm-preview.md.
+// tools/compare-builds.mjs. See docs/wasm-preview.md.
 //
 // Both sides are checked out into folders of their own under target/, the
 // working tree as `git add -A` would commit it, and built there by their own
 // tools/build.mjs. The working tree, the index and the branch stay as they are.
 // What a build gives is kept under the hash of its git tree, so a commit and a
-// clean working tree share it, and so do the comparisons.
+// clean working tree share it. tools/read-content.mjs reads all but the level
+// and the weapons.
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
-import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {deserialize, serialize} from 'node:v8';
 import {cargoError} from './cached-wasm.mjs';
 
-const FILE = fileURLToPath(import.meta.url), ROOT = resolve(FILE, '../..');
+const FILE = fileURLToPath(import.meta.url), CONTENT = resolve(FILE, '../read-content.mjs'), ROOT = resolve(FILE, '../..');
+const KEPT = 8; // results, of about 40 MB each
 const run = promisify(execFile);
 
 // ------------------------------------------------- two revisions, checked out
@@ -92,7 +94,10 @@ async function build(dir) {
   if (collision) await run('cargo', ['rustc', '--release', '--locked', '--quiet', '--target-dir', join(dir, 'target'), '--', '--cfg', 'feature="level-data"'], options);
   // One that cannot be read leaves the other, and only its own comparison fails.
   const attempt = async read => read().then(value => ({value}), error => ({error: error.message}));
-  return {level: await attempt(async () => readLevel(dir, collision)), weapons: await attempt(() => readWeapons(dir))};
+  const file = join(dir, 'content.kept');
+  const [, level, weapons] = await Promise.all([run('node', [CONTENT, dir, outputs(dir), file], {cwd: ROOT, env: ENV, maxBuffer: 1 << 26}),
+    attempt(async () => readLevel(dir, collision)), attempt(() => readWeapons(dir))]);
+  return {level, weapons, ...deserialize(readFileSync(file))};
 }
 
 // The build script's output folder.
@@ -172,10 +177,11 @@ function readLights(data) {
 // - items by row: {name, at, fields, around}. `around` holds what the place
 //   alone decides, so an item that moves may change it
 // - grids: values at the points where three axes meet
+// - rooms: their low and high corners
 // What a revision does not have is undefined.
 function readLevel(dir, collision) {
   const out = outputs(dir), read = file => readFileSync(join(out, file), 'utf8'), rooms = read('rooms.rs');
-  const constant = name => {
+  const listing = read('level.txt'), constant = name => {
     const found = new RegExp(`\\bconst ${name}: [^=]+ = `).exec(rooms);
     return found ? readDebug(rooms.slice(found.index + found[0].length)) : undefined;
   };
@@ -203,7 +209,7 @@ function readLevel(dir, collision) {
     // The walkers come last.
     ...enemies.map(({at, room, recipe, ...fields}, i) => {
       const walker = walkers[i - enemies.length + walkers.length];
-      return {name: 'enemy', at: cm(at), fields: {...fields, ...recipe, ...walker && kinds[walker.kind][1]}, around: {room: cm(room), route: walker?.route.map(cm)}};
+      return {name: 'enemy', at: cm(at), recipe: Object.keys(recipe), fields: {...fields, ...recipe, ...walker && kinds[walker.kind][1]}, around: {room: cm(room), route: walker?.route.map(cm)}};
     }),
   ];
   const start = constant('SPAWN');
@@ -218,9 +224,13 @@ function readLevel(dir, collision) {
   const probes = memory(Float32Array, 'PTR_PROBES', px * py * pz * 12);
   return {
     page: readFileSync(join(dir, 'dist/index.html')).length,
-    budget: Object.fromEntries([.../^Budget \{ (.*) \}$/m.exec(read('level.txt'))[1].matchAll(/(\w+): (\d+)/g)].map(([, name, n]) => [name, +n])),
+    budget: Object.fromEntries([.../^Budget \{ (.*) \}$/m.exec(listing)[1].matchAll(/(\w+): (\d+)/g)].map(([, name, n]) => [name, +n])),
     triangles: memory(Float32Array, 'PTR_VERTICES', vertices * 9),
     items,
+    rooms: [...listing.matchAll(/^ROOM +\d+ +id=(\S+) .*?at=\(([^)]+)\).*? size=\(([^)]+)\)/gm)].map(([, id, at, size]) => {
+      const [[x, y, z], [w, l, h]] = [at, size].map(text => text.split(',').map(Number));
+      return {id, low: [x - w / 2, y - l / 2, z], high: [x + w / 2, y + l / 2, z + h]};
+    }),
     grids: {
       // Three texels of four floats per probe, one for each colour.
       'bounce light in the baked room': {size: [px, pz, py], axes: at && [axis(px, at[0], step[0]), axis(pz, -at[2], -step[2]), axis(py, at[1], step[1])],
@@ -282,9 +292,27 @@ async function readWeapons(dir) {
 
 // ----------------------------------------------------------------------------
 
-// Builds what is not kept yet and returns both sides, the revision first: {name}
-// with the `part` that the comparison is about, 'level' or 'weapons'.
-export async function buildBoth(revision, part) {
+// What was kept, if it still is, and marks it as used.
+function readKept(file) {
+  try {
+    const result = deserialize(readFileSync(file)), now = new Date();
+    utimesSync(file, now, now);
+    return result;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+// Drops all but the results used last. Another comparison may do so too.
+function tidy(folder) {
+  const files = readdirSync(folder).filter(name => name.endsWith('.kept')).map(name => join(folder, name))
+    .flatMap(file => { const found = statSync(file, {throwIfNoEntry: false}); return found ? [{file, used: found.mtimeMs}] : []; });
+  for (const {file} of files.sort((a, b) => b.used - a.used).slice(KEPT)) rmSync(file, {force: true});
+}
+
+// Builds what is not kept yet and returns both sides, the revision first: {name, parts},
+// with the {value} of each part by name, or the {error} that kept it from being read.
+export async function buildBoth(revision) {
   const commit = await findCommit(revision), kept = join(ROOT, 'target/compare');
   mkdirSync(kept, {recursive: true});
   const folder = mkdtempSync(join(kept, 'build-'));
@@ -292,12 +320,13 @@ export async function buildBoth(revision, part) {
     const sides = [{name: await git(['rev-parse', '--short', commit]), tree: await git(['rev-parse', commit + '^{tree}'])},
       {name: 'the working tree', ...await snapshot(folder)}];
     // A result also depends on how this file reads a build.
-    const reader = createHash('sha256').update(readFileSync(FILE)).update(process.versions.v8).digest('hex').slice(0, 8);
+    const reader = createHash('sha256').update(readFileSync(FILE)).update(readFileSync(CONTENT)).update(process.versions.v8).digest('hex').slice(0, 8);
     const results = new Map(), missing = [], failed = [];
     for (const side of sides) {
       side.file = join(kept, `${side.tree}-${reader}.kept`);
-      if (existsSync(side.file)) results.set(side.tree, deserialize(readFileSync(side.file)));
-      else if (!missing.some(({tree}) => tree === side.tree)) missing.push(side);
+      if (results.has(side.tree) || missing.some(({tree}) => tree === side.tree)) continue;
+      const result = readKept(side.file);
+      result ? results.set(side.tree, result) : missing.push(side);
     }
     const attempt = (side, work) => work().catch(error => { failed.push(`${side.name} does not build:\n${reason(error)}`); });
     for (const [i, side] of missing.entries()) {
@@ -313,15 +342,11 @@ export async function buildBoth(revision, part) {
       writeFileSync(draft, serialize(result));
       renameSync(draft, side.file);
     })));
-    const read = sides.map(({name, tree}) => {
-      const {value, error} = results.get(tree)?.[part] ?? {};
-      if (error) failed.push(`${name} builds, but this tool cannot read its ${part}: ${error}`);
-      return {name, [part]: value};
-    });
     // A cloud clone may hold a main from long ago, and nothing here fetches.
     if (failed.length && revision === undefined) failed.push(`${sides[0].name} is where the branch left main as last fetched here: try git fetch origin main if that is too old`);
     if (failed.length) throw new Error(failed.join('\n\n'));
-    return read;
+    tidy(kept);
+    return sides.map(({name, tree}) => ({name, parts: results.get(tree)}));
   } finally {
     rmSync(folder, {recursive: true, force: true});
   }

@@ -1,17 +1,10 @@
-// What a change does to the level, against any git revision (#264). See docs/wasm-preview.md.
-//
-//   npm run compare-level                      against where the branch left main
-//   npm run compare-level -- <revision>        against a commit, branch or tag
-//   npm run compare-level -- <revision> --all  every line of long lists
-//
-// tools/two-builds.mjs builds both sides and reads their levels.
+// What differs between two levels (#264), as tools/two-builds.mjs reads them, for
+// tools/compare-builds.mjs. See docs/development.md#compare-with-a-revision.
 //
 // Places are centimetres as in assets/maps: X and Y horizontal, Z up.
-import {resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
 import {layout} from './capture.mjs';
 import {LAYERS} from './operators.mjs';
-import {buildBoth, round} from './two-builds.mjs';
+import {round} from './two-builds.mjs';
 
 // ----------------------------------------------------------------- comparison
 
@@ -170,16 +163,18 @@ export const number = v => v.toLocaleString('en-US', {maximumFractionDigits: 2})
 export const counted = (n, noun) => `${number(n)} ${noun}${n === 1 ? '' : 's'}`;
 export const listed = names => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
 const point = at => `(${at.join(', ')})`;
-const area = bounds => bounds.map(([lo, hi], k) => `${'xyz'[k]} ${[...new Set([lo, hi].map(v => +v.toFixed(1) + 0))].join('..')}`).join(', ');
+export const area = bounds => bounds.map(([lo, hi], k) => `${'xyz'[k]} ${[...new Set([lo, hi].map(v => +v.toFixed(1) + 0))].join('..')}`).join(', ');
 const shift = by => by.flatMap((v, k) => v ? [`${'xyz'[k]} ${v > 0 ? '+' : ''}${v}`] : []).join(', ') + ' cm';
 export const step = (from, to) => `${number(from)} → ${number(to)} (${to > from ? '+' : ''}${number(to - from)})`;
 const shown = value => value === undefined ? 'none' : typeof value === 'string' ? value : JSON.stringify(value);
 const named = ({name, at, fields}) => `${name === 'solid' || name === 'support' ? fields.size.join('×') + ' ' : ''}${name} at ${point(at)}`;
 const byLayer = triangles => Object.entries(Object.groupBy(triangles, t => t.layer)).sort((a, b) => b[1].length - a[1].length)
   .map(([layer, list]) => `${number(list.length)} ${MESH_LAYERS[layer] ?? 'layer ' + layer}`).join(', ');
+// A list of lines below their head, and what to do for those beyond `limit`.
+export const cut = (lines, limit, more) => [...lines.slice(0, limit).map(line => '  ' + line), ...lines.length > limit ? [`  and ${counted(lines.length - limit, 'line')} more${more}`] : []];
 const grouped = (list, key) => Object.values(Object.groupBy(list, key));
 
-function meshRow({moved, changed, removed, added}, names) {
+export function meshRow({moved, changed, removed, added}, names) {
   const lines = [], heads = [], sum = list => list.reduce((n, piece) => n + piece.length, 0);
   const place = triangles => `${byLayer(triangles)}: ${area(boundsOf(triangles))}`;
   const longest = lists => lists.toSorted((a, b) => b.length - a.length);
@@ -221,27 +216,56 @@ function gridRow({resized, points, shared, count, most, at, scale, bounds}, cont
   return lines.length && {head: `${number(count)} of ${number(shared)} ${contact ? 'texels' : 'probes'} differ`, lines};
 }
 
+// What the first line of a reply calls the places where something differs: the
+// rooms, or the level for what is in none. What an enemy's own recipe says has no
+// place, and neither has light.
+function placesOf(old, now, mesh, items) {
+  const found = new Set();
+  const add = ({rooms = []}, at) => {
+    const far = rooms.map(({id, low, high}) => ({id, by: Math.hypot(...at.map((v, k) => Math.max(low[k] - v, v - high[k], 0)))})).sort((a, b) => a.by - b.by);
+    // What is set into a wall counts as the room's.
+    found.add(far[0]?.by < 30 ? `room ${far[0].id}` : 'level');
+  };
+  const all = (side, triangles) => triangles.forEach(t => add(side, middle(t)));
+  mesh.moved.forEach(({from, to}) => { all(old, from.triangles); all(now, to.triangles); });
+  all(now, mesh.changed);
+  mesh.removed.forEach(piece => all(old, piece));
+  mesh.added.forEach(piece => all(now, piece));
+  for (const {moved, changed, removed, added} of items) {
+    moved.forEach(({item, by}) => { add(old, item.at); add(now, item.at.map((v, k) => v + by[k])); });
+    changed.filter(({item, fields}) => fields.some(({name}) => !item.recipe?.includes(name))).forEach(({item}) => add(now, item.at));
+    removed.forEach(item => add(old, item.at));
+    added.forEach(item => add(now, item.at));
+  }
+  return [...found];
+}
+
 // names: what the text calls the two levels. limit: lines per row, before `more`
-// says where the others are.
+// says where the others are. Returns what tools/compare-content.mjs does.
 export function reportLevels(old, now, names, {limit = Infinity, more = ''} = {}) {
-  const rows = [['mesh', meshRow(compareTriangles(old, now), names)]], left = [];
-  for (const [name, items] of Object.entries(now.items))
-    old.items[name] ? rows.push([name, itemsRow(compareItems(old.items[name], items), names)]) : left.push(name);
+  const mesh = compareTriangles(old, now), rows = [['mesh', meshRow(mesh, names)]], left = [], differences = [];
+  for (const [name, items] of Object.entries(now.items)) {
+    if (!old.items[name]) {
+      left.push(name);
+      continue;
+    }
+    const found = compareItems(old.items[name], items);
+    differences.push(found);
+    rows.push([name, itemsRow(found, names)]);
+  }
   for (const [name, grid] of Object.entries(now.grids)) {
     const result = old.grids[name] && compareGrid(old.grids[name], grid);
     result ? rows.push([name, gridRow(result, name === 'contact map')]) : left.push(name);
   }
+  const budget = Object.entries(now.budget).filter(([name, n]) => old.budget[name] !== n).map(([name, n]) => `budget: ${name} ${step(old.budget[name] ?? 0, n)}`);
   const sizes = [
-    ...Object.entries(now.budget).filter(([name, n]) => old.budget[name] !== n).map(([name, n]) => `budget: ${name} ${step(old.budget[name] ?? 0, n)}`),
+    ...budget,
     ...old.page === now.page ? [] : [`page: ${step(old.page, now.page)} bytes`],
   ];
   const lines = [], changed = rows.filter(([, row]) => row);
   if (changed.length) {
     lines.push(`level: changed since ${names[0]}, places in cm as in assets/maps`);
-    for (const [name, row] of changed) {
-      const extra = row.lines.length - limit;
-      lines.push(`${name}: ${row.head}`, ...row.lines.slice(0, limit).map(line => '  ' + line), ...extra > 0 ? [`  and ${counted(extra, 'line')} more${more}`] : []);
-    }
+    for (const [name, row] of changed) lines.push(`${name}: ${row.head}`, ...cut(row.lines, limit, more));
     const kept = rows.filter(([, row]) => !row).map(([name]) => name);
     if (old.page === now.page) kept.push('page size');
     if (kept.length) lines.push(`same: ${listed(kept)}`);
@@ -252,25 +276,8 @@ export function reportLevels(old, now, names, {limit = Infinity, more = ''} = {}
     lines.push(`level: same ${listed([...kept, ...compared(Object.keys(now.grids)) ? ['probes'] : []])} as ${names[0]}`);
   }
   if (left.length) lines.push(`left out, since ${names[0]} does not give them: ${listed(left)}`);
-  return [...lines, ...sizes].join('\n');
-}
-
-// ----------------------------------------------------------------------------
-
-// Compares the working tree with a revision and returns the report. all: without
-// a limit on its length.
-export async function compareLevel({revision, all = false} = {}) {
-  const [old, now] = await buildBoth(revision, 'level');
-  return reportLevels(old.level, now.level, [old.name, now.name], all ? {} : {limit: 8, more: `: npm run compare-level -- ${old.name} --all`});
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2), all = args.includes('--all'), names = args.filter(arg => arg !== '--all');
-  try {
-    if (names.length > 1 || names[0]?.startsWith('-')) throw new Error('Usage: npm run compare-level -- [revision] [--all]');
-    console.log(await compareLevel({revision: names[0], all}));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
+  const places = placesOf(old, now, mesh, differences), light = changed.length > 0 && changed.every(([name]) => name.startsWith('bounce light'));
+  const differs = changed.length + budget.length > 0, recipe = !places.length && differences.some(({changed}) => changed.length);
+  return {changed: differs, left, text: [...lines, ...sizes].join('\n'),
+    names: places.length || !differs || recipe ? places : [light ? 'bounce light' : 'level']};
 }

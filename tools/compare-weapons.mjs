@@ -1,16 +1,7 @@
-// What a change does to the weapons, against any git revision (#300). See docs/wasm-preview.md.
-//
-//   npm run compare-weapons                      against where the branch left main
-//   npm run compare-weapons -- <revision>        against a commit, branch or tag
-//   npm run compare-weapons -- <revision> --all  every line of long lists
-//
-// tools/two-builds.mjs builds both sides, each with its own compiler.
-import {existsSync, readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+// What differs between two sides' weapons (#300), as tools/two-builds.mjs reads
+// them, for tools/compare-builds.mjs. See docs/development.md#compare-with-a-revision.
 import {pathOf} from './changes.mjs';
-import {counted, listed, matchTriangles, number, step} from './compare-level.mjs';
-import {buildBoth} from './two-builds.mjs';
+import {cut, listed, matchTriangles, number, step} from './compare-level.mjs';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const shown = (value, most = 60) => {
@@ -46,7 +37,7 @@ function rowLists({catalog, assemblies, finishes, ...modes}) {
 }
 
 // The values that differ between two rows or documents, by their path from there.
-function fields(from, to, path = '') {
+export function fields(from, to, path = '') {
   if (same(from, to)) return [];
   const open = [from, to].every(value => value !== null && typeof value === 'object') && Array.isArray(from) === Array.isArray(to);
   if (!open) return [{path, from, to}];
@@ -85,7 +76,7 @@ export function compareRows(old, now) {
 }
 
 const FIELDS = 4; // of one row, before the line says how many more
-const differing = list => list.slice(0, FIELDS).map(({path, from, to}) => `${path} ${shown(from)} → ${shown(to)}`).join(', ') +
+export const differing = list => list.slice(0, FIELDS).map(({path, from, to}) => `${path} ${shown(from)} → ${shown(to)}`).join(', ') +
   (list.length > FIELDS ? ` and ${number(list.length - FIELDS)} more` : '');
 
 // Rows were arrays before #292. Against such a revision only the meshes say what differs.
@@ -109,13 +100,10 @@ const withoutRows = documents => Object.fromEntries(Object.entries(documents).ma
   [id, id === 'assemblies' ? {...rest, assemblies: undefined} : rest]));
 
 // names: what the text calls the two sides. test(file): the text of a test now.
-// limit, more: as for reportLevels().
+// limit, more, and what it returns: as for reportLevels().
 export function reportWeapons(old, now, names, {test = () => {}, limit = Infinity, more = ''} = {}) {
   const lines = [], kept = [], left = [], unknown = [];
-  const list = (head, rows) => {
-    const extra = rows.length - limit;
-    lines.push(head, ...rows.slice(0, limit).map(row => '  ' + row), ...extra > 0 ? [`  and ${counted(extra, 'line')} more${more}`] : []);
-  };
+  const list = (head, rows) => lines.push(head, ...cut(rows, limit, more));
   const [before, after] = [old, now].map(({meshes}) => meshes), changedMeshes = [];
   for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
     if (!before[id] || !after[id]) {
@@ -156,29 +144,10 @@ export function reportWeapons(old, now, names, {test = () => {}, limit = Infinit
 
   const note = [...left.map(what => `not compared: ${what}`),
     ...unknown.length ? [`left out, since ${names[0]} does not give them: the values in ${listed(unknown)}`] : []];
-  if (!lines.length) return [`weapons: same ${listed(kept)} as ${names[0]}`, ...note].join('\n');
-  return [`weapons: changed since ${names[0]}`, ...lines, ...kept.length ? [`same: ${listed(kept)}`] : [], ...note].join('\n');
-}
-
-// Compares the working tree with a revision and returns the report. all: without
-// a limit on its length.
-export async function compareWeapons({revision, all = false} = {}) {
-  const [old, now] = await buildBoth(revision, 'weapons');
-  const test = file => {
-    const path = fileURLToPath(new URL('../' + file, import.meta.url));
-    return existsSync(path) ? readFileSync(path, 'utf8') : undefined;
-  };
-  return reportWeapons(old.weapons, now.weapons, [old.name, now.name],
-    {test, ...all ? {} : {limit: 8, more: `: npm run compare-weapons -- ${old.name} --all`}});
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2), all = args.includes('--all'), names = args.filter(arg => arg !== '--all');
-  try {
-    if (names.length > 1 || names[0]?.startsWith('-')) throw new Error('Usage: npm run compare-weapons -- [revision] [--all]');
-    console.log(await compareWeapons({revision: names[0], all}));
-  } catch (error) {
-    console.error(error.message);
-    process.exitCode = 1;
-  }
+  // Those with another mesh, and those whose own files differ. What they share has the file's name.
+  const weapons = new Set([...changedMeshes.map(line => line.split(':')[0]), ...others.map(({path}) => path.split('/')[1])]);
+  const text = lines.length ? [`weapons: changed since ${names[0]}`, ...lines, ...kept.length ? [`same: ${listed(kept)}`] : [], ...note] :
+    [`weapons: same ${listed(kept)} as ${names[0]}`, ...note];
+  return {changed: lines.length > 0, left: [...left, ...unknown], text: text.join('\n'),
+    names: lines.length && !weapons.size ? ['weapons'] : [...weapons].map(id => `weapon ${id}`)};
 }
