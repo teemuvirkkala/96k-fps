@@ -16,7 +16,7 @@ const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
 const raw = inflateRawSync(html.subarray(html.length - packed));
 const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
 const js = raw.subarray(3, 3 + jsLength).toString();
-// The page's JS and its worker need the short export names, src/refine.js the readable ones.
+// The page's JS and its worker need the short export names, src/core/refine.js the readable ones.
 const pageModule = new WebAssembly.Module(raw.subarray(3 + jsLength));
 const module = new WebAssembly.Module(readable(raw.subarray(3 + jsLength)));
 const newGame = starter(module);

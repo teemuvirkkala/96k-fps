@@ -1,4 +1,5 @@
 use super::*;
+use crate::movement::tests::FIXTURES;
 
 fn walkable(s: &Support) -> bool {
     let a = s[6] as usize;
@@ -11,7 +12,7 @@ fn level_surfaces_respect_the_limits() {
     s.rebuild();
     let c = &s.collision;
     assert!(c.support[..c.nsupport].iter().all(walkable));
-    assert!(tests::FIXTURES.iter().all(walkable));
+    assert!(FIXTURES.iter().all(walkable));
     // The first rooms play as before: over their decks no box is low enough
     // to step onto, and lintels stay above the body. The
     // map's decks, stairs and stacked cargo are checked on foot by the map

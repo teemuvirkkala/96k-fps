@@ -1,4 +1,7 @@
-use crate::*;
+use super::math::{ab, cs, flo, fra, lerp, mn, rnd, rnd_at, rnd_row, smooth, sn, sqr, wrap, PI};
+#[cfg(test)]
+use super::math::sat;
+use super::simd;
 
 // Map side in texels: 512 by default, 1024 when the player asks for sharper
 // maps. The large-maps diagnostics build defaults to 1024.
@@ -469,7 +472,7 @@ impl Materials {
     // comes first at this side computes the NOISE planes, the others copy them.
     pub(super) fn single(&mut self, m: usize) {
         self.memo_on = m >= 8 || m == 1;
-        self.run(m, crate::material_program(m));
+        self.run(m, material_program(m));
         self.memo_on = false;
     }
 

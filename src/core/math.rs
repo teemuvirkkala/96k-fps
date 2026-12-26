@@ -1,6 +1,11 @@
-use crate::*;
+// core has no stable floor or sqrt for f32. LLVM turns these libm calls into
+// the f32.floor and f32.sqrt instructions, so the module still imports nothing.
+unsafe extern "C" {
+    pub(super) safe fn floorf(x: f32) -> f32;
+    pub(super) safe fn sqrtf(x: f32) -> f32;
+}
 
-// ---------------------------------------------------------------- maths
+pub(super) type Vec3 = [f32; 3];
 
 pub(super) const PI: f32 = 3.14159265;
 pub(super) fn flo(x: f32) -> f32 {
@@ -19,6 +24,10 @@ pub(super) fn sqr(x: f32) -> f32 {
 #[inline(never)]
 pub(super) fn mn(a: f32, b: f32) -> f32 {
     if a < b { a } else { b }
+}
+#[inline(never)]
+pub(super) fn mx(a: f32, b: f32) -> f32 {
+    if a > b { a } else { b }
 }
 #[inline(never)]
 pub(super) fn sat(x: f32) -> f32 {

@@ -95,8 +95,24 @@ It is there to measure. It shows what that core costs alone, and has a budget of
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It is the same source
 with parts switched off: the Cargo feature `game` in Rust and the define `FULL` in JS, which the
-compilers fold away. The code itself is not split yet. `src/lib.rs` still does the work of both in
-the same functions, and the core still names the game behind those switches.
+compilers fold away.
+
+### The boundary
+
+The game may use the core, and **the core never names the game**
+([ADR-0109](../adr/0109-core-boundary.md)). `src/core/` holds what is on the core's side:
+
+- maths, the clock, movement and collision
+- structural records with their packing and seeded copies
+- lights, their coverage and packing
+- the material generator and encoder, and the page's larger maps
+
+`test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
+does not pass.
+
+The split is not finished. Geometry, baked light, rays, the renderer, the shaders and the sound synth
+belong to the core too, but still share files or state with the game. They move once `State` and the
+functions in `src/lib.rs` that do the work of both are split.
 
 ## Answer: how big a game?
 
@@ -169,7 +185,7 @@ and through the browser input handlers, and compares the results at matching tim
 Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
 solids and sloped support surfaces with a step limit, headroom checks and falling
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
-`src/movement.rs` holds the one conversion between the two.
+`src/core/movement.rs` holds the one conversion between the two.
 
 Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
 An enemy's line of sight tests the solids and supports instead
@@ -205,11 +221,11 @@ and weapons, leaks and obstructions with each connection closed, and declared
 independent routes ([ADR-0048](../adr/0048-map-validation.md)).
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
-`src/structure.rs` turns each record into render boxes, solids, walkable
+`src/core/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
 budgets with it. The page stores the records as a stream of short numbers, each place
 as the step from the one before, and Wasm unpacks them one at a time
-(`src/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
+(`src/core/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
 rooms, from the starting corridor to the first bay, and the freight terminal
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
 grid and contact map lie, so neither Rust nor GLSL holds a room's place

@@ -1,5 +1,6 @@
 use super::*;
-use crate::materials::tests::fresh;
+use crate::materials::{tests::fresh, *};
+use crate::math::rnd;
 
 const LAYERS: [usize; 9] = [0, 1, 2, 3, 4, 5, 7, 8, 9];
 

@@ -1,9 +1,5 @@
 use crate::*;
 
-#[inline(never)]
-pub(super) fn mx(a: f32, b: f32) -> f32 {
-    if a > b { a } else { b }
-}
 pub(super) const FIT: i32 = structure::FIT as i32;
 pub(super) const SOLID: i32 = structure::SOLID as i32;
 pub(super) const REST: i32 = structure::REST as i32;
@@ -51,7 +47,7 @@ impl State {
         self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
     }
 
-    // Expand the level's records (src/structure.rs). The host lists objects
+    // Expand the level's records (src/core/structure.rs). The host lists objects
     // before the shells, so depth testing skips hidden fragments.
     // Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map
     // when its bytes were baked again (ADR-0068).
@@ -163,7 +159,7 @@ impl State {
 }
 
 // Records in gameplay centimetres become render boxes in metres through the
-// one conversion in src/movement.rs: gameplay (x, y, z) is render (x, z, -y).
+// one conversion in src/core/movement.rs: gameplay (x, y, z) is render (x, z, -y).
 impl structure::Sink for State {
     // Host tests expand room graphs with every kind.
     const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { PART_KINDS };

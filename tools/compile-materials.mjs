@@ -1,4 +1,4 @@
-// Compiles assets/materials into the programs that src/materials.rs runs:
+// Compiles assets/materials into the programs that src/core/materials.rs runs:
 //
 //   node tools/compile-materials.mjs <folder>    writes materials.bin there
 //

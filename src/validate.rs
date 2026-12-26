@@ -3,7 +3,7 @@
 // the graph, its doors and cargo to the same structural records the runtime
 // expands, collects their solids and supports, and searches a 10 cm grid of
 // feet positions with the player's own radius, body height and step limit
-// from src/limits.rs. Errors name the source field, the place and the reason.
+// from src/core/limits.rs. Errors name the source field, the place and the reason.
 //
 // Checks, in order:
 // 1. Landings, secret rooms and declared routes in the graph alone.
@@ -113,7 +113,7 @@ impl Validation {
 // ----- Geometry -----
 
 /// A walkable surface: footprint `lo..hi`, height from `z[0]` at the low edge
-/// of `axis` to `z[1]` at the high edge, level beyond (src/movement.rs).
+/// of `axis` to `z[1]` at the high edge, level beyond (src/core/movement.rs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Support {
     pub lo: [i32; 2],
@@ -182,7 +182,7 @@ impl Geometry {
     }
 
     /// Over the footprint at `p`: the highest support at or below `reach`
-    /// and the lowest underside above it, as `probe` in src/movement.rs.
+    /// and the lowest underside above it, as `probe` in src/core/movement.rs.
     pub fn probe(&self, p: [i32; 2], reach: i32) -> (i32, i32) {
         self.probe_in(p, reach, 0..self.solids.len() as u32, 0..self.supports.len() as u32)
     }

@@ -90,7 +90,7 @@ fn specialised_loops_match_reference() {
         for pass in 0..2 {
             for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
                 a.layer(m);
-                b.run_reference(m, crate::material_program(m));
+                b.run_reference(m, material_program(m));
                 assert!(outputs(&a, m) == outputs(&b, m), "layer {m} at {ts}, pass {pass}");
             }
             for m in 0..NMAT {
@@ -381,7 +381,7 @@ fn material_programs() {
     let mut bytes = MATERIALS;
     for layer in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
         let rest = scan(bytes).unwrap();
-        assert_eq!(crate::material_program(layer), &bytes[..bytes.len() - rest.len()]);
+        assert_eq!(material_program(layer), &bytes[..bytes.len() - rest.len()]);
         bytes = rest;
     }
     assert!(bytes.is_empty());

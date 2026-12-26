@@ -147,7 +147,7 @@ export function readDebug(text) {
 export const round = v => Math.round(v * 100) / 100 + 0;
 const cm = metres => metres.map(v => round(v * 100));
 
-// Lights as src/light_pack.rs packs them, or nothing for another version.
+// Lights as src/core/light_pack.rs packs them, or nothing for another version.
 function readLights(data) {
   const [version, hosts, count, breakable, colours, boxes, floors, doorways] = data;
   if (version !== 1) return;
@@ -191,7 +191,7 @@ function readLevel(dir, collision) {
     wasm.init();
     const rows = (supports, width) => Array.from({length: wasm.collision_count(supports)}, (_, i) =>
       new Float32Array(wasm.memory.buffer, wasm.collision_at(supports) + 4 * width * i, width).slice());
-    // src/movement.rs: the low corner and the high one.
+    // src/core/movement.rs: the low corner and the high one.
     items.solids = rows(0, 6).map(v => ({name: 'solid', at: cm([(v[0] + v[3]) / 2, (v[1] + v[4]) / 2, v[2]]), fields: {size: cm([0, 1, 2].map(k => v[k + 3] - v[k]))}}));
     // Low x and y, high x and y, the heights at both ends and the axis they run along.
     items.supports = rows(1, 7).map(v => ({name: 'support', at: cm([(v[0] + v[2]) / 2, (v[1] + v[3]) / 2, Math.min(v[4], v[5])]),

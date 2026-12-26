@@ -11,13 +11,6 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-// core has no stable floor or sqrt for f32. LLVM turns these libm calls into
-// the f32.floor and f32.sqrt instructions, so the module still imports nothing.
-unsafe extern "C" {
-    safe fn floorf(x: f32) -> f32;
-    safe fn sqrtf(x: f32) -> f32;
-}
-
 mod audio;
 #[path = "core/clock.rs"]
 mod clock;
@@ -109,7 +102,7 @@ struct Mesh {
 }
 
 struct Collision {
-    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/movement.rs
+    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/core/movement.rs
     support: [Support; 9],  // walkable floors and slopes, and the island's ground
     nsupport: usize,
     feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
@@ -1165,6 +1158,9 @@ impl State {
     }
 }
 
+#[cfg(test)]
+#[path = "tests/movement_level.rs"]
+mod movement_level;
 #[cfg(test)]
 #[path = "../rooms.rs"]
 mod rooms;
