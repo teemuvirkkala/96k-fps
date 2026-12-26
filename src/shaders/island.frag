@@ -16,7 +16,7 @@ uniform vec4 E, Y;
 uniform float X;  // 1: write linear colour for bloom, as in room.frag. Or the texture to paint
 layout(location=0) out vec4 o;
 layout(location=1) out vec4 q;
-#include tone.glsl
+#include ../core/shaders/tone.glsl
 #include sun.glsl
 const vec3 sun = vec3(SUN_X, SUN_Y, SUN_Z);
 in mediump vec4 H;  // for plants, the air before them: its light, and how much passes

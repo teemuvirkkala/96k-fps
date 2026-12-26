@@ -1,7 +1,7 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
 //   src/lib.rs  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/shaders/*  --glsl-min.mjs-->  shaders
+//   src/core/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
@@ -128,11 +128,11 @@ execFileSync(at('node_modules/.bin/wasm-opt'), [
 const readableWasm = readFileSync(at(output + 'game.wasm'));
 const exported = exportNames(readableWasm);
 
-// 2. Shaders: insert #include files, fill in the constants, then minify (glsl-min.mjs, ADR-0065).
+// 2. Shaders: insert #slot and #include files, fill in the constants, then minify (glsl-min.mjs, ADR-0065).
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = fillShader(f, layout, shaderConstants)
+  const lines = fillShader(f, layout, shaderConstants, core)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

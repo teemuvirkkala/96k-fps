@@ -70,7 +70,7 @@ build, so run `npm run build` first.
 | `npm run test:view` | Checks `npm run view` around the damaged bay door: its lamps, its counts and that counting leaves the picture alone |
 | `npm run test:frame-bench` | Runs every step of the [frame test](#where-the-time-goes) briefly. Its times mean nothing here |
 | `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
-| `npm run test:precision` | Draws fixed views as written and with every `mediump` step rounded to 16 bits, and fails if they differ visibly. Run it after changing `room.frag`, `gun.frag` or `light.glsl` ([limits](#16-bit-arithmetic)). Builds its own page |
+| `npm run test:precision` | Draws fixed views as written and with every `mediump` step rounded to 16 bits, and fails if they differ visibly. Run it after changing `room.frag`, `gun.frag`, `light.glsl` or their slots ([limits](#16-bit-arithmetic)). Builds its own page |
 | `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
 | `npm run diagnostics`, `npm run filtering` | [Material diagnostics](material-diagnostics.md): fixed cameras, sampling and source maps |
 
@@ -229,7 +229,7 @@ change when one thing is off:
 ### 16-bit arithmetic
 
 Desktops and SwiftShader work out `mediump` in 32 bits, so `npm run shot` cannot show a value that
-needed them. `src/shaders/light.glsl` says which values do. `npm run test:precision` rewrites the
+needed them. `src/core/shaders/light.glsl` says which values do. `npm run test:precision` rewrites the
 shaders so that every `mediump` step is rounded (`tools/glsl-half.mjs`). It compares the pictures
 and saves them to `dist/shots/precision/`. Each run also draws one view with everything in 16 bits
 and fails if that passes.
@@ -410,6 +410,7 @@ src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/walk.js       movement, look, touch and pause controls of both pages
+src/core/shaders/      room, shadow and post shaders, and the lighting they share
 src/core/tests/        its Rust unit tests
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
@@ -458,7 +459,8 @@ src/bolt.js            looks of a shot: bolt size, recoil and spread
 src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display
 src/audio.js           Web Audio playback
-src/shaders/           vertex and fragment shaders, and the lighting they share
+src/shaders/           shaders of the gun, bolts and island
+src/shaders/slots/     what the game adds to the core's shaders, a file for each #slot in them
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
 bench/                 benchmark sources and recorded results; frame/ is the phone's frame test page

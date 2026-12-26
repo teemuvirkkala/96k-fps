@@ -5,15 +5,10 @@
 //     strips survive;
 //   1 blur: [1 4 6 4 1] / 16 along K.xy, edges clamped. The outer pairs are one
 //     filtered tap each, at 4 : 1 between their texels;
-//   2 to 2.5, by the grain's seed, composite: contact shade within the weapon (ADR-0063), scene T
-//     plus the glow B, then exposure, ACES and gamma once. K.xy is the
-//     contact radius in screen fractions. T's alpha is 0 on the world and the
-//     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
-//     The suit's broken shield ripples at the edge of the view (ADR-0089): R.xy
-//     is the side of the hit, right and up, and R.z the strength, negative for
-//     a steady tint. R.w is the progress from 0 HP to the restart. Before all
-//     of that, FXAA smooths the steps that multisampling leaves: bright lamps
-//     against dark walls, and seams and highlights inside a surface;
+//   2 to 2.5, by the grain's seed, composite: scene T plus the glow B, then
+//     exposure, ACES and gamma once. Before all of that, FXAA smooths the steps
+//     that multisampling leaves: bright lamps against dark walls, and seams and
+//     highlights inside a surface. K.xy is free for a slot here;
 //   3 spread, before the composite: the blurred glow plus its mips, each
 //     twice as wide, so that a lamp lights the air around it.
 precision highp float;
@@ -22,7 +17,7 @@ precision highp sampler2D;
 in vec2 U;
 uniform sampler2D T, B;
 uniform vec3 K;
-uniform vec4 R;
+#slot post-inputs
 out vec4 o;
 #include tone.glsl
 // Light squeezed below 1, so that the bright side of an edge does not outweigh
@@ -66,30 +61,19 @@ void main() {
     }
   } else {
     vec2 e = U * 2. - 1., size = vec2(textureSize(T, 0));
-    float r = length(e), field = R.z == 0. ? 0. : abs(R.z) * smoothstep(.7, 1.5, r) * (.2 + .8 * max(dot(e / max(r, .01), R.xy), 0.));
-    float wave = R.z > 0. ? sin(r * 24. + R.z * 26.) : 0.;
-    p = ivec2(clamp(gl_FragCoord.xy + e * wave * field * .03 * size, vec2(0), size - 1.));
+#slot warp else
+    float r = length(e);
+#end
     vec4 a = texelFetch(T, p, 0);
     c = fxaa((vec2(p) + .5) / size, a.rgb, size);
-    if (a.a > .036) {
-      float ao = 0.;
-      vec2 dir = vec2(1, 0);
-      // Spiral samples around the fragment, skipping distant surfaces.
-      // They only darken: so few would repeat the digits of the display as light.
-      for (int j = 0; j < 24; j++) {
-        dir = mat2(-.737, .675, -.675, -.737) * dir;
-        float t = (float(j) + 1.) / 24.;
-        vec4 b = texture(T, U + K.xy * dir * t);
-        float diff = b.a - a.a;
-        ao += smoothstep(.0034 + .0067 * t, .0151 + .0185 * t, diff) * (1. - smoothstep(.0453, .109, diff));
-      }
-      c = c * (1. - min(.59, ao * .059));
-    }
-    c += .08 * texture(B, U).rgb + field * (.6 + .4 * wave) * vec3(.01, .11, .16);
+#slot shade
+#slot glow else
+    c += .08 * texture(B, U).rgb;
+#end
     // The lens darkens the corners. Grain moves with K.z and hides the steps of
     // dark gradients.
     c = display(c * (1. - .14 * r * r)) + .025 * (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + K.z * 99.) * 43758.5) - .5);
-    c *= 1. - smoothstep(.6, 1., R.w);
+#slot fade
   }
   o = vec4(c, 1);
 }

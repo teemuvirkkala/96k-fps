@@ -74,6 +74,23 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
   assert.ok(found.includes('Movement controls') && !found.includes('Input and menus'));
 });
 
+test('the core page has no shader code for what the game puts into the slots', () => {
+  const [ours, games] = ['target/core/', 'target/'].map((path) => json(path + 'shaders.json').plain);
+  for (const [file, parts] of Object.entries({
+    // Daylight, reflections and the damp floor, the vapor of removed objects and the light of a hit.
+    'room.frag': ['SKY', 'REFLECT', 'outside', 'open', 'day', 'cube', 'seen', 'film', 'uniform vec4 Z', 'discard', 'uniform vec4 J', 'hit'],
+    // The suit's ripple and the restart, and the weapon's contact shade.
+    'post.frag': ['uniform vec4 R', 'field', 'wave', 'ao'],
+  })) for (const part of parts) {
+    const word = new RegExp(`\\b${part}\\b`);
+    assert.match(games[file], word);
+    assert.doesNotMatch(ours[file], word);
+  }
+  // Where the game's lines replace the core's own, the core page keeps those.
+  assert.match(ours['room.frag'], /haze=1\.-exp\(-\.012\*/);
+  assert.match(ours['post.frag'], /float r=length\(e\);.*c\+=\.08\*texture\(B,U\)\.rgb;/);
+});
+
 test('a core page over its budget stops the build, which leaves the game alone', () => {
   assert.ok(html.length <= CORE_BUDGET);
   const files = ['dist/index.html', 'dist/game.wasm', 'dist/size.json', 'target/exports.json', 'target/lamps.json', 'target/shaders.js', 'target/shaders.json'];

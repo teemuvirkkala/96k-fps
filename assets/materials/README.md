@@ -72,5 +72,5 @@ A few of the numbers depend on each other, in 1/256 of a tile:
 - `vent`, `recess`, `shallow` and `left-plate` cover the `centre` of one plate: 21 in from its edges,
   with the same `bevel`.
 
-[room.frag](../../src/shaders/room.frag) draws the plate seams and rivets of `dark-metal`, so that
+[room.frag](../../src/core/shaders/room.frag) draws the plate seams and rivets of `dark-metal`, so that
 material is flat ([ADR-0086](../../docs/adr/0086-sharp-rivets-and-seams.md)).

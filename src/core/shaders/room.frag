@@ -1,15 +1,11 @@
 #version 300 es
-// 1. for cubic magnification of the material maps, 0. with #bilinear (game.js).
+// 1. for cubic magnification of the material maps, 0. with #bilinear (render.js).
 #define CUBIC 1.
-// The page compiles this shader twice (renderer.js): true for the surfaces with
+// The page compiles this shader twice (render.js): true for the surfaces with
 // the metal finish, false for the rest, which then hold none of its code. The
 // compiler cannot know which M a program draws, so start a test for other
 // surfaces with !METAL.
 #define METAL true
-// Whether daylight can reach what is drawn (light.glsl).
-#define SKY false
-// Whether the room is mirrored: a setting (light.glsl).
-#define REFLECT false
 precision highp float;
 precision mediump sampler2DArray;
 in vec3 P, N;
@@ -20,10 +16,9 @@ uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
 uniform sampler2DArray B;  // tangent-space normal x, y + metalness + emission
 uniform sampler2DArray surface;  // metalness, emission at half the side with 2048² maps, else B again
-uniform sampler2D C;       // contact map of the baked room, top-down (world.rs)
+uniform sampler2D C;       // contact map of the baked room, top-down (collision.rs)
 uniform vec3 Y; // flashlight direction, zero when off
-uniform vec4 Z; // vaporization origin and radius, zero for intact geometry
-uniform vec4 J;            // impact position and intensity
+#slot room-inputs
 uniform vec4 E;            // eye position, time
 uniform float H;
 uniform vec4 T; // first impacts in slab coordinates
@@ -215,24 +210,14 @@ void main() {
     a.rgb *= 1. - .10 * base - .05 * streak - .04 * wear;
     a.a = max(0., a.a - .06 * base - .04 * streak - .06 * wear);
   }
-  // With reflections the deck is damp. Dry paint would hardly show them. The film
-  // lies in patches, darkens what it soaks and levels the fine relief.
-  if (REFLECT && !METAL && M == 0. && N.y > .9) {
-    vec2 p = P.xz + .5 * sin(P.zx * 1.9);
-    mediump float film = smoothstep(-.6, .1, sin(p.x * 1.1 + 1.3) * sin(p.y * .8) + .4 * sin(p.x * 2.7 - p.y * 2.1) + micro.z);
-    a.a = mix(a.a, .98, film);
-    a.rgb *= 1. - .35 * film;
-    b.z *= 1. - film;
-    h *= 1. - .9 * film;
-    micro.xy *= 1. - .97 * film;
-  }
+#slot film
   vec3 c2 = cross(d2, n), c1 = cross(n, d1);
   vec3 t = c2 * t1.x + c1 * t2.x, s = c2 * t1.y + c1 * t2.y;
   float k = inversesqrt(max(dot(t, t), dot(s, s)));
   n = normalize(mat3(t * k, s * k, n) * vec3(h + micro.xy * .45, sqrt(max(1. - dot(h, h), 0.))));
 
   // Gloss 0..1 maps to perceptual roughness 1..0.08 (lib.rs's G() is the
-  // inverse). light.glsl holds the lighting shared with the weapon.
+  // inverse). light.glsl holds the lighting.
   vec3 v = normalize(E.xyz - P);
   mediump vec3 c = bounce(P, n, v, a.rgb, b.z, 1. - a.a * .92);
   // Contact darkening of the bounce light, strongest where a crate, buttress,
@@ -300,22 +285,15 @@ void main() {
   // Shade the inside of the lift pocket, including the retracted slab.
   if (P.y > LIFT_TOP && all(lessThan(abs(P.xz - LIFT_AT), LIFT_HALF)))
     c *= .08;
-  if (Z.w > 0.) {
-    vec3 cell = floor(P * 36.);
-    float grain = fract(sin(dot(cell, vec3(13., 71., 29.))) * 43758.);
-    float edge = length(P - Z.xyz) + .28 * grain - Z.w;
-    if (edge < 0.) discard;
-    c += vec3(4., 1.1, .07) * (1. - smoothstep(0., .22, edge));
-  }
-  vec3 hit = P - J.xyz;
-  c += PLASMA_IDLE * J.w / (1. + 55. * dot(hit, hit));
+#slot effects
   // Distance haze: a dim tint that takes a quarter of the
-  // colour at the far end of the 24 m corridor. Linear, before exposure.
-  // From outside it is the island's.
-  mediump float day = SKY ? outside(E.z) : 0., haze = 1. - exp(mix(-.012, -.0012, day) * length(E.xyz - P));
-  c = mix(c, mix(vec3(.004, .025, .032), vec3(.35, .4, .43), day), haze);
+  // colour at the far end of a 24 m corridor. Linear, before exposure.
+#slot haze else
+  mediump float haze = 1. - exp(-.012 * length(E.xyz - P));
+  c = mix(c, vec3(.004, .025, .032), haze);
+#end
   // With bloom (X = 1) post.frag adds the glow and tone maps this linear
-  // colour. Its alpha is 0 there, which marks the world: see gun.frag.
+  // colour. Its alpha is 0 there, which marks the level.
   if (X < .5) c = display(c);
   o = vec4(c, 1. - X);
 }

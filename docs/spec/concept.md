@@ -107,6 +107,7 @@ The game may use the core, and **the core never names the game**
 - structural records with their packing and seeded copies, and the geometry built from them
 - lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
+- the shaders of the level, its lamps' shadows and the post passes
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
 
@@ -116,11 +117,17 @@ know, through closures: whether a door works, what a lamp's state is, and which 
 What the level decides, such as the number of doors, targets and lights, reaches the core as constants
 in a generated file, `level.rs`. Const generics gave the same bytes and more to write.
 
+The core's shaders have places for the game's code: a line `#slot sky` takes in
+`src/shaders/slots/sky.glsl`. The core page leaves a slot out, or keeps the core's own lines between
+`#slot haze else` and `#end`. So its shaders hold nothing of the daylight, the reflections, the vapor of
+a removed object, the light of a hit, the suit or the weapon. The marks of damage and the signs on
+doors and pickups are still in the core's `room.frag`.
+
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. The renderer, the shaders and the sound synth belong to the core too, but
-still share files with the game.
+The split is not finished. The renderer and the sound synth belong to the core too, but still share
+files with the game.
 
 ## Answer: how big a game?
 
@@ -368,7 +375,7 @@ room's detail map ([ADR-0110](../adr/0110-worn-weapons.md)). Seams, grip pattern
 and cable braid remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
-the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
+the room's own pass with the [lighting](../../src/core/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
 its depth first, so that only what shows is shaded
@@ -491,7 +498,7 @@ Moving objects and detailed models are planned, so lighting is split by how it c
 5. **Reflections of the room:** a setting, off by default. *Done in 0.61.0-alpha, not timed on a phone.*
    Rust names the clear volume the player is in, and [`src/reflections.js`](../../src/reflections.js)
    draws it from its middle into a 128² cube map, one face a frame and only after something changed.
-   `light.glsl` reads the map once per pixel, projected onto the room's box, in place of the bounce
+   `src/shaders/slots/mirror.glsl` reads the map once per pixel, projected onto the room's box, in place of the bounce
    light's highlight. Rough surfaces read a smaller mip.
    - Dry deck paint returns only about 4% of the light, so the setting also lays a film of water on it.
    - The lamps are left out of the map: their highlights are already worked out per pixel.

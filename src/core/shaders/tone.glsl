@@ -1,5 +1,5 @@
 // Exposure, ACES fit (Narkowicz) and gamma. post.frag applies them once to the
-// world and the weapon; the scene shaders do so only without float targets.
+// whole scene; the scene shaders do so only without float targets.
 vec3 display(vec3 c) {
   c *= 1.8;
   // Light too bright for the picture spills into the neighbouring colours, as

@@ -12,7 +12,7 @@ uniform vec3 E; // eye position in the world
 uniform float q,l,X; // charge, lamp, and 1 to write linear colour (room.frag)
 uniform sampler2D D,H; // the display's image, and the room's detail map: slopes and height
 out vec4 o;
-#include light.glsl
+#include ../core/shaders/light.glsl
 float detailVisibility(float footprint){
  return 1.-smoothstep(.3,1.,footprint);
 }

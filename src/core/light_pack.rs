@@ -17,7 +17,7 @@
 //!   bit per open side, then LAST for the last box of its light)
 //!
 //! What follows from these is worked out here: the hosts a light reaches, and
-//! the uniform buffer that the shaders read (src/shaders/lamps.glsl), with the
+//! the uniform buffer that the shaders read (src/core/shaders/lamps.glsl), with the
 //! list of lamps of each host.
 #![allow(dead_code)]
 use super::lights::{distance2, Host, Light};
@@ -61,7 +61,7 @@ pub struct Row<const B: usize> {
     pub clips: [Rows; B],
 }
 
-/// The uniform buffer, in the std140 layout of src/shaders/lamps.glsl.
+/// The uniform buffer, in the std140 layout of src/core/shaders/lamps.glsl.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Buffer<const H: usize, const L: usize, const B: usize> {
