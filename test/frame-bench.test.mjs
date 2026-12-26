@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {FORK, ISLAND_RUNS, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {CRAWLER_RUNS, DOORWAY, FIGHT, FORK, ISLAND_RUNS, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
 import {layout} from './frame.mjs';
 import {lampSizes, readLamps} from '../tools/lamps.mjs';
 
@@ -11,7 +11,7 @@ const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const {plain, small} = JSON.parse(read('target/shaders.json'));
 
 test('every shader edit still fits the shaders', () => {
-  for (const {name, edits} of [...RUNS, ...ISLAND_RUNS].filter((run) => run.edits)) {
+  for (const {name, edits} of [...RUNS, ...CRAWLER_RUNS, ...ISLAND_RUNS].filter((run) => run.edits)) {
     const edited = editShaders(plain, edits), touched = new Set(edits.flatMap(([files]) => files));
     for (const file in plain) assert.equal(edited[file] != plain[file], touched.has(file), `${name}: ${file}`);
   }
@@ -28,7 +28,7 @@ test('an edited shader keeps the switches the page set', () => {
 });
 
 test('a run left out by its shader names one that exists', () => {
-  for (const {skip} of [...RUNS, ...ISLAND_RUNS]) if (skip) assert.ok(skip in plain, skip);
+  for (const {skip} of [...RUNS, ...CRAWLER_RUNS, ...ISLAND_RUNS]) if (skip) assert.ok(skip in plain, skip);
 });
 
 test('the published page unpacks to its script and Wasm', async () => {
@@ -74,6 +74,33 @@ test('the second place has the most lamps in its list, and they stay as they are
   assert.deepEqual([f[layout.HEALTH], e.mesh_count()], [100, count]);
   // It looks ahead into the hall, down render -z.
   assert.ok(f[layout.FRAME_VIEW_START + 11] < -.99);
+});
+
+test('the crawler works on in front of the doorway, and charges once a step inside is measured', () => {
+  const {PTR_FRAME, ENEMY_EVENTS, HEALTH, CRAWLER_CHARGES, CRAWLER_STOPS} = layout;
+  const module = new WebAssembly.Module(read('dist/game.wasm'));
+  // Every event from `from` to `to` ms, in frames of `every` ms. The key goes down at 60 s, however long the textures load.
+  const events = (at, every, from, to) => {
+    const {exports: e} = new WebAssembly.Instance(module);
+    e.init(0);
+    const f = new Float32Array(e.memory.buffer, e.ptr(PTR_FRAME));
+    stand(e, at);
+    let seen = 0;
+    for (let now = every; now < to; now += every) {
+      if (at.enter && now >= 60000) e.walk(now < 60000 + at.enter ? 4 : 0, 0, 0, now);
+      e.frame(now, 2);
+      if (now >= from) seen |= f[ENEMY_EVENTS];
+    }
+    return [seen, f[HEALTH]];
+  };
+  assert.deepEqual(events(DOORWAY, 16.6, 0, 90000), [0, 100]);
+  // The page warms up for 1 s and measures for 2.5.
+  const from = 60000 + FIGHT.enter + 1000;
+  for (const every of [8.3, 16.6, 50]) {
+    const [seen, health] = events(FIGHT, every, from, from + 2500);
+    assert.ok(seen & CRAWLER_CHARGES && seen & CRAWLER_STOPS, `${every} ms: ${seen}`);
+    assert.equal(health, 100, 'the shield takes the one hit');
+  }
 });
 
 test('long frames are counted and traced to an upload', () => {

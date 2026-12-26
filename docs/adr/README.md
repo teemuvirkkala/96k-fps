@@ -34,7 +34,7 @@
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
 | [ADR-0032](0032-freight-terminal.md) | Freight terminal past the cargo bay | Accepted, layout superseded by ADR-0050 |
-| [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted; compiler in Node amended by ADR-0107 |
+| [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted; compiler in Node amended by ADR-0108 |
 | [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Impact grades superseded by ADR-0038 |
 | [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Muzzle input superseded by ADR-0038 |
 | [ADR-0036](0036-runtime-map-size.md) | Choose the material map size at run time | Accepted |
@@ -82,14 +82,14 @@
 | [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Accepted; the rest of the steps are in ADR-0085 |
 | [ADR-0079](0079-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
 | [ADR-0080](0080-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
-| [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
+| [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone; stairs and ramps added by ADR-0107 |
 | [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
-| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done by ADR-0100, step 5 by ADR-0097 and ADR-0099, weapons join it in ADR-0098, materials leave Node by ADR-0107 |
-| [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted; `relief` replaced by ADR-0100, compiler in Node amended by ADR-0107 |
+| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done by ADR-0100, step 5 by ADR-0097 and ADR-0099, weapons join it in ADR-0098, materials leave Node by ADR-0108 |
+| [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted; `relief` replaced by ADR-0100, compiler in Node amended by ADR-0108 |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype, recipes amended by ADR-0097; not checked on a real phone |
 | [ADR-0091](0091-depth-first.md) | Lay down depth before shading | Accepted for the prototype; confirmed on a phone by ADR-0096 |
@@ -108,7 +108,8 @@
 | [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
 | [ADR-0105](0105-music-from-styles.md) | Write the music from styles, a bar at a time | Accepted; not timed on a phone |
 | [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
-| [ADR-0107](0107-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
+| [ADR-0107](0107-themes-on-slopes.md) | Let themes dress stairs and ramps | Accepted; not timed on a phone |
+| [ADR-0108](0108-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
 
 ## Rules
 

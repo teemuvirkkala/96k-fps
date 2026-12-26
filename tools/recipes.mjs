@@ -1,4 +1,4 @@
-// The recipe checker (recipes/, ADR-0107) for the tools: the code that build.rs runs,
+// The recipe checker (recipes/, ADR-0108) for the tools: the code that build.rs runs,
 // as a Wasm module. The first call builds it, and so does the first one after a
 // change to its sources.
 import {cachedWasm, rustFiles} from './cached-wasm.mjs';

@@ -23,7 +23,7 @@ recipes and shows the pictures before it edits a source file.
 
 The server needs Node and rustup but no `npm install`: the two comparisons bring the packages
 they need. The first preview builds the generators, and so does the first one after a change to the
-Rust sources. Plants also need the recipe checker ([ADR-0107](adr/0107-one-recipe-checker.md)), a
+Rust sources. Plants also need the recipe checker ([ADR-0108](adr/0108-one-recipe-checker.md)), a
 small module that is built in the same way. An edited recipe or map needs no Wasm build. No tool
 changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with

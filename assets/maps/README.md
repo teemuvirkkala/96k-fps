@@ -124,8 +124,8 @@ face each other, line up and be as wide as the connection. Clearance is the smal
 | `{"op":"corridor"}` | `width`, optional `theme`. The length is the gap |
 | `{"op":"bridge"}` | `width`, optional `railings` and `thickness` (5–100, default 20). Railings sit outside the clear width |
 | `{"op":"catwalk"}` | `width` up to 200, optional `thickness` (default 10). A bridge with railings |
-| `{"op":"stairs"}` | `width`, `steps`, `stepHeight` (at most 30, and at most `stepDepth`), `stepDepth`, optional `railings` |
-| `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` |
+| `{"op":"stairs"}` | `width`, `steps`, `stepHeight` (at most 30, and at most `stepDepth`), `stepDepth`, optional `railings` and `theme` |
+| `{"op":"ramp"}` | `width`, `length`, signed `rise` from `from` to `to`, optional `railings` and `theme` |
 
 A lift brings its own frame and bulkhead, as large as the larger room. So it is alone on its
 face, stands on the floor and takes no `door` object. One of its rooms may be a platform: the
@@ -173,7 +173,7 @@ mixed from the map's seed (default 0) and its ID.
 
 ## Lighting and decoration themes
 
-A theme is a reusable set of lights and details for a room or corridor
+A theme is a reusable set of lights and details for a room, corridor, stairs or ramp
 ([ADR-0047](../../docs/adr/0047-decoration-themes.md)). It never changes the rooms or connections.
 
 ### Fixtures
@@ -257,7 +257,8 @@ overlap earlier details and run into a vault's arch.
 ([ADR-0092](../../docs/adr/0092-scatter-runs.md)).
 
 - Stay inside the clear volume, which in a vault reaches the flared walls.
-- Keep out of the 100 cm in front of each connected doorway and at either end of a corridor.
+- Keep out of the 100 cm in front of each connected doorway and at either end of a corridor,
+  stairs or a ramp.
 - Do not overlap a door, cargo, a boost or health pickup (100 × 100 × 180 cm), an enemy or an earlier detail.
 - A solid box stands within 60 cm of a wall (a corridor's sides) or starts at least 200 cm above
   the floor.
@@ -268,8 +269,9 @@ Any number may reach each, but `npm run maps` warns above 6: every one costs tim
 ([ADR-0106](../../docs/adr/0106-lamps-per-room.md)).
 
 **Applying themes.** A room's `theme` overrides its template's. A corridor takes `theme` in its
-operator. A map's own `theme` dresses the enclosed rooms and corridors that have none. Stairs,
-ramps, bridges and catwalks take none.
+operator, and so do [stairs and ramps](#stairs-and-ramps). A map's own `theme` dresses the enclosed
+rooms, corridors, stairs and ramps that have none. Platforms take only a theme of their own.
+Bridges and catwalks take none.
 
 #### Filling walls and ceilings
 
@@ -305,6 +307,25 @@ A size may be `"span"`, or `{"span":-92}` to subtract 92 cm. A pipe's `length` i
 
 `sides` run into the corners and `ends` stop short of them by the item's depth. A stretch under
 20 cm stays empty. The listing has a `SKIPPED` line with the reason for everything left out.
+
+#### Stairs and ramps
+
+A theme works on stairs and ramps as in a corridor. The frame is centred, +Y runs in the written
+direction and the ceiling is flat over the whole shaft
+([ADR-0107](../../docs/adr/0107-themes-on-slopes.md)).
+
+- An item measured from the floor stands on the lowest floor under its width, rounded down, so it
+  never floats. A Z `"span"` runs from there to the ceiling.
+- A box with a Y `"span"` that a `fill` puts on a wall climbs with the floor. It becomes a flat
+  strip at its height above the floor, seen from both sides, where the box faces the room. It
+  has no depth and cannot be `solid`.
+- Pipes do not climb. A `fill` with a pipe of `"span"` length along a wall is left out and listed as
+  `SKIPPED`.
+- Items measured from the ceiling hang level.
+- A solid box more than 60 cm from a side wall starts 200 cm above the highest floor under it.
+
+A lamp in the middle of a shaft is close to the rooms at both ends. `echo-slope` uses one that
+reaches 5 m, because one that reached 7 m without shadows would shine through the wall beside a doorway.
 
 #### Extending a theme
 

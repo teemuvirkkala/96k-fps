@@ -2,7 +2,7 @@ mod rooms;
 #[path = "src/build_cache.rs"]
 mod build_cache;
 
-/// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0107).
+/// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
 fn recipes(kind: &str, out: &std::path::Path) {
     let dir = std::path::Path::new("assets").join(kind);
     println!("cargo:rerun-if-changed={}", dir.display());

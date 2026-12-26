@@ -51,7 +51,7 @@ source file.
 | The island outside | `src/island.rs`, `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `loadIsland` in `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
-| Recipe checker (host) | `recipes/src/` ([ADR-0107](docs/adr/0107-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
+| Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
@@ -92,7 +92,7 @@ rule in the layer that owns it:
 | Layer | Responsibility |
 |---|---|
 | Versioned JSON | Editable recipes and reusable templates, as in `assets/weapons/`, `assets/materials/` and #153 for maps. |
-| Host Rust with `std` | Checking and compiling recipes through `build.rs`: map graph resolution, validation and compact outputs, and `recipes/` ([ADR-0107](docs/adr/0107-one-recipe-checker.md)), which the Node tools run as a Wasm module. |
+| Host Rust with `std` | Checking and compiling recipes through `build.rs`: map graph resolution, validation and compact outputs, and `recipes/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), which the Node tools run as a Wasm module. |
 | Node (`tools/`) | Build orchestration, shaders and their constants, previews and the recipe search. Sounds, materials and weapons still compile here until they move to `recipes/`. |
 | `no_std` Rust/Wasm | Deterministic generation, baked lighting, procedural audio samples, and all gameplay: interpreting actions, camera, movement, collision, doors, weapon rules, damage and enemy AI. New map and movement work uses X/Y horizontally and Z up (#148). |
 | Browser JS | Timestamped device events, browser lifecycle (focus, pointer lock, pause), WebGL uploads, HUD and cosmetic overlays, Web Audio playback. |

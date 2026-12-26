@@ -1,4 +1,4 @@
-// The recipe checker as the tools load it (ADR-0107). Its rules for plants have their
+// The recipe checker as the tools load it (ADR-0108). Its rules for plants have their
 // tests in recipes/src/tests/plants.rs.
 import test from 'node:test';
 import assert from 'node:assert/strict';

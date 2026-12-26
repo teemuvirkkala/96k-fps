@@ -92,6 +92,9 @@ jobs:
           - check: frame-bench
             run: npm run build && npm run test:frame-bench
             shots: dist/shots/
+          - check: frame-bench-crawler
+            run: npm run build && npm run test:frame-bench -- --crawler
+            shots: dist/shots/
           - check: frame-bench-island
             run: npm run build && npm run test:frame-bench -- --island && node --test --test-name-pattern=plant test/mcp.test.mjs
             shots: dist/shots/

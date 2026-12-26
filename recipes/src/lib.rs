@@ -1,4 +1,4 @@
-//! Host only: checks the recipes of `assets/` and compiles them (ADR-0107).
+//! Host only: checks the recipes of `assets/` and compiles them (ADR-0108).
 //! build.rs includes it through rooms.rs, and Node loads it as a Wasm module
 //! (tools/recipes.mjs), so a recipe gets the same answer wherever it is tried. It
 //! reads no files: the caller passes the documents. None of it is in the page.

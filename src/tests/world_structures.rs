@@ -517,6 +517,37 @@ fn sight_passes_trim_and_railings_but_no_deck_or_slope() {
 // assets/maps, expanded into the runtime's own buffers in every
 // orientation. The routes stay walkable around solid details, which
 // block and take shots, and the runtime bakes the same probes.
+// The terminal's stairs and ramp with ribs, beams and strips.
+#[test]
+fn dressed_slopes_walk_both_ways_and_draw_what_the_host_counts() {
+    use crate::rooms::maps::tests::{sloped, FRAMES};
+    for turn in 0..4 {
+        let (catalog, mut source) = sloped(FRAMES, turn % 2 == 1);
+        source.map = transformed(&source.map, turn, [700, -1300, 200]);
+        let m = catalog.resolve(&source).unwrap();
+        let s = world(&m.parts, 0);
+        let c = &s.collision;
+        assert_eq!((s.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "turn {turn}");
+        for stops in [["fork", "fork.w", "a.e", "a"], ["b", "b.e", "join.w", "join"]] {
+            let mut stops = route(&m.graph, &stops);
+            follow(&s, &stops);
+            stops.reverse();
+            follow(&s, &stops);
+            // Two metres up from the middle, 118 cm above the floor, both
+            // walls have a strip there, 6 cm in.
+            let (low, high) = if stops[1][2] < stops[2][2] { (stops[1], stops[2]) } else { (stops[2], stops[1]) };
+            let at = [0, 1, 2].map(|k| lerp(low[k], high[k], 800. / 1200.) + if k == 2 { 1.18 } else { 0. });
+            let across = if ab(high[0] - low[0]) > 1. { 1 } else { 0 };
+            for side in [-1., 1.] {
+                let mut dir = [0.; 3];
+                dir[across] = side;
+                let (far, triangle) = hit(&s, at, dir);
+                assert!(near(far, 1.44) && s.mesh.verts[3 * triangle][8] == 7., "turn {turn}: {far}");
+            }
+        }
+    }
+}
+
 #[test]
 fn themed_maps_stay_walkable_and_bake_the_same_probes() {
     use crate::rooms::{lights as host_lights, maps};

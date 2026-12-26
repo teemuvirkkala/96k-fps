@@ -1,4 +1,4 @@
-# ADR-0107: Check every recipe in host Rust
+# ADR-0108: Check every recipe in host Rust
 
 **Status:** Accepted, 2026-12-26 (#334). Amends the compilers in Node of
 [ADR-0033](0033-compiled-weapons.md) and [ADR-0088](0088-material-rows.md), and the line on
