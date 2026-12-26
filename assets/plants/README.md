@@ -46,8 +46,8 @@ change the wind. `src/tests/plant.rs` compares the chain with the textbook formu
 To add another palm, such as the barrigona, the walking palm or the palla, add an entry to the
 understory. No code changes. Each palm and tree takes a column in the atlas of pictures for afar
 ([ADR-0103](../../docs/adr/0103-trees-near-and-far.md)), and the build fails when it is full. The other
-layers hold the kinds they have now: `src/island.rs` places one kind of each tree, and `src/island.js`
-two on the floor. A second kind of tree needs a rule for where it grows.
+layers hold the kinds they have now: `src/island.rs` places one kind of each tree and two on the
+floor. A second kind of tree needs a rule for where it grows.
 
 ## Try a change
 

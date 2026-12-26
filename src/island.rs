@@ -25,6 +25,10 @@ const WADE: f32 = 0.9;
 /// The mountain's top and the middle of the island.
 const PEAK: [f32; 2] = [-60., -930.];
 const CENTRE: f32 = -820.;
+/// Metres between the places where ferns and herbs can grow, and how many places
+/// along a side lie around the eye.
+const GAP: f32 = 1.5;
+const SPREAD: usize = 26;
 /// Steps of `grow` per tick. A step is a row of the grid or a block of plants.
 const PACE: usize = 5;
 
@@ -45,6 +49,11 @@ pub(super) struct Island {
     pub(super) blocks: [u16; 2 * BLOCKS + 1],
     pub(super) models: Models,
     pub(super) nplants: usize,
+    /// The ferns and herbs around the eye, as rows of `plants` (PTR_ISLAND_FLOOR), and
+    /// the place they were sown around.
+    pub(super) floor: [[f32; 4]; 2 * SPREAD * SPREAD],
+    pub(super) nfloor: usize,
+    sown: Option<[i32; 2]>,
     pub(super) seed: u32,
     /// Steps of `grow` done, and whether the page can draw the result.
     grown: usize,
@@ -126,12 +135,12 @@ fn place(i: usize, j: usize) -> [f32; 2] {
 impl Island {
     pub(super) const NEW: Island = Island {
         ground: [[0.; 4]; N * N], cover: [[0; 2]; N * N], plants: [[0.; 4]; PLANTS], blocks: [0; 2 * BLOCKS + 1],
-        models: Models::NEW, nplants: 0, seed: 0, grown: 0, shown: false,
+        models: Models::NEW, nplants: 0, floor: [[0.; 4]; 2 * SPREAD * SPREAD], nfloor: 0, sown: None, seed: 0, grown: 0, shown: false,
     };
 
     /// Forget the island. `grow` makes the one of `seed`.
     pub(super) fn plan(&mut self, seed: u32) {
-        (self.seed, self.grown, self.shown) = (seed, 0, false);
+        (self.seed, self.grown, self.shown, self.sown) = (seed, 0, false, None);
     }
 
     /// Grow it for a tick and return whether it is complete: first the models of
@@ -276,6 +285,37 @@ impl Island {
             let sunk = 0.15 + SPECIES.get(kind).map_or(0.2, |s| s.trunk) * mn(sqr(gx * gx + gy * gy), 1.5);
             self.plants[self.nplants] = [EXIT[0] + x, z - sunk, -EXIT[1] - y, size + PLANT_KIND * kind as f32];
             self.nplants += 1;
+        }
+    }
+
+    /// Ferns and herbs grow only around the eye, which is at `x`, `y`. The seed says
+    /// where, so the same ones are there whenever the player comes back. Feet go
+    /// through them.
+    pub(super) fn sow(&mut self, x: f32, y: f32) {
+        let at = [x, y].map(|v| flo(v / GAP) as i32);
+        if self.sown == Some(at) {
+            return;
+        }
+        self.sown = Some(at);
+        self.nfloor = 0;
+        for n in 0..self.floor.len() {
+            let [i, j] = [at[0] + (n % SPREAD) as i32, at[1] + (n / SPREAD % SPREAD) as i32].map(|v| v - SPREAD as i32 / 2);
+            let k = n / (SPREAD * SPREAD);
+            let roll = |i: i32, j: i32, n: usize| rnd(i, j, self.seed + (36 + 5 * k + n) as u32);
+            // Each kind has patches it likes.
+            if roll(i, j, 1) > 0.3 + 0.5 * roll(i >> 2, j >> 2, 0) {
+                continue;
+            }
+            let (x, y) = ((i as f32 + roll(i, j, 2)) * GAP, (j as f32 + roll(i, j, 3)) * GAP);
+            let (z, gx, gy) = self.sample(x, y);
+            // Not in the way out of the door, on the beach or on steep ground.
+            if mx(ab(x), ab(y) + 2.) < 5. || z < ISLAND_SEA + 4. || gx * gx + gy * gy >= 0.81 {
+                continue;
+            }
+            let kind = FLOOR + k;
+            let size = SPECIES[kind].height * (0.45 + 0.6 * roll(i, j, 4));
+            self.floor[self.nfloor] = [EXIT[0] + x, z - 0.06, -EXIT[1] - y, size + PLANT_KIND * kind as f32];
+            self.nfloor += 1;
         }
     }
 

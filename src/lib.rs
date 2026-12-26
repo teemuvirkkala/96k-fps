@@ -317,6 +317,8 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             #[cfg(feature = "game")]
             PTR_ISLAND_BLOCKS => (&raw mut (*s).island.blocks).cast(),
             #[cfg(feature = "game")]
+            PTR_ISLAND_FLOOR => (&raw mut (*s).island.floor).cast(),
+            #[cfg(feature = "game")]
             PTR_MODELS => (&raw mut (*s).island.models.corners).cast(),
             #[cfg(feature = "game")]
             PTR_MODEL_INDICES => (&raw mut (*s).island.models.triangles).cast(),
@@ -668,13 +670,13 @@ pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
-/// The island's plants (0), the corners of their models (1) or those of all
-/// triangles (2), once it is grown.
+/// The island's plants (0), the corners of their models (1), those of all
+/// triangles (2), once it is grown, or the ferns and herbs around the eye (3).
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn island_count(of: usize) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &(*(&raw const STATE)).island };
-    [s.nplants, s.models.nc, s.models.ni][of.min(2)]
+    [s.nplants, s.models.nc, s.models.ni, s.nfloor][of.min(3)]
 }
 
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
@@ -923,6 +925,10 @@ impl State {
             1.
         };
         let frame = &mut s.core.frame.values;
+        // The page draws the island once before its door opens.
+        if s.place >= PLACE_GROWN {
+            s.island.sow(frame[FRAME_EYE_START] - EXIT[0], -frame[FRAME_EYE_START + 2] - EXIT[1]);
+        }
         // Enemies leave with the level, and a restart brings them back.
         frame[PART_COUNT] = if inside { ENEMY_PARTS as f32 } else { 0. };
         frame[HEALTH] = s.health.left() as f32;

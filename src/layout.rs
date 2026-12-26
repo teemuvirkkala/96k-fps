@@ -99,6 +99,7 @@ pub const PTR_ISLAND_BLOCKS: usize = 17;
 pub const PTR_MODELS: usize = 18; // see src/plant.rs
 pub const PTR_MODEL_INDICES: usize = 19;
 pub const PTR_MODEL_TABLE: usize = 20;
+pub const PTR_ISLAND_FLOOR: usize = 22; // the ferns and herbs around the eye, as rows of PTR_ISLAND_PLANTS
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
 
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second

@@ -5,7 +5,8 @@ import {checkPrograms, outdoorPrograms} from './render.js';
 // The ground is patches of a grid of heights, coarser with distance. A tree is its
 // model close by and a picture of it further off (ADR-0103). Shapes and colours
 // are in island.vert and island.frag. count(0) is the number of plants, count(1)
-// that of their models' corners and count(2) of the indices.
+// that of their models' corners, count(2) of the indices and count(3) that of the ferns
+// and herbs around the eye.
 //
 // It loads while the player is shut in the airlock (ADR-0102), one short step per
 // call of next(), so that no frame waits for it. It returns the daylight programs
@@ -119,6 +120,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     (door && x == 1 ? first : door && x == CELLS ? last : patch).push(k, k + 1, k + across + 1, k, k + across + 1, k + across);
   }
   const cells = new Uint16Array([...first, ...patch, ...last]), land = mesh(cells), patches = new Float32Array(4 * 1024), patchBuffer = gl.createBuffer();
+  const low = new Float32Array(M, ptr(PTR_ISLAND_FLOOR));
   const plants = count(0), rows = new Float32Array(M, ptr(PTR_ISLAND_PLANTS), plants * 4), blocks = new Uint16Array(M, ptr(PTR_ISLAND_BLOCKS), 2 * BLOCKS + 1);
   const models = mesh(new Uint16Array(M, ptr(PTR_MODEL_INDICES), count(2)), new Float32Array(M, ptr(PTR_MODELS), count(1) * 12));
   const table = new Float32Array(M, ptr(PTR_MODEL_TABLE), KINDS * 8), near = Array.from({length: KINDS}, () => new Float32Array(NEAR * 4)), found = Array(KINDS), nearBuffer = gl.createBuffer();
@@ -234,15 +236,6 @@ export function* loadIsland(gl, M, ptr, F, count) {
   const used = [];
   for (let b = 0; b < BLOCKS; b++) if (blocks[b] < blocks[b + 1] || blocks[b + BLOCKS] < blocks[b + BLOCKS + 1]) used.push([b, ...middle(b), ground[((Math.floor(b / ACROSS) + .5) * ISLAND_BLOCK * ISLAND_SIDE + (b % ACROSS + .5) * ISLAND_BLOCK) * 4]]);
 
-  // Ferns and herbs grow around the player, on a lattice whose places come from a
-  // hash: the same ones whenever they come back. Feet go through them.
-  const SPREAD = 26, GAP = 1.5, low = new Float32Array(SPREAD * SPREAD * 2 * 4);
-  let lows = 0, lowAt = '';
-  const hash = (x, y, n) => {
-    let h = Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b) ^ Math.imul(n, 0x7feb352d);
-    h = Math.imul(h ^ h >>> 15, 0x846ca68b);
-    return ((h ^ h >>> 13) >>> 0) / 2 ** 32;
-  };
   // Where x, z lies on the grid, as in island.vert: its cell and how far into it.
   const cellOf = (x, z) => {
     const u = (x - EXIT_X) / ISLAND_STEP + ISLAND_SIDE / 2, v = (EXIT_Z - z) / ISLAND_STEP + ISLAND_ROW - (z > EXIT_Z);
@@ -250,22 +243,6 @@ export function* loadIsland(gl, M, ptr, F, count) {
   };
   // Number i of the rows of `step` numbers around that place.
   const blend = ([k, a, b], of, step, i) => [[0, (1 - a) * (1 - b)], [1, a * (1 - b)], [ISLAND_SIDE, (1 - a) * b], [ISLAND_SIDE + 1, a * b]].reduce((sum, [n, part]) => sum + of[(k + n) * step + i] * part, 0);
-  const sow = (ex, ez) => {
-    const cx = Math.floor(ex / GAP), cz = Math.floor(ez / GAP);
-    if (lowAt == (lowAt = cx + ' ' + cz)) return;
-    lows = 0;
-    for (let i = 0; i < SPREAD * SPREAD * 2; i++) {
-      const x = cx + i % SPREAD - SPREAD / 2, y = cz + (i / SPREAD | 0) % SPREAD - SPREAD / 2, kind = FLOOR + (i >= SPREAD * SPREAD), roll = (n) => hash(x, y, n * 2 + kind);
-      // Each kind has places it likes.
-      if (roll(1) > .3 + .5 * hash(x >> 2, y >> 2, kind)) continue;
-      const px = (x + roll(2)) * GAP, pz = (y + roll(3)) * GAP;
-      if (Math.max(Math.abs(px - EXIT_X), Math.abs(pz - EXIT_Z) + 2) < 5) continue;
-      const at = cellOf(px, pz), k = at[0] * 4, height = blend(at, ground, 4, 0);
-      if (!(ground[k] > ISLAND_SEA + 4 && Math.hypot(ground[k + 1], ground[k + 2]) < .9)) continue;
-      low.set([px, height - .06, pz, table[kind * 8 + 2] * (.45 + .6 * roll(4)) + kind * PLANT_KIND], lows++ * 4);
-    }
-  };
-
   // The sun's shadows of what stands within 48 m. Nothing there moves but in the
   // wind, so one map holds until the player has walked on. The next one is drawn
   // beside it, a few blocks per frame, and only then takes its place.
@@ -385,8 +362,7 @@ export function* loadIsland(gl, M, ptr, F, count) {
     found.fill(0);
     for (const key of order.subarray(0, nearby).sort()) gather(key % 4096, (x, y, z, size) =>
       Math.hypot(x - ex, z - ez) < Math.max(22, size * 1.6) && visible(x, y + size / 2, z, size * .7 + 3));
-    sow(ex, ez);
-    for (let i = 0; i < lows * 4; i += 4) if (visible(low[i], low[i + 1], low[i + 2], 1)) keep(low, i);
+    for (let i = 0; i < count(3) * 4; i += 4) if (visible(low[i], low[i + 1], low[i + 2], 1)) keep(low, i);
     use(1);
     drawNear(1);
     gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
