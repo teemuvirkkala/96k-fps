@@ -2,7 +2,7 @@
 // tools/view.mjs draws, as for `npm run view`, and tools/two-builds.mjs builds both sides
 // apart from the working tree. See docs/wasm-preview.md.
 import {readFileSync} from 'node:fs';
-import {placeIn, roomsOf, standIn} from './preview.mjs';
+import {placeIn, roomsOf, standIn} from './preview/maps.mjs';
 import {keptBuilds} from './two-builds.mjs';
 import {findPlaywright, openBrowser} from './view.mjs';
 

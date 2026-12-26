@@ -87,7 +87,7 @@ In pictures of maps:
 
 - The records come from the map compiler and the page's own code expands them. A test finds every
   triangle of the level in the page's mesh.
-- From above, faces seen from behind are left out, and the ceilings with them. `tools/picture.mjs`
+- From above, faces seen from behind are left out, and the ceilings with them. `tools/map-picture.mjs`
   adds the tops of the walls, which the mesh lacks, and dark lines at steps.
 - `inside` looks from the edge of the floor. From its centre, half the room is behind the eye.
 - The slabs of doors and the lift, pickups and enemies are not in the records, so they do not show.
@@ -196,8 +196,30 @@ How `measure_cost` works:
 - What it built is kept under the hash of the git tree, the last eight, so the working tree is built
   once for many changes.
 
-Other tools can import the parts: `tools/preview.mjs` runs a recipe,
+Other tools can import the parts: `tools/preview/` runs recipes, with a file for each kind,
 `tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.
+
+### Choose the tools of a server
+
+`tools/mcp.mjs` is the game's server. Another application lists the modules it wants in an entry
+point of its own in `tools/` ([ADR-0112](adr/0112-authoring-modules.md)):
+
+```js
+import {materials} from './mcp/materials.mjs';
+import {meshes} from './mcp/meshes.mjs';
+import {serve} from './mcp/server.mjs';
+
+serve(import.meta.url, [materials, meshes]);
+```
+
+- The entry point does nothing else, since the Worker of each call runs it again.
+- `tools/mcp/` has the modules for any application on the core, and `tools/mcp/game/` those of the
+  game. The first may not import the second. `test/mcp-modules.test.mjs` lists what they import.
+- A new tool goes into the module of its kind, with the fields that `tools/mcp/server.mjs`
+  describes. `cargo` says whether it may start Cargo, and `guide` how the instructions name it.
+- `list_operators` needs only the imported files. A picture also needs this crate, its recipes and
+  what `build.rs` runs.
+- A build of the page uses none of this.
 
 ## The Wasm API
 
