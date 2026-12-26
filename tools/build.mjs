@@ -24,7 +24,7 @@ import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
-import {buildSync} from 'esbuild';
+import {build, buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
@@ -62,6 +62,23 @@ const pages = {
     shaders: {WF: 'walkable.frag', WV: 'walkable.vert'},
   },
 };
+// An experiment (#385), never the game's page: `--gpu-detail upload` or `--gpu-detail height`
+// builds the game with its detail tile drawn on the GPU (src/applications/game/gpu-detail.js) in
+// dist/gpu-detail/, and `--no-fallback` without Rust's own tile, for the size of each part.
+const GPU_DETAIL = {upload: 1, height: 2};
+const detailArg = process.argv.indexOf('--gpu-detail'), detail = detailArg > 0 && process.argv[detailArg + 1];
+const fallback = !process.argv.includes('--no-fallback');
+if (detailArg > 0) {
+  if (!Object.hasOwn(GPU_DETAIL, detail)) {
+    console.error('Usage: node tools/build.mjs --gpu-detail upload|height [--no-fallback]');
+    process.exit(1);
+  }
+  const features = ['gpu-detail', ...detail == 'upload' ? ['detail-heights'] : [], ...fallback ? ['detail-fallback'] : []];
+  Object.assign(pages.game, {
+    folder: `gpu-detail/${detail}${fallback ? '' : '-alone'}/`, target: ['--features', features.join()],
+    shaders: {...pages.game.shaders, EF: 'detail.frag', ...detail == 'height' && {HF: 'detail-height.frag', DV: 'detail.vert'}},
+  });
+}
 const chosen = ['core', 'minimal', 'walkable'].filter(name => process.env[name.toUpperCase()] == '1');
 if (chosen.length > 1) {
   console.error(`${chosen.map(name => name.toUpperCase() + '=1').join(' and ')} are different pages: choose one`);
@@ -70,6 +87,10 @@ if (chosen.length > 1) {
 const core = chosen[0] == 'core', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
 // With the modules that those need.
 const modules = withNeeds(page.modules);
+if (detail && (!game || diagnostics || process.argv.includes('--systems'))) {
+  console.error('--gpu-detail is for a build of the game alone');
+  process.exit(1);
+}
 if (!game && diagnostics) {
   console.error(`The ${page.label} has no diagnostics build`);
   process.exit(1);
@@ -240,10 +261,11 @@ const options = {
     },
     ...defines,
     DIAGNOSTICS: JSON.stringify(diagnostics),
+    ...detail && {GPU_DETAIL: String(GPU_DETAIL[detail]), GPU_FALLBACK: String(fallback)},
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),
   },
 };
-const result = buildSync(options);
+const result = detail ? await build({...options, plugins: [(await import('./gpu-detail/hooks.mjs')).hooks]}) : buildSync(options);
 const jsBytes = Buffer.from(result.outputFiles[0].contents);
 const names = rename ? shortNames(exported, result.mangleCache) : Object.fromEntries(exported.map((name) => [name, name]));
 const wasm = renameExports(readableWasm, names);
@@ -269,7 +291,7 @@ const head = '<!doctype html><meta name=viewport content="width=device-width,ini
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);
 // The phone test page beside it runs these exact bytes (bench/frame/).
-if (!debug && !diagnostics && game) (await import('./frame-bench.mjs')).writeFrameBench({plain: plainShaders, small: smallShaders}, names, layout);
+if (!debug && !diagnostics && !detail && game) (await import('./frame-bench.mjs')).writeFrameBench({plain: plainShaders, small: smallShaders}, names, layout);
 
 if (diagnostics) process.exit(0);
 
@@ -305,5 +327,5 @@ if (process.argv.includes('--systems')) {
 }
 if (html.length > limit) {
   console.error(`${output}index.html is ${html.length - limit} bytes over budget`);
-  process.exit(1);
+  if (!detail) process.exit(1); // An experiment may say so: its size is a result.
 }

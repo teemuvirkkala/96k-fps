@@ -382,6 +382,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 | `npm run bench:worker` | The texture worker with main-thread generation and two workers ([ADR-0056](adr/0056-material-worker.md)) |
 | `npm run bench:simd` | Compiler levels and Wasm SIMD ([ADR-0054](adr/0054-wasm-simd-materials.md)) |
 | `npm run bench:gpu-deck` | Generating the deck on the GPU with Rust ([ADR-0058](adr/0058-gpu-material-prototype.md)) |
+| `npm run bench:gpu-detail` | Drawing the detail tile on the GPU with Rust: bytes, page size, time and the start of the page ([results](../bench/gpu-detail/README.md)) |
 | `npm run bench:cm-pack` | A context-mixing packer with deflate ([how to tune and switch](../tools/cm/README.md)) |
 | `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
 
@@ -494,6 +495,7 @@ src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, pa
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/applications/game/preview.rs         development only: exports for the recipe previews
 src/applications/game/bench.rs           benchmarks only: runs material layers one at a time
+src/applications/game/gpu_detail.rs      benchmarks only: what gpu-detail.js asks of Rust
 src/tests/             Rust unit tests of the other files and of the level module with the game's level, named after the file they test
 src/applications/game/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/applications/game/weapon-source.js   host: reads the weapon recipe files
@@ -507,6 +509,7 @@ src/applications/game/weapons.js         the weapon table: motion, warps and par
 src/applications/game/game.js            start-up, frame loop and calls into Wasm
 src/applications/core/page.js            the same for the core page
 src/applications/game/input.js           menus, touch layout and weapon controls around src/modules/input/walk.js
+src/applications/game/gpu-detail.js      benchmarks only: draws the detail tile on the GPU, with shaders/detail*
 src/applications/game/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
 src/applications/game/programs.js        the game's programs, and the level's with daylight or reflections
 src/applications/game/reflections.js     the Reflections setting: draws the player's room into a cube map

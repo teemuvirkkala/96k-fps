@@ -9,6 +9,11 @@ large-maps = ["diagnostics"]
 preview-api = []
 # Benchmarks only (#167): run material layers one at a time. Never in the page.
 bench = []
+# Benchmarks only (#385): the page draws the detail tile on the GPU, so init leaves it out.
+# The other two export its heights and the whole tile, for the page to ask for.
+gpu-detail = []
+detail-heights = ["gpu-detail"]
+detail-fallback = ["gpu-detail"]
 # Benchmarks only (#168): four-lane kernels for the streaming material
 # instructions. Needs -C target-feature=+simd128; never in the page.
 simd = []
