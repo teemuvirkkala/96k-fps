@@ -64,6 +64,7 @@ source file.
 | Input and menus | `src/input.js`, `src/modules/level/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
+| The recipe server and its tools | `tools/mcp.mjs`, `tools/mcp/` ([how to choose modules](docs/wasm-preview.md#choose-the-tools-of-a-server)), `tools/preview/` | `test/mcp-modules.test.mjs`, `test/mcp.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
 The names with underscores are tools of the `recipes` MCP server. Its `measure_cost` says what a change to
@@ -91,7 +92,9 @@ for the work in progress: `npm test` still runs before every commit.
 
 Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)). An optional
 module in `src/modules/` may use the core, but never names the game
-([ADR-0111](docs/adr/0111-optional-modules.md)). `test/boundary.test.mjs` checks both.
+([ADR-0111](docs/adr/0111-optional-modules.md)). `test/boundary.test.mjs` checks both. In the same way,
+`tools/mcp/*.mjs` never import the game's `tools/mcp/game/` ([ADR-0112](docs/adr/0112-authoring-modules.md)), which
+`test/mcp-modules.test.mjs` checks.
 
 This file is the single source of truth for Claude Code and Codex (`AGENTS.md` only points
 here). Follow [docs/spec/concept.md](docs/spec/concept.md#long-term-architecture). Put each

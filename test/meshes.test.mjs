@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
-import {previewMesh} from '../tools/preview.mjs';
+import {previewMesh} from '../tools/preview/meshes.mjs';
 import {frameOf, layout, place, starter} from './frame.mjs';
 
 const {VERTEX_STRIDE, PTR_PARTS, PTR_PART_MESH, ENEMY_EVENTS, CRAWLER_DIES} = layout;
