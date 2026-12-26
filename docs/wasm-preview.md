@@ -19,9 +19,10 @@ recipes and shows the pictures before it edits a source file.
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
+| `measure_cost` | What [changes](#small-changes) to any recipes cost in the page: its bytes before and after, and what is left of the budget |
 
-The server needs Node and rustup but no `npm install`: the comparison brings the packages
-it needs. The first preview builds the generators, and so does the first one after a change to the
+The server needs Node and rustup but no `npm install`: the tools that build the page bring the
+packages they need. The first preview builds the generators, and so does the first one after a change to the
 Rust sources. Plants also need the recipe checker ([ADR-0108](adr/0108-one-recipe-checker.md)), a
 small module that is built in the same way. An edited recipe or map needs no Wasm build. No tool
 changes a source file.
@@ -31,7 +32,7 @@ The pictures show shape, colour and relief, not the game's exact shading: check 
 
 ### Small changes
 
-`preview_weapon`, `list_parts`, `preview_plant`, `preview_map` and `check_maps` take `changes`: a list of `add`,
+`preview_weapon`, `list_parts`, `preview_plant`, `preview_map`, `check_maps` and `measure_cost` take `changes`: a list of `add`,
 `remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902), applied in order
 to the files on disk, or to whole documents in `source`. This shows the gun with and without the
 ribs on its display:
@@ -43,6 +44,8 @@ ribs on its display:
 
 - A path starts with the document. Here that is `assemblies.json`, and the second `assemblies` is a
   field in it. `/assemblies/start/objects/0` is in a map's `assemblies/start.json`.
+- `measure_cost` takes changes to several kinds of recipe at once, so its paths start with the folder
+  in `assets/`: `/weapons/assemblies/assemblies/display/6`.
 - `list_parts` gives the paths of a weapon's rows, and `highlight` takes them, or a whole assembly's.
 - Removing a row moves the ones after it up, for the changes that follow and for `highlight`. With
   `before`, each side finds a highlighted path in its own files. The reply lists the rows it found.
@@ -118,6 +121,23 @@ How `compare_builds` works. `tools/two-builds.mjs` builds and reads both sides:
   such a revision only the meshes and the other fields are compared.
 - The meshes are compared like the level's, so rows that the compiler packs in another way are no
   difference.
+
+How `measure_cost` works:
+
+- It runs the real build and never estimates, because what a recipe costs depends on the rest of the
+  page ([ADR-0025](adr/0025-asset-size.md)). The working tree is one build, and the changes on top
+  of it another. For the size against a revision, use `compare_builds`.
+- Costs do not add up, for the same reason. The first use of a feature can also cost more than the
+  next one, which the packer and the generated code already know.
+- A page over budget gives its size and says by how much. A refused recipe gives its error alone: the
+  build removes the last page first, which would otherwise pass for the answer.
+- `keptBuilds()` in `tools/two-builds.mjs` builds in one copy of the sources, `target/kept/page/copy`.
+  It keeps its `target/`, so a build takes about half as long as in a new folder. Git writes only the
+  files that differ from the build before.
+- Only one call at a time uses the copy, also with several servers. The others wait for its `lock`,
+  which its owner touches every second. One that nobody touched for 30 seconds counts for nothing.
+- What it built is kept under the hash of the git tree, the last eight, so the working tree is built
+  once for many changes.
 
 Other tools can import the parts: `tools/preview.mjs` runs a recipe,
 `tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.

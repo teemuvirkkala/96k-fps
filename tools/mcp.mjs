@@ -43,9 +43,10 @@ const litRows = (lit, note) => lit && [`highlighted${note}: ${lit.length ? '' : 
 const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'};
 const WEAPON_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'};
 // tools/changes.mjs names the mistakes in one.
+const CHANGE = {type: 'object', properties: {op: {type: 'string', enum: OPERATIONS}, path: {type: 'string'}, value: {description: 'For add and replace'}}, required: ['op', 'path']};
 const changes = example => ({type: 'array', description: `Small changes to try, in order, on top of source and the files on disk, as in JSON Patch: ${JSON.stringify(example)}. ` +
   'A path starts with the document, as source names it. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
-  items: {type: 'object', properties: {op: {type: 'string', enum: OPERATIONS}, path: {type: 'string'}, value: {description: 'For add and replace'}}, required: ['op', 'path']}});
+  items: CHANGE});
 const WEAPON_CHANGES = changes([{op: 'remove', path: '/assemblies/assemblies/display/6'}, {op: 'replace', path: '/finishes/finishes/0/color', value: [.2, .2, .25]}]);
 const MAP_CHANGES = changes([{op: 'replace', path: '/assemblies/start/objects/0/at/0', value: 150}]);
 
@@ -230,6 +231,20 @@ const TOOLS = {
       return [text(await compareBuilds(args))];
     },
   },
+  measure_cost: {
+    description: 'Says what a change to any recipes in assets/ costs in the page: its bytes before and after, and what is left of the budget. ' +
+      'Runs the real build on a copy with the changes, so it also checks them. Takes about 10 seconds, the first time longer. Changes no file.',
+    properties: {
+      changes: {type: 'array', description: 'Changes to measure together, in order, as in JSON Patch: [{"op":"replace","path":"/weapons/longrail/zoom","value":3},{"op":"remove","path":"/plants/plants/plants/3"}]. ' +
+        'A path starts with the document, by its path in assets/ without .json. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
+        items: CHANGE},
+    },
+    required: ['changes'],
+    async run(args) {
+      const {costText, measureCost} = await import('./measure-cost.mjs');
+      return [text(costText(await measureCost(args)))];
+    },
+  },
 };
 
 // The part of JSON Schema that the tools above use. Returns the first mistake.
@@ -293,6 +308,7 @@ const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own
 - Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
 - After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
+- To see what a change to recipes costs in the page's bytes, before an edit: measure_cost.
 The first call that builds can take a minute in a fresh container.`;
 
 const METHODS = {
