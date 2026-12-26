@@ -7,7 +7,7 @@ import {join, resolve} from 'node:path';
 import {previewMesh} from '../tools/preview.mjs';
 import {frameOf, layout, place, starter} from './frame.mjs';
 
-const {VERTEX_STRIDE, PTR_ENEMIES, PTR_ENEMY_MESH, ENEMY_EVENTS, CRAWLER_DIES} = layout;
+const {VERTEX_STRIDE, PTR_PARTS, PTR_PART_MESH, ENEMY_EVENTS, CRAWLER_DIES} = layout;
 
 test('host and Wasm agree on every vertex of a mesh', () => {
   for (const [id, vertices] of [['crate', 228], ['cover', 228]]) {
@@ -32,7 +32,7 @@ test('an enemy with a sculpted part needs nothing but JSON, and shots meet it as
   execFileSync('cargo', ['build', '--quiet', '--locked', '--release', '--target-dir', 'target/meshes'],
     {env: {...process.env, MAPS_DIR: join(dir, 'maps')}, stdio: 'inherit'});
   const games = ['dist/game.wasm', 'target/meshes/wasm32-unknown-unknown/release/game.wasm'].map(file => starter(new WebAssembly.Module(readFileSync(file))));
-  const parts = w => Array.from({length: 4}, (_, i) => [...new Float32Array(w.memory.buffer, w.ptr(PTR_ENEMIES) + 64 * i, 16)]);
+  const parts = w => Array.from({length: 4}, (_, i) => [...new Float32Array(w.memory.buffer, w.ptr(PTR_PARTS) + 64 * i, 16)]);
 
   // The page's crawler with the mesh in place of its shell, and every other vertex
   // the same to the bit.
@@ -40,7 +40,7 @@ test('an enemy with a sculpted part needs nothing but JSON, and shots meet it as
     const w = game(256);
     w.draw(w.now + 20);
     const count = parts(w).at(-1)[12] + parts(w).at(-1)[13];
-    return {ranges: parts(w).map(row => row.slice(12, 14)), bytes: Buffer.from(w.memory.buffer.slice(w.ptr(PTR_ENEMY_MESH)), 0, count * VERTEX_STRIDE * 4)};
+    return {ranges: parts(w).map(row => row.slice(12, 14)), bytes: Buffer.from(w.memory.buffer.slice(w.ptr(PTR_PART_MESH)), 0, count * VERTEX_STRIDE * 4)};
   });
   assert.deepEqual(plain.ranges, [[0, 1188], [1188, 180], [1368, 72], [1440, 216]]);
   assert.deepEqual(sculpted.ranges, [[0, 1380], [1380, 180], [1560, 72], [1632, 216]]);

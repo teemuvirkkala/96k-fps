@@ -157,8 +157,8 @@ returns.
 | `preview_weapon_output() -> *const f32` | Reused output, seven floats per vertex |
 | `preview_weapon_stride() -> usize` | Vertex stride, 7 floats |
 | `preview_enemy(length, state) -> i32` | Build and pose the enemy of a staged record, and return its parts or a negative status. States are in the order of `STATES` in `src/entity.rs` |
-| `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_ENEMIES` has them |
-| `preview_enemy_output() -> *const f32` | The vertices, as `PTR_ENEMY_MESH` has them |
+| `preview_enemy_rows() -> *const f32` | One row for each part, as `PTR_PARTS` has them |
+| `preview_enemy_output() -> *const f32` | The vertices, as `PTR_PART_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
 | `preview_plant(length, seed) -> i32` | Grow the plant of 21 staged floats (`plantWords` in `tools/plant-rows.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
 | `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |

@@ -21,7 +21,7 @@ const FRAMES = [1000 / 120, 1000 / 60, 1000 / 30];
 // The walker as the page draws it, in gameplay axes: its body, and per leg the
 // hip, the knee, the lowest point of the foot and the vertices.
 function walker(w) {
-  const rows = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_ENEMIES), 16 * (4 + 1 + 2 * legs.length)).slice(4 * 16);
+  const rows = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_PARTS), 16 * (4 + 1 + 2 * legs.length)).slice(4 * 16);
   const row = i => rows.subarray(16 * i, 16 * i + 16);
   const point = (m, down) => [0, 2, 1].map(k => (m[9 + k] - m[3 + k] * down) * (k == 2 ? -1 : 1));
   return {

@@ -141,8 +141,11 @@ Rust also keeps the player's health and the shield. The page draws them on the g
 a HUD, and at 0 HP the level starts again in place ([ADR-0089](../adr/0089-diegetic-health.md)).
 
 Enemies are recipes in `assets/enemies` that maps place. Rust decides what they do and
-simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts. It
-hands the page one transform per drawn part ([ADR-0090](../adr/0090-simulated-enemies.md)). A recipe
+simulates each as a rigid body on its room's floor, pushed by its tracks, walls and bolts
+([ADR-0090](../adr/0090-simulated-enemies.md)). The page draws them as general **moving parts**: one
+row in Wasm memory for each, with its transform, vertices, glow, heat and room. Rust says how many rows
+to draw, none once the airlock has taken the level away. The renderer does not know what they are,
+so another moving thing needs no JavaScript. A recipe
 also holds the enemy's shapes, parts, poses and driving, so another machine with the same behaviour
 needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. A shape can
 also be a mesh of `assets/meshes`, sculpted by selecting, insetting and extruding faces. The page holds

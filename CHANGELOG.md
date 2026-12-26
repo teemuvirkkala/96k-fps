@@ -7,7 +7,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The stairs up to the maintenance route and the ramp back down have ribs, beams and light strips like the rooms they join, and a lamp each (#223). The strips climb with the slope.
 - A map theme works on stairs and ramps, and a map's default theme covers them ([ADR-0107](docs/adr/0107-themes-on-slopes.md)). Pipes do not climb yet: the build leaves them out and lists them.
 - The level has 1,272 more vertices, 4%. No phone has measured it. Only the two shafts have one more lamp, seven in place of six.
-- The page grows by 211 bytes to 94,537.
+- The page grows by 201 bytes to 94,538.
+
+## 0.65.1-alpha
+
+- Enemies are drawn as general moving parts (#339). Rust says how many to draw, none once the airlock is sealed, and the renderer no longer knows about enemies.
+- The game plays and looks as before. Its page grows by 11 bytes to 94,337, and the core page shrinks by 1 byte to 33,382.
 
 ## 0.65.0-alpha
 

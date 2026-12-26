@@ -2,7 +2,7 @@
 // these literals; keep each definition on one line.
 
 // Memory layout.
-pub const FRAME_LEN: usize = 49;
+pub const FRAME_LEN: usize = 50;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
 pub const FRAME_EYE_START: usize = 16;
@@ -28,6 +28,7 @@ pub const HACK_EVENTS: usize = 40; // HACK_* since the last frame
 pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/music.rs)
 pub const ROOM_START: usize = 42; // the player's room: low, then high corner in render metres
 pub const ROOM: usize = 48; // the room the eye is in, by its number among the lists of lamps
+pub const PART_COUNT: usize = 49; // how many rows of PTR_PARTS to draw: moving parts leave with the level
 pub const LIFT_MOVED: usize = 1;
 pub const WORLD_REBUILT: usize = 2;
 pub const PROBES_CHANGED: usize = 4;
@@ -67,8 +68,8 @@ pub const PTR_HEIGHT: usize = 7;
 pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/shaders/lamps.glsl
 pub const PTR_FILL: usize = 9;
 pub const PTR_BLOCKS: usize = 10;
-pub const PTR_ENEMIES: usize = 11; // per drawn part: transform (12), first vertex, vertices, glow, heat. Then each part's room
-pub const PTR_ENEMY_MESH: usize = 12;
+pub const PTR_PARTS: usize = 11; // a row per moving part: transform (12), first vertex, vertices, glow, heat. Then each part's room
+pub const PTR_PART_MESH: usize = 12; // the vertices those rows draw
 pub const PTR_ISLAND: usize = 13; // see src/island.rs
 pub const PTR_ISLAND_COVER: usize = 14;
 pub const PTR_ISLAND_PLANTS: usize = 15;
@@ -81,7 +82,7 @@ pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of da
 pub const VERTEX_STRIDE: usize = 9;
 pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/lighting.rs)
 pub const MAX_VERTICES: usize = 36864;
-pub const ENEMY_VERTICES: usize = 0; // the enemies' models; build.rs counts them
+pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
 
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
 pub const MUSIC_RATE: usize = 16000; // of the music

@@ -457,7 +457,7 @@ test('previews hold the texels and vertices that the page generates', async () =
   // The crawler is the level's first enemy, so its vertices come first.
   const w = starter(new WebAssembly.Module(readFileSync('dist/game.wasm')))(256), {mesh} = previewEnemy({enemy: 'crawler', state: 'warning'});
   assert.equal(mesh.stride, layout.VERTEX_STRIDE);
-  assert.ok(Buffer.from(w.memory.buffer, w.ptr(layout.PTR_ENEMY_MESH), mesh.vertices.byteLength).equals(Buffer.from(mesh.vertices.buffer)), 'crawler');
+  assert.ok(Buffer.from(w.memory.buffer, w.ptr(layout.PTR_PART_MESH), mesh.vertices.byteLength).equals(Buffer.from(mesh.vertices.buffer)), 'crawler');
   // It is drawn as the recipe says, at the first pulse: the lamp level and lit red.
   const lamp = mesh.rows.subarray(16, 32), {warning} = JSON.parse(readFileSync('assets/enemies/crawler.json')).poses;
   assert.ok(Math.abs(Math.asin(-lamp[7]) * 180 / Math.PI - warning.lamp) < .1);

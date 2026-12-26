@@ -12,12 +12,12 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.deepEqual(Object.fromEntries(pointers), {
     PTR_ALBEDO: 0, PTR_NORMALS: 1, PTR_VERTICES: 2, PTR_FRAME: 3,
     PTR_PROBES: 4, PTR_DETAIL: 5, PTR_CONTACT: 6, PTR_HEIGHT: 7,
-    PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10, PTR_ENEMIES: 11, PTR_ENEMY_MESH: 12,
+    PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10, PTR_PARTS: 11, PTR_PART_MESH: 12,
     PTR_ISLAND: 13, PTR_ISLAND_COVER: 14, PTR_ISLAND_PLANTS: 15, PTR_HACK: 16,
     PTR_ISLAND_BLOCKS: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
-  assert.equal(layout.FRAME_LEN, 49);
+  assert.equal(layout.FRAME_LEN, 50);
   assert.equal(layout.FRAME_VIEW_START, 0);
   assert.equal(layout.FRAME_ROW_STRIDE, 4);
   assert.equal(layout.FRAME_EYE_LEN, layout.FRAME_ROW_STRIDE);
@@ -28,9 +28,9 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
   assert.equal(layout.DOOR_DAMAGE, layout.WORLD_CHANGES + 1);
   assert.equal(layout.DOOR_DAMAGE + 2, layout.DOOR_ORIGINS);
   assert.equal(layout.DOOR_ORIGINS + 4, layout.HEALTH);
-  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'INTENSITY', 'ROOM_START', 'ROOM'].map((k) => layout[k]),
-    [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 48]);
-  assert.equal(layout.ROOM + 1, layout.FRAME_LEN);
+  assert.deepEqual(['HEALTH', 'SHIELD', 'SUIT_EVENTS', 'HURT_RIGHT', 'HURT_AHEAD', 'DOWN', 'ENEMY_EVENTS', 'PLACE', 'HACK_EVENTS', 'INTENSITY', 'ROOM_START', 'ROOM', 'PART_COUNT'].map((k) => layout[k]),
+    [32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 48, 49]);
+  assert.equal(layout.PART_COUNT + 1, layout.FRAME_LEN);
   assert.deepEqual([layout.LIFT_MOVED, layout.WORLD_REBUILT, layout.PROBES_CHANGED, layout.CONTACT_CHANGED, layout.RESTARTED, layout.LAMPS_CHANGED, layout.ROOM_RELIT], [1, 2, 4, 8, 16, 32, 64]);
   // The page plays one cue per bit, in this order.
   assert.deepEqual([layout.SHIELD_BROKEN, layout.SHIELD_READY, layout.HEALTH_LOST, layout.HEALTH_RESTORED], [1, 2, 4, 8]);
@@ -80,8 +80,8 @@ test('GLSL takes counts as ints and measures as floats, and other names stay', (
 test('layout parser rejects duplicate, malformed, missing, and unknown definitions', () => {
   const valid = source.trimEnd();
   assert.throws(() => readLayout(valid + '\npub const FRAME_LEN: usize = 65;'), /Duplicate/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;', 'pub const FRAME_LEN = 72;')), /Malformed/);
-  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 49;\n', '')), /Missing/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 50;', 'pub const FRAME_LEN = 72;')), /Malformed/);
+  assert.throws(() => readLayout(valid.replace('pub const FRAME_LEN: usize = 50;\n', '')), /Missing/);
   assert.throws(() => readLayout(valid + '\npub const EXTRA: usize = 1;'), /Unknown/);
   assert.throws(() => readLayout(valid + '\npub const FOCAL: f32 = 1.5;'), /Duplicate/);
   assert.throws(() => readLayout(valid.replace('pub const FOCAL: f32 = 1.43;\n', '')), /Missing.*FOCAL/);

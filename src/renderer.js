@@ -51,15 +51,15 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     return o + s * 4;
   }, 0);
   attributes();
-  // What moves on its own (ADR-0090): the enemies' model, which never changes,
-  // and Rust's rows of 16 floats, one per drawn part.
-  const parts = FULL && new Float32Array(M, ptr(PTR_ENEMIES), ENEMY_PARTS * 17), model = FULL && gl.createVertexArray();
+  // What moves on its own (ADR-0090): the parts' vertices, which never
+  // change, and Rust's rows of 16 floats, one per part.
+  const parts = FULL && new Float32Array(M, ptr(PTR_PARTS), PART_ROWS * 17), model = FULL && gl.createVertexArray();
   gl.useProgram(Z);
   still(zK);
   if (FULL) {
     gl.bindVertexArray(model);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_ENEMY_MESH), ENEMY_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_PART_MESH), PART_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
     attributes();
     gl.bindVertexArray(null);
   }
@@ -274,12 +274,12 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, flash, lit);
       drawVisible(gl, Z, level, () => both(level));
       if (FULL) both((u) => {
-        // Moving parts take the room's light and cast no shadow (ADR-0090). They
-        // left with the level.
+        // Moving parts take the room's light and cast no shadow (ADR-0090).
+        // Rust says how many there are now.
         gl.bindVertexArray(model);
-        for (let i = 0; !sealed && i < ENEMY_PARTS * 16; i += 16) {
+        for (let i = 0; i < F[PART_COUNT] * 16; i += 16) {
           gl.uniformMatrix4x3fv(u.model, false, parts, i, 12);
-          gl.uniform2f(u.glow, parts[i + 14], parts[i + 15] + 2 * parts[i / 16 + ENEMY_PARTS * 16]);
+          gl.uniform2f(u.glow, parts[i + 14], parts[i + 15] + 2 * parts[i / 16 + PART_ROWS * 16]);
           gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
         }
         gl.bindVertexArray(null);
