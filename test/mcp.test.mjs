@@ -129,7 +129,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const listing = (await maps).texts[0];
   const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
   assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
-  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/32,000$/);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/36,000$/);
 
   // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [

@@ -21,7 +21,7 @@ const source = payload.subarray(3, 3 + js).toString();
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'fork', 'fork west', 'fork north', 'fork south', 'cargo north', 'cargo south',
   'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
-  'airlock', 'corridor 1', 'corridor 2', 'strip a', 'strip b'];
+  'airlock', 'corridor 1', 'corridor 2', 'stairs', 'strip a', 'strip b', 'ramp'];
 // The failing tube, and the lamp behind the airlock's shut inner door.
 const FLICKERS = 3, HIDDEN = 24;
 // The rooms by their number among the lists: `npm run maps` prints them in this order.
@@ -93,6 +93,8 @@ test('no lamp changes on a walk through every doorway both ways', () => {
   const upper = ['a', 'b', 'node', 'store', 'strip a', 'strip b'];
   assert.ok(!list('cargo').some(name => upper.includes(name)), 'no tunnel light in the hall');
   assert.ok(!list('node').some(name => !upper.includes(name)), 'no light from below in the tunnel');
+  // They cast no shadows, so they would shine through the walls beside a doorway.
+  assert.ok(!hosts.some(id => list(id).some(name => ['stairs', 'ramp'].includes(name))), 'the lamps on the slopes stay there');
   // Walking and turning draw no shadow map again. Taking the health and the boost does:
   // each is gone from the level.
   const walked = () => {

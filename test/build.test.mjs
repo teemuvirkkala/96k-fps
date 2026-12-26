@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'b73c65a1b22eec7eb079a623c4addc4192934a326b7ac183cb21822efd1a6fe9';
+const GOLDEN = '4424a6862eb88ed5dda9e154b2187b176e617d5e057e813c85b3533ba6c70653';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '56cf83e2c335ababe3968723ae309f7c235c2043c04bc8fbe291715a0eddaeef',
+  256: 'ca06fedeb4033b1ced7a625736893c50767f2346e2a9c7815e48d0f8f37b0bf8',
   512: GOLDEN,
-  1024: 'ce2f05fc1ce4a2485d0081db43954610db74e7d252acc8e01ffbec4a030075f8',
+  1024: 'c24c6c8e9178db3b8f4a840e19ef3649d079551aa552c3b301617faf80e80e17',
 };
 
 const contentHash = (e, nv, side) => {
@@ -516,7 +516,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     },
     bufferData(_, data) {
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
-      if (data.byteOffset === e.ptr(8)) return assert.equal(data.length, 29 * 32 + 30 * 4), lampUploads++;
+      if (data.byteOffset === e.ptr(8)) return assert.equal(data.length, 31 * 32 + 30 * 4), lampUploads++;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;

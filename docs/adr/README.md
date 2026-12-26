@@ -82,7 +82,7 @@
 | [ADR-0078](0078-level-map-file.md) | Author the level as one map file, moved over in steps | Accepted; the rest of the steps are in ADR-0085 |
 | [ADR-0079](0079-fixture-parts.md) | Give map fixtures round pipes, light strips and bevels | Accepted |
 | [ADR-0080](0080-theme-inheritance.md) | Let themes extend a base and name their colours | Accepted |
-| [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone |
+| [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone; stairs and ramps added by ADR-0107 |
 | [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted |
@@ -108,6 +108,7 @@
 | [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
 | [ADR-0105](0105-music-from-styles.md) | Write the music from styles, a bar at a time | Accepted; not timed on a phone |
 | [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
+| [ADR-0107](0107-themes-on-slopes.md) | Let themes dress stairs and ramps | Accepted; not timed on a phone |
 
 ## Rules
 

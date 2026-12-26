@@ -81,7 +81,7 @@ pub const PTR_MODEL_TABLE: usize = 20;
 pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
 pub const VERTEX_STRIDE: usize = 9;
 pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/lighting.rs)
-pub const MAX_VERTICES: usize = 32768;
+pub const MAX_VERTICES: usize = 36864;
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
 
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second

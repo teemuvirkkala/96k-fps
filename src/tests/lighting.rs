@@ -28,7 +28,7 @@ fn first_terminal_light_has_the_authored_place_and_power() {
     assert_eq!((lpos(l), radius(l)), ([0., 4.3, -33.5], 9.));
     assert!((steady(l) - 28.8).abs() < 1e-5);
     assert_eq!(l.tint(), [9. / 255., 124. / 255., 126. / 255.]);
-    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 21, 21));
+    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 23, 23));
 }
 
 // A light shines fully in every host of its mask. Beyond them it spills at
@@ -61,8 +61,8 @@ fn lights_stay_in_the_hosts_they_reach() {
         }
     }
     // The cargo hall, host 6, and the tunnels 4 m up beside it, 23 and 24:
-    // the hall's lamps are lights 12 and 13, the tunnels' 27 and 28.
-    for (i, h) in [(13, 23), (12, 24), (27, 6), (28, 6)] {
+    // the hall's lamps are lights 12 and 13, the tunnels' 28 and 29.
+    for (i, h) in [(13, 23), (12, 24), (28, 6), (29, 6)] {
         assert!(points(&hosts[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
     }
 }
