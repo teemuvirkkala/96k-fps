@@ -82,7 +82,7 @@ const TOOLS = {
   preview_weapon: {
     description: 'Compiles the weapon recipes in assets/weapons, generates a weapon\'s mesh and returns a shaded picture, its vertex count and the recipe\'s size. ' +
       'With several weapons or views, or with before, it is one sheet with a name on each cell. ' +
-      'Shows shape and finishes with a fixed 30 on the screen, but not carvings or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
+      'Shows shape and finishes with a fixed 30 on the screen, but not carvings, wear or the game\'s exact shading. Changes no file. Fields: assets/weapons/README.md.',
     properties: {
       weapon: {type: 'string', description: 'The weapon\'s id, such as "splitrail"'},
       weapons: {type: 'array', items: {type: 'string'}, description: 'Several ids, in place of weapon'},

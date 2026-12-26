@@ -52,7 +52,7 @@
 | [ADR-0048](0048-map-validation.md) | Validate maps on foot at build time | Accepted |
 | [ADR-0049](0049-analytic-weapon-reflections.md) | Reflect an analytic corridor in clean weapon shading | Superseded by ADR-0063 |
 | [ADR-0050](0050-freight-terminal-map.md) | Build the freight terminal from a map recipe | Accepted |
-| [ADR-0051](0051-weapon-pbr-finishes.md) | Separate weapon finishes with metallic-roughness shading | Accepted |
+| [ADR-0051](0051-weapon-pbr-finishes.md) | Separate weapon finishes with metallic-roughness shading | Accepted; one tone for each finish amended by ADR-0110 |
 | [ADR-0052](0052-material-interpreter-loops.md) | Run each material instruction in its own loop | Accepted |
 | [ADR-0053](0053-smoothed-weapon-normals.md) | Smooth weapon normals by role and chamfer tube rims | Accepted |
 | [ADR-0054](0054-wasm-simd-materials.md) | Keep the scalar page while Wasm SIMD is measured on phones | Accepted; shipping SIMD is a proposal |
@@ -111,6 +111,7 @@
 | [ADR-0107](0107-themes-on-slopes.md) | Let themes dress stairs and ramps | Accepted; not timed on a phone |
 | [ADR-0108](0108-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
 | [ADR-0109](0109-core-boundary.md) | Keep a core that never names the game | Accepted; the state is not split yet |
+| [ADR-0110](0110-worn-weapons.md) | Wear the weapons with the room's detail map | Accepted; not timed on a phone |
 
 ## Rules
 

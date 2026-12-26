@@ -10,7 +10,7 @@ uniform vec4 K;
 uniform mat3 B; // weapon axes to world axes
 uniform vec3 E; // eye position in the world
 uniform float q,l,X; // charge, lamp, and 1 to write linear colour (room.frag)
-uniform sampler2D D; // the display's image
+uniform sampler2D D,H; // the display's image, and the room's detail map: slopes and height
 out vec4 o;
 #include light.glsl
 float detailVisibility(float footprint){
@@ -71,6 +71,19 @@ void main(){
   // Slightly convex glass, so that reflections slide across it.
   slope=mix(slope,-at*.9,glass);
  }
+ float metallic=FINISH_METALNESS;
+ // Wear from the room's detail map, laid on the face that the normal is nearest
+ // to: fine marks, drawn out along the metal, and broad stains. The recipe says
+ // how much of it a material takes. The screen's glass stays clean.
+ vec2 face=f.x>max(f.y,f.z)?P.zy:f.y>f.z?P.xz:P.xy;
+ vec3 worn=texture(H,face*(metallic>.5?vec2(.12,1.3):vec2(1.6))).xyz-.5
+  +(texture(H,face.yx*.19+.37).xyz-.5)*vec3(.6,.6,1.2);
+ worn*=FINISH_WEAR*(1.-glass);
+ slope+=worn.xy*.44;
+ // The normal rolls across a bevel, and turns far less in the same distance on a
+ // tube and not at all on a sloped face.
+ vec3 roll=fwidth(N);
+ float rubbed=smoothstep(30.,70.,max(roll.x,max(roll.y,roll.z))/px);
  // Grooves and screws: if(face&&...){cut(...);screw(...);} for each carving.
  CARVINGS
  n=normalize(n-(U*slope.x+W*slope.y)*1.4);
@@ -79,8 +92,16 @@ void main(){
  // 0/2 anodized, 1 steel, 3 rubber, 4 copper, 5 polymer, 8 glass, 9 bezel.
  // The screen's glass has the finish of the optics.
  vec3 base=linear(FINISH_COLOR)*(1.-glass);
- float metallic=FINISH_METALNESS;
  float roughness=mix(FINISH_ROUGHNESS,GLASS_ROUGHNESS,glass);
+ base*=1.+worn.z*3.2;
+ roughness=clamp(roughness-worn.z*1.8,.06,1.);
+ // Metal is rubbed bare on its bevels, and a little on faces along no axis,
+ // where the wear then shows in light from the side.
+ if(metallic>.5){
+  float sloped=step(max(f.x,max(f.y,f.z)),.95);
+  base+=.12*rubbed+.025*sloped;
+  roughness+=.06*sloped;
+ }
  float seamCoord=P.x*.89+P.y*.46+.22;
  float seamFootprint=fwidth(seamCoord);
  float gripCoord=P.y*62.+P.x*32.;
@@ -112,7 +133,7 @@ void main(){
  wear*=carved*.91*(.8+.21*smoothstep(-.43,.34,P.y));
  // The room lights the weapon as it lights itself (light.glsl). Flat glass
  // takes no panel highlight: its peak would light the whole disk or screen.
- // Plasma (6 and 7) only glows.
+ // Plasma (6 and 7) takes none either, only the bounce light.
  vec3 Nw=B*n,V=B*v;
  vec3 col=bounce(Q,Nw,V,base,metallic,roughness);
  vec3 direct=vec3(0);
@@ -124,7 +145,12 @@ void main(){
  float energy=length(P-vec3(2.78,.56,0));
  own+=hot*q*1.3/(1.+8.*energy*energy);
  own+=.14*idle*smoothstep(.44,.67,P.y)*exp(-abs(P.x)*2.1);
- if(M==6.||M==7.){col=vec3(0);own=M==6.?plasma+.04:hot*1.25;}
+ if(M==6.||M==7.){
+  // A lens over the lamp: bright where it faces the eye and darker towards the
+  // rim, with the room's reflection on it.
+  float lens=max(dot(n,v),0.);
+  own=(M==6.?plasma+.04:hot*1.25)*(.2+.9*lens*lens*lens);
+ }
  if(M==8.){
   // Opaque optical glass, recessed in its rim: the dark tube interior
   // lightens towards the rim, the room's reflection picks up a blue-violet
