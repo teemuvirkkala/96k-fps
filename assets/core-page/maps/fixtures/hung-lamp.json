@@ -1,0 +1,8 @@
+{
+  "version":1,"id":"hung-lamp",
+  "boxes":[
+    {"at":[0,0,0],"size":[140,70,10],"material":"lamp"},
+    {"at":[-57,0,10],"size":[6,6,170],"material":"trim","tile":true,"hide":["bottom","top"],"repeat":{"count":2,"offset":[114,0,0]}}
+  ],
+  "light":{"at":[0,0,-2],"tint":[0.03375,0.4875,0.495],"intensity":100,"radius":1200,"shadows":true,"breakable":true}
+}

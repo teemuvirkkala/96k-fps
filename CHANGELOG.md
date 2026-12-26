@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.7-alpha
+
+- The core page and the minimal page build without the files of the game and of the modules they do not use (#361, stage 3). The build picks its inputs first: the minimal page needs no map compiler, and the core page reads no enemy, mesh, plant or music and has its map in `assets/core-page/`. Each page gets only the shared values of its own layers. [What each page needs](docs/development.md#what-each-page-needs) lists the files, and a test builds both pages from those alone.
+- The three pages have the same sizes as before: 96,321, 32,021 and 3,325 bytes. The README has a new picture, with reflections.
+
 ## 0.67.6-alpha
 
 - A third page, [the minimal page](docs/spec/concept.md#the-minimal-page), draws one solid in perspective with the game's own geometry and WebGL code (#361, stage 2). `npm run build:minimal` builds it, and it takes 3,325 bytes with its loader.

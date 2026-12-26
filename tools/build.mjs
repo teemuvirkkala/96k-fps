@@ -15,8 +15,9 @@
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
 // same steps from src/core_page.rs and src/core.js (#339). MINIMAL=1 builds the
 // minimal page, dist/minimal/index.html, from src/minimal/ and src/core/ (#361).
-// Each keeps its own files apart in dist/ and target/, so it never changes what a
-// build of the game reads or writes.
+// Each builds without the files of the game and of the modules it does not take
+// (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
+// never changes what a build of the game reads or writes.
 
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -25,7 +26,6 @@ import {deflateRawSync, constants} from 'node:zlib';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, packerNotice} from './budget.mjs';
-import {writeFrameBench} from './frame-bench.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
 import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mjs';
@@ -35,23 +35,24 @@ const at = (p) => root + p;
 const debug = process.argv.includes('--debug');
 const {version} = JSON.parse(readFileSync(at('package.json'), 'utf8'));
 const diagnostics = process.argv.includes('--diagnostics');
-// The pages. `folder` is where in dist/ and target/ one has its files, `wasm` its module and
-// `label` its row in the size table. The order of the shaders sets the minifier's names and
+// The pages. `modules` are those of src/modules/ that one takes in, `folder` is where in
+// dist/ and target/ it has its files, `wasm` its Wasm module and `label` its row in the size
+// table. The order of the shaders sets the minifier's names and
 // their place in the page: the game's packs smaller than vertex shaders first or pairs.
 const pages = {
   game: {
-    label: 'index.html', title: '', folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
+    label: 'index.html', title: '', modules: ['level', 'audio'], folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
     shaders: {
       IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
       GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
     },
   },
   core: {
-    label: 'core page', title: ' core', folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
+    label: 'core page', title: ' core', modules: ['level'], folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
     shaders: {FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
   },
   minimal: {
-    label: 'minimal page', title: ' minimal', folder: 'minimal/', script: 'src/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal'], budget: MINIMAL_BUDGET,
+    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
     shaders: {FF: 'flat.frag', FV: 'flat.vert'},
   },
 };
@@ -106,31 +107,28 @@ for (const [file, data] of Object.entries(weaponFiles)) {
   if (!readFileSync(out_dir + '/' + file).equals(Buffer.from(data)))
     throw new Error('Stale weapon output ' + file);
 }
-const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
-// What the shaders and the JS take from the level that the build made, besides src/layout.rs.
+const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...page.modules, ...game ? ['game'] : []]);
+// Reads the constants that build.rs wrote to a file of OUT_DIR.
+const constantsIn = (text) => (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(text)[1]);
+// What the shaders and the JS of the level module take from the level that the build made,
+// besides src/layout.rs.
 function levelConstants() {
-  const {plants: plantKinds, pictures} = JSON.parse(readFileSync(out_dir + '/plants.json', 'utf8'));
   const depth = -Number(readFileSync(out_dir + '/end')) / 100;
-  // The level's constants: the level module's, then the game's. test/boundary.test.mjs
-  // compiles the module with its own.
-  const [level, rest] = ['level', 'rooms'].map(file => readFileSync(`${out_dir}/${file}.rs`, 'utf8')), rooms = level + rest;
+  // test/boundary.test.mjs compiles the module with these too.
+  const level = readFileSync(out_dir + '/level.rs', 'utf8'), constant = constantsIn(level);
   writeFileSync(at(work + 'level.rs'), level);
-  const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
+  const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(level)[1];
   // The most lights in a level, and the terminal's probe grid (src/lamps.rs).
-  const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);
   const lamps = constant('MAX_LIGHTS'), boxes = constant('CLIP_BOXES'), hosts = constant('MAX_HOSTS');
-  const lampRows = 2 + 3 * boxes, island = constant('ISLAND'), exit = constant('EXIT');
+  const lampRows = 2 + 3 * boxes;
   const fillLevels = constant('FILL_LEVELS'), fillSize = [constant('FILL_COLS'), constant('FILL_ROWS'), fillLevels.length];
   // Each floor's probes take over over the last metre below it.
   const fillLevel = fillLevels.slice(1).map((z) => `smoothstep(${float(z - 1)}, ${float(z)}, P.y)`).join(' + ') || '0.';
-  // What the shaders take from the build besides src/layout.rs, as GLSL: the
-  // weapon's finishes, array sizes, and where the baked room, its grids and the
-  // lift are (rooms.rs).
+  // As GLSL: array sizes, and where the baked room, its grids and the lift are (rooms.rs).
   const vec = (values) => `vec${values.length}(${values.map(v => float(+v.toFixed(5)))})`;
   const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), probeStep = constant('PROBE_STEP');
   const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
   const shaderConstants = {
-    ...gun,
     // The uniform buffer of src/modules/level/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
     LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
     LAMP_WORDS: String(Math.ceil(lamps / 32)),
@@ -139,10 +137,6 @@ function levelConstants() {
     PROBE_AT: vec(probeAt), PROBE_STEP: vec(probeStep),
     CONTACT_AT: vec(constant('CONTACT_AT')), CONTACT_SIZE: vec([layout.CONTACT_W, layout.CONTACT_H].map(n => n * .05)),
     BAKED_FAR: float(bakedFar),
-    PICTURES: String(pictures),
-    OUTLINE_ROWS: String(pictures * 4 * 6),
-    // Where the exit's sill is, in render space, or past the end of a level without one.
-    EXIT_X: float(exit[0]), EXIT_Z: float(island ? -exit[1] : -1e4),
     // Takes x to the probe grid's cells, one per metre around its middle.
     BAKED_X: float(.5 * layout.PROBE_X - probeAt[0] - probeStep[0] * (layout.PROBE_X - 1) / 2),
     DARK_LOW: float(dark[0]), DARK_HIGH: float(dark[1]),
@@ -155,21 +149,35 @@ function levelConstants() {
   // What every WebGL2 device takes in one uniform block.
   if (lampSizes.words * 4 > 16384) throw Error(`the lamps take ${lampSizes.words * 4} bytes of at most 16384`);
   return {shaderConstants, defines: {
+    LAMP_COUNT: String(lamps),
+    LAMP_STRIDE: String(lampSizes.stride),
+    LAMP_BUFFER: String(lampSizes.words),
+    SHADOW_COUNT: String(lampSizes.shadows),
+    FILL_SIZE: JSON.stringify(fillSize),
+  }};
+}
+// And what the game's own take: the weapon's finishes, the island and the moving parts.
+function gameConstants() {
+  const {plants: plantKinds, pictures} = JSON.parse(readFileSync(out_dir + '/plants.json', 'utf8'));
+  const constant = constantsIn(readFileSync(out_dir + '/rooms.rs', 'utf8')), island = constant('ISLAND'), exit = constant('EXIT');
+  return {shaderConstants: {
+    ...gun,
+    PICTURES: String(pictures),
+    OUTLINE_ROWS: String(pictures * 4 * 6),
+    // Where the exit's sill is, in render space, or past the end of a level without one.
+    EXIT_X: float(exit[0]), EXIT_Z: float(island ? -exit[1] : -1e4),
+  }, defines: {
     ISLAND: String(island),
     EXIT_X: String(exit[0]),
     EXIT_Z: String(-exit[1]),
     KINDS: String(plantKinds.length + 1),
     FLOOR: String(pictures - 1),
     PICTURES: String(pictures),
-    LAMP_COUNT: String(lamps),
-    LAMP_STRIDE: String(lampSizes.stride),
-    LAMP_BUFFER: String(lampSizes.words),
-    SHADOW_COUNT: String(lampSizes.shadows),
     PART_ROWS: String(constant('ENEMY_PARTS')),
-    FILL_SIZE: JSON.stringify(fillSize),
   }};
 }
-const {shaderConstants, defines} = minimal ? {shaderConstants: {}, defines: {}} : levelConstants();
+const taken = [...page.modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
+const [shaderConstants, defines] = ['shaderConstants', 'defines'].map((kind) => Object.assign({}, ...taken.map((from) => from[kind])));
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
   ...OPTIMIZE, ...STRIP,
@@ -253,7 +261,7 @@ const head = '<!doctype html><meta name=viewport content="width=device-width,ini
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);
 // The phone test page beside it runs these exact bytes (bench/frame/).
-if (!debug && !diagnostics && game) writeFrameBench({plain: plainShaders, small: smallShaders}, names, layout);
+if (!debug && !diagnostics && game) (await import('./frame-bench.mjs')).writeFrameBench({plain: plainShaders, small: smallShaders}, names, layout);
 
 if (diagnostics) process.exit(0);
 

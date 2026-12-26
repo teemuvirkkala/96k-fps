@@ -420,6 +420,22 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const PART_KINDS: u32 = {all_kinds};
         /// How many copies they stand for. None: one each.
         pub(super) const RUNS: [Run; {}] = {runs:?};
+        /// Where the map's own probes take over from the baked room's.
+        #[allow(dead_code)]
+        pub(super) const TERMINAL_START: f32 = {:?};
+        /// Gameplay metres: [x0, y0, x1, y1] of the rooms and connectors with
+        /// probes.
+        #[allow(dead_code)]
+        pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
+        /// For room.frag: the lift's doorway at its top edge, half the size
+        /// of the slot over it, and the side walls of the other rooms without
+        /// probes.
+        #[allow(dead_code)]
+        pub(super) const LIFT_AT: [f32; 3] = {:?};
+        #[allow(dead_code)]
+        pub(super) const LIFT_HALF: [f32; 2] = {:?};
+        #[allow(dead_code)]
+        pub(super) const DARK_SIDES: [f32; 2] = {:?};
         ",
         if map.island.is_some() { 5000. } else { 60. },
         entities.len(),
@@ -433,6 +449,10 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         part_looks.len(),
         stream.len(),
         runs.len(),
+        -probed[1] as f32 / 100.,
+        b.lift_at,
+        b.lift_half,
+        b.sides,
     );
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
@@ -459,22 +479,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ISLAND_SEED: u32 = {};
         pub(super) const EXIT: [f32; 3] = {exit:?};
         pub(super) const LOCK: i16 = {};
-        /// Where the map's own probes take over from the baked room's.
-        #[allow(dead_code)]
-        pub(super) const TERMINAL_START: f32 = {:?};
-        /// Gameplay metres: [x0, y0, x1, y1] of the rooms and connectors with
-        /// probes.
-        #[allow(dead_code)]
-        pub(super) const TERMINAL_BOUNDS: [f32; 4] = {bounds:?};
-        /// For room.frag: the lift's doorway at its top edge, half the size
-        /// of the slot over it, and the side walls of the other rooms without
-        /// probes.
-        #[allow(dead_code)]
-        pub(super) const LIFT_AT: [f32; 3] = {:?};
-        #[allow(dead_code)]
-        pub(super) const LIFT_HALF: [f32; 2] = {:?};
-        #[allow(dead_code)]
-        pub(super) const DARK_SIDES: [f32; 2] = {:?};
         ",
         entities.len(),
         enemies.len(),
@@ -491,10 +495,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         map.island.is_some(),
         map.island.unwrap_or(0),
         lock[1],
-        -probed[1] as f32 / 100.,
-        b.lift_at,
-        b.lift_half,
-        b.sides,
     );
     Generated { level: core, source, lights: table.pack(), end, enemies: model_vertices }
 }
