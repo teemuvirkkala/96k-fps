@@ -14,7 +14,9 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 mod audio;
 #[path = "core/clock.rs"]
 mod clock;
+#[path = "core/collision.rs"]
 mod collision;
+#[path = "core/door.rs"]
 mod door;
 mod gameplay;
 mod health;
@@ -23,6 +25,7 @@ mod encode;
 mod enemy;
 mod entity;
 mod weapon_mesh;
+#[path = "core/geometry.rs"]
 mod geometry;
 mod island;
 mod plant;
@@ -30,7 +33,9 @@ mod airlock;
 mod hack;
 #[path = "core/layout.rs"]
 mod layout;
+#[path = "core/level.rs"]
 mod level;
+#[path = "core/lighting.rs"]
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
 #[path = "core/lights.rs"]
@@ -47,11 +52,13 @@ mod movement;
 mod music;
 #[path = "core/part_pack.rs"]
 mod part_pack;
+#[path = "core/ray.rs"]
 mod ray;
 #[path = "core/scatter.rs"]
 mod scatter;
 #[path = "core/simd.rs"]
 mod simd;
+#[path = "core/state.rs"]
 mod state;
 #[path = "core/structure.rs"]
 mod structure;
