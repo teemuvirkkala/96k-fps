@@ -1,7 +1,11 @@
 use super::*;
 
 fn map(id: &str) -> maps::Compiled {
-    let mut catalog = maps::load(std::path::Path::new("assets/maps"), "assets/maps").unwrap();
+    map_in("assets/maps", id)
+}
+
+fn map_in(folder: &str, id: &str) -> maps::Compiled {
+    let mut catalog = maps::load(folder.as_ref(), folder).unwrap();
     catalog.weapons = maps::weapon_table(include_str!(concat!(env!("OUT_DIR"), "/weapons.txt")));
     catalog.resolve(catalog.map(id).unwrap()).unwrap()
 }
@@ -117,17 +121,17 @@ fn the_breach_map_ends_at_the_first_bay_behind_a_reinforced_door() {
     assert_eq!((a[18].hp, a[18].armor, b[18].hp, b[18].armor), (200, 2, 300, 3));
     // Otherwise the same entities, up to the terminal's boost.
     assert_eq!((&a[..18], a[18].at, b.len()), (&b[..18], b[18].at, 19));
-    assert!(breach.source.contains("const TERMINAL_START: f32 = -30.5;"), "nowhere has probes");
+    assert!(breach.level.contains("const TERMINAL_START: f32 = -30.5;"), "nowhere has probes");
 }
 
 #[test]
 fn a_room_alone_needs_no_lift_and_holds_only_its_lamps() {
-    let core = map("core");
+    let core = map_in("assets/core-page/maps", "core");
     let t = level(&core);
     assert_eq!((core.graph.rooms.len(), t.entities.len(), t.lamp), (1, 4, 0));
     assert!(t.parts.iter().all(|p| p.target < 4), "nothing follows a door");
     let g = generate(&core);
-    assert!(g.source.contains("const LIFT_AT: [f32; 3] = [0.0, 1000.0, 0.0];"), "the lift's slot is above everything");
+    assert!(g.level.contains("const LIFT_AT: [f32; 3] = [0.0, 1000.0, 0.0];"), "the lift's slot is above everything");
     // Anything else comes after the doors in the table, so it needs them.
     let mut m = core.clone();
     m.objects.push(map("level").objects.iter().find(|o| o.kind == ObjectKind::Boost).unwrap().clone());

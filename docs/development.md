@@ -40,6 +40,29 @@ published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
 The version is in `package.json` and shown in the page title. Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
 
+### What each page needs
+
+An application is one entry of `pages` in `tools/build.mjs`, which names its script, crate root, shaders and
+[modules](spec/concept.md#the-boundary). The build then reads only what that page takes in:
+
+| Page | Command | Modules | Its own files | What the build reads besides |
+|---|---|---|---|---|
+| Game | `npm run build` | level, audio | the rest of `src/` | all of `assets/` but `core-page/` |
+| Core page | `npm run build:core` | level | `src/core_page.rs`, `src/core.js`, `assets/core-page/` | the map compiler, `assets/materials/` |
+| Minimal page | `npm run build:minimal` | none | `src/minimal/` | nothing |
+
+- `src/layout.rs` has a section for the core, each module and the game. A page gets the core's and those of
+  its modules. Rust that uses a value of another layer does not compile, and the test below finds it in JS and GLSL.
+- The minimal page is built with the Cargo feature `minimal`, which only `build.rs` reads: it leaves out the
+  map compiler, `rooms.rs` and all that it includes.
+- The map compiler checks every object that a map can hold, so the host also compiles the types of the
+  game's in `src/entity.rs` and `src/mesh.rs` for the core page. They are not in its Wasm.
+- `test/boundary.test.mjs` lists the files of the two small pages, copies them alone to a temporary folder,
+  builds there, and compares the bytes with `dist/`. Then it adds uses of the game and of other modules in
+  Rust, JS, GLSL and generated files, and each must stop the build. Add a file that a page needs to its list.
+
+To give a page sound, [take in the audio module](spec/concept.md#the-audio-module).
+
 ## Browser checks
 
 These need Playwright, which is not in `package.json`:
@@ -383,6 +406,7 @@ serve it over HTTP. It does not run when opened as a file.
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
 recipes/               host: checks and compiles recipes, in the build and as a Wasm module for the tools
 assets/maps/           map recipes
+assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings

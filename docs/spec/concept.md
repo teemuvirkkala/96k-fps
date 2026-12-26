@@ -94,7 +94,7 @@ It is there to measure. It shows what a level to walk in costs alone, and has a 
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It has a
-crate root of its own, `src/core_page.rs`, and `src/core.js`. Both use `src/core/` and
+crate root of its own, `src/core_page.rs`, `src/core.js`, and its map in `assets/core-page/`. The first two use `src/core/` and
 [the level module](#the-level-module), and nothing of the game. The root is an `[[example]]` in
 `Cargo.toml`, because a package has one library.
 
@@ -130,7 +130,9 @@ so far none needs another.
 | [`src/modules/audio/`](#the-audio-module) | sound effects from cues | the game |
 
 `test/boundary.test.mjs` compiles the core without the rest, and the level module with the core alone,
-so a file there that needs another module or the game does not pass.
+so a file there that needs another module or the game does not pass. It also builds the minimal page and
+the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
+in the repository.
 
 ### The level module
 
@@ -185,14 +187,16 @@ order it likes.
 there are, when they play and which gives way first is the application's. The game has that in
 `src/audio.js`, and the music is its own too. An application takes the module in with:
 
-1. `mod synth;` for `synth.rs` in its crate root, beside the core's `math` and `layout`, and the exports
+1. `'audio'` in its `modules` in `tools/build.mjs`, and `"audio module"` in its call of `layout` in
+   `build.rs`. They give its Rust and JS the module's shared values.
+2. `mod synth;` for `synth.rs` in its crate root, beside the core's `math` and `layout`, and the exports
    `cue_count`, `cue_len` and `synth`.
-2. A build step that writes `cues.rs` to `OUT_DIR` with `compileCues` of `cues.js`, as
+3. A build step that writes `cues.rs` to `OUT_DIR` with `compileCues` of `cues.js`, as
    `tools/compile-cues.mjs` does.
-3. `createVoices` of `voices.js` in its JS. Call `unlock` at a touch, click or key, then `play` a cue by
+4. `createVoices` of `voices.js` in its JS. Call `unlock` at a touch, click or key, then `play` a cue by
    its number.
 
-`test/voices.test.mjs` does all three with two small cues and nothing of the game.
+`test/voices.test.mjs` does this with a build of its own, two small cues and nothing of the game.
 
 ## Answer: how big a game?
 
