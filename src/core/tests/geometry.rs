@@ -95,3 +95,68 @@ fn fit_lays_one_tile_on_each_face_and_moves_nothing() {
         assert_eq!(v[6..8], [(v[0] - LO[0]) / 4., (v[2] - LO[2]) / 2.]);
     }
 }
+
+#[test]
+fn a_vertex_is_its_position_normal_uv_and_material_in_this_order() {
+    // The order in which uploadMesh in render.js reads them (test/render.test.mjs).
+    for (flags, uv) in [(0, 0.5), (FIT, 1.)] {
+        let mut list = List(Vec::new());
+        list.cuboid(0., 0., 0., 1., 1., 1., 7, 7, 7, flags);
+        assert_eq!(list.0.len(), 36);
+        let corner: Vec<_> = list.0.iter().filter(|v| v[..6] == [1., 1., 1., 1., 0., 0.]).collect();
+        assert!(!corner.is_empty());
+        for v in corner {
+            assert_eq!(*v, [1., 1., 1., 1., 0., 0., uv, uv, 7.], "flags {flags}");
+        }
+    }
+}
+
+#[test]
+fn a_chamfered_box_has_its_faces_in_order_and_wound_towards_their_normals() {
+    const D: f32 = 0.70710677;
+    let solid = cuboid([SIDE, BOTTOM, TOP], CHAMFER);
+    let (side, bottom, top) = (SIDE as f32, BOTTOM as f32, TOP as f32);
+    let mut order = vec![([-1., 0., 0.], side), ([1., 0., 0.], side)];
+    order.extend([([0., -1., 0.], bottom); 3]);
+    order.extend([([0., 1., 0.], top); 3]);
+    order.extend([([0., 0., -1.], side), ([0., 0., 1.], side)]);
+    order.extend([[-D, 0., -D], [D, 0., -D], [-D, 0., D], [D, 0., D]].map(|n| (n, side)));
+    assert_eq!(solid.len(), order.len() * 6);
+    for (face, (normal, material)) in solid.chunks(6).zip(order) {
+        assert!(face.iter().all(|v| v[3..6] == normal && v[8] == material), "{normal:?}: {face:?}");
+        for t in face.chunks(3) {
+            let d = |i: usize, k: usize| t[i][k] - t[0][k];
+            let turn: f32 = (0..3)
+                .map(|j| (j + 1) % 3)
+                .zip([2, 0, 1])
+                .zip(normal)
+                .map(|((a, b), n)| (d(1, a) * d(2, b) - d(1, b) * d(2, a)) * n)
+                .sum();
+            assert!(turn > 0., "{normal:?} turns the wrong way: {t:?}");
+        }
+    }
+}
+
+/// FNV-1a over the bits of every value, in order.
+fn digest(solid: &[Vertex]) -> u64 {
+    solid.iter().flatten().flat_map(|f| f.to_bits().to_le_bytes()).fold(0xcbf29ce484222325, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100000001b3)
+    })
+}
+
+#[test]
+fn every_bit_of_a_box_stays_as_it_was() {
+    // Taken before the vertices were packed in one place (#384). A box is 4 by 2 m from above.
+    // Change these only together with GOLDEN in test/build.test.mjs.
+    let golden = [
+        (0, 36, 0x6bc3f020987094c5),
+        (FIT, 36, 0x4681671ac95c2845),
+        (CHAMFER, 84, 0x4a69bd6ed28a5351),
+        (FIT | CHAMFER, 84, 0x8821ab72635aa741),
+    ];
+    let found = golden.map(|(flags, ..)| {
+        let solid = cuboid([SIDE, BOTTOM, TOP], flags);
+        (flags, solid.len(), digest(&solid))
+    });
+    assert_eq!(found, golden, "{found:#x?}");
+}

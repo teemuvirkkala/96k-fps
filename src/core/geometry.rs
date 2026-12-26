@@ -64,6 +64,9 @@ pub(super) trait Triangles {
                 p[j] * 0.5
             }
         };
+        let make_vertex = |p: &[f32; 3], n: &[f32; 3], u: usize, v: usize, m: i32| -> Vertex {
+            [p[0], p[1], p[2], n[0], n[1], n[2], uv(p, u), uv(p, v), m as f32]
+        };
         for a in 0..3 {
             for s in 0..2 {
                 let m = if a != 1 {
@@ -82,7 +85,7 @@ pub(super) trait Triangles {
                 n[a] = if s == 1 { 1. } else { -1. };
                 // A chamfered cap: strips along z, the outer two with cut corners.
                 for t in 0..if a == 1 && b > 0. { 3 } else { 1 } {
-                    let mut c = [[0.; 9]; 4];
+                    let mut c = [[0.; VERTEX_STRIDE]; 4];
                     for k in 0..4 {
                         let mut p = lo;
                         if s == 1 {
@@ -102,17 +105,7 @@ pub(super) trait Triangles {
                         } else if p[2] == z || p[2] == Z {
                             p[0] = mx(x + b, mn(X - b, p[0]));
                         }
-                        c[k] = [
-                            p[0],
-                            p[1],
-                            p[2],
-                            n[0],
-                            n[1],
-                            n[2],
-                            uv(&p, if a == 0 { 2 } else { 0 }),
-                            uv(&p, if a == 1 { 2 } else { 1 }),
-                            m as f32,
-                        ];
+                        c[k] = make_vertex(&p, &n, if a == 0 { 2 } else { 0 }, if a == 1 { 2 } else { 1 }, m);
                     }
                     self.quad(&c);
                 }
@@ -129,7 +122,7 @@ pub(super) trait Triangles {
                     if i & 1 != 0 { X } else { x },
                     if i & 2 != 0 { Z } else { z },
                 );
-                let mut c = [[0.; 9]; 4];
+                let mut c = [[0.; VERTEX_STRIDE]; 4];
                 for k in 0..4 {
                     let e = k == 1 || k == 2;
                     let p = [
@@ -137,17 +130,7 @@ pub(super) trait Triangles {
                         if k >= 2 { Y } else { y },
                         if e { cz - sz * b } else { cz },
                     ];
-                    c[k] = [
-                        p[0],
-                        p[1],
-                        p[2],
-                        sx * 0.70710677,
-                        0.,
-                        sz * 0.70710677,
-                        uv(&p, if e { 2 } else { 0 }),
-                        uv(&p, 1),
-                        side as f32,
-                    ];
+                    c[k] = make_vertex(&p, &[sx * 0.70710677, 0., sz * 0.70710677], if e { 2 } else { 0 }, 1, side);
                 }
                 self.quad(&c);
             }
