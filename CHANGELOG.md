@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.6-alpha
+
+- The synth and the playback of its cues lie in `src/core/`, so another game can bring its own sounds (#359, stage 3). What is left in `src/audio.js` is when the game's sounds play.
+- Every sound has the same samples and plays as before. The page grows by 38 bytes to 96,133, and the core page, which is silent, stays at 33,063.
+
 ## 0.66.5-alpha
 
 - Movement, look, touch and pause are one file in `src/core/`, used by the game and the core page (#339). They were written twice, once between the weapon's controls.

@@ -109,6 +109,8 @@ The game may use the core, and **the core never names the game**
 - the material generator and encoder, and the page's larger maps
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
+- the synth, and the voices that play its cues. Which cues there are, when they play and which gives way
+  first is the game's, and so is the music
 
 The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
 (`src/core/state.rs`) and adds the game's rules around it. The core asks the game only what it cannot
@@ -119,8 +121,8 @@ in a generated file, `level.rs`. Const generics gave the same bytes and more to 
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. The renderer, the shaders and the sound synth belong to the core too, but
-still share files with the game.
+The split is not finished. The renderer and the shaders belong to the core too, but still share files
+with the game.
 
 ## Answer: how big a game?
 

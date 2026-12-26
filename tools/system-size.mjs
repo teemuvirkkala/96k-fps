@@ -18,14 +18,14 @@ const systems = [
   ['Textures', 6, 10, {'Material generator': 'core', 'Texture encoder': 'core', 'Progressive textures': 'core'}],
   ['Meshes', 8, 12, {'Geometry and recipes': 'core', 'Weapon meshes': 'module', 'Plant models': 'module'}],
   ['Shaders', 5, 8, {'Room, shadow and post': 'core', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
-  ['Audio', 5, 8, {'Playback': 'mixed', 'Synth and cues': 'core', 'Music': 'module'}],
+  ['Audio', 5, 8, {'Playback': 'core', 'Synth and cues': 'core', 'Music': 'module', 'When sounds play': 'game'}],
   ['Game', 10, 15, {'Input and menus': 'game', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
     'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
   ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
   'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',

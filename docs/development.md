@@ -406,11 +406,12 @@ src/core/lights.rs     light coverage and probes per elevation of a room graph
 src/core/lighting.rs   baked probe lighting and the rooms each triangle faces
 src/core/light_pack.rs a level's packed lights, unpacked at load
 src/core/part_pack.rs  reads the level's packed structural records one at a time
-src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/synth.rs      makes the samples of sound effects from the rows of the build
+src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/walk.js       movement, look, touch and pause controls of both pages
+src/core/voices.js     Web Audio playback: voices, buffers, fades and unlocking
 src/core/tests/        its Rust unit tests
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
@@ -457,7 +458,7 @@ src/effects.js         state of glass, hit flash, steam and vaporization
 src/bolt.js            looks of a shot: bolt size, recoil and spread
 src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display
-src/audio.js           Web Audio playback
+src/audio.js           when the charge, the lift, the breathing and the music play
 src/shaders/           vertex and fragment shaders, and the lighting they share
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
