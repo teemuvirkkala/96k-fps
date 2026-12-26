@@ -3,24 +3,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
-import {cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join, resolve} from 'node:path';
+import {readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {clone, env, gitIn, state as stateOf} from './clone.mjs';
 import {PARTS} from '../tools/compare-builds.mjs';
 
 // The paragraphs of a reply by the word before their first colon, and its last lines.
 const paragraphs = reply => Object.fromEntries(reply.split('\n\n').map(text => [text.split(':')[0], text]));
 
 test('the tool builds both sides, names every change and leaves the clone as it is', async t => {
-  const cwd = mkdtempSync(join(tmpdir(), 'compare-')), tests = ['attachments', 'build', 'weapon-recipe-c'].map(name => `test/${name}.test.mjs`);
-  t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml', 'package.json', 'package-lock.json',
-    'src', 'tools', 'assets', 'bench/frame', 'bench/weapon-mesh', ...tests]) cpSync(path, join(cwd, path), {recursive: true});
-  symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'));
-  // As if npm test ran in a git hook, whose variables must not reach the clone.
-  const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, ...env} = process.env;
-  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', '-c', 'commit.gpgsign=false', ...args], {cwd, env, encoding: 'utf8'}).trim();
+  const tests = ['attachments', 'build', 'weapon-recipe-c'].map(name => `test/${name}.test.mjs`);
+  const cwd = clone(t, 'compare', ['bench/weapon-mesh', ...tests]), git = gitIn(cwd), state = () => stateOf(cwd);
   const compare = (...args) => new Promise(done => execFile('node', ['tools/compare-builds.mjs', ...args], {cwd, env},
     (error, stdout, stderr) => done({code: error?.code ?? 0, stdout: stdout.trim(), stderr: stderr.trim()})));
   // The reply of a comparison that works.
@@ -35,16 +28,7 @@ test('the tool builds both sides, names every change and leaves the clone as it 
     change(document);
     writeFileSync(path, JSON.stringify(document));
   };
-  const state = () => [
-    git('rev-parse', 'HEAD', 'refs/heads/main'), git('symbolic-ref', 'HEAD'), git('--no-optional-locks', 'status', '--porcelain'), git('worktree', 'list'),
-    ...readdirSync(cwd, {recursive: true}).filter(name => !/^(target|node_modules)(\/|$)/.test(name) && statSync(join(cwd, name)).isFile()).sort()
-      .map(name => name + createHash('sha256').update(readFileSync(join(cwd, name))).digest('hex')),
-  ];
   const clean = () => { git('reset', '-q', '--hard'); git('clean', '-qfd'); };
-  git('init', '-q', '-b', 'main');
-  writeFileSync(join(cwd, '.git/info/exclude'), 'node_modules\n');
-  git('add', '-A');
-  git('commit', '-qm', 'base');
   const base = git('rev-parse', '--short', 'main');
 
   // A branch that a map error keeps from building, and one whose own compiler takes two

@@ -43,11 +43,15 @@ const litRows = (lit, note) => lit && [`highlighted${note}: ${lit.length ? '' : 
 const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'};
 const WEAPON_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by file name without .json, such as {"finishes": {...}}. The others come from assets/weapons'};
 // tools/changes.mjs names the mistakes in one.
+const CHANGE = {type: 'object', properties: {op: {type: 'string', enum: OPERATIONS}, path: {type: 'string'}, value: {description: 'For add and replace'}}, required: ['op', 'path']};
 const changes = example => ({type: 'array', description: `Small changes to try, in order, on top of source and the files on disk, as in JSON Patch: ${JSON.stringify(example)}. ` +
   'A path starts with the document, as source names it. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
-  items: {type: 'object', properties: {op: {type: 'string', enum: OPERATIONS}, path: {type: 'string'}, value: {description: 'For add and replace'}}, required: ['op', 'path']}});
+  items: CHANGE});
 const WEAPON_CHANGES = changes([{op: 'remove', path: '/assemblies/assemblies/display/6'}, {op: 'replace', path: '/finishes/finishes/0/color', value: [.2, .2, .25]}]);
 const MAP_CHANGES = changes([{op: 'replace', path: '/assemblies/start/objects/0/at/0', value: 150}]);
+
+const PLACE = 'A place is {"room":"terminal/cargo","turn":1}: in the middle of the side behind, looking "turn" quarter turns counterclockwise from north (+Y), as in preview_map. ' +
+  'Or {"at":[0,1330,0],"heading":0,"pitch":-19}: the feet in map centimetres, degrees clockwise from north and up. With "room" and "at", "at" is in the room, as in its map file';
 
 const TOOLS = {
   list_operators: {
@@ -230,6 +234,50 @@ const TOOLS = {
       return [text(await compareBuilds(args))];
     },
   },
+  view_level: {
+    description: 'Draws the real picture of the level from any place, with the game\'s own shaders, light and gun, and lists the lamps that shine there. ' +
+      'With revision, it draws that one too and shows where and how much the pictures differ. Takes about 20 seconds for a build it has not seen. ' +
+      'Draws in a headless browser, so it needs Playwright. It gives no frame times: only a phone does. Changes no file.',
+    properties: {
+      places: {type: 'array', items: {type: 'object'}, minItems: 1, maxItems: 4, description: PLACE},
+      revision: {type: 'string', description: 'A commit, branch or tag to compare the working tree with, at the same places'},
+      count: {type: 'boolean', description: 'Also say how often each pixel is shaded, with heat maps: 0 black, 1 blue, 2 green, 3 yellow, 4 or more white'},
+    },
+    required: ['places'],
+    async run(args) {
+      const {viewLevel} = await import('./view-level.mjs');
+      return (await viewLevel(args)).map(part => typeof part === 'string' ? text(part) : image(part));
+    },
+  },
+  walk_level: {
+    description: 'Plays the built level without a browser: sends timed actions to the game\'s own Wasm as the page does, and lists what changed, when and where the player ends up. ' +
+      'Times are in ms from the start, in game ticks. The same actions give the same reply. Under 10 KB. Changes no file.',
+    properties: {
+      from: {type: 'object', description: 'Where to start, as a place of view_level: {"room":"terminal/cargo","turn":1} or {"at":[x,y,z],"heading":90,"pitch":0}. The level\'s start if not given'},
+      actions: {type: 'array', items: {type: 'object'}, description: 'One after another: {"walk":2000,"way":"left"} for that many ms, forward if no way is given. {"turn":90} by degrees to the right. ' +
+        '{"aim":10} by degrees up, or {"aim":[x,y,z]} at a point of the map in cm. {"shoot":100} holds the trigger so long, with "power":true that of High Power. {"open":true} uses a door. {"wait":500}'},
+      watch: {type: 'array', items: {type: 'string', enum: ['rooms', 'lamps', 'doors', 'shots', 'suit', 'enemies']}, description: 'What to report. All if not given'},
+    },
+    required: ['actions'],
+    async run(args) {
+      const {walkLevel} = await import('./walk-level.mjs');
+      return [text(await walkLevel(args))];
+    },
+  },
+  measure_cost: {
+    description: 'Says what a change to any recipes in assets/ costs in the page: its bytes before and after, and what is left of the budget. ' +
+      'Runs the real build on a copy with the changes, so it also checks them. Takes about 10 seconds, the first time longer. Changes no file.',
+    properties: {
+      changes: {type: 'array', description: 'Changes to measure together, in order, as in JSON Patch: [{"op":"replace","path":"/weapons/longrail/zoom","value":3},{"op":"remove","path":"/plants/plants/plants/3"}]. ' +
+        'A path starts with the document, by its path in assets/ without .json. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
+        items: CHANGE},
+    },
+    required: ['changes'],
+    async run(args) {
+      const {costText, measureCost} = await import('./measure-cost.mjs');
+      return [text(costText(await measureCost(args)))];
+    },
+  },
 };
 
 // The part of JSON Schema that the tools above use. Returns the first mistake.
@@ -239,7 +287,7 @@ function mistake(value, schema, path) {
   if (!is[schema.type](value)) return `${path}: must be ${/^[aeiou]/.test(schema.type) ? 'an' : 'a'} ${schema.type}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path}: is ${JSON.stringify(value)}, must be one of ${schema.enum.join(', ')}`;
   if (value < schema.minimum || value > schema.maximum) return `${path}: is ${value}, must be ${schema.minimum} to ${schema.maximum}`;
-  if (schema.minItems !== undefined && !(value.length >= schema.minItems && value.length <= schema.maxItems)) return `${path}: must have ${schema.minItems} values`;
+  if (schema.minItems !== undefined && !(value.length >= schema.minItems && value.length <= schema.maxItems)) return `${path}: must have ${schema.minItems === schema.maxItems ? '' : `${schema.minItems} to `}${schema.maxItems} values`;
   // Rows and changes name their own mistakes.
   if (schema.items && schema.items.type !== 'object') return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
 }
@@ -293,6 +341,9 @@ const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own
 - Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
 - After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
+- To see the real picture of the level from any place, its lamps, and what differs from another revision: view_level.
+- To see what happens on a walk through the level, such as doors, shots, lamps and enemies: walk_level.
+- To see what a change to recipes costs in the page's bytes, before an edit: measure_cost.
 The first call that builds can take a minute in a fresh container.`;
 
 const METHODS = {

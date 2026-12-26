@@ -1,17 +1,20 @@
-// Builds the working tree and a git revision apart and reads what each gives, for
-// tools/compare-builds.mjs. See docs/wasm-preview.md.
+// Builds the working tree and git revisions apart from the working tree, which stays
+// as it is, like the index and the branch. See docs/wasm-preview.md.
 //
-// Both sides are checked out into folders of their own under target/, the
+// buildBoth() reads all that two sides give, for tools/compare-builds.mjs. They are checked out into folders of their own under target/, the
 // working tree as `git add -A` would commit it, and built there by their own
-// tools/build.mjs. The working tree, the index and the branch stay as they are.
-// What a build gives is kept under the hash of its git tree, so a commit and a
+// tools/build.mjs. What a build gives is kept under the hash of its git tree, so a commit and a
 // clean working tree share it. tools/read-content.mjs reads all but the level
 // and the weapons.
+//
+// keptBuilds() gives only a page and what belongs to it, for the tools that ask often. It
+// builds in one copy that keeps its target/, so that Cargo has less to do.
 import {execFile} from 'node:child_process';
 import {createHash, randomUUID} from 'node:crypto';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {setTimeout as sleep} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {deserialize, serialize} from 'node:v8';
 import {cargoError} from './cached-wasm.mjs';
@@ -28,12 +31,13 @@ const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, MAPS_DIR, BREACH, WALKER, CORE, .
 const git = async (args, env) =>
   (await run('git', args, {cwd: ROOT, env: {...ENV, ...env}, maxBuffer: 1 << 26})).stdout.trim();
 
+// The path of the repository. what: the caller, for the error if there is none.
+const gitDir = what => git(['rev-parse', '--absolute-git-dir']).catch(error => {
+  throw new Error(error.code === 'ENOENT' ? 'git was not found' : what + ' needs a git clone');
+});
+
 async function findCommit(revision) {
-  try {
-    await git(['rev-parse', '--git-dir']);
-  } catch (error) {
-    throw new Error(error.code === 'ENOENT' ? 'git was not found' : 'the comparison needs a git clone');
-  }
+  await gitDir('the comparison');
   const commit = name => git(['rev-parse', '--verify', '--quiet', '--end-of-options', name + '^{commit}']).catch(() => {});
   if (revision !== undefined) {
     const found = await commit(revision);
@@ -61,15 +65,15 @@ async function snapshot(folder) {
 // Gives the checkout the npm packages that its lock file names: ours if they
 // are the same.
 async function installPackages(dir) {
-  if (existsSync(join(dir, 'node_modules'))) return;
-  const {packages} = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8'));
-  const installed = name => {
-    const file = join(ROOT, 'node_modules', name, 'package.json');
-    return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).version;
-  };
-  const {dependencies, devDependencies} = packages[''];
-  if (Object.keys({...dependencies, ...devDependencies}).every(name => installed(name) === packages['node_modules/' + name].version))
-    symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'junction');
+  const {packages} = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8')), {dependencies, devDependencies} = packages[''];
+  const complete = folder => Object.keys({...dependencies, ...devDependencies}).every(name => {
+    const file = join(folder, 'node_modules', name, 'package.json');
+    return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).version === packages['node_modules/' + name].version;
+  });
+  // A copy that is used again has them, unless the lock file changed.
+  if (complete(dir)) return;
+  rmSync(join(dir, 'node_modules'), {recursive: true, force: true});
+  if (complete(ROOT)) symlinkSync(join(ROOT, 'node_modules'), join(dir, 'node_modules'), 'junction');
   else await run('npm', ['ci', '--no-audit', '--no-fund'], {cwd: dir, env: ENV, maxBuffer: 1 << 26});
 }
 
@@ -82,12 +86,18 @@ async function checkout({tree, env}, folder, dir) {
   await run('cargo', ['--version'], {cwd: dir, env: ENV});
 }
 
-async function build(dir) {
-  const options = {cwd: dir, env: ENV, maxBuffer: 1 << 26};
-  await run('node', ['tools/build.mjs'], options).catch(error => {
+async function buildPage(dir, args = []) {
+  // After a refused recipe, the page of the build before would pass for its own.
+  rmSync(join(dir, 'dist'), {recursive: true, force: true});
+  await run('node', ['tools/build.mjs', ...args], {cwd: dir, env: ENV, maxBuffer: 1 << 26}).catch(error => {
     // The page is written all the same, and its size is part of the answer.
     if (!/ bytes over budget\s*$/.test(error.stderr)) throw error;
   });
+}
+
+async function build(dir) {
+  const options = {cwd: dir, env: ENV, maxBuffer: 1 << 26};
+  await buildPage(dir);
   // `cargo rustc` gives the feature to the game alone. With --features, Cargo
   // would compile the build script and check every map a second time.
   const collision = /^level-data = /m.test(readFileSync(join(dir, 'Cargo.toml'), 'utf8'));
@@ -313,6 +323,13 @@ function tidy(folder) {
   for (const {file} of files.sort((a, b) => b.used - a.used).slice(KEPT)) rmSync(file, {force: true});
 }
 
+// Writes a result beside its place first, so that nobody reads half of one.
+function keep(file, result) {
+  const draft = `${file}.${randomUUID()}`;
+  writeFileSync(draft, serialize(result));
+  renameSync(draft, file);
+}
+
 // Builds what is not kept yet and returns both sides, the revision first: {name, parts},
 // with the {value} of each part by name, or the {error} that kept it from being read.
 export async function buildBoth(revision) {
@@ -341,15 +358,119 @@ export async function buildBoth(revision) {
     if (!failed.length) await Promise.all(missing.map(side => attempt(side, async () => {
       const result = await build(side.dir);
       results.set(side.tree, result);
-      const draft = `${side.file}.${randomUUID()}`;
-      writeFileSync(draft, serialize(result));
-      renameSync(draft, side.file);
+      keep(side.file, result);
     })));
     // A cloud clone may hold a main from long ago, and nothing here fetches.
     if (failed.length && revision === undefined) failed.push(`${sides[0].name} is where the branch left main as last fetched here: try git fetch origin main if that is too old`);
     if (failed.length) throw new Error(failed.join('\n\n'));
     tidy(kept);
     return sides.map(({name, tree}) => ({name, parts: results.get(tree)}));
+  } finally {
+    rmSync(folder, {recursive: true, force: true});
+  }
+}
+
+// ------------------------------------------------ one copy that is used again
+
+const DEAD = 30_000; // milliseconds after which a lock that nobody touched counts for nothing
+
+// Runs `work` while no other call, of this server or another, uses the same folder.
+async function alone(folder, work) {
+  const lock = join(folder, 'lock'), own = randomUUID();
+  for (;;) {
+    try {
+      writeFileSync(lock, own, {flag: 'wx'});
+      break;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
+    const held = statSync(lock, {throwIfNoEntry: false});
+    if (held && Date.now() - held.mtimeMs > DEAD) rmSync(lock, {force: true});
+    else await sleep(100);
+  }
+  const owned = () => existsSync(lock) && readFileSync(lock, 'utf8') === own;
+  const beat = setInterval(() => { if (owned()) utimesSync(lock, new Date(), new Date()); }, 1000);
+  try {
+    const result = await work();
+    if (!owned()) throw new Error('another call took the copy over, as after a sleep of the computer: try again');
+    return result;
+  } finally {
+    clearInterval(beat);
+    if (owned()) rmSync(lock, {force: true});
+  }
+}
+
+// The working tree of snapshot() with these files in it, {path: text}, as a git tree.
+async function changedTree(folder, {env}, files) {
+  const own = {...env, GIT_INDEX_FILE: join(folder, 'changed-index')}, draft = join(folder, 'document');
+  cpSync(env.GIT_INDEX_FILE, own.GIT_INDEX_FILE);
+  for (const [path, text] of Object.entries(files)) {
+    writeFileSync(draft, text);
+    const blob = await git(['hash-object', '-w', '--no-filters', draft], own);
+    await git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], own);
+  }
+  return git(['write-tree'], own);
+}
+
+// What each kind of build gives from its folder and the build script's: the page and
+// its Wasm as bytes, the rest as text.
+const KINDS = {
+  page: {options: [], features: [], read: (dir, out) => ({html: readFileSync(join(dir, 'dist/index.html')), wasm: readFileSync(join(dir, 'dist/game.wasm')),
+    layout: readFileSync(join(out, 'layout.rs'), 'utf8')})},
+  // What draws the page belongs to it: the hooks in its source change with tools/capture.mjs.
+  diagnostics: {options: ['--diagnostics'], features: ['--features', 'diagnostics'], read: async dir => ({html: readFileSync(join(dir, 'dist/diagnostics/index.html')),
+    layout: readFileSync(join(dir, 'dist/diagnostics/layout.json'), 'utf8'),
+    install: (await run('node', ['--input-type=module', '-e', "process.stdout.write(String((await import('./tools/capture.mjs')).install))"], {cwd: dir, env: ENV, maxBuffer: 1 << 26})).stdout})},
+};
+
+async function buildCopy(kind, copy, repository, tree, env) {
+  const {options, features, read} = KINDS[kind], index = copy + '.index';
+  mkdirSync(copy, {recursive: true});
+  // A call that was stopped may have left this.
+  rmSync(index + '.lock', {force: true});
+  // Like git reset --hard: it writes only the files that differ, so Cargo sees no other as new.
+  await git(['-C', copy, '-c', 'core.fsmonitor=false', 'read-tree', '--reset', '-u', tree], {...env, GIT_DIR: repository, GIT_WORK_TREE: copy, GIT_INDEX_FILE: index});
+  await installPackages(copy);
+  await run('cargo', ['--version'], {cwd: copy, env: ENV});
+  // An older revision writes none, and that of another build would pass for its own.
+  const lamps = join(copy, 'target/lamps.json');
+  rmSync(lamps, {force: true});
+  await buildPage(copy, options);
+  // The folder may hold outputs of several build scripts. Cargo names the one that counts.
+  const {stdout} = await run('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', '--quiet', ...features, '--target-dir', join(copy, 'target')],
+    {cwd: copy, env: ENV, maxBuffer: 1 << 26});
+  const {out_dir} = stdout.trim().split('\n').map(line => JSON.parse(line)).find(({reason}) => reason === 'build-script-executed');
+  return {...await read(copy, out_dir), listing: readFileSync(join(out_dir, 'level.txt'), 'utf8'), lamps: existsSync(lamps) ? readFileSync(lamps, 'utf8') : undefined};
+}
+
+// Builds a page for each side: {} is the working tree, {files} that with other files in
+// it, {path: text}, and {revision} a commit, branch or tag. kind: of KINDS. what: the
+// caller, for an error. Returns {name, tree} of each, with what KINDS and buildCopy() read.
+export async function keptBuilds(kind, sides, what) {
+  const repository = await gitDir(what), kept = join(ROOT, 'target/kept', kind);
+  mkdirSync(kept, {recursive: true});
+  const folder = mkdtempSync(join(kept, 'call-')), results = [];
+  // A result also depends on how this file reads a build, and on the packer in Node.
+  const reader = createHash('sha256').update(readFileSync(FILE)).update(process.version).digest('hex').slice(0, 8);
+  try {
+    const own = await snapshot(folder);
+    for (const {revision, files} of sides) {
+      const commit = revision === undefined ? undefined : await findCommit(revision);
+      const name = commit ? await git(['rev-parse', '--short', commit]) : files ? 'the change' : 'the working tree';
+      const tree = commit ? await git(['rev-parse', commit + '^{tree}']) : files ? await changedTree(folder, own, files) : own.tree;
+      const file = join(kept, `${tree}-${reader}.kept`);
+      const result = readKept(file) ?? await alone(kept, async () => {
+        // Another call may have built it meanwhile.
+        const found = readKept(file);
+        if (found) return found;
+        const built = await buildCopy(kind, join(kept, 'copy'), repository, tree, own.env);
+        keep(file, built);
+        return built;
+      }).catch(error => { throw new Error(`${name} does not build:\n${reason(error)}`); });
+      results.push({name, tree, ...result});
+    }
+    tidy(kept);
+    return results;
   } finally {
     rmSync(folder, {recursive: true, force: true});
   }
