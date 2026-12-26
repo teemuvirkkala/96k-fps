@@ -52,8 +52,9 @@ function clip(polygon, planes) {
 //     north. Without eye, from above, with
 //   cuts: [x0, y0, x1, y1, z] of the walls' tops, which the mesh leaves out, and
 //   rooms, marks: names with their places, a mark's `kind` one of MARKS
-// Returns the picture and the vertices of the triangles in the box.
-export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts = [], rooms = [], marks = []} = {}) {
+//   frame: [x0, y0, x1, y1] to show from above, where it would else be all of it
+// Returns the picture, its frame and the vertices of the triangles in the box.
+export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts = [], rooms = [], marks = [], frame} = {}) {
   const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][turn], ahead = [-s, c, 0];
   const planes = box ? [0, 1, 2].flatMap(k => [1, -1].map(sign => [[0, 1, 2].map(i => i === k ? sign : 0), sign * box[sign > 0 ? k : k + 3]])) : [];
   const faces = [];
@@ -90,7 +91,8 @@ export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts 
     };
   } else {
     const all = box ? [box.slice(0, 2), box.slice(3, 5)] : faces.flatMap(({seen}) => seen);
-    const [x0, y0, x1, y1] = [[Math.min, 0], [Math.min, 1], [Math.max, 0], [Math.max, 1]].map(([least, k]) => all.reduce((v, p) => least(v, p[k]), all[0][k]));
+    frame ??= [[Math.min, 0], [Math.min, 1], [Math.max, 0], [Math.max, 1]].map(([least, k]) => all.reduce((v, p) => least(v, p[k]), all[0][k]));
+    const [x0, y0, x1, y1] = frame;
     const scale = Math.min(ABOVE_SCALE, (ABOVE - 2 * MARGIN) / Math.max(x1 - x0, y1 - y0));
     [width, height] = [x1 - x0, y1 - y0].map(v => Math.ceil(v * scale) + 2 * MARGIN);
     project = ([x, y, z]) => [(x - x0) * scale + MARGIN, (y1 - y) * scale + MARGIN, z];
@@ -133,5 +135,5 @@ export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts 
     }));
     writeNames(rgb, width, height, names, taken);
   }
-  return {picture: png(width, height, rgb), drawn: inMesh};
+  return {picture: png(width, height, rgb), frame, drawn: inMesh};
 }

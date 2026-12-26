@@ -124,12 +124,14 @@ const FLAT = Object.fromEntries(Object.entries({
   2: [[72, 86, 92], .3, .6], 3: [[129, 110, 97], .3, .55], 5: [[132, 85, 54], 0, .6],
 }).map(([layer, [color, metalness, roughness]]) => [layer, {base: color.map(v => 2 * (v / 255) ** 2), metalness, roughness}]));
 const LENS = 14, AMBER = [1.5, 1.1, .6], RED = [2, .05, .01]; // as room.vert
-// A mesh from previewMesh(), with a lens half lit.
-export const meshRecipePicture = ({vertices, count, stride}, view) =>
-  partsPicture({vertices, stride, rows: Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, count, .5, 0)}, view, []);
+// Meshes from previewMesh(), with a lens half lit, a picture each at the same scale and place.
+export const meshRecipePictures = (meshes, view) => partsPictures(meshes.map(({vertices, count, stride}) =>
+  ({mesh: {vertices, stride, rows: Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, count, .5, 0)}, lines: []})), view);
 
 // Moving parts in place: 16 numbers in `rows` for each, as previewEnemy() has them.
-export function partsPicture({vertices, stride, rows}, view, lines) {
+export const partsPictures = (all, view) => meshPictures(all.map(placeParts), view);
+
+function placeParts({mesh: {vertices, stride, rows}, lines}) {
   const parts = Array.from({length: rows.length / 16}, (_, i) => rows.subarray(16 * i, 16 * i + 16));
   const count = parts.reduce((sum, row) => sum + row[13], 0), placed = new Float32Array(count * 7);
   let at = 0;
@@ -147,17 +149,21 @@ export function partsPicture({vertices, stride, rows}, view, lines) {
     const [glow, red] = parts[Math.floor(material / 100)].subarray(14);
     return {glow: AMBER.map((v, k) => Math.sqrt(Math.min(1, .01 + glow * glow * (v + (RED[k] - v) * red))))};
   };
-  return meshPicture({vertices: placed, count, stride: 7}, look, view, lines);
+  return {mesh: {vertices: placed, count, stride: 7}, look, lines};
 }
 
 // A mesh without perspective, fitted to the picture. look(material) gives its base
 // colour, metalness and roughness, or how it glows, or an image(place, back) that
 // glows where it has a colour. lines: {from, to, colour}.
-export function meshPicture(mesh, look, view, lines) {
-  const flat = flatten(mesh, view, lines), {box} = flat;
+export const meshPicture = (mesh, look, view, lines) => meshPictures([{mesh, look, lines}], view)[0];
+
+// A picture of each, all with the scale and the place that show the largest.
+function meshPictures(all, view) {
+  const flats = all.map(({mesh, lines}) => flatten(mesh, view, lines));
+  const box = flats.map(({box}) => box).reduce((a, b) => a.map((v, k) => k < 2 ? Math.min(v, b[k]) : Math.max(v, b[k])));
   const scale = Math.min((WIDTH - 2 * MARGIN) / (box[2] - box[0]), (HEIGHT - 2 * MARGIN) / (box[3] - box[1]));
   const [width, height] = [2, 3].map(k => Math.ceil((box[k] - box[k - 2]) * scale) + 2 * MARGIN);
-  return png(width, height, draw(flat, look, {box, scale, corner: [MARGIN, MARGIN], width, height}));
+  return flats.map((flat, i) => png(width, height, draw(flat, all[i].look, {box, scale, corner: [MARGIN, MARGIN], width, height})));
 }
 
 // The mesh and the lines as they lie in the picture, and the box they fill there.

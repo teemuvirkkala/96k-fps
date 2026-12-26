@@ -15,17 +15,18 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const [dest] = process.argv.slice(2);
 
 // stderr 'pipe' keeps the compiler's messages for the error's `stderr`.
-// draft: a folder to read in place of assets/maps, which also gets the listings.
-// It has a target folder of its own, so no other build can pick up its output,
-// and skips making the Wasm, which nobody needs.
+// draft: a folder with a copy of assets/, src/ and tools/ to read in place of these
+// (tools/preview/drafts.mjs). Its assets/maps also gets the listings. Such a run has
+// a target folder of its own, so no other build can pick up its output, and skips
+// making the Wasm, which nobody needs.
 export function compileMaps(cwd = root, stderr = 'inherit', draft) {
   const messages = execFileSync('cargo', [draft ? 'check' : 'build', '--message-format=json-render-diagnostics', '--release', '--locked',
     '--target-dir', join(cwd, draft ? 'target/map-draft' : 'target')],
-  {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', stderr], env: draft ? {...process.env, MAPS_DIR: draft} : process.env});
+  {cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', stderr], env: draft ? {...process.env, RECIPES_DIR: draft, MAPS_DIR: join(draft, 'assets/maps')} : process.env});
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
     .find(m => m.reason === 'build-script-executed');
-  const catalog = JSON.parse(readFileSync(join(draft ?? join(cwd, 'assets/maps'), 'catalog.json'), 'utf8'));
-  return {out_dir: draft ?? out_dir, maps: catalog.maps};
+  const folder = join(draft ?? cwd, 'assets/maps'), catalog = JSON.parse(readFileSync(join(folder, 'catalog.json'), 'utf8'));
+  return {out_dir: draft ? folder : out_dir, maps: catalog.maps};
 }
 
 // The records of a listing that belong to each section.

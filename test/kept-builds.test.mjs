@@ -60,9 +60,10 @@ test('a change costs what two real builds say, and a walk repeats', async t => {
   };
   // All at once: each waits for the copy that they share.
   const HALL = {room: 'terminal/cargo', at: [250, -250, 0]};
-  const [palm, both, same, unknown, refused, size] = await Promise.all([
+  const [palm, both, same, unknown, refused, gone, size] = await Promise.all([
     measure({changes: PALM}), measure({changes: BOTH}), measure({changes: [{op: 'replace', path: '/plants/plants/plants/0/id', value: 'emergent'}]}),
     measure({changes: [{op: 'remove', path: '/plants/palms/0'}]}), measure({changes: [{op: 'replace', path: '/weapons/launcher/damage', value: 0}]}),
+    measure({changes: [{op: 'remove', path: '/weapons/launcher'}]}),
     real('palm', PALM)]);
   assert.deepEqual(state(cwd), before);
   const line = (after, rest) => `page: ${page.toLocaleString('en-US')} → ${after.toLocaleString('en-US')} bytes (${after > page ? '+' : ''}${after - page}), ${rest}`;
@@ -76,6 +77,7 @@ test('a change costs what two real builds say, and a walk repeats', async t => {
   assert.ok(refused.error && unknown.error);
   assert.match(refused.text, /^the change does not build:\n.*Invalid weapon field launcher\.damage/);
   assert.doesNotMatch(refused.text, /bytes/);
+  assert.match(gone.text, /^the change does not build:\n.*launcher\.json/, 'a whole recipe can go');
   assert.match(unknown.text, /^changes\[0\]\.path: "\/plants\/palms\/0" does not exist: the document must be one of enemies\/crawler, /);
 
   // The working tree is built by now, so walks take a second.

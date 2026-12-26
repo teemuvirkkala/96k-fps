@@ -16,7 +16,7 @@ import {previewMaterial} from '../tools/preview/materials.mjs';
 import {previewMesh} from '../tools/preview/meshes.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
-const SERVER = 'tools/mcp/server.mjs', RECIPES = 'tools/mcp/recipes.mjs', MATERIALS = 'tools/mcp/materials.mjs', MESHES = 'tools/mcp/meshes.mjs';
+const SERVER = 'tools/mcp/server.mjs', RECIPES = 'tools/mcp/recipes.mjs', CHECKS = 'tools/mcp/checks.mjs', MATERIALS = 'tools/mcp/materials.mjs', MESHES = 'tools/mcp/meshes.mjs';
 
 // The files that these import, at the top or later, and those that they import in turn.
 function closure(...files) {
@@ -51,31 +51,33 @@ test('the server knows no tool, and materials and meshes nothing of the game', (
   assert.deepEqual(closure(SERVER), [SERVER, 'tools/mcp/tool.mjs']);
   const recipes = [RECIPES, 'tools/mcp/tool.mjs', 'tools/recipe-documents.mjs', 'tools/recipe-format.mjs'];
   assert.deepEqual(closure(RECIPES), recipes);
-  const materials = ['tools/cached-wasm.mjs', 'tools/compile-materials.mjs', 'tools/describe-materials.mjs', MATERIALS, 'tools/mcp/tool.mjs', 'tools/operators.mjs', 'tools/picture.mjs',
-    'tools/preview-wasm.mjs', 'tools/preview/crate.mjs', 'tools/preview/materials.mjs', 'tools/recipe-format.mjs'];
-  assert.deepEqual(closure(MATERIALS), materials);
+  // What tries the changes of a call, for the checks and for each preview.
+  const trying = ['tools/changes.mjs', 'tools/mcp/schemas.mjs', 'tools/mcp/tool.mjs', 'tools/picture.mjs', 'tools/preview/documents.mjs', 'tools/recipe-documents.mjs', 'tools/recipe-tree.mjs'];
+  assert.deepEqual(closure(CHECKS), [CHECKS, 'tools/check/diagnose.mjs', ...trying].filter(file => file !== 'tools/preview/documents.mjs').sort());
+  const drawing = ['tools/cached-wasm.mjs', 'tools/preview-wasm.mjs', 'tools/preview/crate.mjs', 'tools/recipe-format.mjs'];
+  assert.deepEqual(closure(MATERIALS), [MATERIALS, ...trying, ...drawing, 'tools/check/diagnose.mjs', 'tools/check/materials.mjs', 'tools/compile-materials.mjs', 'tools/describe-materials.mjs', 'tools/operators.mjs', 'tools/preview/materials.mjs'].sort());
   // The map compiler also checks the meshes.
-  assert.deepEqual(closure(MESHES), ['tools/cached-wasm.mjs', 'tools/changes.mjs', 'tools/maps.mjs', MESHES, RECIPES, 'tools/mcp/schemas.mjs', 'tools/mcp/tool.mjs', 'tools/picture.mjs',
-    'tools/preview-wasm.mjs', 'tools/preview/crate.mjs', 'tools/preview/documents.mjs', 'tools/preview/drafts.mjs', 'tools/preview/meshes.mjs', 'tools/recipe-documents.mjs', 'tools/recipe-format.mjs']);
+  assert.deepEqual(closure(MESHES), [MESHES, RECIPES, ...trying, ...drawing, 'tools/check/maps.mjs', 'tools/maps.mjs', 'tools/preview/drafts.mjs', 'tools/preview/meshes.mjs'].sort());
   // The compilers and previews work without the server.
   for (const file of readdirSync(root + 'tools', {recursive: true}).filter(file => file.endsWith('.mjs') && !/^mcp\b/.test(file)))
     assert.doesNotMatch(readFileSync(root + 'tools/' + file, 'utf8'), /(from|import)\W+'[^']*\bmcp(\.mjs|\/)/, file);
 });
 
 test('a server of materials alone needs no Cargo for its list and no file of the game', async t => {
-  const cwd = folder(t, ['package.json', 'assets/materials', ...closure(SERVER, RECIPES, MATERIALS)]);
-  write(cwd, 'tools/materials-server.mjs', "import {materialRecipes, materials} from './mcp/materials.mjs';\nimport {discovery} from './mcp/recipes.mjs';\nimport {serve} from './mcp/server.mjs';\n" +
-    'serve(import.meta.url, [discovery([materialRecipes]), materials]);\n');
+  const cwd = folder(t, ['package.json', 'assets/materials', ...closure(SERVER, RECIPES, CHECKS, MATERIALS)]);
+  write(cwd, 'tools/materials-server.mjs', "import {checks} from './mcp/checks.mjs';\nimport {materialRecipes, materials} from './mcp/materials.mjs';\nimport {discovery} from './mcp/recipes.mjs';\nimport {serve} from './mcp/server.mjs';\n" +
+    'serve(import.meta.url, [discovery([materialRecipes]), checks([materialRecipes]), materials], [materialRecipes]);\n');
   write(cwd, 'bin/cargo', `#!/bin/sh\ntouch '${cwd}/used'\nexit 1\n`, {mode: 0o755});
   const {ask, call} = connect(t, cwd, {...process.env, PATH: join(cwd, 'bin') + delimiter + process.env.PATH}, 'tools/materials-server.mjs');
   const {result: hello} = await ask('initialize', {protocolVersion: '2025-11-25'});
   assert.equal(hello.serverInfo.name, '96k-fps-recipes');
   assert.equal(hello.instructions, 'Use these tools in place of scripts and builds of your own. They change no source file.\n' +
     '- To find recipes, and the format of each kind before you write one: list_recipes, get_recipe and describe_recipe.\n' +
+    '- To check changes to any recipes before you look at them or edit a file: check_recipes.\n' +
     '- Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use).\n' +
     'The first call that builds can take a minute in a fresh container.');
   const list = await ask('tools/list'), finders = ['list_recipes', 'get_recipe', 'describe_recipe'];
-  assert.deepEqual(names(list), [...finders, 'list_operators', 'preview_material']);
+  assert.deepEqual(names(list), [...finders, 'check_recipes', 'list_operators', 'preview_material']);
   // It has no other kind, though the folder of another is there.
   write(cwd, 'assets/meshes/crate.json', '{"version":1,"id":"crate","rows":[]}');
   assert.deepEqual(list.result.tools.find(({name}) => name === 'describe_recipe').inputSchema.properties.kind.enum, ['materials']);
@@ -85,16 +87,25 @@ test('a server of materials alone needs no Cargo for its list and no file of the
   const {texts: [operators]} = await call('list_operators', {});
   for (const name of Object.keys(OPERATORS)) assert.match(operators, new RegExp(`^${name} `, 'm'));
   assert.deepEqual((await ask('tools/call', {name: 'preview_weapon', arguments: {weapon: 'splitrail'}})).error, {code: -32602, message: 'Unknown tool: preview_weapon'});
+  // It checks materials without Cargo, and knows no recipe of another kind.
+  const edit = (path, value) => call('check_recipes', {changes: [{op: 'replace', path, value}]});
+  const [fits, wrong, other] = await Promise.all([edit('/materials/deck/rows/0/columns', 4), edit('/materials/deck/rows/0/columns', 0), edit('/meshes/crate/rows', [])]);
+  assert.deepEqual([fits.data.valid, fits.data.checked, fits.data.changed], [true, ['materials'], ['/materials/deck']]);
+  assert.deepEqual(wrong.data.errors.map(({code, index, path}) => [code, index, path]), [['invalid_value', 0, '/materials/deck/rows/0/columns']]);
+  assert.deepEqual(other.data.errors.map(({code, index, path}) => [code, index, path]), [['unknown_document', 0, '/meshes/crate/rows']]);
   assert.ok(!existsSync(join(cwd, 'used')), 'no Cargo');
 
   // A preview runs the crate, so that needs its sources, its recipes and what build.rs runs.
   copy(cwd, ['Cargo.toml', 'Cargo.lock', '.cargo', 'rust-toolchain.toml', 'build.rs', 'rooms.rs', 'recipes', 'src', 'assets',
     ...closure(MESHES, 'tools/compile-weapons.mjs', 'tools/compile-cues.mjs').filter(file => file.startsWith('tools/'))]);
-  write(cwd, 'tools/both-server.mjs', "import {materials} from './mcp/materials.mjs';\nimport {meshes} from './mcp/meshes.mjs';\nimport {serve} from './mcp/server.mjs';\nserve(import.meta.url, [materials, meshes]);\n");
+  write(cwd, 'tools/both-server.mjs', "import {checks} from './mcp/checks.mjs';\nimport {materialRecipes, materials} from './mcp/materials.mjs';\nimport {meshRecipes, meshes} from './mcp/meshes.mjs';\nimport {serve} from './mcp/server.mjs';\n" +
+    'const kinds = [materialRecipes, meshRecipes];\nserve(import.meta.url, [checks(kinds), materials, meshes], kinds);\n');
   for (const file of ['mcp.mjs', 'mcp/game', 'preview/weapons.mjs', 'preview/maps.mjs', 'weapon-picture.mjs', 'map-picture.mjs']) assert.ok(!existsSync(join(cwd, 'tools', file)), file);
   const both = connect(t, cwd, process.env, 'tools/both-server.mjs');
-  assert.deepEqual(names(await both.ask('tools/list')), ['list_operators', 'preview_material', 'preview_mesh']);
-  const [deck, crate] = await Promise.all([both.call('preview_material', {layer: 0}), both.call('preview_mesh', {mesh: 'crate'})]);
+  assert.deepEqual(names(await both.ask('tools/list')), ['check_recipes', 'list_operators', 'preview_material', 'preview_mesh']);
+  const flat = {changes: [{op: 'replace', path: '/meshes/crate/rows/3/by', value: 900}, {op: 'replace', path: '/materials/deck/rows/0/columns', value: 0}]};
+  const [deck, crate, mistakes] = await Promise.all([both.call('preview_material', {layer: 0}), both.call('preview_mesh', {mesh: 'crate'}), both.call('check_recipes', flat)]);
+  assert.deepEqual(mistakes.data.errors.map(({index, path}) => [index, path]), [[1, '/materials/deck/rows/0/columns'], [0, '/meshes/crate/rows/3/by']]);
   assert.ok(deck.pictures?.[0].equals(previewMaterial({layer: 0}).picture), deck.error);
   assert.ok(crate.pictures?.[0].equals(previewMesh({mesh: 'crate'}).picture), crate.error);
 });

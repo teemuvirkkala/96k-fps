@@ -192,7 +192,11 @@ test('a sheet has a cell for each weapon and view, and before shows the files on
   assert.equal(count(whole, (p, x, y) => y >= 30 && x < whole.width / 2 && other(p, less.pixel(x, y))), 0);
   const disk = await previewWeapon({weapon: 'splitrail', view: 'top'});
   assert.deepEqual(before.mesh, disk.weapons[0].mesh);
-  await assert.rejects(previewWeapon({weapon: 'scout', before: true, changes: [SCOUT]}), /^Error: before: weapon: unknown "scout"/);
+  // One that the files do not have has nothing before it, and says so.
+  const fresh = await previewWeapon({weapon: 'scout', before: true, changes: [SCOUT]}), [none, scout] = grid(read(fresh.picture), 2, 1);
+  assert.deepEqual([fresh.cells, fresh.weapons[0].isNew, fresh.weapons[0].before], [['scout angle before - none', 'scout angle after'], true, undefined]);
+  assert.equal(count(none, (p, x, y) => y >= 30 && x < none.width - 10 && y < none.height - 10 && other(p, none.pixel(1, 60))), 0);
+  assert.ok(count(scout, p => other(p, scout.pixel(1, 60))) > 5000);
 });
 
 test('the placeholder is on the rear screen and nowhere else', async () => {

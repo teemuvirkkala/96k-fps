@@ -12,4 +12,7 @@ function readDocument() {
   }
 }
 
-export const cues = readCues(readDocument(), FILE);
+// Those of a document that is not saved, for tools that try one.
+export const cuesOf = document => readCues(document, FILE);
+// A preview sets BUNDLED and fills in its own cues, whatever the file holds.
+export const cues = globalThis.BUNDLED ? {} : cuesOf(readDocument());

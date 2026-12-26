@@ -2,18 +2,7 @@
 // as a Wasm module. The first call builds it, and so does the first one after a
 // change to its sources.
 import {cachedWasm, rustFiles} from './cached-wasm.mjs';
-
-// JSON text as the checker reads it. It takes no exponents, and whole numbers of up
-// to 64 bits: a larger one goes as a fraction, so that a mistake still has a field.
-export function recipeText(document) {
-  return JSON.stringify(document, (_, v) => typeof v === 'number' && Number.isFinite(v) ? JSON.rawJSON(plain(v)) : v);
-}
-
-function plain(n) {
-  if (Number.isInteger(n)) return Number.isSafeInteger(n) ? String(n) : BigInt(n) + '.0';
-  const [digits, exponent] = String(n).split('e-');
-  return exponent ? `${n < 0 ? '-' : ''}0.${'0'.repeat(exponent - 1)}${digits.replace(/[-.]/g, '')}` : digits;
-}
+import {recipeText} from './recipe-documents.mjs';
 
 // {check, describe} of one loaded module.
 export function createChecker(module) {
