@@ -326,6 +326,24 @@ const WALL = 20, EYE = 165; // a wall's thickness and the player's eye height
 const turned = ([x, y], turn) => [[x, y], [-y, x], [-x, -y], [y, -x]][turn % 4];
 const metres = list => list.map(cm => cm / 100);
 
+// The rooms of a listing, in centimetres.
+export const roomsOf = listing => places(listing, 'ROOM');
+
+// Where to stand to look across a room, `turn` quarter turns counterclockwise from
+// north: in the middle of the side behind, `inset` from it. At the centre, half of the
+// room would be behind the eye.
+export function standIn({at: [x, y, z], size}, turn = 0, inset = 0) {
+  const [across, along] = turned([0, inset - size[turn % 2 ? 0 : 1] / 2], turn);
+  return [x + across, y + along, z];
+}
+
+// A place in a room as its map writes it: from the middle of the floor, and turned
+// with the room.
+export function placeIn({at, turn}, [x, y, z]) {
+  const [across, along] = turned([x, y], turn);
+  return [at[0] + across, at[1] + along, at[2] + z];
+}
+
 // The tops of the walls, which have no faces there: footprints for the view from
 // above. A wall stands on or just below a floor, so what hangs over a doorway is
 // none, and the doorway stays open.
@@ -347,7 +365,7 @@ function wallTops(records, floors) {
 export function previewMap({map, room, view = 'above', turn, source, changes}) {
   if (view === 'inside' && room === undefined) throw new Error('view: inside needs room');
   if (view !== 'inside' && turn !== undefined) throw new Error('turn: needs view inside');
-  const documents = mapDocuments({source, changes}), listing = compileListings(map, documents).get(map), rooms = places(listing, 'ROOM');
+  const documents = mapDocuments({source, changes}), listing = compileListings(map, documents).get(map), rooms = roomsOf(listing);
   const shown = rooms.find(({id}) => id === room);
   if (room !== undefined && !shown) throw new Error(`room: unknown ${JSON.stringify(room)}, must be one of ${rooms.map(({id}) => id).join(', ')}`);
   const records = mapRecords(listing), mesh = load().previewMap(records.flat());
@@ -356,9 +374,8 @@ export function previewMap({map, room, view = 'above', turn, source, changes}) {
     // The room with its walls, and a vault's sides where they lean out.
     const half = [0, 1].map(k => shown.size[k] / 2 + WALL + (shown.turn % 2 === k ? shown.flare : 0)), [x, y, z] = shown.at;
     box = metres([x - half[0], y - half[1], z - WALL, x + half[0], y + half[1], z + shown.size[2] + WALL]);
-    // Back from the middle to the edge of the floor, or half the room is behind the eye.
-    const back = turned([0, -shown.size[turn % 2 ? 0 : 1] / 2], turn ?? 0);
-    if (view === 'inside') eye = metres([x + back[0], y + back[1], z + EYE]);
+    const [ex, ey] = standIn(shown, turn);
+    if (view === 'inside') eye = metres([ex, ey, z + EYE]);
   }
   const read = id => documents[id] ?? readMap(id);
   const first = rooms[+/^SPAWN +(\d+)/m.exec(listing)[1]], start = turned(spawnAt(map, read), first.turn).map((v, k) => first.at[k] + v);
