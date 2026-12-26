@@ -13,9 +13,9 @@
 // See docs/adr/0003-self-reading-page.md.
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
-// same steps from src/core.js, without the Cargo feature `game` and with FULL
-// false (#339). It keeps its own files apart in dist/core/ and target/core/, so
-// it never changes what a build of the game reads or writes.
+// same steps from src/core.js, without the Cargo feature `game` (#339). It keeps
+// its own files apart in dist/core/ and target/core/, so it never changes what a
+// build of the game reads or writes.
 
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -168,16 +168,11 @@ const options = {
   bundle: true,
   write: false,
   minify: !debug,
-  // package.json says that no module acts by being imported, so the core page
-  // drops the island's altogether. The game uses them all, and packs a little
-  // smaller with the names it gets without that note.
-  ignoreAnnotations: !core,
   ...rename && {mangleProps: new RegExp(`^(?:${exported.join('|')})$`), mangleCache: {}},
   format: 'iife',
   target: 'es2022',
   define: {
     BUNDLED: 'true',
-    FULL: String(!core),
     RECOIL_TRACKS: weaponFiles['tracks.json'],
     WEAPON_ANCHORS: weaponFiles['anchors.json'],
     WEAPON_ROWS: weaponFiles['weapons.json'],

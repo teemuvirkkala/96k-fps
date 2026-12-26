@@ -1,12 +1,13 @@
 // Moving parts (#339): Rust says how many rows to draw and what each holds, and the
-// renderer draws them without knowing what they are. Here the page's own renderer
-// draws the game's Wasm on a stand-in for WebGL that notes the calls.
+// page draws them without knowing what they are. Here its own renderer and passes
+// draw the game's Wasm on a stand-in for WebGL that notes the calls.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {frameOf, layout, sealIn, solve, starter} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
 import {createRenderer} from '../src/renderer.js';
+import {NAMES, SAMPLERS, createPasses} from '../src/passes.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const module = new WebAssembly.Module(read('dist/game.wasm')), newGame = starter(module);
@@ -14,7 +15,7 @@ const PARTS = 4; // the crawler's: the level's one enemy
 
 function setup(t) {
   const lamps = lampSizes();
-  for (const [key, value] of Object.entries({FULL: true, ISLAND: false, DIAGNOSTICS: false, location: {hash: ''}, FILL_SIZE: [1, 1, 1],
+  for (const [key, value] of Object.entries({ISLAND: false, DIAGNOSTICS: false, location: {hash: ''}, FILL_SIZE: [1, 1, 1],
     PART_ROWS: PARTS, LAMP_COUNT: lamps.count, LAMP_STRIDE: lamps.stride, LAMP_BUFFER: lamps.words, SHADOW_COUNT: lamps.shadows})) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
@@ -35,17 +36,18 @@ function setup(t) {
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const programs = {rooms: ['metal', 'rest'], shadow: 'shadow', post: 'post', bolt: 'bolt', depth: 'depth'};
   const effects = {removed: 0, age: 1, at: [0, 0, 0], glass: [], jolt: () => [0, 0], flash: () => 0, ripple: () => [0, 0, 0]};
-  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, effects, () => {});
+  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, () => {}, NAMES, SAMPLERS);
+  const passes = createPasses(gl, programs, renderer, e.memory.buffer, e.ptr, F, effects, {contact: [0, 0], render() {}});
   return {e, F, draw() {
     drawn = [];
     e.draw(e.now + 10);
     renderer.upload(e.mesh_count());
-    renderer.draw(640, 360, e.now, 1, false, [], {contact: [0, 0], render() {}}, true, false);
+    passes.draw(640, 360, e.now, e.mesh_count(), 1, false, [], true, false);
     return drawn;
   }};
 }
 
-test('the renderer draws the rows Rust counts, and none once the airlock is sealed until a restart', (t) => {
+test('the page draws the rows Rust counts, and none once the airlock is sealed until a restart', (t) => {
   const {e, F, draw} = setup(t);
   // Each row as Rust wrote it, once by each program that draws rooms.
   const whole = () => {
@@ -87,6 +89,6 @@ test('no part is drawn from the frame on in which the inner door shuts', () => {
   assert.deepEqual([...seen], ['true,' + PARTS, 'false,0']);
 });
 
-test('the renderer has no word about enemies', () => {
-  assert.doesNotMatch(read('src/renderer.js').toString(), /enem|crawler|walker/i);
+test('the renderer and the passes have no word about enemies', () => {
+  for (const file of ['src/renderer.js', 'src/passes.js']) assert.doesNotMatch(read(file).toString(), /enem|crawler|walker/i);
 });

@@ -1,68 +1,40 @@
 import {createMaterials, workerProducer} from './core/refine.js';
-import {boltRadius} from './bolt.js';
-import {createIsland} from './island.js';
-import {createReflections} from './reflections.js';
-import {createPostPass, drawVisible, resolveScene} from './render.js';
-/* global FULL, ISLAND, DIAGNOSTICS */
+import {createPostPass, drawVisible, resolveScene, still, uploadMesh} from './render.js';
+/* global DIAGNOSTICS */
 
-// Programs, textures, targets and passes. It reads Wasm memory M at the
-// addresses ptr gives, and the frame F that Rust wrote there; game.js makes
-// every call into gameplay. programs come from startPrograms, already checked.
-// n is the mesh's vertex count and side the maps' size.
-// Without FULL, on the core page, there are no effects, moving parts, shots or gun.
-export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage) {
-  const {shadow: Q, post: O, bolt: plasma, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q'), qH = gl.getUniformLocation(Q, 'H');
-  const still = (at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
-  // Two programs that draw rooms, for the metal finish and the rest, each with
-  // the locations of its uniforms and its samplers pointed at their units.
-  // cube is an empty unit until reflections.js gives it a map: a driver may keep
-  // a sampler that no pixel reads, and it must not share a unit with another kind.
+// The level's textures, targets and passes. It reads Wasm memory M at the
+// addresses ptr gives, and the frame F that Rust wrote there. The page makes
+// every call into Wasm. programs come from startPrograms, already checked.
+// n is the mesh's vertex count and side the maps' size. A page that fills slots
+// of the room's shaders gives the names of their uniforms, a letter each, and of
+// their samplers, by unit. draw() takes what it adds to the frame.
+export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, names = '', samplers) {
+  const {shadow: Q, post: O, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q'), qH = gl.getUniformLocation(Q, 'H');
+  // The two programs that draw rooms, for the metal finish and the rest, each as
+  // p with the locations of its uniforms under their names in room.vert and
+  // room.frag, and its samplers pointed at their units. The build gives letters that
+  // are no such name to the exports of Wasm.
   const fit = (rooms) => rooms.map((p, i) => {
     gl.useProgram(p);
     const u = (s) => gl.getUniformLocation(p, s);
-    for (const [name, unit] of Object.entries({A: 0, B: 1, S: 2, I: 3, D: 4, C: 5, probes: 11, surface: 12, cube: 23})) gl.uniform1i(u(name), unit);
+    // By unit: A in 0, B in 1 and so on.
+    for (const [unit, name] of Object.entries({...'ABSIDC', 11: 'probes', 12: 'surface', ...samplers})) gl.uniform1i(u(name), unit);
     gl.uniform1f(u('F'), i ? -1 : 1);
-    still(u('K'));
-    return {p, damage: u('W'), origins: u('T'), impact: u('J'), view: u('V'), eye: u('E'), height: u('H'), lamp: u('Y'),
-      vapor: u('Z'), glare: u('G'), linear: u('X'), model: u('K'), glow: u('Q')};
+    still(gl, u('K'));
+    return {p, ...Object.fromEntries([...'VEHYGXKQ' + names].map((name) => [name, u(name)]))};
   });
-  // The pair in use, and the one for the island once it is loaded. both(fn) calls
-  // fn with the uniforms of each program while that is in use.
-  const indoors = fit(programs.rooms);
-  let rooms = indoors, outdoors, outdoorGun;
+  // The pair in use. both(fn) calls fn with the uniforms of each program while
+  // that is in use.
+  const own = fit(programs.rooms);
+  let rooms;
   const both = (fn) => rooms.forEach((u) => {
     gl.useProgram(u.p);
     fn(u);
   });
-  const island = ISLAND && createIsland(gl, M, ptr, F);
-  const uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
-      uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
-
-  const pw = FULL && gl.getUniformLocation(plasma, 'W'), pv = FULL && gl.getUniformLocation(plasma, 'V'), pg = FULL && gl.getUniformLocation(plasma, 'G'),
-      pr = FULL && gl.getUniformLocation(plasma, 'R');
-  const zV = gl.getUniformLocation(Z, 'V'), zH = gl.getUniformLocation(Z, 'H'), zK = gl.getUniformLocation(Z, 'K');
-
-  const meshBuffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), n * VERTEX_STRIDE), gl.STATIC_DRAW);
-  const attributes = () => [3, 3, 2, 1].reduce((o, s, i) => {
-    gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, s, gl.FLOAT, false, VERTEX_STRIDE * 4, o);
-    return o + s * 4;
-  }, 0);
-  attributes();
-  // What moves on its own (ADR-0090): the parts' vertices, which never
-  // change, and Rust's rows of 16 floats, one per part.
-  const parts = FULL && new Float32Array(M, ptr(PTR_PARTS), PART_ROWS * 17), model = FULL && gl.createVertexArray();
+  const [zV, zH, zK] = [...'VHK'].map((name) => gl.getUniformLocation(Z, name));
   gl.useProgram(Z);
-  still(zK);
-  if (FULL) {
-    gl.bindVertexArray(model);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_PART_MESH), PART_VERTICES * VERTEX_STRIDE), gl.STATIC_DRAW);
-    attributes();
-    gl.bindVertexArray(null);
-  }
+  still(gl, zK);
+  const meshBuffer = uploadMesh(gl, new Float32Array(M, ptr(PTR_VERTICES), n * VERTEX_STRIDE));
 
   // 8x anisotropic filtering on both arrays, or what the device allows. The
   // detail map gets trilinear filtering but no AF, and no mip bias anywhere:
@@ -109,7 +81,6 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   // lamp whose shadow map Rust wants drawn again.
   const lamps = new Float32Array(M, ptr(PTR_LAMPS), LAMP_BUFFER), stale = new Uint32Array(M, ptr(PTR_STALE), 2);
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
-  let reflect;
 
   stage('Uploads');
   // Shadow maps: one depth layer per lamp that casts shadows, sampled with hardware comparison.
@@ -139,7 +110,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   const RB = gl.RENDERBUFFER, sceneBuffer = gl.createFramebuffer(), colour = gl.createRenderbuffer(),
       depth = gl.createRenderbuffer();
   let hdr = location.hash != '#ldr' &&
-      (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+      (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) ? 1 : 0;
   const targets = [6, 7, 8].map((unit) => {
     const f = gl.createFramebuffer(), t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -170,25 +141,17 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     if (hdr && !(complete(sceneBuffer) && complete(targets[0]) && complete(targets[1]))) return hdr = 0, resize(w, h);
   };
   // A post pass into target f (null: the canvas), reading units t and b.
-  const pass = createPostPass(gl, {FB, uT, uB, uK});
+  const pass = createPostPass(gl, O);
 
-  // The scene is drawn through view: the camera with Rust's scope zoom applied.
+  // The scene is drawn through view: the camera with Rust's zoom applied.
   const view = new Float32Array(16);
   const renderer = {
     materials,
-    // Load what Rust names next of the island. Returns which LOAD_* that was a part of,
-    // once it is done, for game.js to tell Rust.
-    load({fit: fitGun}) {
-      const piece = ISLAND && island.load();
-      if (piece == LOAD_SHOW) {
-        outdoors = fit(island.all.slice(0, 2));
-        outdoorGun = fitGun(island.all[2]);
-      }
-      return piece;
-    },
+    fit,
     // Follow the changes Rust flagged in the frame, whatever action caused
-    // them. count is the mesh's vertex count now.
-    upload(count) {
+    // them. count is the mesh's vertex count now, and more how many vertices
+    // lie behind it that the level does not draw.
+    upload(count, more = 0) {
       const changes = F[WORLD_CHANGES];
       n = count;
       // Rust currently has a fixed backing array of MAX_VERTICES. Reallocate only
@@ -196,7 +159,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       if (changes & WORLD_REBUILT) {
         if (n > MAX_VERTICES) throw new RangeError('mesh exceeds Wasm vertex capacity');
         gl.bindBuffer(gl.ARRAY_BUFFER, meshBuffer);
-        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), (n + (FULL ? effects.removed : 0)) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(M, ptr(PTR_VERTICES), (n + more) * VERTEX_STRIDE), gl.DYNAMIC_DRAW);
       }
       // A panel went dark or came back: Rust summed the bounce light again.
       if (changes & PROBES_CHANGED) {
@@ -212,12 +175,17 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
       // A lamp flickered, broke or went behind a door.
       if (all || changes & LAMPS_CHANGED) gl.bufferData(gl.UNIFORM_BUFFER, lamps, gl.DYNAMIC_DRAW);
     },
-    // gun is the overlay with its posed weapon, lit whether the flashlight is
-    // on, and projectiles Rust's rows of six floats, one per bolt in flight.
-    // mirror is the Reflections setting.
-    draw(w, h, now, zoom, lit, projectiles, gun, reduced, mirror) {
-      const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && outdoors;
-      rooms = daylight ? outdoors : indoors;
+    // lit: whether the flashlight is on. The rest is what a page adds to the frame.
+    // shift moves the picture, in half screens. The others are functions, called in
+    // this order:
+    //   before(rooms, hdr, shoot), with the lamps' shadows drawn: for targets of its
+    //     own. shoot(view, eye) draws the level into the bound one, without the
+    //     flashlight and the lamps' glow. Returns the pair of programs, from fit, to
+    //     draw the rooms with, or nothing for the level's own;
+    //   nearest(hdr) draws into the nearest hundredth of the depth range;
+    //   after(view, hdr, both), with the level drawn: both(fn) is as above;
+    //   post(), with post.frag in use for the composite: returns its K.xy.
+    draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], before, nearest, after, post} = {}) {
       for (let i = 0; i < LAMP_COUNT; i++) {
         // The layer of its map, or -1 without shadows.
         const row = i * LAMP_STRIDE, layer = lamps[row + 17];
@@ -232,104 +200,38 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.drawArrays(gl.TRIANGLES, 0, n);
       }
       all = location.hash == '#shadows';
-      if (ISLAND) island.shade();
-      if (daylight) island.light();
       if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
       // What the level is lit by, for a camera at eye.
-      const light = (view, eye, glare, flash, lit) => both((u) => {
-        gl.uniformMatrix4fv(u.view, false, view);
-        gl.uniform4f(u.eye, ...eye, F[FRAME_EYE_START + 3]);
-        gl.uniform1f(u.glare, glare);
-        gl.uniform4f(u.impact, F[HIT_X], F[HIT_Y], F[HIT_Z], flash);
-        gl.uniform3f(u.lamp, lit ? F[3] : 0, lit ? F[7] : 0, lit ? F[11] : 0);
-        gl.uniform4fv(u.origins, F, DOOR_ORIGINS, 4);
-        gl.uniform2f(u.damage, F[DOOR_DAMAGE], F[DOOR_DAMAGE + 1]);
-        gl.uniform1f(u.height, F[DOOR_HEIGHT]);
-        gl.uniform1f(u.linear, hdr ? 1 : 0);
+      const light = (view, eye, glow, lit) => both((u) => {
+        gl.uniformMatrix4fv(u.V, false, view);
+        gl.uniform4f(u.E, ...eye, F[FRAME_EYE_START + 3]);
+        gl.uniform1f(u.G, glow);
+        gl.uniform3f(u.Y, lit ? F[3] : 0, lit ? F[7] : 0, lit ? F[11] : 0);
+        gl.uniform1f(u.H, F[DOOR_HEIGHT]);
+        gl.uniform1f(u.X, hdr);
       });
       const level = () => gl.drawArrays(gl.TRIANGLES, 0, n);
-      if (FULL && mirror && hdr) reflect ??= createReflections(gl, fit, gun.fit);
-      const mirrored = FULL && reflect?.(F, mirror && hdr && !sealed, (view, eye) => {
-        light(view, eye, 0, 0, false);
+      rooms = own;
+      rooms = before?.(own, hdr, (view, eye) => {
+        light(view, eye, 0);
         both(level);
-      });
-      if (mirrored) rooms = mirrored.rooms;
+      }) ?? own;
       gl.bindFramebuffer(FB, sceneBuffer);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-      // The weapon takes the nearest hundredth of the depth range, so walls never
-      // cut into it. Drawn first, it saves shading the room behind it.
-      if (FULL && (!DIAGNOSTICS || globalThis.capture.weapon)) {
-        gl.depthRange(0, .01);
-        gun.render(F, hdr ? 1 : 0, daylight ? outdoorGun : mirrored?.gun);
-      }
+      // What takes the nearest hundredth of the depth range is never cut into by a
+      // wall. Drawn first, it saves shading the room behind it.
+      gl.depthRange(0, .01);
+      nearest?.(hdr);
       gl.depthRange(.01, 1);
       view.set(F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN));
-      const [jx, jy] = FULL ? effects.jolt(now, reduced) : [0, 0];
-      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + jx * view[k + 3], view[k + 1] = view[k + 1] * zoom + jy * view[k + 3];
+      for (let k = 0; k < 16; k += 4) view[k] = view[k] * zoom + sx * view[k + 3], view[k + 1] = view[k + 1] * zoom + sy * view[k + 3];
       gl.useProgram(Z);
       gl.uniformMatrix4fv(zV, false, view);
       gl.uniform1f(zH, F[DOOR_HEIGHT]);
-      const flash = FULL && effects.flash(now), {age, at, glass} = FULL && effects;
-      light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, flash, lit);
+      light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, lit);
       drawVisible(gl, Z, level, () => both(level));
-      if (FULL) both((u) => {
-        // Moving parts take the room's light and cast no shadow (ADR-0090).
-        // Rust says how many there are now.
-        gl.bindVertexArray(model);
-        for (let i = 0; i < F[PART_COUNT] * 16; i += 16) {
-          gl.uniformMatrix4x3fv(u.model, false, parts, i, 12);
-          gl.uniform2f(u.glow, parts[i + 14], parts[i + 15] + 2 * parts[i / 16 + PART_ROWS * 16]);
-          gl.drawArrays(gl.TRIANGLES, parts[i + 12], parts[i + 13]);
-        }
-        gl.bindVertexArray(null);
-        still(u.model);
-        gl.uniform2f(u.glow, 0, 0);
-        // Only the colour pass sees the removed objects at the end of the buffer.
-        if (age < .65) {
-          gl.uniform4f(u.vapor, ...at, .01 + age * 8);
-          gl.drawArrays(gl.TRIANGLES, n, effects.removed);
-          gl.uniform4f(u.vapor, 0, 0, 0, 0);
-        }
-      });
-      if (daylight) island.draw(view, hdr);
-      if (FULL && (projectiles.length || age < 1 || glass.length)) {
-        gl.useProgram(plasma);
-        gl.uniformMatrix4fv(pv, false, view);
-        const scale = FOCAL * Math.min(w, h) * zoom;
-        gl.uniform2f(pr, scale / w, scale / h);
-        gl.enable(gl.BLEND);
-        // Leave alpha alone: post.frag reads the weapon's depth there.
-        gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-        gl.depthMask(false);
-        for (let i = 0; i < projectiles.length; i += 6) {
-          const [px, py, pz, power, caliber, distance] = projectiles.subarray(i, i + 6);
-          gl.uniform1f(pw, power);
-          gl.uniform4f(pg, px, py, pz, boltRadius(power, distance, caliber));
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        }
-        if (glass.length) {
-          gl.disable(gl.CULL_FACE);
-          gl.uniform1f(pw, 2);
-          for (const {age, pos} of glass) {
-            gl.uniform4f(pg, ...pos, age);
-            gl.drawArrays(gl.TRIANGLES, 0, 18 * 3);
-          }
-          gl.enable(gl.CULL_FACE);
-        }
-        // Stagger a few soft steam puffs at the original impact.
-        const [x, y, z] = at;
-        for (let i = 0; i < 5; i++) {
-          const t = (age - i * .06) / .76;
-          if (t <= 0 || t >= 1) continue;
-          gl.uniform1f(pw, -t);
-          gl.uniform4f(pg, x + Math.sin(i * 4 + t * 2) * (.07 + .17*t),
-              y + .95*t, z + Math.cos(i * 4) * .15, .12 + .36*t);
-          gl.drawArrays(gl.TRIANGLES, 0, 3);
-        }
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
-      }
+      after?.(view, hdr, both);
       gl.depthRange(0, 1);
       resolveScene(gl, hdr ? targets[0] : null, w, h);
       if (hdr) {
@@ -341,8 +243,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.activeTexture(gl.TEXTURE7);
         gl.generateMipmap(D);
         pass(targets[2], qw, qh, 7, 7, 0, 0, 3);
-        gl.uniform4f(uR, ...FULL ? effects.ripple(now, reduced) : [0, 0, 0], F[DOWN]);
-        pass(null, w, h, 6, 8, ...FULL ? gun.contact : [0, 0], DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
+        pass(null, w, h, 6, 8, ...post?.() ?? [0, 0], DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
       }
     },
   };

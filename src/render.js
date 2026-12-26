@@ -1,9 +1,9 @@
-/* global FULL, GV, GF, VS, FS, SV, SF, PV, PF, BV, BF, IV, IF, DIAGNOSTICS */
+/* global VS, FS, SV, SF, PV, PF, DIAGNOSTICS */
 
 // Starts every program without waiting for one, so that the driver compiles them
 // side by side and while Wasm generates the level. Asking anything about a
 // program, even a uniform's location, waits for it: call checkPrograms first.
-function start(gl, vs, fs) {
+export function start(gl, vs, fs) {
   const p = gl.createProgram();
   [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(([t, s]) => {
     const o = gl.createShader(t);
@@ -15,43 +15,50 @@ function start(gl, vs, fs) {
   return p;
 }
 
-// What the level's light falls on, without daylight or with it. On a phone, code
-// slows down every pixel of a shader that holds it, used or not (#293). So the
-// level is drawn without daylight, and room.frag comes twice, with and without
-// the metal finish. #bilinear in the address leaves out cubic magnification
-// (ADR-0055). reflect adds the room's reflection (reflections.js).
-export const lit = (gl, sky, reflect = false) => [
-  ...[true, false].map((metal) => () => start(gl, VS, FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear'))
-      .replace('METAL true', 'METAL ' + metal).replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect))),
-  ...FULL ? [() => start(gl, GV, GF.replace('SKY false', 'SKY ' + sky).replace('REFLECT false', 'REFLECT ' + reflect))] : [],
-];
+// The two programs that draw rooms, one function to start each. On a phone, code
+// slows down every pixel of a shader that holds it, used or not (#293). So
+// room.frag comes twice, with and without the metal finish. #bilinear in the
+// address leaves out cubic magnification (ADR-0055). A page whose slots have
+// switches of their own sets them with change.
+export const roomPrograms = (gl, change = (text) => text) => [true, false].map((metal) => () =>
+  start(gl, VS, change(FS.replace('CUBIC 1', 'CUBIC ' + +(location.hash != '#bilinear')).replace('METAL true', 'METAL ' + metal))));
 
-export function startPrograms(gl) {
-  const [metal, rest, gun] = lit(gl, false).map((start) => start());
+// more: what else the page has started, by name.
+export function startPrograms(gl, more) {
   const programs = {
-    rooms: [metal, rest],
-    ...FULL && {gun},
+    rooms: roomPrograms(gl).map((start) => start()),
     // room.vert again for the depth alone.
     depth: start(gl, VS, SF),
-    ...FULL && {gunDepth: start(gl, GV, SF)},
     shadow: start(gl, SV, SF),
     post: start(gl, PV, PF),
-    ...FULL && {bolt: start(gl, BV, BF)},
+    ...more,
   };
   // Without this the browser may hold the work back until the first question.
   gl.flush();
   return programs;
 }
 
-// The programs of the island, one function to start each: rooms and gun in
-// daylight, then the PARTs of island.vert in their order.
-export const outdoorPrograms = (gl) => [...lit(gl, true),
-  ...[0, 1, 2, 3, 4, 5, 6, 7].map((part) => () => start(gl, IV.replace('PART 0', 'PART ' + part), IF.replace('PART 0', 'PART ' + part)))];
-
 export function checkPrograms(gl, programs) {
   for (const p of Object.values(programs).flat())
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw gl.getProgramInfoLog(p);
 }
+
+// Uploads vertices as src/core/geometry.rs writes them, and points the attributes
+// of room.vert and shadow.vert at them. Returns the buffer.
+export function uploadMesh(gl, vertices) {
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+  [3, 3, 2, 1].reduce((o, s, i) => {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i, s, gl.FLOAT, false, VERTEX_STRIDE * 4, o);
+    return o + s * 4;
+  }, 0);
+  return buffer;
+}
+
+// Sets room.vert's K to the identity, for what does not move.
+export const still = (gl, at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
 
 // Lay down the depth of what draw() draws with `depth`, the vertex shader alone,
 // then shade only the pixels that show (ADR-0091). shade() picks its own programs
@@ -81,9 +88,10 @@ export function resolveScene(gl, target, w, h) {
   gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
 }
 
-export function createPostPass(gl, {FB, uT, uB, uK}) {
+export function createPostPass(gl, program) {
+  const [uT, uB, uK] = [...'TBK'].map((name) => gl.getUniformLocation(program, name));
   return (f, w, h, t, b, x, y, mode) => {
-    gl.bindFramebuffer(FB, f);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
     gl.viewport(0, 0, w, h);
     gl.uniform1i(uT, t);
     gl.uniform1i(uB, b);

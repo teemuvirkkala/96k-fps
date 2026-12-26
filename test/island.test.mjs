@@ -147,7 +147,7 @@ test('the same place, view and seed list the same draws, however the player got 
 
 test('the page loads and draws the island as Rust lists it, a piece per frame', (t) => {
   const e = newGame(), F = at(e, [0, 64, 0]);
-  const globals = {PICTURES: FLOOR + 1, FULL: true, DIAGNOSTICS: false, location: {hash: ''}, IV: '', IF: '', GV: '', GF: '', VS: '', FS: ''};
+  const globals = {PICTURES: FLOOR + 1, DIAGNOSTICS: false, location: {hash: ''}, IV: '', IF: '', GV: '', GF: '', VS: '', FS: ''};
   Object.assign(globalThis, globals);
   t.after(() => Object.keys(globals).forEach((name) => delete globalThis[name]));
   let calls = [], ready = false;

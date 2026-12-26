@@ -4,9 +4,11 @@
 import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
 import {compression, savedSide} from './core/refine.js';
+import {startPrograms} from './programs.js';
 import {createRenderer} from './renderer.js';
+import {NAMES, SAMPLERS, createPasses} from './passes.js';
 import {createOverlay} from './overlay.js';
-import {checkPrograms, startPrograms} from './render.js';
+import {checkPrograms} from './render.js';
 import {createHud} from './hud.js';
 import {createHack} from './hack.js';
 import {createInput} from './input.js';
@@ -52,12 +54,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   checkPrograms(gl, programs);
   stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, stage, NAMES, SAMPLERS), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 
   // Device input and weapon feedback are independent modules bundled into this page.
   const gun = createOverlay(c, e, gl, programs), {overlay, drawGun, select, narrow, accent, hot} = gun;
+  const passes = createPasses(gl, programs, renderer, M, e.ptr, F, effects, gun);
   const drawHack = ISLAND && createHack(overlay, new Float32Array(M, e.ptr(PTR_HACK), HACK_COLS * HACK_ROWS * 4 + 4), (i) => e.hack_node(i, performance.now()));
   // The weapon on screen, the milliseconds since its switch began, pauses left
   // out, and Rust's bits of broken lamps.
@@ -202,16 +205,16 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       if (shotCount != n) effects.removed = 0;
     }
     if (ISLAND) drawHack();
-    renderer.upload(n);
-    const piece = renderer.load(gun);
+    renderer.upload(n, effects.removed);
+    const piece = passes.load();
     materials.frame();
     if (tq) {
       queries.push(spare.pop() || gl.createQuery());
       gl.beginQuery(tq.TIME_ELAPSED_EXT, queries.at(-1));
     }
     const bolts = e.projectile_count();
-    renderer.draw(w, h, now, zoom, input.light && !input.inspect,
-        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, gun, reduced.matches, input.mirror);
+    passes.draw(w, h, now, n, zoom, input.light && !input.inspect,
+        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, reduced.matches, input.mirror);
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     // Rust names the next piece of the island once this one is done and drawn.
     if (piece) {

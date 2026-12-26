@@ -94,8 +94,8 @@ It is there to measure. It shows what that core costs alone, and has a budget of
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It is the same source
-with parts switched off: the Cargo feature `game` in Rust and the define `FULL` in JS, which the
-compilers fold away.
+without the game's parts: the Cargo feature `game` switches them off in Rust, and `src/core.js`
+imports none of them.
 
 ### The boundary
 

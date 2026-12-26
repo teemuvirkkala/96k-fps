@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkPrograms, lit, outdoorPrograms, startPrograms} from '../src/render.js';
+import {checkPrograms, startPrograms as startCore} from '../src/render.js';
+import {lit, outdoorPrograms, startPrograms} from '../src/programs.js';
 
 test('every program starts before the first one is waited for', (t) => {
-  const env = {FULL: true, DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};
+  const env = {DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};
   for (const name of ['VS', 'GV', 'SV', 'SF', 'PV', 'PF', 'BV', 'BF']) env[name] = name;
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -25,14 +26,18 @@ test('every program starts before the first one is waited for', (t) => {
   assert.equal(calls.filter((name) => name == 'linkProgram').length, 8);
   assert.equal(sources.filter((s) => s.includes('METAL true')).length, 1);
   assert.equal(sources.filter((s) => s.includes('METAL false')).length, 1);
-  // Nothing of the island, and no daylight in what draws the level (ADR-0102).
-  // and no reflections, which are a setting (reflections.js).
+  // Nothing of the island, no daylight in what draws the level (ADR-0102), and no
+  // reflections, which are a setting (reflections.js).
   assert.ok(!sources.some((s) => /PART|SKY true|REFLECT true/.test(s)));
   checkPrograms(gl, programs);
   assert.equal(calls.filter((name) => name == 'getProgramParameter').length, 8);
   // One of the two room programs, which sit in a list of their own.
   broken = programs.rooms[1];
   assert.throws(() => checkPrograms(gl, programs), (error) => error == 'log ' + broken);
+  // The core page starts its own five alone.
+  calls.length = 0;
+  assert.deepEqual(Object.keys(startCore(gl)).sort(), ['depth', 'post', 'rooms', 'shadow']);
+  assert.equal(calls.filter((name) => name == 'linkProgram').length, 5);
   // With reflections: both rooms' and the gun's, in the order createReflections takes.
   const from = made;
   sources.length = 0;

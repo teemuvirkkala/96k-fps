@@ -45,7 +45,7 @@ test('the page holds each shader once, although the depth passes share some', ()
 });
 
 test('#bilinear can switch off cubic magnification in room.frag', () => {
-  // renderer.js replaces this exact text (ADR-0055); the shader must keep it once.
+  // render.js replaces this exact text (ADR-0055); the shader must keep it once.
   assert.equal(js.split('#define CUBIC 1.').length, 2);
   assert.match(js, /CUBIC 1",\s*"CUBIC "\s*\+\s*\+\(location\.hash\s*!=\s*"#bilinear"\)/);
 });
@@ -497,10 +497,10 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   const location = {hash: '', search: ''};
   let tick;
   const noop = () => {};
-  // Room and weapon share this context. The crawler's model and the weapon
+  // Room and weapon share this context. The weapon and the crawler's model
   // have their own vertex arrays, created in this order.
   let vertexArray = null, model;
-  const made = ['crawler', 'gun'], crawlerDraws = [], crawlerStrides = [];
+  const made = ['gun', 'crawler'], crawlerDraws = [], crawlerStrides = [];
   const gunStrides = [];
   let islandDraws = 0;
   let rifle, initial;
