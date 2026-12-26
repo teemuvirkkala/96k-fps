@@ -2,10 +2,16 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.67.7-alpha
+## 0.67.8-alpha
 
 - The core page and the minimal page build without the files of the game and of the modules they do not use (#361, stage 3). The build picks its inputs first: the minimal page needs no map compiler, and the core page reads no enemy, mesh, plant or music and has its map in `assets/core-page/`. Each page gets only the shared values of its own layers. [What each page needs](docs/development.md#what-each-page-needs) lists the files, and a test builds both pages from those alone.
-- The three pages have the same sizes as before: 96,321, 32,021 and 3,325 bytes. The README has a new picture, with reflections.
+- The three pages have the same sizes as before: 96,447, 32,021 and 3,325 bytes. The README has a new picture, with reflections.
+
+## 0.67.7-alpha
+
+- Plants on the island no longer pop in as you walk. Ferns and herbs grow out of the ground from 21 m to 16 m away, where a line of them used to appear at full size every 1.5 m. Trees far off shrink away or grow one by one, by their own distance, where a whole row of blocks used to change every 80 m, which reshaped the mountain's ridge.
+- Trees thin out up to 80 m closer than before, and no more of them are drawn. No phone has measured it.
+- The page grows by 126 bytes to 96,447. The core page does not change.
 
 ## 0.67.6-alpha
 
