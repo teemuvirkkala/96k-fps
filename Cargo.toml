@@ -29,6 +29,12 @@ name = "core_page"
 path = "src/core_page.rs"
 crate-type = ["cdylib"]
 
+# The minimal page (#361): src/core/ alone, without any module. `MINIMAL=1` builds it.
+[[example]]
+name = "minimal"
+path = "src/minimal/page.rs"
+crate-type = ["cdylib"]
+
 [profile.release]
 opt-level = "z"
 lto = true

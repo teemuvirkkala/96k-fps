@@ -45,24 +45,32 @@ fail the command.
   ([ADR-0045](adr/0045-system-size.md)).
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).
-- The same report says whose each part is, and adds them up to three sums: the **core**, the
-  optional **modules** (audio, weapon meshes, enemies, music, plants and the island) and the **game**. A
-  **mixed** part does work of the core and of the game. It counts as the game's until it is split.
-  A shader counts as one part, so what the game adds to the core's shaders counts as the core's.
+- The same report says whose each part is, and adds them up to four sums: the **core**, the **level**
+  module, the other optional **modules** (audio, and what may become one: weapon meshes, enemies, music,
+  plants and the island) and the **game**. A **mixed** part does work of the level module and of the
+  game. It counts as the game's until it is split. A shader counts as one part, so what the game adds
+  to the level's shaders counts as the level's.
 - Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,
   stops at a function that no rule knows. Add a rule for a new module or export.
 
 ## The core page
 
 `npm run build:core` builds [the core page](spec/concept.md#the-core-page) and prints its table and
-budget. The limit, `CORE_BUDGET` in `tools/budget.mjs`, is the size it first had plus 1,024 bytes.
-The build fails above it, and so does `npm test`, which builds both pages. The CI summary has a
+budget. Its limit, `CORE_BUDGET` in `tools/budget.mjs`, is the size it first had plus 1,024 bytes.
+The build fails above it, and so does `npm test`, which builds all pages. The CI summary has a
 second table for it, with the change from the base branch.
 
-- Its size is exact. The core's sum in the game's report is an estimate, and differs: the game
-  shares its dictionary between all parts, uses more of the core, and counts mixed parts elsewhere.
+- Its size is exact. The sums of the core and the level in the game's report are estimates, and
+  differ: the game shares its dictionary between all parts, uses more of them, and counts mixed parts
+  elsewhere.
 - `npm run build:core -- --systems` gives the core page's own report, in
   `target/core/system-size.json`.
 - esbuild gives its short names by how often each letter occurs in the source. A longer or shorter
   name, or one more use of it, can so move the game's page by a few bytes without a change in its
   code.
+
+## The minimal page
+
+`npm run build:minimal` builds [the minimal page](spec/concept.md#the-minimal-page): the loader and the
+core around one box. Its limit, `MINIMAL_BUDGET`, is the size it first had plus 512 bytes. The goal is to
+stay under 10 KiB. It has a table in the CI summary, and no report of its systems.

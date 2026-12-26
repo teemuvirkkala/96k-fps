@@ -10,15 +10,17 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-#[path = "core/clock.rs"]
+#[path = "core/camera.rs"]
+mod camera;
+#[path = "modules/level/clock.rs"]
 mod clock;
-#[path = "core/collision.rs"]
+#[path = "modules/level/collision.rs"]
 mod collision;
-#[path = "core/door.rs"]
+#[path = "modules/level/door.rs"]
 mod door;
 mod gameplay;
 mod health;
-#[path = "core/encode.rs"]
+#[path = "modules/level/encode.rs"]
 mod encode;
 mod enemy;
 mod entity;
@@ -32,34 +34,36 @@ mod airlock;
 mod hack;
 #[path = "core/layout.rs"]
 mod layout;
-#[path = "core/level.rs"]
+#[path = "modules/level/level.rs"]
 mod level;
-#[path = "core/lighting.rs"]
+#[path = "modules/level/lighting.rs"]
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
-#[path = "core/lights.rs"]
+#[path = "modules/level/lights.rs"]
 mod lights;
-#[path = "core/light_pack.rs"]
+#[path = "modules/level/light_pack.rs"]
 mod light_pack;
-#[path = "core/materials.rs"]
+#[path = "modules/level/materials.rs"]
 mod materials;
 #[path = "core/math.rs"]
 mod math;
 mod mesh;
-#[path = "core/movement.rs"]
+#[path = "modules/level/movement.rs"]
 mod movement;
 mod music;
-#[path = "core/part_pack.rs"]
+#[path = "modules/level/part_pack.rs"]
 mod part_pack;
-#[path = "core/ray.rs"]
+#[path = "modules/level/ray.rs"]
 mod ray;
-#[path = "core/scatter.rs"]
+#[path = "modules/level/scatter.rs"]
 mod scatter;
-#[path = "core/simd.rs"]
+#[path = "modules/level/shapes.rs"]
+mod shapes;
+#[path = "modules/level/simd.rs"]
 mod simd;
-#[path = "core/state.rs"]
+#[path = "modules/level/state.rs"]
 mod state;
-#[path = "core/structure.rs"]
+#[path = "modules/level/structure.rs"]
 mod structure;
 #[path = "modules/audio/synth.rs"]
 mod synth;
@@ -69,6 +73,7 @@ mod preview;
 #[cfg(feature = "bench")]
 mod bench;
 
+use camera::camera;
 use clock::DT;
 use collision::*;
 use entity::{Entity, Kind, DOOR};
@@ -82,7 +87,7 @@ use ray::*;
 use state::*;
 use world::*;
 
-/// The game's state around the core's (src/core/state.rs). As that, it starts as zeros.
+/// The game's state around the level's (src/modules/level/state.rs). As that, it starts as zeros.
 #[repr(C)] // the small fields first, as there
 struct State {
     entities: [Entity; entity::MAX], // ENTITIES in play, then unused ones
@@ -347,7 +352,7 @@ fn launch(shot: &gameplay::Shot, now: f64) {
         let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, aspect, s.narrow, shot.scope);
         let eye = s.core.player.eye();
         let mut ray = [0.; FRAME_EYE_START + 3];
-        ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.core.player.yaw, s.core.player.pitch, eye, aspect));
+        ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.core.player.yaw, s.core.player.pitch, eye, aspect, FAR));
         ray[FRAME_EYE_START..].copy_from_slice(&eye);
         let right = muzzle_x / (300. * FOCAL * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
         let up = -muzzle_y / (300. * FOCAL * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));

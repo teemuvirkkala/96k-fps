@@ -1,4 +1,5 @@
-import {roomPrograms, start, startPrograms as startCore} from './core/render.js';
+import {start} from './core/render.js';
+import {roomPrograms, startPrograms as startLevel} from './modules/level/scene.js';
 /* global GV, GF, BV, BF, SF, IV, IF */
 
 // What the level's light falls on, one function to start each: the two programs
@@ -10,7 +11,7 @@ export function lit(gl, sky, reflect = false) {
   return [...roomPrograms(gl, change), () => start(gl, GV, change(GF))];
 }
 
-export const startPrograms = (gl) => startCore(gl, {gun: start(gl, GV, GF), gunDepth: start(gl, GV, SF), bolt: start(gl, BV, BF)});
+export const startPrograms = (gl) => startLevel(gl, {gun: start(gl, GV, GF), gunDepth: start(gl, GV, SF), bolt: start(gl, BV, BF)});
 
 // The programs of the island, one function to start each: rooms and gun in
 // daylight, then the PARTs of island.vert in their order.

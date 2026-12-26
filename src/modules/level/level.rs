@@ -1,11 +1,11 @@
-//! The level of the page: what the build hands to the core (rooms.rs), and its records
+//! The level of the page: what the build hands to this module (rooms.rs), and its records
 //! expanded into the mesh and the collision.
 use super::collision::SOLIDS;
-use super::geometry::dist;
 use super::layout::{CONTACT_CHANGED, MAX_VERTICES, WORLD_REBUILT};
 use super::math::PI;
 use super::part_pack::{PartLook, Reader};
 use super::scatter::{self, Run};
+use super::shapes::dist;
 use super::state::Core;
 use super::structure::{self, Part};
 
@@ -19,7 +19,7 @@ pub(super) fn records() -> Reader<'static> {
 }
 
 impl Core {
-    /// Expand the level's records again (src/core/structure.rs), without the targets
+    /// Expand the level's records again (src/modules/level/structure.rs), without the targets
     /// in `gone`, a bit each. `dress` gives each record as it is now, or none if it is
     /// not loaded, and `more` adds what no record has. The host lists objects before
     /// the shells, so depth testing skips hidden fragments.
@@ -98,7 +98,7 @@ impl Core {
 }
 
 // Records in gameplay centimetres become render boxes in metres through the
-// one conversion in src/core/movement.rs: gameplay (x, y, z) is render (x, z, -y).
+// one conversion in src/modules/level/movement.rs: gameplay (x, y, z) is render (x, z, -y).
 impl structure::Sink for Core {
     // Host tests expand room graphs with every kind.
     const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { PART_KINDS };

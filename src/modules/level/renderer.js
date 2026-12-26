@@ -1,5 +1,6 @@
 import {createMaterials, workerProducer} from './refine.js';
-import {createPostPass, drawVisible, resolveScene, still, uploadMesh} from './render.js';
+import {createPostPass, drawVisible, resolveScene, still} from './scene.js';
+import {uploadMesh} from '../../core/render.js';
 /* global DIAGNOSTICS */
 
 // The level's textures, targets and passes. It reads Wasm memory M at the

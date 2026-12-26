@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.67.6-alpha",
+  "version": "0.67.7-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -8,6 +8,7 @@
   "scripts": {
     "build": "node tools/build.mjs",
     "build:core": "CORE=1 node tools/build.mjs",
+    "build:minimal": "MINIMAL=1 node tools/build.mjs",
     "system-size": "node tools/build.mjs --systems",
     "preview:sample": "node tools/preview-sample.mjs",
     "fit": "node tools/fit.mjs",
@@ -20,10 +21,11 @@
     "plan": "node tools/terminal-plan.mjs",
     "test": "npm run test:rust && npm run test:page",
     "test:rust": "cargo test --quiet --locked --lib --target host-tuple",
-    "test:page": "npm run build:core -- --systems && node tools/build.mjs --systems && node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=target/test.log test/*.test.mjs",
+    "test:page": "npm run build:core -- --systems && npm run build:minimal && node tools/build.mjs --systems && node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=target/test.log test/*.test.mjs",
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",
     "shot:core": "node tools/shot.mjs --core",
+    "shot:minimal": "node tools/shot.mjs --minimal",
     "shot:materials": "node tools/weapon-material-sweep.mjs",
     "bench:weapon": "node tools/weapon-benchmark.mjs",
     "bench:materials": "node tools/material-bench.mjs",

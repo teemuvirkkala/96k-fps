@@ -1,9 +1,9 @@
-//! The state of the core and what one start, tick and frame do with it. The game
-//! holds a `Core`, calls these from its own and adds its rules around them.
+//! The state of a level, `Core`, and what one start, tick and frame do with it: all that
+//! the core page has. The game holds a `Core`, calls these from its own and adds its rules around them.
+use super::camera::camera;
 use super::clock::{Clock, DT};
 use super::collision::Collision;
 use super::door::{raised, Door};
-use super::geometry::Mesh;
 use super::layout::*;
 use super::level::{DOORS, FAR, LEVELS, LIFTED, LIFTS, SPAWN};
 use super::light_pack;
@@ -12,6 +12,7 @@ use super::lights::Light;
 use super::materials::{Materials, DEFAULT_SIZE};
 use super::math::{cs, mn, mx, rnd, sn, sqr, Vec3};
 use super::movement::{to_render, Player, Support};
+use super::shapes::Mesh;
 
 /// How fast a player walks, in m/s.
 pub(super) const WALK: f32 = 4.5;
@@ -206,7 +207,7 @@ impl Core {
         let between = |a: f32, b: f32| a + (b - a) * part;
         let ([ax, ay, az], [bx, by, bz]) = (s.before.0, s.player.pos);
         let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + height]);
-        let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
+        let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect, FAR);
         s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
         let t = if cfg!(feature = "diagnostics") { 0. } else { (now / 1000.) as f32 };
         let lift = if LIFTED { raised(between(s.before.1, s.doors[s.near].lift)) } else { 0. };
@@ -261,27 +262,4 @@ impl Core {
             s.frame.report(WORLD_CHANGES, PROBES_CHANGED);
         }
     }
-}
-
-/// View-projection rows for a pose, as four vec4 columns.
-pub(super) fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_VIEW_LEN] {
-    let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
-    let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
-    let (rx, rz) = (cy, sy);
-    let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
-    let (f, n, far) = (FOCAL, 0.05, FAR);
-    let (fa, fb) = if aspect < 1. {
-        (f, f * aspect)
-    } else {
-        (f / aspect, f)
-    };
-    let A = (far + n) / (n - far);
-    let Bz = 2. * far * n / (n - far);
-    let dot = fx * ex + fy * ey + fz * ez;
-    [
-        rx * fa, ux * fb, -fx * A, fx,
-        0., uy * fb, -fy * A, fy,
-        rz * fa, uz * fb, -fz * A, fz,
-        -(rx * ex + rz * ez) * fa, -(ux * ex + uy * ey + uz * ez) * fb, dot * A + Bz, -dot,
-    ]
 }

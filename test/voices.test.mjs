@@ -115,11 +115,11 @@ test('the module makes and plays the cues of any page, with nothing of the game'
   const root = new URL('..', import.meta.url).pathname, dir = mkdtempSync(join(tmpdir(), 'audio-'));
   t.after(() => rmSync(dir, {recursive: true}));
   // All there is: the module, the two files of the core that it uses, the shared values
-  // without the game's, and this page.
+  // of the core and its own, and this page.
   cpSync(root + 'src/modules/audio', dir + '/modules/audio', {recursive: true});
   mkdirSync(dir + '/core');
   for (const file of ['math.rs', 'layout.rs']) cpSync(root + 'src/core/' + file, dir + '/core/' + file);
-  writeFileSync(dir + '/layout.rs', readFileSync(root + 'src/layout.rs', 'utf8').split("// The game's.\n")[0]);
+  writeFileSync(dir + '/layout.rs', readFileSync(root + 'src/layout.rs', 'utf8').replace(/^\/\/ The level module's\.\n[^]*?(?=^\/\/ The audio)/m, '').split("// The game's.\n")[0]);
   writeFileSync(dir + '/package.json', '{"type":"module"}');
   writeFileSync(dir + '/page.rs', `#![no_std]
 #![allow(dead_code)]
