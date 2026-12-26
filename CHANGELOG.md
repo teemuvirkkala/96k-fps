@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.6-alpha
+
+- The shaders of the level, its lamps' shadows and the post passes lie in `src/core/shaders/` (#359). What the game adds, such as daylight, reflections, the ripple of a broken shield and the weapon's contact shade, comes in through named slots from `src/shaders/slots/`.
+- The game's shaders are the same as before, byte for byte, and its page stays at 96,095 bytes. The core page shrinks by 749 bytes to 32,314, because its shaders no longer hold any of that.
+
 ## 0.66.5-alpha
 
 - Movement, look, touch and pause are one file in `src/core/`, used by the game and the core page (#339). They were written twice, once between the weapon's controls.

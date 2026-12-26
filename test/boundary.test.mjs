@@ -37,6 +37,7 @@ function reachesOut(files) {
       if (/\bFULL\b/.test(code)) fail('asks whether this is the game');
     } else {
       for (const [, path] of code.matchAll(/^#include (\S+)/gm)) if (!inside(path)) fail(`includes ${path}`);
+      if (/\b(SKY|REFLECT)\b/.test(code)) fail('asks for daylight or reflections');
     }
   }
   return mistakes;
@@ -78,7 +79,7 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
     'd.js': '// FULL\nexport const a = 1;',
     'tests/a.rs': 'use super::*;',
     'shaders/a.frag': '#version 300 es\n#include b.glsl\n// #include c.glsl\n#include ../../shaders/sun.glsl',
-    'shaders/b.glsl': 'float x;',
+    'shaders/b.glsl': '// SKY\n#slot sky\nfloat x = REFLECT ? 1. : 0.;',
   }), [
     'src/core/a.rs includes ../enemy.rs',
     'src/core/a.rs includes /rules.rs of the build',
@@ -89,7 +90,13 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
     'src/core/c.js imports ../hud.js',
     'src/core/c.js asks whether this is the game',
     'src/core/shaders/a.frag includes ../../shaders/sun.glsl',
+    'src/core/shaders/b.glsl asks for daylight or reflections',
   ]);
+});
+
+test('every slot in the core\'s shaders has one file of the game, and no file is left over', () => {
+  const slots = Object.entries(core).filter(([file]) => file.startsWith('shaders/')).flatMap(([, text]) => [...text.matchAll(/^#slot (\S+)/gm)].map(([, name]) => name + '.glsl'));
+  assert.deepEqual(slots.sort(), readdirSync(root + 'src/shaders/slots').sort());
 });
 
 test('src/core/ compiles alone, for both pages, with its tests and for the tools', async () => {
