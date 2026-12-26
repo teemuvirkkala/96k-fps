@@ -110,7 +110,7 @@ How `compare_builds` works. `tools/two-builds.mjs` builds and reads both sides:
   that only a test map places shows in that map's compiled files.
 - For the music it compares a hash of each bar, so it says where a style differs, not by how much.
 - Compiled files name others by their absolute path, which is taken out first.
-- For the level it reads what a build already gives: the page's Wasm, `rooms.rs`, the packed lights and the map's
+- For the level it reads what a build already gives: the page's Wasm, `level.rs`, `rooms.rs`, the packed lights and the map's
   listing. So older revisions work too. Only solids and supports need an export, behind the
   development feature `level-data`.
 - Triangles match by place, within 0.1 mm and in any order. Those left over are joined into pieces by

@@ -77,7 +77,10 @@ for (const [file, data] of Object.entries(weaponFiles)) {
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
 const {plants: plantKinds, pictures} = JSON.parse(readFileSync(out_dir + '/plants.json', 'utf8'));
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
-const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
+// The level's constants: the core's, then the game's. test/boundary.test.mjs compiles
+// the core with its own.
+const [level, game] = ['level', 'rooms'].map(file => readFileSync(`${out_dir}/${file}.rs`, 'utf8')), rooms = level + game;
+writeFileSync(at(work + 'level.rs'), level);
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];
 // The most lights in a level, and the terminal's probe grid (src/lamps.rs).
 const constant = (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(rooms)[1]);

@@ -319,7 +319,7 @@ pub extern "C" fn weapon_select(slot: usize, at: f64) -> bool {
 /// Scope progress (field 0) or zoom (field 1) now, for drawing.
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn weapon_scope(field: u32) -> f32 {
-    let (w, now) = unsafe { (&*(&raw const WEAPON), (*(&raw const STATE)).clock.ms()) };
+    let (w, now) = unsafe { (&*(&raw const WEAPON), (*(&raw const STATE)).core.clock.ms()) };
     if field == 0 { w.scope(now) } else { w.zoom(now) }
 }
 
@@ -366,46 +366,10 @@ pub extern "C" fn weapon_rule(slot: usize, field: u32) -> u32 {
 
 // Volumes around the lift door's solid at rest (gameplay coordinates).
 impl Player {
-    /// Inside the slab's travel and up to 1 m beside it, up to its lintel.
-    pub(super) fn under_door(&self, d: &Solid) -> bool {
-        self.within([d[0] - 1., d[1] - PLAYER_RADIUS, d[2]], [d[3] + 1., d[4] + PLAYER_RADIUS, d[5]])
-    }
-
-    /// Within 2.4 m of either face and 40 cm of either side.
-    pub(super) fn in_reach(&self, d: &Solid) -> bool {
-        self.within([d[0] - 0.4, d[1] - 2.4, d[2]], [d[3] + 0.4, d[4] + 2.4, d[5]]) && !self.under_door(d)
-    }
-
     /// The feet within 80 cm of a pickup's base and the body overlapping it
     /// in height (#156): a body on another floor never collects it.
     pub(super) fn touches_pickup(&self, [x, y, z]: Vec3) -> bool {
         self.within([x - 0.8, y - 0.8, z + 0.3], [x + 0.8, y + 0.8, z + 1.])
-    }
-}
-
-/// The slab's height in metres at `lift` of its travel.
-pub(super) fn raised(lift: f32) -> f32 {
-    smooth(lift) * LIFT_HEIGHT
-}
-
-impl Door {
-    /// How far the slab is raised, in metres.
-    pub(super) fn height(&self) -> f32 {
-        raised(self.lift)
-    }
-
-    pub(super) fn interact(&mut self, player: &Player, door: &Solid) {
-        if player.in_reach(door) {
-            self.opening = !self.opening;
-        }
-    }
-
-    /// One tick.
-    pub(super) fn advance(&mut self, player: &Player, door: &Solid) {
-        if player.under_door(door) {
-            self.opening = true;
-        }
-        self.lift = sat(self.lift + if self.opening { DT * 1.5 } else { -DT * 1.5 });
     }
 }
 

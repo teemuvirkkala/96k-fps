@@ -7,7 +7,7 @@ fn hall(x: f32, y: f32) -> Box<State> {
     let mut s = State::fresh();
     s.enemies.spawn();
     s.rebuild();
-    s.player.pos = [x, y, 0.];
+    s.core.player.pos = [x, y, 0.];
     s
 }
 
@@ -41,7 +41,7 @@ fn check(s: &State, what: &str) {
         let inside = (0..2).all(|k| p[k] > E.room[k] - 0.002 && p[k] < E.room[k + 3] + 0.002);
         assert!(inside, "{what}: {p:?} is outside the room {:?}", E.room);
         let depth = |b: &Solid| (0..2).fold(1e9, |d: f32, k| d.min(p[k] - b[k]).min(b[k + 3] - p[k]));
-        for b in s.collision.solid[..s.collision.nsolid].iter().filter(|b| b[2] < 0.6 && b[5] > 0.05) {
+        for b in s.core.collision.solid[..s.core.collision.nsolid].iter().filter(|b| b[2] < 0.6 && b[5] > 0.05) {
             assert!(depth(b) < 0.01, "{what}: {p:?} is {} m inside {b:?}", depth(b));
         }
     }
@@ -58,13 +58,13 @@ fn it_works_at_its_post_until_it_sees_the_player() {
     assert_eq!((c.mode, c.position()), (Mode::Repair, [E.at[0], E.at[1]]), "from the doorway it sees nobody");
     check(&s, "at its post");
     // Behind something tall it does not see them either.
-    s.player.pos = [0., 41., 0.];
-    let n = s.collision.nsolid;
-    s.collision.solid[n] = [-2., 43., 0., 4., 44., 2.];
-    s.collision.nsolid += 1;
+    s.core.player.pos = [0., 41., 0.];
+    let n = s.core.collision.nsolid;
+    s.core.collision.solid[n] = [-2., 43., 0., 4., 44., 2.];
+    s.core.collision.nsolid += 1;
     s.prowl();
     assert_eq!(mode(&s), Mode::Repair, "a tall crate hides the player");
-    s.collision.nsolid = n;
+    s.core.collision.nsolid = n;
     s.prowl();
     assert_eq!(mode(&s), Mode::Warning);
 }
@@ -86,7 +86,7 @@ fn a_charge_ends_at_a_wall_or_a_crate_and_it_scrapes_to_a_stop() {
     for (x, y, what) in [(2.5, 43., "south wall"), (-3.2, 42.8, "crate"), (4.4, 45., "corner"), (-4., 50., "west wall")] {
         let mut s = hall(x, y);
         until(&mut s, "a charge", |s| mode(s) == Mode::Charge);
-        s.player.pos = [4., 41. + 9. * (y < 46.) as u8 as f32, 0.];
+        s.core.player.pos = [4., 41. + 9. * (y < 46.) as u8 as f32, 0.];
         let start = s.enemies.units[0].position();
         let mut fastest = 0f32;
         until(&mut s, what, |s| {
@@ -117,9 +117,9 @@ fn a_heavy_hit_on_its_flank_turns_a_charge_and_a_light_one_does_not() {
         }
         let hit = gameplay::Hit { damage, piercing: 0, head: damage };
         let at = s.enemies.units[0].position();
-        s.enemies.units[0].shot(E, &hit, false, [at[0] - 0.4, at[1] - 0.6], [1., 0.], &s.player);
+        s.enemies.units[0].shot(E, &hit, false, [at[0] - 0.4, at[1] - 0.6], [1., 0.], &s.core.player);
         assert_eq!(mode(&s), Mode::Charge);
-        s.player.pos = [-4., 41., 0.];
+        s.core.player.pos = [-4., 41., 0.];
         until(&mut s, "its end", |s| mode(s) == Mode::Recover);
         s.enemies.units[0].at[0] - 2.5
     };
@@ -160,7 +160,7 @@ fn each_shot_does_the_damage_of_the_table_in_273() {
         ("High Power", splitrail.charged, 100, 100, 1),
         ("Launcher", launcher.hit, 200, 200, 1),
     ] {
-        let shoot = |c: &mut Crawler, head| c.shot(E, &hit, head, [2.5, 48.3], [0., 1.], &s.player);
+        let shoot = |c: &mut Crawler, head| c.shot(E, &hit, head, [2.5, 48.3], [0., 1.], &s.core.player);
         for (head, damage) in [(false, chassis), (true, sensor)] {
             let mut c = Crawler { hp: 1000, ..s.enemies.units[0] };
             shoot(&mut c, head);
@@ -177,7 +177,7 @@ fn each_shot_does_the_damage_of_the_table_in_273() {
 fn it_forgets_and_goes_back_to_its_post() {
     let mut s = hall(-2., 48.);
     until(&mut s, "a charge", |s| mode(s) == Mode::Recover);
-    s.player.pos = [0., 33.5, 0.];
+    s.core.player.pos = [0., 33.5, 0.];
     assert!(until(&mut s, "to forget", |s| mode(s) == Mode::Repair) <= 180 + 360);
     until(&mut s, "home", |s| {
         check(s, "on its way");
@@ -191,7 +191,7 @@ fn a_wreck_slides_drops_and_hurts_nobody() {
     let mut s = hall(2.5, 43.);
     until(&mut s, "a charge", |s| mode(s) == Mode::Charge);
     let all = gameplay::Hit { damage: 200, piercing: 3, head: 200 };
-    assert_eq!(s.enemies.units[0].shot(E, &all, false, [2.5, 49.], [1., 0.], &s.player), CRAWLER_DIES);
+    assert_eq!(s.enemies.units[0].shot(E, &all, false, [2.5, 49.], [1., 0.], &s.core.player), CRAWLER_DIES);
     for _ in 0..600 {
         s.prowl();
         check(&s, "the wreck");
@@ -223,9 +223,9 @@ fn recipes_name_the_states_and_poses_in_the_order_of_the_code() {
 fn a_row_can_be_mirrored_repeated_and_in_half_centimetres() {
     let mut s = State::fresh();
     let mut points = |row: Shape| {
-        s.mesh.nv = 0;
+        s.core.mesh.nv = 0;
         s.shapes(&[row], &[]);
-        s.mesh.verts[..s.mesh.nv].iter().map(|v| [v[0], -v[2], v[1]].map(|m| (m * 200.).round() as i32)).collect::<Vec<_>>()
+        s.core.mesh.verts[..s.core.mesh.nv].iter().map(|v| [v[0], -v[2], v[1]].map(|m| (m * 200.).round() as i32)).collect::<Vec<_>>()
     };
     let bounds = |p: &[[i32; 3]]| [0, 1, 2].map(|k| (p.iter().map(|p| p[k]).min().unwrap(), p.iter().map(|p| p[k]).max().unwrap()));
     // In half centimetres: right, ahead and up.
@@ -251,13 +251,13 @@ fn nothing_pushes_it_out_of_its_room() {
         for n in 0..900 {
             // The player runs about and into it, and shoots.
             let a = 7. * rnd(i, 10 + n / 40, 273);
-            let p = &mut s.player.pos;
+            let p = &mut s.core.player.pos;
             p[0] = mx(E.room[0] + 0.35, mn(E.room[3] - 0.35, p[0] + 0.056 * sn(a)));
             p[1] = mx(E.room[1] + 0.35, mn(E.room[4] - 0.35, p[1] + 0.056 * cs(a)));
             if n % 30 == 0 {
                 let hit = gameplay::Hit { damage: (r(n) * 200.) as u32, piercing: 0, head: 0 };
                 let at = s.enemies.units[0].position();
-                s.enemies.units[0].shot(E, &hit, false, [at[0] + r(n + 1) - 0.5, at[1] + r(n + 2) - 0.5], [sn(a), cs(a)], &s.player);
+                s.enemies.units[0].shot(E, &hit, false, [at[0] + r(n + 1) - 0.5, at[1] + r(n + 2) - 0.5], [sn(a), cs(a)], &s.core.player);
             }
             s.prowl();
             check(&s, &format!("run {i}, tick {n}"));
@@ -272,7 +272,7 @@ fn the_model_fills_the_recipes_box() {
     let (model, mesh) = (&MODELS[E.model], &s.enemies.mesh);
     // The host counts what the generator makes, part by part.
     assert_eq!(model.parts.iter().map(|p| p.vertices).collect::<Vec<_>>(), [1188, 180, 72, 216]);
-    assert_eq!((model.first, s.mesh.nv, PART_VERTICES), (0, 1656, 1656));
+    assert_eq!((model.first, s.core.mesh.nv, PART_VERTICES), (0, 1656, 1656));
     let body = &mesh[..1188];
     for (k, low, high) in [(0, -0.4, 0.4), (1, 0., 0.6), (2, -0.7, 0.7)] {
         let (a, b) = body.iter().fold((9f32, -9f32), |(a, b), v| (a.min(v[k]), b.max(v[k])));
@@ -292,13 +292,13 @@ fn the_mesh_builder_makes_the_same_hulls() {
     // without meshes as it always did.
     for row in MODELS[E.model].shapes.iter().filter(|row| row[0] % TWIN == HULL) {
         let [mut a, mut b] = [0, 1].map(|_| State::fresh());
-        a.mesh.nv = 0;
-        b.mesh.nv = 0;
+        a.core.mesh.nv = 0;
+        b.core.mesh.nv = 0;
         a.shapes(&[*row], &[]);
         for side in if row[0] & TWIN != 0 { &[1, -1][..] } else { &[1] } {
             b.hull(core::array::from_fn(|k| row[2 + k] as i32), row[1], *side);
         }
-        let bits = |s: &State| s.mesh.verts[..s.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>();
+        let bits = |s: &State| s.core.mesh.verts[..s.core.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>();
         assert!(!bits(&a).is_empty() && bits(&a) == bits(&b), "{row:?}");
     }
 }
@@ -307,7 +307,7 @@ fn the_mesh_builder_makes_the_same_hulls() {
 // state, all over the room it keeps to, no other lamp may shine on it.
 #[test]
 fn every_part_lists_the_lamps_that_light_it() {
-    use lighting::tests::{most, unlisted, FAINT};
+    use crate::lighting_level::{most, unlisted, FAINT};
     let mut s = hall(0., 39.4);
     let mut parts = 0;
     for mode in portrait::MODES {

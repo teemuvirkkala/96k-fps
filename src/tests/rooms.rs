@@ -212,7 +212,7 @@ fn copies_become_runs_only_where_they_save_the_page_bytes() {
             m.scatters.push(Scatter { at: m.parts.len(), run: run(count) });
             m.parts.extend(run(count).offsets().map(|d| scatter::moved(&panel, d)));
         }
-        (level(&m), generate(&m).source)
+        (level(&m), generate(&m).level)
     };
     // One copy's record stays, so `n` copies save `n - 1`.
     let n = break_even(3);

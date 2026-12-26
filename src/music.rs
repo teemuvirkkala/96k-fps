@@ -159,7 +159,7 @@ pub extern "C" fn music(bar: u32, step: usize) -> *const f32 {
     // SAFETY: single-threaded, copied out before the next export call.
     let (state, now, out) = unsafe { (&*(&raw const STATE), &mut *(&raw mut BAR), &mut *(&raw mut STEP)) };
     if step == 0 {
-        let f = &state.frame.values;
+        let f = &state.core.frame.values;
         *now = ((f[PLACE] == PLACE_OPEN as f32) as usize, f[INTENSITY] as u8);
     }
     render(&STYLES[now.0], bar, now.1, step, &mut out[..music_len()]);

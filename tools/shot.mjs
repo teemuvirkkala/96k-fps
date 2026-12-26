@@ -27,7 +27,7 @@ const map = process.argv.includes('--map');
 const connected = map || process.argv.includes('--connected');
 // --flashlight: each view with the beam off and on, <view>-off.png and <view>-on.png.
 const flashlight = process.argv.includes('--flashlight');
-// --weapon-light: the weapon under a panel, in a crate's shadow and against a wall.
+// --weapon-light: the weapon under a panel, in a crate's shadow, against a wall and with a red display.
 const weaponLight = process.argv.includes('--weapon-light');
 if (connected || flashlight || weaponLight || process.argv.includes('--pipe-support-x')) {
   // The diagnostics build takes an absolute camera pose (pose() in src/lib.rs).
@@ -56,16 +56,17 @@ if (connected || flashlight || weaponLight || process.argv.includes('--pipe-supp
     // the crate stack at z 6 to 7.2 stands between it and the second. Each is
     // drawn again with empty shadow maps, so only the shadow differs.
     const lit = [-3.7, .4, Math.PI / 2, 0], shadow = [-3.7, 7.6, Math.PI / 2, 0];
-    for (const [name, view, unshadowed] of [
+    for (const [name, view, unshadowed, cooling] of [
       ['lit', lit], ['shadow', shadow], ['wall', [3.6, 0, Math.PI / 2, 0]],
-      ['lit-unshadowed', lit, true], ['shadow-unshadowed', shadow, true],
+      ['lit-unshadowed', lit, true], ['shadow-unshadowed', shadow, true], ['cooling', lit, false, true],
     ]) {
       // The crop is the top of the stock, which has no lights of its own.
-      const shot = shots[name] = await page.evaluate(v => capture.weaponLight(v), {view, unshadowed, crop: [850, 530, 115, 50]});
+      const shot = shots[name] = await page.evaluate(v => capture.weaponLight(v), {view, unshadowed, cooling, crop: [850, 530, 115, 50]});
       writeFileSync(out + 'weapon-light-' + name + '.png', Buffer.from(shot.image, 'base64'));
       console.log(name, `${shot.pixels} weapon pixels, stock luminance ${shot.luminance.toFixed(4)},`,
         `tone off by ${shot.tone.map(t => t.toFixed(2)).join(' (weapon) and ')} (world) / 255`);
       if (shot.tone.some(t => t > 2.6)) { failed = true; console.error(name, 'weapon and world differ in tone mapping'); }
+      if (shot.spill > 20) { failed = true; console.error(name, `${shot.spill} weapon pixels are redder than the scene`); }
       if (shot.pixels != shots.lit.pixels) { failed = true; console.error(name, 'the world covers the weapon'); }
     }
     const kept = name => shots[name].luminance / shots[name + '-unshadowed'].luminance;

@@ -2,7 +2,7 @@
 //! no imports, so calls from JavaScript cannot re-enter an export.
 #![cfg_attr(not(test), no_std)]
 #![allow(non_snake_case)]
-// The core page compiles the game's modules and calls none of them.
+// The core page (#339) compiles the game's modules and calls none of them.
 #![cfg_attr(not(feature = "game"), allow(dead_code, unused_imports))]
 
 #[cfg(not(test))]
@@ -14,6 +14,10 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 mod audio;
 #[path = "core/clock.rs"]
 mod clock;
+#[path = "core/collision.rs"]
+mod collision;
+#[path = "core/door.rs"]
+mod door;
 mod gameplay;
 mod health;
 #[path = "core/encode.rs"]
@@ -21,15 +25,17 @@ mod encode;
 mod enemy;
 mod entity;
 mod weapon_mesh;
+#[path = "core/geometry.rs"]
 mod geometry;
 mod island;
 mod plant;
 mod airlock;
 mod hack;
-#[allow(dead_code)]
-mod layout {
-    include!(concat!(env!("OUT_DIR"), "/layout.rs"));
-}
+#[path = "core/layout.rs"]
+mod layout;
+#[path = "core/level.rs"]
+mod level;
+#[path = "core/lighting.rs"]
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
 #[path = "core/lights.rs"]
@@ -46,11 +52,14 @@ mod movement;
 mod music;
 #[path = "core/part_pack.rs"]
 mod part_pack;
+#[path = "core/ray.rs"]
 mod ray;
 #[path = "core/scatter.rs"]
 mod scatter;
 #[path = "core/simd.rs"]
 mod simd;
+#[path = "core/state.rs"]
+mod state;
 #[path = "core/structure.rs"]
 mod structure;
 mod world;
@@ -63,170 +72,40 @@ mod bench;
 /// linker drops what nothing calls, and the game's exports go with the feature.
 const GAME: bool = cfg!(feature = "game");
 
-use clock::{Clock, DT};
+use clock::DT;
+use collision::*;
 use entity::{Entity, Kind, DOOR};
 use geometry::*;
 use layout::*;
+use level::*;
 use lighting::*;
 use materials::*;
 use math::*;
 use movement::*;
 use ray::*;
+use state::*;
 use world::*;
 
-// Keep static storage zeroed so the linker can omit the large buffers.
-// An initial value for even one field would put the whole struct in the file.
-struct Door {
-    lift: f32, // progress from closed at 0 to open at 1
-    opening: bool,
-    shadow: f32, // its height in the shadow maps
-}
-
-impl Door {
-    const NEW: Door = Door { lift: 0., opening: false, shadow: 0. };
-}
-
-// The hand-written level and the map's parts. rooms.rs checks the total.
-const SOLIDS: usize = 320;
-
-const PROFILE_POINTS: usize = 64;
-
-struct Mesh {
-    verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
-    targets: [(usize, usize); TARGETS], // each entity's triangles, empty without any
-    nv: usize,
-    bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/ray.rs
-    pr: [Pt; PROFILE_POINTS],
-    np: usize,
-    mark: usize, // first vertex of the target a structural part is emitting
-}
-
-struct Collision {
-    solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/core/movement.rs
-    support: [Support; 9],  // walkable floors and slopes, and the island's ground
-    nsupport: usize,
-    feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
-    contact: [Texel; CW * CH],
-    nsolid: usize,
-    nfeet: usize,
-    // Per lift door: its slab at rest, for its solid and reach volumes, and the
-    // index of the slab's solid, SOLIDS while it is destroyed.
-    lift: [Solid; DOORS],
-    moving: [usize; DOORS],
-}
-
-struct Lighting {
-    pl: [[f32; 6]; 48],
-    npl: usize,
-    probe: Grid, // the parts summed for the panels' live power (PTR_PROBES)
-    parts: [Grid; BAKE_PARTS],
-    prev: [Grid; BAKE_PARTS],
-    on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
-    level: Level, // hosts, lights and the uniform buffer (PTR_LAMPS), unpacked by spawn()
-    stale: u64, // the lamps whose shadow maps the page must draw again (PTR_STALE)
-    fill: Fill, // the terminal's bounce light (PTR_FILL)
-}
-
-struct FrameOutput {
-    values: [f32; FRAME_LEN],
-    // JS has read this frame's changes and impacts: the next call starts new ones.
-    read: bool,
-}
-
-impl FrameOutput {
-    fn report(&mut self, slot: usize, bits: usize) {
-        let v = &mut self.values[slot];
-        *v = (*v as usize | bits) as f32;
-    }
-}
-
+/// The game's state around the core's (src/core/state.rs). As that, it starts as zeros.
+#[repr(C)] // the small fields first, as there
 struct State {
-    player: Player,
-    doors: [Door; DOORS],
-    near: usize, // the one of them that the page draws
     entities: [Entity; entity::MAX], // ENTITIES in play, then unused ones
-    mesh: Mesh,
-    collision: Collision,
-    lighting: Lighting,
-    materials: Materials,
-    frame: FrameOutput,
-    clock: Clock,
-    // What the player holds: movement bits and the stick, right and forward.
-    keys: u32,
-    stick: [f32; 2],
     boost: u32, // ticks of the speed boost left
     health: health::Health,
     tension: music::Tension,
-    enemies: enemy::Enemies,
-    island: island::Island,
     place: usize, // PLACE_*, see src/airlock.rs
     hack: hack::Hack,
-    // The feet and the door's lift one tick ago. Frames draw between them and
-    // the present, and nothing else reads them.
-    before: (Vec3, f32),
     // The viewport that places the muzzle (see aim_pose).
     aspect: f32,
     narrow: bool,
+    core: Core,
+    enemies: enemy::Enemies,
+    island: island::Island,
 }
 
 static mut STATE: State = State {
-    player: Player {
-        pos: [0.; 3],
-        vz: 0.,
-        airborne: false,
-        yaw: 0.,
-        pitch: 0.,
-    },
-    doors: [Door::NEW; DOORS],
-    near: 0,
+    core: Core::NEW,
     entities: [Entity::NONE; entity::MAX],
-    mesh: Mesh {
-        verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
-        targets: [(0, 0); TARGETS],
-        nv: 0,
-        bounds: [[0.; 6]; GROUPS],
-        pr: [Pt {
-            x: 0.,
-            y: 0.,
-            nx: 0.,
-            ny: 0.,
-            v: 0.,
-            m: 0,
-            start: false,
-        }; PROFILE_POINTS],
-        np: 0,
-        mark: 0,
-    },
-    collision: Collision {
-        solid: [[0.; 6]; SOLIDS],
-        support: [[0.; 7]; 9],
-        nsupport: 0,
-        feet: [[0.; 6]; 32],
-        contact: [[0; 4]; CW * CH],
-        nsolid: 0,
-        nfeet: 0,
-        lift: [[0.; 6]; DOORS],
-        moving: [0; DOORS],
-    },
-    lighting: Lighting {
-        pl: [[0.; 6]; 48],
-        npl: 0,
-        probe: [[[[0.; 4]; 3 * GX]; GY]; GZ],
-        parts: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
-        prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
-        on: [0.; BAKE_PARTS - 1],
-        level: Level::EMPTY,
-        stale: 0,
-        fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
-    },
-    materials: Materials::NEW,
-    frame: FrameOutput {
-        values: [0.; FRAME_LEN],
-        read: false,
-    },
-    clock: Clock::NEW,
-    keys: 0,
-    stick: [0.; 2],
     boost: 0,
     health: health::Health::NEW,
     tension: music::Tension::NEW,
@@ -234,61 +113,49 @@ static mut STATE: State = State {
     island: island::Island::NEW,
     place: PLACE_LEVEL,
     hack: hack::Hack::NEW,
-    before: ([0.; 3], 0.),
     aspect: 0.,
     narrow: false,
 };
 
 impl State {
-    /// Put the lights and every entity back as the level data states them.
+    /// Put every entity back as the level data states them.
     fn spawn(&mut self) {
-        self.lighting.level.unpack(LEVELS[0]);
         for (e, s) in self.entities.iter_mut().zip(&ENTITIES) {
             *e = Entity::new(s);
         }
     }
 
-    /// Everything play changes, as a new game has it, and the world built
-    /// again. What the player holds stays held, and the clock and the baked
-    /// light are the caller's.
+    /// Everything play changes, as a new game has it, and the world built again
+    /// (see `Core::start`).
     fn start(&mut self) {
         let s = self;
-        if GAME {
-            // SAFETY: single-threaded, non-reentrant wasm instance; no caller holds
-            // a reference to the weapon or the bolts.
-            unsafe {
-                WEAPON = gameplay::Weapon::new();
-                PROJECTILE_COUNT = 0;
-                PROJECTILE_EVENT_COUNT = 0;
-            }
+        s.core.start();
+        if !GAME {
+            s.core.rebuild(0, true, |p| Some(*p), |_| {});
+            return;
         }
-        s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: 0., pitch: 0. };
-        s.before = (SPAWN, 0.);
-        if GAME {
-            s.boost = 0;
-            s.health = health::Health::NEW;
-            s.tension = music::Tension::NEW;
+        // SAFETY: single-threaded, non-reentrant wasm instance; no caller holds
+        // a reference to the weapon or the bolts.
+        unsafe {
+            WEAPON = gameplay::Weapon::new();
+            PROJECTILE_COUNT = 0;
+            PROJECTILE_EVENT_COUNT = 0;
         }
-        s.doors = [Door::NEW; DOORS];
-        s.near = 0;
+        s.boost = 0;
+        s.health = health::Health::NEW;
+        s.tension = music::Tension::NEW;
         s.place = PLACE_LEVEL;
-        if GAME {
-            s.hack = hack::Hack::NEW;
-        }
+        s.hack = hack::Hack::NEW;
         s.spawn();
-        if GAME {
-            s.enemies.spawn();
-            s.model();
-        }
-        s.lighting.stale = !0;
-        s.frame.values.fill(0.);
-        s.frame.read = false;
+        s.enemies.spawn();
+        s.model();
         // The bay door may start damaged.
         let hp = const { if LIFTED { ENTITIES[FIXED_DOOR].hp } else { DOOR.hp } };
         if hp < DOOR.hp {
-            s.frame.values[DOOR_DAMAGE + 1] = cracks(hp);
-            s.frame.values[DOOR_ORIGINS + 2] = -0.32;
-            s.frame.values[DOOR_ORIGINS + 3] = 1.65;
+            let frame = &mut s.core.frame.values;
+            frame[DOOR_DAMAGE + 1] = cracks(hp);
+            frame[DOOR_ORIGINS + 2] = -0.32;
+            frame[DOOR_ORIGINS + 3] = 1.65;
         }
         s.rebuild();
     }
@@ -298,6 +165,7 @@ impl State {
     fn fresh() -> Box<State> {
         // SAFETY: every field is valid as zeros.
         let mut s = unsafe { Box::<State>::new_zeroed().assume_init() };
+        s.core.lighting.level.unpack(LEVELS[0]);
         s.spawn();
         s
     }
@@ -308,6 +176,7 @@ impl State {
         for (i, e) in self.entities.iter_mut().enumerate() {
             e.hp = if mask >> i & 1 != 0 { 0 } else { ENTITIES.get(i).map_or(0, |s| s.hp) };
         }
+        self.core.gone = mask;
     }
 }
 
@@ -357,7 +226,7 @@ static mut RAY: [f32; FRAME_EYE_START + 3] = [0.; FRAME_EYE_START + 3];
 #[cfg(feature = "diagnostics")]
 pub extern "C" fn texture_size() -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { (*(&raw const STATE)).materials.ts }
+    unsafe { (*(&raw const STATE)).core.materials.ts }
 }
 
 // Unspecified sizes use the build default, including large-map diagnostics.
@@ -371,27 +240,15 @@ pub extern "C" fn init(size: i32, seed: u32) -> i32 {
         256 | 512 | 1024 => size as usize,
         _ => DEFAULT_SIZE,
     };
-    if !s.materials.allocate(side) {
+    if !s.core.load(side) {
         return 0;
     }
-    s.materials.generate();
-    s.clock = Clock::NEW;
-    s.keys = 0;
-    s.stick = [0.; 2];
-    // Forget the last game's footprints: a new one bakes the whole map.
-    s.collision.nfeet = 0;
     s.start();
-    for b in 0..3 {
-        let (prev, parts) = (&mut s.lighting.prev, &s.lighting.parts);
-        prev.copy_from_slice(parts);
-        s.lighting.gather(b != 0, &s.materials.mean);
-    }
-    s.lighting.combine([1.; BAKE_PARTS - 1]);
-    bake_fill(&mut s.lighting.fill, &s.lighting.level);
+    s.core.lighting.bake(&s.core.materials.mean);
     if ISLAND {
         s.island.plan(if seed == 0 { ISLAND_SEED } else { seed });
     }
-    s.mesh.nv as i32
+    s.core.mesh.nv as i32
 }
 
 // Material-only generation for the private instance of a worker (#169):
@@ -405,7 +262,7 @@ pub extern "C" fn init(size: i32, seed: u32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut (*(&raw mut STATE)).materials };
+    let s = unsafe { &mut (*(&raw mut STATE)).core.materials };
     if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=5 | 7..=9) {
         return -1;
     }
@@ -425,7 +282,7 @@ pub extern "C" fn generate_layer(size: i32, layer: i32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn encode_layer(size: i32, layer: i32, etc: bool) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let s = unsafe { &mut (*(&raw mut STATE)).materials };
+    let s = unsafe { &mut (*(&raw mut STATE)).core.materials };
     if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=5 | 7..=9) {
         return -1;
     }
@@ -438,15 +295,15 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     // SAFETY: only form raw addresses of fields in static storage.
     unsafe {
         match i as usize {
-            PTR_ALBEDO => (*s).materials.albedo.ptr(),
-            PTR_NORMALS => (*s).materials.normals.ptr(),
-            PTR_VERTICES => (&raw mut (*s).mesh.verts).cast(),
-            PTR_FRAME => (&raw mut (*s).frame.values).cast(),
-            PTR_PROBES => (&raw mut (*s).lighting.probe).cast(),
-            PTR_DETAIL => (&raw mut (*s).materials.detail).cast(),
-            PTR_BLOCKS => (*s).materials.blocks,
-            PTR_LAMPS => (&raw mut (*s).lighting.level.buffer).cast(),
-            PTR_STALE => (&raw mut (*s).lighting.stale).cast(),
+            PTR_ALBEDO => (*s).core.materials.albedo.ptr(),
+            PTR_NORMALS => (*s).core.materials.normals.ptr(),
+            PTR_VERTICES => (&raw mut (*s).core.mesh.verts).cast(),
+            PTR_FRAME => (&raw mut (*s).core.frame.values).cast(),
+            PTR_PROBES => (&raw mut (*s).core.lighting.probe).cast(),
+            PTR_DETAIL => (&raw mut (*s).core.materials.detail).cast(),
+            PTR_BLOCKS => (*s).core.materials.blocks,
+            PTR_LAMPS => (&raw mut (*s).core.lighting.level.buffer).cast(),
+            PTR_STALE => (&raw mut (*s).core.lighting.stale).cast(),
             #[cfg(feature = "game")]
             PTR_PARTS => (&raw mut (*s).enemies.parts).cast(),
             #[cfg(feature = "game")]
@@ -467,12 +324,12 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_MODEL_TABLE => (&raw mut (*s).island.models.table).cast(),
             #[cfg(feature = "game")]
             PTR_HACK => (&raw mut (*s).hack.rows).cast(),
-            PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
+            PTR_FILL => (&raw mut (*s).core.lighting.fill).cast(),
             #[cfg(feature = "diagnostics")]
-            PTR_HEIGHT => (*s).materials.height.ptr(),
+            PTR_HEIGHT => (*s).core.materials.height.ptr(),
             // Unknown selectors historically alias contact, including height in production.
-            PTR_CONTACT => (&raw mut (*s).collision.contact).cast(),
-            _ => (&raw mut (*s).collision.contact).cast(),
+            PTR_CONTACT => (&raw mut (*s).core.collision.contact).cast(),
+            _ => (&raw mut (*s).core.collision.contact).cast(),
         }
     }
 }
@@ -483,7 +340,7 @@ pub extern "C" fn shoot(damage: u32, piercing: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
     let mut ray = [0.; FRAME_EYE_START + 3];
-    ray.copy_from_slice(&s.frame.values[..FRAME_EYE_START + 3]);
+    ray.copy_from_slice(&s.core.frame.values[..FRAME_EYE_START + 3]);
     trace(&ray, &gameplay::Hit { damage, piercing, head: damage }, 0., 60.).max(0)
 }
 
@@ -522,37 +379,12 @@ pub extern "C" fn aim_pose(narrow: bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
     let now = advance_to(at);
-    // SAFETY: single-threaded, non-reentrant wasm instance.
-    if GAME && (down() || unsafe { (*(&raw const STATE)).hack.open }) {
-        return;
-    }
-    // SAFETY: single-threaded, non-reentrant wasm instance.
+    // SAFETY: single-threaded, non-reentrant wasm instance; the weapon is a static of
+    // its own.
     let (s, zoom) = unsafe { (&mut *(&raw mut STATE), if GAME { (*(&raw const WEAPON)).zoom(now) } else { 1. }) };
-    s.player.yaw += dyaw / zoom;
-    s.player.pitch = mx(-1.5, mn(1.5, s.player.pitch - dpitch / zoom));
-}
-
-/// View-projection rows for a pose, as four vec4 columns.
-fn camera(yaw: f32, pitch: f32, [ex, ey, ez]: Vec3, aspect: f32) -> [f32; FRAME_VIEW_LEN] {
-    let (sy, cy, sp, cp) = (sn(yaw), cs(yaw), sn(pitch), cs(pitch));
-    let (fx, fy, fz) = (sy * cp, sp, -cy * cp);
-    let (rx, rz) = (cy, sy);
-    let (ux, uy, uz) = (-sy * sp, cp, cy * sp);
-    let (f, n, far) = (FOCAL, 0.05, if ISLAND { 5000. } else { 60. });
-    let (fa, fb) = if aspect < 1. {
-        (f, f * aspect)
-    } else {
-        (f / aspect, f)
-    };
-    let A = (far + n) / (n - far);
-    let Bz = 2. * far * n / (n - far);
-    let dot = fx * ex + fy * ey + fz * ez;
-    [
-        rx * fa, ux * fb, -fx * A, fx,
-        0., uy * fb, -fy * A, fy,
-        rz * fa, uz * fb, -fz * A, fz,
-        -(rx * ex + rz * ez) * fa, -(ux * ex + uy * ey + uz * ez) * fb, dot * A + Bz, -dot,
-    ]
+    if !GAME || !s.health.dead() && !s.hack.open {
+        s.core.turn(dyaw / zoom, dpitch / zoom);
+    }
 }
 
 /// Launch an accepted shot at `now` from the current aim and the equipped
@@ -563,13 +395,13 @@ fn launch(shot: &gameplay::Shot, now: f64) {
     unsafe {
         let count = &mut *(&raw mut PROJECTILE_COUNT);
         let s = &*(&raw const STATE);
-        if *count == PROJECTILE_CAPACITY || s.mesh.nv == 0 { return; }
+        if *count == PROJECTILE_CAPACITY || s.core.mesh.nv == 0 { return; }
         // No aspect is known before the first frame.
         let aspect = if s.aspect > 0. { s.aspect } else { 1. };
         let (muzzle_x, muzzle_y) = gameplay::muzzle(shot.slot, aspect, s.narrow, shot.scope);
-        let eye = s.player.eye();
+        let eye = s.core.player.eye();
         let mut ray = [0.; FRAME_EYE_START + 3];
-        ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.player.yaw, s.player.pitch, eye, aspect));
+        ray[..FRAME_VIEW_LEN].copy_from_slice(&camera(s.core.player.yaw, s.core.player.pitch, eye, aspect));
         ray[FRAME_EYE_START..].copy_from_slice(&eye);
         let right = muzzle_x / (300. * FOCAL * sqrtf(ray[0]*ray[0] + ray[4]*ray[4] + ray[8]*ray[8]));
         let up = -muzzle_y / (300. * FOCAL * sqrtf(ray[1]*ray[1] + ray[5]*ray[5] + ray[9]*ray[9]));
@@ -626,7 +458,7 @@ fn fly(tick: i64) {
             let result = if b.distance > start { trace(&b.ray, &b.hit, start, b.distance) } else { -1 };
             if result >= 0 && *event_count < events.len() {
                 let s = &*(&raw const STATE);
-                events[*event_count] = [s.frame.values[HIT_X], s.frame.values[HIT_Y], s.frame.values[HIT_Z], b.hit.damage as f32, result as f32];
+                events[*event_count] = [s.core.frame.values[HIT_X], s.core.frame.values[HIT_Y], s.core.frame.values[HIT_Z], b.hit.damage as f32, result as f32];
                 *event_count += 1;
             }
             if result >= 0 || b.distance >= 60. {
@@ -661,27 +493,23 @@ fn advance_to(at: f64) -> f64 {
     // SAFETY: single-threaded, non-reentrant wasm instance. No reference into
     // the state outlives its statement: fly() takes its own.
     unsafe {
-        if core::mem::take(&mut (*state).frame.read) {
-            (*state).frame.values[WORLD_CHANGES] = 0.;
-            if GAME {
-                (*state).frame.values[SUIT_EVENTS] = 0.;
-                (*state).frame.values[ENEMY_EVENTS] = 0.;
-                (*state).frame.values[HACK_EVENTS] = 0.;
-                PROJECTILE_EVENT_COUNT = 0;
-            }
-            (*state).lighting.stale = 0;
+        if (*state).core.pass(at) && GAME {
+            let frame = &mut (*state).core.frame.values;
+            frame[SUIT_EVENTS] = 0.;
+            frame[ENEMY_EVENTS] = 0.;
+            frame[HACK_EVENTS] = 0.;
+            PROJECTILE_EVENT_COUNT = 0;
         }
-        (*state).clock.pass(at);
-        while (*state).clock.due() {
+        while (*state).core.clock.due() {
             // Captures pose the camera themselves.
             if !cfg!(feature = "diagnostics") {
                 (*state).step();
             }
             if GAME {
-                fly((*state).clock.tick);
+                fly((*state).core.clock.tick);
             }
         }
-        (*state).clock.ms()
+        (*state).core.clock.ms()
     }
 }
 
@@ -689,13 +517,13 @@ fn advance_to(at: f64) -> f64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn pause(at: f64) {
     advance_to(at);
-    unsafe { (*(&raw mut STATE)).clock.paused = true; }
+    unsafe { (*(&raw mut STATE)).core.clock.paused = true; }
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn resume(at: f64) {
     advance_to(at);
-    unsafe { (*(&raw mut STATE)).clock.paused = false; }
+    unsafe { (*(&raw mut STATE)).core.clock.paused = false; }
 }
 
 /// What the player holds from `at` on: right, left, forward and back in the
@@ -708,10 +536,10 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
     // At the lock a new direction, by key or stick, moves the cursor.
     if GAME && s.hack.open {
         let held = |keys: u32, [x, y]: [f32; 2]| keys | (x > 0.5) as u32 | ((x < -0.5) as u32) << 1 | ((y > 0.5) as u32) << 2 | ((y < -0.5) as u32) << 3;
-        s.hack.steer(held(keys, [x, y]) & !held(s.keys, s.stick));
+        s.hack.steer(held(keys, [x, y]) & !held(s.core.keys, s.core.stick));
     }
-    s.keys = keys;
-    s.stick = [x, y];
+    s.core.keys = keys;
+    s.core.stick = [x, y];
 }
 #[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_count() -> usize { unsafe { *(&raw const PROJECTILE_COUNT) } }
 #[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_ptr() -> *const f32 { (&raw const PROJECTILE_RENDER).cast() }
@@ -722,7 +550,30 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn aim_distance() -> f32 {
     let s = unsafe { &*(&raw const STATE) };
-    nearest(s, &s.frame.values, 0., 60.).0
+    nearest(s, &s.core.frame.values, 0., 60.).0
+}
+
+/// The first thing on a ray.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Met {
+    Nothing,
+    /// A triangle of the level, by its first vertex.
+    Level(usize),
+    Ground,
+    /// An enemy, and whether on its sensor.
+    Enemy(usize, bool),
+}
+
+/// What the ray of view-projection `f` meets first within `start..end`, the
+/// level or an enemy, and its depth. An enemy is met by its simulated boxes.
+fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) {
+    let (eye, dir) = enemy::ray_of(f);
+    let ground = if s.place >= PLACE_GROWN { s.island.meet(eye, dir, start, end) } else { end };
+    let (depth, hit) = intersect(&s.core, f, start, ground);
+    match if s.place == PLACE_LEVEL { s.enemies.meet(f, start, depth) } else { None } {
+        Some((depth, i, head)) => (depth, Met::Enemy(i, head)),
+        None => (depth, if hit < s.core.mesh.nv { Met::Level(hit) } else if ground < end { Met::Ground } else { Met::Nothing }),
+    }
 }
 
 // -1 in flight, 0 on impact, positive vertex count on rebuild.
@@ -733,7 +584,7 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
         return -1;
     }
     for j in 0..(HIT_Z - HIT_X + 1) {
-        s.frame.values[HIT_X + j] = f[FRAME_EYE_START + j]
+        s.core.frame.values[HIT_X + j] = f[FRAME_EYE_START + j]
             + nearest * f[FRAME_VIEW_START + FRAME_ROW_STRIDE * j + 3];
     }
     let hit = match met {
@@ -741,14 +592,14 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
         Met::Enemy(i, head) => {
             let (eye, dir) = enemy::ray_of(f);
             let at = [0, 1].map(|k| eye[k] + nearest * dir[k]);
-            let event = s.enemies.units[i].shot(&ENEMIES[i], shot, head, at, [dir[0], dir[1]], &s.player);
+            let event = s.enemies.units[i].shot(&ENEMIES[i], shot, head, at, [dir[0], dir[1]], &s.core.player);
             s.report(ENEMY_EVENTS, event);
             return 0;
         }
         Met::Level(hit) => hit,
         Met::Nothing => return -1, // returned above
     };
-    for (id, &(start, end)) in s.mesh.targets.iter().enumerate() {
+    for (id, &(start, end)) in s.core.mesh.targets.iter().enumerate() {
         if start <= hit && hit < end {
             let e = &mut s.entities[id];
             if e.kind == Kind::Lamp {
@@ -768,11 +619,11 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             if lift || e.kind == Kind::Slab {
                 // The frame has two damage slots: the lift, then the slab.
                 let door = !lift as usize;
-                let frame = &mut s.frame.values;
+                let frame = &mut s.core.frame.values;
                 if before == DOOR.hp {
                     let origin = DOOR_ORIGINS + 2 * door;
                     frame[origin] = frame[HIT_X];
-                    frame[origin + 1] = frame[HIT_Y] - if lift { s.doors[0].height() } else { 0. };
+                    frame[origin + 1] = frame[HIT_Y] - if lift { s.core.doors[0].height() } else { 0. };
                 }
                 frame[DOOR_DAMAGE + door] = cracks(left);
                 if lift {
@@ -786,13 +637,13 @@ fn trace(f: &[f32], shot: &gameplay::Hit, start: f32, end: f32) -> i32 {
             // Keep the removed triangles after the rebuilt mesh for the dissolve.
             // Stacked crates are emitted together, bottom first.
             let last = entity::destroy(&mut s.entities[..TARGETS], id);
-            let stop = s.mesh.targets[last].1;
-            s.unshadow((start, stop));
-            let tail = s.mesh.nv - (stop - start);
-            s.mesh.verts.copy_within(start..stop, tail);
+            let stop = s.core.mesh.targets[last].1;
+            s.core.unshadow((start, stop));
+            let tail = s.core.mesh.nv - (stop - start);
+            s.core.mesh.verts.copy_within(start..stop, tail);
             let changes = s.rebuild();
-            s.report(WORLD_CHANGES, changes);
-            return s.mesh.nv as i32;
+            s.core.frame.report(WORLD_CHANGES, changes);
+            return s.core.mesh.nv as i32;
         }
     }
     0
@@ -809,7 +660,7 @@ pub extern "C" fn broken_lights() -> u32 {
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn light_at(i: usize, axis: usize) -> f32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    lpos(unsafe { &(&(*(&raw const STATE)).lighting.level.lights)[i] })[axis]
+    lpos(unsafe { &(&(*(&raw const STATE)).core.lighting.level.lights)[i] })[axis]
 }
 
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
@@ -828,7 +679,7 @@ pub extern "C" fn island_count(of: usize) -> usize {
 
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn mesh_count() -> usize {
-    unsafe { (*(&raw const STATE)).mesh.nv }
+    unsafe { (*(&raw const STATE)).core.mesh.nv }
 }
 
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
@@ -841,8 +692,8 @@ pub extern "C" fn interact(at: f64) {
         return s.report(HACK_EVENTS, event);
     }
     // A damaged lift is stuck.
-    if s.entities[LIFTS[s.near]].hp == DOOR.hp && !s.health.dead() {
-        s.doors[s.near].interact(&s.player, &s.collision.lift[s.near]);
+    if s.entities[LIFTS[s.core.near]].hp == DOOR.hp && !s.health.dead() {
+        s.core.doors[s.core.near].interact(&s.core.player, &s.core.collision.lift[s.core.near]);
     }
 }
 
@@ -892,13 +743,13 @@ pub extern "C" fn map_records_at() -> *const i16 {
 pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    s.load_map(map_walk::MAPS[map]);
-    s.player.pos = [x, y, z];
-    s.player.vz = 0.;
-    s.player.airborne = false;
-    s.player.yaw = 0.;
-    s.before = (s.player.pos, s.doors[s.near].lift);
-    s.collision.nsolid as i32
+    s.core.load_map(map_walk::MAPS[map]);
+    s.core.player.pos = [x, y, z];
+    s.core.player.vz = 0.;
+    s.core.player.airborne = false;
+    s.core.player.yaw = 0.;
+    s.core.settle();
+    s.core.collision.nsolid as i32
 }
 
 /// Development API (feature `level-data`, #264): the level's solids, or its
@@ -907,7 +758,7 @@ pub extern "C" fn map_load(map: usize, x: f32, y: f32, z: f32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn collision_count(supports: bool) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    let c = unsafe { &(*(&raw const STATE)).collision };
+    let c = unsafe { &(*(&raw const STATE)).core.collision };
     if supports { c.nsupport } else { c.nsolid }
 }
 
@@ -916,83 +767,62 @@ pub extern "C" fn collision_count(supports: bool) -> usize {
 pub extern "C" fn collision_at(supports: bool) -> *const f32 {
     // SAFETY: only form raw addresses of fields in static storage.
     unsafe {
-        let c = &raw const STATE.collision;
+        let c = &raw const STATE.core.collision;
         if supports { (&raw const (*c).support).cast() } else { (&raw const (*c).solid).cast() }
     }
 }
 
 impl State {
-    /// One tick of the player, the door and the pickups.
+    /// One tick of the player, the doors, the pickups and the enemies.
     fn step(&mut self) {
+        const WALK: f32 = 4.5;
         let s = self;
-        if GAME {
-            s.tension.tick();
-            let (event, restart) = s.health.tick();
-            s.report(SUIT_EVENTS, event);
-            if restart {
-                s.start();
-                s.clock.restart();
-                s.lighting.combine([1.; BAKE_PARTS - 1]);
-                return s.report(WORLD_CHANGES, LIFT_MOVED | WORLD_REBUILT | PROBES_CHANGED | CONTACT_CHANGED | RESTARTED);
-            }
+        if !GAME {
+            let d = s.core.step(true, WALK, |_| true);
+            return s.core.walk(d, None);
+        }
+        s.tension.tick();
+        let (event, restart) = s.health.tick();
+        s.report(SUIT_EVENTS, event);
+        if restart {
+            s.start();
+            s.core.clock.restart();
+            s.core.lighting.combine([1.; BAKE_PARTS - 1]);
+            return s.core.frame.report(WORLD_CHANGES, LIFT_MOVED | WORLD_REBUILT | PROBES_CHANGED | CONTACT_CHANGED | RESTARTED);
         }
         // The page draws one lift: the nearer. Nobody sees both.
         if ISLAND {
-            s.near = if s.place != PLACE_LEVEL { airlock::OUTER } else if s.player.pos[1] * 200. > LOCK as f32 { airlock::INNER } else { 0 };
-            s.frame.values[DOOR_DAMAGE] = cracks(s.entities[LIFTS[s.near]].hp);
+            s.core.near = if s.place != PLACE_LEVEL { airlock::OUTER } else if s.core.player.pos[1] * 200. > LOCK as f32 { airlock::INNER } else { 0 };
+            s.core.frame.values[DOOR_DAMAGE] = cracks(s.entities[LIFTS[s.core.near]].hp);
         }
-        s.before = (s.player.pos, s.doors[s.near].lift);
-        let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
-        let (strafe, fwd) = if GAME && (s.health.dead() || s.hack.open) { (0., 0.) } else { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) };
-        let l = strafe * strafe + fwd * fwd;
-        let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
-        let speed = if GAME && s.boost > 0 { 6.75 } else { 4.5 };
-        if GAME {
-            s.boost = s.boost.saturating_sub(1);
-        }
-        let k = speed * DT / if l > 1. { sqr(l) } else { 1. };
-        // Reverse if someone enters the closing door's travel.
-        let c = &mut s.collision;
-        if LIFTED {
-            for (i, door) in s.doors.iter_mut().enumerate() {
-                let r = c.lift[i];
-                if s.entities[LIFTS[i]].hp == DOOR.hp {
-                    door.advance(&s.player, &r);
-                }
-                // The slab's solid rises with it before the move, so the body passes
-                // once the underside clears its head.
-                let lift = door.height();
-                if c.moving[i] < c.nsolid {
-                    c.solid[c.moving[i]] = [r[0], r[1], r[2] + lift, r[3], r[4], r[5] + lift];
-                }
-            }
-        }
-        let mut d = [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k];
-        let outside = GAME && s.place >= PLACE_GROWN;
-        if outside {
+        let speed = if s.boost > 0 { 1.5 * WALK } else { WALK };
+        s.boost = s.boost.saturating_sub(1);
+        // A damaged lift is stuck.
+        let mut d = s.core.step(!s.health.dead() && !s.hack.open, speed, |i| s.entities[LIFTS[i]].hp == DOOR.hp);
+        let ground = (s.place >= PLACE_GROWN).then(|| {
             // The ground where the step ends, as one more level support.
-            let [x, y, _] = s.player.pos;
-            let z = s.island.tread(s.player.pos, &mut d);
-            c.support[c.nsupport] = [x - 1., y - 1., x + 1., y + 1., z, z, 0.];
-        }
-        s.player.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport + outside as usize], d, DT);
-        for id in 0..TARGETS * GAME as usize {
+            let [x, y, _] = s.core.player.pos;
+            let z = s.island.tread(s.core.player.pos, &mut d);
+            [x - 1., y - 1., x + 1., y + 1., z, z, 0.]
+        });
+        s.core.walk(d, ground);
+        for id in 0..TARGETS {
             let e = &mut s.entities[id];
-            if e.state != 0 || !s.player.touches_pickup(e.at) {
+            if e.state != 0 || !s.core.player.touches_pickup(e.at) {
                 continue;
             }
             match e.kind {
                 Kind::Boost => s.boost = 20 * clock::TICKS as u32,
-                Kind::Health if s.health.restore() => s.frame.report(SUIT_EVENTS, HEALTH_RESTORED),
+                Kind::Health if s.health.restore() => s.core.frame.report(SUIT_EVENTS, HEALTH_RESTORED),
                 _ => continue,
             }
             e.state = 1;
-            let room = host(s.lighting.level.hosts(), to_render(e.at));
-            s.lighting.stale |= s.lighting.level.buffer.lists[room][0];
+            let room = host(s.core.lighting.level.hosts(), to_render(e.at));
+            s.core.lighting.stale |= s.core.lighting.level.buffer.lists[room][0];
             let changes = s.rebuild();
-            s.report(WORLD_CHANGES, changes);
+            s.core.frame.report(WORLD_CHANGES, changes);
         }
-        if GAME && s.place == PLACE_LEVEL {
+        if s.place == PLACE_LEVEL {
             s.prowl();
         }
         if ISLAND {
@@ -1006,25 +836,24 @@ impl State {
         if event == 0 {
             return;
         }
-        let (dx, dy) = (from[0] - self.player.pos[0], from[1] - self.player.pos[1]);
+        let (dx, dy) = (from[0] - self.core.player.pos[0], from[1] - self.core.player.pos[1]);
         let l = mx(sqr(dx * dx + dy * dy), 1e-3);
-        let (sy, cy) = (sn(self.player.yaw), cs(self.player.yaw));
-        self.frame.values[HURT_RIGHT] = (dx * cy - dy * sy) / l;
-        self.frame.values[HURT_AHEAD] = (dx * sy + dy * cy) / l;
+        let (sy, cy) = (sn(self.core.player.yaw), cs(self.core.player.yaw));
+        self.core.frame.values[HURT_RIGHT] = (dx * cy - dy * sy) / l;
+        self.core.frame.values[HURT_AHEAD] = (dx * sy + dy * cy) / l;
         self.report(SUIT_EVENTS, event);
         if self.health.dead() {
             // A charge or a held scope ends with the player.
             // SAFETY: as in start().
-            unsafe { (*(&raw mut WEAPON)).event(EVENT_RESET, self.clock.ms()) };
+            unsafe { (*(&raw mut WEAPON)).event(EVENT_RESET, self.core.clock.ms()) };
         }
     }
 
-    /// Add to the changes or events (`slot`) that the next frame reports.
+    /// Add to the events (`slot`) of the game that the next frame reports. They also
+    /// move the music.
     fn report(&mut self, slot: usize, bits: usize) {
-        self.frame.report(slot, bits);
-        if GAME {
-            self.tension.report(slot, bits);
-        }
+        self.core.frame.report(slot, bits);
+        self.tension.report(slot, bits);
     }
 }
 
@@ -1035,10 +864,10 @@ impl State {
 pub extern "C" fn pose(x: f32, z: f32, yaw: f32, pitch: f32, feet: f32) {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    s.player.pos = [x, -z, feet];
-    s.player.yaw = yaw;
-    s.player.pitch = pitch;
-    s.before = (s.player.pos, s.doors[s.near].lift);
+    s.core.player.pos = [x, -z, feet];
+    s.core.player.yaw = yaw;
+    s.core.player.pitch = pitch;
+    s.core.settle();
 }
 
 /// Bring the game to `now` and write what to draw then to ptr(PTR_FRAME):
@@ -1057,7 +886,7 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> u32 {
     let s = unsafe { &mut *(&raw mut STATE) };
     s.aspect = aspect;
     s.view(now, aspect);
-    s.frame.read = true;
+    s.core.frame.read = true;
     // SAFETY: as above; the weapon is a static of its own.
     if GAME { unsafe { (*(&raw mut WEAPON)).update(now) } } else { 0 }
 }
@@ -1065,99 +894,52 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> u32 {
 impl State {
     fn view(&mut self, now: f64, aspect: f32) {
         let s = self;
-        let part = s.clock.part();
-        let between = |a: f32, b: f32| a + (b - a) * part;
-        let ([ax, ay, az], [bx, by, bz]) = (s.before.0, s.player.pos);
+        if !GAME {
+            return s.core.view(now, aspect, EYE_HEIGHT, true, |_, _| (false, false));
+        }
+        let part = s.core.clock.part();
         // At 0 HP the view sinks towards the deck. Only the drawing does.
-        let sinking = if GAME { s.health.sinking(part) } else { 0. };
+        let sinking = s.health.sinking(part);
         let height = EYE_HEIGHT - 1.3 * smooth(mn(sinking * 1.5, 1.));
-        let [ex, ey, ez] = to_render([between(ax, bx), between(ay, by), between(az, bz) + height]);
-        let view = camera(s.player.yaw, s.player.pitch, [ex, ey, ez], aspect);
-        s.frame.values[..FRAME_VIEW_LEN].copy_from_slice(&view);
-        let t = if cfg!(feature = "diagnostics") { 0. } else { (now / 1000.) as f32 };
-        let lift = if LIFTED { gameplay::raised(between(s.before.1, s.doors[s.near].lift)) } else { 0. };
-        if s.frame.values[DOOR_HEIGHT] != lift {
-            s.frame.values[DOOR_HEIGHT] = lift;
-            s.report(WORLD_CHANGES, LIFT_MOVED);
+        // The lamps behind the airlock's shut door give no light: what lies there is
+        // not drawn, or cannot be seen.
+        let inside = s.place == PLACE_LEVEL;
+        let hidden = [!inside, ISLAND && inside && s.core.doors[airlock::INNER].lift == 0.];
+        s.core.view(now, aspect, height, inside, |i, l| (hidden[(l.at[1] > LOCK as i32) as usize], dark(&s.entities, i)));
+        s.enemies.draw(part);
+        for i in 0..ENEMY_PARTS {
+            let row = &s.enemies.parts[i];
+            let room = host(s.core.lighting.level.hosts(), [row[9], row[10], row[11]]) as f32;
+            s.enemies.parts[ENEMY_PARTS + i / 16][i % 16] = room;
         }
-        if LIFTED {
-            if s.doors[s.near].shadow != lift {
-                s.unshadow(s.mesh.targets[LIFTS[s.near]]);
-            }
-            // The page draws every lift at the height of the near one, so a map drawn
-            // now may show another at that height until that one is near.
-            for i in 0..DOORS {
-                if s.lighting.stale & s.shining(s.mesh.targets[LIFTS[i]]) != 0 {
-                    s.doors[i].shadow = lift;
-                }
-            }
-        }
-        let hosts = s.lighting.level.hosts();
-        if GAME {
-            s.enemies.draw(part);
-            for i in 0..ENEMY_PARTS {
-                let row = &s.enemies.parts[i];
-                let room = host(hosts, [row[9], row[10], row[11]]) as f32;
-                s.enemies.parts[ENEMY_PARTS + i / 16][i % 16] = room;
-            }
-            // Enemies leave with the level, and a restart brings them back.
-            s.frame.values[PART_COUNT] = if s.place == PLACE_LEVEL { ENEMY_PARTS as f32 } else { 0. };
-            s.frame.values[HEALTH] = s.health.left() as f32;
-            s.frame.values[SHIELD] = s.health.shield();
-            s.frame.values[DOWN] = sinking;
-            s.frame.values[INTENSITY] = s.tension.level(&s.health) as f32;
-            s.hack.draw();
-            s.frame.values[PLACE] = s.place as f32;
-            s.frame.values[DOOR_ACTION] = if s.at_lock() {
-                if s.hack.ready() { 2. } else if s.hack.solved { 3. } else { 0. }
-            } else if s.entities[LIFTS[s.near]].hp < DOOR.hp || !s.player.in_reach(&s.collision.lift[s.near]) {
-                0.
-            } else if s.doors[s.near].opening {
-                -1.
-            } else {
-                1.
-            };
-        }
-        // The room to mirror (src/reflections.js), turned to render axes, and to
-        // light the gun by.
-        let room = host(hosts, [ex, ey, ez]);
-        // Before a level is there, an empty one.
-        let v = s.lighting.level.host[room].volume.map(|v| v as f32 / 100.);
-        let fr = &mut s.frame.values;
-        fr[FRAME_EYE_START..FRAME_EYE_START + 4].copy_from_slice(&[ex, ey, ez, t]);
-        fr[ROOM_START..ROOM_START + 6].copy_from_slice(&[v[0], v[2], -v[4], v[3], v[5], -v[1]]);
-        fr[ROOM] = room as f32;
-        // Every lamp's live power. Those behind the airlock's shut door give none:
-        // what lies there is not drawn, or cannot be seen.
-        let hidden = [s.place != PLACE_LEVEL, ISLAND && s.place == PLACE_LEVEL && s.doors[airlock::INNER].lift == 0.];
-        let mut on = [1.; BAKE_PARTS - 1];
-        let mut changed = 0u64;
-        let light_pack::Level { lights, buffer, .. } = &mut s.lighting.level;
-        for (i, (l, row)) in lights.iter().zip(&mut buffer.lamps).enumerate() {
-            let broken = dark(&s.entities, i);
-            // A failing tube goes dark in bursts, panel and light together.
-            let live = if broken || l.flicker && rnd((t * 1.5) as i32, 1, 5) > 0.6 && rnd((t * 15.) as i32, 0, 5) > 0.5 { 0. } else { 1. };
-            if i < BAKE_PARTS - 1 {
-                on[i] = live;
-            }
-            let power = if hidden[(l.at[1] > LOCK as i32) as usize] { 0. } else { steady(l) * live };
-            // A dark tube may break: that changes no power.
-            let broken = broken as u8 as f32;
-            changed |= ((power != row.colour[3] || broken != row.clips[0][light_pack::BROKEN]) as u64) << i;
-            row.colour[3] = power;
-            row.clips[0][light_pack::BROKEN] = broken;
-        }
-        let relit = changed & buffer.lists[room][0] != 0;
-        s.report(WORLD_CHANGES, (changed != 0) as usize * LAMPS_CHANGED + relit as usize * ROOM_RELIT);
-        // Bounce light follows the panels that light it: sum the bake's parts
-        // again when one goes dark or comes back, and tell JS to upload them.
-        if on != s.lighting.on && s.place == PLACE_LEVEL {
-            s.lighting.combine(on);
-            s.report(WORLD_CHANGES, PROBES_CHANGED);
-        }
+        s.hack.draw();
+        let action = if s.at_lock() {
+            if s.hack.ready() { 2. } else if s.hack.solved { 3. } else { 0. }
+        } else if s.entities[LIFTS[s.core.near]].hp < DOOR.hp || !s.core.player.in_reach(&s.core.collision.lift[s.core.near]) {
+            0.
+        } else if s.core.doors[s.core.near].opening {
+            -1.
+        } else {
+            1.
+        };
+        let frame = &mut s.core.frame.values;
+        // Enemies leave with the level, and a restart brings them back.
+        frame[PART_COUNT] = if inside { ENEMY_PARTS as f32 } else { 0. };
+        frame[HEALTH] = s.health.left() as f32;
+        frame[SHIELD] = s.health.shield();
+        frame[DOWN] = sinking;
+        frame[INTENSITY] = s.tension.level(&s.health) as f32;
+        frame[PLACE] = s.place as f32;
+        frame[DOOR_ACTION] = action;
     }
 }
 
+#[cfg(test)]
+#[path = "tests/lighting.rs"]
+mod lighting_level;
+#[cfg(test)]
+#[path = "tests/ray.rs"]
+mod ray_level;
 #[cfg(test)]
 #[path = "tests/movement_level.rs"]
 mod movement_level;
