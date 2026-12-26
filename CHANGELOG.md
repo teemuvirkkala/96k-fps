@@ -8,7 +8,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The orange and red lights on the weapons look like small lenses, darker towards the rim, in place of flat discs.
 - The weapon's display has faint scan lines over its digits and bars, and its big number glows.
 - Each pixel of the weapon costs two more texture reads. No phone has measured it.
-- The page grows by 187 bytes to 96,185. The core page does not change.
+- The page grows by 189 bytes to 96,284. The core page does not change.
+
+## 0.66.5-alpha
+
+- Movement, look, touch and pause are one file in `src/core/`, used by the game and the core page (#339). They were written twice, once between the weapon's controls.
+- The game plays as before. Its page grows by 97 bytes to 96,095, and the core page by 144 bytes to 33,063: the shared file has names and hooks that neither needed alone.
 
 ## 0.66.4-alpha
 

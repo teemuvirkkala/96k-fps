@@ -107,6 +107,8 @@ The game may use the core, and **the core never names the game**
 - structural records with their packing and seeded copies, and the geometry built from them
 - lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
+- the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
+  around
 
 The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
 (`src/core/state.rs`) and adds the game's rules around it. The core asks the game only what it cannot
