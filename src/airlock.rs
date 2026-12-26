@@ -15,29 +15,29 @@ pub(super) const OUTER: usize = DOORS - 1;
 /// The middle of the airlock in centimetres.
 const MIDDLE: i16 = ((LOCK as i32 + (EXIT[1] * 100.) as i32) / 2) as i16;
 
+/// Whether what stands no further south than gameplay `y`, in centimetres, is
+/// still in the game at `place`.
+pub(super) fn loaded(place: usize, y: i32) -> bool {
+    // The inner door's own wall reaches this far south of it.
+    place == PLACE_LEVEL || y >= LOCK as i32 - 40
+}
+
+/// The materials of a lift part at `y`: a locked door does not move, and its
+/// lights are red. The shaders move every slab of material 6 and turn every
+/// light of material 9 green, so only one door in view may have them.
+pub(super) fn lock_look(place: usize, y: i16, mat: [i8; 3]) -> [i8; 3] {
+    let locked = ISLAND && if place == PLACE_OPEN { y < MIDDLE } else { y > MIDDLE || place != PLACE_LEVEL };
+    mat.map(|m| match m {
+        6 if locked => 2,
+        9 if locked => 11,
+        _ => m,
+    })
+}
+
 impl State {
-    /// Whether what stands no further south than gameplay `y`, in centimetres, is
-    /// still in the game.
-    pub(super) fn loaded(&self, y: i32) -> bool {
-        // The inner door's own wall reaches this far south of it.
-        !GAME || self.place == PLACE_LEVEL || y >= LOCK as i32 - 40
-    }
-
-    /// The materials of a lift part at `y`: a locked door does not move, and its
-    /// lights are red. The shaders move every slab of material 6 and turn every
-    /// light of material 9 green, so only one door in view may have them.
-    pub(super) fn lock_look(&self, y: i16, mat: [i8; 3]) -> [i8; 3] {
-        let locked = ISLAND && if self.place == PLACE_OPEN { y < MIDDLE } else { y > MIDDLE || self.place != PLACE_LEVEL };
-        mat.map(|m| match m {
-            6 if locked => 2,
-            9 if locked => 11,
-            _ => m,
-        })
-    }
-
     /// The outer door is locked, whatever else it waits for.
     pub(super) fn at_lock(&self) -> bool {
-        ISLAND && self.near == OUTER && self.place != PLACE_OPEN && self.player.in_reach(&self.collision.lift[OUTER])
+        ISLAND && self.core.near == OUTER && self.place != PLACE_OPEN && self.core.player.in_reach(&self.core.collision.lift[OUTER])
     }
 
     /// One tick of the airlock, after the doors.
@@ -47,12 +47,12 @@ impl State {
         s.report(HACK_EVENTS, event);
         match s.place {
             PLACE_LEVEL => {
-                let door = &s.collision.lift[INNER];
-                if s.player.pos[1] < door[4] || s.player.under_door(door) {
+                let door = &s.core.collision.lift[INNER];
+                if s.core.player.pos[1] < door[4] || s.core.player.under_door(door) {
                     return;
                 }
-                s.doors[INNER].opening = false;
-                if s.doors[INNER].lift > 0. {
+                s.core.doors[INNER].opening = false;
+                if s.core.doors[INNER].lift > 0. {
                     return;
                 }
                 s.place = PLACE_SEALED;
@@ -65,16 +65,16 @@ impl State {
             }
             PLACE_GROWN if s.hack.solved && s.island.shown => {
                 s.place = PLACE_OPEN;
-                s.doors[OUTER].opening = true;
+                s.core.doors[OUTER].opening = true;
             }
             _ => return,
         }
         let changes = s.rebuild();
         // What is left casts other shadows, and only the lamps by its doors still shine.
         for door in [INNER, OUTER] {
-            s.unshadow(s.mesh.targets[LIFTS[door]]);
+            s.core.unshadow(s.core.mesh.targets[LIFTS[door]]);
         }
-        s.report(WORLD_CHANGES, changes | LIFT_MOVED);
+        s.core.frame.report(WORLD_CHANGES, changes | LIFT_MOVED);
     }
 }
 

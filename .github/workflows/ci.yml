@@ -103,9 +103,10 @@ jobs:
           - check: lamps
             run: npm run build && npm run shot -- --lamps --quick
             shots: dist/shots/
-          # The room's light on the weapon (ADR-0063). Builds its own diagnostics page.
+          # The room's light on the weapon (ADR-0063), and view_level against another
+          # revision (#343). Both build their own diagnostics page.
           - check: weapon-light
-            run: npm run shot:weapon-light
+            run: npm run shot:weapon-light && node --test test/view-level.test.mjs
             shots: dist/shots/
     name: browser (${{ matrix.check }})
     runs-on: ubuntu-24.04

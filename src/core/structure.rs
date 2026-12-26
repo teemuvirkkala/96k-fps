@@ -10,7 +10,7 @@
 #![allow(dead_code)]
 
 /// Collision policy and emission flags. Bits 1–5 match `cuboid` in
-/// src/world.rs, which receives `flags & CUBOID` unchanged.
+/// src/core/level.rs, which receives `flags & CUBOID` unchanged.
 /// Emit a smooth walkable support (stairs and ramps).
 pub const WALK: u8 = 1;
 /// Fit UVs to the box instead of world space.

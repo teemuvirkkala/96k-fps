@@ -2,11 +2,16 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.66.2-alpha
+## 0.66.3-alpha
 
 - Red digits and bars on the weapon's display no longer repeat faintly around it while it cools, charges or runs low. The composite spread red light over the weapon with 24 samples a pixel, too few for thin digits, and only the display was bright enough to feed it. That glow is gone, so red now looks like the display's other colours.
 - `npm run shot:weapon-light` also draws a red display, and fails if light spills from it.
-- The page shrinks by 27 bytes to 94,522, and the core page shrinks by 36 bytes to 33,344.
+- The page shrinks by 28 bytes to 94,561, and the core page shrinks by 36 bytes to 32,918.
+
+## 0.66.2-alpha
+
+- The state and the code of a start, a tick and a frame are split into the core's and the game's (#339). Doors, collision, geometry, baked light, rays and the building of a level now lie in `src/core/`, and [the concept](docs/spec/concept.md#the-boundary) says what is left.
+- The game plays and looks as before. Its page grows by 40 bytes to 94,589, because the core's work now runs in steps of its own, and the core page shrinks by 426 bytes to 32,954: it no longer contains rules of the game that it never used.
 
 ## 0.66.1-alpha
 

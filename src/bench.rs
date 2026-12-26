@@ -5,7 +5,7 @@ use crate::{material_program, DEFAULT_SIZE, NMAT, STATE};
 
 fn materials() -> &'static mut crate::Materials {
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { &mut (*(&raw mut STATE)).materials }
+    unsafe { &mut (*(&raw mut STATE)).core.materials }
 }
 
 // Reserves the maps for a side of up to 1024 texels (else the default).

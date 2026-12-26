@@ -1,5 +1,12 @@
-use crate::*;
-use lights::Light;
+//! Baked bounce light, the lamps of each room, and what a lamp's shadow map holds.
+use super::layout::{LAYER_SPAN, PROBE_X, PROBE_Y, PROBE_Z, VERTEX_STRIDE};
+use super::level::*;
+use super::light_pack;
+use super::lights::{self, Light};
+use super::materials::NMAT;
+use super::math::{cs, mn, mx, sat, sn, sqr, Vec3};
+use super::movement::to_render;
+use super::state::Core;
 
 // ---------------------------------------------------------------- bounce light
 //
@@ -101,7 +108,31 @@ fn cube(prev: &Grid, p: &Vec3, n: &Vec3, out: &mut Vec3) {
     }
 }
 
+pub(super) struct Lighting {
+    pub(super) pl: [[f32; 6]; 48],
+    pub(super) npl: usize,
+    pub(super) probe: Grid, // the parts summed for the panels' live power (PTR_PROBES)
+    pub(super) parts: [Grid; BAKE_PARTS],
+    pub(super) prev: [Grid; BAKE_PARTS],
+    pub(super) on: [f32; BAKE_PARTS - 1], // each panel's live power over its steady output
+    pub(super) level: Level, // hosts, lights and the uniform buffer (PTR_LAMPS), unpacked by spawn()
+    pub(super) stale: u64, // the lamps whose shadow maps the page must draw again (PTR_STALE)
+    pub(super) fill: Fill, // the terminal's bounce light (PTR_FILL)
+}
+
 impl Lighting {
+    pub(super) const NEW: Lighting = Lighting {
+        pl: [[0.; 6]; 48],
+        npl: 0,
+        probe: [[[[0.; 4]; 3 * GX]; GY]; GZ],
+        parts: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
+        prev: [[[[[0.; 4]; 3 * GX]; GY]; GZ]; BAKE_PARTS],
+        on: [0.; BAKE_PARTS - 1],
+        level: Level::EMPTY,
+        stale: 0,
+        fill: [[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()],
+    };
+
     // The probes for each panel's live power relative to its steady output,
     // from the parts of the bake. Bounce light is linear in the panels' power.
     pub(super) fn combine(&mut self, on: [f32; BAKE_PARTS - 1]) {
@@ -121,7 +152,17 @@ impl Lighting {
         }
     }
 
-    pub(super) fn gather(&mut self, bounce: bool, mean: &[[f32; 6]; NMAT]) {
+    /// The bounce light of a new game, from materials of these mean colours.
+    pub(super) fn bake(&mut self, mean: &[[f32; 6]; NMAT]) {
+        for b in 0..3 {
+            self.prev.copy_from_slice(&self.parts);
+            self.gather(b != 0, mean);
+        }
+        self.combine([1.; BAKE_PARTS - 1]);
+        bake_fill(&mut self.fill, &self.level);
+    }
+
+    fn gather(&mut self, bounce: bool, mean: &[[f32; 6]; NMAT]) {
         for iz in 0..GZ {
             for iy in 0..GY {
                 for ix in 0..GX {
@@ -253,7 +294,7 @@ pub(super) fn host(hosts: &[lights::Host], [x, y, z]: Vec3) -> usize {
     best.1
 }
 
-impl State {
+impl Core {
     /// Note in every triangle of the level which hosts it faces: those a little in
     /// front of its corners, seen from just inside them, and of its sides' middles.
     pub(super) fn assign_hosts(&mut self) {
@@ -304,7 +345,7 @@ pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];
 // the corridor's baked probes, so the terminal's shadows are as dark and teal
 // (ADR-0081): the paint returns little red.
 const RETURNED: Vec3 = [0.0116, 0.0493, 0.0402];
-const REST_LIGHT: Vec3 = [0.0016, 0.0161, 0.0114];
+pub(super) const REST_LIGHT: Vec3 = [0.0016, 0.0161, 0.0114];
 
 pub(super) fn bake_fill(fill: &mut Fill, level: &Level) {
     // The fourth value counts the pass that filled a probe, 0 while empty.
@@ -349,7 +390,3 @@ pub(super) fn bake_fill(fill: &mut Fill, level: &Level) {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "tests/lighting.rs"]
-pub(super) mod tests;

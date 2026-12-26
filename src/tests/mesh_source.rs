@@ -29,9 +29,9 @@ fn select(faces: &str) -> String {
 /// The vertices that the game builds for a row of an enemy's shapes.
 fn vertices(m: &Sculpture, op: i8, at: [i8; 3]) -> Vec<[f32; 9]> {
     let mut s = State::fresh();
-    s.mesh.nv = 0;
+    s.core.mesh.nv = 0;
     s.shapes(&[[entity::MESH + entity::COPY + op, 0, at[0], at[1], at[2], m.faces as i8, 0, 0, 0, 0, 0, 0]], &[&m.stream]);
-    s.mesh.verts[..s.mesh.nv].to_vec()
+    s.core.mesh.verts[..s.core.mesh.nv].to_vec()
 }
 
 #[test]

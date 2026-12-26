@@ -1,7 +1,10 @@
 // Values shared by Rust, JavaScript, GLSL and the tests. tools/layout.mjs reads
 // these literals; keep each definition on one line.
+//
+// The core's come first, up to the line "// The game's." (ADR-0109).
+// test/boundary.test.mjs compiles src/core/ with those alone.
 
-// Memory layout.
+// Memory layout. The slots of a frame and the pointers left out here are the game's.
 pub const FRAME_LEN: usize = 50;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
@@ -9,11 +12,49 @@ pub const FRAME_EYE_START: usize = 16;
 pub const FRAME_EYE_LEN: usize = 4;
 pub const FRAME_ROW_STRIDE: usize = 4;
 pub const DOOR_HEIGHT: usize = 20;
+pub const WORLD_CHANGES: usize = 25;
+pub const ROOM_START: usize = 42; // the player's room: low, then high corner in render metres
+pub const ROOM: usize = 48; // the room the eye is in, by its number among the lists of lamps
+pub const LIFT_MOVED: usize = 1;
+pub const WORLD_REBUILT: usize = 2;
+pub const PROBES_CHANGED: usize = 4;
+pub const CONTACT_CHANGED: usize = 8;
+pub const RESTARTED: usize = 16; // the level started again, all of the above included
+pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
+pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
+pub const PTR_ALBEDO: usize = 0;
+pub const PTR_NORMALS: usize = 1;
+pub const PTR_VERTICES: usize = 2;
+pub const PTR_FRAME: usize = 3;
+pub const PTR_PROBES: usize = 4;
+pub const PTR_DETAIL: usize = 5;
+pub const PTR_CONTACT: usize = 6;
+pub const PTR_HEIGHT: usize = 7;
+pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/shaders/lamps.glsl
+pub const PTR_FILL: usize = 9;
+pub const PTR_BLOCKS: usize = 10;
+pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
+pub const VERTEX_STRIDE: usize = 9;
+pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/core/lighting.rs)
+pub const MAX_VERTICES: usize = 36864;
+
+// Bounce light: probes along each axis. The build places them (rooms.rs).
+pub const PROBE_X: usize = 9;
+pub const PROBE_Y: usize = 6;
+pub const PROBE_Z: usize = 13;
+
+// Contact map in texels of 5 cm.
+pub const CONTACT_W: usize = 256;
+pub const CONTACT_H: usize = 512;
+
+// The camera's focal length over half the screen's short edge.
+pub const FOCAL: f32 = 1.43;
+
+// The game's.
 pub const DOOR_ACTION: usize = 21;
 pub const HIT_X: usize = 22;
 pub const HIT_Y: usize = 23;
 pub const HIT_Z: usize = 24;
-pub const WORLD_CHANGES: usize = 25;
 pub const DOOR_DAMAGE: usize = 26;
 pub const DOOR_ORIGINS: usize = 28;
 pub const HEALTH: usize = 32; // hit points left; 0 while the suit is down
@@ -26,16 +67,7 @@ pub const ENEMY_EVENTS: usize = 38; // CRAWLER_* since the last frame
 pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
 pub const HACK_EVENTS: usize = 40; // HACK_* since the last frame
 pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/music.rs)
-pub const ROOM_START: usize = 42; // the player's room: low, then high corner in render metres
-pub const ROOM: usize = 48; // the room the eye is in, by its number among the lists of lamps
 pub const PART_COUNT: usize = 49; // how many rows of PTR_PARTS to draw: moving parts leave with the level
-pub const LIFT_MOVED: usize = 1;
-pub const WORLD_REBUILT: usize = 2;
-pub const PROBES_CHANGED: usize = 4;
-pub const CONTACT_CHANGED: usize = 8;
-pub const RESTARTED: usize = 16; // the level started again, all of the above included
-pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
-pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
 pub const SHIELD_BROKEN: usize = 1; // the page plays one cue per bit, in this order
 pub const SHIELD_READY: usize = 2;
 pub const HEALTH_LOST: usize = 4;
@@ -57,17 +89,6 @@ pub const HACK_ROWS: usize = 3;
 pub const HACK_RIGHT: usize = 1; // bits of a node: linked to the next one to the right and down, and held
 pub const HACK_DOWN: usize = 2;
 pub const HACK_HELD: usize = 4;
-pub const PTR_ALBEDO: usize = 0;
-pub const PTR_NORMALS: usize = 1;
-pub const PTR_VERTICES: usize = 2;
-pub const PTR_FRAME: usize = 3;
-pub const PTR_PROBES: usize = 4;
-pub const PTR_DETAIL: usize = 5;
-pub const PTR_CONTACT: usize = 6;
-pub const PTR_HEIGHT: usize = 7;
-pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/shaders/lamps.glsl
-pub const PTR_FILL: usize = 9;
-pub const PTR_BLOCKS: usize = 10;
 pub const PTR_PARTS: usize = 11; // a row per moving part: transform (12), first vertex, vertices, glow, heat. Then each part's room
 pub const PTR_PART_MESH: usize = 12; // the vertices those rows draw
 pub const PTR_ISLAND: usize = 13; // see src/island.rs
@@ -78,25 +99,12 @@ pub const PTR_ISLAND_BLOCKS: usize = 17;
 pub const PTR_MODELS: usize = 18; // see src/plant.rs
 pub const PTR_MODEL_INDICES: usize = 19;
 pub const PTR_MODEL_TABLE: usize = 20;
-pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
-pub const VERTEX_STRIDE: usize = 9;
-pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/lighting.rs)
-pub const MAX_VERTICES: usize = 36864;
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
 
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
 pub const MUSIC_RATE: usize = 16000; // of the music
 pub const MUSIC_STEP: usize = 4000; // the most samples in a sixteenth of the music
 pub const MUSIC_STEPS: usize = 17; // sixteenths made of a bar: the last fades out under the next bar
-
-// Bounce light: probes along each axis. The build places them (rooms.rs).
-pub const PROBE_X: usize = 9;
-pub const PROBE_Y: usize = 6;
-pub const PROBE_Z: usize = 13;
-
-// Contact map in texels of 5 cm.
-pub const CONTACT_W: usize = 256;
-pub const CONTACT_H: usize = 512;
 
 // The island's grid (src/island.rs): vertices along a side, the first row in front of the exit, metres
 // between rows and between that row and the one behind it, the sea's height over the exit's sill, and the
@@ -119,9 +127,6 @@ pub const SUN_Z: f32 = 0.45;
 // How hard the wind presses, in Pa along render x and z: a breeze of 2 m/s. A storm can take its place.
 pub const WIND_X: f32 = 1.6;
 pub const WIND_Z: f32 = 1.9;
-
-// The camera's focal length over half the screen's short edge.
-pub const FOCAL: f32 = 1.43;
 
 // The gun at rest, in model units of 10 cm, and its own projection in overlay units (600 on the short edge).
 pub const GUN_TURN: f32 = -0.983; // sine of its heading

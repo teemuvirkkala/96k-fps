@@ -25,7 +25,7 @@ pub const MAX_BREAKABLE: usize = 32;
 /// Hosts that take no probes, such as a shared doorway.
 pub const NO_LEVEL: u8 = 255;
 /// Output of a light at 100 % intensity: the standard panel's `LI` in
-/// src/lighting.rs.
+/// src/core/lighting.rs.
 pub const OUTPUT: f32 = 12.;
 /// Units of full brightness in `Light::colour`: 160 to a step of 0-255 and 51
 /// to a tint's step of 0.00125, so both forms are exact (ADR-0083).
@@ -80,7 +80,7 @@ pub fn distance2(p: [i32; 3], v: &[i32; 6]) -> i64 {
 }
 
 /// Light arriving at `p` inside host `h` from every direction, linear RGB.
-/// The falloff matches the panels in src/lighting.rs without the cosine
+/// The falloff matches the panels in src/core/lighting.rs without the cosine
 /// terms: `OUTPUT × (1 - d²/r²)² / (d² + 1)` in metres.
 pub fn direct(lights: &[Light], h: usize, p: [i32; 3]) -> [f32; 3] {
     let mut out = [0.; 3];

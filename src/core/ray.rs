@@ -1,22 +1,27 @@
 //! Rays through the world (#233, ADR-0070). Shots test the drawn triangles,
 //! trim included, but skip groups they cannot reach. Sight tests only the
 //! collision's solids and supports.
-use crate::*;
+use super::collision::Collision;
+use super::geometry::Mesh;
+use super::layout::{FRAME_ROW_STRIDE, FRAME_VIEW_START, MAX_VERTICES};
+use super::door::LIFT_HEIGHT;
+use super::lighting::layer;
+use super::math::{mn, mx, Vec3};
+use super::movement::{Solid, Support};
+use super::state::Core;
 
 /// Vertices per group: 64 triangles, in buffer order. Neighbours in the
 /// buffer are mostly neighbours in space, so nothing is sorted.
 const GROUP: usize = 3 * 64;
 pub(super) const GROUPS: usize = MAX_VERTICES.div_ceil(GROUP);
-/// How far the lift door rises. Its triangles (layer 6) move without a rebuild.
-pub(super) const LIFT_HEIGHT: f32 = 3.94;
 /// Groups grow by this much, so rounding never skips a hit.
 const MARGIN: f32 = 0.01;
 
 // Triangles that intersect() tested on this thread.
 #[cfg(test)]
-std::thread_local! { static TESTED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) }; }
+std::thread_local! { pub(super) static TESTED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) }; }
 
-fn edge(p: Vec3, q: Vec3) -> f32 {
+pub(super) fn edge(p: Vec3, q: Vec3) -> f32 {
     p[0] * q[1] - p[1] * q[0]
 }
 
@@ -37,33 +42,10 @@ impl Mesh {
     }
 }
 
-/// The first thing on a ray.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) enum Met {
-    Nothing,
-    /// A triangle of the level, by its first vertex.
-    Level(usize),
-    Ground,
-    /// An enemy, and whether on its sensor.
-    Enemy(usize, bool),
-}
-
-/// What the ray of view-projection `f` meets first within `start..end`, the
-/// level or an enemy, and its depth. An enemy is met by its simulated boxes.
-pub(super) fn nearest(s: &State, f: &[f32], start: f32, end: f32) -> (f32, Met) {
-    let (eye, dir) = enemy::ray_of(f);
-    let ground = if s.place >= PLACE_GROWN { s.island.meet(eye, dir, start, end) } else { end };
-    let (depth, hit) = intersect(s, f, start, ground);
-    match if s.place == PLACE_LEVEL { s.enemies.meet(f, start, depth) } else { None } {
-        Some((depth, i, head)) => (depth, Met::Enemy(i, head)),
-        None => (depth, if hit < s.mesh.nv { Met::Level(hit) } else if ground < end { Met::Ground } else { Met::Nothing }),
-    }
-}
-
 // Intersect the ray of view-projection `f` with the triangles the player
 // sees: the nearest depth in (start, end] and its first vertex, or `end` and
 // the vertex count. In clip space the ray has x=y=0.
-pub(super) fn intersect(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
+pub(super) fn intersect(s: &Core, f: &[f32], start: f32, end: f32) -> (f32, usize) {
     let lift = s.doors[s.near].height();
     let mut nearest = end;
     let mut hit = s.mesh.nv;
@@ -122,7 +104,6 @@ impl Collision {
     /// Whether solids and supports leave the line from `a` to `b` (gameplay
     /// metres) free. Trim, such as pipes and handrails, never blocks it, and
     /// neither does a surface that an end only touches.
-    /// Enemies see the player along it (src/enemy.rs).
     pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {
         let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
         // The part of the line, from 0 at `a` to 1 at `b`, inside a box on its
@@ -155,7 +136,3 @@ impl Collision {
         !self.solid[..self.nsolid].iter().any(blocked) && !self.support[..self.nsupport].iter().any(crossed)
     }
 }
-
-#[cfg(test)]
-#[path = "tests/ray.rs"]
-mod tests;

@@ -164,7 +164,7 @@ fn every_surface_lists_the_lamps_that_light_it() {
     for razed in [0, !0] {
         s.raze(razed);
         s.rebuild();
-        for t in s.mesh.verts[..s.mesh.nv].chunks_exact(3) {
+        for t in s.core.mesh.verts[..s.core.mesh.nv].chunks_exact(3) {
             let faces = faced(&t[0]);
             assert!(faces.iter().all(|&h| h < hosts && shipped().buffer.lists[h][0] != 0), "{faces:?} at {:?}", &t[0][..3]);
             assert!(t.iter().all(|v| v[8] == t[0][8]));
@@ -174,7 +174,7 @@ fn every_surface_lists_the_lamps_that_light_it() {
             lifted += lift as usize;
             let n = [t[0][3], t[0][4], t[0][5]];
             for step in 0..if lift { 9 } else { 1 } {
-                let up = ray::LIFT_HEIGHT * step as f32 / 8.;
+                let up = door::LIFT_HEIGHT * step as f32 / 8.;
                 let corners = [0, 1, 2].map(|k| [t[k][0], t[k][1] + up, t[k][2]]);
                 for i in unlisted(&faces) {
                     let power = most(i, &corners);
@@ -221,7 +221,7 @@ fn the_gun_lists_the_lamps_that_light_it() {
     let mut s = State::fresh();
     s.raze(!0);
     s.rebuild();
-    let c = &s.collision;
+    let c = &s.core.collision;
     let hosts = shipped().hosts();
     let (mut eyes, mut near) = (0, 0);
     for (h, room) in hosts.iter().enumerate() {

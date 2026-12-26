@@ -183,11 +183,12 @@ fn main() {
     )
     .unwrap();
     let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { mut source, lights, end, enemies } = rooms::generate(&level);
+    let rooms::Generated { level: mut core, source, lights, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
-    source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
+    core.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
+    std::fs::write(out.join("level.rs"), core).unwrap();
     std::fs::write(out.join("rooms.rs"), source).unwrap();
     // PART_VERTICES starts at 0. Only enemies have moving parts so far.
     let layout = include_str!("src/layout.rs").replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};"));

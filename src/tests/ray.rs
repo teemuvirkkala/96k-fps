@@ -3,11 +3,11 @@ use super::*;
 // The loop over every triangle that intersect() replaced (#233).
 fn every_triangle(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
     let mut nearest = end;
-    let mut hit = s.mesh.nv;
-    let lift = s.doors[0].height();
-    for i in (0..s.mesh.nv).step_by(3) {
+    let mut hit = s.core.mesh.nv;
+    let lift = s.core.doors[0].height();
+    for i in (0..s.core.mesh.nv).step_by(3) {
         let project = |j: usize| {
-            let v = &s.mesh.verts[i + j];
+            let v = &s.core.mesh.verts[i + j];
             let y = v[1] + if lighting::layer(v) == 6 { lift } else { 0. };
             let row = |r: usize| f[r] * v[0] + f[r + 4] * y + f[r + 8] * v[2] + f[r + 12];
             [row(0), row(1), row(3)]
@@ -68,16 +68,16 @@ fn rays_hit_what_the_loop_over_every_triangle_hits() {
             // The whole sight, then one step of a bolt.
             let start = rnd(i as i32, 9, 5) * 10.;
             for (a, b) in [(0., 60.), (start, start + 2.)] {
-                let got = intersect(s, f, a, b);
+                let got = intersect(&s.core, f, a, b);
                 assert_eq!(got, every_triangle(s, f, a, b), "{what}, ray {i} from {a} to {b}: {f:?}");
                 cast += 1;
-                hits += (got.1 < s.mesh.nv) as usize;
+                hits += (got.1 < s.core.mesh.nv) as usize;
             }
         }
     };
     let mut s = level(0);
     for lift in [0., 0.5, 1.] {
-        s.doors[0].lift = lift;
+        s.core.doors[0].lift = lift;
         check(&s, &format!("lift at {lift}"));
     }
     // The crates, then the doors, then the lamps.
@@ -93,10 +93,10 @@ fn rays_test_at_most_a_fifth_of_the_triangles() {
     let rays = rays(1050);
     TESTED.set(0);
     for f in &rays {
-        intersect(&s, f, 0., 60.);
+        intersect(&s.core, f, 0., 60.);
     }
-    let share = TESTED.get() as f64 / (rays.len() * s.mesh.nv / 3) as f64;
-    println!("{} rays tested {:.1}% of {} triangles", rays.len(), 100. * share, s.mesh.nv / 3);
+    let share = TESTED.get() as f64 / (rays.len() * s.core.mesh.nv / 3) as f64;
+    println!("{} rays tested {:.1}% of {} triangles", rays.len(), 100. * share, s.core.mesh.nv / 3);
     assert!(share > 0. && share <= 0.2, "{:.1}% of the triangles", 100. * share);
 }
 
@@ -105,7 +105,7 @@ const SPAWN: Vec3 = [0., -10., EYE_HEIGHT];
 #[test]
 fn sight_opens_with_the_lift_and_stops_at_walls() {
     let mut s = level(0);
-    let c = &mut s.collision;
+    let c = &mut s.core.collision;
     assert!(c.clear(SPAWN, [0., -5., EYE_HEIGHT]), "5 m ahead");
     assert!(!c.clear(SPAWN, [0., -10., -1.]), "the deck");
     assert!(!c.clear(SPAWN, [8., -10., EYE_HEIGHT]), "the wall");
@@ -115,16 +115,16 @@ fn sight_opens_with_the_lift_and_stops_at_walls() {
     let (near, far) = ([0., 11., EYE_HEIGHT], [0., 13., EYE_HEIGHT]);
     assert!(!c.clear(near, far) && !c.clear(far, near), "the closed lift");
     // Raised as frame() does it.
-    c.solid[c.moving[0]][2] += LIFT_HEIGHT;
-    c.solid[c.moving[0]][5] += LIFT_HEIGHT;
+    c.solid[c.moving[0]][2] += door::LIFT_HEIGHT;
+    c.solid[c.moving[0]][5] += door::LIFT_HEIGHT;
     assert!(c.clear(near, far), "the raised lift");
-    assert!(level(1 << LIFT).collision.clear(near, far), "the destroyed lift");
+    assert!(level(1 << LIFT).core.collision.clear(near, far), "the destroyed lift");
 }
 
 // The table's tunnel, in the shipped terminal (4 m up, 18 m west of the hall).
 #[test]
 fn sight_stops_at_the_floor_of_the_upper_tunnel() {
-    let c = &level(0).collision;
+    let c = &level(0).core.collision;
     let tunnel = [-18., 40., 4. + EYE_HEIGHT];
     assert!(c.clear(tunnel, [-18., 38., 4.5]), "along the tunnel");
     assert!(!c.clear(tunnel, [-18., 40., EYE_HEIGHT]), "straight down");
@@ -135,7 +135,7 @@ fn sight_stops_at_the_floor_of_the_upper_tunnel() {
 #[test]
 fn sight_agrees_with_points_along_the_line() {
     let s = level(0);
-    let c = &s.collision;
+    let c = &s.core.collision;
     let (mut free, mut shut) = (0, 0);
     for i in 0..600 {
         let hosts = shipped().hosts();

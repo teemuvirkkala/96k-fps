@@ -17,7 +17,7 @@ fn level(blocker: Option<Solid>) -> Box<State> {
     s.raze(1 << FIXED_DOOR);
     s.rebuild();
     if let Some(b) = blocker {
-        let c = &mut s.collision;
+        let c = &mut s.core.collision;
         c.solid[c.nsolid] = b;
         c.nsolid += 1;
     }
@@ -27,7 +27,7 @@ fn level(blocker: Option<Solid>) -> Box<State> {
 // Walk room centre to room centre in 50 ms frames; the feet must arrive
 // on each room's floor. Returns the first leg that fails.
 fn route(s: &State, ids: &[&str]) -> Result<(), String> {
-    let c = &s.collision;
+    let c = &s.core.collision;
     let mut p = Player { pos: room(ids[0]), vz: 0., airborne: false, yaw: 0., pitch: 0. };
     for pair in ids.windows(2) {
         let to = room(pair[1]);
@@ -82,7 +82,7 @@ fn each_branch_walks_both_ways_with_the_other_closed() {
 #[test]
 fn no_lateral_shortcut_between_the_routes() {
     let s = level(None);
-    let c = &s.collision;
+    let c = &s.core.collision;
     // From the hall west and east, 2 m short of its midpoint between the
     // crates and the supports, and from the tunnel node east.
     let hall = room("cargo");

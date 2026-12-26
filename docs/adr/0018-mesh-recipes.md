@@ -6,7 +6,7 @@
 
 The two service panels share one fixed frame in `src/recipe.rs`.
 Keep placement in world construction and the variable fin loop in
-[geometry.rs](../../src/geometry.rs). Both paths use the same wall transform
+[geometry.rs](../../src/core/geometry.rs). Both paths use the same wall transform
 and cuboid emitter. This lets us edit the assembly in data while keeping
 the existing face order, normals, winding, UVs and shading. ADR-0016 still
 applies to independent crate placements.
