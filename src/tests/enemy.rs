@@ -272,7 +272,7 @@ fn the_model_fills_the_recipes_box() {
     let (model, mesh) = (&MODELS[E.model], &s.enemies.mesh);
     // The host counts what the generator makes, part by part.
     assert_eq!(model.parts.iter().map(|p| p.vertices).collect::<Vec<_>>(), [1188, 180, 72, 216]);
-    assert_eq!((model.first, s.mesh.nv, ENEMY_VERTICES), (0, 1656, 1656));
+    assert_eq!((model.first, s.mesh.nv, PART_VERTICES), (0, 1656, 1656));
     let body = &mesh[..1188];
     for (k, low, high) in [(0, -0.4, 0.4), (1, 0., 0.6), (2, -0.7, 0.7)] {
         let (a, b) = body.iter().fold((9f32, -9f32), |(a, b), v| (a.min(v[k]), b.max(v[k])));

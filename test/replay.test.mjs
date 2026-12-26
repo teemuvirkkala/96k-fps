@@ -443,7 +443,7 @@ const FRAMES = [...[7, 16, 33, 50].map(step => end => every(step, end)), irregul
 const NODES = layout.HACK_COLS * layout.HACK_ROWS;
 function game(script, times, frames, start = 0, feet) {
   const w = newGame(256, start), log = [];
-  const F = frameOf(w), crawler = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_ENEMIES), 64);
+  const F = frameOf(w), crawler = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_PARTS), 64);
   if (feet) place(w, feet), start = w.now;
   w.draw(start);
   const net = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_HACK), NODES * 4 + 4);
@@ -780,13 +780,13 @@ test('suit: the pickup stays at full health and serves once', () => {
 // All that Rust hands to the page: the frame, the buffers and the counts.
 const everything = w => {
   const at = (id, bytes) => Buffer.from(w.memory.buffer, w.ptr(id), bytes);
-  const {PTR_ENEMIES, PTR_ENEMY_MESH, PTR_VERTICES, PTR_CONTACT, PTR_PROBES, PTR_LAMPS, PTR_FILL, PTR_ALBEDO, VERTEX_STRIDE} = layout;
+  const {PTR_PARTS, PTR_PART_MESH, PTR_VERTICES, PTR_CONTACT, PTR_PROBES, PTR_LAMPS, PTR_FILL, PTR_ALBEDO, VERTEX_STRIDE} = layout;
   return {frame: [...frameOf(w)], hud: w.weapon_hud(), scope: w.weapon_scope(1), boost: w.boost_time(), lamps: w.broken_lights(),
-    enemies: [...new Float32Array(w.memory.buffer, w.ptr(PTR_ENEMIES), 64)],
+    enemies: [...new Float32Array(w.memory.buffer, w.ptr(PTR_PARTS), 64)],
     bolts: w.projectile_count(), vertices: w.mesh_count(),
     ...Object.fromEntries(Object.entries({mesh: [PTR_VERTICES, w.mesh_count() * VERTEX_STRIDE * 4], contact: [PTR_CONTACT, 65536],
       probes: [PTR_PROBES, 65536], glow: [PTR_LAMPS, 29 * 128], fill: [PTR_FILL, 4096], albedo: [PTR_ALBEDO, 65536],
-      model: [PTR_ENEMY_MESH, 65536 / 2]})
+      model: [PTR_PART_MESH, 65536 / 2]})
       .map(([k, [id, n]]) => [k, createHash('sha256').update(at(id, n)).digest('hex')]))};
 };
 
@@ -940,7 +940,7 @@ test('crawler: the restart brings it back to its post', () => {
 
 test('crawler: it never reads the frame output back', () => {
   const play = scribble => {
-    const w = newGame(256), log = [], rows = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_ENEMIES), 64), F = frameOf(w);
+    const w = newGame(256), log = [], rows = new Float32Array(w.memory.buffer, w.ptr(layout.PTR_PARTS), 64), F = frameOf(w);
     place(w, HALL);
     for (let i = 0; i < 400; i++) {
       w.draw(w.now + 10);

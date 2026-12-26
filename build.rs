@@ -166,8 +166,8 @@ fn main() {
     std::fs::write(&stream, lights).unwrap();
     source.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("rooms.rs"), source).unwrap();
-    // ENEMY_VERTICES starts at 0.
-    let layout = include_str!("src/layout.rs").replace("ENEMY_VERTICES: usize = 0;", &format!("ENEMY_VERTICES: usize = {enemies};"));
+    // PART_VERTICES starts at 0. Only enemies have moving parts so far.
+    let layout = include_str!("src/layout.rs").replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};"));
     std::fs::write(out.join("layout.rs"), layout).unwrap();
     std::fs::write(out.join("end"), end.to_string()).unwrap();
 }

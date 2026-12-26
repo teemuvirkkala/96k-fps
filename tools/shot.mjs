@@ -412,7 +412,7 @@ if (process.argv.includes('--lamps')) {
 
 // --crawler: the enemy in each state, seen from the hall, as crawler-<viewport>-<state>.png.
 if (process.argv.includes('--crawler')) {
-  const {PTR_FRAME, PTR_ENEMIES} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, PTR_PARTS} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await perform(async (page, shot) => {
     await page.evaluate(([frame, rows]) => {
       const memory = new Float32Array(wasm.memory.buffer), F = wasm.ptr(frame) / 4, C = wasm.ptr(rows) / 4;
@@ -437,7 +437,7 @@ if (process.argv.includes('--crawler')) {
         face();
         await play(0);
       };
-    }, [PTR_FRAME, PTR_ENEMIES]);
+    }, [PTR_FRAME, PTR_PARTS]);
     // The crawler goes on working while the player waits in the doorway, unseen.
     await page.evaluate(() => (stand(0, 39.3), play(1500)));
     await page.evaluate(() => (stand(1, 45.4), scene(0)));
@@ -456,7 +456,7 @@ if (process.argv.includes('--crawler')) {
 // --walker: the walker on its way over the floor, the stairs and the ramp, hit and as a wreck,
 // as walker-<viewport>-<place>.png. Needs a build with WALKER=1.
 if (process.argv.includes('--walker')) {
-  const {PTR_FRAME, PTR_ENEMIES} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, PTR_PARTS} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await perform(async (page, shot) => {
     const found = await page.evaluate(([frame, rows]) => {
       const memory = new Float32Array(wasm.memory.buffer), F = wasm.ptr(frame) / 4;
@@ -489,7 +489,7 @@ if (process.argv.includes('--walker')) {
         return walker();
       };
       return memory[C + 13];
-    }, [PTR_FRAME, PTR_ENEMIES]);
+    }, [PTR_FRAME, PTR_PARTS]);
     if (!found) throw new Error('No walker in this build: use WALKER=1 npm run build');
     await page.evaluate(() => onkeydown({code: 'KeyF'}));
     const at = (...place) => page.evaluate(p => meet(...p), place);

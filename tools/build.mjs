@@ -189,7 +189,7 @@ const options = {
     LAMP_STRIDE: String(lampSizes.stride),
     LAMP_BUFFER: String(lampSizes.words),
     SHADOW_COUNT: String(lampSizes.shadows),
-    ENEMY_PARTS: String(constant('ENEMY_PARTS')),
+    PART_ROWS: String(constant('ENEMY_PARTS')),
     FILL_SIZE: JSON.stringify(fillSize),
     DIAGNOSTICS: JSON.stringify(diagnostics),
     ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, String(value)])),

@@ -9,13 +9,13 @@ import {readLayout} from '../tools/layout.mjs';
 import {starter} from './frame.mjs';
 import {MITE} from './mite.mjs';
 
-const {VERTEX_STRIDE, PTR_ENEMIES, PTR_ENEMY_MESH} = readLayout(readFileSync('src/layout.rs', 'utf8'));
+const {VERTEX_STRIDE, PTR_PARTS, PTR_PART_MESH} = readLayout(readFileSync('src/layout.rs', 'utf8'));
 const module = file => new WebAssembly.Module(readFileSync(file));
 const floats = (w, pointer, length) => new Float32Array(w.memory.buffer, w.ptr(pointer), length).slice();
 // The rows of `count` drawn parts from part `first` on.
-const rows = (w, first, count) => Array.from({length: count}, (_, i) => [...floats(w, PTR_ENEMIES, 16 * (first + count)).subarray(16 * (first + i), 16 * (first + i + 1))]);
+const rows = (w, first, count) => Array.from({length: count}, (_, i) => [...floats(w, PTR_PARTS, 16 * (first + count)).subarray(16 * (first + i), 16 * (first + i + 1))]);
 const range = row => row.slice(12, 14);
-const mesh = (w, [first, count]) => floats(w, PTR_ENEMY_MESH, (first + count) * VERTEX_STRIDE).subarray(first * VERTEX_STRIDE);
+const mesh = (w, [first, count]) => floats(w, PTR_PART_MESH, (first + count) * VERTEX_STRIDE).subarray(first * VERTEX_STRIDE);
 const CRAWLER = [[0, 1188], [1188, 180], [1368, 72], [1440, 216]];
 
 test('the crawler is the one that Rust constants described before', () => {

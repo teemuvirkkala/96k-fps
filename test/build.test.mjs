@@ -66,10 +66,10 @@ test('the page shortens every Wasm export name, and nothing else differs from di
 });
 
 test('shared layout constants fold into production JS without runtime metadata', () => {
-  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'LAMP_STRIDE', 'LAMP_BUFFER', 'SHADOW_COUNT', 'ENEMY_PARTS', 'FILL_SIZE']) {
+  for (const name of [...Object.keys(layout), 'LAMP_COUNT', 'LAMP_STRIDE', 'LAMP_BUFFER', 'SHADOW_COUNT', 'PART_ROWS', 'FILL_SIZE']) {
     assert.doesNotMatch(js, new RegExp(`\\b${name}\\b`));
   }
-  assert.match(js, /new Float32Array\([^;]+,49\)/);
+  assert.match(js, /new Float32Array\([^;]+,50\)/);
   assert.match(js, /new Float32Array\([^,]+,[^,]+,[A-Za-z_$][\w$]*\*9\)/);
 });
 
