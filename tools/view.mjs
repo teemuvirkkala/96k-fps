@@ -66,19 +66,73 @@ function buildPage() {
   return {html: read('index.html'), layout: JSON.parse(read('layout.json')), sizes: lampSizes(), install: String(install)};
 }
 
+// Runs in the page after install(), and presses the page's own keys to bring the gun into a
+// pose: rest, aim (through the raised scope), inspect, charge (halfway) or switch (halfway
+// from the weapon before it). It wraps the hooks of tools/capture.mjs and changes none, so it also poses the gun
+// of a page from before it. The clock moves only here, so every place is drawn at the
+// same moment, however long a revision takes to switch or to charge.
+function holdGun({weapon, slot, slots, pose, layout}) {
+  const {prepare, camera, ready} = capture, READY = 10_000; // milliseconds of play before the first picture
+  let now = 1000, e, draw, state, arranging = true;
+  capture.prepare = function (exports) {
+    e = exports;
+    return prepare.call(this, exports);
+  };
+  capture.camera = function (exports, F, aspect) {
+    // The switch starts in a frame, at the player's own place.
+    if (arranging) return e.frame(now, aspect);
+    return state = camera.call(this, {...e, frame: (_, aspect) => e.frame(now, aspect)}, F, aspect);
+  };
+  capture.ready = function (loop, ...rest) {
+    draw = () => loop(now);
+    performance.now = () => now;
+    ready.call(this, draw, ...rest);
+  };
+  // Returns why the weapon has no such pose, if so.
+  capture.arrange = () => {
+    const canvas = document.querySelector('canvas'), rule = (slot, field) => e.weapon_rule(slot, field), steps = [];
+    if (pose == 'aim' && !(rule(slot, 13) & 2)) return `${weapon} has no scope to aim through`;
+    if (pose == 'charge' && !rule(slot, 3)) return `${weapon} has no High Power to charge`;
+    if (pose == 'switch' && slots < 2) return 'there is no other weapon to switch from';
+    Object.defineProperty(document, 'pointerLockElement', {get: () => canvas});
+    const press = (code) => onkeydown({code, preventDefault() {}}), secondary = () => canvas.onmousedown({button: 2, preventDefault() {}});
+    const equip = (slot) => () => (press('Digit' + (slot + 1)), draw());
+    const first = pose == 'switch' ? (slot + slots - 1) % slots : slot;
+    // The game starts with the first weapon. Each step has the milliseconds until the next.
+    if (first) steps.push([equip(first), rule(first, 5) + 50]);
+    if (pose == 'switch') steps.push([equip(slot), rule(slot, 5) / 2]);
+    if (pose == 'inspect') steps.push([() => press('KeyI'), 0]);
+    if (pose == 'aim') steps.push([secondary, 200]);
+    if (pose == 'charge') steps.push([secondary, rule(slot, 3) / 2]);
+    // Rust drops what passes beyond 250 ms at once.
+    const wait = (ms) => { for (; ms > 0; ms -= 200) e.look(0, 0, now += Math.min(ms, 200)); };
+    wait(READY - steps.reduce((sum, [, ms]) => sum + ms, 0));
+    for (const [act, ms] of steps) act(), wait(ms);
+    arranging = false;
+  };
+  // Whether the page did as it was told: the keys of an old one may differ.
+  capture.arranged = () => {
+    const charge = (state & layout.STATE_FRACTION_MASK) / layout.STATE_FRACTION_ONE;
+    return state >>> layout.STATE_SLOT == slot && (e.weapon_scope(0) == 1) == (pose == 'aim') && Math.abs(charge - (pose == 'charge' ? .5 : 0)) < .01;
+  };
+}
+
 // Returns look(build, options), which draws each place in the options parseArgs
 // gives, compare(a, b) for two of its pictures, and close(). build: a diagnostics
 // page's {html, layout, sizes of its lamps, the text of its own install()}. One
-// older than the lamps' buffer has no sizes, and its places no lamps.
+// older than the lamps' buffer has no sizes, and its places no lamps. gun, an option of
+// its own: {weapon, slot, slots, pose}, its name and number, how many there are and
+// a pose of holdGun(). Its pictures also have the page's overlay: lens, plasma and crosshair.
 export async function openBrowser({chromium}) {
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   // Counting changes the shaders, so it has a page of its own and the picture
   // cannot depend on it.
-  const load = async ({html, layout, sizes, install}, mode, hash, mirror) => {
+  const load = async ({html, layout, sizes, install}, mode, {hash = '', mirror, gun}) => {
     const page = await browser.newPage({viewport: {width: 1280, height: 720}});
     page.setDefaultTimeout(60000);
     page.on('pageerror', (e) => console.error('page error:', e.message));
     await page.addInitScript({content: `(${install})(${JSON.stringify({layout, mode, side: 512, scale: 1, exportMaps: false, lamps: sizes})})`});
+    if (gun) await page.addInitScript(holdGun, {...gun, layout});
     if (mirror) await page.addInitScript(() => localStorage.view = '[false,true,false,true]');
     // The page fetches itself. No server runs, so any number of builds can be open.
     await page.route('http://localhost/', (route) => route.fulfill({body: html, contentType: 'text/html'}));
@@ -88,24 +142,33 @@ export async function openBrowser({chromium}) {
       if (status != 'loading') throw Error(status);
       return !!capture.draw;
     });
+    const refused = gun && await page.evaluate(() => capture.arrange());
+    if (refused) throw Error(refused);
     return page;
   };
   return {
-    async look(build, {at, count = false, time = false, mirror = false, hash = ''}) {
-      const {layout, sizes} = build, places = [];
-      let page = await load(build, 'baseline', hash, mirror);
-      for (const view of at) places.push(await page.evaluate(({view, time, mirror}) => {
+    async look(build, options) {
+      const {at, count = false, time = false, mirror = false, gun} = options, {layout, sizes} = build, places = [];
+      let page = await load(build, 'baseline', options);
+      for (const view of at) places.push(await page.evaluate(({view, time, mirror, gun}) => {
         capture.weapon = true;
         // Six frames draw the room's faces, then ten fade them in.
         if (mirror) for (let i = 0; i < 18; i++) capture.draw({view});
         // The first frame at a place keeps a trace of the one before, of 1 in 255.
         capture.draw({view});
         const {images, renderer} = capture.draw({view});
+        if (gun) {
+          if (!capture.arranged()) throw Error('the gun does not take this pose');
+          const both = document.createElement('canvas'), pen = both.getContext('2d');
+          [both.width, both.height] = [1280, 720];
+          for (const canvas of document.querySelectorAll('canvas')) if (canvas.width) pen.drawImage(canvas, 0, 0);
+          images.full = both.toDataURL().split(',')[1];
+        }
         return {view, renderer, picture: images.full, frame: capture.frame, words: capture.lamps, time: time && capture.time({view}).median};
-      }, {view, time, mirror}));
+      }, {view, time, mirror, gun}));
       await page.close();
       if (count) {
-        page = await load(build, 'count', hash, mirror);
+        page = await load(build, 'count', options);
         for (const place of places) place.count = await page.evaluate((view) => capture.count({view}), place.view);
         await page.close();
       }

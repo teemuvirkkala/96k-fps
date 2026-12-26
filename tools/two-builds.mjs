@@ -416,6 +416,7 @@ const KINDS = {
     layout: readFileSync(join(out, 'layout.rs'), 'utf8')})},
   // What draws the page belongs to it: the hooks in its source change with tools/capture.mjs.
   diagnostics: {options: ['--diagnostics'], features: ['--features', 'diagnostics'], read: async dir => ({html: readFileSync(join(dir, 'dist/diagnostics/index.html')),
+    catalog: readFileSync(join(dir, 'assets/weapons/catalog.json'), 'utf8'),
     layout: readFileSync(join(dir, 'dist/diagnostics/layout.json'), 'utf8'),
     install: (await run('node', ['--input-type=module', '-e', "process.stdout.write(String((await import('./tools/capture.mjs')).install))"], {cwd: dir, env: ENV, maxBuffer: 1 << 26})).stdout})},
 };

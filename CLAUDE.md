@@ -44,7 +44,7 @@ source file.
 | Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `walk_level`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
 | Sculpted meshes | `assets/meshes/README.md`, `src/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs` |
 | Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
-| Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` |
+| Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` and `view_level` with `weapon` and `pose` |
 | Walking and collision | `src/core/movement.rs`, `src/core/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `walk_level`, `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |

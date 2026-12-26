@@ -236,12 +236,14 @@ const TOOLS = {
   },
   view_level: {
     description: 'Draws the real picture of the level from any place, with the game\'s own shaders, light and gun, and lists the lamps that shine there. ' +
-      'With revision, it draws that one too and shows where and how much the pictures differ. Takes about 20 seconds for a build it has not seen. ' +
-      'Draws in a headless browser, so it needs Playwright. It gives no frame times: only a phone does. Changes no file.',
+      'With revision, it draws that one too and shows where and how much they differ. Takes about 20 seconds for a build it has not seen. ' +
+      'Needs Playwright. Gives no frame times: only a phone does. Changes no file.',
     properties: {
       places: {type: 'array', items: {type: 'object'}, minItems: 1, maxItems: 4, description: PLACE},
-      revision: {type: 'string', description: 'A commit, branch or tag to compare the working tree with, at the same places'},
+      revision: {type: 'string', description: 'A commit, branch or tag to compare the working tree with'},
       count: {type: 'boolean', description: 'Also say how often each pixel is shaded, with heat maps: 0 black, 1 blue, 2 green, 3 yellow, 4 or more white'},
+      weapon: {type: 'string', description: 'The one to hold, such as "longrail"'},
+      pose: {type: 'string', enum: ['rest', 'aim', 'inspect', 'charge', 'switch'], description: 'aim: through the scope. charge, switch: halfway'},
     },
     required: ['places'],
     async run(args) {
@@ -341,7 +343,7 @@ const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own
 - Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
 - After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
-- To see the real picture of the level from any place, its lamps, and what differs from another revision: view_level.
+- To see the real picture of the level from any place, its lamps, a weapon in a pose such as inspect, and what differs from another revision: view_level.
 - To see what happens on a walk through the level, such as doors, shots, lamps and enemies: walk_level.
 - To see what a change to recipes costs in the page's bytes, before an edit: measure_cost.
 The first call that builds can take a minute in a fresh container.`;

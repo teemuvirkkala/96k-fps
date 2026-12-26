@@ -47,4 +47,29 @@ test('a lamp of another colour changes the picture of its room alone', async t =
   assert.match(itself.text, /^1\.0\d shadings per pixel of the screen for the room, \d\.\d\d for the pixels of the gun$/m);
   assert.deepEqual(itself.pictures.length, 3);
   assert.deepEqual(state(cwd), before);
+
+  // Every pose of the guns, with a change to one of them. Longrail alone has a scope.
+  const recipe = join(cwd, 'assets/weapons/longrail.json'), longrail = JSON.parse(readFileSync(recipe));
+  writeFileSync(recipe, JSON.stringify({...longrail, equip: 2 * longrail.equip, additions: longrail.additions.slice(1)}));
+  before = state(cwd);
+  const pose = (weapon, pose, more) => view({places: args.places.slice(0, 1), weapon, pose, ...more});
+  const [rest, inspect, half, again, charge, scope] = await Promise.all([pose('longrail', undefined, {revision: 'main'}), pose('longrail', 'inspect'),
+    pose('longrail', 'switch', {revision: 'main'}), pose('longrail', 'switch', {revision: 'main'}), pose(undefined, 'charge', {revision: 'main'}), pose('longrail', 'aim', {count: true})]);
+  for (const {error, text} of [rest, inspect, half, charge, scope]) assert.equal(error, false, text);
+  assert.match(rest.text, /^place 1: terminal\/node, .* pitch 0°, longrail, pose rest\n[^]*\n[\d,]+ of 921,600 pixels differ from /);
+  // Only the gun and the glow around it, so the room is at the same moment on both sides.
+  for (const {text} of [rest, half]) {
+    const [, left, , top] = text.match(/in x (\d+)\.\.(\d+), y (\d+)\.\./);
+    assert.ok(left > 400 && top > 100, text);
+  }
+  assert.match(charge.text, /, splitrail, pose charge\n[^]*\n0 pixels differ from /);
+  assert.deepEqual(half, again);
+  assert.equal(new Set([rest, inspect, half, charge, scope].map(({pictures: [picture]}) => picture.toString('base64'))).size, 5);
+  // Behind the lens nothing of the gun is drawn.
+  assert.match(scope.text, / 0\.00 for the pixels of the gun$/m);
+  const [none, plain, unknown] = await Promise.all([pose('splitrail', 'aim'), pose('longrail', 'charge'), pose('railgun')]);
+  assert.equal(none.text, 'the working tree cannot be drawn: splitrail has no scope to aim through');
+  assert.equal(plain.text, 'the working tree cannot be drawn: longrail has no High Power to charge');
+  assert.equal(unknown.text, 'weapon: unknown "railgun", must be one of splitrail, longrail, launcher');
+  assert.deepEqual(state(cwd), before);
 });
