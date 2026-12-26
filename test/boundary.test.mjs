@@ -7,6 +7,7 @@ import {execFile, execFileSync} from 'node:child_process';
 import {mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, posix} from 'node:path';
+import {compileWeapons} from '../tools/compile-weapons.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const core = Object.fromEntries(readdirSync(root + 'src/core', {recursive: true}).filter(file => /\.\w+$/.test(file)).sort()
@@ -14,8 +15,9 @@ const core = Object.fromEntries(readdirSync(root + 'src/core', {recursive: true}
 // What the build may hand to the core: generated for every page, in OUT_DIR. Of the
 // shared values the core has those above the line that starts the game's, and of the
 // level what is in level.rs.
-const GENERATED = ['/materials.bin', '/layout.rs', '/level.rs'];
+const GENERATED = ['/materials.bin', '/cues.rs', '/layout.rs', '/level.rs'];
 const [shared, games] = readFileSync(root + 'src/layout.rs', 'utf8').split("// The game's.\n");
+const cues = compileWeapons()['cues.rs'];
 const level = page => readFileSync(root + page + 'level.rs', 'utf8');
 // Pulled in by movement.rs with include!, so it is no module of its own.
 const INCLUDED = ['limits.rs'];
@@ -56,6 +58,7 @@ async function compile(files, page, ...options) {
     writeFileSync(join(dir, 'lib.rs'), '#![cfg_attr(not(test), no_std)]\n#![allow(warnings)]\n' +
         modules.map(file => `#[path = "core/${file}"]\nmod ${file.slice(0, -3)};\n`).join(''));
     execFileSync(process.execPath, ['tools/compile-materials.mjs', dir], {cwd: root});
+    writeFileSync(join(dir, 'cues.rs'), cues);
     writeFileSync(join(dir, 'layout.rs'), shared);
     writeFileSync(join(dir, 'level.rs'), level(page));
     // rustc runs in the repository, which pins its version.
@@ -107,7 +110,7 @@ test('src/core/ compiles alone, for both pages, with its tests and for the tools
 
 test('the build hands the core nothing of the game', () => {
   assert.match(games, /^pub const HEALTH: /m);
-  for (const text of [shared, level(GAME), level(CORE)])
+  for (const text of [shared, cues, level(GAME), level(CORE)])
     assert.doesNotMatch(text, /\b(ENTITIES|ENEM\w+|WALKER\w*|ISLAND\w*|EXIT|LOCK|HACK\w*|HEALTH|SHIELD\w*|WEAPON\w*|GUN_\w+)\b/);
 });
 

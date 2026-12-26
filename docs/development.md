@@ -406,10 +406,12 @@ src/core/lights.rs     light coverage and probes per elevation of a room graph
 src/core/lighting.rs   baked probe lighting and the rooms each triangle faces
 src/core/light_pack.rs a level's packed lights, unpacked at load
 src/core/part_pack.rs  reads the level's packed structural records one at a time
+src/core/synth.rs      makes the samples of sound effects from the rows of the build
 src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/walk.js       movement, look, touch and pause controls of both pages
+src/core/voices.js     Web Audio playback: voices, buffers, fades and unlocking
 src/core/shaders/      room, shadow and post shaders, and the lighting they share
 src/core/tests/        its Rust unit tests
 src/gameplay.rs        weapon rules, damage and the player's state
@@ -426,7 +428,6 @@ src/island_view.rs     what the page draws of the island in a frame and what it 
 src/plant.rs           grows the models of the plants and works out how their limbs bend
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
-src/audio.rs           sound effects
 src/music.rs           writes and plays the music, and how tense it is
 src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes
@@ -458,7 +459,7 @@ src/effects.js         state of glass, hit flash, steam and vaporization
 src/bolt.js            looks of a shot: bolt size, recoil and spread
 src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display
-src/audio.js           Web Audio playback
+src/audio.js           when the charge, the lift, the breathing and the music play
 src/shaders/           shaders of the gun, bolts and island
 src/shaders/slots/     what the game adds to the core's shaders, a file for each #slot in them
 tools/                 the build and the commands above

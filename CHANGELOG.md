@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.2-alpha
+
+- The synth and the playback of its cues lie in `src/core/`, so another game can bring its own sounds (#359, stage 3). What is left in `src/audio.js` is when the game's sounds play.
+- Every sound has the same samples and plays as before. The page grows by 26 bytes to 96,310, and the core page, which is silent, stays at 32,314.
+
 ## 0.67.1-alpha
 
 - The shaders of the level, its lamps' shadows and the post passes lie in `src/core/shaders/` (#359). What the game adds, such as daylight, reflections, the ripple of a broken shield and the weapon's contact shade, comes in through named slots from `src/shaders/slots/`.

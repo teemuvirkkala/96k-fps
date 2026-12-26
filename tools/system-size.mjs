@@ -18,14 +18,14 @@ const systems = [
   ['Textures', 6, 10, {'Material generator': 'core', 'Texture encoder': 'core', 'Progressive textures': 'core'}],
   ['Meshes', 8, 12, {'Geometry and recipes': 'core', 'Weapon meshes': 'module', 'Plant models': 'module'}],
   ['Shaders', 5, 8, {'Room, shadow and post': 'core', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
-  ['Audio', 5, 8, {'Playback': 'mixed', 'Synth and cues': 'core', 'Music': 'module'}],
+  ['Audio', 5, 8, {'Playback': 'core', 'Synth and cues': 'core', 'Music': 'module', 'When sounds play': 'game'}],
   ['Game', 10, 15, {'Input and menus': 'game', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
     'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
   ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'audio.js': 'Playback',
+  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
   'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
@@ -74,7 +74,7 @@ const functions = [
   [/game9materials|material_(program|end)|^(generate_layer|texture_size)$/, 'Material generator'],
   [/game11weapon_mesh|^weapon_generate$/, 'Weapon meshes'],
   [/game5music|^music(_len)?$/, 'Music'],
-  [/game5audio|^synth$|^cue_/, 'Synth and cues'],
+  [/game5synth|^synth$|^cue_/, 'Synth and cues'],
   // mesh.rs builds the enemies' sculpted models.
   [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
   [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],

@@ -44,6 +44,7 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('game5plantNtB2_6Models4tube'), 'Plant models');
   assert.equal(functionLabel('game6islandNtB2_6Island4grow'), 'Island');
   assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_4game6encode6blocks'), 'Texture encoder');
+  assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_4game5synth7samples'), 'Synth and cues');
   assert.equal(functionLabel('_RNvCsgeXg5kaBmzg_4game10advance_to'), 'Start, tick and frame');
   // The core's own tick, and the core's state in the names of other modules.
   assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Simulation and shared code');
