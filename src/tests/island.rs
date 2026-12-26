@@ -193,7 +193,7 @@ fn ferns_and_herbs_grow_where_the_seed_says() {
     for ([x, y], rows) in places.into_iter().zip(&first) {
         for p in rows {
             let (px, py, kind) = (p[0] - EXIT[0], -p[2] - EXIT[1], (p[3] / PLANT_KIND) as usize);
-            assert!(ab(px - x) < 22. && ab(py - y) < 22. && (FLOOR..FLOOR + 2).contains(&kind), "{p:?}");
+            assert!(ab(px - x) < 25. && ab(py - y) < 25. && (FLOOR..FLOOR + 2).contains(&kind), "{p:?}");
             assert!(ab(px) >= 4.99 || ab(py) >= 2.99, "in the way out of the door: {p:?}");
             let (z, gx, gy) = s.island.sample(px, py);
             assert!(z > ISLAND_SEA + 3.9 && gx * gx + gy * gy < 0.82 && ab(z - 0.06 - p[1]) < 0.02, "{p:?}");

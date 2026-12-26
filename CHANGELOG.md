@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.7-alpha
+
+- Plants on the island no longer pop in as you walk. Ferns and herbs grow out of the ground from 21 m to 16 m away, where a line of them used to appear at full size every 1.5 m. Trees far off shrink away or grow one by one, by their own distance, where a whole row of blocks used to change every 80 m, which reshaped the mountain's ridge.
+- Trees thin out up to 80 m closer than before, and no more of them are drawn. No phone has measured it.
+- The page grows by 126 bytes to 96,447. The core page does not change.
+
 ## 0.67.6-alpha
 
 - A third page, [the minimal page](docs/spec/concept.md#the-minimal-page), draws one solid in perspective with the game's own geometry and WebGL code (#361, stage 2). `npm run build:minimal` builds it, and it takes 3,325 bytes with its loader.

@@ -28,7 +28,9 @@ const CENTRE: f32 = -820.;
 /// Metres between the places where ferns and herbs can grow, and how many places
 /// along a side lie around the eye.
 const GAP: f32 = 1.5;
-const SPREAD: i32 = 26;
+const SPREAD: i32 = 30;
+/// Metres around the eye in which `sow` leaves none out.
+pub(super) const SOWN: f32 = (SPREAD / 2 - 1) as f32 * GAP;
 /// Steps of `grow` per tick. A step is a row of the grid or a block of plants.
 const PACE: usize = 5;
 
