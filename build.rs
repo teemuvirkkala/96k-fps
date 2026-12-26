@@ -65,14 +65,14 @@ fn level(out: &std::path::Path) {
         "mesh",
         "mesh_source",
         "music_source",
-        "modules/level/scatter",
-        "modules/level/structure",
+        "modules/environment/scatter",
+        "modules/environment/structure",
         "entity",
-        "modules/level/lights",
-        "modules/level/light_pack",
-        "modules/level/part_pack",
+        "modules/lighting/lights",
+        "modules/lighting/light_pack",
+        "modules/environment/part_pack",
         "lamps",
-        "modules/level/limits",
+        "modules/collision/limits",
         "validate",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
@@ -129,7 +129,7 @@ fn level(out: &std::path::Path) {
     }
     // Compile every map of the page's folder (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
-    // src/modules/level/structure.rs, so a map that overflows the runtime's buffers fails
+    // src/modules/environment/structure.rs, so a map that overflows the runtime's buffers fails
     // here (#151). Errors name the source file and field. The records are not
     // part of the page until a map selects them. Themes (#154) add details,
     // lights and their coverage, written as <id>.decor.
@@ -239,11 +239,11 @@ fn level(out: &std::path::Path) {
     constants.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("level.rs"), constants).unwrap();
     if core {
-        layout(&["level module"], out, |text| text);
+        layout(&["materials module", "lighting module", "level module"], out, |text| text);
     } else {
         std::fs::write(out.join("rooms.rs"), source).unwrap();
         // PART_VERTICES starts at 0. Only enemies have moving parts so far.
-        layout(&["level module", "audio module", "game"], out, |text| text.replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};")));
+        layout(&["materials module", "lighting module", "level module", "audio module", "game"], out, |text| text.replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};")));
     }
     std::fs::write(out.join("end"), end.to_string()).unwrap();
 }

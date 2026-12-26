@@ -28,6 +28,7 @@ import {glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
+import {withNeeds} from './modules.mjs';
 import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -41,15 +42,15 @@ const diagnostics = process.argv.includes('--diagnostics');
 // their place in the page: the game's packs smaller than vertex shaders first or pairs.
 const pages = {
   game: {
-    label: 'index.html', title: '', modules: ['level', 'audio'], folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
+    label: 'index.html', title: '', modules: ['level', 'shadows', 'post', 'input', 'audio'], folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
     shaders: {
-      IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
+      IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag',
       GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
     },
   },
   core: {
-    label: 'core page', title: ' core', modules: ['level'], folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
-    shaders: {FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
+    label: 'core page', title: ' core', modules: ['level', 'shadows', 'post', 'input'], folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
+    shaders: {FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
   },
   minimal: {
     label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
@@ -62,6 +63,8 @@ if (chosen.length > 1) {
   process.exit(1);
 }
 const core = chosen[0] == 'core', minimal = chosen[0] == 'minimal', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
+// With the modules that those need.
+const modules = withNeeds(page.modules);
 if (!game && diagnostics) {
   console.error(`The ${page.label} has no diagnostics build`);
   process.exit(1);
@@ -107,7 +110,7 @@ for (const [file, data] of Object.entries(weaponFiles)) {
   if (!readFileSync(out_dir + '/' + file).equals(Buffer.from(data)))
     throw new Error('Stale weapon output ' + file);
 }
-const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...page.modules, ...game ? ['game'] : []]);
+const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...modules, ...game ? ['game'] : []]);
 // Reads the constants that build.rs wrote to a file of OUT_DIR.
 const constantsIn = (text) => (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(text)[1]);
 // What the shaders and the JS of the level module take from the level that the build made,
@@ -129,7 +132,7 @@ function levelConstants() {
   const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), probeStep = constant('PROBE_STEP');
   const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
   const shaderConstants = {
-    // The uniform buffer of src/modules/level/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
+    // The uniform buffer of src/modules/lighting/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
     LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
     LAMP_WORDS: String(Math.ceil(lamps / 32)),
     FILL_LEVEL: fillLevel, FILL_SIZE: vec(fillSize), FILL_AT: vec(constant('FILL_AT').map((v) => v / 100)),
@@ -176,7 +179,7 @@ function gameConstants() {
     PART_ROWS: String(constant('ENEMY_PARTS')),
   }};
 }
-const taken = [...page.modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
+const taken = [...modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
 const [shaderConstants, defines] = ['shaderConstants', 'defines'].map((kind) => Object.assign({}, ...taken.map((from) => from[kind])));
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
@@ -190,7 +193,7 @@ const exported = exportNames(readableWasm);
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = fillShader(f, layout, shaderConstants, !game)
+  const lines = fillShader(f, layout, shaderConstants, !game, modules)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')

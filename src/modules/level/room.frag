@@ -25,7 +25,7 @@ uniform vec4 T; // first impacts in slab coordinates
 uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
 out vec4 o;
-#include light.glsl
+#include ../lighting/light.glsl
 
 // Metal finish for the dark steel and the pipes, worked out per pixel so that
 // it stays sharp at every map size.

@@ -5,20 +5,44 @@
 // that says so (ADR-0111). test/boundary.test.mjs compiles src/core/ with its own alone.
 
 // What a page asks `ptr` for: its vertices, and what it writes for each frame, the camera's
-// view-projection first.
+// view-projection first, then the eye and the time.
 pub const PTR_VERTICES: usize = 2;
 pub const PTR_FRAME: usize = 3;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
+pub const FRAME_EYE_START: usize = 16;
+pub const FRAME_EYE_LEN: usize = 4;
 pub const VERTEX_STRIDE: usize = 9;
 // The camera's focal length over half the screen's short edge.
 pub const FOCAL: f32 = 1.43;
 
+// The materials module's.
+pub const PTR_ALBEDO: usize = 0;
+pub const PTR_NORMALS: usize = 1;
+pub const PTR_DETAIL: usize = 5;
+pub const PTR_HEIGHT: usize = 7;
+pub const PTR_BLOCKS: usize = 10;
+
+// The lighting module's.
+pub const PTR_PROBES: usize = 4;
+pub const PTR_CONTACT: usize = 6;
+pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/lighting/lamps.glsl
+pub const PTR_FILL: usize = 9;
+pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
+pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/lighting/lighting.rs)
+
+// Bounce light: probes along each axis. The build places them (rooms.rs).
+pub const PROBE_X: usize = 9;
+pub const PROBE_Y: usize = 6;
+pub const PROBE_Z: usize = 13;
+
+// Contact map in texels of 5 cm.
+pub const CONTACT_W: usize = 256;
+pub const CONTACT_H: usize = 512;
+
 // The level module's.
 // Memory layout. The slots of a frame and the pointers left out here are the core's or the game's.
 pub const FRAME_LEN: usize = 50;
-pub const FRAME_EYE_START: usize = 16;
-pub const FRAME_EYE_LEN: usize = 4;
 pub const FRAME_ROW_STRIDE: usize = 4;
 pub const DOOR_HEIGHT: usize = 20;
 pub const WORLD_CHANGES: usize = 25;
@@ -31,27 +55,7 @@ pub const CONTACT_CHANGED: usize = 8;
 pub const RESTARTED: usize = 16; // the level started again, all of the above included
 pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
 pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
-pub const PTR_ALBEDO: usize = 0;
-pub const PTR_NORMALS: usize = 1;
-pub const PTR_PROBES: usize = 4;
-pub const PTR_DETAIL: usize = 5;
-pub const PTR_CONTACT: usize = 6;
-pub const PTR_HEIGHT: usize = 7;
-pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/level/shaders/lamps.glsl
-pub const PTR_FILL: usize = 9;
-pub const PTR_BLOCKS: usize = 10;
-pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
-pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/level/lighting.rs)
 pub const MAX_VERTICES: usize = 36864;
-
-// Bounce light: probes along each axis. The build places them (rooms.rs).
-pub const PROBE_X: usize = 9;
-pub const PROBE_Y: usize = 6;
-pub const PROBE_Z: usize = 13;
-
-// Contact map in texels of 5 cm.
-pub const CONTACT_W: usize = 256;
-pub const CONTACT_H: usize = 512;
 
 // The audio module's.
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second

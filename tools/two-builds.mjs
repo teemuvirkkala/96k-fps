@@ -165,7 +165,7 @@ export function readDebug(text) {
 export const round = v => Math.round(v * 100) / 100 + 0;
 const cm = metres => metres.map(v => round(v * 100));
 
-// Lights as src/modules/level/light_pack.rs packs them, or nothing for another version.
+// Lights as src/modules/lighting/light_pack.rs packs them, or nothing for another version.
 function readLights(data) {
   const [version, hosts, count, breakable, colours, boxes, floors, doorways] = data;
   if (version !== 1) return;
@@ -210,7 +210,7 @@ function readLevel(dir, collision) {
     wasm.init();
     const rows = (supports, width) => Array.from({length: wasm.collision_count(supports)}, (_, i) =>
       new Float32Array(wasm.memory.buffer, wasm.collision_at(supports) + 4 * width * i, width).slice());
-    // src/modules/level/movement.rs: the low corner and the high one.
+    // src/modules/movement/movement.rs: the low corner and the high one.
     items.solids = rows(0, 6).map(v => ({name: 'solid', at: cm([(v[0] + v[3]) / 2, (v[1] + v[4]) / 2, v[2]]), fields: {size: cm([0, 1, 2].map(k => v[k + 3] - v[k]))}}));
     // Low x and y, high x and y, the heights at both ends and the axis they run along.
     items.supports = rows(1, 7).map(v => ({name: 'support', at: cm([(v[0] + v[2]) / 2, (v[1] + v[3]) / 2, Math.min(v[4], v[5])]),
@@ -251,7 +251,7 @@ function readLevel(dir, collision) {
           const point = Math.floor(i / 12), x = point % px, z = Math.floor(point / px) % pz, y = Math.floor(point / px / pz);
           return probes[4 * (3 * px * (py * z + y) + px * Math.floor(i % 12 / 4) + x) + i % 4];
         })},
-      // The fourth value is only the order in which src/modules/level/lighting.rs filled them.
+      // The fourth value is only the order in which src/modules/lighting/lighting.rs filled them.
       'bounce light in the other rooms': fill && {size: [cols, rows, levels.length],
         axes: [axis(cols, fill[0] / 100, 1.5), axis(rows, fill[1] / 100, 1.5), levels.map(z => round(100 * z + 120))],
         values: memory(Float32Array, 'PTR_FILL', cols * rows * levels.length * 4).filter((_, i) => i % 4 < 3)},

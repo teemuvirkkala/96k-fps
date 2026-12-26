@@ -1,12 +1,10 @@
 //! Baked bounce light, the lamps of each room, and what a lamp's shadow map holds.
 use super::layout::{LAYER_SPAN, PROBE_X, PROBE_Y, PROBE_Z, VERTEX_STRIDE};
-use super::level::*;
+use super::geometry::to_render;
 use super::light_pack;
 use super::lights::{self, Light};
-use super::materials::NMAT;
+use super::map::*;
 use super::math::{cs, mn, mx, sat, sn, sqr, Vec3};
-use super::movement::to_render;
-use super::state::Core;
 
 // ---------------------------------------------------------------- bounce light
 //
@@ -28,7 +26,7 @@ pub(super) type Grid = [[[[f32; 4]; 3 * GX]; GY]; GZ];
 const ORG: Vec3 = PROBE_AT;
 const STP: Vec3 = PROBE_STEP;
 
-// Every light of the level in play (src/modules/level/light_pack.rs): the corridor's four
+// Every light of the level in play (src/modules/lighting/light_pack.rs): the corridor's four
 // panels, the bay's, then the map's, breakable ones first.
 pub(super) type Level = light_pack::Level<MAX_HOSTS, MAX_LIGHTS, CLIP_BOXES>;
 
@@ -153,7 +151,7 @@ impl Lighting {
     }
 
     /// The bounce light of a new game, from materials of these mean colours.
-    pub(super) fn bake(&mut self, mean: &[[f32; 6]; NMAT]) {
+    pub(super) fn bake<const M: usize>(&mut self, mean: &[[f32; 6]; M]) {
         for b in 0..3 {
             self.prev.copy_from_slice(&self.parts);
             self.gather(b != 0, mean);
@@ -162,7 +160,7 @@ impl Lighting {
         bake_fill(&mut self.fill, &self.level);
     }
 
-    fn gather(&mut self, bounce: bool, mean: &[[f32; 6]; NMAT]) {
+    fn gather<const M: usize>(&mut self, bounce: bool, mean: &[[f32; 6]; M]) {
         for iz in 0..GZ {
             for iy in 0..GY {
                 for ix in 0..GX {
@@ -259,12 +257,12 @@ impl Lighting {
 // ---------------------------------------------------------------- lamps per room
 //
 // Every surface is lit by the lamps that shine in its room (ADR-0106), however
-// many rooms are in view. src/modules/level/light_pack.rs works out the list of each host, a
+// many rooms are in view. src/modules/lighting/light_pack.rs works out the list of each host, a
 // room or connector, when it unpacks the level. A vertex says which hosts its
 // triangle faces, and room.vert looks up their lists.
 //
 // A triangle's material number is its layer, below LAYER_SPAN, plus that times
-// the two hosts: the lower one, and MAX_HOSTS of src/modules/level/lights.rs times the other.
+// the two hosts: the lower one, and MAX_HOSTS of src/modules/lighting/lights.rs times the other.
 // They are the same host unless the triangle lies in a doorway.
 
 /// The material layer of a vertex.
@@ -294,49 +292,10 @@ pub(super) fn host(hosts: &[lights::Host], [x, y, z]: Vec3) -> usize {
     best.1
 }
 
-impl Core {
-    /// Note in every triangle of the level which hosts it faces: those a little in
-    /// front of its corners, seen from just inside them, and of its sides' middles.
-    pub(super) fn assign_hosts(&mut self) {
-        let hosts = self.lighting.level.hosts();
-        for t in self.mesh.verts[..self.mesh.nv].chunks_exact_mut(3) {
-            let sum = [0, 1, 2].map(|k| t[0][k] + t[1][k] + t[2][k]);
-            let (mut low, mut high) = (lights::MAX_HOSTS, 0);
-            // The far corner's weight, against the sum of all three.
-            for w in [0.94, -0.47] {
-                for v in t.iter() {
-                    let h = host(hosts, [0, 1, 2].map(|k| v[k] * w + sum[k] * (1. - w) / 3. + v[k + 3] * 0.05));
-                    low = low.min(h);
-                    high = high.max(h);
-                }
-            }
-            for v in t {
-                v[8] += (LAYER_SPAN * (low + lights::MAX_HOSTS * high)) as f32;
-            }
-        }
-    }
-
-    /// The lamps that shine in a room which the triangles from vertex `from` to
-    /// `to` face, a bit for each.
-    pub(super) fn shining(&self, (from, to): (usize, usize)) -> u64 {
-        let mut lamps = 0;
-        for v in &self.mesh.verts[from..to] {
-            let [a, b] = faced(v);
-            lamps |= self.lighting.level.buffer.lists[a][0] | self.lighting.level.buffer.lists[b][0];
-        }
-        lamps
-    }
-
-    /// Those triangles moved or go: draw these lamps' shadow maps again.
-    pub(super) fn unshadow(&mut self, triangles: (usize, usize)) {
-        self.lighting.stale |= self.shining(triangles);
-    }
-}
-
 // ---------------------------------------------------------------- terminal bounce
 //
 // Past the bay, bounce light comes from the map's own lamps: the probes of
-// src/modules/level/lights.rs, one plane per floor level over the terminal's footprint.
+// src/modules/lighting/lights.rs, one plane per floor level over the terminal's footprint.
 // Between floors light.glsl blends the two planes over the last metre below
 // the upper one, so a plane also holds values where it has no host.
 pub(super) type Fill = [[[[f32; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()];

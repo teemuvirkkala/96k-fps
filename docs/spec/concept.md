@@ -269,7 +269,7 @@ and through the browser input handlers, and compares the results at matching tim
 Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
 solids and sloped support surfaces with a step limit, headroom checks and falling
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
-`src/modules/level/movement.rs` holds the one conversion between the two.
+`src/modules/movement/movement.rs` holds the one conversion between the two.
 
 Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
 An enemy's line of sight tests the solids and supports instead
@@ -312,11 +312,11 @@ movement and shots.
 
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
-`src/modules/level/structure.rs` turns each record into render boxes, solids, walkable
+`src/modules/environment/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
 budgets with it. The page stores the records as a stream of short numbers, each place
 as the step from the one before, and Wasm unpacks them one at a time
-(`src/modules/level/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
+(`src/modules/environment/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
 rooms, from the starting corridor to the first bay, and the freight terminal
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
 grid and contact map lie, so neither Rust nor GLSL holds a room's place
@@ -451,7 +451,7 @@ room's detail map ([ADR-0110](../adr/0110-worn-weapons.md)). Seams, grip pattern
 and cable braid remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
-the room's own pass with the [lighting](../../src/modules/level/shaders/light.glsl) the room
+the room's own pass with the [lighting](../../src/modules/lighting/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
 its depth first, so that only what shows is shaded
@@ -593,7 +593,7 @@ pipes and light strips. Realism comes from shapes that are not boxes, from
 materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 - **Sweeps:** a cross-section swept along z gives the vaulted corridor, its ribs and the pipes
-  (`sweep()` in `src/modules/level/shapes.rs`). Textures run a whole number of tiles across each strip of the
+  (`sweep()` in `src/modules/environment/shapes.rs`). Textures run a whole number of tiles across each strip of the
   cross-section, so panel seams meet the edges.
 - **Sci-fi materials:** deck plates with a tread, wall panels with vents, riveted dark metal,
   pipes, cargo containers and light strips (hazard stripes on the deck edges and door frames
@@ -781,7 +781,7 @@ The Black Smoker finish pairs gunmetal with copper trim. Amber connects the
 reticle, ammo count, touch controls and standard bolts. Red-orange marks
 High Power and cooling.
 
-The bake carries each fixture's colour: `direct()` in `src/modules/level/lighting.rs` adds every lamp's steady
+The bake carries each fixture's colour: `direct()` in `src/modules/lighting/lighting.rs` adds every lamp's steady
 output (`steady()`) times its palette entry per channel, and both bounce passes propagate the
 three channels. The panels are not part of the corridor shell the bake's rays hit, so their
 glow is tinted only once, in `room.frag`; the light strips' mint emission enters the bake

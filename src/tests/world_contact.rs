@@ -1,22 +1,23 @@
 // The contact map is baked again only around the footprints that change (ADR-0068).
 use super::*;
+use crate::contact::{CH, CW};
 
 // Rebuild with a cleared alpha, which every baked texel sets, and return
 // how many were baked. The flag must agree.
 fn baked(s: &mut State) -> usize {
-    s.core.collision.contact.iter_mut().for_each(|t| t[3] = 0);
+    s.core.contact.texels.iter_mut().for_each(|t| t[3] = 0);
     let changes = s.rebuild();
-    let n = s.core.collision.contact.iter_mut().filter(|t| t[3] != 0).count();
-    s.core.collision.contact.iter_mut().for_each(|t| t[3] = 255);
+    let n = s.core.contact.texels.iter_mut().filter(|t| t[3] != 0).count();
+    s.core.contact.texels.iter_mut().for_each(|t| t[3] = 255);
     assert_eq!(changes, if n > 0 { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT });
     n
 }
 
 // The map must equal a bake of all its texels.
 fn check(s: &mut State, what: &str) {
-    let partial = s.core.collision.contact.to_vec();
-    assert!(s.core.collision.bake_contact(&[]));
-    assert!(partial == s.core.collision.contact, "{what}: differs from a full bake");
+    let partial = s.core.contact.texels.to_vec();
+    assert!(s.core.contact.bake(&[]));
+    assert!(partial == s.core.contact.texels, "{what}: differs from a full bake");
 }
 
 // The entity and all that stands on it.
@@ -63,13 +64,13 @@ fn a_partial_bake_equals_a_full_one() {
 fn footprints_compare_as_a_set() {
     let mut s = State::fresh();
     s.rebuild();
-    let mut old = s.core.collision.feet[..s.core.collision.nfeet].to_vec();
+    let mut old = s.core.contact.feet[..s.core.contact.nfeet].to_vec();
     old.reverse();
-    assert!(!s.core.collision.bake_contact(&old), "order does not matter");
+    assert!(!s.core.contact.bake(&old), "order does not matter");
     // One beside the map changes nothing in it.
     for f in [[9., 0., 0., 10., 1., 1.], [-10., 0., 0., -9., 1., 1.], [0., 0., -30., 1., 1., -29.], [0., 0., 29., 1., 1., 30.]] {
         old.push(f);
-        assert!(!s.core.collision.bake_contact(&old), "{f:?}");
+        assert!(!s.core.contact.bake(&old), "{f:?}");
         old.pop();
     }
 }

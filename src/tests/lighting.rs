@@ -229,7 +229,7 @@ fn the_gun_lists_the_lamps_that_light_it() {
         let steps = |k: usize| ((v[k + 3] - v[k]) * 5.) as usize + 1;
         for n in 0..steps(0) * steps(1) {
             let p = [v[0] + (n / steps(1)) as f32 * 0.2, v[1] + (n % steps(1)) as f32 * 0.2, 0.];
-            let (floor, ceiling) = movement::probe(&c.solid[..c.nsolid], &c.support[..c.nsupport], p, v[5] - BODY_HEIGHT);
+            let (floor, ceiling) = collision::probe(&c.solid[..c.nsolid], &c.support[..c.nsupport], p, v[5] - BODY_HEIGHT);
             let from = [p[0], p[1], floor + EYE_HEIGHT];
             let eye = to_render(from);
             // Over nothing to stand on, the floor is far below.

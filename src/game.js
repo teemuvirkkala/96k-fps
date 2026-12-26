@@ -3,9 +3,11 @@
 // next to each other, within deflate's 32 KiB window.
 import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
-import {compression, savedSide} from './modules/level/refine.js';
+import {compression, savedSide} from './modules/materials/refine.js';
 import {startPrograms} from './programs.js';
+import {createPost} from './modules/post/post.js';
 import {createRenderer} from './modules/level/renderer.js';
+import {createShadows} from './modules/shadows/shadows.js';
 import {NAMES, SAMPLERS, createPasses} from './passes.js';
 import {createOverlay} from './overlay.js';
 import {checkPrograms, fitCanvas, openGl} from './core/render.js';
@@ -53,7 +55,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   checkPrograms(gl, programs);
   stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, stage, NAMES, SAMPLERS), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, stage, createShadows, createPost, NAMES, SAMPLERS), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 

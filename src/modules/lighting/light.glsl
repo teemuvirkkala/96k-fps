@@ -8,12 +8,15 @@
 // Positions, distances to a lamp and texture coordinates need 32. Desktops
 // ignore mediump: npm run test:precision shows what a wrong one breaks.
 //
-// A #slot is a place where a game adds code of its own (tools/glsl.mjs).
+// A #slot is a place where a game adds code of its own, and the lines from #module to #end
+// are for a page that takes that module (tools/glsl.mjs).
 #include tone.glsl
 #include lamps.glsl
-precision highp sampler2DArrayShadow;
 precision mediump sampler3D;
+#module shadows
+precision highp sampler2DArrayShadow;
 uniform sampler2DArrayShadow S;  // depth from each lamp that casts shadows (shadow.vert)
+#end
 uniform sampler3D I;       // bounce light: PROBE_X x PROBE_Y x PROBE_Z probes, red, green and blue side by side along x
 uniform sampler3D probes;  // the terminal's bounce light: columns, rows and floor levels (lighting.rs)
 flat in highp uvec2 list;  // the lamps that shine here, a bit for each (lamps.glsl)
@@ -91,6 +94,7 @@ mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
     }
     f *= inside;
     if (f <= 0.) continue;
+#module shadows
     // Shadow: project like shadow.vert and compare depths. Four bilinear
     // comparisons 1.5 texels apart soften the edge. A point too high for the
     // map's angle is as far out as one lower down on its edge: test that one.
@@ -101,6 +105,7 @@ mediump vec3 panels(vec3 P, vec3 n, vec3 v) {
         sh += texture(S, vec4(-l.xz / q / 8. + .5 + (vec2(j & 1, j / 2) - .5) * .003, L[i + 4].y, 1. - .1 / q));
       f *= sh * .25;
     }
+#end
     // The panel is a 1.2 x 0.6 m diffuser, not a point. Highlight towards the
     // point on it nearest the reflected ray (Karis's representative point);
     // rays that miss its plane take the nearest edge, so nothing pops.

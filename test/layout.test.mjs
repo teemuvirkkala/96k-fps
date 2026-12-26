@@ -89,9 +89,12 @@ test('layout parser rejects duplicate, malformed, missing, and unknown definitio
 });
 
 test('a page reads the values of its own layers and no others', () => {
-  const [core, level] = source.split(/^\/\/ The .+'s\.\n/m), names = (...page) => Object.keys(readLayout(...page));
+  const [core, materials, lighting, level] = source.split(/^\/\/ The .+'s\.\n/m), names = (...page) => Object.keys(readLayout(...page));
   assert.ok(names(core, ['core']).includes('FOCAL') && !names(core, ['core']).includes('MAX_VERTICES'));
   assert.deepEqual(names(core + level, ['core', 'level']), [...names(core, ['core']), ...names(level, ['level'])]);
+  // Movement has no shared values.
+  assert.deepEqual(names(core + materials + lighting, ['core', 'movement', 'materials', 'lighting']).length,
+      [['core', core], ['materials', materials], ['lighting', lighting]].reduce((n, [owner, text]) => n + names(text, [owner]).length, 0));
   assert.throws(() => readLayout(core, ['core', 'level']), /Missing.*MAX_VERTICES/);
   assert.throws(() => readLayout(core + level, ['core']), /Unknown layout definition: FRAME_LEN/);
   assert.throws(() => readLayout(core + level), /Missing.*CUE_RATE/);

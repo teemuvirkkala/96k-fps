@@ -1,5 +1,5 @@
 //! The core page's Wasm module (CORE=1, #339): one room to walk around, made of
-//! src/core/ and src/modules/level/ alone. src/lib.rs is the game's. As there, the instance is
+//! src/core/ and modules of src/modules/ alone. src/lib.rs is the game's. As there, the instance is
 //! single-threaded and has no imports, so no call can re-enter an export.
 #![no_std]
 #![allow(non_snake_case)]
@@ -13,13 +13,15 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 
 #[path = "core/camera.rs"]
 mod camera;
-#[path = "modules/level/clock.rs"]
+#[path = "modules/movement/clock.rs"]
 mod clock;
-#[path = "modules/level/collision.rs"]
+#[path = "modules/collision/collision.rs"]
 mod collision;
-#[path = "modules/level/door.rs"]
+#[path = "modules/lighting/contact.rs"]
+mod contact;
+#[path = "modules/animation/door.rs"]
 mod door;
-#[path = "modules/level/encode.rs"]
+#[path = "modules/materials/encode.rs"]
 mod encode;
 #[path = "core/geometry.rs"]
 mod geometry;
@@ -27,35 +29,40 @@ mod geometry;
 mod layout;
 #[path = "modules/level/level.rs"]
 mod level;
-#[path = "modules/level/light_pack.rs"]
+#[path = "modules/lighting/light_pack.rs"]
 mod light_pack;
-#[path = "modules/level/lighting.rs"]
+#[path = "modules/lighting/lighting.rs"]
 mod lighting;
-#[path = "modules/level/lights.rs"]
+#[path = "modules/lighting/lights.rs"]
 mod lights;
-#[path = "modules/level/materials.rs"]
+#[path = "modules/materials/materials.rs"]
 mod materials;
+#[path = "modules/environment/map.rs"]
+mod map;
 #[path = "core/math.rs"]
 mod math;
-#[path = "modules/level/movement.rs"]
+#[path = "modules/movement/movement.rs"]
 mod movement;
-#[path = "modules/level/part_pack.rs"]
+#[path = "modules/environment/part_pack.rs"]
 mod part_pack;
 #[path = "modules/level/ray.rs"]
 mod ray;
-#[path = "modules/level/scatter.rs"]
+#[path = "modules/environment/scatter.rs"]
 mod scatter;
-#[path = "modules/level/shapes.rs"]
+#[path = "modules/environment/shapes.rs"]
 mod shapes;
-#[path = "modules/level/simd.rs"]
+#[path = "modules/materials/simd.rs"]
 mod simd;
 #[path = "modules/level/state.rs"]
 mod state;
-#[path = "modules/level/structure.rs"]
+#[path = "modules/level/store.rs"]
+mod store;
+#[path = "modules/environment/structure.rs"]
 mod structure;
 
-use movement::EYE_HEIGHT;
-use state::{Core, WALK};
+use collision::EYE_HEIGHT;
+use movement::WALK;
+use state::Core;
 
 static mut STATE: Core = Core::NEW;
 

@@ -12,7 +12,7 @@ use std::fmt::Write;
 
 #[allow(dead_code)]
 mod limits {
-    include!("modules/level/limits.rs");
+    include!("modules/collision/limits.rs");
 }
 
 /// Wall, floor and ceiling thickness kept between unrelated volumes, such as
@@ -401,7 +401,7 @@ impl Connector {
 }
 
 /// What the lowered parts generate, counted by the expansion that builds
-/// them (src/modules/level/structure.rs), checked against the capacity the map is
+/// them (src/modules/environment/structure.rs), checked against the capacity the map is
 /// compiled for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Budget {
@@ -968,7 +968,7 @@ impl Graph {
         Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices }
     }
 
-    /// Lower the resolved graph to structural records (src/modules/level/structure.rs).
+    /// Lower the resolved graph to structural records (src/modules/environment/structure.rs).
     /// Each room has a solid deck and ceiling slab, a lamp and four walls
     /// outside its clear volume, cut by its connected openings; sealed ones
     /// stay wall. A vault has its shell in place of the ceiling and the two

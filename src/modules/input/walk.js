@@ -1,11 +1,11 @@
 // Movement, look, touch and pause, for any page. The page calls press(), begin(),
-// move() and end() from its key and pointer handlers, around controls of its own,
-// and may say:
+// move() and end() from its key and pointer handlers, around controls of its own. e has
+// look, walk, pause and resume, as the exports of its Wasm. bindings has the bit of e.walk's
+// first argument for each key code. The page may also say:
 //   stops      whether something else, such as a menu, pauses the game too
 //   onrelease  lets go of the page's own controls, after these
 //   onclock    hears that the clock stopped or went on
-export function createWalk(c, e, stops = () => false, onrelease = () => {}, onclock = () => {}) {
-  const bindings = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
+export function createWalk(c, e, bindings, stops = () => false, onrelease = () => {}, onclock = () => {}) {
   // The movement keys that are down. steered is what Rust last heard from steer(),
   // and stopped whether its clock is.
   const keys = new Set();
@@ -101,4 +101,17 @@ export function createWalk(c, e, stops = () => false, onrelease = () => {}, oncl
   c.oncontextmenu = (ev) => ev.preventDefault();
   walk.sync();
   return walk;
+}
+
+// The handlers of a page with no other controls than these.
+export function walkOnly(c, walk) {
+  window.onkeydown = walk.press;
+  c.onpointerdown = (ev) => {
+    walk.back();
+    if (ev.pointerType != 'mouse') walk.begin(ev, c);
+    else if (!document.pointerLockElement) c.requestPointerLock();
+  };
+  c.onpointermove = walk.move;
+  c.onpointerup = c.onpointercancel = walk.end;
+  return navigator.maxTouchPoints ? 'Drag on the left to walk, on the right to look' : 'WASD to walk, click to look, Esc to let go';
 }

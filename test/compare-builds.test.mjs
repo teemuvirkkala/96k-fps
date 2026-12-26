@@ -61,7 +61,7 @@ test('the tool builds both sides, names every change and leaves the clone as it 
   assert.equal(reordered.split('\n')[0], `changed since ${base}: order of the materials`);
   assert.match(paragraphs(reordered).materials, /^materials: the same 10 as \w+\n {2}another order: wall-panels, deck, dark-metal, pipe, light-panel, cargo-container, station, /);
   // The light that the two throw back is another, but nothing moved.
-  assert.match(paragraphs(reordered).level, /^same: mesh, solids, supports, entities, player start, lights, bounce light in the other rooms and contact map$/m);
+  assert.match(paragraphs(reordered).level, /^same: mesh, solids, supports, entities, player start, lights, bounce light in the other rooms(,| and) contact map( and page size)?$/m);
   assert.match(reordered, /^same: plants, enemies, sounds, music, island and weapons$/m);
   assert.deepEqual(state(), before);
 

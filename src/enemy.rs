@@ -617,7 +617,7 @@ impl State {
                 to[0] = 0. - to[0];
             }
         }
-        self.core.face(out, mat);
+        self.core.mesh.face(out, mat);
     }
 
     /// One tick of the enemies, after the player's.

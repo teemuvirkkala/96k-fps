@@ -69,7 +69,7 @@ test('a change costs what two real builds say, and a walk repeats', async t => {
   const first = ({text}) => text.split('\n')[0], budget = limit.toLocaleString('en-US');
   assert.ok(size > limit, `${page}, ${size}`);
   assert.equal(first(palm), line(size, `${size - limit} over the budget of ${budget}: it does not build`));
-  assert.match(first(both), new RegExp(`^page: ${page.toLocaleString('en-US')} → [\\d,]+ bytes \\([+-]\\d+\\), \\d+ left of ${budget}$`));
+  assert.match(first(both), new RegExp(`^page: ${page.toLocaleString('en-US')} → [\\d,]+ bytes \\((0|[+-]\\d+)\\), \\d+ left of ${budget}$`));
   assert.deepEqual(same.text.split('\n').slice(0, 2), [line(page, `20 left of ${budget}`), 'It is byte for byte the same page.']);
 
   // The page of the build before is not the answer for a refused recipe.

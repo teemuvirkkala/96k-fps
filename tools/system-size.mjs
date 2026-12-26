@@ -4,28 +4,31 @@ import {execFileSync} from 'node:child_process';
 import {SourceMap} from 'node:module';
 import {createInflateRaw} from 'node:zlib';
 import {buildSync} from 'esbuild';
+import {NEEDS} from './modules.mjs';
 import {OPTIMIZE} from './wasm.mjs';
 
 // Order matches docs/spec/concept.md. Each detail belongs to exactly one row.
-// The word is whose the part is (#339, #361): the core's, the level module's, another
-// optional module's or the game's. A mixed part does work of the level module and of the
-// game and counts as the game's until it is split. Only the core page (CORE=1), which has
-// nothing of the game, counts it as the level's.
+// The word is whose the part is (#339, #361, #380): the core's, a module's of src/modules/
+// by its name, the game's, or `module` for what only the game has but is no rule of its play.
+// A mixed part does work of the level module and of the game and counts as the game's until
+// it is split. Only the core page (CORE=1), which has nothing of the game, counts it as the
+// level's.
 const systems = [
   ['Loader', 3, 5, {'HTML and boot': 'core', 'JS glue': 'core', 'Wasm metadata': 'core'}],
-  ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Game passes': 'game', 'Reflections': 'game', 'Simulation': 'level',
-    'Movement controls': 'level', 'Start, tick and frame': 'mixed', 'Init and lighting': 'level', 'Island': 'module', 'Airlock lock': 'game'}],
-  ['Textures', 6, 10, {'Material generator': 'level', 'Texture encoder': 'level', 'Progressive textures': 'level'}],
-  ['Meshes', 8, 12, {'Boxes and quads': 'core', 'Level geometry': 'level', 'Weapon meshes': 'module', 'Plant models': 'module'}],
-  ['Shaders', 5, 8, {'Room, shadow and post': 'level', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
-  ['Audio', 5, 8, {'Playback': 'module', 'Synth and cues': 'module', 'Music': 'module', 'When sounds play': 'game'}],
+  ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Shadow maps': 'shadows', 'Bloom and resolve': 'post',
+    'Game passes': 'game', 'Reflections': 'game', 'Level state': 'level', 'Collision': 'collision', 'Movement': 'movement', 'Doors': 'animation',
+    'Movement controls': 'input', 'Start, tick and frame': 'mixed', 'Init and lighting': 'lighting', 'Island': 'module', 'Airlock lock': 'game'}],
+  ['Textures', 6, 10, {'Material generator': 'materials', 'Texture encoder': 'materials', 'Progressive textures': 'materials'}],
+  ['Meshes', 8, 12, {'Boxes and quads': 'core', 'Building shapes': 'environment', 'Weapon meshes': 'module', 'Plant models': 'module'}],
+  ['Shaders', 5, 8, {'Depth shader': 'core', 'Room shaders': 'level', 'Shadow shader': 'shadows', 'Post shaders': 'post', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
+  ['Audio', 5, 8, {'Playback': 'audio', 'Synth and cues': 'audio', 'Music': 'module', 'When sounds play': 'game'}],
   ['Game', 10, 15, {'Input and menus': 'game', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
     'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
   ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
+  'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'shadows.js': 'Shadow maps', 'post.js': 'Bloom and resolve', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
   'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
@@ -33,7 +36,7 @@ const modules = {
 };
 // target/shaders.js has one shader a line, in the order of shaderNames in build.mjs.
 const shaderLabel = (file) => /^island/.test(file) ? 'Island shaders' : /^(gun|bolt)/.test(file) ? 'Gun and bolts' :
-  /^(room|shadow|post)/.test(file) ? 'Room, shadow and post' : undefined;
+  {depth: 'Depth shader', room: 'Room shaders', shadow: 'Shadow shader', post: 'Post shaders'}[file.split('.')[0]];
 
 function jsLabels(options, jsBytes, shaders) {
   const {outputFiles} = buildSync({...options, sourcemap: 'external', outfile: 'bundle.js'});
@@ -80,15 +83,18 @@ const functions = [
   [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
   [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
   [/^(weapon_|projectile_|aim_)|^(shoot|advance|ray_ptr|hurt|interact|boost_time|broken_lights|light_at)$/, 'Gameplay'],
-  // Before the modules that hold parts of Collision.
-  [/9Collision|game(8movement|3ray|6limits|9collision|4door|5state)/, 'Simulation'],
+  [/game9collision/, 'Collision'],
+  [/game(8movement|5clock)|^(look|walk|pause|resume)$/, 'Movement'],
+  [/game4door/, 'Doors'],
+  [/game(7contact|8lighting|6lights|5lamps|10light_pack)|^init$/, 'Init and lighting'],
+  // Before the modules that hold parts of the level's state.
+  [/9Collision|game(3ray|5state)/, 'Level state'],
   // The core's own shapes, whose list of triangles the page brings.
   [/8geometry9Triangles/, 'Boxes and quads'],
-  [/6shapes|9structure|7scatter|9part_pack/, 'Level geometry'],
-  [/game(5world|5level|6entity)/, 'World construction'],
-  [/^init$|game(8lighting|6lights|5lamps|10light_pack)/, 'Init and lighting'],
+  [/6shapes|9structure|7scatter|9part_pack/, 'Building shapes'],
+  [/game(5world|5level|5store|6entity)/, 'World construction'],
   [/^frame$|game10advance_to|5State(5start|4step|4view)/, 'Start, tick and frame'],
-  [/game(5clock|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation'],
+  [/game(4walk|4look|7tick_ms|4down)|^ptr$/, 'Level state'],
   [/game(4math|4simd|6camera)/, 'Shared code'],
   // Rust's own library, unless it names one of the modules above.
   [/^_R(?!.*game(\d|Nt)).*_4core/, 'Shared code'],
@@ -190,7 +196,7 @@ export async function systemSize({options, compiled, shaders, core, at, jsBytes,
   const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes, shaders), wasmLabels(wasm, named));
   const counts = await attribute(payload, raw, labels);
   counts.set('HTML and boot', html.length - payload.length);
-  const owners = {core: 0, level: 0, module: 0, game: 0}, parts = {};
+  const owners = {core: 0, ...Object.fromEntries(Object.keys(NEEDS).map((name) => [name, 0])), module: 0, game: 0}, parts = {};
   const rows = systems.map(([name, minKiB, maxKiB, whose]) => {
     const details = Object.fromEntries(Object.keys(whose).map(part => [part, counts.get(part) ?? 0]));
     for (const [part, size] of Object.entries(details)) {
@@ -211,6 +217,6 @@ export async function systemSize({options, compiled, shaders, core, at, jsBytes,
   print('Total', html.length);
   print('Remaining', budget - html.length);
   console.log(`\nWhose they are${core ? '' : ' (mixed parts count as game)'}`);
-  for (const [owner, size] of Object.entries(owners)) print('  ' + owner, size);
+  for (const [owner, size] of Object.entries(owners)) if (size) print('  ' + owner, size);
   return {budget, bytes: html.length, remaining: budget - html.length, systems: rows, owners, parts};
 }

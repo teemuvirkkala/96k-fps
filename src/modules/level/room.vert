@@ -1,7 +1,7 @@
 #version 300 es
 // Vertex: position, normal, uv, and the material layer with the rooms the
 // triangle faces (lighting.rs).
-#include lamps.glsl
+#include ../lighting/lamps.glsl
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
 layout(location=2) in vec2 u;

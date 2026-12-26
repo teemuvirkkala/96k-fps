@@ -1,8 +1,8 @@
 import {createAudio} from './audio.js';
-import {createWalk} from './modules/level/walk.js';
+import {createWalk} from './modules/input/walk.js';
 import {weapons} from './weapons.js';
 // The menu, the touch layout and the weapon's controls, around the level module's movement,
-// look, touch and pause (src/modules/level/walk.js).
+// look, touch and pause (src/modules/input/walk.js).
 // The EVENT_* kinds sent to Rust and its ANSWER_* are in src/layout.rs.
 /* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD, EVENT_SCOPE, EVENT_INSPECT, EVENT_AIM */
 /* global ANSWER_CHARGING, ANSWER_CANCELLED, ANSWER_INSUFFICIENT */
@@ -157,7 +157,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     try { await screen.orientation.lock('landscape'); } catch {}
   }
   rotate.onclick = landscape;
-  const input = createWalk(c, e, () => menu.open || !rotate.hidden, letGo, resetStats);
+  const input = createWalk(c, e, {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3}, () => menu.open || !rotate.hidden, letGo, resetStats);
   Object.assign(input, {
     startup: add('p', menu),
     audio, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,

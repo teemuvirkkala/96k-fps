@@ -1,49 +1,10 @@
-//! What stops and carries bodies, and the contact map: how near every spot of the
-//! baked room is to what stands on it.
+//! The contact map: how near every spot of the baked room is to what stands on it.
 use super::layout::{CONTACT_H, CONTACT_W};
-use super::level::{BAKED_ROOM, CONTACT_AT, DOORS};
-use super::materials::Texel;
+use super::map::{BAKED_ROOM, CONTACT_AT};
 use super::math::{mn, mx, sat, sqr};
-use super::movement::{Solid, Support};
 
 pub(super) const CW: usize = CONTACT_W;
 pub(super) const CH: usize = CONTACT_H;
-
-// The hand-written level and the map's parts. rooms.rs checks the total.
-pub(super) const SOLIDS: usize = 320;
-
-pub(super) struct Collision {
-    pub(super) solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/modules/level/movement.rs
-    pub(super) support: [Support; 9],  // walkable floors and slopes, and a game's own ground
-    pub(super) nsupport: usize,
-    pub(super) feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)
-    pub(super) contact: [Texel; CW * CH],
-    pub(super) nsolid: usize,
-    pub(super) nfeet: usize,
-    // Per lift door: its slab at rest, for its solid and reach volumes, and the
-    // index of the slab's solid, SOLIDS while it is destroyed.
-    pub(super) lift: [Solid; DOORS],
-    pub(super) moving: [usize; DOORS],
-}
-
-impl Collision {
-    pub(super) const NEW: Collision = Collision {
-        solid: [[0.; 6]; SOLIDS],
-        support: [[0.; 7]; 9],
-        nsupport: 0,
-        feet: [[0.; 6]; 32],
-        contact: [[0; 4]; CW * CH],
-        nsolid: 0,
-        nfeet: 0,
-        lift: [[0.; 6]; DOORS],
-        moving: [0; DOORS],
-    };
-
-    pub(super) fn foot(&mut self, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32) {
-        self.feet[self.nfeet] = [x, y, z, X, Y, Z];
-        self.nfeet += 1;
-    }
-}
 
 // ---------------------------------------------------------------- contact map
 //
@@ -58,12 +19,25 @@ impl Collision {
 //      samples 5 cm out along the normal, onto the surface they stand on.
 // Signed distances (the union's is the minimum) interpolate through 0 exactly
 // at an edge, so the linear filter adds no halo.
-impl Collision {
+pub(super) struct Contact {
+    pub(super) feet: [[f32; 6]; 32], // contact footprints (low xyz, high xyz)
+    pub(super) texels: [[u8; 4]; CW * CH],
+    pub(super) nfeet: usize,
+}
+
+impl Contact {
+    pub(super) const NEW: Contact = Contact { feet: [[0.; 6]; 32], texels: [[0; 4]; CW * CH], nfeet: 0 };
+
+    pub(super) fn foot(&mut self, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32) {
+        self.feet[self.nfeet] = [x, y, z, X, Y, Z];
+        self.nfeet += 1;
+    }
+
     /// Bake the rectangle around every footprint that is not in both `old`,
     /// the map's present footprints, and `feet`. Distances saturate 0.32 m
     /// away, so nothing outside it can change. Without `old` ones, bake the
     /// whole map. Returns whether any texel was baked.
-    pub(super) fn bake_contact(&mut self, old: &[[f32; 6]]) -> bool {
+    pub(super) fn bake(&mut self, old: &[[f32; 6]]) -> bool {
         let feet = &self.feet[..self.nfeet];
         // Low x and z, high x and z in render metres.
         let mut r = if old.is_empty() { [-999., -999., 999., 999.] } else { [999., 999., -999., -999.] };
@@ -102,7 +76,7 @@ impl Collision {
             }
             let encode = |v: f32| (sat((v + 0.32) / 0.64) * 255. + 0.5) as u8;
             // Keep the low byte of centimetres, including door heights above 255.
-            self.contact[i] = [
+            self.texels[i] = [
                 encode(d[0]),
                 encode(d[1]),
                 (top * 100. + 0.5) as u32 as u8,

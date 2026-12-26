@@ -1,8 +1,8 @@
-// The level module's movement, look, touch and pause (#339) without the game, as the core
-// page uses them. test/input.test.mjs drives them with the game's controls around.
+// The input module's movement, look, touch and pause (#339, #380) without the game, as the
+// core page uses them. test/input.test.mjs drives them with the game's controls around.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWalk} from '../src/modules/level/walk.js';
+import {createWalk, walkOnly} from '../src/modules/input/walk.js';
 
 // The Wasm here has only what the core page exports, so a call to a weapon would throw.
 function setup(t, ...hooks) {
@@ -15,7 +15,7 @@ function setup(t, ...hooks) {
     t.after(() => old ? Object.defineProperty(globalThis, key, old) : delete globalThis[key]);
   }
   const engine = Object.fromEntries(['walk', 'look', 'pause', 'resume'].map((name) => [name, log(name)]));
-  const walk = createWalk(canvas, engine, ...hooks.map((hook) => typeof hook == 'string' ? log(hook) : hook));
+  const walk = createWalk(canvas, engine, {KeyD: 0, KeyA: 1, KeyW: 2, ArrowUp: 2}, ...hooks.map((hook) => typeof hook == 'string' ? log(hook) : hook));
   return {walk, canvas, at: (ms) => time = ms, heard: () => calls.splice(0)};
 }
 const pointer = (pointerId, clientX, clientY) => ({pointerId, clientX, clientY});
@@ -78,4 +78,20 @@ test('the clock runs only once no reason to pause is left', (t) => {
   document.hidden = false;
   document.onvisibilitychange();
   assert.deepEqual(heard(), [['resume', 0]]);
+});
+
+test('a page without other controls walks by keys and touch, and locks the mouse on a click', (t) => {
+  const {walk, canvas, heard} = setup(t);
+  canvas.requestPointerLock = () => { document.pointerLockElement = canvas; };
+  assert.match(walkOnly(canvas, walk), /walk.*look/);
+  window.onkeydown({code: 'KeyW'});
+  window.onkeyup({code: 'KeyW'});
+  assert.deepEqual(heard(), [['walk', 4, 0, 0, 0], ['walk', 0, 0, 0, 0]]);
+  canvas.onpointerdown({...pointer(0, 100, 100), pointerType: 'mouse'});
+  assert.equal(document.pointerLockElement, canvas);
+  assert.deepEqual(heard(), [], 'a mouse never walks');
+  canvas.onpointerdown({...pointer(1, 100, 100), pointerType: 'touch', isTrusted: false});
+  canvas.onpointermove(pointer(1, 125, 60));
+  canvas.onpointercancel(pointer(1, 125, 60));
+  assert.deepEqual(heard(), [['walk', 0, .5, .8, 0], ['walk', 0, 0, 0, 0]]);
 });

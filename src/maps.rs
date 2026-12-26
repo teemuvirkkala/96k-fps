@@ -2565,7 +2565,7 @@ fn overlaps(a: &[i32; 6], b: &[i32; 6]) -> bool {
     (0..3).all(|k| a[k] < b[k + 3] && b[k] < a[k + 3])
 }
 
-/// A scatter whose copies one run of src/modules/level/scatter.rs makes: they follow each
+/// A scatter whose copies one run of src/modules/environment/scatter.rs makes: they follow each
 /// other from record `at` on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Scatter {

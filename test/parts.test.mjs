@@ -7,6 +7,8 @@ import {readFileSync} from 'node:fs';
 import {frameOf, layout, sealIn, solve, starter} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
 import {createRenderer} from '../src/modules/level/renderer.js';
+import {createPost} from '../src/modules/post/post.js';
+import {createShadows} from '../src/modules/shadows/shadows.js';
 import {NAMES, SAMPLERS, createPasses} from '../src/passes.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
@@ -36,7 +38,7 @@ function setup(t) {
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const programs = {rooms: ['metal', 'rest'], shadow: 'shadow', post: 'post', bolt: 'bolt', depth: 'depth'};
   const effects = {removed: 0, age: 1, at: [0, 0, 0], glass: [], jolt: () => [0, 0], flash: () => 0, ripple: () => [0, 0, 0]};
-  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, () => {}, NAMES, SAMPLERS);
+  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, () => {}, createShadows, createPost, NAMES, SAMPLERS);
   const passes = createPasses(gl, programs, renderer, e.memory.buffer, e.ptr, F, effects, {contact: [0, 0], render() {}});
   return {e, F, draw() {
     drawn = [];

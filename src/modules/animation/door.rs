@@ -1,8 +1,9 @@
 //! Doors that lift. The shaders raise the triangles of their slabs, so a door moves
 //! without a rebuild.
 use super::clock::DT;
+use super::collision::{Solid, PLAYER_RADIUS};
 use super::math::{sat, smooth};
-use super::movement::{Player, Solid, PLAYER_RADIUS};
+use super::movement::Player;
 
 /// How far a door rises. Its triangles (layer 6) move without a rebuild.
 pub(super) const LIFT_HEIGHT: f32 = 3.94;

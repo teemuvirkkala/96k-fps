@@ -105,7 +105,7 @@ impl Walk {
         body.sway(&[0.; 5]);
         let [x, y] = body.position();
         let (solids, supports) = (&world.solid[..world.nsolid], &world.support[..world.nsupport]);
-        let (floor, _) = movement::probe(solids, supports, [x, y, self.z], self.z + STEP_HEIGHT);
+        let (floor, _) = collision::probe(solids, supports, [x, y, self.z], self.z + STEP_HEIGHT);
         self.z = mx(floor, self.z - FALL * DT);
 
         self.step(body, gait, world);

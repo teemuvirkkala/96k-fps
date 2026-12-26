@@ -45,8 +45,8 @@ source file.
 | Sculpted meshes | `assets/meshes/README.md`, `src/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs` |
 | Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/modules/level/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` and `view_level` with `weapon` and `pose` |
-| Walking and collision | `src/modules/level/movement.rs`, `src/modules/level/limits.rs` | `npm run test:rust -- movement` |
-| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs`, `src/modules/level/door.rs` | `walk_level`, `test/entities.test.mjs` |
+| Walking and collision | `src/modules/movement/movement.rs`, `src/modules/collision/limits.rs` | `npm run test:rust -- movement` |
+| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs`, `src/modules/animation/door.rs` | `walk_level`, `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
 | The island outside | `src/island.rs`, `src/island_view.rs` (what to draw and load), `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
@@ -54,15 +54,15 @@ source file.
 | The format of a recipe | `describe_recipe`, and [where each format is described](docs/wasm-preview.md#find-a-recipe-and-its-format) ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md)) | `test/recipe-format.test.mjs`, `npm run schemas` and `npm run test:rust -- recipe` for a kind that Rust checks |
 | Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
-| Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/level/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/level/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
-| Materials | `assets/materials/`, `src/modules/level/materials.rs` | `preview_material`, `test/materials.test.mjs` |
+| Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/environment/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/collision/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
+| Materials | `assets/materials/`, `src/modules/materials/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
-| Lighting | `src/modules/level/lighting.rs`, `src/modules/level/lights.rs`, `src/lamps.rs`, `src/modules/level/shaders/light.glsl`, `src/modules/level/shaders/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
+| Lighting | `src/modules/lighting/lighting.rs`, `src/modules/lighting/lights.rs`, `src/lamps.rs`, `src/modules/lighting/light.glsl`, `src/modules/lighting/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
 | Drawing | `src/modules/level/renderer.js` (the level), `src/passes.js` (what the game adds), `src/modules/level/shaders/`, `src/shaders/` (`slots/` is what the game adds to the level's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
-| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), [what each page needs](docs/development.md#what-each-page-needs), `assets/core-page/`, `src/core_page.rs` (its crate root), `src/core.js`, `src/modules/level/walk.js`, `src/modules/level/state.rs`, `src/modules/level/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
+| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), [what each page needs](docs/development.md#what-each-page-needs), `assets/core-page/`, `src/core_page.rs` (its crate root), `src/core.js`, `src/modules/input/walk.js`, `src/modules/level/state.rs`, `src/modules/level/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | The minimal page (`MINIMAL=1`) and what the core holds | [The concept](docs/spec/concept.md#the-minimal-page), `src/minimal/`, `src/core/` | `npm run build:minimal`, `test/minimal.test.mjs`, `npm run shot:minimal` |
-| Input and menus | `src/input.js`, `src/modules/level/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
+| Input and menus | `src/input.js`, `src/modules/input/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | The recipe server and its tools | `tools/mcp.mjs`, `tools/mcp/` ([how to choose modules](docs/wasm-preview.md#choose-the-tools-of-a-server)), `tools/preview/` | `test/mcp-modules.test.mjs`, `test/mcp.test.mjs` |
@@ -120,7 +120,7 @@ rule in the layer that owns it:
 - Never gate gameplay on cached HUD state (such as `input.ammo`) and never feed animated
   transforms (recoil, sway, equip animation) back into the simulation.
 - `test/replay.test.mjs` replays timestamped actions straight into `dist/game.wasm` and
-  through the real handlers in `src/input.js` and `src/modules/level/walk.js`, and compares Rust's outputs at the same
+  through the real handlers in `src/input.js` and `src/modules/input/walk.js`, and compares Rust's outputs at the same
   simulation times. Extend it when a change adds or changes an action or a gameplay rule.
   Tests cannot catch every misplaced rule: reviewers still check ownership by hand.
 

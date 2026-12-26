@@ -19,7 +19,7 @@ uniform sampler2D T, B;
 uniform vec3 K;
 #slot post-inputs
 out vec4 o;
-#include tone.glsl
+#include ../lighting/tone.glsl
 // Light squeezed below 1, so that the bright side of an edge does not outweigh
 // the dark one.
 vec3 squeeze(vec3 c) { return c / (1. + max(c.r, max(c.g, c.b))); }
