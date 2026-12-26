@@ -56,7 +56,7 @@ An application is one entry of `pages` in `tools/build.mjs`, which names its scr
 - The minimal page is built with the Cargo feature `minimal`, which only `build.rs` reads: it leaves out the
   map compiler, `rooms.rs` and all that it includes.
 - The map compiler checks every object that a map can hold, so the host also compiles the types of the
-  game's in `src/entity.rs` and `src/mesh.rs` for the core page. They are not in its Wasm.
+  game's in `src/entity.rs` for the core page. They are not in its Wasm.
 - `test/boundary.test.mjs` lists the files of the two small pages, copies them alone to a temporary folder,
   builds there, and compares the bytes with `dist/`. Then it adds uses of the game and of other modules in
   Rust, JS, GLSL and generated files, and each must stop the build. Add a file that a page needs to its list.
@@ -412,7 +412,7 @@ recipes/schemas/       the formats that host Rust checks, for the recipe server.
 assets/maps/           map recipes
 assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
-assets/meshes/         sculpted meshes that enemies can use
+assets/meshes/         sculpted meshes that enemies and maps can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
@@ -439,6 +439,7 @@ src/modules/level/limits.rs      the player's body and movement limits, shared w
 src/modules/level/materials.rs   runs the compiled materials and generates their maps
 src/modules/level/encode.rs      2048² material layers as ETC2 or BC blocks
 src/modules/level/structure.rs   structural records: one expansion into mesh, solids and supports
+src/modules/level/mesh.rs        builds a sculpted mesh, on the host and in Wasm
 src/modules/level/shapes.rs      the level's mesh, and the pipes, vaults and other shapes swept from a profile
 src/modules/level/scatter.rs     seeded copies of records, placed by the host and expanded in Wasm
 src/modules/level/lights.rs      light coverage and probes per elevation of a room graph
@@ -458,7 +459,6 @@ src/modules/audio/cues.js    host: checks cues and compiles them into those rows
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
-src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/world.rs           what the entities change when the level is built, and the pickups

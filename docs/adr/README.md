@@ -88,7 +88,7 @@
 | [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted; its tools amended by ADR-0112, modules, and ADR-0113, formats |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
-| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done by ADR-0100, step 5 by ADR-0097 and ADR-0099, weapons join it in ADR-0098, materials leave Node by ADR-0108 |
+| [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done by ADR-0100, step 5 by ADR-0097 and ADR-0099, step 6 by ADR-0114, weapons join it in ADR-0098, materials leave Node by ADR-0108 |
 | [ADR-0088](0088-material-rows.md) | Write materials as named JSON rows | Accepted; `relief` replaced by ADR-0100, compiler in Node amended by ADR-0108 |
 | [ADR-0089](0089-diegetic-health.md) | Show health on the gun and restart in place at 0 HP | Accepted for the prototype; not checked on a real phone |
 | [ADR-0090](0090-simulated-enemies.md) | Simulate enemies as rigid bodies and draw them as moving parts | Accepted for the prototype, recipes amended by ADR-0097; not checked on a real phone |
@@ -100,7 +100,7 @@
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 | [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
 | [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder proposed, not checked on a real phone |
-| [ADR-0099](0099-sculpted-meshes.md) | Sculpt meshes from face edits, and ship none yet | Format accepted; no mesh in the page, not checked on a real phone |
+| [ADR-0099](0099-sculpted-meshes.md) | Sculpt meshes from face edits, and ship none yet | Format accepted; no mesh in the page, not checked on a real phone. ADR-0114 brings meshes to maps |
 | [ADR-0100](0100-wall-relief-from-rows.md) | Build the wall relief from ordinary rows | Accepted; not checked on a real phone |
 | [ADR-0101](0101-struck-sounds.md) | Make struck sounds from decaying tones at 32 kHz | Accepted; not timed on a phone |
 | [ADR-0102](0102-places-behind-airlocks.md) | Swap places behind the doors of an airlock | Accepted; not timed on a phone |
@@ -115,6 +115,7 @@
 | [ADR-0111](0111-optional-modules.md) | Put what a page can leave out in optional modules | Accepted; audio is the first |
 | [ADR-0112](0112-authoring-modules.md) | Choose the recipe server's tools by module | Accepted; pictures still need the game's crate |
 | [ADR-0113](0113-recipe-formats-as-data.md) | Describe each recipe format from its compiler's tables | Accepted; music has none yet |
+| [ADR-0114](0114-meshes-in-maps.md) | Draw meshes in maps and let boxes block for them | Accepted; no mesh in the page, not checked on a real phone |
 
 ## Rules
 

@@ -248,7 +248,9 @@ to draw, none once the airlock has taken the level away. The renderer does not k
 so another moving thing needs no JavaScript. A recipe
 also holds the enemy's shapes, parts, poses and driving, so another machine with the same behaviour
 needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. A shape can
-also be a mesh of `assets/meshes`, sculpted by selecting, insetting and extruding faces. The page holds
+also be a mesh of `assets/meshes`, sculpted by selecting, insetting and extruding faces. Maps can place
+one as a fixture or a crate: the mesh is drawn and the box around it blocks
+([ADR-0114](../adr/0114-meshes-in-maps.md)). The page holds
 none yet, because plain blocks cost it less ([ADR-0099](../adr/0099-sculpted-meshes.md)). Enemies with legs can walk a route through several rooms and over stairs
 ([ADR-0093](../adr/0093-walkers.md)), but no level has one yet.
 
@@ -528,7 +530,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    references to earlier nodes by index. Separate streams for opcodes and parameters compress
    better.
    *Proposed: [ADR-0087](../adr/0087-one-asset-graph.md). Meshes have such a format since
-   [ADR-0099](../adr/0099-sculpted-meshes.md).*
+   [ADR-0099](../adr/0099-sculpted-meshes.md), and maps place them since
+   [ADR-0114](../adr/0114-meshes-in-maps.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)), which also gives them the format of each recipe

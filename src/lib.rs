@@ -47,6 +47,7 @@ mod light_pack;
 mod materials;
 #[path = "core/math.rs"]
 mod math;
+#[path = "modules/level/mesh.rs"]
 mod mesh;
 #[path = "modules/level/movement.rs"]
 mod movement;
@@ -657,8 +658,7 @@ pub extern "C" fn interact(at: f64) {
 mod map_walk {
     use crate::{scatter::Run, structure::Part};
     include!(concat!(env!("OUT_DIR"), "/map_parts.rs"));
-    /// Words of one record: its kind, turn, place, size, arguments, layers,
-    /// flags and target.
+    /// Words of one record (`Part::words`).
     pub const WORDS: usize = 17;
     pub static mut RECORDS: [i16; 1024 * WORDS] = [0; 1024 * WORDS];
 
@@ -668,9 +668,7 @@ mod map_walk {
         let out = unsafe { &mut *(&raw mut RECORDS) };
         let mut n = 0;
         crate::scatter::expand(MAPS[map].0, MAPS[map].1, |p| {
-            let ([x, y, z], [w, l, h], [a, b, c, d], [side, bottom, top]) = (p.at, p.size, p.arg, p.mat.map(i16::from));
-            let words = [p.kind as i16, p.turn as i16, x, y, z, w, l, h, a, b, c, d, side, bottom, top, p.flags as i16, p.target as i16];
-            out[n * WORDS..][..WORDS].copy_from_slice(&words);
+            out[n * WORDS..][..WORDS].copy_from_slice(&p.words());
             n += 1;
         });
         n

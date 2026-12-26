@@ -10,7 +10,7 @@ pub mod graph;
 pub mod maps;
 #[path = "src/modules/level/structure.rs"]
 pub mod structure;
-#[path = "src/mesh.rs"]
+#[path = "src/modules/level/mesh.rs"]
 pub mod mesh;
 #[path = "src/modules/level/scatter.rs"]
 pub mod scatter;
@@ -210,7 +210,11 @@ fn level(map: &maps::Compiled) -> Level {
 
     let crate_part = |o: &maps::Object| {
         let lo = [o.at[0] - o.size[0] / 2, o.at[1] - o.size[1] / 2, o.at[2]];
-        let flags = FIT | SOLID | if o.bevel { BEVEL } else { 0 } | if o.index == baked { structure::REST } else { 0 };
+        let rest = if o.index == baked { structure::REST } else { 0 };
+        if let Some(part) = map.sculpted(o, SOLID | rest) {
+            return part;
+        }
+        let flags = FIT | SOLID | if o.bevel { BEVEL } else { 0 } | rest;
         Part::new(BOX, lo, o.size, [5, -1, 5], flags)
     };
     // Cargo is static, solid but no entity, unless the map makes it breakable.
@@ -341,7 +345,7 @@ fn packed(parts: &[Part]) -> (Vec<PartLook>, Vec<u8>) {
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, enemies, models, kinds, walkers, lamp, parts, scatters, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, models, kinds, walkers, lamp, mut parts, scatters, baked, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let [lock, exit] = map.island.map_or([[0; 3]; 2], |_| airlock(map).map(|l| map.graph.connectors[l].start));
@@ -360,19 +364,20 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let spawn = map.start.map(|cm| cm as f32 / 100.);
     let model = |(_, g): &(Recipe, Gait)| entity::LIMBS[0] + g.count * (entity::LIMBS[1] + entity::LIMBS[2]);
     let mut tracked = 0;
-    // The meshes of all looks, each once, and the operators in them.
+    // The meshes of all looks and records, each once. `number` gives one its place.
     let mut meshes: Vec<&[i8]> = vec![];
+    fn number<'a>(meshes: &mut Vec<&'a [i8]>, stream: &'a [i8]) -> usize {
+        meshes.iter().position(|m| *m == stream).unwrap_or_else(|| {
+            meshes.push(stream);
+            meshes.len() - 1
+        })
+    }
     let looks: Vec<_> = models
         .iter()
         .map(|Look { shapes, meshes: own, parts, poses }| {
             let mut shapes = shapes.clone();
             for row in shapes.iter_mut().filter(|row| row[0] % entity::TWIN == entity::MESH) {
-                let stream = &own[row[1] as usize][..];
-                let at = meshes.iter().position(|m| *m == stream).unwrap_or_else(|| {
-                    meshes.push(stream);
-                    meshes.len() - 1
-                });
-                row[1] = i8::try_from(at).expect("mesh capacity");
+                row[1] = i8::try_from(number(&mut meshes, &own[row[1] as usize])).expect("mesh capacity");
             }
             let first = tracked;
             tracked += parts.iter().map(|p| p.vertices as usize).sum::<usize>();
@@ -383,12 +388,17 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     assert!(model_vertices <= layout::MAX_VERTICES, "the enemies' models have {model_vertices} vertices, more than the buffer they are built in");
     let limbs: usize = walkers.iter().map(|w| 1 + 2 * kinds[w.0].1.count).sum();
     let routes: Vec<_> = walkers.iter().map(|(kind, route)| format!("Walker {{ kind: {kind}, route: &{route:?} }}")).collect();
+    for p in parts.iter_mut().filter(|p| p.kind == structure::MESH) {
+        p.arg[0] = number(&mut meshes, &map.meshes[p.arg[0] as usize].stream) as i16;
+    }
     let (parts, runs) = stored(parts, &scatters);
     let (records, all_kinds) = (parts.len(), structure::kinds(&parts));
     let (part_looks, stream) = packed(&parts);
     let lift = lamp + table.breakable;
     // The baked room's lift is followed by the map's door, and that by the airlock's lifts.
     let lifts: Vec<_> = [lift, lift + 2, lift + 3].into_iter().take(if map.island.is_some() { 3 } else { 1 }).collect();
+    let all: Vec<_> = meshes.iter().copied().chain(map.meshes.iter().map(|m| &m.stream[..])).collect();
+    let streams = |all: &[&[i8]]| all.iter().map(|m| format!("&{m:?}")).collect::<Vec<_>>().join(", ");
     let core = format!(
         "/// Where the player's feet start, in gameplay metres.
         pub(super) const SPAWN: [f32; 3] = {spawn:?};
@@ -420,6 +430,14 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const PART_KINDS: u32 = {all_kinds};
         /// How many copies they stand for. None: one each.
         pub(super) const RUNS: [Run; {}] = {runs:?};
+        /// The meshes in use (src/modules/level/mesh.rs), and a bit for each operator in
+        /// them. The tests and tools have all of `assets/meshes` after the level's own.
+        pub(super) const LEVEL_MESHES: usize = {};
+        #[cfg(not(any(test, feature = \"map-walk\")))]
+        pub(super) const MESHES: [&[i8]; LEVEL_MESHES] = [{}];
+        #[cfg(any(test, feature = \"map-walk\"))]
+        pub(super) const MESHES: [&[i8]; {}] = [{}];
+        pub(super) const MESH_OPS: u8 = {};
         /// Where the map's own probes take over from the baked room's.
         #[allow(dead_code)]
         pub(super) const TERMINAL_START: f32 = {:?};
@@ -449,6 +467,11 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         part_looks.len(),
         stream.len(),
         runs.len(),
+        meshes.len(),
+        streams(&meshes),
+        meshes.len() + map.meshes.len(),
+        streams(&all),
+        meshes.iter().fold(0, |ops, m| ops | mesh::operators(m).unwrap()),
         -probed[1] as f32 / 100.,
         b.lift_at,
         b.lift_half,
@@ -462,9 +485,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ENEMY_COUNT: usize = {};
         /// What those without legs look like.
         pub(super) const MODELS: [Model; {}] = [{}];
-        /// The meshes in them (src/mesh.rs), and a bit for each operator in use.
-        pub(super) const MESHES: [&[i8]; {}] = [{}];
-        pub(super) const MESH_OPS: u8 = {};
         /// The last enemies walk (src/walker.rs). Their models start here.
         pub(super) const WALKERS: [Walker; {}] = [{}];
         pub(super) const WALKER_KINDS: [(Recipe, Gait); {}] = {kinds:?};
@@ -485,9 +505,6 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         enemies.len(),
         models.len(),
         looks.join(", "),
-        meshes.len(),
-        meshes.iter().map(|m| format!("&{m:?}")).collect::<Vec<_>>().join(", "),
-        meshes.iter().fold(0, |ops, m| ops | mesh::operators(m).unwrap()),
         walkers.len(),
         routes.join(", "),
         kinds.len(),

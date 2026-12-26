@@ -3,6 +3,7 @@
 use super::collision::SOLIDS;
 use super::layout::{CONTACT_CHANGED, MAX_VERTICES, WORLD_REBUILT};
 use super::math::PI;
+use super::mesh;
 use super::part_pack::{PartLook, Reader};
 use super::scatter::{self, Run};
 use super::shapes::dist;
@@ -11,11 +12,26 @@ use super::structure::{self, Part};
 
 include!(concat!(env!("OUT_DIR"), "/level.rs"));
 
+/// The operators of `mesh::build` that the page has code for: those its meshes use, and
+/// all for the tests and tools.
+pub(super) const OPS: u8 = if cfg!(any(test, feature = "map-walk", feature = "preview-api")) { !0 } else { MESH_OPS };
+
 const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over capacity");
 
 /// The level's structural records, unpacked one at a time.
 pub(super) fn records() -> Reader<'static> {
     Reader::new(&LOOKS, &STREAM)
+}
+
+/// A record of any map, whose meshes are numbered as in `assets/meshes`: MESHES has all of
+/// those after the page's own.
+#[cfg(any(test, feature = "map-walk"))]
+pub(super) fn numbered(p: &Part) -> Part {
+    let mut p = *p;
+    if p.kind == structure::MESH {
+        p.arg[0] += LEVEL_MESHES as i16;
+    }
+    p
 }
 
 impl Core {
@@ -66,8 +82,28 @@ impl Core {
     #[cfg(feature = "map-walk")]
     pub(super) fn load_map(&mut self, (parts, runs): (&[Part], &[Run])) {
         self.clear();
-        scatter::expand(parts, runs, |p| structure::expand(p, self));
+        scatter::expand(parts, runs, |p| structure::expand(&numbered(p), self));
         self.mesh.bound();
+    }
+
+    /// The faces of a mesh, from its stream, with its origin `at` a place in centimetres and
+    /// after `turn` quarter turns. A `side` of -1 first mirrors it to the left.
+    #[inline(never)]
+    pub(super) fn sculpt(&mut self, stream: &[i8], at: [i32; 3], turn: u8, side: i32) {
+        mesh::build::<OPS>(stream, |c, mat| self.sculpted(c, at, mat, turn, side));
+    }
+
+    #[inline(never)]
+    fn sculpted(&mut self, c: &mesh::Corners, at: [i32; 3], mat: i8, turn: u8, side: i32) {
+        let mut out = *c;
+        for i in 0..4 {
+            // A mirror image's corners run backwards.
+            let [x, y, z] = c[if side > 0 { i } else { i ^ 3 }];
+            let [x, y] = structure::rotate([side as f32 * x, y], turn);
+            // Zero stays positive.
+            out[i] = [x + at[0] as f32, y + at[1] as f32, z + at[2] as f32];
+        }
+        self.face(out, mat);
     }
 
     /// The baked room's cross-section for the bounce bake: its deck, then the
@@ -163,6 +199,10 @@ impl structure::Sink for Core {
         if across {
             self.mesh.turn(start);
         }
+    }
+
+    fn mesh(&mut self, which: usize, _: usize, at: [i32; 3], turn: u8) {
+        self.sculpt(MESHES[which], at, turn, 1);
     }
 
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {

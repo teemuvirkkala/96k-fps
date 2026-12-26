@@ -1,4 +1,4 @@
-//! Sculpted meshes (#271, ADR-0099): blocks whose faces are selected, inset and
+//! Sculpted meshes (#271, ADR-0099, ADR-0114): blocks whose faces are selected, inset and
 //! extruded. `src/mesh_source.rs` compiles `assets/meshes` to a stream of bytes
 //! on the host, and Wasm builds the faces from it. The host counts and checks them
 //! with this code too, so the two cannot disagree. Only `core` is used.
@@ -25,8 +25,7 @@ pub const INSET: i8 = 2;
 pub const EXTRUDE: i8 = 3;
 pub const MATERIAL: i8 = 4;
 
-/// Faces a mesh may have, or 600 vertices. A row of an enemy's shapes counts
-/// them in one byte. Measure a phone before raising it.
+/// Faces a mesh may have, or 600 vertices. A record counts them in one byte. Measure a phone before raising it.
 pub const FACES: usize = 100;
 
 /// What SELECT can pick, as recipes name it: single faces, then groups.

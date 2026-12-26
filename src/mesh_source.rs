@@ -1,6 +1,6 @@
-//! Host only: reads `assets/meshes` (#271) into the streams of src/mesh.rs. It
-//! makes every edit as it reads it, so a mistake names its row. A part of
-//! src/maps.rs, whose JSON readers it uses.
+//! Host only: reads `assets/meshes` (#271) into the streams of
+//! src/modules/level/mesh.rs. It makes every edit as it reads it, so a mistake names
+//! its row. A part of src/maps.rs, whose JSON readers it uses.
 use super::*;
 use mesh::{DIRECTIONS, EXTRUDE, FACES, HULL, INSET, MATERIAL, SELECT};
 
@@ -16,6 +16,30 @@ pub struct Sculpture {
 }
 
 impl Sculpture {
+    /// The box around it in whole centimetres, with even X and Y as a fixture's boxes
+    /// have: the centre of its base and its size. It is rounded outward.
+    pub fn solid(&self) -> ([i32; 3], [i32; 3]) {
+        let low = self.low.map(|n| (n + 1e-3).floor() as i32);
+        let high = self.high.map(|n| (n - 1e-3).ceil() as i32);
+        let [w, l, h] = [0, 1, 2].map(|k| high[k] - low[k]);
+        let (w, l) = (w + w % 2, l + l % 2);
+        ([low[0] + w / 2, low[1] + l / 2, low[2]], [w, l, h])
+    }
+
+    /// Its record as number `which`, with the centre of its box's base `at` a place and
+    /// after `turn` quarter turns.
+    pub fn part(&self, which: usize, at: [i32; 3], turn: u8, flags: u8) -> Part {
+        let (centre, [w, l, h]) = self.solid();
+        // The corner of the box that is its origin before the turn.
+        let [x, y] = graph::rotate([-w / 2, -l / 2], turn);
+        let from = centre.map(|n| -n as i16);
+        Part {
+            turn,
+            arg: [which as i16, from[0], from[1], from[2]],
+            ..Part::new(structure::MESH, [at[0] + x, at[1] + y, at[2]], [w, l, h], [self.faces as i8, -1, -1], flags)
+        }
+    }
+
     /// The corners of its triangles in the order of the vertices, for a test that
     /// compares them with Wasm's.
     pub fn corners(&self) -> Vec<u8> {
@@ -182,7 +206,7 @@ impl Sculptor {
         Some(())
     }
 
-    /// Edit the block as src/mesh.rs will. Returns the faces it adds.
+    /// Edit the block as src/modules/level/mesh.rs will. Returns the faces it adds.
     fn edit(&mut self, mut block: Block, code: i8, operand: i32, file: &str, path: &str, e: &mut Errors) -> usize {
         let mut made = 0;
         for (i, (face, layer)) in block.iter_mut().enumerate().filter(|(i, _)| self.picked >> i & 1 != 0) {

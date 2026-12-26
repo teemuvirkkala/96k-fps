@@ -235,9 +235,9 @@ test('the compiler finds a file of the core or the level module that uses what i
 const TOOLS = ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'build.rs',
   ...['build', 'budget', 'glsl', 'glsl-min', 'layout', 'wasm'].map(name => `tools/${name}.mjs`)];
 // The map compiler knows every object that a map can hold, so the types of the game's come
-// along (entity.rs, mesh.rs). They run in the build only.
+// along (entity.rs). They run in the build only.
 const MAPS = ['rooms.rs', 'recipes/src', 'tools/compile-materials.mjs', 'tools/operators.mjs',
-  ...['build_cache', 'entity', 'graph', 'lamps', 'maps', 'mesh', 'mesh_source', 'music_source', 'validate'].map(name => `src/${name}.rs`)];
+  ...['build_cache', 'entity', 'graph', 'lamps', 'maps', 'mesh_source', 'music_source', 'validate'].map(name => `src/${name}.rs`)];
 const PAGES = {
   minimal: {values: shared, files: [...TOOLS, 'src/core', 'src/minimal']},
   core: {values: shared + "// The level module's.\n" + building,

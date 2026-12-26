@@ -24,7 +24,7 @@ picture of it before it is saved.
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes`, `baked` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout`, `island`. Or [`extends`](#extending-a-map) |
-| `fixtures/<id>.json` | `id`, `boxes` or `pipes` or both, optional `solid`, `light` |
+| `fixtures/<id>.json` | `id`, any of `boxes`, `pipes` and `mesh`, optional `solid`, `light` |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
 Each other file must be listed in the catalog. Unknown fields are errors, and every error names
@@ -158,7 +158,7 @@ at most 32 rooms. Assemblies cannot contain assemblies or be mirrored.
 | `door` | `port` (a connected `room.port`), optional `hp` (1–300, default 300) and `armor` (0–15, default 2) or `reinforced` (armor 3) |
 | `boost`, `health` | `room`, `at` |
 | `enemy` | `enemy` (a recipe in [`assets/enemies`](../enemies/README.md)), `room`, `at` (centre of its base; it faces south in the room's frame), optional `route` for one with [legs](../enemies/README.md#legs): the rooms it walks through before it returns to its own, each connected to the one before. It does not walk around cargo or open doors |
-| `cargo` | `room`, `at` (centre of its base), `size`, optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2), optional `bevel` (0 or 2 cm off its vertical edges, default 0) |
+| `cargo` | `room`, `at` (centre of its base), `size` or [`mesh`](#meshes), optional `breakable` with `hp` (1–1000, default 100) and `armor` (0–15, default 2), optional `bevel` (0 or 2 cm off its vertical edges, default 0, not with a `mesh`) |
 | `weapon` | `weapon` (a mode ID from `assets/weapons`), `room`, `at` |
 
 `at` is in the room's frame, and objects must stay inside the room. A boost or health pickup needs
@@ -178,7 +178,7 @@ A theme is a reusable set of lights and details for a room, corridor, stairs or 
 
 ### Fixtures
 
-A fixture is up to 8 boxes and 8 round pipes in its own frame:
+A fixture is up to 8 boxes, 8 round pipes and one [mesh](#meshes) in its own frame:
 
 ```json
 {
@@ -202,6 +202,27 @@ A fixture is up to 8 boxes and 8 round pipes in its own frame:
 A pipe runs along Y. `at` is its centre, `radius` 1–100 and `length` even or `"span"`.
 `"caps":true` closes its ends. It takes `material` and `repeat` as boxes do, and counts as the box
 around it for `solid` and the placement rules.
+
+#### Meshes
+
+`mesh` names a recipe of [`assets/meshes`](../meshes/README.md). The mesh is drawn, and the box around
+it stands for it everywhere else ([ADR-0114](../../docs/adr/0114-meshes-in-maps.md)):
+
+```json
+{"version":1,"id":"crate-panel","mesh":"crate","solid":true}
+```
+
+This is one record with 228 vertices and, with `solid`, one box of 120 × 120 × 120 cm.
+
+- The mesh's origin lies on the fixture's. The box is rounded out to whole centimetres and even X and
+  Y, follows the [rules](#themes) of placement as any other and blocks the body. Shots meet the triangles.
+- For a tighter fit, or a contact shadow with `rest`, leave `solid` out of the fixture and add boxes of
+  material `none` that have them.
+- Cargo takes `"mesh":"crate"` in place of `size`, and `at` is the centre of the base of the box. It
+  blocks, breaks and carries other cargo as a box of that size does.
+- The meshes in a room, corridor, stairs or ramp have at most 2,400 vertices in all, cargo included.
+  No phone has measured more. Every placement has its own vertices, also of the same mesh.
+- `lens` does not glow on a mesh in a map, only on an enemy.
 
 A light fixture adds `light`, and its first box carries the diffuser:
 

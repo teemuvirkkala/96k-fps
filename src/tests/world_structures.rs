@@ -8,7 +8,12 @@ use shapes::sub;
 use structure::rotate;
 
 fn convert(p: &host::Part) -> Part {
-    Part { kind: p.kind, turn: p.turn, at: p.at, size: p.size, arg: p.arg, mat: p.mat, flags: p.flags, target: p.target }
+    level::numbered(&Part { kind: p.kind, turn: p.turn, at: p.at, size: p.size, arg: p.arg, mat: p.mat, flags: p.flags, target: p.target })
+}
+
+fn host_meshes() -> Vec<crate::rooms::maps::Sculpture> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/maps");
+    crate::rooms::maps::load(&dir, "assets/maps").unwrap().meshes
 }
 
 fn compile(map: &graph::Map) -> Graph {
@@ -547,6 +552,89 @@ fn dressed_slopes_walk_both_ways_and_draw_what_the_host_counts() {
             }
         }
     }
+}
+
+// Meshes as fixtures (#272): the host counts what Wasm builds in all four turns, and
+// the box around a mesh blocks where its triangles are.
+#[test]
+fn a_mesh_fixture_draws_and_blocks_in_every_turn() {
+    use crate::rooms::maps::tests::{dressed, only};
+    for own in 0..4 {
+        let item = |id: &str, at: &str| format!(r#"[{{"op":"prefab","id":"{id}","at":{at},"turn":{own}}}]"#);
+        let (catalog, plain) = dressed(&item("crate-panel", "[200,30,230]"));
+        for turn in 0..4 {
+            let mut source = only(plain.clone(), "cargo");
+            source.map = transformed(&source.map, turn, [700, -1300, 200]);
+            let m = catalog.resolve(&source).unwrap();
+            let s = world(&m.parts, 0);
+            let c = &s.core.collision;
+            assert_eq!((s.core.mesh.nv, c.nsolid, c.nsupport), (m.budget.vertices, m.budget.solids, m.budget.supports), "turns {own} and {turn}");
+            let part = m.parts.iter().find(|p| p.kind == host::MESH).unwrap();
+            let one = world(&[*part], 0);
+            let b = m.placements[0].boxes[0].map(|v| v as f32 / 100.);
+            assert_eq!((one.core.mesh.nv, one.core.collision.nsolid, one.core.collision.solid[0]), (228, 1, b));
+            assert_eq!([0, 1, 2].map(|k| m.placements[0].boxes[0][k + 3] - m.placements[0].boxes[0][k]), [120; 3]);
+            // A shot at the middle of a side meets the panel, 4 cm in, and one at its rim the box.
+            let middle = [0, 1, 2].map(|k| (b[k] + b[k + 3]) / 2.);
+            for (axis, sign) in [(0, 1.), (0, -1.), (1, 1.), (1, -1.)] {
+                let (mut from, mut dir) = (middle, [0.; 3]);
+                from[axis] -= sign * 1.6;
+                dir[axis] = sign;
+                assert!(near(aim(&one, from, dir), 1.04), "turns {own} and {turn}");
+                from[2] = b[5] - 0.05;
+                assert!(near(aim(&one, from, dir), 1.));
+            }
+        }
+        // A mesh beside its origin: its triangles fill the box that the host checks.
+        let (catalog, plain) = dressed(&item("wedge", "[200,30,230]"));
+        let base = catalog.meshes.iter().position(|m| m.id == "wedge").unwrap();
+        for turn in 0..4 {
+            let mut source = only(plain.clone(), "cargo");
+            source.map = transformed(&source.map, turn, [700, -1300, 200]);
+            let m = catalog.resolve(&source).unwrap();
+            let part = m.parts.iter().find(|p| p.kind == host::MESH).unwrap();
+            assert_eq!((part.arg[0] as usize, 6 * part.mat[0] as usize), (base, 60));
+            let mut core = State::fresh();
+            let at = convert(part).point([part.size[0] as i32 / 2 + part.arg[1] as i32, part.size[1] as i32 / 2 + part.arg[2] as i32, part.arg[3] as i32]);
+            core.core.sculpt(&catalog.meshes[base].stream, at, part.turn, 1);
+            let v = &core.core.mesh.verts[..core.core.mesh.nv];
+            assert_eq!(v.len(), 60);
+            let b = m.placements[0].boxes[1].map(|v| v as f32 / 100.);
+            // Render axes are X, Z and -Y.
+            for (k, get) in [(0, (|p: &[f32; 9]| p[0]) as fn(&[f32; 9]) -> f32), (1, |p| -p[2]), (2, |p| p[1])] {
+                let (low, high) = v.iter().map(get).fold((1e9, -1e9), |(l, h): (f32, f32), x| (l.min(x), h.max(x)));
+                assert!(low > b[k] - 1e-4 && low < b[k] + 0.0201 && high < b[k + 3] + 1e-4 && high > b[k + 3] - 0.0201, "axis {k}: {low}..{high} in {b:?}");
+            }
+        }
+    }
+}
+
+// The box stops the body, flush with where one of its size would, and a target takes
+// its triangles, solid and footprint along.
+#[test]
+fn a_mesh_crate_blocks_like_its_box_and_goes_in_one_rebuild() {
+    let meshes = host_meshes();
+    let which = meshes.iter().position(|m| m.id == "crate").unwrap();
+    let mesh = |target| host::Part { target, ..meshes[which].part(which, [300, 100, 0], 1, host::SOLID | host::REST) };
+    let boxed = |target| host::Part { target, ..host::Part::new(host::BOX, [240, 40, 0], [120; 3], [5, -1, 5], host::SOLID | host::REST) };
+    let state = |p: host::Part, gone| {
+        let s = world(&[p], gone);
+        let c = &s.core.collision;
+        (s.core.mesh.nv, c.solid[..c.nsolid].to_vec(), c.feet[..c.nfeet].to_vec())
+    };
+    let (sculpted, plain) = (state(mesh(3), 0), state(boxed(3), 0));
+    assert_eq!((sculpted.0, plain.0), (228, 30));
+    assert!(sculpted.1.len() == 1 && sculpted.2.len() == 1);
+    assert_eq!((sculpted.1, sculpted.2), (plain.1, plain.2));
+    assert_eq!(state(mesh(3), 1 << 3), (0, vec![], vec![]));
+    let stop = |p: host::Part| {
+        let floor = host::Part::new(host::BOX, [-500, -500, -20], [1500, 1500, 20], [2; 3], host::SOLID);
+        let s = world(&[floor, p], 0);
+        let mut body = player([0., 1., 0.]);
+        assert!(!walk(&s, &mut body, [5., 1.]));
+        body.pos
+    };
+    assert_eq!(stop(mesh(-1)), stop(boxed(-1)));
 }
 
 #[test]

@@ -314,7 +314,7 @@ fn check_mesh(stream: &[i8]) -> Result<usize, i32> {
     if faces > mesh::FACES { Err(-8) } else { Ok(faces) }
 }
 
-/// Build the mesh of the first `length` staged bytes, a stream of src/mesh.rs, as an
+/// Build the mesh of the first `length` staged bytes, a stream of src/modules/level/mesh.rs, as an
 /// enemy's part would hold it. Returns the vertex count or a negative status.
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_mesh(length: usize) -> i32 {
@@ -366,35 +366,49 @@ pub extern "C" fn preview_plant(length: usize, seed: u32) -> i32 {
     0
 }
 
-// Words of a structural record as build.rs writes them: kind, turn, place, size,
-// arguments, layers, flags and target.
+// Words of a structural record as `Part::words` has them.
 const RECORD_WORDS: usize = 17;
 
-fn records(bytes: &[u8]) -> impl Iterator<Item = Part> {
-    bytes.chunks_exact(2 * RECORD_WORDS).map(|record| {
-        let w = |k: usize| i16::from_le_bytes([record[2 * k], record[2 * k + 1]]);
-        Part {
-            kind: w(0) as u8,
-            turn: w(1) as u8,
-            at: [w(2), w(3), w(4)],
-            size: [w(5), w(6), w(7)],
-            arg: [w(8), w(9), w(10), w(11)],
-            mat: [w(12) as i8, w(13) as i8, w(14) as i8],
-            flags: w(15) as u8,
-            target: w(16) as i8,
-        }
-    })
+/// The next record and, for a mesh, its stream. As in a row of an enemy, that follows
+/// after its length, whatever number the record gives the mesh.
+fn record<'a>(bytes: &mut Record<'a>) -> Result<(Part, &'a [i8]), i32> {
+    let mut w = [0; RECORD_WORDS];
+    for w in &mut w {
+        *w = i16::from_le_bytes(bytes.bytes().ok_or(-1)?);
+    }
+    let [kind, turn, x, y, z, width, length, height, a, b, c, d, side, bottom, top, flags, target] = w;
+    let p = Part {
+        kind: kind as u8,
+        turn: turn as u8,
+        at: [x, y, z],
+        size: [width, length, height],
+        arg: [a, b, c, d],
+        mat: [side as i8, bottom as i8, top as i8],
+        flags: flags as u8,
+        target: target as i8,
+    };
+    let mut stream = &[][..];
+    if p.kind == structure::MESH {
+        let length = u16::from_le_bytes(bytes.bytes().ok_or(-1)?) as usize;
+        (stream, bytes.0) = bytes.0.split_at_checked(length).ok_or(-1)?;
+    }
+    Ok((p, signed(stream)))
 }
 
 // How many vertices the records make, or why they are refused.
 fn check_map(bytes: &[u8]) -> Result<usize, i32> {
-    if bytes.is_empty() || bytes.len() % (2 * RECORD_WORDS) != 0 {
+    if bytes.is_empty() {
         return Err(-1);
     }
-    let mut count = Count::default();
-    for p in records(bytes) {
-        if p.kind > structure::VAULT {
+    let (mut count, mut bytes) = (Count::default(), Record(bytes));
+    while !bytes.0.is_empty() {
+        let (p, stream) = record(&mut bytes)?;
+        if p.kind > structure::MESH {
             return Err(-3);
+        }
+        // The host counted the same faces.
+        if p.kind == structure::MESH && check_mesh(stream)? != p.mat[0].max(0) as usize {
+            return Err(-5);
         }
         structure::expand(&p, &mut count);
         if count.vertices > MAX_VERTICES {
@@ -405,8 +419,9 @@ fn check_map(bytes: &[u8]) -> Result<usize, i32> {
 }
 
 /// The page's own mesh of any map: every kind of record, each target intact,
-/// and no collision, which has room for the level only.
-struct Drawn<'a>(&'a mut Core);
+/// and no collision, which has room for the level only. With the stream of the record,
+/// if it is a mesh.
+struct Drawn<'a>(&'a mut Core, &'a [i8]);
 
 impl Sink for Drawn<'_> {
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
@@ -420,6 +435,9 @@ impl Sink for Drawn<'_> {
     }
     fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]) {
         self.0.vault(lo, hi, across, spring, flare, rib, mat);
+    }
+    fn mesh(&mut self, _: usize, _: usize, at: [i32; 3], turn: u8) {
+        self.0.sculpt(self.1, at, turn, 1);
     }
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {}
 }
@@ -439,8 +457,9 @@ pub extern "C" fn preview_map(length: usize) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let core = unsafe { &mut (*(&raw mut STATE)).core };
     core.mesh.nv = 0;
-    for p in records(bytes) {
-        structure::expand(&p, &mut Drawn(core));
+    let mut bytes = Record(bytes);
+    while let Ok((p, stream)) = record(&mut bytes) {
+        structure::expand(&p, &mut Drawn(core, stream));
     }
     core.mesh.nv as i32
 }

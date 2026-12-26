@@ -37,6 +37,8 @@ mod lights;
 mod materials;
 #[path = "core/math.rs"]
 mod math;
+#[path = "modules/level/mesh.rs"]
+mod mesh;
 #[path = "modules/level/movement.rs"]
 mod movement;
 #[path = "modules/level/part_pack.rs"]
