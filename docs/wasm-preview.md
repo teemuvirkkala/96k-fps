@@ -19,6 +19,7 @@ recipes and shows the pictures before it edits a source file.
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
+| `view_level` | The real picture of the level [from any place](development.md#from-any-place), with its lamps, and with `revision` the picture of that one too, how many pixels differ, by how much and where. `count` adds how often each pixel is shaded |
 | `measure_cost` | What [changes](#small-changes) to any recipes cost in the page: its bytes before and after, and what is left of the budget |
 
 The server needs Node and rustup but no `npm install`: the tools that build the page bring the
@@ -27,8 +28,8 @@ Rust sources. Plants also need the recipe checker ([ADR-0108](adr/0108-one-recip
 small module that is built in the same way. An edited recipe or map needs no Wasm build. No tool
 changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
-`npm run shot`. Only `preview_plant` needs a browser, through
-[Playwright](development.md#browser-checks), because leaves are nothing without the shaders that paint them. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+`view_level`. It needs a browser, through [Playwright](development.md#browser-checks), and so does
+`preview_plant`, because leaves are nothing without the shaders that paint them. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
 
 ### Small changes
 
@@ -122,6 +123,25 @@ How `compare_builds` works. `tools/two-builds.mjs` builds and reads both sides:
 - The meshes are compared like the level's, so rows that the compiler packs in another way are no
   difference.
 
+A place, for `view_level`:
+
+- `{"room": "terminal/cargo", "turn": 1}` is where `preview_map` stands for `inside`, but half a metre
+  in from that side.
+- `{"at": [0, 1330, 0], "heading": 90, "pitch": -19}` is the player's feet in map centimetres, with
+  degrees clockwise from north (+Y) and up. `"at"` with a `"room"` counts from the middle of its floor and
+  turns with it, as in the map's file.
+
+How `view_level` works:
+
+- `tools/view.mjs` draws, as for `npm run view`, but from a build in a folder of its own. Both sides
+  are drawn in one browser, at the start of the game's clock and at the same places, also where a room
+  has moved.
+- A revision is drawn through the hooks of its own `tools/capture.mjs`, which belong to its page. One
+  from before [ADR-0106](adr/0106-lamps-per-room.md) has no list of lamps to compare.
+- The picture of the difference is black where nothing differs, and even a step of 1 of 255 shows.
+- It gives no frame times, because software rendering says nothing about a phone. The
+  [frame test](development.md#where-the-time-goes) does.
+
 How `measure_cost` works:
 
 - It runs the real build and never estimates, because what a recipe costs depends on the rest of the
@@ -133,7 +153,7 @@ How `measure_cost` works:
   build removes the last page first, which would otherwise pass for the answer.
 - `keptBuilds()` in `tools/two-builds.mjs` builds in one copy of the sources, `target/kept/page/copy`.
   It keeps its `target/`, so a build takes about half as long as in a new folder. Git writes only the
-  files that differ from the build before.
+  files that differ from the build before. `view_level` has another copy for its page.
 - Only one call at a time uses the copy, also with several servers. The others wait for its `lock`,
   which its owner touches every second. One that nobody touched for 30 seconds counts for nothing.
 - What it built is kept under the hash of the git tree, the last eight, so the working tree is built

@@ -409,9 +409,15 @@ async function changedTree(folder, {env}, files) {
   return git(['write-tree'], own);
 }
 
-// What each kind of build gives, all as text but for the page and its Wasm.
+// What each kind of build gives from its folder and the build script's: the page and
+// its Wasm as bytes, the rest as text.
 const KINDS = {
-  page: {options: [], features: [], read: dir => ({html: readFileSync(join(dir, 'dist/index.html')), wasm: readFileSync(join(dir, 'dist/game.wasm'))})},
+  page: {options: [], features: [], read: (dir, out) => ({html: readFileSync(join(dir, 'dist/index.html')), wasm: readFileSync(join(dir, 'dist/game.wasm')),
+    layout: readFileSync(join(out, 'layout.rs'), 'utf8')})},
+  // What draws the page belongs to it: the hooks in its source change with tools/capture.mjs.
+  diagnostics: {options: ['--diagnostics'], features: ['--features', 'diagnostics'], read: async dir => ({html: readFileSync(join(dir, 'dist/diagnostics/index.html')),
+    layout: readFileSync(join(dir, 'dist/diagnostics/layout.json'), 'utf8'),
+    install: (await run('node', ['--input-type=module', '-e', "process.stdout.write(String((await import('./tools/capture.mjs')).install))"], {cwd: dir, env: ENV, maxBuffer: 1 << 26})).stdout})},
 };
 
 async function buildCopy(kind, copy, repository, tree, env) {
@@ -423,13 +429,15 @@ async function buildCopy(kind, copy, repository, tree, env) {
   await git(['-C', copy, '-c', 'core.fsmonitor=false', 'read-tree', '--reset', '-u', tree], {...env, GIT_DIR: repository, GIT_WORK_TREE: copy, GIT_INDEX_FILE: index});
   await installPackages(copy);
   await run('cargo', ['--version'], {cwd: copy, env: ENV});
+  // An older revision writes none, and that of another build would pass for its own.
+  const lamps = join(copy, 'target/lamps.json');
+  rmSync(lamps, {force: true});
   await buildPage(copy, options);
   // The folder may hold outputs of several build scripts. Cargo names the one that counts.
   const {stdout} = await run('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', '--quiet', ...features, '--target-dir', join(copy, 'target')],
     {cwd: copy, env: ENV, maxBuffer: 1 << 26});
   const {out_dir} = stdout.trim().split('\n').map(line => JSON.parse(line)).find(({reason}) => reason === 'build-script-executed');
-  const text = file => existsSync(file) ? readFileSync(file, 'utf8') : undefined;
-  return {...read(copy), layout: text(join(out_dir, 'layout.rs')), listing: text(join(out_dir, 'level.txt')), lamps: text(join(copy, 'target/lamps.json'))};
+  return {...await read(copy, out_dir), listing: readFileSync(join(out_dir, 'level.txt'), 'utf8'), lamps: existsSync(lamps) ? readFileSync(lamps, 'utf8') : undefined};
 }
 
 // Builds a page for each side: {} is the working tree, {files} that with other files in

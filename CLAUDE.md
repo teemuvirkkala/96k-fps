@@ -47,7 +47,7 @@ source file.
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` |
 | Walking and collision | `src/movement.rs`, `src/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
-| Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` |
+| Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
 | The island outside | `src/island.rs`, `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `loadIsland` in `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
@@ -55,16 +55,17 @@ source file.
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
-| Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl`, `src/shaders/lamps.glsl` | `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
+| Lighting | `src/lighting.rs`, `src/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl`, `src/shaders/lamps.glsl` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
-| Drawing | `src/renderer.js`, `src/shaders/` | `npm run shot`, and `npm run test:precision` after a change to `mediump` |
+| Drawing | `src/renderer.js`, `src/shaders/` | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core.js`, `src/walk.js`, `GAME` in `src/lib.rs`, `FULL` in `src/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | Input and menus | `src/input.js` | `test/input.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
-The names with underscores are tools of the `recipes` MCP server. Run one page test with
+The names with underscores are tools of the `recipes` MCP server. Its `measure_cost` says what a change to
+any recipe costs in the page. Run one page test with
 `node --test --test-reporter=dot test/<name>.test.mjs`, after `npm run build`. Quick checks are
 for the work in progress: `npm test` still runs before every commit.
 

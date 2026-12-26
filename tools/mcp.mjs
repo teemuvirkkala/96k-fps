@@ -50,6 +50,9 @@ const changes = example => ({type: 'array', description: `Small changes to try, 
 const WEAPON_CHANGES = changes([{op: 'remove', path: '/assemblies/assemblies/display/6'}, {op: 'replace', path: '/finishes/finishes/0/color', value: [.2, .2, .25]}]);
 const MAP_CHANGES = changes([{op: 'replace', path: '/assemblies/start/objects/0/at/0', value: 150}]);
 
+const PLACE = 'A place is {"room":"terminal/cargo","turn":1}: in the middle of the side behind, looking "turn" quarter turns counterclockwise from north (+Y), as in preview_map. ' +
+  'Or {"at":[0,1330,0],"heading":0,"pitch":-19}: the feet in map centimetres, degrees clockwise from north and up. With "room" and "at", "at" is in the room, as in its map file';
+
 const TOOLS = {
   list_operators: {
     description: 'The material operators with their inputs, parameters and limits, how rows are written, and the layers. Read it before writing a material.',
@@ -231,6 +234,21 @@ const TOOLS = {
       return [text(await compareBuilds(args))];
     },
   },
+  view_level: {
+    description: 'Draws the real picture of the level from any place, with the game\'s own shaders, light and gun, and lists the lamps that shine there. ' +
+      'With revision, it draws that one too and shows where and how much the pictures differ. Takes about 20 seconds for a build it has not seen. ' +
+      'Draws in a headless browser, so it needs Playwright. It gives no frame times: only a phone does. Changes no file.',
+    properties: {
+      places: {type: 'array', items: {type: 'object'}, minItems: 1, maxItems: 4, description: PLACE},
+      revision: {type: 'string', description: 'A commit, branch or tag to compare the working tree with, at the same places'},
+      count: {type: 'boolean', description: 'Also say how often each pixel is shaded, with heat maps: 0 black, 1 blue, 2 green, 3 yellow, 4 or more white'},
+    },
+    required: ['places'],
+    async run(args) {
+      const {viewLevel} = await import('./view-level.mjs');
+      return (await viewLevel(args)).map(part => typeof part === 'string' ? text(part) : image(part));
+    },
+  },
   measure_cost: {
     description: 'Says what a change to any recipes in assets/ costs in the page: its bytes before and after, and what is left of the budget. ' +
       'Runs the real build on a copy with the changes, so it also checks them. Takes about 10 seconds, the first time longer. Changes no file.',
@@ -254,7 +272,7 @@ function mistake(value, schema, path) {
   if (!is[schema.type](value)) return `${path}: must be ${/^[aeiou]/.test(schema.type) ? 'an' : 'a'} ${schema.type}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path}: is ${JSON.stringify(value)}, must be one of ${schema.enum.join(', ')}`;
   if (value < schema.minimum || value > schema.maximum) return `${path}: is ${value}, must be ${schema.minimum} to ${schema.maximum}`;
-  if (schema.minItems !== undefined && !(value.length >= schema.minItems && value.length <= schema.maxItems)) return `${path}: must have ${schema.minItems} values`;
+  if (schema.minItems !== undefined && !(value.length >= schema.minItems && value.length <= schema.maxItems)) return `${path}: must have ${schema.minItems === schema.maxItems ? '' : `${schema.minItems} to `}${schema.maxItems} values`;
   // Rows and changes name their own mistakes.
   if (schema.items && schema.items.type !== 'object') return value.map((item, i) => mistake(item, schema.items, `${path}[${i}]`)).find(Boolean);
 }
@@ -308,6 +326,7 @@ const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own
 - Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
 - To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
 - After an edit or a refactor, to see what differs from main or another revision: compare_builds. It names each material, plant, enemy, sound, music style, room and weapon that changed, and gives the page's size table.
+- To see the real picture of the level from any place, its lamps, and what differs from another revision: view_level.
 - To see what a change to recipes costs in the page's bytes, before an edit: measure_cost.
 The first call that builds can take a minute in a fresh container.`;
 
