@@ -1,5 +1,5 @@
-// The room's lighting, inserted by tools/glsl.mjs into room.frag and gun.frag
-// so that the world and the weapon cannot drift apart (ADR-0063). Call
+// The level's lighting, included by room.frag and by whatever else is drawn in
+// the same light, so that the two cannot drift apart (ADR-0063). Call
 // bounce() first: it sets the globals below for panels(). P is the world
 // position, n the normal and v the direction to the eye, all in world space.
 //
@@ -8,10 +8,7 @@
 // Positions, distances to a lamp and texture coordinates need 32. Desktops
 // ignore mediump: npm run test:precision shows what a wrong one breaks.
 //
-// SKY is defined by both: false for the level, true for the second set of
-// programs that takes over at the island (render.js), so that no pixel of the
-// level pays for daylight. REFLECT is true for a third set, used while the
-// Reflections setting is on (reflections.js).
+// A #slot is a place where a game adds code of its own (tools/glsl.mjs).
 #include tone.glsl
 #include lamps.glsl
 precision highp sampler2DArrayShadow;
@@ -20,11 +17,7 @@ uniform sampler2DArrayShadow S;  // depth from each lamp that casts shadows (sha
 uniform sampler3D I;       // bounce light: PROBE_X x PROBE_Y x PROBE_Z probes, red, green and blue side by side along x
 uniform sampler3D probes;  // the terminal's bounce light: columns, rows and floor levels (lighting.rs)
 flat in highp uvec2 list;  // the lamps that shine here, a bit for each (lamps.glsl)
-uniform mediump samplerCube cube;  // the player's room without its lamps, whose highlights panels() adds
-uniform vec4 room[3];  // the box it fills: (low corner, strength), high corner, where the cube was drawn from
-uniform mediump vec2 open;  // of the sun and the sky, the share at the eye (island.js)
-// Whether render z is past the exit, from 0 to 1 over a step through it.
-mediump float outside(float z) { return smoothstep(-(EXIT_Z) - .1, -(EXIT_Z) + .1, -z); }
+#slot light-inputs
 mediump vec3 cd, f0, R;  // diffuse colour, face-on reflectance, reflected eye direction
 mediump float nv, ar;    // n.v and the squared roughness after anti-aliasing
 highp int panel = -1;  // the first row of the lamp within 1 m of P, set by panels()
@@ -61,21 +54,11 @@ mediump vec3 bounce(vec3 P, vec3 n, vec3 v, mediump vec3 a, mediump float m, med
     mediump float t = smoothstep(-(TERMINAL_START_Z), -(TERMINAL_START_Z) + 4., -P.z);
     for (int i = 0; i < 3; i++) sh[i] = mix(sh[i], vec4(lit[i], 0, 0, 0), t);
   }
-  // Outside, the sun and the sky of island.frag, as much of them as the trees
-  // leave where the eye is, and what the ground throws back. Both faces of the exit's wall lie in one plane: tell them apart by the normal.
-  mediump float day = SKY ? outside(P.z + .5 * n.z) : 0.;
-  if (SKY && day > 0.) for (int i = 0; i < 3; i++)
-    sh[i] = mix(sh[i], open.x * SUN_LIGHT[i] * vec4(.33, .5 * SUN_X, .32, .5 * SUN_Z) + mix(vec3(.17, .21, .08), SKY_LIGHT, open.y)[i] * vec4(.7, 0, .3, 0), day);
+#slot sky
   R = reflect(-v, n);
   mediump vec4 up = vec4(1, n);
   mediump vec3 mirror = max(vec4(1, R) * sh, 0.);
-  if (REFLECT) {
-    // Where the reflected ray leaves the room's box, seen from the cube's middle.
-    vec3 low = room[0].xyz - P, high = room[1].xyz - P, t = max(low / R, high / R), in3 = min(-low, high);
-    // A mip whose texels are as wide as the highlight. Outside the box the probes stay.
-    mediump vec3 seen = textureLod(cube, P + R * min(t.x, min(t.y, t.z)) - room[2].xyz, log2(1. + 98. * ar)).rgb;
-    mirror = mix(mirror, seen, room[0].w * smoothstep(-.4, -.1, min(in3.x, min(in3.y, in3.z))));
-  }
+#slot mirror
   return cd * max(up * sh, 0.) + (f0 * g.x + g.y) * mirror;
 }
 

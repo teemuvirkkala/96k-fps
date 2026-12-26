@@ -1,14 +1,14 @@
 {
   "version": 1,
   "finishes": {
-    "0": {"color": [0.063, 0.11, 0.118], "metalness": 0.9, "roughness": 0.28},
-    "1": {"color": [0.161, 0.247, 0.259], "metalness": 1, "roughness": 0.2},
-    "2": {"color": [0.181, 0.296, 0.301], "metalness": 0.9, "roughness": 0.28},
-    "3": {"color": [0.038, 0.066, 0.071], "metalness": 0, "roughness": 0.78},
-    "4": {"color": [0.78, 0.439, 0.212], "metalness": 1, "roughness": 0.24},
-    "5": {"color": [0.208, 0.443, 0.424], "metalness": 0, "roughness": 0.58},
-    "8": {"color": [0, 0, 0], "metalness": 0, "roughness": 0.06},
-    "9": {"color": [0.063, 0.11, 0.118], "metalness": 0, "roughness": 0.45}
+    "0": {"color": [0.063, 0.11, 0.118], "metalness": 0.9, "roughness": 0.28, "wear": 0.5},
+    "1": {"color": [0.161, 0.247, 0.259], "metalness": 1, "roughness": 0.2, "wear": 0.5},
+    "2": {"color": [0.181, 0.296, 0.301], "metalness": 0.9, "roughness": 0.28, "wear": 0.5},
+    "3": {"color": [0.038, 0.066, 0.071], "metalness": 0, "roughness": 0.78, "wear": 0.5},
+    "4": {"color": [0.78, 0.439, 0.212], "metalness": 1, "roughness": 0.24, "wear": 0.5},
+    "5": {"color": [0.208, 0.443, 0.424], "metalness": 0, "roughness": 0.58, "wear": 1},
+    "8": {"color": [0, 0, 0], "metalness": 0, "roughness": 0.06, "wear": 0},
+    "9": {"color": [0.063, 0.11, 0.118], "metalness": 0, "roughness": 0.45, "wear": 0.5}
   },
   "carvings": [
     {

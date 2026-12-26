@@ -29,8 +29,8 @@ test('Longrail retains the scope axis, muzzle and complete mesh buffers', () => 
   // and without a block that was listed twice (#208).
   // Later attachments append parts, so compare the original two modes alone.
   assert.deepEqual(weaponMeshes(ring, weapons.slice(0, 2), v => createHash('sha256').update(v).digest('hex')), [
-    'b4c2a7fc06717a8a08fec5694fcbea9605aac4e711f99149fba26c8cc8935a2a',
-    'b7ab7c6b3042c6868fc175f40573c899edfb669dae025d3a7f0d19025889e4fd',
+    '15bb5e6d2039a18dedba541e8926fa03445cc40cf959b93e2434d7773f94f653',
+    'e58d42575c2e5fd337b01a3b7f52de78f95589282457d8f8cd1310fd822a4e4e',
   ]);
 });
 

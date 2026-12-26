@@ -1,5 +1,5 @@
 // The lamps as Rust hands them to the page: the uniform buffer of
-// src/shaders/lamps.glsl. The build writes its sizes to target/lamps.json.
+// src/core/shaders/lamps.glsl. The build writes its sizes to target/lamps.json.
 import {readFileSync} from 'node:fs';
 
 // {count, stride, hosts, shadows, words}: lamps, floats per lamp, rooms, shadow

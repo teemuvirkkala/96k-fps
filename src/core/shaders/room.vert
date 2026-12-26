@@ -9,7 +9,7 @@ layout(location=3) in float m;
 uniform float H;
 uniform float G;  // 1 where lamps show their glow, 0 where they are dark
 uniform mat4 V;  // view-projection
-uniform mat4x3 K;  // a moving part's transform (enemy.rs), identity for the level
+uniform mat4x3 K;  // a moving part's transform, identity for the level
 uniform vec2 Q;  // its lamp's glow, and from 0 for amber to 1 for red plus 2 x its room
 uniform float F;  // draws only the metal finish's surfaces at 1, the others at -1, all at 0
 out vec3 P, N;

@@ -56,9 +56,9 @@ source file.
 | Building the level: mesh, collision, contact | `src/core/level.rs`, `src/core/geometry.rs`, `src/core/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
 | Materials | `assets/materials/`, `src/core/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
-| Lighting | `src/core/lighting.rs`, `src/core/lights.rs`, `src/lamps.rs`, `src/shaders/light.glsl`, `src/shaders/lamps.glsl` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
+| Lighting | `src/core/lighting.rs`, `src/core/lights.rs`, `src/lamps.rs`, `src/core/shaders/light.glsl`, `src/core/shaders/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
-| Drawing | `src/renderer.js`, `src/shaders/` | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
+| Drawing | `src/renderer.js`, `src/core/shaders/`, `src/shaders/` (`slots/` is what the game adds to the core's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `GAME` in `src/lib.rs`, `FULL` in `src/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | Input and menus | `src/input.js`, `src/core/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/core/synth.rs`, `src/core/voices.js`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |

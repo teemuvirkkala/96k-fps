@@ -2,10 +2,23 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.66.6-alpha
+## 0.67.2-alpha
 
 - The synth and the playback of its cues lie in `src/core/`, so another game can bring its own sounds (#359, stage 3). What is left in `src/audio.js` is when the game's sounds play.
-- Every sound has the same samples and plays as before. The page grows by 38 bytes to 96,133, and the core page, which is silent, stays at 33,063.
+- Every sound has the same samples and plays as before. The page grows by 26 bytes to 96,310, and the core page, which is silent, stays at 32,314.
+
+## 0.67.1-alpha
+
+- The shaders of the level, its lamps' shadows and the post passes lie in `src/core/shaders/` (#359). What the game adds, such as daylight, reflections, the ripple of a broken shield and the weapon's contact shade, comes in through named slots from `src/shaders/slots/`.
+- The game's shaders are the same as before, byte for byte, and its page stays at 96,284 bytes. The core page shrinks by 749 bytes to 32,314, because its shaders no longer hold any of that.
+
+## 0.67.0-alpha
+
+- The weapons look used. Scuffs and stains break up plates that were one flat colour, and metal is rubbed bare along its edges. The marks come from the detail map that the room already uses ([ADR-0110](docs/adr/0110-worn-weapons.md)), and `wear` in the finishes says how much each material takes.
+- The orange and red lights on the weapons look like small lenses, darker towards the rim, in place of flat discs.
+- The weapon's display has faint scan lines over its digits and bars, and its big number glows.
+- Each pixel of the weapon costs two more texture reads. No phone has measured it.
+- The page grows by 189 bytes to 96,284. The core page does not change.
 
 ## 0.66.5-alpha
 
@@ -192,7 +205,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.52.5-alpha
 
-- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
+- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/core/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
 - The shaders start compiling before the level is generated and side by side, not one after another. In Chromium on a cloud machine the page is ready no sooner. Phones are not measured.
 - The page grows by 185 bytes to 71,449.
 

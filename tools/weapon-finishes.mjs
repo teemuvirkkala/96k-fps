@@ -33,9 +33,10 @@ function validate({version, finishes, carvings, ...rest}) {
   fields(finishes, 'finishes', IDS);
   for (const id of IDS) {
     const path = 'finishes.' + id, finish = finishes[id];
-    fields(finish, path, ['color', 'metalness', 'roughness']);
+    fields(finish, path, ['color', 'metalness', 'roughness', 'wear']);
     check(list(finish.color, 3, share), path + '.color');
     check(share(finish.metalness), path + '.metalness');
+    check(share(finish.wear), path + '.wear');
     check(share(finish.roughness) && finish.roughness > 0, path + '.roughness');
   }
   check(Array.isArray(carvings), 'carvings');
@@ -119,6 +120,7 @@ export function finishConstants(read = readRecipe) {
     FINISH_COLOR: choose(finishes, ({color}) => vector(color)),
     FINISH_METALNESS: choose(finishes, ({metalness}) => float(metalness)),
     FINISH_ROUGHNESS: choose(finishes, ({roughness}) => float(roughness)),
+    FINISH_WEAR: choose(finishes, ({wear}) => float(wear)),
     COPPER_COLOR: vector(finishes[COPPER].color),
     GLASS_ROUGHNESS: float(finishes[GLASS].roughness),
     CARVINGS: carvings.map(carve).join(''),
