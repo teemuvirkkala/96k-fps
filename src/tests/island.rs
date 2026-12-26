@@ -183,11 +183,12 @@ fn ferns_and_herbs_grow_where_the_seed_says() {
     let mut s = grown(7);
     // Under the canopy, at the door and by the sea.
     let places = [[120., 115.], [0., 3.], [2., 332.]];
-    let floor = |i: &mut Island, [x, y]: [f32; 2]| {
-        i.sow(x, y);
-        i.floor[..i.nfloor].to_vec()
+    let floor = |i: &Island, [x, y]: [f32; 2]| {
+        let mut rows = vec![];
+        i.sow(x, y, |p| rows.push(p));
+        rows
     };
-    let first = places.map(|at| floor(&mut s.island, at));
+    let first = places.map(|at| floor(&s.island, at));
     assert!(first[0].len() > 200, "{} under the canopy", first[0].len());
     for ([x, y], rows) in places.into_iter().zip(&first) {
         for p in rows {
@@ -203,13 +204,12 @@ fn ferns_and_herbs_grow_where_the_seed_says() {
     }
     // The same after a walk away and back, whichever way, and what two places share is the same too.
     for (at, rows) in places.into_iter().zip(&first).rev() {
-        assert!(floor(&mut s.island, at) == *rows);
+        assert!(floor(&s.island, at) == *rows);
     }
-    let beside = floor(&mut s.island, [130., 115.]);
+    let beside = floor(&s.island, [130., 115.]);
     let shared = first[0].iter().filter(|p| p[0] - EXIT[0] > 115.).collect::<Vec<_>>();
     assert!(shared.len() > 50 && shared.iter().all(|p| beside.contains(p)));
     // Another seed on the same ground.
     s.island.seed = 8;
-    s.island.sown = None;
-    assert!(floor(&mut s.island, places[0]) != first[0]);
+    assert!(floor(&s.island, places[0]) != first[0]);
 }

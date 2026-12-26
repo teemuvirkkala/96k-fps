@@ -1,6 +1,7 @@
 // State of the short-lived effects: falling glass, the hit flash, steam and
 // the vaporization of a destroyed object. game.js reports what Rust's bolts
 // did, and renderer.js draws from the fields.
+/* global JOLT */
 export function createEffects() {
   let hitUntil = 0, hitPower = 0, brokenAt = -1e9, hurtAt = -1e9, side = [0, 0];
   const effects = {
@@ -38,7 +39,7 @@ export function createEffects() {
     // How far the view is knocked, in half screens.
     jolt(now, reduced) {
       const left = reduced ? 0 : Math.max(0, 1 - (now - hurtAt) / 260);
-      return side.map((v, i) => (i ? -.05 : .05) * v * left * left);
+      return side.map((v, i) => (i ? -JOLT : JOLT) * v * left * left);
     },
     flash: (now) => Math.max(0, (hitUntil - now) / 150) * (1 + hitPower * 5),
   };

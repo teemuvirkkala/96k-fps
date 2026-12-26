@@ -15,11 +15,11 @@ const ROW: usize = ISLAND_ROW;
 const MIDDLE: usize = N / 2;
 pub(super) const PLANTS: usize = 61440;
 /// Blocks of plants along a side.
-const ACROSS: usize = N / ISLAND_BLOCK;
+pub(super) const ACROSS: usize = N / ISLAND_BLOCK;
 pub(super) const BLOCKS: usize = ACROSS * ACROSS;
-const ROCK: usize = KINDS - 1;
+pub(super) const ROCK: usize = KINDS - 1;
 /// Deeper ground than this under the sea has no slopes, light or plants.
-const CLEAR: f32 = 12.;
+pub(super) const CLEAR: f32 = 12.;
 /// The deepest water one can stand in.
 const WADE: f32 = 0.9;
 /// The mountain's top and the middle of the island.
@@ -28,7 +28,7 @@ const CENTRE: f32 = -820.;
 /// Metres between the places where ferns and herbs can grow, and how many places
 /// along a side lie around the eye.
 const GAP: f32 = 1.5;
-const SPREAD: usize = 26;
+const SPREAD: i32 = 26;
 /// Steps of `grow` per tick. A step is a row of the grid or a block of plants.
 const PACE: usize = 5;
 
@@ -44,20 +44,13 @@ pub(super) struct Island {
     /// then those that grow under them.
     pub(super) plants: [[f32; 4]; PLANTS],
     /// The first plant of each block among the tall ones and then, from
-    /// BLOCKS on, among the low ones (PTR_ISLAND_BLOCKS). A block ends where the
-    /// next one starts.
+    /// BLOCKS on, among the low ones. A block ends where the next one starts.
     pub(super) blocks: [u16; 2 * BLOCKS + 1],
     pub(super) models: Models,
     pub(super) nplants: usize,
-    /// The ferns and herbs around the eye, as rows of `plants` (PTR_ISLAND_FLOOR), and
-    /// the place they were sown around.
-    pub(super) floor: [[f32; 4]; 2 * SPREAD * SPREAD],
-    pub(super) nfloor: usize,
-    sown: Option<[i32; 2]>,
     pub(super) seed: u32,
-    /// Steps of `grow` done, and whether the page can draw the result.
+    /// Steps of `grow` done.
     grown: usize,
-    pub(super) shown: bool,
 }
 
 /// Value noise from 0 to 1 with cells of 1 m.
@@ -118,10 +111,15 @@ fn shape(x: f32, y: f32, seed: u32) -> f32 {
     h
 }
 
-/// Radius of what stops feet, from a plant's last number.
+/// The height of a plant, from its last number.
+pub(super) fn size_of(kind: f32) -> f32 {
+    kind - flo(kind / PLANT_KIND) * PLANT_KIND
+}
+
+/// Radius of what stops feet, from the same.
 fn girth(kind: f32) -> f32 {
     let k = flo(kind / PLANT_KIND);
-    let size = kind - k * PLANT_KIND;
+    let size = size_of(kind);
     // The buttresses of a tree stand further out than its trunk.
     SPECIES.get(k as usize).map_or(0.85 * size, |s| lerp(1., size / s.height, s.crown) * s.trunk * if s.cards > 0 { 1.5 } else { 1.2 })
 }
@@ -135,12 +133,12 @@ fn place(i: usize, j: usize) -> [f32; 2] {
 impl Island {
     pub(super) const NEW: Island = Island {
         ground: [[0.; 4]; N * N], cover: [[0; 2]; N * N], plants: [[0.; 4]; PLANTS], blocks: [0; 2 * BLOCKS + 1],
-        models: Models::NEW, nplants: 0, floor: [[0.; 4]; 2 * SPREAD * SPREAD], nfloor: 0, sown: None, seed: 0, grown: 0, shown: false,
+        models: Models::NEW, nplants: 0, seed: 0, grown: 0,
     };
 
     /// Forget the island. `grow` makes the one of `seed`.
     pub(super) fn plan(&mut self, seed: u32) {
-        (self.seed, self.grown, self.shown, self.sown) = (seed, 0, false, None);
+        (self.seed, self.grown) = (seed, 0);
     }
 
     /// Grow it for a tick and return whether it is complete: first the models of
@@ -288,20 +286,14 @@ impl Island {
         }
     }
 
-    /// Ferns and herbs grow only around the eye, which is at `x`, `y`. The seed says
-    /// where, so the same ones are there whenever the player comes back. Feet go
-    /// through them.
-    pub(super) fn sow(&mut self, x: f32, y: f32) {
-        let at = [x, y].map(|v| flo(v / GAP) as i32);
-        if self.sown == Some(at) {
-            return;
-        }
-        self.sown = Some(at);
-        self.nfloor = 0;
-        for n in 0..self.floor.len() {
-            let [i, j] = [at[0] + (n % SPREAD) as i32, at[1] + (n / SPREAD % SPREAD) as i32].map(|v| v - SPREAD as i32 / 2);
-            let k = n / (SPREAD * SPREAD);
-            let roll = |i: i32, j: i32, n: usize| rnd(i, j, self.seed + (36 + 5 * k + n) as u32);
+    /// Ferns and herbs grow only around the eye, which is at `x`, `y`. Gives `each` their
+    /// rows, as in `plants`. The seed says where, so the same ones are there whenever
+    /// the player comes back. Feet go through them.
+    pub(super) fn sow(&self, x: f32, y: f32, mut each: impl FnMut([f32; 4])) {
+        let at = [x, y].map(|v| flo(v / GAP) as i32 - SPREAD / 2);
+        for n in 0..2 * SPREAD * SPREAD {
+            let (i, j, k) = (at[0] + n % SPREAD, at[1] + n / SPREAD % SPREAD, n / (SPREAD * SPREAD));
+            let roll = |i: i32, j: i32, n: i32| rnd(i, j, self.seed + (36 + 5 * k + n) as u32);
             // Each kind has patches it likes.
             if roll(i, j, 1) > 0.3 + 0.5 * roll(i >> 2, j >> 2, 0) {
                 continue;
@@ -312,10 +304,9 @@ impl Island {
             if mx(ab(x), ab(y) + 2.) < 5. || z < ISLAND_SEA + 4. || gx * gx + gy * gy >= 0.81 {
                 continue;
             }
-            let kind = FLOOR + k;
+            let kind = FLOOR + k as usize;
             let size = SPECIES[kind].height * (0.45 + 0.6 * roll(i, j, 4));
-            self.floor[self.nfloor] = [EXIT[0] + x, z - 0.06, -EXIT[1] - y, size + PLANT_KIND * kind as f32];
-            self.nfloor += 1;
+            each([EXIT[0] + x, z - 0.06, -EXIT[1] - y, size + PLANT_KIND * kind as f32]);
         }
     }
 
@@ -337,6 +328,26 @@ impl Island {
         }
     }
 
+    /// Whether anything grows in block `b`.
+    pub(super) fn grows(&self, b: usize) -> bool {
+        let any = |b: usize| self.blocks[b] < self.blocks[b + 1];
+        any(b) || any(b + BLOCKS)
+    }
+
+    /// The shares of the sun and of the sky that reach the ground at a point.
+    pub(super) fn daylight(&self, x: f32, y: f32) -> [f32; 2] {
+        let (u, v) = Self::cell(x, y);
+        let mut sum = [0.; 3];
+        for n in 0..4 {
+            let k = (v as usize + n / 2) * N + u as usize + n % 2;
+            let part = ab(1. - fra(u) - (n % 2) as f32) * ab(1. - fra(v) - (n / 2) as f32);
+            sum[0] += part * self.ground[k][3];
+            sum[1] += part * self.cover[k][1] as f32 / 255.;
+            sum[2] += part * self.cover[k][0] as f32 / 255.;
+        }
+        [sum[0] * sum[1], sum[2]]
+    }
+
     /// Where a point lies on the grid, in cells.
     fn cell(x: f32, y: f32) -> (f32, f32) {
         let on = |t: f32, middle: usize| mx(0., mn(t / ISLAND_STEP + middle as f32, N as f32 - 1.01));
@@ -344,7 +355,7 @@ impl Island {
     }
 
     /// Height and slope of the drawn ground.
-    fn sample(&self, x: f32, y: f32) -> (f32, f32, f32) {
+    pub(super) fn sample(&self, x: f32, y: f32) -> (f32, f32, f32) {
         let (u, v) = Self::cell(x, y);
         let k = v as usize * N + u as usize;
         let (fx, fy) = (fra(u), fra(v));

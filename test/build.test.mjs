@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
-import {drive, frameOf, layout, rayOf, sealIn, starter} from './frame.mjs';
+import {EXIT, drive, frameOf, layout, rayOf, sealIn, starter} from './frame.mjs';
 import {exportNames} from '../tools/wasm.mjs';
 import {asPage, names, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
@@ -195,6 +195,21 @@ const SIZE_GOLDEN = {
   1024: 'c24c6c8e9178db3b8f4a840e19ef3649d079551aa552c3b301617faf80e80e17',
 };
 
+// The first plant of each block of the island, as src/island.rs lists them: block by
+// block the tall ones, then the low ones. No export has the list, but the plants do.
+function blockStarts(plants) {
+  const {ISLAND_SIDE, ISLAND_ROW, ISLAND_STEP, ISLAND_SEAM, ISLAND_BLOCK} = layout, across = ISLAND_SIDE / ISLAND_BLOCK;
+  const starts = new Uint16Array(2 * across * across + 1);
+  let last = 0;
+  for (let i = 0; i < plants.length; i += 4) {
+    const y = -plants[i + 2] - EXIT, column = plants[i] / ISLAND_STEP + ISLAND_SIDE / 2, row = (y < 0 ? y + ISLAND_SEAM - ISLAND_STEP : y) / ISLAND_STEP + ISLAND_ROW;
+    let block = Math.floor(row / ISLAND_BLOCK) * across + Math.floor(column / ISLAND_BLOCK);
+    if (block < last) block += across * across;
+    while (last < block) starts[++last] = i / 4;
+  }
+  return starts.fill(plants.length / 4, last + 1);
+}
+
 const contentHash = (e, nv, side) => {
   const mem = new Uint8Array(e.memory.buffer), textureBytes = 10 * side * side * 4;
   const hash = createHash('sha256')
@@ -211,7 +226,7 @@ const contentHash = (e, nv, side) => {
       .update(mem.subarray(e.ptr(13), e.ptr(13) + 512 * 512 * 4 * 4))
       .update(mem.subarray(e.ptr(14), e.ptr(14) + 512 * 512 * 2))
       .update(mem.subarray(e.ptr(15), e.ptr(15) + e.island_count(0) * 4 * 4))
-      .update(mem.subarray(e.ptr(17), e.ptr(17) + (2 * 32 * 32 + 1) * 2))
+      .update(new Uint8Array(blockStarts(new Float32Array(e.memory.buffer, e.ptr(15), e.island_count(0) * 4)).buffer))
       .update(mem.subarray(e.ptr(18), e.ptr(18) + e.island_count(1) * 12 * 4)) // the plants' models
       .update(mem.subarray(e.ptr(19), e.ptr(19) + e.island_count(2) * 2))
       .digest('hex');

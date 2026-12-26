@@ -420,6 +420,7 @@ src/world.rs           what the entities change when the level is built, and the
 src/airlock.rs         swaps the level for the island while the player is between them
 src/hack.rs            the game at the airlock's lock
 src/island.rs          the island outside the exit: ground, what grows where and where feet can go
+src/island_view.rs     what the page draws of the island in a frame and what it loads next
 src/plant.rs           grows the models of the plants and works out how their limbs bend
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
@@ -450,7 +451,7 @@ src/input.js           keyboard, pointer, touch, pause and firing controls
 src/renderer.js        WebGL programs, textures, targets and passes
 src/render.js          WebGL shader and post-process helpers
 src/reflections.js     the Reflections setting: draws the player's room into a cube map
-src/island.js          loads the island in small steps and draws it
+src/island.js          loads and draws the island as src/island_view.rs lists it
 src/hack.js            draws the lock's net and takes its taps
 src/effects.js         state of glass, hit flash, steam and vaporization
 src/bolt.js            looks of a shot: bolt size, recoil and spread

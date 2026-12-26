@@ -112,7 +112,7 @@ export async function plantSheet(cells, across, layout) {
   }
 }
 
-// Runs in the browser. It sets up what loadIsland() in src/island.js does, for one
+// Runs in the browser. It sets up what src/island.js does, for one
 // plant on a flat island: the PARTs are those of island.vert.
 /* global document */
 function draw({across, down, width, height, gap, foot, shaders, side, kind, models, cells}) {

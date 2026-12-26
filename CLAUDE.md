@@ -48,9 +48,9 @@ source file.
 | Walking and collision | `src/core/movement.rs`, `src/core/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs`, `src/core/door.rs` | `walk_level`, `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
-| The island outside | `src/island.rs`, `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
+| The island outside | `src/island.rs`, `src/island_view.rs` (what to draw and load), `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
-| The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `loadIsland` in `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
+| The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `LOAD_*` in `src/island_view.rs` and `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
 | Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Building the level: mesh, collision, contact | `src/core/level.rs`, `src/core/geometry.rs`, `src/core/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |

@@ -2,7 +2,8 @@
 //! that are never open together. Once the player is in and the inner door has
 //! shut, all that lies behind it leaves the game, and the next place is made a
 //! little per tick while they work on the outer door's lock (src/hack.rs). The
-//! page uploads it a little per frame and says when it can draw it.
+//! page uploads it a little per frame, in the order src/island_view.rs names, and says
+//! when each piece is done.
 //!
 //! The next place is the island. Nothing here waits for it but the outer door,
 //! so play never stops.
@@ -63,7 +64,7 @@ impl State {
                 }
                 return;
             }
-            PLACE_GROWN if s.hack.solved && s.island.shown => {
+            PLACE_GROWN if s.hack.solved && s.outside.shown() => {
                 s.place = PLACE_OPEN;
                 s.core.doors[OUTER].opening = true;
             }
@@ -78,12 +79,13 @@ impl State {
     }
 }
 
-/// The page can draw the island.
+/// The page has done what the last frame named of `piece` (LOAD_*), and before that
+/// all the pieces before it. After LOAD_SHOW it can draw the island.
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
-pub extern "C" fn island_shown(at: f64) {
+pub extern "C" fn island_loaded(piece: usize, at: f64) {
     advance_to(at);
     // SAFETY: single-threaded, non-reentrant wasm instance.
-    unsafe { (*(&raw mut STATE)).island.shown = true }
+    unsafe { (*(&raw mut STATE)).outside.loaded(piece) }
 }
 
 /// The player picks node `i` of the lock and acts on it, at `at`.

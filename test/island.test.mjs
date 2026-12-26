@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {EXIT, drive, frameOf, layout, place, sealIn, solve, starter} from './frame.mjs';
 import {facts, grow} from '../tools/island.mjs';
+import {createIsland} from '../src/island.js';
 
 // The island outside the level's last door (#157), in the page's own Wasm.
 // src/tests/island.rs checks its shape for many seeds.
@@ -93,4 +95,108 @@ test('the seed that starts the game picks the island and nothing else', () => {
 test('npm run island describes what the page draws', () => {
   const f = facts(grow(module, 42));
   assert.ok(f['land ha'] > 150 && f['peak m'] == 900 && f['under trees %'] > 60 && f.canopy > 10000 && f.emergent > 300 && f.palms > 5000, JSON.stringify(f));
+});
+
+// What src/island_view.rs lists for the page: the draws, each with its rows.
+const PATCH = 0, NEAR = 1, SHADOWS = 5; // PARTs of src/shaders/island.vert
+const {plants: PLANTS} = JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url)));
+const FLOOR = PLANTS.findIndex(({layer}) => layer == 'floor');
+function listed(e) {
+  const V = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_ISLAND_VIEW)), plants = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_ISLAND_PLANTS));
+  return Array.from({length: V[layout.VIEW_DRAWN]}, (_, i) => {
+    const [part, mesh, start, count, first, instances, step, clear, ...own] = V.subarray(layout.VIEW_DRAWS + i * layout.VIEW_DRAW, layout.VIEW_DRAWS + (i + 1) * layout.VIEW_DRAW);
+    const from = mesh == layout.MESH_PICTURE ? plants : V.subarray(layout.VIEW_FIRST_ROW);
+    const rows = mesh == layout.MESH_NONE ? [] : Array.from({length: instances}, (_, k) => [...from.subarray((first + k * step) * 4, (first + k * step) * 4 + 4)]);
+    return {part, mesh, start, count, instances, clear, own, rows};
+  });
+}
+// Outside, with the sun's shadows up to date.
+const outside = (e, to) => {
+  place(e, to);
+  for (let i = 0; i < 60; i++) e.step(.05, 0, 0, 0);
+};
+const only = (list, part) => list.filter((d) => d.part == part).flatMap((d) => d.rows);
+const digest = (list) => createHash('sha256').update(JSON.stringify(list)).digest('hex').slice(0, 16);
+
+test('the same place, view and seed list the same draws, however the player got there', () => {
+  const e = newGame();
+  sealIn(e);
+  e.island_shown();
+  solve(e);
+  const look = (yaw) => { e.step(.05, 0, 0, 0, yaw); return listed(e); };
+  outside(e, [120, 190, 0]);
+  const first = look(0), ferns = only(first, NEAR).filter(([, , , kind]) => [FLOOR, FLOOR + 1].includes(kind / layout.PLANT_KIND | 0));
+  assert.ok(ferns.length > 50 && only(first, PATCH).length > 20, `${ferns.length} ferns and herbs`);
+  // These change only with the island, its plants or the rules of src/island_view.rs.
+  assert.equal(digest(first), 'dbaa605620b23db9');
+  assert.equal(digest(ferns), 'adad7b3b7047c6e8');
+  assert.notEqual(digest(look(1.5)), digest(first));
+  assert.equal(digest(look(-1.5)), digest(first));
+  outside(e, [2, 380, -15]);
+  assert.notEqual(digest(only(listed(e), NEAR)), digest(only(first, NEAR)));
+  outside(e, [120, 190, 0]);
+  assert.equal(digest(look(0)), digest(first));
+  // A scope shows less at its sides, and Rust knows its zoom.
+  e.weapon_select(1); // the Longrail
+  e.draw(e.now + 1000);
+  e.weapon_event(3);
+  e.draw(e.now + 1000);
+  const zoomed = listed(e);
+  assert.ok(e.weapon_scope(1) > 4 && only(zoomed, NEAR).length * 2 < only(first, NEAR).length, `${only(zoomed, NEAR).length} at ${e.weapon_scope(1)}x`);
+});
+
+test('the page loads and draws the island as Rust lists it, a piece per frame', (t) => {
+  const e = newGame(), F = at(e, [0, 64, 0]);
+  const globals = {PICTURES: FLOOR + 1, FULL: true, DIAGNOSTICS: false, location: {hash: ''}, IV: '', IF: '', GV: '', GF: '', VS: '', FS: ''};
+  Object.assign(globalThis, globals);
+  t.after(() => Object.keys(globals).forEach((name) => delete globalThis[name]));
+  let calls = [], ready = false;
+  const note = (name) => (...args) => { calls.push([name, ...args]); };
+  const gl = new Proxy({
+    TEXTURE0: 0, drawElementsInstanced: note('elements'), drawArraysInstanced: note('arrays'),
+    getExtension: (name) => name == 'KHR_parallel_shader_compile' ? {} : null,
+    getProgramParameter: (_, what) => what != 0x91B1 || ready,
+    readPixels: (...args) => args.at(-1).fill(255),
+  }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
+  const island = createIsland(gl, e.memory.buffer, e.ptr, F), view = new Float32Array(16);
+  // One frame as in src/game.js. The draw calls must be those of the list.
+  const frame = () => {
+    e.draw(e.now + 10);
+    calls = [];
+    const piece = island.load(), list = listed(e);
+    island.shade();
+    if (shown || piece == layout.LOAD_SHOW) island.draw(view, true);
+    if (piece) e.island_loaded(piece);
+    const made = calls.map(([name, , a, b, c, d]) => name == 'elements' ? [name, c / 2, a, d] : [name, a, b, c]);
+    const want = list.map((d) => [d.mesh < layout.MESH_PICTURE ? 'elements' : 'arrays', d.start, d.count, d.instances]);
+    // Shadows go first.
+    const order = [...list.keys()].sort((a, b) => (list[b].part == SHADOWS) - (list[a].part == SHADOWS));
+    assert.deepEqual(made, order.map((i) => want[i]));
+    return {piece, list};
+  };
+  let shown = false;
+  // Nothing in the level.
+  for (let i = 0; i < 5; i++) assert.deepEqual(frame(), {piece: undefined, list: []});
+  sealIn(e);
+  const pieces = [];
+  let warm;
+  for (let i = 0; i < 300 && !shown; i++) {
+    ready = i > 20;
+    const {piece, list} = frame();
+    if (piece) pieces.push(piece);
+    if (piece == layout.LOAD_SHOW) [shown, warm] = [true, list];
+  }
+  assert.ok(shown && pieces.length < 80, `${pieces.length} pieces`);
+  assert.deepEqual(pieces, pieces.toSorted((a, b) => a - b));
+  assert.deepEqual([...new Set(pieces)], Array.from({length: layout.LOAD_SHOW}, (_, i) => i + 1));
+  assert.deepEqual([...new Set(warm.map((d) => d.part))].sort(), [0, 1, 2, 3, 4], 'every program draws once behind the door');
+  assert.deepEqual(frame().list.filter((d) => d.part != SHADOWS), [], 'and then nothing until it opens');
+  solve(e);
+  outside(e, [120, 190, 0]);
+  assert.ok(frame().list.length > 10);
+});
+
+test('src/island.js knows no place, distance, view or rule of growth', () => {
+  const js = readFileSync(new URL('../src/island.js', import.meta.url), 'utf8').replace(/\/\/.*/g, '');
+  assert.doesNotMatch(js, /PLACE|hypot|Math\.(sin|sqrt|random|imul)|ISLAND_(STEP|SEA|BLOCK|SEAM)|EXIT|DOOR|SUN_|JOLT|\bF\[|\be\./);
 });

@@ -28,6 +28,7 @@ mod weapon_mesh;
 #[path = "core/geometry.rs"]
 mod geometry;
 mod island;
+mod island_view;
 mod plant;
 mod airlock;
 mod hack;
@@ -101,6 +102,7 @@ struct State {
     core: Core,
     enemies: enemy::Enemies,
     island: island::Island,
+    outside: island_view::View,
 }
 
 static mut STATE: State = State {
@@ -111,6 +113,7 @@ static mut STATE: State = State {
     tension: music::Tension::NEW,
     enemies: enemy::Enemies::NEW,
     island: island::Island::NEW,
+    outside: island_view::View::NEW,
     place: PLACE_LEVEL,
     hack: hack::Hack::NEW,
     aspect: 0.,
@@ -247,6 +250,7 @@ pub extern "C" fn init(size: i32, seed: u32) -> i32 {
     s.core.lighting.bake(&s.core.materials.mean);
     if ISLAND {
         s.island.plan(if seed == 0 { ISLAND_SEED } else { seed });
+        s.outside.reset();
     }
     s.core.mesh.nv as i32
 }
@@ -315,9 +319,7 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             #[cfg(feature = "game")]
             PTR_ISLAND_PLANTS => (&raw mut (*s).island.plants).cast(),
             #[cfg(feature = "game")]
-            PTR_ISLAND_BLOCKS => (&raw mut (*s).island.blocks).cast(),
-            #[cfg(feature = "game")]
-            PTR_ISLAND_FLOOR => (&raw mut (*s).island.floor).cast(),
+            PTR_ISLAND_VIEW => (&raw mut (*s).outside).cast(),
             #[cfg(feature = "game")]
             PTR_MODELS => (&raw mut (*s).island.models.corners).cast(),
             #[cfg(feature = "game")]
@@ -670,13 +672,13 @@ pub extern "C" fn boost_time() -> f32 {
     unsafe { (*(&raw const STATE)).boost as f32 * DT }
 }
 
-/// The island's plants (0), the corners of their models (1), those of all
-/// triangles (2), once it is grown, or the ferns and herbs around the eye (3).
+/// The island's plants (0), the corners of their models (1) or those of all
+/// triangles (2), once it is grown.
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn island_count(of: usize) -> usize {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &(*(&raw const STATE)).island };
-    [s.nplants, s.models.nc, s.models.ni, s.nfloor][of.min(3)]
+    [s.nplants, s.models.nc, s.models.ni][of.min(2)]
 }
 
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
@@ -925,10 +927,6 @@ impl State {
             1.
         };
         let frame = &mut s.core.frame.values;
-        // The page draws the island once before its door opens.
-        if s.place >= PLACE_GROWN {
-            s.island.sow(frame[FRAME_EYE_START] - EXIT[0], -frame[FRAME_EYE_START + 2] - EXIT[1]);
-        }
         // Enemies leave with the level, and a restart brings them back.
         frame[PART_COUNT] = if inside { ENEMY_PARTS as f32 } else { 0. };
         frame[HEALTH] = s.health.left() as f32;
@@ -937,6 +935,12 @@ impl State {
         frame[INTENSITY] = s.tension.level(&s.health) as f32;
         frame[PLACE] = s.place as f32;
         frame[DOOR_ACTION] = action;
+        if ISLAND {
+            // SAFETY: as in frame(); the weapon is a static of its own.
+            let sight = island_view::Sight::new(frame, unsafe { (*(&raw const WEAPON)).zoom(now) });
+            let door = frame[DOOR_HEIGHT] > 0.;
+            s.outside.look(&s.island, &sight, s.place, door);
+        }
     }
 }
 

@@ -35,7 +35,7 @@ function setup(t) {
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const programs = {rooms: ['metal', 'rest'], shadow: 'shadow', post: 'post', bolt: 'bolt', depth: 'depth'};
   const effects = {removed: 0, age: 1, at: [0, 0, 0], glass: [], jolt: () => [0, 0], flash: () => 0, ripple: () => [0, 0, 0]};
-  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, effects, () => {}, e.island_count);
+  const renderer = createRenderer(gl, programs, module, e.memory.buffer, e.ptr, F, e.mesh_count(), 256, effects, () => {});
   return {e, F, draw() {
     drawn = [];
     e.draw(e.now + 10);
