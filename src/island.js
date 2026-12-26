@@ -1,5 +1,5 @@
 import {outdoorPrograms} from './programs.js';
-import {checkPrograms} from './render.js';
+import {checkPrograms} from './core/render.js';
 /* global PICTURES */
 
 // Draws the island outside the exit from what src/island.rs and src/plant.rs grew.

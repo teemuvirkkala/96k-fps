@@ -1,4 +1,4 @@
-import {createMaterials, workerProducer} from './core/refine.js';
+import {createMaterials, workerProducer} from './refine.js';
 import {createPostPass, drawVisible, resolveScene, still, uploadMesh} from './render.js';
 /* global DIAGNOSTICS */
 

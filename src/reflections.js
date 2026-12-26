@@ -1,5 +1,5 @@
 import {lit} from './programs.js';
-import {checkPrograms} from './render.js';
+import {checkPrograms} from './core/render.js';
 
 // The room mirrored in its floor, its metal and the gun: a setting, off by
 // default. The level's own programs draw the player's room into the six faces of

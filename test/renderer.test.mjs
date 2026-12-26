@@ -1,11 +1,11 @@
-// The frame of src/renderer.js and the places it leaves for a page's own passes
+// The frame of src/core/renderer.js and the places it leaves for a page's own passes
 // (#359), drawn with the game's Wasm on a stand-in for WebGL that notes each draw.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {frameOf, layout, starter} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
-import {createRenderer} from '../src/renderer.js';
+import {createRenderer} from '../src/core/renderer.js';
 
 const newGame = starter(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url))));
 

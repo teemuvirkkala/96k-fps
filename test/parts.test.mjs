@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {frameOf, layout, sealIn, solve, starter} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
-import {createRenderer} from '../src/renderer.js';
+import {createRenderer} from '../src/core/renderer.js';
 import {NAMES, SAMPLERS, createPasses} from '../src/passes.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
@@ -90,5 +90,5 @@ test('no part is drawn from the frame on in which the inner door shuts', () => {
 });
 
 test('the renderer and the passes have no word about enemies', () => {
-  for (const file of ['src/renderer.js', 'src/passes.js']) assert.doesNotMatch(read(file).toString(), /enem|crawler|walker/i);
+  for (const file of ['src/core/renderer.js', 'src/passes.js']) assert.doesNotMatch(read(file).toString(), /enem|crawler|walker/i);
 });

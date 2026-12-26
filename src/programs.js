@@ -1,4 +1,4 @@
-import {roomPrograms, start, startPrograms as startCore} from './render.js';
+import {roomPrograms, start, startPrograms as startCore} from './core/render.js';
 /* global GV, GF, BV, BF, SF, IV, IF */
 
 // What the level's light falls on, one function to start each: the two programs

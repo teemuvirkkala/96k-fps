@@ -158,7 +158,7 @@ Preserve the order and timing of presses and releases that happen between frames
 applies gameplay rules and writes the camera, lights and other render data into Wasm
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
-`src/game.js` makes every gameplay call and `src/renderer.js` only reads that memory
+`src/game.js` makes every gameplay call and `src/core/renderer.js` only reads that memory
 ([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/core.js`
 makes the calls. Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).

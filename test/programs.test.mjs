@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkPrograms, startPrograms as startCore} from '../src/render.js';
+import {checkPrograms, startPrograms as startCore} from '../src/core/render.js';
 import {lit, outdoorPrograms, startPrograms} from '../src/programs.js';
 
 test('every program starts before the first one is waited for', (t) => {

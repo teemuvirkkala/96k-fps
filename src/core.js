@@ -3,8 +3,8 @@
 // them for the game. The loader passes the wasm bytes as `W`.
 import {compression, savedSide} from './core/refine.js';
 import {createWalk} from './core/walk.js';
-import {createRenderer} from './renderer.js';
-import {checkPrograms, startPrograms} from './render.js';
+import {createRenderer} from './core/renderer.js';
+import {checkPrograms, startPrograms} from './core/render.js';
 /* global W */
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };

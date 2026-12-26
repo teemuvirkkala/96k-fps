@@ -58,8 +58,8 @@ source file.
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/core/lighting.rs`, `src/core/lights.rs`, `src/lamps.rs`, `src/core/shaders/light.glsl`, `src/core/shaders/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
-| Drawing | `src/renderer.js` (the level), `src/passes.js` (what the game adds), `src/core/shaders/`, `src/shaders/` (`slots/` is what the game adds to the core's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
-| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `GAME` in `src/lib.rs`, `src/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
+| Drawing | `src/core/renderer.js` (the level), `src/passes.js` (what the game adds), `src/core/shaders/`, `src/shaders/` (`slots/` is what the game adds to the core's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
+| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `GAME` in `src/lib.rs`, `src/core/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | Input and menus | `src/input.js`, `src/core/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
