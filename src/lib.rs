@@ -550,6 +550,11 @@ pub extern "C" fn walk(keys: u32, x: f32, y: f32, at: f64) {
 #[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_event_count() -> usize { unsafe { *(&raw const PROJECTILE_EVENT_COUNT) } }
 #[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn projectile_event_ptr() -> *const f32 { (&raw const PROJECTILE_EVENTS).cast() }
 
+// The sound effects, by their number in assets/sounds/cues.json.
+#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn cue_count() -> usize { audio::count() }
+#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn cue_len(id: usize) -> usize { audio::length(id) }
+#[cfg_attr(feature = "game", unsafe(no_mangle))] pub extern "C" fn synth(id: usize) -> *const f32 { audio::samples(id) }
+
 // Aiming only selects a point. Damage and effects wait for the bolt.
 #[cfg_attr(feature = "game", unsafe(no_mangle))]
 pub extern "C" fn aim_distance() -> f32 {

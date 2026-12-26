@@ -50,6 +50,8 @@ pub const CONTACT_H: usize = 512;
 // The camera's focal length over half the screen's short edge.
 pub const FOCAL: f32 = 1.43;
 
+pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
+
 // The game's.
 pub const DOOR_ACTION: usize = 21;
 pub const HIT_X: usize = 22;
@@ -101,8 +103,7 @@ pub const PTR_MODEL_INDICES: usize = 19;
 pub const PTR_MODEL_TABLE: usize = 20;
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
 
-pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
-pub const MUSIC_RATE: usize = 16000; // of the music
+pub const MUSIC_RATE: usize = 16000; // samples of the music per second
 pub const MUSIC_STEP: usize = 4000; // the most samples in a sixteenth of the music
 pub const MUSIC_STEPS: usize = 17; // sixteenths made of a bar: the last fades out under the next bar
 

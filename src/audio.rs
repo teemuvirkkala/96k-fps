@@ -1,7 +1,8 @@
-use crate::layout::CUE_RATE;
-use crate::{PI, sn, sqr};
+//! Makes the samples of sound effects from rows of numbers, mono at CUE_RATE.
+//! The build writes the rows, and the page says which cue it wants.
+use super::layout::CUE_RATE;
+use super::math::{flo, sn, sqr, PI};
 
-// The sound effects of assets/sounds/cues.json, mono at CUE_RATE.
 // CUES: length (ms), loudest sample, drive, echo, tail (ms).
 // LAYERS: cue, kind, start (ms), gain, start/end Hz, decay (ms), then
 //   0 slide  length and attack (ms), noise mix; its decay is the release
@@ -10,17 +11,16 @@ use crate::{PI, sn, sqr};
 //   3 ring   0, brightness; its end Hz is the number of tones
 include!(concat!(env!("OUT_DIR"), "/cues.rs"));
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
-pub extern "C" fn cue_count() -> usize {
+pub(super) fn count() -> usize {
     CUES.len()
 }
 
-// The longest cue that src/sound-cues.js allows, 6 seconds.
+// The longest cue that the build allows, 6 seconds.
 const LONGEST: usize = 6 * CUE_RATE;
 static mut PCM: [f32; LONGEST] = [0.; LONGEST];
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
-pub extern "C" fn cue_len(id: usize) -> usize {
+/// Samples in a cue.
+pub(super) fn length(id: usize) -> usize {
     (CUES[id][0] * MS) as usize
 }
 
@@ -80,7 +80,7 @@ fn layer(out: &mut [f32], row: &[f32; 10]) {
                 sweep *= sweep;
             }
             phase += (to + (from - to) * sweep) / RATE;
-            phase -= crate::floorf(phase);
+            phase -= flo(phase);
             let tone = 1. - (phase * 4. - 2.).abs();
             // This noise changes at 16 kHz, which keeps it as loud and as dull as
             // before the synth ran at 32.
@@ -107,7 +107,7 @@ fn layer(out: &mut [f32], row: &[f32; 10]) {
                 soft - rumble
             } else {
                 phase += hz / RATE;
-                phase -= crate::floorf(phase);
+                phase -= flo(phase);
                 sn(2. * PI * phase)
             };
         gain *= fade;
@@ -167,11 +167,11 @@ fn finish(out: &mut [f32], &[_, loudest, drive, echo, tail]: &[f32; 5]) {
     }
 }
 
-#[cfg_attr(feature = "game", unsafe(no_mangle))]
-pub extern "C" fn synth(id: usize) -> *const f32 {
+/// Makes a cue. Its samples are there until the next one is made.
+pub(super) fn samples(id: usize) -> *const f32 {
     // SAFETY: single-threaded, copied out before the next export call.
     let out = unsafe { &mut *(&raw mut PCM) };
-    let cue = &mut out[..cue_len(id)];
+    let cue = &mut out[..length(id)];
     cue.fill(0.);
     for row in &LAYERS {
         if row[0] == id as f32 {
