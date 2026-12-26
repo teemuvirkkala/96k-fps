@@ -297,12 +297,19 @@ class RpcError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
+// What a client shows before anyone looks a tool up, so it names every one of them.
+const INSTRUCTIONS = `Use these tools in place of scripts and builds of your own. They change no source file.
+- Before an edit, try the change and show the picture: preview_material (list_operators has what a material can use), preview_weapon (list_parts finds the row behind a part), preview_mesh, preview_enemy, preview_plant and preview_map.
+- To check maps and enemies, and see their use of the limits, lights and routes: check_maps.
+- After an edit or a refactor, to see what differs from main or another revision: compare_level for the level and the page size, compare_weapons for the weapons. They do not name changes to materials, plants or sounds.
+The first call that builds can take a minute in a fresh container.`;
+
 const METHODS = {
   initialize: ({protocolVersion}) => ({
     protocolVersion: VERSIONS.includes(protocolVersion) ? protocolVersion : VERSIONS[0],
     capabilities: {tools: {}},
     serverInfo: {name: '96k-fps-recipes', version},
-    instructions: 'Try changes to materials, weapons, meshes, enemies, plants and maps here, and show the pictures, before editing a source file. The first preview builds the generators and can take a minute in a fresh container.',
+    instructions: INSTRUCTIONS,
   }),
   ping: () => ({}),
   'tools/list': () => ({tools: Object.entries(TOOLS).map(([name, {description, properties, required = []}]) =>
