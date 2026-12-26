@@ -18,11 +18,10 @@ recipes and shows the pictures before it edits a source file.
 | `preview_plant` | Pictures of [plants](../assets/plants/README.md) of the island from the side, as the player sees them, of the crown, the foot or from above, at any height and in any wind, with [changes](#small-changes) if given, and `before` for the file on disk next to them. The size of the models too |
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
 | `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
-| `compare_level` | What differs between the [built level](development.md#compare-the-level) and the one of a git revision |
-| `compare_weapons` | What differs between the [built weapons](development.md#compare-the-weapons) and those of a git revision |
+| `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
 
-The server needs Node and rustup but no `npm install`: the two comparisons bring the packages
-they need. The first preview builds the generators, and so does the first one after a change to the
+The server needs Node and rustup but no `npm install`: the comparison brings the packages
+it needs. The first preview builds the generators, and so does the first one after a change to the
 Rust sources. An edited recipe or map needs no Wasm build. No tool changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `npm run shot`. Only `preview_plant` needs a browser, through
@@ -86,13 +85,24 @@ In pictures of maps:
 - `inside` looks from the edge of the floor. From its centre, half the room is behind the eye.
 - The slabs of doors and the lift, pickups and enemies are not in the records, so they do not show.
 
-How `compare_level` and `compare_weapons` work. `tools/two-builds.mjs` builds and reads both sides:
+How `compare_builds` works. `tools/two-builds.mjs` builds and reads both sides:
 
 - Each side is a git tree, built by its own `tools/build.mjs` in a new folder with a new `target/`. A
   shared one would mix the two, since the generated Rust includes files by absolute path.
 - The working tree becomes a git tree through a copy of the index and an object folder of its own, so
   the repository stays as it is. Results are kept under the tree's hash, which a commit and a clean
-  working tree share, and so do the two tools.
+  working tree share. The eight used last stay in `target/compare/`, about 40 MB each.
+- `tools/read-content.mjs` reads all but the level and the weapons from the page's Wasm, without an
+  export of its own. It runs in a process for each side, since each has its own values of
+  `src/layout.rs`. The side's own `tools/drive.mjs` leads it to the island.
+- Names come from the side's own recipes, so one that only changed its number is no difference. The
+  order has a line of its own.
+- What a side cannot give is listed as not compared, with the reason, and never as the same. That
+  covers revisions without a recipe, an export or a value that the reader needs.
+- An enemy's recipe is found through the map's sources, since the compiled level holds no names. One
+  that only a test map places shows in that map's compiled files.
+- For the music it compares a hash of each bar, so it says where a style differs, not by how much.
+- Compiled files name others by their absolute path, which is taken out first.
 - For the level it reads what a build already gives: the page's Wasm, `rooms.rs`, the packed lights and the map's
   listing. So older revisions work too. Only solids and supports need an export, behind the
   development feature `level-data`.

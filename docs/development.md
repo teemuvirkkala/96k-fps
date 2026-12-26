@@ -28,9 +28,9 @@ npm run serve      # serves dist/ on port 8000
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
   `dist/music/` ([styles](../assets/music/README.md)). Alone it writes what the game plays.
-- [Page size](size.md) tells how to compare two builds. [`npm run compare-level`](#compare-the-level)
-  shows what a change did to the level, and [`npm run compare-weapons`](#compare-the-weapons) what it
-  did to the weapons.
+- [Page size](size.md) tells how to compare two builds.
+  [`npm run compare-builds`](#compare-with-a-revision) names everything generated that a change
+  touched.
 
 CI runs the tests and the first four browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
@@ -267,20 +267,44 @@ label. The packed game is unchanged.
 `npm run maps` lists the compiled [maps](../assets/maps/README.md) and `npm run plan` draws
 annotated plans of the freight terminal.
 
-## Compare the level
+## Compare with a revision
 
-`GOLDEN` in `test/build.test.mjs` says that the content changed. This says what changed, so run it
-after a refactor or a map edit:
+`GOLDEN` in `test/build.test.mjs` says that the content changed. This says what changed, by name, so
+run it after a refactor or an edit of any recipe:
 
 ```sh
-npm run compare-level                 # against where the branch left main
-npm run compare-level -- <revision>   # against a commit, branch or tag
+npm run compare-builds                            # against where the branch left main
+npm run compare-builds -- <revision>              # against a commit, branch or tag
+npm run compare-builds -- --parts level,weapons   # only these, with longer lists
 ```
 
 It builds the revision and the working tree, new files included, in folders of their own under
-`target/`. The working tree, the index and the branch stay as they are. A built side is kept, so
-the next comparison with it is quicker. Claude has the same tool as
-[`compare_level`](wasm-preview.md).
+`target/`, each with its own compiler. The working tree, the index and the branch stay as they are.
+A built side is kept, so the next comparison with it is quicker. Claude has the same tool as
+[`compare_builds`](wasm-preview.md).
+
+| Part | Says for each name |
+|---|---|
+| `materials` | The share of texels that differ at 512², and the largest and mean difference of those, of 255, for each channel of `preview_material` |
+| `plants` | Corners and triangles. With as many corners as before, how many moved and by how many mm at most |
+| `enemies` | Triangles, as for the level, and the numbers of the recipe |
+| `sounds` | Length and the largest difference between samples |
+| `music` | The first of 32 bars that differs, at each intensity |
+| `island` | For one fixed seed, how many points of the ground and its shade differ, which plants do, and where |
+| `level` | [Its rows](#the-level) |
+| `weapons` | [Their rows](#the-weapons) |
+| `compiled` | The files that the recipes of all maps, weapons, sounds and so on compile to |
+| `page` | Whether it is the same to the byte. If not, the size table for the pull request |
+
+- The first line names all that changed. Compiled files are there only if nothing else changed, and
+  bounce light only if no material did, since it follows from them.
+- Code and shaders are not compared, only the bytes of the page. The core page is not compared.
+- What a revision does not give is listed as not compared. That goes for what the page does not
+  hold, too, such as an enemy of a test map.
+- Nothing is fetched, so run `git fetch origin main` first if the clone is old.
+- A long list is cut and says so, and a reply stays under 10 KB. Add `--all` to see every line.
+
+### The level
 
 | Row | Says |
 |---|---|
@@ -289,19 +313,13 @@ the next comparison with it is quicker. Claude has the same tool as
 | bounce light, contact map | How many points differ, the largest difference and where |
 | budget, page | Before, after and the change, if there is one |
 
-- Nothing is fetched, so run `git fetch origin main` first if the clone is old.
-- Without a change the answer is one line. Its solids include the supports, its entities the player
-  start and its probes the contact map.
-- Places are centimetres, as in `assets/maps`. Materials' pixels are not compared.
-- A long list is cut and says so. Add `--all` to see every line.
-- A revision from before this tool does not give its solids and supports, and the answer says so.
-  Revisions before 0.46.1-alpha, which packed the lights, are too old to read.
+- Its first line sums up solids and supports, entities and the player start, and all light and the
+  contact map as probes, if nothing changed.
+- Places are centimetres, as in `assets/maps`.
+- A revision from before #264 does not give its solids and supports. Revisions before 0.46.1-alpha,
+  which packed the lights, are too old to read.
 
-## Compare the weapons
-
-Run `npm run compare-weapons` after a change to `assets/weapons` or the weapon compiler, before the
-tests. It takes the same arguments as `compare-level`, and each side is built by its own compiler. Claude
-has the same tool as [`compare_weapons`](wasm-preview.md).
+### The weapons
 
 | Row | Says |
 |---|---|
