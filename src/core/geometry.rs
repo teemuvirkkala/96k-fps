@@ -32,7 +32,7 @@ pub(super) struct Mesh {
     pub(super) verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
     pub(super) targets: [(usize, usize); TARGETS], // each entity's triangles, empty without any
     pub(super) nv: usize,
-    pub(super) bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/ray.rs
+    pub(super) bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/core/ray.rs
     pub(super) pr: [Pt; PROFILE_POINTS],
     pub(super) np: usize,
     pub(super) mark: usize, // first vertex of the target a structural part is emitting

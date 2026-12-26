@@ -35,7 +35,7 @@ pub const PTR_FILL: usize = 9;
 pub const PTR_BLOCKS: usize = 10;
 pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
 pub const VERTEX_STRIDE: usize = 9;
-pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/lighting.rs)
+pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/core/lighting.rs)
 pub const MAX_VERTICES: usize = 36864;
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).

@@ -36,7 +36,7 @@ use scatter::Run;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
 /// Lights whose bounce the runtime bakes apart, so that it follows their live
-/// power (`BAKE_PARTS` in src/lighting.rs).
+/// power (`BAKE_PARTS` in src/core/lighting.rs).
 const BAKED_LIGHTS: usize = 4;
 
 /// Records that `scatters` runs must save before they make the page smaller:
@@ -106,7 +106,7 @@ struct Level {
 }
 
 /// The rooms and grids that the runtime and the shaders treat apart, in render
-/// metres. src/world.rs, src/lighting.rs, light.glsl and room.frag read these,
+/// metres. src/core/level.rs, src/core/lighting.rs, light.glsl and room.frag read these,
 /// so none of them holds a room's place.
 struct Bounds {
     /// The baked room's deck between its end walls' faces: [x0, z0, x1, z1].

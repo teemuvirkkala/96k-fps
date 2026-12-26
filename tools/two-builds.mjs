@@ -241,7 +241,7 @@ function readLevel(dir, collision) {
           const point = Math.floor(i / 12), x = point % px, z = Math.floor(point / px) % pz, y = Math.floor(point / px / pz);
           return probes[4 * (3 * px * (py * z + y) + px * Math.floor(i % 12 / 4) + x) + i % 4];
         })},
-      // The fourth value is only the order in which src/lighting.rs filled them.
+      // The fourth value is only the order in which src/core/lighting.rs filled them.
       'bounce light in the other rooms': fill && {size: [cols, rows, levels.length],
         axes: [axis(cols, fill[0] / 100, 1.5), axis(rows, fill[1] / 100, 1.5), levels.map(z => round(100 * z + 120))],
         values: memory(Float32Array, 'PTR_FILL', cols * rows * levels.length * 4).filter((_, i) => i % 4 < 3)},
