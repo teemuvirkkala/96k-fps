@@ -55,7 +55,7 @@ build, so run `npm run build` first.
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/core/refine.js` |
-| `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
+| `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
 | `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
 | `npm run shot -- --crawler` | The crawler at work, warning, charging, recovering and as a wreck |

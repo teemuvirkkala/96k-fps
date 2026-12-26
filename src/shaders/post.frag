@@ -5,7 +5,7 @@
 //     strips survive;
 //   1 blur: [1 4 6 4 1] / 16 along K.xy, edges clamped. The outer pairs are one
 //     filtered tap each, at 4 : 1 between their texels;
-//   2 to 2.5, by the grain's seed, composite: contact shade and glow within the weapon (ADR-0063), scene T
+//   2 to 2.5, by the grain's seed, composite: contact shade within the weapon (ADR-0063), scene T
 //     plus the glow B, then exposure, ACES and gamma once. K.xy is the
 //     contact radius in screen fractions. T's alpha is 0 on the world and the
 //     weapon's view depth on the weapon, in .115 per model unit (gun.frag).
@@ -73,20 +73,17 @@ void main() {
     c = fxaa((vec2(p) + .5) / size, a.rgb, size);
     if (a.a > .036) {
       float ao = 0.;
-      vec3 glow = vec3(0);
       vec2 dir = vec2(1, 0);
       // Spiral samples around the fragment, skipping distant surfaces.
+      // They only darken: so few would repeat the digits of the display as light.
       for (int j = 0; j < 24; j++) {
         dir = mat2(-.737, .675, -.675, -.737) * dir;
         float t = (float(j) + 1.) / 24.;
         vec4 b = texture(T, U + K.xy * dir * t);
         float diff = b.a - a.a;
         ao += smoothstep(.0034 + .0067 * t, .0151 + .0185 * t, diff) * (1. - smoothstep(.0453, .109, diff));
-        // Red light, such as the charge rails, spills onto its surroundings
-        // on the weapon. The amber display does not: its digits would repeat.
-        if (b.a > .036) glow += b.rgb * smoothstep(.2, 1., b.r) * (1. - smoothstep(.02, .1, b.g));
       }
-      c = c * (1. - min(.59, ao * .059)) + glow * .022;
+      c = c * (1. - min(.59, ao * .059));
     }
     c += .08 * texture(B, U).rgb + field * (.6 + .4 * wave) * vec3(.01, .11, .16);
     // The lens darkens the corners. Grain moves with K.z and hides the steps of

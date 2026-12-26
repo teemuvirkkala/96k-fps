@@ -140,7 +140,7 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
       this.frame = Array.from(F);
       if (lamps) this.lamps = Array.from(new Uint32Array(F.buffer, e.ptr(PTR_LAMPS), lamps.words));
-      return weapon;
+      return this.cooling ? weapon | 1 << layout.STATE_RELOADING | layout.STATE_FRACTION_ONE / 2 : weapon;
     },
     ready(loop, gl, hdr) {
       // room.frag is compiled twice.
@@ -190,8 +190,10 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       // between the canvas and exposure, ACES and gamma of the scene. The grain
       // alone makes that 1.6. Needs mode `no-fxaa`: FXAA mixes a pixel with others.
       // `unshadowed` empties the cached shadow maps first, for good: the page
-      // redraws them only when the door moves or the mesh changes.
-      this.weaponLight = ({view, crop: [cx, cy, cw, ch], unshadowed}) => {
+      // redraws them only when the door moves or the mesh changes. `cooling` turns
+      // the display red. `spill` counts the weapon's pixels whose red on the canvas
+      // is more than 24/255 above that of the scene: bloom and grain add less.
+      this.weaponLight = ({view, crop: [cx, cy, cw, ch], unshadowed, cooling}) => {
         if (unshadowed) {
           gl.activeTexture(gl.TEXTURE2);
           const t = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY), f = gl.createFramebuffer();
@@ -203,28 +205,29 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
           gl.deleteFramebuffer(f);
         }
         this.weapon = true;
+        this.cooling = cooling;
         const {images} = this.draw({view, crop: [0, 0, 1280, 720]});
-        this.weapon = false;
+        this.weapon = this.cooling = false;
         const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, shown = new Uint8Array(w * h * 4);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, shown);
         const scene = readScene();
-        let pixels = 0, sum = 0, n = 0;
-        const tone = [[], []];
+        let pixels = 0, sum = 0, n = 0, spill = 0;
+        const tone = [[], []], curve = (c) => 255 * Math.min(1, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14)) ** (1 / 2.2);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4, weapon = scene[i + 3] > .036, top = h - 1 - y;
           // The lens darkens the corners before the tone curve (post.frag).
-          const c = scene[i + 1] * 1.8 * (1 - .14 * ((2 * (x + .5) / w - 1) ** 2 + (2 * (y + .5) / h - 1) ** 2));
-          tone[+!weapon].push(Math.abs(shown[i + 1] -
-              255 * Math.min(1, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14)) ** (1 / 2.2)));
+          const lens = 1.8 * (1 - .14 * ((2 * (x + .5) / w - 1) ** 2 + (2 * (y + .5) / h - 1) ** 2));
+          tone[+!weapon].push(Math.abs(shown[i + 1] - curve(scene[i + 1] * lens)));
           if (!weapon) continue;
+          spill += shown[i] - curve(scene[i] * lens) > 24;
           pixels++;
           if (x < cx || x >= cx + cw || top < cy || top >= cy + ch) continue;
           sum += .2126 * scene[i] + .7152 * scene[i + 1] + .0722 * scene[i + 2];
           n++;
         }
         check(n, 'No weapon in the crop');
-        return {pixels, luminance: sum / n, image: images.full,
+        return {pixels, spill, luminance: sum / n, image: images.full,
           tone: tone.map(t => t.sort((a, b) => a - b)[t.length >> 1])};
       };
       // How often each pixel is shaded, in `count` mode: the shaders write 1, red
