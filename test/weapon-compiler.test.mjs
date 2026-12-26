@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
-import {readCues} from '../src/sound-cues.js';
+import {readCues} from '../src/modules/audio/cues.js';
 import {baseNames, splitrail} from '../src/splitrail.js';
 import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
 import {finishConstants} from '../tools/weapon-finishes.mjs';
@@ -217,9 +217,9 @@ test('invalid authoring references, packed fields and geometry identify the bad 
 });
 
 test('a wrong sound names its cue and field', () => {
-  const document = () => JSON.parse(readFileSync('assets/sounds/cues.json'));
+  const FILE = 'assets/sounds/cues.json', document = () => JSON.parse(readFileSync(FILE));
   const cueOf = (source, id = 'crash') => source.cues.find(cue => cue.id === id), layersOf = (source, id) => cueOf(source, id).layers;
-  assert.deepEqual(Object.values(readCues(document())), document().cues);
+  assert.deepEqual(Object.values(readCues(document(), FILE)), document().cues);
   for (const [message, change] of [
     ['version must be 1', s => s.version = 2],
     ['cues is missing', s => delete s.cues],
@@ -245,7 +245,7 @@ test('a wrong sound names its cue and field', () => {
   ]) {
     const source = document();
     change(source);
-    assert.throws(() => readCues(source), {message: 'assets/sounds/cues.json: ' + message});
+    assert.throws(() => readCues(source, FILE), {message: `${FILE}: ${message}`});
   }
 });
 

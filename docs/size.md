@@ -46,7 +46,7 @@ fail the command.
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).
 - The same report says whose each part is, and adds them up to three sums: the **core**, the
-  optional **modules** (weapon meshes, enemies, music, plants and the island) and the **game**. A
+  optional **modules** (audio, weapon meshes, enemies, music, plants and the island) and the **game**. A
   **mixed** part does work of the core and of the game. It counts as the game's until it is split.
   A shader counts as one part, so what the game adds to the core's shaders counts as the core's.
 - Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,

@@ -99,8 +99,10 @@ game. The root is an `[[example]]` in `Cargo.toml`, because a package has one li
 
 ### The boundary
 
-The game may use the core, and **the core never names the game**
-([ADR-0109](../adr/0109-core-boundary.md)). `src/core/` holds what is on the core's side:
+There are three layers, and each may use only those before it: the core in `src/core/`, optional
+modules in `src/modules/`, and applications, which are the game and the core page. **The core names
+neither a module nor the game** ([ADR-0109](../adr/0109-core-boundary.md),
+[ADR-0111](../adr/0111-optional-modules.md)). `src/core/` holds what is on the core's side:
 
 - its state, and what one start, tick and frame do with it
 - maths, the clock, movement and collision, doors and rays
@@ -110,8 +112,8 @@ The game may use the core, and **the core never names the game**
 - the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
-- the synth, and the voices that play its cues. Which cues there are, when they play and which gives way
-  first is the game's, and so is the music
+
+[Audio](#the-audio-module) is the only module so far. The core page has none.
 
 The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
 (`src/core/state.rs`) and adds the game's rules around it. The core page's `src/core_page.rs` holds
@@ -138,8 +140,23 @@ passes of its own. The game (`src/passes.js`) gives a function for each place, i
 
 It also moves the picture when a hit knocks the view (`shift`).
 
-`test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
-does not pass.
+`test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs a module or
+the game does not pass.
+
+### The audio module
+
+`src/modules/audio/` has the synth, the voices that play its cues and the compiler of cues. Which cues
+there are, when they play and which gives way first is the application's. The game has that in
+`src/audio.js`, and the music is its own too. An application takes the module in with:
+
+1. `mod synth;` for `synth.rs` in its crate root, beside the core's `math` and `layout`, and the exports
+   `cue_count`, `cue_len` and `synth`.
+2. A build step that writes `cues.rs` to `OUT_DIR` with `compileCues` of `cues.js`, as
+   `tools/compile-cues.mjs` does.
+3. `createVoices` of `voices.js` in its JS. Call `unlock` at a touch, click or key, then `play` a cue by
+   its number.
+
+`test/voices.test.mjs` does all three with two small cues and nothing of the game.
 
 ## Answer: how big a game?
 

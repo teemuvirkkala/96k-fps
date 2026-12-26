@@ -1,5 +1,5 @@
 /* global CUE_RATE */
-// Plays the cues that src/core/synth.rs makes: four at once, and others held beside
+// Plays the cues that synth.rs beside it makes: four at once, and others held beside
 // them. The page says which cue and when, and may add:
 //   spare      whether a playing source may give way before the oldest one does
 //   more       makes buffers of its own for a new context, counted back from -1

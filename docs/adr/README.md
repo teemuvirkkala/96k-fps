@@ -110,8 +110,9 @@
 | [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
 | [ADR-0107](0107-themes-on-slopes.md) | Let themes dress stairs and ramps | Accepted; not timed on a phone |
 | [ADR-0108](0108-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
-| [ADR-0109](0109-core-boundary.md) | Keep a core that never names the game | Accepted; the state is not split yet |
+| [ADR-0109](0109-core-boundary.md) | Keep a core that never names the game | Accepted; amended by ADR-0111, optional modules |
 | [ADR-0110](0110-worn-weapons.md) | Wear the weapons with the room's detail map | Accepted; not timed on a phone |
+| [ADR-0111](0111-optional-modules.md) | Put what a page can leave out in optional modules | Accepted; audio is the first |
 
 ## Rules
 

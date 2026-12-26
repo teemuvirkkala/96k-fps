@@ -61,7 +61,7 @@ source file.
 | Drawing | `src/core/renderer.js` (the level), `src/passes.js` (what the game adds), `src/core/shaders/`, `src/shaders/` (`slots/` is what the game adds to the core's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core_page.rs` (its crate root), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `src/core/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | Input and menus | `src/input.js`, `src/core/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
-| Sound | `assets/sounds/` and its README, `src/core/synth.rs`, `src/core/voices.js`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
+| Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
@@ -88,8 +88,9 @@ for the work in progress: `npm test` still runs before every commit.
 
 ## Architecture ownership
 
-Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)).
-`test/boundary.test.mjs` checks it.
+Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)). An optional
+module in `src/modules/` may use the core, but never names the game
+([ADR-0111](docs/adr/0111-optional-modules.md)). `test/boundary.test.mjs` checks both.
 
 This file is the single source of truth for Claude Code and Codex (`AGENTS.md` only points
 here). Follow [docs/spec/concept.md](docs/spec/concept.md#long-term-architecture). Put each

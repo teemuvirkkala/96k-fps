@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.5-alpha
+
+- Audio is the first optional module (#361, stage 1). The synth, the playback of cues and the compiler of cues lie in `src/modules/audio/`, which uses the core and nothing of the game ([ADR-0111](docs/adr/0111-optional-modules.md)). The core page builds without them, and without reading a weapon or a cue.
+- The game looks, plays and sounds as before, with the same page of 96,337 bytes. The core page has the same code too, and shrinks by 3 bytes to 32,030.
+
 ## 0.67.4-alpha
 
 - The core page has a crate root of its own, `src/core_page.rs`, with a state of its own and only its exports (#359, stage 4). `src/lib.rs` is the game's alone, and the Cargo feature `game` is gone. What both roots need, such as the checks of a material layer, is in `src/core/`.

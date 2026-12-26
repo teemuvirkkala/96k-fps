@@ -407,16 +407,17 @@ src/core/lights.rs     light coverage and probes per elevation of a room graph
 src/core/lighting.rs   baked probe lighting and the rooms each triangle faces
 src/core/light_pack.rs a level's packed lights, unpacked at load
 src/core/part_pack.rs  reads the level's packed structural records one at a time
-src/core/synth.rs      makes the samples of sound effects from the rows of the build
 src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/walk.js       movement, look, touch and pause controls of both pages
 src/core/renderer.js   the level's textures, targets and passes, with places for the page's own
 src/core/render.js     the level's programs, and WebGL helpers
-src/core/voices.js     Web Audio playback: voices, buffers, fades and unlocking
 src/core/shaders/      room, shadow and post shaders, and the lighting they share
 src/core/tests/        its Rust unit tests
+src/modules/audio/synth.rs   makes the samples of sound effects from the rows of the build
+src/modules/audio/voices.js  Web Audio playback: voices, buffers, fades and unlocking
+src/modules/audio/cues.js    host: checks cues and compiles them into those rows
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
@@ -446,7 +447,7 @@ src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
 src/weapon-data.js     host: motion tracks and accessories that recipes name
-src/sound-cues.js      host: reads and checks the sound effects
+src/sound-cues.js      host: reads the game's sound effects
 src/splitrail.js       host: builds the parts of the base gun
 src/attachments.js     host: builds the parts of the attachments
 src/weapons.js         the weapon table: motion, warps and parts of each mode

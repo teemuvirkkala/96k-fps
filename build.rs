@@ -48,35 +48,49 @@ fn main() {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    for input in [
+    // CORE=1 builds the core page, which has no modules and nothing of the game (#339,
+    // #361): no weapon or cue is read for it, and of the maps only its own.
+    println!("cargo:rerun-if-env-changed=CORE");
+    let core = std::env::var("CORE").as_deref() == Ok("1");
+    let game = [
         "assets/weapons",
-        "assets/enemies",
-        "assets/meshes",
-        "assets/materials",
         "assets/sounds",
         "tools/compile-weapons.mjs",
-        "tools/compile-materials.mjs",
-        "tools/operators.mjs",
+        "tools/compile-cues.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
         "src/weapon-source.js",
         "src/weapon-data.js",
         "src/sound-cues.js",
+        "src/modules/audio/cues.js",
         "src/attachments.js",
         "src/splitrail.js",
         "src/weapon-rows.js",
         "src/weapons.js",
+    ];
+    for input in if core { &[][..] } else { &game } {
+        println!("cargo:rerun-if-changed={input}");
+    }
+    for input in [
+        "assets/enemies",
+        "assets/meshes",
+        "assets/materials",
+        "tools/compile-materials.mjs",
+        "tools/operators.mjs",
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
     println!("cargo:rerun-if-changed=recipes/src");
     recipes("plants", &out);
-    for (tool, what) in [("tools/compile-weapons.mjs", "weapon"), ("tools/compile-materials.mjs", "material")] {
+    for (tool, what) in [("tools/compile-materials.mjs", "material"), ("tools/compile-weapons.mjs", "weapon"), ("tools/compile-cues.mjs", "sound")] {
+        if core && what != "material" {
+            continue;
+        }
         let status = std::process::Command::new("node")
             .arg(tool)
             .arg(&out)
             .status()
-            .expect("Node is required to compile the weapons and materials");
+            .expect("Node is required to compile the materials, weapons and sounds");
         assert!(status.success(), "{what} compilation failed");
     }
     // Compile every map in assets/maps (#153) to room graphs (#150) on every
@@ -116,7 +130,7 @@ fn main() {
             std::fs::write(draft.join(format!("{}.corners", m.id)), m.corners()).unwrap();
         }
     }
-    let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
+    let weapons = if core { vec![] } else { std::fs::read(out.join("weapons.txt")).unwrap() };
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
     let cache = build_cache::MapCache::new(&out, &weapons);
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
@@ -125,8 +139,10 @@ fn main() {
     // the core page's empty room (#339).
     println!("cargo:rerun-if-env-changed=BREACH");
     println!("cargo:rerun-if-env-changed=WALKER");
-    println!("cargo:rerun-if-env-changed=CORE");
     let chosen = [("BREACH", "breach"), ("WALKER", "walker"), ("CORE", "core")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
+    if core {
+        catalog.maps.retain(|source| source.map.id == chosen);
+    }
     let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();
