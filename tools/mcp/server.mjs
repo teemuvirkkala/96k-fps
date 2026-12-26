@@ -7,7 +7,8 @@
 //   cargo     whether run() may start Cargo
 //   guide     {when, say, last}: the line of the instructions that names the tool. Tools
 //             with the same `when` share a line, and `last` puts one behind the others
-//   run(args) returns the parts of the reply, from tool.mjs, or throws what is wrong
+//   run(args) returns the parts of the reply, from tool.mjs, or {content, structuredContent}
+//             with the same as data too, or throws what is wrong
 //
 // Each call runs in a Worker of its own, which starts the same entry point. That reads
 // every source and module afresh, keeps the server answering during a build, and
@@ -150,7 +151,8 @@ export async function serve(entry, modules) {
     return;
   }
   try {
-    parentPort.postMessage({content: await tools.get(workerData.name).run(workerData.args)});
+    const reply = await tools.get(workerData.name).run(workerData.args);
+    parentPort.postMessage(Array.isArray(reply) ? {content: reply} : reply);
   } catch (error) {
     parentPort.postMessage(failed(error.message));
   }

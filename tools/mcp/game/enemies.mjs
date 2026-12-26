@@ -1,12 +1,15 @@
 // The tool for the enemies (assets/enemies).
 import {STATES} from '../../enemy-picture.mjs';
+import {fromRust} from '../recipes.mjs';
 import {VIEW} from '../schemas.mjs';
 import {TRY, image, number, text} from '../tool.mjs';
+
+export const enemyRecipes = fromRust('enemies');
 
 export const enemies = {
   preview_enemy: {
     description: 'Compiles an enemy recipe with the game\'s own checks, builds its model and returns a picture of it at rest in one state, its vertex count and its compiled size. ' +
-      'White lines are the box that shots, walls and crates meet, and yellow ones the sensor\'s. Each material is one flat colour. Changes no file. Fields: assets/enemies/README.md.',
+      'White lines are the box that shots, walls and crates meet, and yellow ones the sensor\'s. Each material is one flat colour. Changes no file. Format: describe_recipe with kind "enemies".',
     cargo: true,
     guide: {when: TRY, say: 'preview_enemy', last: true},
     properties: {

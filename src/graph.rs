@@ -36,6 +36,9 @@ pub const RAILING_HEIGHT: i32 = 100;
 pub const LIFT_JAMB: i32 = 40;
 pub const LIFT_DEPTH: i32 = 35;
 pub const LIFT_SLOT: i32 = 16;
+/// The player's height and the highest step.
+pub const BODY: i32 = (limits::BODY_HEIGHT * 100.) as i32;
+pub const STEP: i32 = (limits::STEP_HEIGHT * 100.) as i32;
 /// The widest catwalk: a narrow bridge preset (src/maps.rs).
 pub const CATWALK_WIDTH: i32 = 200;
 
@@ -518,7 +521,7 @@ fn resolve_templates(
 
 fn check_size(size: [i32; 3], path: &str, report: &mut Report) -> bool {
     let ok = size.iter().all(|&n| n > 0 && n % 2 == 0 && n <= MAX_COORD)
-        && size[2] >= (limits::BODY_HEIGHT * 100.) as i32;
+        && size[2] >= BODY;
     if !ok {
         report.error(path, format!("invalid size {size:?}: positive even extents with at least body height"));
     }
@@ -527,7 +530,7 @@ fn check_size(size: [i32; 3], path: &str, report: &mut Report) -> bool {
 
 fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
     let face = if p.face.normal()[0] != 0 { size[1] } else { size[0] };
-    let body = (limits::BODY_HEIGHT * 100.) as i32;
+    let body = BODY;
     let reach = (limits::PLAYER_RADIUS * 200.) as i32;
     if p.width < reach || p.width % 2 != 0 || p.offset.abs() + p.width / 2 > face / 2 {
         report.error(format!("{path}.width"), format!("opening {} wide at offset {} does not fit a {face} cm face", p.width, p.offset));
@@ -552,7 +555,7 @@ fn check_shell(s: Shell, size: [i32; 3], ports: &[PortDef], at: impl Fn(&str) ->
         return;
     }
     // The body stops at the deck's edge and must not touch the curve there.
-    let (edge, body) = (clear_height(Some(s), size, size[0] / 2), (limits::BODY_HEIGHT * 100.) as i32);
+    let (edge, body) = (clear_height(Some(s), size, size[0] / 2), BODY);
     if edge < body {
         report.error(at("spring"), format!("the arch is {edge} cm high at the deck's edge, below the {body} cm body height"));
     }
@@ -761,7 +764,7 @@ pub fn compile_within(
         if let Some(w) = e.op.width().filter(|&w| w != oa.width) {
             bad(format!("connector width {w} does not match the {} cm openings", oa.width));
         }
-        let step_limit = (limits::STEP_HEIGHT * 100.) as i32;
+        let step_limit = STEP;
         match e.op {
             Op::Join | Op::Lift => {
                 if run != 0 || rise != 0 {

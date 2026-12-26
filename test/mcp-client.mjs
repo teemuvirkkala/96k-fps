@@ -35,6 +35,7 @@ export function connect(t, cwd, env = process.env, entry) {
       assert.equal(c.mimeType, 'image/png');
       return Buffer.from(c.data, 'base64');
     });
-    return {texts, pictures};
+    // data: the reply as JSON, from a tool that has one.
+    return {texts, pictures, ...result.structuredContent && {data: result.structuredContent}};
   }};
 }

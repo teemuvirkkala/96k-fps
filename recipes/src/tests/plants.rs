@@ -93,11 +93,11 @@ fn the_documents_have_to_be_those_of_the_kind() {
 }
 
 #[test]
-fn a_kind_describes_its_fields() {
+fn a_kind_describes_its_format() {
     let text = describe("plants").unwrap();
-    for part in [r#"{"name":"height","takes":"number","least":0.2,"most":60}"#, r#"{"name":"blade","takes":"flag","default":false}"#,
-        r#"{"name":"cards","takes":"whole","least":0,"most":16,"default":0}"#, r#"{"name":"roots","takes":"list","count":3,"least":0,"most":24,"default":[0,0,0]}"#,
-        r#"{"name":"understory","least":1,"most":null}"#] {
+    for part in [r#""height":{"type":"number","minimum":0.2,"maximum":60,"description":"In metres"#, r#""blade":{"type":"boolean","default":false,"#,
+        r#""cards":{"type":"integer","minimum":0,"maximum":16,"default":0,"#, r#""roots":{"type":"array","items":{"type":"number","minimum":0,"maximum":24},"minItems":3,"maxItems":3,"default":[0,0,0],"#,
+        r#"1 of `canopy`, 1 or more of `understory`, 2 of `floor`."#] {
         assert!(text.contains(part), "{part} is not in {text}");
     }
 }

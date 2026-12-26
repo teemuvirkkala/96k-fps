@@ -1,13 +1,16 @@
 // The tool for the plants of the island (assets/plants).
 import {PLANT_VIEWS} from '../../plant-picture.mjs';
+import {fromRust} from '../recipes.mjs';
 import {changes} from '../schemas.mjs';
 import {TRY, image, number, step, text} from '../tool.mjs';
+
+export const plantRecipes = fromRust('plants');
 
 export const plants = {
   preview_plant: {
     description: 'Grows plants of the island from their recipes in assets/plants with the game\'s own code and returns a picture drawn by the game\'s own shaders on flat, sunny ground, ' +
       'the size of each model and what all plants together take of the game\'s limits. Several plants, views or heights, or before, make one sheet, where one view of plants of about the same size has one scale. ' +
-      'Shows models as they are close by, not the flat pictures of far trees. Draws in a headless browser, so it needs Playwright. Changes no file. Fields: assets/plants/README.md.',
+      'Shows models as they are close by, not the flat pictures of far trees. Draws in a headless browser, so it needs Playwright. Changes no file. Format: describe_recipe with kind "plants".',
     cargo: true,
     guide: {when: TRY, say: 'preview_plant', last: true},
     properties: {

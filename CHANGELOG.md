@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.8-alpha
+
+- The recipe server finds recipes and says how they are written ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md), #364). `list_recipes` lists the documents of a kind, `get_recipe` returns one whole, and `describe_recipe` gives its fields, limits, defaults and rules with a small example of each operation. They cover materials, weapons, enemies, meshes, plants, maps and sounds, and need no build.
+- Two rooms with one ID in a map are a proper error. The map compiler used to crash.
+- A weapon recipe with a size of 0, a coordinate over 8 or a mount with a third number is refused with the name of its field.
+- The page does not change.
+
 ## 0.67.7-alpha
 
 - Plants on the island no longer pop in as you walk. Ferns and herbs grow out of the ground from 21 m to 16 m away, where a line of them used to appear at full size every 1.5 m. Trees far off shrink away or grow one by one, by their own distance, where a whole row of blocks used to change every 80 m, which reshaped the mountain's ridge.

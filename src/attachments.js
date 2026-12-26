@@ -1,6 +1,17 @@
 // Host-side assembly recipes. Local +X follows the bore. One unit is 10 cm.
+import {list, noted, positive, tuple, whole} from './weapon-fields.js';
+
+const dimension = positive(), count = whole(1, 32);
+export const PARAMETERS = {
+  optic: {length: noted(dimension, 'Of the tube, from its ocular end'), radius: noted(dimension, 'Of the tube'), lens: noted(dimension, 'Radius of the objective glass'),
+    mounts: noted(list(tuple(noted(dimension, 'Distance from the ocular end'), noted(dimension, 'Width')), 1), 'The blocks that hold it, from 0.15 to 0.77 of its length')},
+  brake: {length: dimension, radius: dimension, rings: noted(count, 'Vents, which must fit in the length'), spacing: noted(dimension, 'From one ring to the next, at least 3/28 of the length')},
+  launcher: {length: noted(dimension, 'Of the tube, from its rear face'), radius: dimension, breech: noted(dimension, 'Length of the block around the rear, from 0.3 to a third of the length'),
+    bands: noted(count, 'Rings around the tube, which must fit before its end'), spacing: noted(dimension, 'From one band to the next')},
+};
+
 function dimensions(...values) {
-  if (!values.every(x => Number.isFinite(x) && x > 0)) throw new RangeError('invalid dimension');
+  if (!values.every(dimension)) throw new RangeError('invalid dimension');
 }
 
 // Origin at the ocular end of the tube. Scale the barrel along its axis
@@ -9,7 +20,7 @@ function dimensions(...values) {
 // 16-sided edges hide inside the rim walls.
 export function optic({length, radius, lens, mounts}) {
   dimensions(length, radius, lens);
-  if (!mounts.length) throw new RangeError('missing mounts');
+  if (!PARAMETERS.optic.mounts(mounts)) throw new RangeError('invalid mounts');
   const x = length / 3.5, r = radius / .15, f = lens / .2;
   const rows = [
     ['tube', 8, -.027*x, 0, 0, .158*r, .006*x, 0, 16],
@@ -26,7 +37,6 @@ export function optic({length, radius, lens, mounts}) {
     ['tube', 2, 1.55*x, 0, .19*r, .07*r, .14*r, 2, 16],
   ];
   for (const [at, width] of mounts) {
-    dimensions(at, width);
     if (at < .52*x || at > 2.7*x) throw new RangeError('mount outside tube');
     rows.push(['block', 0, at, -.27-radius, 0, .14*x, .55, width],
               ['tube', 2, at, 0, 0, .165*r, .1*x]);
@@ -38,7 +48,7 @@ export function optic({length, radius, lens, mounts}) {
 export function brake({length, radius, rings, spacing}) {
   dimensions(length, radius, spacing);
   const thickness = length / 14;
-  if (!Number.isInteger(rings) || rings < 1 || rings > 32 ||
+  if (!count(rings) ||
       spacing < 1.5 * thickness || rings * spacing + thickness / 2 > length + thickness)
     throw new RangeError('invalid vent rings');
   return {
@@ -55,7 +65,7 @@ export function brake({length, radius, rings, spacing}) {
 export function launcher({length, radius, breech, bands, spacing}) {
   dimensions(length, radius, breech, spacing);
   const L = length, R = radius;
-  if (!Number.isInteger(bands) || bands < 1 || bands > 32 || breech < .3 || breech > L / 3 ||
+  if (!count(bands) || breech < .3 || breech > L / 3 ||
       breech + .35 + (bands - 1) * spacing > L - .1) throw new RangeError('invalid launcher bands');
   return {
     rows: [
@@ -91,7 +101,7 @@ export function mounted(additions) {
     }
     for (const row of rows) append(row);
     if (repeat) {
-      if (!Number.isInteger(repeat.count) || repeat.count < 1 || repeat.count > 32 || !Number.isFinite(repeat.step))
+      if (!count(repeat.count) || !Number.isFinite(repeat.step))
         throw new RangeError('invalid assembly repeat');
       for (let i = 0; i < repeat.count; i++) append(repeat.row, i * repeat.step);
     }

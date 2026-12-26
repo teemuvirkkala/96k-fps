@@ -85,7 +85,7 @@
 | [ADR-0081](0081-dress-the-terminal.md) | Dress every terminal room in the starting room's style | Accepted; not measured on a real phone; stairs and ramps added by ADR-0107 |
 | [ADR-0082](0082-vaulted-rooms.md) | Let a room template be a vault | Accepted; not measured on a real phone |
 | [ADR-0083](0083-lights-as-recipes.md) | Author every light as a recipe and pack each level's lights | Accepted; not measured on a real phone |
-| [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted; its tools amended by ADR-0112, modules |
+| [ADR-0084](0084-recipe-previews-over-mcp.md) | Let Claude preview recipes through a local MCP server | Accepted; its tools amended by ADR-0112, modules, and ADR-0113, formats |
 | [ADR-0085](0085-level-from-map-recipes.md) | Build the whole level from map recipes | Accepted; not measured on a real phone |
 | [ADR-0086](0086-sharp-rivets-and-seams.md) | Draw the dark steel's seams and rivets per pixel | Accepted for the prototype; amended by ADR-0096 |
 | [ADR-0087](0087-one-asset-graph.md) | Grow the recipes into one asset graph | Proposed; step 3 done by ADR-0100, step 5 by ADR-0097 and ADR-0099, weapons join it in ADR-0098, materials leave Node by ADR-0108 |
@@ -114,6 +114,7 @@
 | [ADR-0110](0110-worn-weapons.md) | Wear the weapons with the room's detail map | Accepted; not timed on a phone |
 | [ADR-0111](0111-optional-modules.md) | Put what a page can leave out in optional modules | Accepted; audio is the first |
 | [ADR-0112](0112-authoring-modules.md) | Choose the recipe server's tools by module | Accepted; pictures still need the game's crate |
+| [ADR-0113](0113-recipe-formats-as-data.md) | Describe each recipe format from its compiler's tables | Accepted; music has none yet |
 
 ## Rules
 

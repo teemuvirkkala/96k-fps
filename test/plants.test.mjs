@@ -45,5 +45,5 @@ test('numbers that JavaScript writes with an exponent reach the checker', () => 
 
 test('the guide names every field', () => {
   const guide = readFileSync('assets/plants/README.md', 'utf8');
-  for (const {name} of describe('plants').fields) assert.ok(guide.includes('`' + name + '`'), name);
+  for (const [name] of Object.entries(describe('plants').parts.plant.schema.properties)) assert.ok(guide.includes('`' + name + '`'), name);
 });

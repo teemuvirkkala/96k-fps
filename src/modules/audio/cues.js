@@ -1,6 +1,7 @@
 // Checks an application's cues and compiles them for synth.rs beside it. Host only:
 // the page gets the tables. test/voices.test.mjs has a small example.
-const LONGEST = 6000, MAX_LAYERS = 12;
+const LONGEST = 6000;
+export const MAX_LAYERS = 12, ID = /^[a-z][a-z0-9_-]*$/;
 
 // Each field with its lowest and highest value, and a default if it can be left
 // out. The synth's buffer holds the longest cue at 32 kHz.
@@ -12,7 +13,7 @@ export const KINDS = {
   thump: {at, from: [20, 2000], to: [20, 2000], drop: time, decay: time, gain},
   ring: {at, hz: [40, 8000], count: [1, 10], decay: time, bright: [.3, 1], gain},
 };
-const WHOLE = ['ms', 'at', 'count'];
+export const WHOLE = ['ms', 'at', 'count'];
 // The rows of LAYERS in synth.rs after the cue and the kind.
 const ROWS = {
   slide: l => [l.at, l.gain, l.from, l.to, l.release, l.ms, l.attack, l.noise],
@@ -67,7 +68,7 @@ export function readCues(document, file) {
   const cues = {};
   for (const [i, cue] of document.cues.entries()) {
     const id = cue?.id;
-    if (typeof id !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(id)) fail(`cues[${i}].id`, `is ${JSON.stringify(id)}, must be lowercase letters, digits, _ and -, starting with a letter`);
+    if (typeof id !== 'string' || !ID.test(id)) fail(`cues[${i}].id`, `is ${JSON.stringify(id)}, must be lowercase letters, digits, _ and -, starting with a letter`);
     if (Object.hasOwn(cues, id)) fail(`cues[${i}].id`, `is ${JSON.stringify(id)}, which an earlier cue has`);
     cueRows(cue, `${file}: ${id}`);
     cues[id] = cue;

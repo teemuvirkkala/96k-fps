@@ -520,7 +520,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    [ADR-0099](../adr/0099-sculpted-meshes.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
-   ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*
+   ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)), which also gives them the format of each recipe
+   ([ADR-0113](../adr/0113-recipe-formats-as-data.md)).*
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
    of every part in CI. *Material operators and structural record kinds that nothing uses are
    compiled out.*

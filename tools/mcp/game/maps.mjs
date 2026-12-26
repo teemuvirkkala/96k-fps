@@ -1,15 +1,18 @@
 // The tools for the maps (assets/maps), which also check the enemies in them.
 import {SECTIONS} from '../../maps.mjs';
+import {fromRust} from '../recipes.mjs';
 import {changes} from '../schemas.mjs';
 import {TRY, image, number, shortened, text} from '../tool.mjs';
 
 const MAP_SOURCE = {type: 'object', description: 'Changed documents to try, whole and by path without .json, such as {"assemblies/start": {...}}. The others come from assets/maps. List a new one in "catalog" too. "enemies/<id>" is a recipe of assets/enemies'};
 const MAP_CHANGES = changes([{op: 'replace', path: '/assemblies/start/objects/0/at/0', value: 150}]);
 
+export const mapRecipes = fromRust('maps');
+
 export const maps = {
   preview_map: {
     description: 'Compiles the maps and returns a picture of one, or of one room, with the number of vertices drawn. From above it names the rooms and marks the start, the doors and the lift. ' +
-      'Shows shape and placement in a flat colour per material, not the game\'s textures or light. Leaves out door slabs, pickups and enemies. Changes no file. Fields: assets/maps/README.md.',
+      'Shows shape and placement in a flat colour per material, not the game\'s textures or light. Leaves out door slabs, pickups and enemies. Changes no file. Format: describe_recipe with kind "maps".',
     cargo: true,
     guide: {when: TRY, say: 'preview_map', last: true},
     properties: {
@@ -29,7 +32,7 @@ export const maps = {
   },
   check_maps: {
     description: 'Compiles and validates every map in assets/maps. Returns what each map uses of the runtime\'s limits, or the compiler\'s errors with file and field. ' +
-      'Give changes, or changed documents in source, to try them. Changes no file. Fields: assets/maps/README.md.',
+      'Give changes, or changed documents in source, to try them. Changes no file. Format: describe_recipe with kind "maps".',
     cargo: true,
     guide: {when: 'To check maps and enemies, and see their use of the limits, lights and routes', say: 'check_maps'},
     properties: {

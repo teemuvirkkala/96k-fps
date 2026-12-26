@@ -65,12 +65,19 @@ export const readsOf = row => [...OPERATORS[row.op].inputs.map(input => row[inpu
 
 export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'empty',
   'light strip', 'tall wall plates', 'full wall plate'];
-export const MAX_ROWS = 256, REGISTERS = 8;
+export const ID = /^[a-z][a-z0-9_-]{0,31}$/, MAX_ROWS = 256, REGISTERS = 8;
 // Warped octaves of noise in one material. A warped texel cannot share its work with the
 // row, so an octave takes seven times as long: four of them, as long as a whole wall layer.
 export const MAX_WARPED = 4;
 
 export const range = ({min, max}) => `${min} to ${max}`;
+
+// The rows of a small material: plates with dark seams.
+export const EXAMPLE = [
+  {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2},
+  {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]},
+  {op: 'normal', in: 'plate', strength: 12},
+];
 
 export function listOperators() {
   const lines = Object.entries(OPERATORS).map(([name, {result, inputs, params, about}]) =>
@@ -79,8 +86,7 @@ export function listOperators() {
       (p.note && ` (${p.note})`) + (p.fallback === undefined ? '' : `, default ${p.fallback}`)).join('') +
     `\n  ${about}${result === 'changed' ? ' The old value is gone afterwards: use the new id.' : ''}`);
   return `A material is a list of rows, at most ${MAX_ROWS}, as in assets/materials/<id>.json:\n` +
-    '{"id":"plate","op":"brick","columns":2,"rows":2,"inset":3,"bevel":2}\n{"op":"color","in":"plate","from":[84,98,116],"to":[132,148,166]}\n' +
-    '{"op":"normal","in":"plate","strength":12}\n\n' +
+    `${EXAMPLE.map(row => JSON.stringify(row)).join('\n')}\n\n` +
     'A row with an id makes a value, and later rows name it as an input. Each id is used once. ' +
     `At most ${REGISTERS} values can be live, from the row that makes them to the last that uses them. ` +
     'Below, the id and the inputs come first, then the parameters. scale, bias and roughness take decimals, the others whole numbers. ' +

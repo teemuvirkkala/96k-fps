@@ -1,4 +1,5 @@
 import {splitrail} from '../src/splitrail.js';
+import {REACH, material as isMaterial} from '../src/weapon-fields.js';
 
 // Match the single-precision ring used by the Splitrail lamp fasteners.
 const PI = Math.PI;
@@ -22,15 +23,15 @@ export const MAGIC = [0x57, 0x52, 0x43, 0x31]; // WRC1
 export const VERSION = 1;
 export const MAX_DEPTH = 8;
 export const MAX_REPEAT = 32;
+export const MAX_WARPS = 32;
 export const MAX_VERTICES = 100000;
 export const OPS = Object.freeze({END: 0, MATERIAL: 16, PLATE: 2, BLOCK: 3, TUBE: 4,
   CABLE: 5, TRANSFORM: 6, MIRROR: 7, REPEAT: 8, PART: 9, BEVEL: 10});
 
 const SCALE = 100000;
 const q = (x) => {
-  if (!Number.isFinite(x) || Math.abs(x) > 8) throw new Error(`recipe number out of range: ${x}`);
+  if (!Number.isFinite(x) || Math.abs(x) > REACH) throw new Error(`recipe number out of range: ${x}`);
   const n = Math.round(x * SCALE);
-  if (n < -800000 || n > 800000) throw new Error(`recipe number out of range: ${x}`);
   return n;
 };
 const zz = (n) => (n << 1 ^ n >> 31) >>> 0;
@@ -84,7 +85,7 @@ function primitive(writer, name, args) {
   if (name === 'block') group = plateGroup(p[2], [p[0] - p[3] / 2, p[1] - p[4] / 2]);
   if (name === 'bevel') group = plateGroup(p[2], [p[0], p[1] + p[6]]);
   if (name === 'tube' && p[0] > 1.91 && p[1] > -0.12 && Math.abs(p[2]) > 0.26) group = 1;
-  if (!Number.isInteger(material) || material < 0 || material > 9) throw new Error(`bad material ${material}`);
+  if (!isMaterial(material)) throw new Error(`bad material ${material}`);
   writer.op(OPS.MATERIAL + material * 4 + group);
   switch (name) {
     case 'plate': {
@@ -217,7 +218,7 @@ function emitRuns(writer, encoded, flipped, compact) {
 }
 
 function compilePayload(modes, compact, rows, ranges) {
-  if (modes.flatMap(m => m.warps).length > 32) throw new Error('too many warps');
+  if (modes.flatMap(m => m.warps).length > MAX_WARPS) throw new Error('too many warps');
   const writer = new Writer();
   // TRANSFORM is the ordered, configuration-specific base warp table. It is
   // intentionally separate from geometry so the same stream serves both guns.
@@ -296,7 +297,7 @@ function parseSequence(bytes, start, end, depth, state, repeatFactor = 1) {
         const from = r.q(), to = r.q(), amount = r.q();
         if (config >= state.slots || kind > 1 || axis > 2 || along > 2 || from === to || !Number.isFinite(amount))
           throw new Error('invalid transform reference');
-        if (depth || ++state.transforms > 32) throw new Error('invalid transform count');
+        if (depth || ++state.transforms > MAX_WARPS) throw new Error('invalid transform count');
         break;
       }
       case OPS.PLATE: {

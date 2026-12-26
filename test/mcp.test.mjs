@@ -10,9 +10,11 @@ import {tmpdir} from 'node:os';
 import {delimiter, join} from 'node:path';
 import {drive, layout, sealIn, starter} from './frame.mjs';
 import {MITE} from './mite.mjs';
+import {mistakes} from './json-schema.mjs';
 import {connect} from './mcp-client.mjs';
 import {read} from './png.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
+import {describeMaterials} from '../tools/describe-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
 import {STATES} from '../tools/enemy-picture.mjs';
@@ -67,7 +69,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'walk_level', 'measure_cost']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_recipes', 'get_recipe', 'describe_recipe', 'list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'walk_level', 'measure_cost']);
   // A client may show only the names and these instructions until a tool is looked up.
   for (const {name} of tools) assert.match(hello.instructions, new RegExp(`\\b${name}\\b`));
   for (const name of ['view_level', 'walk_level', 'measure_cost']) assert.ok(JSON.stringify(tools.find(tool => tool.name === name)).length <= 1500, name);
@@ -412,6 +414,69 @@ test('a mesh recipe has a picture, alone and on an enemy', async t => {
   assert.match((await call('preview_enemy', {enemy: 'mite', source: mite})).error, /shapes\[4\]\.mesh: unknown mesh `lid`: cover, crate/);
 });
 
+test('an agent finds, reads and tries recipes with the server alone', async t => {
+  const {ask, call} = connect(t, '.'), kinds = ['materials', 'weapons', 'enemies', 'meshes', 'plants', 'maps', 'sounds'];
+  const {result: {tools}} = await ask('tools/list');
+  assert.deepEqual(tools.find(({name}) => name === 'list_recipes').inputSchema.properties.kind.enum, kinds);
+  // Each preview says where the format of its recipe is.
+  for (const [name, kind] of Object.entries({preview_material: 'materials', preview_weapon: 'weapons', preview_enemy: 'enemies', preview_mesh: 'meshes', preview_plant: 'plants', preview_map: 'maps', check_maps: 'maps'}))
+    assert.ok(tools.find(tool => tool.name === name).description.includes(`describe_recipe with kind "${kind}"`), name);
+  const pathsOf = async kind => {
+    const paths = [];
+    for (let after; ;) {
+      const {data} = await call('list_recipes', {kind, ...after && {after}});
+      paths.push(...data.documents.map(({path}) => path));
+      if (!(after = data.next)) return paths;
+    }
+  };
+  const found = await Promise.all(kinds.map(pathsOf));
+  found.forEach((paths, i) => assert.deepEqual(paths,
+    readdirSync('assets/' + kinds[i], {recursive: true}).filter(file => file.endsWith('.json')).map(file => `${kinds[i]}/${file.slice(0, -5)}`).sort()));
+  assert.deepEqual((await call('list_recipes', {})).data.kinds.map(({kind, documents}) => [kind, documents]), kinds.map((kind, i) => [kind, found[i].length]));
+
+  // The documents go unchanged into the calls that try them.
+  const get = async path => (await call('get_recipe', {path})).data;
+  const [mesh, deck, cell, crawler, launcher] = await Promise.all(['meshes/crate', 'materials/deck', 'maps/rooms/cell', 'enemies/crawler', 'weapons/launcher'].map(get));
+  assert.deepEqual([mesh, deck, cell, crawler, launcher].map(({shape}) => shape), ['mesh', 'material', 'template', 'enemy', 'mode']);
+  const layer = (await get('materials/catalog')).document.layers.indexOf('deck');
+  const pairs = [['preview_mesh', {mesh: 'crate'}, {source: mesh.document}], ['preview_material', {layer}, {rows: deck.document.rows}],
+    ['preview_map', {map: 'level'}, {source: {'rooms/cell': cell.document}}], ['check_maps', {}, {source: {'rooms/cell': cell.document, 'enemies/crawler': crawler.document}}],
+    ['preview_enemy', {enemy: 'crawler'}, {source: crawler.document}], ['preview_weapon', {weapon: 'launcher'}, {source: {launcher: launcher.document}}]];
+  await Promise.all(pairs.map(async ([tool, args, more]) => {
+    const [plain, tried] = await Promise.all([call(tool, args), call(tool, {...args, ...more})]);
+    assert.equal(tried.error, undefined, tool);
+    assert.deepEqual(tried.pictures, plain.pictures, tool);
+    // Without rows, preview_material lists them too.
+    assert.ok(plain.texts[0].startsWith(tried.texts[0]), tool);
+  }));
+
+  // What a description gives is enough to check a document, and its example compiles.
+  const read = async (kind, name) => (await call('describe_recipe', {kind, ...name && {name}})).data;
+  const meshes = await read('meshes');
+  assert.ok(meshes.rules.length && !meshes.more, 'a small format comes whole');
+  assert.deepEqual(mistakes(meshes.shapes.mesh.schema, mesh.document, meshes.$defs), []);
+  assert.deepEqual(mistakes(meshes.shapes.mesh.schema, {...mesh.document, rows: [{op: 'inset', by: 0}]}, meshes.$defs).length, 1);
+  const {example} = meshes.shapes.mesh;
+  assert.equal((await call('preview_mesh', {mesh: example.id, source: example})).error, undefined);
+  for (const kind of kinds) {
+    const {texts: [words], data} = await call('describe_recipe', {kind}), all = [...Object.keys(data.shapes), ...Object.keys(data.$defs ?? {}), ...Object.keys(data.more ?? {})];
+    assert.ok(Buffer.byteLength(words) <= 10_000 && Buffer.byteLength(JSON.stringify(data)) <= 13_000, kind);
+    for (const name of all) assert.ok(words.includes(`- ${name}: `) || words.includes(`\n${name}: `) || words.includes(`- ${name}, in ${kind}/`), `${kind} ${name}`);
+    // Each name leads to its fields, and what it refers to is there or named.
+    await Promise.all(all.map(async name => {
+      const {texts: [words], data} = await call('describe_recipe', {kind, name}), {schema} = data.shapes?.[name] ?? {schema: data.$defs?.[name]};
+      assert.ok(schema && words.includes(`\n${name}: `), `${kind} ${name}`);
+      for (const [, part] of JSON.stringify(data).matchAll(/"#\/\$defs\/([^"]+)"/g)) assert.ok(data.$defs?.[part] || data.more?.[part], `${kind} ${name}: ${part}`);
+      assert.ok(Buffer.byteLength(JSON.stringify(data)) <= 15_000, `${kind} ${name}`);
+    }));
+  }
+  assert.deepEqual(Object.keys((await read('maps', 'stairs')).$defs), ['operator.stairs']);
+  assert.equal((await call('describe_recipe', {kind: 'meshes', name: 'bevel'})).error,
+    'name: unknown "bevel", must be one of mesh, row, row.box, row.hull, row.select, row.inset, row.extrude, row.material');
+  assert.equal((await call('describe_recipe', {})).error, 'kind: missing');
+  assert.equal((await call('describe_recipe', {kind: 'music'})).error, `kind: is "music", must be one of ${kinds.join(', ')}`);
+});
+
 test('previews hold the texels and vertices that the page generates', async () => {
   const page = new WebAssembly.Instance(new WebAssembly.Module(readFileSync('dist/game.wasm'))).exports;
   const preview = createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -561,6 +626,14 @@ test('the operator list has every operator and limit in Rust', () => {
       return error.status === -3 ? `refused ${error.instruction} ${error.operand}` : error.message;
     }
   };
+  // The format that describe_recipe gives has the same fields and limits as that table.
+  const described = describeMaterials().parts, limits = ({minimum, maximum, items}) => items ? limits(items) : [minimum, maximum];
+  for (const [name, {inputs, params, result}] of Object.entries(OPERATORS)) {
+    const {properties, required} = described['row.' + name].schema, optional = params.filter(({fallback}) => fallback !== undefined);
+    assert.deepEqual(Object.keys(properties).filter(field => field !== 'warp'), [...result ? ['id'] : [], 'op', ...inputs, ...params.map(param => param.name)], name);
+    assert.deepEqual(Object.keys(properties).filter(field => !required.includes(field)), [...optional.map(param => param.name), ...'warp' in properties ? ['warp'] : []], name);
+    for (const {name: param, min, max, fallback} of params) assert.deepEqual([...limits(properties[param]), properties[param].default], [min, max, fallback], `${name} ${param}`);
+  }
   for (const [name, {code, operands}] of all) {
     // All at their least, then all at their most.
     for (const end of ['min', 'max']) assert.equal(status([code, ...operands.map(o => o[end]), 0]), 'accepted', `${name} ${end}`);

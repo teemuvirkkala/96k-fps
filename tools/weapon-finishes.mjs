@@ -2,6 +2,7 @@
 // assemblies.json into the GLSL that tools/build.mjs puts in gun.frag.
 // See assets/weapons/README.md for the fields and ADR-0067 for the reasons.
 import {positional} from '../src/weapon-rows.js';
+import {REACH, coordinate, isObject, list, material, noted, oneOf, part, parts, positive, rule, size, tuple, within} from '../src/weapon-fields.js';
 import {readRecipe} from '../src/weapon-source.js';
 
 // Materials 6 and 7 only glow, so they have no finish.
@@ -13,15 +14,36 @@ const FACES = {back: 'zy', top: 'xz', side: 'xy'};
 function check(ok, path) {
   if (!ok) throw new Error('Invalid weapon field finishes.json ' + path);
 }
-const within = (low, high) => x => Number.isFinite(x) && x >= low && x <= high;
-const share = within(0, 1), coordinate = within(-8, 8), size = x => within(0, 8)(x) && x > 0;
-const list = (x, length, valid) => Array.isArray(x) && x.length === length && x.every(valid);
 
-// Requires every field in `fields` and allows only those and `optional`.
-function fields(object, path, fields, optional = []) {
-  check(object && typeof object === 'object' && !Array.isArray(object), path);
-  for (const key of Object.keys(object)) check(fields.includes(key) || optional.includes(key), path + '.' + key);
-  for (const key of fields) check(Object.hasOwn(object, key), path + '.' + key);
+const share = within(0, 1), pair = tuple(coordinate, coordinate);
+// The low and high end of a range, either of which may be open.
+const range = (low, note) => noted(rule(v => Array.isArray(v) && v.length === 2 && v.every(x => x === null || within(low, REACH)(x)) &&
+  v.some(x => x !== null) && (v.includes(null) || v[0] < v[1]), {type: 'array', items: {type: ['number', 'null'], minimum: low, maximum: REACH}, minItems: 2, maxItems: 2}), note);
+const across = 'z, y on the back, x, z on top and x, y on the sides';
+
+// The objects of finishes.json.
+export const FINISH = {color: noted(list(share, 3, 3), '[red, green, blue], as displayed'), metalness: share, roughness: positive(1), wear: noted(share, 'How much the room\'s detail map scuffs and stains it')};
+export const FINISHES = Object.fromEntries(IDS.map(id => [id, part('finish')]));
+export const CARVING = {
+  face: noted(oneOf(Object.keys(FACES)), '`side` is both flanks'),
+  material: [noted(material, 'Only on this one'), undefined],
+  x: [range(-REACH, 'Only between these, forward. null leaves an end open'), undefined],
+  y: [range(-REACH, 'Only between these, up'), undefined],
+  z: [range(0, 'Only at these distances from the centre plane'), undefined],
+  grooves: [parts('carving.groove'), []],
+  screws: [parts('carving.screw'), []],
+};
+export const GROOVE = {center: noted(pair, `Across and up the face: ${across}`), half: noted(tuple(size, size), 'Half of the size of the rounded box that it runs along'),
+  radius: noted(size, 'Of the box\'s corners, at most the smaller of `half`'), width: noted(size, 'Half of its own')};
+export const SCREW_HEAD = {center: noted(pair, `Across and up the face: ${across}`), offset: noted(tuple(within(0, REACH), within(0, REACH)), 'Repeats it on both sides of its centre, this far. 0 for one'), radius: size};
+
+// Checks an object by its table.
+function fields(object, path, table) {
+  check(isObject(object), path);
+  const rules = Object.entries(table).map(([key, of]) => [key, ...[of].flat()]);
+  for (const key of Object.keys(object)) check(Object.hasOwn(table, key), path + '.' + key);
+  for (const [key, , ...rest] of rules) check(rest.length || Object.hasOwn(object, key), path + '.' + key);
+  for (const [key, ok] of rules) check(object[key] === undefined || ok(object[key]), path + '.' + key);
 }
 
 const float = x => Number.isInteger(x) ? x + '.' : String(x);
@@ -30,45 +52,20 @@ const vector = v => `vec${v.length}(${v.map(float)})`;
 function validate({version, finishes, carvings, ...rest}) {
   check(version === 1, 'version');
   check(!Object.keys(rest).length, Object.keys(rest)[0]);
-  fields(finishes, 'finishes', IDS);
-  for (const id of IDS) {
-    const path = 'finishes.' + id, finish = finishes[id];
-    fields(finish, path, ['color', 'metalness', 'roughness', 'wear']);
-    check(list(finish.color, 3, share), path + '.color');
-    check(share(finish.metalness), path + '.metalness');
-    check(share(finish.wear), path + '.wear');
-    check(share(finish.roughness) && finish.roughness > 0, path + '.roughness');
-  }
+  fields(finishes, 'finishes', FINISHES);
+  for (const id of IDS) fields(finishes[id], 'finishes.' + id, FINISH);
   check(Array.isArray(carvings), 'carvings');
   carvings.forEach((carving, i) => {
     const path = `carvings[${i}]`;
-    fields(carving, path, ['face'], ['material', 'x', 'y', 'z', 'grooves', 'screws']);
-    const {face, material, grooves = [], screws = []} = carving;
-    check(Object.hasOwn(FACES, face), path + '.face');
-    check(material === undefined || Number.isInteger(material) && within(0, 9)(material), path + '.material');
-    for (const axis of 'xyz') if (carving[axis] !== undefined) {
-      const range = carving[axis], valid = axis == 'z' ? within(0, 8) : coordinate;
-      check(list(range, 2, x => x === null || valid(x)) && range.some(x => x !== null) &&
-        (range.includes(null) || range[0] < range[1]), `${path}.${axis}`);
-    }
-    check(Array.isArray(grooves), path + '.grooves');
-    check(Array.isArray(screws), path + '.screws');
+    fields(carving, path, CARVING);
+    const {grooves = [], screws = []} = carving;
     check(grooves.length + screws.length, path);
     grooves.forEach((groove, j) => {
       const at = `${path}.grooves[${j}]`;
-      fields(groove, at, ['center', 'half', 'radius', 'width']);
-      check(list(groove.center, 2, coordinate), at + '.center');
-      check(list(groove.half, 2, size), at + '.half');
-      check(size(groove.radius) && groove.radius <= Math.min(...groove.half), at + '.radius');
-      check(size(groove.width), at + '.width');
+      fields(groove, at, GROOVE);
+      check(groove.radius <= Math.min(...groove.half), at + '.radius');
     });
-    screws.forEach((screw, j) => {
-      const at = `${path}.screws[${j}]`;
-      fields(screw, at, ['center', 'offset', 'radius']);
-      check(list(screw.center, 2, coordinate), at + '.center');
-      check(list(screw.offset, 2, within(0, 8)), at + '.offset');
-      check(size(screw.radius), at + '.radius');
-    });
+    screws.forEach((screw, j) => fields(screw, `${path}.screws[${j}]`, SCREW_HEAD));
   });
 }
 

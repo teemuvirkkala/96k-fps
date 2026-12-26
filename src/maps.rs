@@ -14,7 +14,7 @@ use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX
 use super::scatter::{self, Run, Stream};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, RAIL, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
-use super::recipes::fields::{array, header, int_of, one_of, str_of, valid_id, Errors, Obj};
+use super::recipes::fields::{array, header, int_of, one_of, str_of, valid_id, Errors, Numbers, Obj};
 use super::recipes::json::{parse, Json};
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -23,6 +23,9 @@ use std::path::Path;
 #[path = "mesh_source.rs"]
 mod mesh_source;
 pub use mesh_source::Sculpture;
+#[cfg(test)]
+#[path = "recipe_schema.rs"]
+mod recipe_schema;
 #[path = "music_source.rs"]
 mod music_source;
 #[cfg_attr(test, allow(unused_imports))]
@@ -99,7 +102,7 @@ fn triple_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[i32; 3
         Json::Array(items) if items.len() == 3 => {
             let mut out = [0; 3];
             for (i, item) in items.iter().enumerate() {
-                out[i] = int_of(item, (-MAX_COORD, MAX_COORD), file, &format!("{path}[{i}]"), e)?;
+                out[i] = int_of(item, SIGNED, file, &format!("{path}[{i}]"), e)?;
             }
             Some(out)
         }
@@ -117,6 +120,24 @@ const HP: (i32, i32) = (1, 1000);
 /// A door's cracks show what it lacks of a fresh door's hit points.
 const DOOR_HP: (i32, i32) = (1, entity::DOOR.hp as i32);
 const ARMOR: (i32, i32) = (0, 15);
+const ISLAND_SEED: (i32, i32) = (1, SEED.1);
+/// Quarter turns.
+const TURN: (i32, i32) = (0, 3);
+/// Heights over the floor and other lengths that may be 0.
+const HEIGHT: (i32, i32) = (0, MAX_COORD);
+const STEPS: (i32, i32) = (1, 1000);
+const COUNT: (i32, i32) = (1, MAX_REPEAT);
+const BOX_COPIES: (i32, i32) = (2, MAX_COPIES);
+const PIPE_RADIUS: (i32, i32) = (1, 100);
+/// A light's brightness in percent and its reach in centimetres.
+const INTENSITY: (i32, i32) = (1, 400);
+const LIGHT_RADIUS: (i32, i32) = (100, 3000);
+const BYTE: (i32, i32) = (0, 255);
+/// What a fixture's box and cargo may cut off their vertical edges.
+const BEVELS: [i32; 3] = [0, 2, 4];
+const CARGO_BEVELS: [i32; 2] = [0, 2];
+/// `scatter` moves its copies in steps of this many centimetres.
+const SPREAD_STEP: i32 = 10;
 
 // ----- Source definitions -----
 
@@ -537,14 +558,18 @@ fn read(dir: &Path, label: &str, rel: &str, e: &mut Errors) -> Option<(String, J
     }
 }
 
+/// Milliseconds, and what three ticks of the game's clock take.
+const MS: (i32, i32) = (MS_STEP, 60_000);
+const MS_STEP: i32 = 25;
+
 /// Milliseconds as ticks of the game's clock.
 fn ticks(o: &mut Obj, key: &'static str, e: &mut Errors) -> Option<u32> {
-    let ms = o.int(key, (25, 60_000), e)?;
-    if ms % 25 != 0 {
-        e.at(o.file, &o.field(key), format!("{ms} ms is not a multiple of 25 ms, three ticks"));
+    let ms = o.int(key, MS, e)?;
+    if ms % MS_STEP != 0 {
+        e.at(o.file, &o.field(key), format!("{ms} ms is not a multiple of {MS_STEP} ms, three ticks"));
         return None;
     }
-    Some(ms as u32 / 25 * 3)
+    Some((ms / MS_STEP * 3) as u32)
 }
 
 /// What an enemy without legs looks like: a `Model` before it has a place in
@@ -593,6 +618,48 @@ fn recipes<T>(dir: &Path, label: &str, kind: &str, e: &mut Errors, parse: impl F
     out
 }
 
+/// An enemy's shapes and joints lie this close to an origin, in centimetres.
+const REACH: i32 = 127;
+/// The sides of an enemy's body and sensor.
+const ENEMY_SIZE: (i32, i32) = (1, 300);
+const SHAPE_COPIES: (i32, i32) = (2, 12);
+const LEG: Numbers<3> = [
+    ("upper", (5, 150), "Length of the upper limb in cm"),
+    ("lower", (5, 150), "Length of the lower limb in cm. It ends 5 cm above the ground"),
+    ("group", (0, 3), "Legs of one group step together, and the other groups stand meanwhile"),
+];
+const STEP: Numbers<3> = [
+    ("speed", (10, 400), "Walking speed in cm/s"),
+    ("trigger", (5, 100), "How far in cm a foot may be from below its hip before it steps"),
+    ("height", (0, 60), "How high it steps in cm"),
+];
+const WARNING: Numbers<1> = [("pulses", (1, 9), "The last one locks the heading, and the charge starts one step later")];
+/// A tick at the highest speed moves it by a third of its shortest side.
+const ATTACK: Numbers<3> = [
+    ("damage", (1, 1000), "Hit points a charge takes"),
+    ("speed", (50, 1200), "Of a charge in cm/s"),
+    ("reach", (50, 3000), "The longest charge in cm"),
+];
+const DRIVE: Numbers<5> = [
+    ("grip", (100, 5000), "The most it speeds up or brakes in cm/s²"),
+    ("turn", (10, 720), "The fastest it turns in degrees a second"),
+    ("bounce", (0, 100), "Percent of its speed that a collision gives back"),
+    ("scrape", (0, 100), "Friction along a wall in percent"),
+    ("push", (0, 200), "Speed in cm/s that a bolt of 1 damage gives it. It grows with the root of the damage"),
+];
+const POSE: Numbers<5> = [
+    ("lamp", (-180, 180), "Degrees up of the parts that move with the lamp"),
+    ("arm", (-180, 180), "Degrees up of the parts that move with the arm"),
+    ("blade", (-1200, 1200), "Turns per minute of the parts that spin"),
+    ("glow", (0, 100), "Brightness of the lens in percent"),
+    ("red", (0, 100), "How red the lens is in percent"),
+];
+/// Radians, radians a second and shares of one for the numbers of `POSE`.
+const POSE_UNITS: [f32; POSE.len()] = {
+    const RAD: f32 = std::f32::consts::PI / 180.;
+    [RAD, RAD, 6. * RAD, 0.01, 0.01]
+};
+
 /// The `legs` and `step` of an enemy that walks (#215).
 fn gait(file: &str, legs: &Json, o: &mut Obj, e: &mut Errors) -> Option<Gait> {
     let before = e.0.len();
@@ -604,18 +671,18 @@ fn gait(file: &str, legs: &Json, o: &mut Obj, e: &mut Errors) -> Option<Gait> {
     let mut found = vec![];
     for (i, v) in items.iter().enumerate() {
         let Some(mut l) = Obj::new(file, format!("legs[{i}]"), v, e) else { continue };
-        let leg = (l.triple("hip", e), l.int("upper", (5, 150), e), l.int("lower", (5, 150), e), l.int("group", (0, 3), e));
+        let leg = (l.triple("hip", e), l.ints(&LEG, e));
         l.finish(e);
-        if let (Some(hip), Some(upper), Some(lower), Some(group)) = leg {
+        if let (Some(hip), Some([upper, lower, group])) = leg {
             found.push((hip, upper, lower, group));
         }
     }
     let step = o.need("step", e).and_then(|v| Obj::new(file, "step".into(), v, e)).and_then(|mut s| {
-        let found = (s.int("speed", (10, 400), e), s.int("trigger", (5, 100), e), s.int("height", (0, 60), e), ticks(&mut s, "ms", e));
+        let found = (s.ints(&STEP, e), ticks(&mut s, "ms", e));
         s.finish(e);
-        Some((found.0?, found.1?, found.2?, found.3?))
+        found.0.zip(found.1)
     });
-    let (speed, trigger, height, ticks) = step?;
+    let ([speed, trigger, height], ticks) = step?;
     let mut groups: Vec<_> = found.iter().map(|l| l.3).collect();
     groups.sort();
     groups.dedup();
@@ -624,7 +691,7 @@ fn gait(file: &str, legs: &Json, o: &mut Obj, e: &mut Errors) -> Option<Gait> {
     }
     // A foot lands ahead and leaves behind by about the trigger, and meanwhile
     // every other group takes its step.
-    let ms = ticks as i32 * 25 / 3;
+    let ms = ticks as i32 * MS_STEP / 3;
     if speed * ms * (groups.len() as i32 - 1) > 1500 * trigger {
         e.at(file, "step.ms", format!("{ms} ms is too slow for {} groups at {speed} cm/s: they cannot all step within {trigger} cm", groups.len()));
     }
@@ -663,8 +730,8 @@ fn lengths<const N: usize>(v: &Json, names: &str, file: &str, path: &str, e: &mu
             Json::Decimal(s) => 2. * s.parse::<f64>().unwrap(),
             _ => f64::NAN,
         };
-        if halves.fract() != 0. || halves.abs() > 254. {
-            e.at(file, &format!("{path}[{i}]"), "expected whole or half centimetres in -127..=127");
+        if halves.fract() != 0. || halves.abs() > f64::from(2 * REACH) {
+            e.at(file, &format!("{path}[{i}]"), format!("expected whole or half centimetres in -{REACH}..={REACH}"));
             return None;
         }
         *to = halves as i32;
@@ -685,15 +752,15 @@ fn shape(mut o: Obj, parts: &[String], meshes: &[Sculpture], used: &mut Vec<Vec<
     let twin = o.flag("mirror", e)?;
     let copies = match o.get("repeat") {
         None => Some(1),
-        Some(v) => int_of(v, (2, 12), file, &o.field("repeat"), e),
+        Some(v) => int_of(v, SHAPE_COPIES, file, &o.field("repeat"), e),
     };
     let mut v = [0; 10];
     if op == 0 {
         v = mesh_source::hull(&mut o, e).unwrap_or(v);
     } else if op == 2 {
         let at = o.triple_opt("at", e)?.unwrap_or_default();
-        if at.iter().any(|n| n.abs() > 127) {
-            e.at(file, &o.field("at"), "outside -127..=127 cm");
+        if at.iter().any(|n| n.abs() > REACH) {
+            e.at(file, &o.field("at"), format!("outside -{REACH}..={REACH} cm"));
         }
         v[..3].copy_from_slice(&at.map(|n| 2 * n));
         v[3] = 2 * sculpted.map_or(0, |m| m.faces as i32);
@@ -701,14 +768,14 @@ fn shape(mut o: Obj, parts: &[String], meshes: &[Sculpture], used: &mut Vec<Vec<
         let paths = ["across", "at"].map(|key| o.field(key));
         let across = o.need("across", e).and_then(|v| lengths(v, "[x0, x1]", file, &paths[0], e));
         let at = o.need("at", e).and_then(|v| lengths(v, "[y, z]", file, &paths[1], e));
-        let r = o.int("radius", (1, 100), e);
+        let r = o.int("radius", PIPE_RADIUS, e);
         if let (Some([x0, x1]), Some([y, z]), Some(r)) = (across, at, r) {
             if x0 >= x1 {
                 e.at(file, &paths[0], "x1 must be more than x0");
             }
             v = [x0, x1, y - 2 * r, y + 2 * r, z - 2 * r, 0, 0, 0, 0, z + 2 * r];
-            if v.iter().any(|n| n.abs() > 254) {
-                e.at(file, &o.path, "outside -127..=127 cm");
+            if v.iter().any(|n| n.abs() > 2 * REACH) {
+                e.at(file, &o.path, format!("outside -{REACH}..={REACH} cm"));
             }
         }
     }
@@ -763,8 +830,8 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
         let on = if p.fields.iter().any(|(k, _)| k == "on") { one_of(&mut p, "on", "earlier part", ids.iter().map(String::as_str), e).map(|on| on + 1) } else { Some(0) };
         // What never turns may do without a joint.
         let at = if moves == Some(0) { p.triple_opt("at", e).map(|at| at.unwrap_or([0; 3])) } else { p.triple("at", e) };
-        if at.is_some_and(|at| at.iter().any(|n| n.abs() > 127)) {
-            e.at(file, &p.field("at"), "outside -127..=127 cm");
+        if at.is_some_and(|at| at.iter().any(|n| n.abs() > REACH)) {
+            e.at(file, &p.field("at"), format!("outside -{REACH}..={REACH} cm"));
         }
         let path = p.field("id");
         p.finish(e);
@@ -794,14 +861,12 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
         }
     }
     let mut poses = [[0.; 5]; STATES.len()];
-    // Degrees, turns per minute and percent.
-    const RAD: f32 = std::f32::consts::PI / 180.;
     if let Some(mut p) = o.need("poses", e).and_then(|v| Obj::new(file, "poses".into(), v, e)) {
         for (pose, state) in poses.iter_mut().zip(STATES) {
             let path = p.field(state);
             let Some(mut s) = p.need(state, e).and_then(|v| Obj::new(file, path, v, e)) else { continue };
-            for (to, (key, range, unit)) in pose.iter_mut().zip([("lamp", (-180, 180), RAD), ("arm", (-180, 180), RAD), ("blade", (-1200, 1200), 6. * RAD), ("glow", (0, 100), 0.01), ("red", (0, 100), 0.01)]) {
-                *to = s.int(key, range, e).unwrap_or(0) as f32 * unit;
+            if let Some(found) = s.ints(&POSE, e) {
+                *pose = std::array::from_fn(|k| found[k] as f32 * POSE_UNITS[k]);
             }
             s.finish(e);
         }
@@ -861,28 +926,27 @@ fn enemy(file: &str, v: &Json, id: &str, meshes: &[Sculpture], e: &mut Errors) -
     // the crawler's attack are unknown to it.
     let gait = o.get("legs").map(|legs| gait(file, legs, &mut o, e));
     let walks = gait.is_some();
-    let warning = if walks { Some((0, 0)) } else { o.need("warning", e).and_then(|v| Obj::new(file, "warning".into(), v, e)).and_then(|mut w| {
-        let found = (w.int("pulses", (1, 9), e), ticks(&mut w, "every", e));
+    let warning = if walks { Some(([0], 0)) } else { o.need("warning", e).and_then(|v| Obj::new(file, "warning".into(), v, e)).and_then(|mut w| {
+        let found = (w.ints(&WARNING, e), ticks(&mut w, "every", e));
         w.finish(e);
-        Some((found.0?, found.1?))
+        found.0.zip(found.1)
     }) };
-    let attack = if walks { Some((0, 0, 0)) } else { o.need("attack", e).and_then(|v| Obj::new(file, "attack".into(), v, e)).and_then(|mut a| {
-        // A tick at the highest speed moves it by a third of its shortest side.
-        let found = (a.int("damage", (1, 1000), e), a.int("speed", (50, 1200), e), a.int("reach", (50, 3000), e));
+    let attack = if walks { Some([0; 3]) } else { o.need("attack", e).and_then(|v| Obj::new(file, "attack".into(), v, e)).and_then(|mut a| {
+        let found = a.ints(&ATTACK, e);
         a.finish(e);
-        Some((found.0?, found.1?, found.2?))
+        found
     }) };
     let (recover, forget) = if walks { (Some(0), Some(0)) } else { (ticks(&mut o, "recover", e), ticks(&mut o, "forget", e)) };
     let drive = o.need("body", e).and_then(|v| Obj::new(file, "body".into(), v, e)).and_then(|mut b| {
-        let found = (b.int("grip", (100, 5000), e), b.int("turn", (10, 720), e), b.int("bounce", (0, 100), e), b.int("scrape", (0, 100), e), b.int("push", (0, 200), e));
+        let found = b.ints(&DRIVE, e);
         b.finish(e);
-        Some([found.0?, found.1?, found.2?, found.3?, found.4?].map(m))
+        found.map(|all| all.map(m))
     });
     let look = if walks { None } else { Some(look(&mut o, meshes, e)) };
     o.finish(e);
     for (path, size) in [("size", size), ("sensor.size", sensor.map(|s| s.1))] {
-        if size.is_some_and(|s| s.iter().any(|n| !(1..=300).contains(n))) {
-            e.at(file, path, format!("{:?} is outside 1..=300 cm", size.unwrap()));
+        if size.is_some_and(|s| s.iter().any(|n| !(ENEMY_SIZE.0..=ENEMY_SIZE.1).contains(n))) {
+            e.at(file, path, format!("{:?} is outside {}..={} cm", size.unwrap(), ENEMY_SIZE.0, ENEMY_SIZE.1));
         }
     }
     let (size, (at, sensor, sensor_armor)) = (size?, sensor?);
@@ -895,7 +959,7 @@ fn enemy(file: &str, v: &Json, id: &str, meshes: &[Sculpture], e: &mut Errors) -
     if e.0.len() > before {
         return None;
     }
-    let ((pulses, every), (damage, speed, reach)) = (warning?, attack?);
+    let (([pulses], every), [damage, speed, reach]) = (warning?, attack?);
     let [grip, turn, bounce, scrape, push] = drive?;
     let recipe = Recipe {
         size: size.map(m),
@@ -1053,13 +1117,13 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
                 e.at(file, "shell.profile", format!("unknown profile `{p}` (vault)"));
             }
             let spring = s.int("spring", LENGTH, e);
-            let flare = s.int("flare", (0, MAX_COORD), e);
+            let flare = s.int("flare", HEIGHT, e);
             let strip = s.flag("strip", e);
             let ribs = match s.get("ribs") {
                 None => Some(None),
                 Some(v) => Obj::new(file, "shell.ribs".into(), v, e).and_then(|mut r| {
                     let first = r.int("first", SIGNED, e);
-                    let count = r.int("count", (1, MAX_REPEAT), e);
+                    let count = r.int("count", COUNT, e);
                     let every = r.int_or("every", LENGTH, 1, e);
                     let width = r.int("width", LENGTH, e);
                     let depth = r.int("depth", LENGTH, e);
@@ -1110,7 +1174,7 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             let at = b.triple("at", e);
             let size = b.need("size", e).and_then(|v| extents_of(v, file, &b.field("size"), e));
             let mat = material(&mut b, file, e);
-            let bevel = b.int_or("bevel", (0, 4), 0, e).and_then(|n| match n {
+            let bevel = b.int_or("bevel", (BEVELS[0], BEVELS[2]), 0, e).and_then(|n| match n {
                 0 => Some(0),
                 2 => Some(BEVEL),
                 4 => Some(BEVEL2),
@@ -1158,7 +1222,7 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
                 continue;
             };
             let at = p.triple("at", e);
-            let radius = p.int("radius", (1, 100), e);
+            let radius = p.int("radius", PIPE_RADIUS, e);
             let length = p.need("length", e).and_then(|v| extent_of(v, file, &p.field("length"), e));
             if let Some(Extent::Cm(n) | Extent::Span(n)) = length.filter(|x| matches!(x, Extent::Cm(..=0)) || matches!(x, Extent::Cm(n) | Extent::Span(n) if n % 2 != 0)) {
                 e.at(file, &p.field("length"), format!("{n}: positive and even"));
@@ -1206,15 +1270,17 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
 fn copies(o: &mut Obj, file: &str, e: &mut Errors) -> Option<(i32, [i32; 3])> {
     let Some(v) = o.get("repeat") else { return Some((0, [0; 3])) };
     let mut r = Obj::new(file, o.field("repeat"), v, e)?;
-    let count = r.int("count", (2, MAX_COPIES), e);
+    let count = r.int("count", BOX_COPIES, e);
     let step = r.triple("offset", e);
     r.finish(e);
     Some((count? - 1, step?))
 }
 
+/// In the order of a material's layers.
+const FACES: [&str; 3] = ["sides", "bottom", "top"];
+
 /// `mat` without the faces a box's `hide` lists.
 fn hidden(o: &mut Obj, mut mat: [i8; 3], file: &str, e: &mut Errors) -> Option<[i8; 3]> {
-    const FACES: [&str; 3] = ["sides", "bottom", "top"];
     let Some(v) = o.get("hide") else { return Some(mat) };
     let path = o.field("hide");
     let mut ok = true;
@@ -1244,8 +1310,8 @@ fn glow(l: &mut Obj, e: &mut Errors) -> Option<Glow> {
             None
         }
     };
-    let intensity = l.int("intensity", (1, 400), e);
-    let radius = l.int("radius", (100, 3000), e);
+    let intensity = l.int("intensity", INTENSITY, e);
+    let radius = l.int("radius", LIGHT_RADIUS, e);
     let shadow = l.flag("shadows", e);
     Some(Glow { colour: colour?, intensity: intensity? as u16, radius: radius? as u16, shadow: shadow? })
 }
@@ -1299,7 +1365,7 @@ fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
         Json::Array(items) if items.len() == 3 => {
             let mut out = [0; 3];
             for (i, item) in items.iter().enumerate() {
-                out[i] = int_of(item, (0, 255), file, &format!("{path}[{i}]"), e)? as u8;
+                out[i] = int_of(item, BYTE, file, &format!("{path}[{i}]"), e)? as u8;
             }
             Some(out)
         }
@@ -1309,6 +1375,9 @@ fn rgb_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u8; 3]> {
         }
     }
 }
+
+/// Steps of a light's `tint`, in units of the fifth decimal.
+const TINT_STEP: u32 = 125;
 
 /// Three linear values from 0 to 1 in steps of 0.00125, worked out from their
 /// digits: 51 units of `Light::colour` each.
@@ -1337,13 +1406,12 @@ fn tint_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<[u16; 3]>
             e.at(file, &path, format!("{text} is outside 0..=1"));
             return None;
         }
-        // A step has five decimals, so 125 units of the fifth.
         let n = (fraction.len() <= 5).then(|| format!("{whole}{fraction:0<5}").parse::<u32>().unwrap());
-        let Some(n) = n.filter(|n| n % 125 == 0) else {
+        let Some(n) = n.filter(|n| n % TINT_STEP == 0) else {
             e.at(file, &path, format!("{text} is not a multiple of 0.00125"));
             return None;
         };
-        out[i] = (n / 125 * 51) as u16;
+        out[i] = (n / TINT_STEP * 51) as u16;
     }
     Some(out)
 }
@@ -1510,7 +1578,7 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
                     }
                 },
             };
-            let turn = o.int_or("turn", (0, 3), 0, e);
+            let turn = o.int_or("turn", TURN, 0, e);
             let embed = o.flag("embed", e);
             let flicker = if light { o.flag("flicker", e) } else { Some(false) };
             let (rgb, intensity, solid) = if light {
@@ -1525,7 +1593,7 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
                 };
                 let intensity = match o.get("intensity") {
                     None => Some(None),
-                    Some(v) => int_of(v, (1, 400), file, &o.field("intensity"), e).map(|n| Some(n as u16)),
+                    Some(v) => int_of(v, INTENSITY, file, &o.field("intensity"), e).map(|n| Some(n as u16)),
                 };
                 (rgb, intensity, Some(None))
             } else {
@@ -1554,11 +1622,11 @@ fn item(file: &str, path: &str, v: &Json, depth: usize, filled: bool, fixtures: 
             }
         }
         "repeat" | "scatter" => {
-            let count = o.int("count", (1, MAX_REPEAT), e);
+            let count = o.int("count", COUNT, e);
             let vector = if op == "repeat" { o.triple("offset", e) } else { o.triple("spread", e) };
             if op == "scatter" {
-                if let Some(s) = vector.filter(|s| s.iter().any(|&n| n < 0 || n % 10 != 0)) {
-                    e.at(file, &o.field("spread"), format!("{s:?}: whole multiples of 10 cm, not negative"));
+                if let Some(s) = vector.filter(|s| s.iter().any(|&n| n < 0 || n % SPREAD_STEP != 0)) {
+                    e.at(file, &o.field("spread"), format!("{s:?}: whole multiples of {SPREAD_STEP} cm, not negative"));
                 }
             }
             let child = match o.need("item", e) {
@@ -1659,7 +1727,7 @@ fn ports(file: &str, v: &Json, e: &mut Errors) -> Option<Vec<PortDef>> {
         let width = p.int("width", LENGTH, e);
         let height = p.int("height", LENGTH, e);
         let offset = p.int_or("offset", SIGNED, 0, e);
-        let sill = p.int_or("sill", (0, MAX_COORD), 0, e);
+        let sill = p.int_or("sill", HEIGHT, 0, e);
         let mut layer = |key: &'static str, default: i8| match p.get(key) {
             None => Some(default),
             Some(_) => p.string(key, e).and_then(|w| {
@@ -1693,7 +1761,7 @@ fn body(o: &mut Obj, e: &mut Errors) -> Body {
             let id = r.id("id", e);
             let template = r.string("template", e);
             let at = r.triple("at", e);
-            let turn = r.int_or("turn", (0, 3), 0, e);
+            let turn = r.int_or("turn", TURN, 0, e);
             let size = r.triple_opt("size", e);
             let seed = r.seed_opt(e);
             let theme = r.id_opt("theme", e);
@@ -1790,7 +1858,7 @@ fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
                         }
                     }
                     // Centimetres, as the runtime's one chamfer cuts them.
-                    let bevel = p.int_or("bevel", (0, 2), 0, e);
+                    let bevel = p.int_or("bevel", (CARGO_BEVELS[0], CARGO_BEVELS[1]), 0, e);
                     if bevel == Some(1) {
                         e.at(file, &p.field("bevel"), "0 or 2 cm");
                     }
@@ -1868,7 +1936,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
         }
         "stairs" => {
             let width = o.int("width", LENGTH, e);
-            let steps = o.int("steps", (1, 1000), e);
+            let steps = o.int("steps", STEPS, e);
             let step_height = o.int("stepHeight", LENGTH, e);
             let step_depth = o.int("stepDepth", LENGTH, e);
             let railings = o.flag("railings", e);
@@ -1901,7 +1969,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
 fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSource], e: &mut Errors) -> Option<MapSource> {
     let mut o = header(file, v, Some(id), e)?;
     if o.get("extends").is_some() {
-        return extended(file, id, &mut o, maps, e);
+        return extended(file, id, o, maps, e);
     }
     let spawn = o.string("spawn", e);
     let exit = o.string("exit", e);
@@ -1918,7 +1986,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
     let island = match o.get("island") {
         None => Some(None),
         Some(v) => Obj::new(file, "island".into(), v, e).and_then(|mut i| {
-            let seed = i.int("seed", (1, SEED.1), e);
+            let seed = i.int("seed", ISLAND_SEED, e);
             i.finish(e);
             seed.map(|s| Some(s as u16))
         }),
@@ -1934,7 +2002,7 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
             let name = a.id("id", e);
             let which = a.string("assembly", e);
             let at = a.triple("at", e);
-            let turn = a.int_or("turn", (0, 3), 0, e);
+            let turn = a.int_or("turn", TURN, 0, e);
             let repeat = match a.get("repeat") {
                 None => Some(None),
                 Some(v) => repeat(file, &format!("{path}.repeat"), v, e).map(Some),
@@ -2024,16 +2092,12 @@ fn map(file: &str, v: &Json, id: &str, assemblies: &[Assembly], maps: &[MapSourc
 
 /// A map that is another one, listed before it, with more objects and perhaps
 /// another start.
-fn extended(file: &str, id: &str, o: &mut Obj, maps: &[MapSource], e: &mut Errors) -> Option<MapSource> {
+fn extended(file: &str, id: &str, mut o: Obj, maps: &[MapSource], e: &mut Errors) -> Option<MapSource> {
     let base = o.id("extends", e);
     let spawn = o.string_opt("spawn", e);
     let start = o.triple_opt("spawnAt", e);
-    let added = objects(o, e);
-    for (k, _) in o.fields {
-        if !o.known.contains(&k.as_str()) {
-            e.at(file, k, "unknown field in a map that extends another");
-        }
-    }
+    let added = objects(&mut o, e);
+    o.finish_as("unknown field in a map that extends another", e);
     let (base, spawn, start) = (base?, spawn?, start?);
     let Some(from) = maps.iter().find(|m| m.map.id == base) else {
         // A base with mistakes of its own has reported them.
@@ -2107,9 +2171,11 @@ struct Repeat {
     link: Option<(Edge, Option<String>)>,
 }
 
+const ASSEMBLY_COPIES: (i32, i32) = (1, MAX_ROOMS as i32);
+
 fn repeat(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<Repeat> {
     let mut o = Obj::new(file, path.into(), v, e)?;
-    let count = o.int("count", (1, MAX_ROOMS as i32), e);
+    let count = o.int("count", ASSEMBLY_COPIES, e);
     let offset = o.triple("offset", e);
     // `[from, to, operator]` joining copy k's `from` to copy k + 1's `to`.
     let link = match o.get("link") {

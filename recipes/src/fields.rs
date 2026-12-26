@@ -1,5 +1,6 @@
 //! Reads the fields of a recipe and notes every mistake with its file and field.
 use super::json::Json;
+use super::schema::{self, Property};
 use std::fmt;
 
 /// The only version of a recipe file that this build reads.
@@ -41,6 +42,17 @@ pub fn valid_id(s: &str) -> bool {
         && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
 }
 
+/// Whole numbers that an object must have: the name of each, its range, and what it
+/// means with its unit. `Obj::ints` checks by it and `schema::numbers` says it.
+pub type Numbers<const N: usize> = [(&'static str, (i32, i32), &'static str); N];
+
+#[cfg(test)]
+thread_local! {
+    /// The file, the path and the known fields of every object read to its end, for
+    /// the tests that compare them with a schema.
+    pub static KNOWN: std::cell::RefCell<Vec<(String, String, Vec<&'static str>)>> = const { std::cell::RefCell::new(vec![]) };
+}
+
 /// One JSON object being read. Every field must be asked for by name;
 /// `finish` reports the rest as unknown.
 pub struct Obj<'a> {
@@ -79,11 +91,24 @@ impl<'a> Obj<'a> {
     }
 
     pub fn finish(self, e: &mut Errors) {
+        self.finish_as("unknown field", e);
+    }
+
+    /// As `finish`, with a message of its own for a field that it does not know.
+    pub fn finish_as(self, message: &str, e: &mut Errors) {
+        #[cfg(test)]
+        KNOWN.with_borrow_mut(|all| all.push((self.file.into(), self.path.clone(), self.known.clone())));
         for (k, _) in self.fields {
             if !self.known.contains(&k.as_str()) {
-                e.at(self.file, &join(&self.path, k), "unknown field");
+                e.at(self.file, &join(&self.path, k), message);
             }
         }
+    }
+
+    /// The whole numbers of a table, in its order.
+    pub fn ints<const N: usize>(&mut self, table: &Numbers<N>, e: &mut Errors) -> Option<[i32; N]> {
+        let found = table.map(|(name, range, _)| self.int(name, range, e));
+        found.iter().all(Option::is_some).then(|| found.map(Option::unwrap))
     }
 
     pub fn int(&mut self, key: &'static str, range: (i32, i32), e: &mut Errors) -> Option<i32> {
@@ -234,7 +259,7 @@ enum Takes {
     List(usize),
 }
 
-/// A field that a table describes: `Obj::read` checks by it and `describe` prints it.
+/// A field that a table describes: `Obj::read` checks by it and `schema` says it.
 pub struct Field {
     pub name: &'static str,
     takes: Takes,
@@ -242,28 +267,30 @@ pub struct Field {
     most: f64,
     /// Its numbers if a recipe leaves it out. Without a default it has to be there.
     default: Option<&'static [f64]>,
+    /// What it means, with its unit.
+    note: &'static str,
 }
 
-const fn field(name: &'static str, takes: Takes, least: f64, most: f64) -> Field {
-    Field { name, takes, least, most, default: None }
+const fn field(name: &'static str, takes: Takes, least: f64, most: f64, note: &'static str) -> Field {
+    Field { name, takes, least, most, default: None, note }
 }
 
 /// true or false, and false if it is left out.
-pub const fn flag(name: &'static str) -> Field {
-    field(name, Takes::Flag, 0., 1.).or(&[0.])
+pub const fn flag(name: &'static str, note: &'static str) -> Field {
+    field(name, Takes::Flag, 0., 1., note).or(&[0.])
 }
 
-pub const fn number(name: &'static str, least: f64, most: f64) -> Field {
-    field(name, Takes::Number, least, most)
+pub const fn number(name: &'static str, least: f64, most: f64, note: &'static str) -> Field {
+    field(name, Takes::Number, least, most, note)
 }
 
-pub const fn whole(name: &'static str, least: f64, most: f64) -> Field {
-    field(name, Takes::Whole, least, most)
+pub const fn whole(name: &'static str, least: f64, most: f64, note: &'static str) -> Field {
+    field(name, Takes::Whole, least, most, note)
 }
 
 /// `count` numbers, each from `least` to `most`.
-pub const fn list(name: &'static str, count: usize, least: f64, most: f64) -> Field {
-    field(name, Takes::List(count), least, most)
+pub const fn list(name: &'static str, count: usize, least: f64, most: f64, note: &'static str) -> Field {
+    field(name, Takes::List(count), least, most, note)
 }
 
 impl Field {
@@ -313,17 +340,16 @@ impl Field {
         }
     }
 
-    /// The field with its limits and default, as JSON.
-    pub fn describe(&self) -> String {
-        let limits = format!(r#","least":{},"most":{}"#, self.least, self.most);
-        let (takes, limits) = match self.takes {
-            Takes::Flag => ("flag", String::new()),
-            Takes::Number => ("number", limits),
-            Takes::Whole => ("whole", limits),
-            Takes::List(n) => ("list", format!(r#","count":{n}{limits}"#)),
+    /// What a recipe may write here.
+    pub fn schema(&self) -> Property {
+        let one = match self.takes {
+            Takes::Flag => schema::flag(),
+            Takes::Whole => schema::whole((self.least as i32, self.most as i32)),
+            _ => schema::number(self.least, self.most),
         };
-        let default = self.default.map_or(String::new(), |v| format!(r#","default":{}"#, self.json(v)));
-        format!(r#"{{"name":"{}","takes":"{takes}"{limits}{default}}}"#, self.name)
+        let all = if let Takes::List(n) = self.takes { schema::list(one, n, n) } else { one };
+        let all = if let (Some(v), true) = (self.default, self.takes != Takes::Flag) { all.or(self.json(v)) } else { all };
+        (self.name, all.note(self.note), self.default.is_none())
     }
 }
 

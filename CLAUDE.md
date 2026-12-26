@@ -51,6 +51,7 @@ source file.
 | The island outside | `src/island.rs`, `src/island_view.rs` (what to draw and load), `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `LOAD_*` in `src/island_view.rs` and `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
+| The format of a recipe | `describe_recipe`, and [where each format is described](docs/wasm-preview.md#find-a-recipe-and-its-format) ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md)) | `test/recipe-format.test.mjs`, `npm run schemas` and `npm run test:rust -- recipe` for a kind that Rust checks |
 | Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/level/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/level/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
@@ -67,8 +68,12 @@ source file.
 | The recipe server and its tools | `tools/mcp.mjs`, `tools/mcp/` ([how to choose modules](docs/wasm-preview.md#choose-the-tools-of-a-server)), `tools/preview/` | `test/mcp-modules.test.mjs`, `test/mcp.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
-The names with underscores are tools of the `recipes` MCP server. Its `measure_cost` says what a change to
-any recipe costs in the page. Run one page test with
+The names with underscores are tools of the `recipes` MCP server. To find a recipe and its format,
+use `list_recipes {kind}`, `get_recipe {path}` and `describe_recipe {kind, name}` before you read a
+compiler. A path is `<kind>/<id>` as in `assets/`, without `.json`, such as `maps/rooms/cell`. A
+change to what a compiler takes changes its description and example in the same commit.
+
+`measure_cost` says what a change to any recipe costs in the page. Run one page test with
 `node --test --test-reporter=dot test/<name>.test.mjs`, after `npm run build`. Quick checks are
 for the work in progress: `npm test` still runs before every commit.
 
