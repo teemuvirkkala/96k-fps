@@ -8,7 +8,7 @@ import {readLayout} from '../layout.mjs';
 export const RATE = readLayout(readFileSync(new URL('../../src/layout.rs', import.meta.url), 'utf8')).CUE_RATE;
 
 const floats = rows => Buffer.from(Float32Array.from(rows.flat()).buffer);
-// The rows of CUES and LAYERS in src/audio.rs for whole cues in this order, as
+// The rows of CUES and LAYERS in src/core/synth.rs for whole cues in this order, as
 // they lie in Wasm memory.
 const tables = list => [floats(list.map(({cue}) => cue)), floats(list.flatMap(({layers}, id) => layers.map(row => [id, ...row])))];
 const own = Object.entries(cues).map(([id, cue]) => cueRows(cue, id));
@@ -20,7 +20,7 @@ export const compile = cue => Buffer.concat(tables([cueRows(cue, 'cue')]));
 
 // The game's own synth for any cue. It reads its cues from two tables in memory, so
 // this writes the cue there as number 0, before layers that no cue has:
-// src/audio.rs needs no change.
+// src/core/synth.rs needs no change.
 export function createSynth(exports) {
   const memory = () => Buffer.from(exports.memory.buffer), [heads, layers] = tables(own), places = [heads, layers].map(table => memory().indexOf(table));
   const unused = floats(Array.from({length: layers.length / ROW}, () => [0xffff, ...Array(ROW / 4 - 1).fill(0)]));
@@ -28,7 +28,7 @@ export function createSynth(exports) {
     const length = exports.cue_len(id);
     return new Float32Array(exports.memory.buffer, exports.synth(id), length).slice();
   };
-  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES and LAYERS in src/audio.rs');
+  const lost = () => new Error('The cues cannot be replaced in the Wasm memory: see createSynth in tools/fit/sound.mjs and CUES and LAYERS in src/core/synth.rs');
   if (places.some((at, k) => at < 0 || memory().indexOf([heads, layers][k], at + 1) >= 0)) throw lost();
   const synth = bytes => {
     const rows = bytes.subarray(HEAD);

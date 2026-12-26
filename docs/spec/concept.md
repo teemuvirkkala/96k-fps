@@ -110,6 +110,8 @@ The game may use the core, and **the core never names the game**
 - the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
+- the synth, and the voices that play its cues. Which cues there are, when they play and which gives way
+  first is the game's, and so is the music
 
 The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
 (`src/core/state.rs`) and adds the game's rules around it. The core asks the game only what it cannot
@@ -138,8 +140,7 @@ It also moves the picture when a hit knocks the view (`shift`).
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. The sound synth belongs to the core too, but still shares files with the
-game, and so do the exports in `src/lib.rs`.
+The split is not finished. The exports in `src/lib.rs` still serve both pages.
 
 ## Answer: how big a game?
 

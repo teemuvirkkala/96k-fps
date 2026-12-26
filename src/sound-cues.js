@@ -15,7 +15,7 @@ export const KINDS = {
   ring: {at, hz: [40, 8000], count: [1, 10], decay: time, bright: [.3, 1], gain},
 };
 const WHOLE = ['ms', 'at', 'count'];
-// The rows of LAYERS in src/audio.rs after the cue and the kind.
+// The rows of LAYERS in src/core/synth.rs after the cue and the kind.
 const ROWS = {
   slide: l => [l.at, l.gain, l.from, l.to, l.release, l.ms, l.attack, l.noise],
   noise: l => [l.at, l.gain, l.from, l.to, l.decay, l.drop, l.low, 0],
@@ -40,7 +40,7 @@ function readFields(value, fields, others, fail) {
   return read;
 }
 
-// A cue as numbers for src/audio.rs: {cue: its row of CUES, layers: its rows of
+// A cue as numbers for src/core/synth.rs: {cue: its row of CUES, layers: its rows of
 // LAYERS without the cue's number}. `path` is what a mistake is called by.
 export function cueRows({id, ...source}, path) {
   const fail = (field, problem) => { throw new Error(`${path}: ${field ? field + ' ' : ''}${problem}`); };
