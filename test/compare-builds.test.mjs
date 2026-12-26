@@ -59,7 +59,7 @@ test('the tool builds both sides, names every change and leaves the clone as it 
   let before = state();
   const reordered = await reply();
   assert.equal(reordered.split('\n')[0], `changed since ${base}: order of the materials`);
-  assert.match(paragraphs(reordered).materials, /^materials: the same 9 as \w+\n {2}another order: wall-panels, deck, dark-metal, pipe, light-panel, cargo-container, none, /);
+  assert.match(paragraphs(reordered).materials, /^materials: the same 10 as \w+\n {2}another order: wall-panels, deck, dark-metal, pipe, light-panel, cargo-container, station, /);
   // The light that the two throw back is another, but nothing moved.
   assert.match(paragraphs(reordered).level, /^same: mesh, solids, supports, entities, player start, lights, bounce light in the other rooms and contact map$/m);
   assert.match(reordered, /^same: plants, enemies, sounds, music, island and weapons$/m);
@@ -78,7 +78,7 @@ test('the tool builds both sides, names every change and leaves the clone as it 
   before = state();
   const changed = await reply('main'), texts = paragraphs(changed);
   assert.equal(texts[`changed since ${base}`], `changed since ${base}: material deck, plant huasai, enemy crawler, sound open, music shore, island, room start/corridor, weapon longrail`);
-  assert.match(texts.materials, /^materials: 1 of 9 .*\n {2}deck: albedo [\d.]+% of the texels by \d+ at most, [\d.]+ on average; [^\n]*$/);
+  assert.match(texts.materials, /^materials: 1 of 10 .*\n {2}deck: albedo [\d.]+% of the texels by \d+ at most, [\d.]+ on average; [^\n]*$/);
   assert.match(texts.plants, /^plants: 1 of 6 .*\n {2}huasai: [\d,]+ → [\d,]+ \(-\d+\) corners, [\d,]+ → [\d,]+ \(-\d+\) triangles, [^\n]*$/);
   assert.match(texts.enemies, /^enemies: 1 of 1 .*\n {2}crawler: triangles \d+ [^]*\n {2}crawler: \/recipe\/hp 45 → 46$/);
   assert.match(texts.sounds, /^sounds: 1 of 17 .*\n {2}open: 670 ms, 0\.0111 apart at most, 10% of its loudest sample$/);
