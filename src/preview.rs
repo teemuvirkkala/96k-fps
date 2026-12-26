@@ -285,13 +285,13 @@ pub extern "C" fn preview_enemy(length: usize, mode: usize) -> i32 {
     }
 }
 
-/// The parts' rows, as PTR_ENEMIES has them.
+/// The parts' rows, as PTR_PARTS has them.
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_enemy_rows() -> *const f32 {
     (&raw const ENEMY_ROWS).cast()
 }
 
-/// The parts' vertices, as PTR_ENEMY_MESH has them.
+/// The parts' vertices, as PTR_PART_MESH has them.
 #[unsafe(no_mangle)]
 pub extern "C" fn preview_enemy_output() -> *const f32 {
     // SAFETY: only the address is taken.

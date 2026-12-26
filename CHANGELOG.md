@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.65.1-alpha
+
+- Enemies are drawn as general moving parts (#339). Rust says how many to draw, none once the airlock is sealed, and the renderer no longer knows about enemies.
+- The game plays and looks as before. Its page grows by 11 bytes to 94,337, and the core page shrinks by 1 byte to 33,382.
+
 ## 0.65.0-alpha
 
 - A second, small page shows what the game stands on: [one plain room](https://teemuvirkkala.github.io/96k-fps/core/) to walk around with keys or touch, without weapons, enemies, music or the island (#339). It takes 33,383 bytes and has [a budget of its own](docs/size.md#the-core-page). It is silent.

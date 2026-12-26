@@ -457,12 +457,11 @@ fn turned(m: &Transform, at: Vec3, axis: usize, angle: f32) -> Transform {
 
 pub(super) struct Enemies {
     pub(super) units: [Crawler; ENEMY_COUNT],
-    /// The models of every kind (PTR_ENEMY_MESH): MODELS and then the walkers'.
-    pub(super) mesh: [[f32; VERTEX_STRIDE]; ENEMY_VERTICES],
-    /// Rows of transform, first vertex, vertices, glow and heat (PTR_ENEMIES), to
-    /// which view() adds twice the part's room:
-    /// the parts of each enemy in turn. After them the room of each part, by its
-    /// number among the lists of lamps.
+    /// The models of every kind (PTR_PART_MESH): MODELS and then the walkers'.
+    pub(super) mesh: [[f32; VERTEX_STRIDE]; PART_VERTICES],
+    /// Rows of transform, first vertex, vertices, glow and heat (PTR_PARTS): the
+    /// parts of each enemy in turn. After them view() puts the room of each part,
+    /// by its number among the lists of lamps.
     pub(super) parts: [[f32; 16]; ENEMY_PARTS + ENEMY_PARTS.div_ceil(16)],
     walks: [Walk; WALKERS.len()],
 }
@@ -470,7 +469,7 @@ pub(super) struct Enemies {
 impl Enemies {
     pub(super) const NEW: Enemies = Enemies {
         units: [Crawler::NONE; ENEMY_COUNT],
-        mesh: [[0.; VERTEX_STRIDE]; ENEMY_VERTICES],
+        mesh: [[0.; VERTEX_STRIDE]; PART_VERTICES],
         parts: [[0.; 16]; ENEMY_PARTS + ENEMY_PARTS.div_ceil(16)],
         walks: [Walk::NONE; WALKERS.len()],
     };

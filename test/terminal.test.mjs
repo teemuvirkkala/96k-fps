@@ -143,7 +143,7 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
 
 test('the maintenance branch leads to the vault without waking the crawler', () => {
   const {e, f, at, go} = entered();
-  const crawler = new Float32Array(e.memory.buffer, e.ptr(PTR_ENEMIES), 16);
+  const crawler = new Float32Array(e.memory.buffer, e.ptr(PTR_PARTS), 16);
   let events = 0;
   const check = () => events |= f[ENEMY_EVENTS];
   for (const id of ['fork', 'a', 'node', 'b', 'join']) go(at(id), check);

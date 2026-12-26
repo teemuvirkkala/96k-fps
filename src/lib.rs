@@ -524,9 +524,9 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
             PTR_LAMPS => (&raw mut (*s).lighting.level.buffer).cast(),
             PTR_STALE => (&raw mut (*s).lighting.stale).cast(),
             #[cfg(feature = "game")]
-            PTR_ENEMIES => (&raw mut (*s).enemies.parts).cast(),
+            PTR_PARTS => (&raw mut (*s).enemies.parts).cast(),
             #[cfg(feature = "game")]
-            PTR_ENEMY_MESH => (&raw mut (*s).enemies.mesh).cast(),
+            PTR_PART_MESH => (&raw mut (*s).enemies.mesh).cast(),
             #[cfg(feature = "game")]
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
             #[cfg(feature = "game")]
@@ -1176,6 +1176,8 @@ impl State {
                 let room = host(hosts, [row[9], row[10], row[11]]) as f32;
                 s.enemies.parts[ENEMY_PARTS + i / 16][i % 16] = room;
             }
+            // Enemies leave with the level, and a restart brings them back.
+            s.frame.values[PART_COUNT] = if s.place == PLACE_LEVEL { ENEMY_PARTS as f32 } else { 0. };
             s.frame.values[HEALTH] = s.health.left() as f32;
             s.frame.values[SHIELD] = s.health.shield();
             s.frame.values[DOWN] = sinking;
