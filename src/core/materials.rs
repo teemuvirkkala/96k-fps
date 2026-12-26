@@ -473,10 +473,9 @@ impl Materials {
     /// Layer `layer` alone at `size`² into the one output slot, for the private instance of
     /// a worker (#169). The bytes equal that layer after `generate`, whatever was made
     /// before. Returns the byte length of each output (4 * size²), 0 when memory cannot
-    /// grow, or -1 for a side other than 256, 512 or 1024 or a layer outside 0..=9 or the
-    /// reserved 6.
+    /// grow, or -1 for a side other than 256, 512 or 1024 or a layer outside 0..=9.
     pub(super) fn generate_layer(&mut self, size: i32, layer: i32) -> i32 {
-        if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=5 | 7..=9) {
+        if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=9) {
             return -1;
         }
         if !self.reserve(size as usize, 1) {
@@ -714,10 +713,10 @@ fn material_end(mut pc: usize) -> usize {
     pc
 }
 
-// The program of logical layer m in MATERIALS, END included. Layer 6 has none.
+// The program of logical layer m in MATERIALS, END included.
 pub(super) fn material_program(m: usize) -> &'static [u8] {
     let mut p = 0;
-    for k in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
+    for k in 0..NMAT {
         let end = material_end(p);
         if k == m {
             return &MATERIALS[p..=end];
@@ -741,9 +740,8 @@ impl Materials {
 
     // Every populated layer, then the detail tile. The walls come first: two
     // tall plates (8), one full plate (9) and the panels (1).
-    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
     pub(super) fn generate(&mut self) {
-        for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+        for m in [0, 8, 9, 1, 2, 3, 4, 5, 6, 7] {
             self.layer(m);
         }
         self.make_detail();

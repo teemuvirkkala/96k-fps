@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.0-alpha
+
+- The corridor, service bay and terminal share a research station design with staggered plates, amber lamps, instruments and observation windows.
+- Map recipes place depth signs, exposed rock, concrete and hazard stripes from one shared material. Themes can now have up to 20 items.
+
 ## 0.67.4-alpha
 
 - The core page has a crate root of its own, `src/core_page.rs`, with a state of its own and only its exports (#359, stage 4). `src/lib.rs` is the game's alone, and the Cargo feature `game` is gone. What both roots need, such as the checks of a material layer, is in `src/core/`.

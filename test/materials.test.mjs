@@ -29,10 +29,10 @@ test('the light panel compiles to the bytes it had in Rust', () => {
 
 test('the page has every material in layer order', () => {
   const layers = readCatalog().flatMap((id, layer) => id ? [layer] : []);
-  assert.deepEqual(layers, [0, 1, 2, 3, 4, 5, 7, 8, 9]);
+  assert.deepEqual(layers, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   assert.deepEqual(compileMaterials(), Buffer.concat(layers.map(layer => shippedMaterial(layer).bytes)));
   assert.ok(readFileSync('dist/game.wasm').includes(compileMaterials()));
-  assert.equal(shippedMaterial(6), undefined);
+  assert.equal(shippedMaterial(6).id, 'station');
 });
 
 test('a value takes the lowest register that is free', () => {
@@ -144,5 +144,5 @@ test('mistakes in a file name it, and stop the build', t => {
   rmSync(panel);
   assert.equal(run().stderr, 'assets/materials/light-panel.json: does not exist\n');
   writeFileSync(join(cwd, 'assets/materials/catalog.json'), '{"version":1,"layers":["deck"]}');
-  assert.equal(run().stderr, 'assets/materials/catalog.json: layers must be 10 ids, with null for layer 6\n');
+  assert.equal(run().stderr, 'assets/materials/catalog.json: layers must be 10 ids\n');
 });

@@ -88,7 +88,7 @@ fn specialised_loops_match_reference() {
     for ts in [256, 512] {
         let (mut a, mut b) = (fresh(ts), fresh(ts));
         for pass in 0..2 {
-            for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+            for m in [0, 8, 9, 1, 2, 3, 4, 5, 6, 7] {
                 a.layer(m);
                 b.run_reference(m, material_program(m));
                 assert!(outputs(&a, m) == outputs(&b, m), "layer {m} at {ts}, pass {pass}");
@@ -111,7 +111,7 @@ fn single_layers_match_generate() {
     full.generate();
     let mut one = fresh(256);
     assert!(one.reserve(512, 1) && one.reserve(256, 1), "a size change reserves again");
-    let order = [7, 1, 9, 9, 0, 5, 8, 3, 2, 4, 1, 7];
+    let order = [7, 1, 9, 9, 0, 5, 6, 8, 3, 2, 4, 1, 7];
     for (step, &m) in order.iter().enumerate() {
         if step % 3 == 2 {
             for k in 0..8 {
@@ -379,7 +379,7 @@ fn warped_noise_is_not_shared() {
 #[test]
 fn material_programs() {
     let mut bytes = MATERIALS;
-    for layer in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
+    for layer in [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] {
         let rest = scan(bytes).unwrap();
         assert_eq!(material_program(layer), &bytes[..bytes.len() - rest.len()]);
         bytes = rest;

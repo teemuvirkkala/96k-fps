@@ -308,7 +308,7 @@ impl Materials {
     /// byte length, 0 when memory cannot grow, or -1 for a side other than 256, 512, 1024
     /// or 2048 or a layer that `generate_layer` refuses.
     pub(super) fn encode_layer(&mut self, size: i32, layer: i32, etc: bool) -> i32 {
-        if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=5 | 7..=9) {
+        if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=9) {
             return -1;
         }
         self.encode(size as usize, layer as usize, etc) as i32

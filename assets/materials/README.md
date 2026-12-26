@@ -49,7 +49,15 @@ that some material uses, so an unused one costs nothing and a row that needs it 
 ## Files
 
 [catalog.json](catalog.json) lists the materials by texture layer. The engine still knows the layers
-by number, so a new material can only replace a listed one. Layer 6 is empty.
+by number, so a new material can only replace a listed one. [Layer 6](station.json) holds the station finishes.
+The mesh still uses number 6 for moving lift doors, which sample steel.
+
+The station texture uses four equal regions in recipe coordinates. The first
+row holds concrete and rock with wire mesh. The second holds hazard stripes
+and two depth boards, −840 then −836 in recipe order. Each board uses
+rectangle masks for its digits. The shader leaves two recipe units on
+each edge to reduce bleeding between regions. Use the
+[fixture materials](../maps/README.md) to place them.
 
 The walls are three materials: `wall-panels` with four square plates, `tall-wall-plates` with two and
 `full-wall-plate` with one ([ADR-0100](../../docs/adr/0100-wall-relief-from-rows.md)). Their wear is the

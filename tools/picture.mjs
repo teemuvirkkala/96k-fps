@@ -352,6 +352,7 @@ function draw({mesh: {vertices, stride}, corner, drawn, ends}, look, {box, scale
 const CUT = 'cut';
 const PAINT = {
   0: [92, 104, 118], 1: [128, 146, 162], 2: [70, 74, 82], 3: [164, 106, 66], 4: [255, 240, 200], 5: [196, 142, 58], 7: [150, 226, 240],
+  15: [130, 180, 190], 80: [144, 139, 128], 81: [96, 80, 66], 82: [230, 160, 30], 83: [206, 200, 176], 84: [206, 200, 176],
   9: [96, 214, 120], 11: [226, 60, 48], [CUT]: [222, 228, 234],
 }, OTHER = [170, 120, 190];
 const VOID = [16, 20, 26];
@@ -439,7 +440,7 @@ export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts 
     const corners = [t, t + 1, t + 2].map(i => [vertices[i * stride], -vertices[i * stride + 2], vertices[i * stride + 1]]);
     // The page numbers each lamp's diffuser from 16.
     const layer = vertices[t * stride + 8] % layout.LAYER_SPAN;
-    add(corners, layer > 15 ? 4 : layer);
+    add(corners, layer > 15 && layer < 80 ? 4 : layer);
   }
   const inMesh = drawn;
   for (const [x0, y0, x1, y1, top] of cuts) {

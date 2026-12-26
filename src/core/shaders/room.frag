@@ -92,15 +92,21 @@ void main() {
   bool side = !METAL && M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
-  bool service = floor(bay * .25) == (P.x > 0. ? 0. : -1.);
+  bool vault = !METAL && M == 1. && N.y < -.01;
   if (!METAL && M < 2.) {
     // Both walls, the vault and the end walls share coordinates: tell them apart.
     uvec2 c = uvec2(G + 64. + 128. * step(vec2(0, .001), vec2(P.x, -N.y)) + vec2(256. * step(0., N.z), 0));
     // Keep straight-wall reinforcements on the ribs' 8 m grid; hash only
     // after merging cells so each complete plate has one mirror and tone.
     if (side) {
-      if (slot == 0.) layer = 9., c &= ~1u;
-      else if (service && slot == 1.) layer = 8., c.y &= ~1u;
+      if (slot == 0. || slot == 2.) layer = 9., c &= ~1u;
+      else if (slot == 1.) layer = 8., c.y &= ~1u;
+    }
+    // Offset alternate courses of 2 m vault plates by half a plate.
+    if (vault) {
+      layer = 9.;
+      c.x += (c.y >> 1) & 1u;
+      c &= ~1u;
     }
     uint i = c.x * 0x9e3779b1u ^ c.y * 0x85ebca6bu;
     i ^= i >> 15; i *= 0x2c1b3c6du; i ^= i >> 12;
@@ -111,13 +117,14 @@ void main() {
       // The left and right wall UVs run in opposite vertical directions.
       w = vec2(1., -sign(N.x));
       // The tile's first panel is the vent, its last the plain one.
-      if (layer == 1.) o = vec2(!(service && slot == 2. && mod(G.x, 2.) == 0. && P.y >= 2.16));
+      if (layer == 1.) o = vec2(!(slot == 3. && mod(G.x, 2.) == 0. && P.y >= 2.16));
     }
+    if (vault) w = vec2(1);
     // Pair one ribbed plate with one hatch in each tall bay.
     if (layer == 8.) o.x = mod(G.x, 2.);
     q = (o + .5 + w * (U * 2. - G - .5)) * .5;
     if (layer >= 8.) {
-      if (layer == 9.) q.x = U.x;
+      if (layer == 9.) q.x = U.x + (vault ? .5 * mod(floor(U.y), 2.) : 0.);
       q.y = U.y * w.y;
     }
     float tint = float((i >> 8) & 255u) / 127.5 - 1.;
@@ -125,6 +132,19 @@ void main() {
                * sin(dot(P, vec3(-.41, .67, 1.31)));
     K = (1. + (side ? .02 : .07) * tint)
       * (1. + (side ? .05 : .08) * wave);
+  }
+  // Fitted surfaces in the station atlas follow the 64 lamp diffusers.
+  // Leave a two-texel gutter around each region at the smallest map size.
+  if (!METAL && M >= 80.) {
+    layer = 6.;
+    vec2 cell = vec2(mod(M, 2.), step(82., M));
+    vec2 size = vec2(.5);
+    if (M >= 83.) {
+      cell = vec2(1., 1. + .5 * (M - 83.));
+      size.y = .25;
+    }
+    w = size - 1. / 64.;
+    q = cell * .5 + 1. / 128. + w * (M == 80. ? fract(U) : U);
   }
   vec3 Q = vec3(q, layer);
   mediump vec4 a = texture(A, Q), b = texture(B, Q);
@@ -239,7 +259,7 @@ void main() {
   mediump vec3 em = glow;
   if (!METAL && M == 4. && panel >= 0 && L[panel + 4].z > 0.) fracture = P.xz - L[panel].xz;
   float damage = M == 6. || M == 9. ? W.x : W.y;
-  if (!METAL && M >= 9.) {
+  if (!METAL && M >= 9. && M < 15.) {
     // Indicators reflect nothing: their paint is teal, so a lamp close by would
     // turn their red white.
     if (M < 12.) c = vec3(0);

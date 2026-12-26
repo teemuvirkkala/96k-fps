@@ -63,7 +63,7 @@ export const WARP = op(19, '', ['dx', 'dy'], [decimal('amount', -.5, .49609375, 
 // The ids of the values that a row reads, in the order of its bytes.
 export const readsOf = row => [...OPERATORS[row.op].inputs.map(input => row[input]), ...row.warp?.slice(0, 2) ?? []];
 
-export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'empty',
+export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'station',
   'light strip', 'tall wall plates', 'full wall plate'];
 export const MAX_ROWS = 256, REGISTERS = 8;
 // Warped octaves of noise in one material. A warped texel cannot share its work with the

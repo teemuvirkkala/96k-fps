@@ -246,6 +246,13 @@ corridor's vault in place of a box ([ADR-0082](../adr/0082-vaulted-rooms.md)).
 The build then walks each map on foot with the player's limits: spawn, gates
 and weapons, leaks and obstructions with each connection closed, and declared
 independent routes ([ADR-0048](../adr/0048-map-validation.md)).
+The underground station uses staggered plates on the vault and alternating
+reinforced plates, hatches and vents on the straight walls. Concrete lift surrounds, depth boards and hazard stripes mark the route. An exposed, meshed cut in the starting
+corridor gives way to instrument racks and observation windows on the way
+to the vault. A [shared texture](../../assets/materials/README.md) supplies the finishes for these [map fixtures](../../assets/maps/README.md). Each observation fixture draws a shallow view of a bench
+behind glass using the eye direction. The wall behind it still blocks
+movement and shots.
+
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
 `src/core/structure.rs` turns each record into render boxes, solids, walkable

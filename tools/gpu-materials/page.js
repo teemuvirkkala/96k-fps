@@ -5,7 +5,7 @@
 // uploaded from Rust) while layers 1 to 9 hold Rust's bytes.
 /* global gpuMaterials */
 (function () {
-  const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 7];
+  const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 6, 7];
   const T = () => gl.TEXTURE_2D_ARRAY;
   let gl, canvas, e, side, ref, cand, aniso, af, lose;
 

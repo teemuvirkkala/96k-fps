@@ -59,10 +59,10 @@ other's rooms and everything else, and adds its own `objects`. It may also give 
 | `face` | `+X`, `+Y`, `-X` or `-Y` |
 | `width`, `height` | The clear opening |
 | `offset`, `sill` | Along the face, toward its counterclockwise side, and above the floor (default 0) |
-| `wall` | Material around a connected doorway: `wall` (panels, the default) or `trim` (dark steel) |
+| `wall` | Material around a connected doorway: `wall` (panels, the default), `concrete` or `trim` (dark steel) |
 | `lintel` | Material above the opening (default: as `wall`) |
 
-Joined ports share a wall, so these materials must match. `wall` may differ if one of the rooms
+A lift uses the first port’s wall finish around its steel frame. Joined ports share a wall, so these materials must match. `wall` may differ if one of the rooms
 is no wider than the doorway.
 
 `extends` inherits from another template. The nearest value of each field wins, as a unit.
@@ -191,7 +191,7 @@ A fixture is up to 8 boxes and 8 round pipes in its own frame:
 | Box field | Meaning |
 |---|---|
 | `at`, `size` | Centre of its base, and its extents: even X and Y, or [`"span"`](#filling-walls-and-ceilings) |
-| `material` | `trim` (dark steel), `wall`, `pipe`, `lamp` (glowing underside), `strip` (glowing all round), `alarm` (always red) or `none` (not drawn) |
+| `material` | `trim` (dark steel), `wall`, `pipe`, `lamp` (glowing underside), `strip` (glowing all round), `alarm` (always red), `observation` (fitted lab window on X-facing sides), `concrete`, `rock`, `hazard`, `depth-840`, `depth-836` or `none` (not drawn) |
 | `bevel` | Cuts the vertical edges by 2 or 4 cm (default 0) |
 | `solid` | Whether it blocks the body (default: the fixture's `solid`, which defaults to false) |
 | `rest` | Leaves a contact shadow, in a [baked](#the-baked-room) room only (default false) |
@@ -243,6 +243,11 @@ A light fixture adds `light`, and its first box carries the diffuser:
 `repeat` and `scatter` take one `item` and nest up to 4 deep. `fill` takes one `light` or
 `prefab` and stands on its own in `items`. A theme expands to at most 48 details in a room or
 corridor.
+
+Each theme can have up to 20 items after inheritance. Place the [cut face](fixtures/cut-face.json),
+[chevrons](fixtures/chevrons.json) and [depth boards](fixtures/depth-840.json)
+as prefabs. They fit a region of the [station material](../materials/station.json)
+to each vertical face. See [the entry corridor](themes/echo-corridor.json) for examples.
 
 **Frames.** `at` is measured from an `anchor` of the clear volume: −1, 0 or 1 per axis for the low
 side, the centre or the high side. The default `[0,0,-1]` is the floor centre and `[0,0,1]` the

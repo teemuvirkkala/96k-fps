@@ -24,7 +24,7 @@ const base = arg('--base', null);
 const runs = Number(arg('--runs', 5));
 const sizes = arg('--sizes', '256,512,1024').split(',').map(Number);
 const json = arg('--json', null);
-const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 7];
+const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 6, 7];
 
 function build(dir, label) {
   const target = join(root, 'target', 'bench-' + label);

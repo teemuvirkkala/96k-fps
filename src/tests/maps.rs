@@ -611,8 +611,8 @@ fn host(c: &Compiled, name: &str) -> usize {
 fn themes_place_details_and_lights_from_data() {
     let c = catalog();
     let ids = |v: Vec<&str>| v.join(" ");
-    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip");
-    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay core-room");
+    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray cut-face chevrons depth-840 depth-836 observation instruments vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip");
+    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-upper echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay core-room");
     let depot = compiled("depot");
     let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
     assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -697,16 +697,20 @@ fn the_terminal_is_dressed_throughout() {
     assert_eq!(themes[13], "airlock/lock=echo-lock<echo-base");
     assert_eq!([&themes[5..13], &themes[14..]].concat(), [
         ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
-        ("a", service), ("node", service), ("store", service), ("b", service),
+        ("a", service), ("node", service), ("store", service), ("b", "echo-upper<echo-service<echo-base"),
         ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("fork.w>a.e", slope), ("a.n>node.s", service), ("node.n>b.s", service), ("b.e>join.w", slope),
     ].map(|(h, t)| format!("{}={t}", inside(h))));
     let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == inside(h) && p.fixture == f).count();
+    assert_eq!(["observation", "chevrons", "depth-840"].map(|f| count("cargo", f)), [1; 3]);
+    assert_eq!((count("b", "depth-836"), count("vault", "instruments")), (1, 1));
+    // Lamp faces occupy 16..80. A finish must never index the light buffer.
+    assert!(MATERIALS.iter().flat_map(|(_, m)| m).all(|&m| !(16..16 + lights::MAX_LIGHTS as i8).contains(&m)));
     assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
     for h in ["fork.w>a.e", "b.e>join.w"] {
         assert_eq!(["slope-strip", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count(h, f)), [1, 6, 2, 8, 0], "{h}");
     }
     let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.colour).collect::<Vec<_>>();
-    let (cyan, orange) = (lights::colour([9, 124, 126]), lights::colour([180, 31, 11]));
+    let (cyan, orange) = (lights::colour([9, 124, 126]), lights::colour([210, 90, 22]));
     assert_eq!(colours("cargo"), [cyan, orange]);
     // The lamp, then the lamps over the doorways west, north and south.
     for h in ["fork", "join"] {
@@ -1366,7 +1370,7 @@ fn a_lintel_can_differ_from_the_wall_beside_it() {
 #[test]
 fn diagnose_pipes_and_bevels() {
     let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", to)], &format!("maps/fixtures/panel.json: {expected}"));
-    panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe, alarm, none");
+    panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe, alarm, observation, concrete, rock, hazard, depth-840, depth-836, none");
     panel("\"material\":\"wall\",\"bevel\":3}]", "boxes[0].bevel: 3: 0, 2 or 4 cm");
     panel("\"material\":\"wall\",\"bevel\":6}]", "boxes[0].bevel: 6 is outside 0..=4");
     let pipe = |to: &str, expected: &str| panel(&format!("\"material\":\"wall\"}}],\"pipes\":[{to}]"), expected);
@@ -1468,11 +1472,11 @@ fn diagnose_theme_inheritance() {
     fails(&[("a", r#""items":[{"op":"light","fixture":"flood","at":[0,0,300],"rgb":"accent"}]"#)], &["a.json: items[0].rgb: neither theme `a` nor one it extends defines `accent`"]);
     fails(&[("a", r#""items":[{"op":"light","fixture":"flood","at":[0,0,300],"rgb":"red"}]"#)], &["a.json: items[0].rgb: unknown colour `red`: key, accent or [red, green, blue]"]);
     fails(&[("a", &format!("\"items\":[{{\"op\":\"repeat\",\"count\":2,\"offset\":[0,0,0],\"item\":{}}}]", named("x")))], &["a.json: items[0].item.name: unknown field"]);
-    fails(&[("a", r#""items":[]"#)], &["a.json: items: list 1–16 items"]);
-    fails(&[BASE, ("a", r#""extends":"base","items":[{"name":"lamp","op":"none"},{"name":"sign","op":"none"}]"#)], &["a.json: items: 0 items with the inherited ones; 1–16 fit"]);
+    fails(&[("a", r#""items":[]"#)], &["a.json: items: list 1–20 items"]);
+    fails(&[BASE, ("a", r#""extends":"base","items":[{"name":"lamp","op":"none"},{"name":"sign","op":"none"}]"#)], &["a.json: items: 0 items with the inherited ones; 1–20 fit"]);
     // Limits count what is inherited.
-    let many = format!("\"extends\":\"base\",\"items\":[{}]", vec![sign; 15].join(","));
-    fails(&[BASE, ("a", &many)], &["a.json: items: 17 items with the inherited ones; 1–16 fit"]);
+    let many = format!("\"extends\":\"base\",\"items\":[{}]", vec![sign; 19].join(","));
+    fails(&[BASE, ("a", &many)], &["a.json: items: 21 items with the inherited ones; 1–20 fit"]);
     let repeat = |n: i32| format!("{{\"op\":\"repeat\",\"count\":{n},\"offset\":[0,0,1],\"item\":{sign}}}");
     fails(&[("a", &format!("\"items\":[{}]", repeat(30))), ("b", &format!("\"extends\":\"a\",\"items\":[{}]", repeat(19)))], &["b.json: items: expands to 49 details; at most 48"]);
     // A fixture may leave its colour to the theme as well.
@@ -1625,7 +1629,7 @@ fn the_first_five_lights_keep_their_places_and_colours() {
     let start = &c.lights[..5];
     let expected: [([i32; 3], [f32; 3], u16, u8); 5] = [
         ([-300, 400, 438], [0.03375, 0.4875, 0.495], 400, 0),
-        ([300, 400, 438], [0.705, 0.12, 0.045], 200, 0),
+        ([300, 400, 438], [0.82, 0.35, 0.085], 200, 0),
         ([-300, -400, 438], [0.1575, 0.345, 0.405], 350, 0),
         ([300, -400, 438], [0.01875, 0.36, 0.3075], 250, 0),
         ([0, 1700, 438], [0.045, 0.3975, 0.435], 180, 1),
@@ -1642,7 +1646,7 @@ fn the_first_five_lights_keep_their_places_and_colours() {
 
 #[test]
 fn a_tint_recolours_one_light() {
-    let c = loaded(&[("themes/echo-corridor.json", "[0.705,0.12,0.045]", "[1,0,0.00125]")]).unwrap();
+    let c = loaded(&[("themes/echo-corridor.json", "[0.82,0.35,0.085]", "[1,0,0.00125]")]).unwrap();
     let (ours, shipped) = (c.resolve(c.map("level").unwrap()).unwrap().lights, compiled("level").lights);
     assert_eq!(ours[1].colour, [40800, 0, 51]);
     assert_eq!(Light { colour: shipped[1].colour, ..ours[1] }, shipped[1]);
@@ -1658,12 +1662,12 @@ fn a_tint_recolours_one_light() {
 #[test]
 fn diagnose_tints_and_the_baked_room() {
     let fails = |from: &str, to: &str, expected: &str| rejects(&[("themes/echo-corridor.json", from, to)], &format!("maps/themes/echo-corridor.json: {expected}"));
-    fails("0.705", "0.7051", "items[3].tint[0]: 0.7051 is not a multiple of 0.00125");
-    fails("0.705", "0.7050001", "items[3].tint[0]: 0.7050001 is not a multiple of 0.00125");
-    fails("0.705", "1.00125", "items[3].tint[0]: 1.00125 is outside 0..=1");
-    fails("0.705", "-0.5", "items[3].tint[0]: -0.5 is outside 0..=1");
-    fails("0.705", "\"red\"", "items[3].tint[0]: expected a number, found a string");
-    fails("[0.705,0.12,0.045]", "[0.705,0.12]", "items[3].tint: expected linear [red, green, blue] in 0–1");
+    fails("0.82", "0.7051", "items[3].tint[0]: 0.7051 is not a multiple of 0.00125");
+    fails("0.82", "0.7050001", "items[3].tint[0]: 0.7050001 is not a multiple of 0.00125");
+    fails("0.82", "1.00125", "items[3].tint[0]: 1.00125 is outside 0..=1");
+    fails("0.82", "-0.5", "items[3].tint[0]: -0.5 is outside 0..=1");
+    fails("0.82", "\"red\"", "items[3].tint[0]: expected a number, found a string");
+    fails("[0.82,0.35,0.085]", "[0.82,0.35]", "items[3].tint: expected linear [red, green, blue] in 0–1");
     fails("\"tint\":[0.1575", "\"rgb\":[1,2,3],\"tint\":[0.1575", "items[4]: give `rgb` or `tint`, not both");
     rejects(&[("fixtures/strip.json", "\"radius\":700", "\"radius\":700,\"flicker\":true")], "maps/fixtures/strip.json: light.flicker: unknown field");
     rejects(&[("fixtures/strip.json", "\"rgb\"", "\"tint\":[0,0,1],\"rgb\"")], "maps/fixtures/strip.json: light: give `rgb` or `tint`, not both");

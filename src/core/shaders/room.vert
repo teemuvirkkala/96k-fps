@@ -29,7 +29,7 @@ void main() {
   // Diffusers carry their lamp's index above the material layers.
   // Each glows with its own tint, squared to keep its hue through ACES, at its
   // live power over the standard lamp's (OUTPUT in lights.rs).
-  if (k > 15) {
+  if (k > 15 && k < 80) {
     vec4 c = L[(k - 16) * LAMP_ROWS + 1];
     M = 4., glow = c.rgb * c.rgb * (c.w * G / 12.);
   }

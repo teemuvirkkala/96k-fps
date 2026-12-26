@@ -1,7 +1,10 @@
 {
   "version":1,"id":"echo-hall","extends":"echo-cargo",
   "items":[
+    {"op":"prefab","id":"observation","anchor":[1,0,-1],"at":[0,0,0],"turn":2,"embed":true},
     {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[220,200,-20],"rgb":"key","intensity":400},
-    {"op":"light","fixture":"flood","anchor":[0,0,1],"at":[-220,-200,-20],"rgb":"accent","intensity":200}
+    {"op":"light","fixture":"flood","anchor":[0,0,1],"at":[-220,-200,-20],"rgb":"accent","intensity":200},
+    {"op":"prefab","id":"chevrons","anchor":[0,1,-1],"at":[0,0,0],"turn":2,"embed":true},
+    {"op":"prefab","id":"depth-840","anchor":[0,1,-1],"at":[-290,0,190],"turn":2,"embed":true}
   ]
 }

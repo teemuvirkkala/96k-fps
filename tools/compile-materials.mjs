@@ -11,7 +11,6 @@ import {LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPa
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
 const FOLDER = 'assets/materials';
-const EMPTY = LAYERS.indexOf('empty');
 
 const show = JSON.stringify;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -108,13 +107,13 @@ function readDocument(base, id) {
   return {file, document};
 }
 
-// The ids of the materials by layer, null where a layer is empty.
+// The ids of the materials by layer.
 export function readCatalog(base = root) {
   const {file, document} = readDocument(base, 'catalog');
   checkFields(document, ['version', 'layers'], [], file);
   const {layers} = document;
-  if (!Array.isArray(layers) || layers.length !== LAYERS.length || !layers.every((id, i) => i === EMPTY ? id === null : validId(id)))
-    throw new Error(`${file}: layers must be ${LAYERS.length} ids, with null for layer ${EMPTY}`);
+  if (!Array.isArray(layers) || layers.length !== LAYERS.length || !layers.every(id => validId(id)))
+    throw new Error(`${file}: layers must be ${LAYERS.length} ids`);
   return layers;
 }
 
@@ -136,17 +135,16 @@ function compileFile({file, rows}) {
   }
 }
 
-// The rows and bytes of a layer's file, or nothing for the empty layer.
+// The rows and bytes of a layer's file.
 export function shippedMaterial(layer, base = root) {
   const id = readCatalog(base)[layer];
-  if (id === null) return;
   const material = readMaterial(base, id);
   return {id, rows: material.rows, bytes: compileFile(material)};
 }
 
 // Every program in layer order, which is how material_program() in src/lib.rs finds them.
 export function compileMaterials(base = root) {
-  return Buffer.concat(readCatalog(base).filter(id => id !== null).map(id => compileFile(readMaterial(base, id))));
+  return Buffer.concat(readCatalog(base).map(id => compileFile(readMaterial(base, id))));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
