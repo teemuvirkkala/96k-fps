@@ -94,7 +94,7 @@ It is there to measure. It shows what a level to walk in costs alone, and has a 
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It has a
-crate root of its own, `src/core_page.rs`, `src/core.js`, and its map in `assets/core-page/`. The first two use `src/core/` and
+crate root of its own, `src/applications/core/page.rs`, `src/applications/core/page.js`, and its map in `assets/core-page/`. The first two use `src/core/` and
 [the level module](#the-level-module), and nothing of the game. The root is an `[[example]]` in
 `Cargo.toml`, because a package has one library.
 
@@ -102,7 +102,7 @@ crate root of its own, `src/core_page.rs`, `src/core.js`, and its map in `assets
 
 A third page draws one box in a flat colour, seen by a fixed camera. It takes in no module, so it is
 the smallest page that the core can make, and an application that wants another kind of world can
-start from it. `MINIMAL=1` builds it from `src/minimal/` into `dist/minimal/`, published at `minimal/`:
+start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist/minimal/`, published at `minimal/`:
 
 - `scene.rs` says which box and where the camera is
 - `page.rs` is its crate root, with the storage for the box's triangles
@@ -150,8 +150,8 @@ in the repository.
 It is one module, because both pages with a level take in all of these, and what a page does not call the
 compiler leaves out. A part gets a module of its own when an application wants the rest without it.
 
-The game's state holds the module's, `Core`. Each export in `src/lib.rs` calls the module's step
-(`src/modules/level/state.rs`) and adds the game's rules around it. The core page's `src/core_page.rs`
+The game's state holds the module's, `Core`. Each export in `src/applications/game/lib.rs` calls the module's step
+(`src/modules/level/state.rs`) and adds the game's rules around it. The core page's `src/applications/core/page.rs`
 holds only a `Core` and exports only what that needs, so no code asks which page it is in. The module
 asks the game only what it cannot know, through closures: whether a door works, what a lamp's state is,
 and which records are there.
@@ -159,13 +159,13 @@ What the level decides, such as the number of doors, targets and lights, reaches
 in a generated file, `level.rs`. Const generics gave the same bytes and more to write.
 
 The module's shaders have places for the game's code: a line `#slot sky` takes in
-`src/shaders/slots/sky.glsl`. The core page leaves a slot out, or keeps the module's own lines between
+`src/applications/game/shaders/slots/sky.glsl`. The core page leaves a slot out, or keeps the module's own lines between
 `#slot haze else` and `#end`. So its shaders hold nothing of the daylight, the reflections, the vapor of
 a removed object, the light of a hit, the suit or the weapon. The marks of damage and the signs on
 doors and pickups are still in the module's `room.frag`.
 
 The renderer has places too, in `draw` of `src/modules/level/renderer.js`. The core page calls it without
-passes of its own. The game (`src/passes.js`) gives a function for each place, in the order of a frame:
+passes of its own. The game (`src/applications/game/passes.js`) gives a function for each place, in the order of a frame:
 
 | Place | When | What the game does there |
 |---|---|---|
@@ -185,7 +185,7 @@ order it likes.
 
 `src/modules/audio/` has the synth, the voices that play its cues and the compiler of cues. Which cues
 there are, when they play and which gives way first is the application's. The game has that in
-`src/audio.js`, and the music is its own too. An application takes the module in with:
+`src/applications/game/audio.js`, and the music is its own too. An application takes the module in with:
 
 1. `'audio'` in its `modules` in `tools/build.mjs`, and `"audio module"` in its call of `layout` in
    `build.rs`. They give its Rust and JS the module's shared values.
@@ -227,8 +227,8 @@ Preserve the order and timing of presses and releases that happen between frames
 applies gameplay rules and writes the camera, lights and other render data into Wasm
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
-`src/game.js` makes every gameplay call and `src/modules/level/renderer.js` only reads that memory
-([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/core.js`
+`src/applications/game/game.js` makes every gameplay call and `src/modules/level/renderer.js` only reads that memory
+([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/applications/core/page.js`
 makes the calls. Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
 
@@ -439,13 +439,13 @@ three carried attachments. The [build compiler](../adr/0033-compiled-weapons.md)
 resolves assemblies, repeated parts, trigger rules, recoil, cues and anchors.
 Muzzles on mounted parts use warped coordinates. Every mode retains the receiver.
 
-At load time [Rust](../../src/wrc1.rs) expands WRC1 into one reusable vertex
-buffer. The [overlay](../../src/overlay.js) uploads each mode before scratch
+At load time [Rust](../../src/applications/game/wrc1.rs) expands WRC1 into one reusable vertex
+buffer. The [overlay](../../src/applications/game/overlay.js) uploads each mode before scratch
 reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
 owns trigger acceptance, timing and energy.
 
-The [weapon shader](../../src/shaders/gun.frag) gives gunmetal, steel, copper,
+The [weapon shader](../../src/applications/game/shaders/gun.frag) gives gunmetal, steel, copper,
 polymer and rubber metallic-roughness responses, with scuffs and stains from the
 room's detail map ([ADR-0110](../adr/0110-worn-weapons.md)). Seams, grip patterns
 and cable braid remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
@@ -573,9 +573,9 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    replace multisampling inside the level if a phone shows that this saves enough. The island needs the
    samples for the soft edges of its leaves.
 5. **Reflections of the room:** a setting, off by default. *Done in 0.61.0-alpha, not timed on a phone.*
-   Rust names the clear volume the player is in, and [`src/reflections.js`](../../src/reflections.js)
+   Rust names the clear volume the player is in, and [`src/applications/game/reflections.js`](../../src/applications/game/reflections.js)
    draws it from its middle into a 128² cube map, one face a frame and only after something changed.
-   `src/shaders/slots/mirror.glsl` reads the map once per pixel, projected onto the room's box, in place of the bounce
+   `src/applications/game/shaders/slots/mirror.glsl` reads the map once per pixel, projected onto the room's box, in place of the bounce
    light's highlight. Rough surfaces read a smaller mip.
    - Dry deck paint returns only about 4% of the light, so the setting also lays a film of water on it.
    - The lamps are left out of the map: their highlights are already worked out per pixel.
@@ -704,7 +704,7 @@ shader, with a tone per panel and a broad wave, so the 2 m textures do not visib
 tread bumps, and the lowest wall panels are dirtier.
 
 Since 0.3.4-alpha gloss varies with wear, dust and oil. Material programs give perceptual
-roughness: `G(r)` in `src/lib.rs` gives the gloss byte that `room.frag` decodes, and the `TO`
+roughness: `G(r)` in `src/applications/game/lib.rs` gives the gloss byte that `room.frag` decodes, and the `TO`
 operator blends a register towards it where a mask is 1. The deck reuses its grime and bump
 masks (paint 0.60, worn 0.35, bare steel 0.22, grime 0.85, scarce oil 0.10); pipes get
 polished streaks, rough joints and dust on top. Pipes have no oil: their one 2 m tile repeats
@@ -720,7 +720,7 @@ painted.
 Since 0.3.14-alpha wall grime keeps to within about 10 cm of the seams, broken into patches
 by noise, with more on the lowest panels. It used to fade over 32 cm, which looked
 airbrushed even with 1024² maps. The outer lip's chips start at the top of the seam bevel and
-fade over their own width (`SEAM`, `SEAM_BEVEL` and `LIP` in `src/lib.rs`), so a narrower
+fade over their own width (`SEAM`, `SEAM_BEVEL` and `LIP` in `src/applications/game/lib.rs`), so a narrower
 seam no longer widens the strip of bare steel. The deck's grime mask is separate (it also
 gathers around the tread bumps and has its own colour) and is unchanged.
 
@@ -800,7 +800,7 @@ An airlock at the end of the first level opens onto a jungle island (#157) with 
 beaches and a sea, all from one seed. It has its own music, but no goal, enemies or sound effects yet.
 
 - **One grid of heights** is the mesh, the ground under the player and what the shaders read, so they
-  cannot disagree. `src/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and
+  cannot disagree. `src/applications/game/island.rs` fills it: a falling coast, hills, a mountain of 900 m with ridges and
   gullies, and a hill that hides the facility. The forest hides the door in it: there is no path to it.
 - **The page keeps only rules**, no heights. So a second island costs a seed, and its size in metres
   or in trees costs nothing. What costs bytes is each new kind of thing.
@@ -818,9 +818,9 @@ beaches and a sea, all from one seed. It has its own music, but no goal, enemies
   a half and then a quarter of the tall trees are drawn, larger, and none of the low plants. The others
   shrink by their own distance first (`THIN_*`), so Rust can leave them out a whole row of blocks at a time.
 - **Rust picks what to draw and what to load next, and JS carries it out.** For every frame
-  `src/island_view.rs` lists the draws from first to last, with the rows of their instances, and names
+  `src/applications/game/island_view.rs` lists the draws from first to last, with the rows of their instances, and names
   the next piece to load. All rules of distance, view, order and detail lie there, so tests need no
-  browser. `src/island.js` compiles, uploads and draws what the list says.
+  browser. `src/applications/game/island.js` compiles, uploads and draws what the list says.
 - **Light** outdoors is one sun and the sky. Rust bakes the shade of the mountain and how much of
   the sun and the sky the trees leave. Close to the player a shadow map adds the sun flecks. Leaves
   let light through. The weapon takes the light of the place where the player stands (`light.glsl`).
@@ -835,7 +835,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 | grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them, and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 
-`src/airlock.rs` holds the states and `src/hack.rs` the lock. The lock is a small game in the manner
+`src/applications/game/airlock.rs` holds the states and `src/applications/game/hack.rs` the lock. The lock is a small game in the manner
 of Deus Ex: Human Revolution: take nodes from the port to the core before a trace gets back to the
 port. Its nets come from a seed and can always be solved. A simulated player who acts quickly wins
 about three tries in four. Its job is to fill the time the island takes. Neither waits for the other

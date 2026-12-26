@@ -24,21 +24,21 @@ minimal = []
 
 # The path is written out, so that the pages below build where the game's files are not.
 [lib]
-path = "src/lib.rs"
+path = "src/applications/game/lib.rs"
 crate-type = ["cdylib"]
 
 # The core page (#339), a root of its own with nothing of the game. A package has one
 # library, and an example can be a Wasm module too. `CORE=1` builds it.
 [[example]]
 name = "core_page"
-path = "src/core_page.rs"
+path = "src/applications/core/page.rs"
 crate-type = ["cdylib"]
 
 # The minimal page (#361): src/core/ alone, without any module. `MINIMAL=1` builds it,
 # with the feature `minimal`.
 [[example]]
 name = "minimal"
-path = "src/minimal/page.rs"
+path = "src/applications/minimal/page.rs"
 crate-type = ["cdylib"]
 
 [profile.release]

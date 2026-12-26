@@ -268,10 +268,11 @@ function readLevel(dir, collision) {
 // an older revision does not have is left out.
 const RECORDED = `
 import {createHash} from 'node:crypto';
+import {existsSync} from 'node:fs';
 const values = {}, record = (file, work) => work().then(found => { values[file] = found; }, () => {});
 const modules = (...files) => Promise.all(files.map(file => import(file)));
 await record('test/attachments.test.mjs', async () => {
-  const [{weapons}, {ring}, {weaponMeshes}] = await modules('./src/weapons.js', './bench/weapon-mesh/a.mjs', './bench/weapon-mesh/reference.mjs');
+  const [{weapons}, {ring}, {weaponMeshes}] = await modules(existsSync('src/weapons.js') ? './src/weapons.js' : './src/applications/game/weapons.js', './bench/weapon-mesh/a.mjs', './bench/weapon-mesh/reference.mjs');
   const first = weapons.slice(0, 2), hashes = weaponMeshes(ring, first, v => createHash('sha256').update(v).digest('hex'));
   return Object.fromEntries(first.map(({id}, i) => ['mesh of ' + id, hashes[i]]));
 });

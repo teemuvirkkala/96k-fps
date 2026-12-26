@@ -412,7 +412,7 @@ pub struct Budget {
 }
 
 impl Budget {
-    /// The runtime's collision capacity in src/lib.rs, the lights a mask holds
+    /// The runtime's collision capacity in src/applications/game/lib.rs, the lights a mask holds
     /// and the vertices left free in its buffer by the connected level.
     pub const CAPACITY: Budget = Budget { solids: 320, supports: 8, lights: super::lights::MAX_LIGHTS, vertices: 36000 };
 }

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createInput} from '../src/input.js';
-import {weapons} from '../src/weapons.js';
+import {createInput} from '../src/applications/game/input.js';
+import {weapons} from '../src/applications/game/weapons.js';
 import {readFileSync} from 'node:fs';
 import {drive} from './frame.mjs';
 
@@ -32,7 +32,7 @@ function setup(t, engine, storage, page = {}) {
   // Look deltas Rust receives: [yaw, pitch, at], radians at 1x. Held movement:
   // [keys, stick right, stick forward, at]. Clock changes: [name, at].
   const events = [], looks = [], stats = [], walks = [], clock = [];
-  // Rules as RULES in src/gameplay.rs gives them: Splitrail, Longrail, Launcher.
+  // Rules as RULES in src/applications/game/gameplay.rs gives them: Splitrail, Longrail, Launcher.
   // Field 13 lists accessories: bit 0 flashlight, bit 1 scope.
   const rules = [[30, 10, 3000, 3000, 0, 700, 1], [30, 0, 3000, 0, 900, 700, 3], [30, 0, 3000, 0, 1500, 900, 15]];
   const accessories = [1, 3, 3];

@@ -1,4 +1,4 @@
-import {weapons} from '../../src/weapons.js';
+import {weapons} from '../../src/applications/game/weapons.js';
 import {compile as encode} from '../../tools/wrc1.mjs';
 export * from '../../tools/wrc1.mjs';
 

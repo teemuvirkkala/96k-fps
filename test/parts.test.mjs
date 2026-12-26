@@ -9,7 +9,7 @@ import {lampSizes} from '../tools/lamps.mjs';
 import {createRenderer} from '../src/modules/level/renderer.js';
 import {createPost} from '../src/modules/post/post.js';
 import {createShadows} from '../src/modules/shadows/shadows.js';
-import {NAMES, SAMPLERS, createPasses} from '../src/passes.js';
+import {NAMES, SAMPLERS, createPasses} from '../src/applications/game/passes.js';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
 const module = new WebAssembly.Module(read('dist/game.wasm')), newGame = starter(module);
@@ -92,5 +92,5 @@ test('no part is drawn from the frame on in which the inner door shuts', () => {
 });
 
 test('the renderer and the passes have no word about enemies', () => {
-  for (const file of ['src/modules/level/renderer.js', 'src/passes.js']) assert.doesNotMatch(read(file).toString(), /enem|crawler|walker/i);
+  for (const file of ['src/modules/level/renderer.js', 'src/applications/game/passes.js']) assert.doesNotMatch(read(file).toString(), /enem|crawler|walker/i);
 });

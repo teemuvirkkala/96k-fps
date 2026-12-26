@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {frameOf, layout, place, starter} from './frame.mjs';
-import {createReflections} from '../src/reflections.js';
+import {createReflections} from '../src/applications/game/reflections.js';
 
 const newGame = starter(new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url))));
 

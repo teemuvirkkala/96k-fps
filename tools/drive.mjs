@@ -35,7 +35,7 @@ export function sealIn(e) {
 }
 
 // The node to take next on the easiest way to the core of the lock's net, from
-// the rows Rust draws (src/hack.rs), or -1 while there is nothing to do.
+// the rows Rust draws (src/applications/game/hack.rs), or -1 while there is nothing to do.
 export function nextNode(rows) {
   const n = HACK_COLS * HACK_ROWS, at = (i, k) => rows[i * 4 + k], cost = Array(n).fill(Infinity);
   if (!at(n, 0)) return -1;

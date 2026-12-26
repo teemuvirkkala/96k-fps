@@ -1,6 +1,6 @@
 // The material operators of src/modules/materials/materials.rs: the name, inputs and parameters that
 // a row in assets/materials uses, and the bytes they become. tools/compile-materials.mjs
-// checks rows against this table. src/preview.rs has the same limits in bytes, and
+// checks rows against this table. src/applications/game/preview.rs has the same limits in bytes, and
 // test/mcp.test.mjs compares both, and the list with src/modules/materials/materials.rs.
 const whole = (name, min = 0, max = 255, note = '', fallback) => ({name, min, max, note, fallback, whole: true, size: 1, byte: v => v});
 const signed = name => ({name, min: -128, max: 127, note: '', whole: true, size: 1, anyByte: true, byte: v => v & 255});
@@ -16,7 +16,7 @@ const roughness = decimal('roughness', 0.08, 1, '', v => Math.min(255, Math.trun
 // result: 'new' for a value in a register of its own, 'changed' for one that takes
 // over the register of `in`, none for an operator that only writes the material.
 const op = (code, result, inputs, params, about) => ({code, result, inputs, params, about,
-  // What each byte after the code may be, as src/preview.rs checks it.
+  // What each byte after the code may be, as src/applications/game/preview.rs checks it.
   operands: [...result === 'new' ? ['id'] : [], ...inputs].map(name => ({name, min: 0, max: 7}))
     .concat(params.flatMap(({name, min, max, anyByte, size}) => Array(size).fill(anyByte ? {name, min: 0, max: 255} : {name, min, max})))});
 

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkPrograms} from '../src/core/render.js';
 import {startPrograms as startLevel} from '../src/modules/level/scene.js';
-import {lit, outdoorPrograms, startPrograms} from '../src/programs.js';
+import {lit, outdoorPrograms, startPrograms} from '../src/applications/game/programs.js';
 
 test('every program starts before the first one is waited for', (t) => {
   const env = {DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};

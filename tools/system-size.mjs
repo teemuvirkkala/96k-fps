@@ -29,7 +29,7 @@ const systems = [
 
 const modules = {
   'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'shadows.js': 'Shadow maps', 'post.js': 'Bloom and resolve', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
-  'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
+  'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'page.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
   '<define:FILL_SIZE>': 'Renderer',

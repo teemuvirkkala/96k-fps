@@ -52,7 +52,7 @@ export function compareMaterials(old, now, names, options) {
 
 // ---------------------------------------------------------------------- plants
 
-// Numbers of a corner and of a plant's row, as Models in src/plant.rs has them.
+// Numbers of a corner and of a plant's row, as Models in src/applications/game/plant.rs has them.
 const CORNER = {'normals': [3, 3], 'texture or light': [4, 7], 'sway': [8, 11]}, TABLE = ['height', 'ball', 'pulse', 'reach', 'crown', 'indices without vines'];
 
 export function comparePlants(old, now, names, options) {
@@ -131,7 +131,7 @@ export function compareIsland(old, now, names, {limit = Infinity, more = ''} = {
   const lines = [], {side, row, step: metres, seam} = now.grid;
   if (JSON.stringify(old.grid) !== JSON.stringify(now.grid)) lines.push('the grid has another size, so its points were not compared');
   else {
-    // place() of src/island.rs.
+    // place() of src/applications/game/island.rs.
     const place = i => { const j = Math.floor(i / side); return [(i % side - side / 2) * metres, (j - row) * metres + (j < row ? metres - seam : 0)]; };
     const points = (name, width, columns, unit) => {
       const [a, b] = [old[name], now[name]], bounds = [0, 1].map(() => [Infinity, -Infinity]);

@@ -34,20 +34,20 @@ test('the packed room and weapon shaders contain the same lighting functions (AD
 });
 
 test('the weapon has no lighting or tone curve of its own', () => {
-  const gun = read('src/shaders/gun.frag');
-  assert.equal(gun.match(/^#include \.\.\/modules\/lighting\/light\.glsl$/gm).length, 1);
+  const gun = read('src/applications/game/shaders/gun.frag');
+  assert.equal(gun.match(/^#include \.\.\/\.\.\/\.\.\/modules\/lighting\/light\.glsl$/gm).length, 1);
   assert.doesNotMatch(gun, /environment\(|LAMP_COUNT|col\/\(1\.\+col\)/);
   // Linear colour and view depth for post.frag; the curve only without HDR.
   assert.match(gun, /o=X<\.5\?vec4\(display\(col\),1\):vec4\(col,/);
   assert.match(read('src/modules/level/room.frag'), /o = vec4\(c, 1\. - X\);/);
   assert.equal(shaderSource('post.frag').match(/= display\(/g).length, 1);
   // It lies in the world through the whole camera basis, so it follows the heading.
-  assert.match(read('src/shaders/gun.vert'), /Q=E\+B\*/);
-  assert.match(read('src/overlay.js'), /uniformMatrix3fv\(axes,/);
+  assert.match(read('src/applications/game/shaders/gun.vert'), /Q=E\+B\*/);
+  assert.match(read('src/applications/game/overlay.js'), /uniformMatrix3fv\(axes,/);
 });
 
 test('world and weapon share one WebGL context', () => {
-  assert.doesNotMatch(read('src/overlay.js'), /webgl2/);
-  assert.equal(read('src/game.js').match(/getContext\('webgl2'|= openGl\(/g).length, 1);
-  assert.ok(!existsSync(new URL('../src/shaders/gun-post.frag', import.meta.url)));
+  assert.doesNotMatch(read('src/applications/game/overlay.js'), /webgl2/);
+  assert.equal(read('src/applications/game/game.js').match(/getContext\('webgl2'|= openGl\(/g).length, 1);
+  assert.ok(!existsSync(new URL('../src/applications/game/shaders/gun-post.frag', import.meta.url)));
 });

@@ -16,7 +16,7 @@ import {NEEDS, withNeeds} from '../tools/modules.mjs';
 const root = new URL('..', import.meta.url).pathname;
 const folder = path => Object.fromEntries(readdirSync(root + path, {recursive: true}).filter(file => /\.\w+$/.test(file)).sort()
     .map(file => [file, readFileSync(root + path + file, 'utf8')]));
-const core = folder('src/core/'), minimal = folder('src/minimal/');
+const core = folder('src/core/'), minimal = folder('src/applications/minimal/');
 const modules = Object.fromEntries(Object.keys(NEEDS).map(name => [name, folder(`src/modules/${name}/`)]));
 // The shared values of each owner, apart in src/layout.rs, and the constants of a page's
 // level that the build hands to the environment module.
@@ -43,6 +43,7 @@ function reachesOut(files, home = 'src/core/', needs = []) {
       return at.startsWith('src/core/') && at.slice(9) in core || needs.some(name => at.startsWith(`src/modules/${name}/`) && at.slice(`src/modules/${name}/`.length) in modules[name]);
     };
     if (!file.startsWith('tests/') && THINGS.test(text)) fail(`speaks of the ${THINGS.exec(text)[1]}`);
+    if (!home.startsWith('src/applications/') && /\bapplications\//.test(text)) fail('names an application');
     if (!file.endsWith('.rs')) for (const [owner, constants] of Object.entries(owned)) if (!own.includes(owner))
       for (const name of values(constants)) if (new RegExp(`\\b${name}\\b`).test(code)) fail(`reads ${name} of ${owner == 'game' ? 'the game' : 'module ' + owner}`);
     if (file.endsWith('.rs')) {
@@ -134,17 +135,19 @@ test('each module uses the core and the modules it declares, and nothing of an a
   assert.deepEqual(Object.keys(modules.audio), ['cues.js', 'synth.rs', 'voices.js']);
   assert.deepEqual(checked('level', {
     'a.js': "import {start} from '../../core/render.js';\nimport '../materials/refine.js';\nimport {createVoices} from '../audio/voices.js';\nimport {createPost} from '../post/post.js';\n" +
-        "import {hud} from '../../hud.js';\nf(PTR_LAMPS, PTR_ALBEDO, CUE_RATE);",
+        "import {hud} from '../../applications/game/hud.js';\nf(PTR_LAMPS, PTR_ALBEDO, CUE_RATE);",
     'b.rs': 'include!(concat!(env!("OUT_DIR"), "/level.rs"));\ninclude!(concat!(env!("OUT_DIR"), "/cues.rs"));',
-    'c.frag': '#include ../lighting/light.glsl\n#include ../../shaders/slots/sky.glsl',
+    'c.frag': '#include ../lighting/light.glsl\n#include ../../applications/game/shaders/slots/sky.glsl',
   }), [
+    'src/modules/level/a.js names an application',
     'src/modules/level/a.js reads CUE_RATE of module audio',
     'src/modules/level/a.js imports ../audio/voices.js',
     'src/modules/level/a.js imports ../post/post.js',
-    'src/modules/level/a.js imports ../../hud.js',
+    'src/modules/level/a.js imports ../../applications/game/hud.js',
     'src/modules/level/b.rs includes /level.rs of the build',
     'src/modules/level/b.rs includes /cues.rs of the build',
-    'src/modules/level/c.frag includes ../../shaders/slots/sky.glsl',
+    'src/modules/level/c.frag names an application',
+    'src/modules/level/c.frag includes ../../applications/game/shaders/slots/sky.glsl',
   ]);
   assert.deepEqual(checked('audio', {
     'a.js': "import {pack} from '../../core/render.js';\nimport {cues} from '../../sound-cues.js';\nimport fs from 'node:fs';\nf(CUE_RATE, MUSIC_RATE);",
@@ -171,23 +174,23 @@ test('modules that need each other are refused, and so is a module that does not
 });
 
 test('the minimal page uses the core and no module', () => {
-  const check = files => reachesOut(files, 'src/minimal/');
+  const check = files => reachesOut(files, 'src/applications/minimal/');
   assert.deepEqual(Object.keys(minimal), ['flat.frag', 'flat.vert', 'page.js', 'page.rs', 'scene.rs']);
   assert.deepEqual(check(minimal), []);
   assert.deepEqual(check({
-    'page.js': "import {start} from '../core/render.js';\nimport {still} from '../modules/level/scene.js';\nf(MAX_VERTICES);",
-    'page.rs': '#[path = "../core/math.rs"]\nmod math;\n#[path = "../modules/level/ray.rs"]\nmod ray;',
+    'page.js': "import {start} from '../../core/render.js';\nimport {still} from '../../modules/level/scene.js';\nf(MAX_VERTICES);",
+    'page.rs': '#[path = "../../core/math.rs"]\nmod math;\n#[path = "../../modules/level/ray.rs"]\nmod ray;',
   }), [
-    'src/minimal/page.js reads MAX_VERTICES of module level',
-    'src/minimal/page.js imports ../modules/level/scene.js',
-    'src/minimal/page.rs includes ../modules/level/ray.rs',
+    'src/applications/minimal/page.js reads MAX_VERTICES of module level',
+    'src/applications/minimal/page.js imports ../../modules/level/scene.js',
+    'src/applications/minimal/page.rs includes ../../modules/level/ray.rs',
   ]);
 });
 
 test('the core page\'s Rust is src/core/, the level module with what it needs and one file, and nothing asks which page it is', () => {
-  const page = readFileSync(root + 'src/core_page.rs', 'utf8').replace(/\/\/.*/g, '');
+  const page = readFileSync(root + 'src/applications/core/page.rs', 'utf8').replace(/\/\/.*/g, '');
   const files = [...page.matchAll(/^mod (\w+);/gm)].map(([, name]) => name);
-  const found = [...page.matchAll(/#\[path = "((?:core|modules\/\w+)\/(\w+))\.rs"\]\nmod \2;/g)];
+  const found = [...page.matchAll(/#\[path = "\.\.\/\.\.\/((?:core|modules\/\w+)\/(\w+))\.rs"\]\nmod \2;/g)];
   assert.deepEqual(found.map(([, , name]) => name), files);
   // All of the Rust of those modules, and of no other.
   const rust = texts => Object.keys(texts).filter(file => /^\w+\.rs$/.test(file) && !INCLUDED.includes(file));
@@ -202,7 +205,7 @@ test('the core page\'s Rust is src/core/, the level module with what it needs an
 
 test('every slot in the modules\' shaders has one file of the game, and no file is left over', () => {
   const slots = Object.values(modules).flatMap(Object.values).flatMap(text => [...text.matchAll(/^#slot (\S+)/gm)].map(([, name]) => name + '.glsl'));
-  assert.deepEqual(slots.sort(), readdirSync(root + 'src/shaders/slots').sort());
+  assert.deepEqual(slots.sort(), readdirSync(root + 'src/applications/game/shaders/slots').sort());
 });
 
 test('src/core/ compiles alone, and each module with only what it needs, with its tests and for the tools', async () => {
@@ -253,9 +256,9 @@ const MAPS = ['rooms.rs', 'recipes/src', 'tools/compile-materials.mjs', 'tools/o
 const CORE_MODULES = ['level', 'shadows', 'post', 'input'];
 const valuesFor = names => shared + names.filter(name => name in owned).map(name => `// The ${name} module's.\n${owned[name]}`).join('');
 const PAGES = {
-  minimal: {values: shared, files: [...TOOLS, 'src/core', 'src/minimal']},
+  minimal: {values: shared, files: [...TOOLS, 'src/core', 'src/applications/minimal']},
   core: {values: valuesFor(withNeeds(CORE_MODULES)),
-    files: [...TOOLS, ...MAPS, 'src/core', ...withNeeds(CORE_MODULES).map(name => 'src/modules/' + name), 'src/core_page.rs', 'src/core.js', 'assets/core-page', 'assets/materials']},
+    files: [...TOOLS, ...MAPS, 'src/core', ...withNeeds(CORE_MODULES).map(name => 'src/modules/' + name), 'src/applications/core/page.rs', 'src/applications/core/page.js', 'assets/core-page', 'assets/materials']},
 };
 
 // Copies the files of a page alone to a new folder, never touching the checkout. `build`
@@ -297,10 +300,10 @@ test('each page without the game builds from its own files alone, to the same by
       assert.equal(await page.build(), '');
       assert.ok(readFileSync(join(page.dir, 'dist/minimal/index.html')).equals(built('minimal')));
       assert.deepEqual(page.out(), ['layout.rs']);
-      assert.match(await adding(page, 'src/minimal/page.rs', '\n#[path = "../modules/movement/clock.rs"]\nmod clock;\n'), /couldn't read `src\/minimal\/\.\.\/modules\/movement\/clock\.rs`/);
-      assert.match(await adding(page, 'src/minimal/page.rs', '\nconst LAMPS: usize = layout::PTR_LAMPS;\n'), /cannot find .*`PTR_LAMPS`/);
-      assert.match(await adding(page, 'src/minimal/page.js', "\nimport '../modules/audio/voices.js';\n"), /Could not resolve "\.\.\/modules\/audio\/voices\.js"/);
-      assert.match(await adding(page, 'src/minimal/flat.frag', '\n#include ../modules/lighting/tone.glsl\n'), /ENOENT.*modules\/lighting\/tone\.glsl/);
+      assert.match(await adding(page, 'src/applications/minimal/page.rs', '\n#[path = "../../modules/movement/clock.rs"]\nmod clock;\n'), /couldn't read `src\/applications\/minimal\/\.\.\/\.\.\/modules\/movement\/clock\.rs`/);
+      assert.match(await adding(page, 'src/applications/minimal/page.rs', '\nconst LAMPS: usize = layout::PTR_LAMPS;\n'), /cannot find .*`PTR_LAMPS`/);
+      assert.match(await adding(page, 'src/applications/minimal/page.js', "\nimport '../../modules/audio/voices.js';\n"), /Could not resolve "\.\.\/\.\.\/modules\/audio\/voices\.js"/);
+      assert.match(await adding(page, 'src/applications/minimal/flat.frag', '\n#include ../../modules/lighting/tone.glsl\n'), /ENOENT.*modules\/lighting\/tone\.glsl/);
       assert.equal(await page.build(), '', 'as it was');
     }),
     t.test('the core page has its modules, without the game and audio', async t => {
@@ -311,10 +314,10 @@ test('each page without the game builds from its own files alone, to the same by
       assert.equal(await page.build(), '');
       assert.ok(readFileSync(join(page.dir, 'dist/core/index.html')).equals(built('core')));
       assert.deepEqual(page.out().filter(file => /^(cues|plants|rooms|styles|tracks|weapon)/.test(file)), []);
-      assert.match(await adding(page, 'src/core_page.rs', '\nmod enemy;\n'), /file not found for module `enemy`/);
-      assert.match(await adding(page, 'src/core_page.rs', '\ninclude!(concat!(env!("OUT_DIR"), "/cues.rs"));\n'), /couldn't read .*cues\.rs/);
-      assert.match(await adding(page, 'src/core.js', "\nimport './modules/audio/voices.js';\n"), /Could not resolve "\.\/modules\/audio\/voices\.js"/);
-      assert.match(await adding(page, 'src/modules/level/room.frag', '\n#include ../../shaders/slots/sky.glsl\n'), /ENOENT.*shaders\/slots\/sky\.glsl/);
+      assert.match(await adding(page, 'src/applications/core/page.rs', '\nmod enemy;\n'), /file not found for module `enemy`/);
+      assert.match(await adding(page, 'src/applications/core/page.rs', '\ninclude!(concat!(env!("OUT_DIR"), "/cues.rs"));\n'), /couldn't read .*cues\.rs/);
+      assert.match(await adding(page, 'src/applications/core/page.js', "\nimport '../../modules/audio/voices.js';\n"), /Could not resolve "\.\.\/\.\.\/modules\/audio\/voices\.js"/);
+      assert.match(await adding(page, 'src/modules/level/room.frag', '\n#include ../../applications/game/shaders/slots/sky.glsl\n'), /ENOENT.*game\/shaders\/slots\/sky\.glsl/);
     }),
   ]);
 });

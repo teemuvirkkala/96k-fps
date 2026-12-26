@@ -48,8 +48,8 @@ An application is one entry of `pages` in `tools/build.mjs`, which names its scr
 | Page | Command | Modules | Its own files | What the build reads besides |
 |---|---|---|---|---|
 | Game | `npm run build` | level, audio | the rest of `src/` | all of `assets/` but `core-page/` |
-| Core page | `npm run build:core` | level | `src/core_page.rs`, `src/core.js`, `assets/core-page/` | the map compiler, `assets/materials/` |
-| Minimal page | `npm run build:minimal` | none | `src/minimal/` | nothing |
+| Core page | `npm run build:core` | level | `src/applications/core/page.rs`, `src/applications/core/page.js`, `assets/core-page/` | the map compiler, `assets/materials/` |
+| Minimal page | `npm run build:minimal` | none | `src/applications/minimal/` | nothing |
 
 - `src/layout.rs` has a section for the core, each module and the game. A page gets the core's and those of
   its modules. Rust that uses a value of another layer does not compile, and the test below finds it in JS and GLSL.
@@ -110,7 +110,7 @@ To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to
 A slow frame is the GPU's. JavaScript and Wasm together took a median of 0.3 ms per frame standing,
 walking and firing, and 1.1 ms while a charge draws its arcs (0.50.1-alpha, Chromium on a cloud
 machine). On the phone below they took 1.5 ms. Do not measure the CPU again unless a change adds
-work per frame to `src/game.js`, `src/overlay.js`, or `step` and `view` in `src/lib.rs`.
+work per frame to `src/applications/game/game.js`, `src/applications/game/overlay.js`, or `step` and `view` in `src/applications/game/lib.rs`.
 
 Software rendering does not predict what a phone's GPU finds expensive. To measure a phone, open the
 [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) on it and copy the table. It runs the
@@ -416,9 +416,9 @@ assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
-src/lib.rs             Wasm exports, and the game's state around the level's
-src/core_page.rs       Wasm exports of the core page, around the core and the level module
-src/minimal/           the minimal page: its scene, exports, script and shaders
+src/applications/game/lib.rs             Wasm exports, and the game's state around the level's
+src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
+src/applications/minimal/           the minimal page: its scene, exports, script and shaders
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library
@@ -455,21 +455,21 @@ src/modules/level/tests/         its Rust unit tests
 src/modules/audio/synth.rs   makes the samples of sound effects from the rows of the build
 src/modules/audio/voices.js  Web Audio playback: voices, buffers, fades and unlocking
 src/modules/audio/cues.js    host: checks cues and compiles them into those rows
-src/gameplay.rs        weapon rules, damage and the player's state
-src/health.rs          the player's health, shield and restart
-src/enemy.rs           enemies: states, physics, model and moving parts
+src/applications/game/gameplay.rs        weapon rules, damage and the player's state
+src/applications/game/health.rs          the player's health, shield and restart
+src/applications/game/enemy.rs           enemies: states, physics, model and moving parts
 src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
-src/walker.rs          enemies with legs: route, steps and inverse kinematics
+src/applications/game/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/entity.rs          crates, lamps, doors and pickups in one table
-src/world.rs           what the entities change when the level is built, and the pickups
-src/airlock.rs         swaps the level for the island while the player is between them
-src/hack.rs            the game at the airlock's lock
-src/island.rs          the island outside the exit: ground, what grows where and where feet can go
-src/island_view.rs     what the page draws of the island in a frame and what it loads next
-src/plant.rs           grows the models of the plants and works out how their limbs bend
-src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
-src/wrc1.rs            weapon mesh decoder and generator
-src/music.rs           writes and plays the music, and how tense it is
+src/applications/game/world.rs           what the entities change when the level is built, and the pickups
+src/applications/game/airlock.rs         swaps the level for the island while the player is between them
+src/applications/game/hack.rs            the game at the airlock's lock
+src/applications/game/island.rs          the island outside the exit: ground, what grows where and where feet can go
+src/applications/game/island_view.rs     what the page draws of the island in a frame and what it loads next
+src/applications/game/plant.rs           grows the models of the plants and works out how their limbs bend
+src/applications/game/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
+src/applications/game/wrc1.rs            weapon mesh decoder and generator
+src/applications/game/music.rs           writes and plays the music, and how tense it is
 src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes
 src/mesh_source.rs     host: checks the mesh recipes
@@ -478,33 +478,33 @@ src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
 src/build_cache.rs     host: reuses compiled maps when no input changed
-src/preview.rs         development only: exports for the recipe previews
-src/bench.rs           benchmarks only: runs material layers one at a time
+src/applications/game/preview.rs         development only: exports for the recipe previews
+src/applications/game/bench.rs           benchmarks only: runs material layers one at a time
 src/tests/             Rust unit tests of the other files and of the level module with the game's level, named after the file they test
-src/weapon-catalog.js  host: resolves and checks the weapon recipes
-src/weapon-source.js   host: reads the weapon recipe files
-src/weapon-fields.js   host: what each field of a weapon recipe may be, as a check and as JSON Schema
-src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
-src/weapon-data.js     host: motion tracks and accessories that recipes name
-src/sound-cues.js      host: reads the game's sound effects
-src/splitrail.js       host: builds the parts of the base gun
-src/attachments.js     host: builds the parts of the attachments
-src/weapons.js         the weapon table: motion, warps and parts of each mode
-src/game.js            start-up, frame loop and calls into Wasm
-src/core.js            the same for the core page
-src/input.js           menus, touch layout and weapon controls around src/modules/input/walk.js
-src/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
-src/programs.js        the game's programs, and the level's with daylight or reflections
-src/reflections.js     the Reflections setting: draws the player's room into a cube map
-src/island.js          loads and draws the island as src/island_view.rs lists it
-src/hack.js            draws the lock's net and takes its taps
-src/effects.js         state of glass, hit flash, steam and vaporization
-src/bolt.js            looks of a shot: bolt size, recoil and spread
-src/overlay.js         weapon drawing in the room's pass and the 2D overlay
-src/hud.js             page size, download link and error display
-src/audio.js           when the charge, the lift, the breathing and the music play
-src/shaders/           shaders of the gun, bolts and island
-src/shaders/slots/     what the game adds to the level's shaders, a file for each #slot in them
+src/applications/game/weapon-catalog.js  host: resolves and checks the weapon recipes
+src/applications/game/weapon-source.js   host: reads the weapon recipe files
+src/applications/game/weapon-fields.js   host: what each field of a weapon recipe may be, as a check and as JSON Schema
+src/applications/game/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
+src/applications/game/weapon-data.js     host: motion tracks and accessories that recipes name
+src/applications/game/sound-cues.js      host: reads the game's sound effects
+src/applications/game/splitrail.js       host: builds the parts of the base gun
+src/applications/game/attachments.js     host: builds the parts of the attachments
+src/applications/game/weapons.js         the weapon table: motion, warps and parts of each mode
+src/applications/game/game.js            start-up, frame loop and calls into Wasm
+src/applications/core/page.js            the same for the core page
+src/applications/game/input.js           menus, touch layout and weapon controls around src/modules/input/walk.js
+src/applications/game/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
+src/applications/game/programs.js        the game's programs, and the level's with daylight or reflections
+src/applications/game/reflections.js     the Reflections setting: draws the player's room into a cube map
+src/applications/game/island.js          loads and draws the island as src/applications/game/island_view.rs lists it
+src/applications/game/hack.js            draws the lock's net and takes its taps
+src/applications/game/effects.js         state of glass, hit flash, steam and vaporization
+src/applications/game/bolt.js            looks of a shot: bolt size, recoil and spread
+src/applications/game/overlay.js         weapon drawing in the room's pass and the 2D overlay
+src/applications/game/hud.js             page size, download link and error display
+src/applications/game/audio.js           when the charge, the lift, the breathing and the music play
+src/applications/game/shaders/           shaders of the gun, bolts and island
+src/applications/game/shaders/slots/     what the game adds to the level's shaders, a file for each #slot in them
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
 bench/                 benchmark sources and recorded results; frame/ is the phone's frame test page

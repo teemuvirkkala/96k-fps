@@ -1,6 +1,6 @@
 # Music
 
-Each file here is a style: rules from which [src/music.rs](../../src/music.rs) writes music without an
+Each file here is a style: rules from which [src/applications/game/music.rs](../../src/applications/game/music.rs) writes music without an
 end ([ADR-0105](../../docs/adr/0105-music-from-styles.md)). The build checks it
 ([src/music_source.rs](../../src/music_source.rs)) and names the file and the field of a mistake.
 
@@ -33,7 +33,7 @@ That is 16 bars, 48 seconds, before the form starts again.
 - **Lead:** the motif follows the chords. Each time a section comes back it is played forwards or
   backwards, higher or not, and drops other notes. On a beat it plays a note of the chord.
 
-`Tension` in `src/music.rs` has the rule for the intensity.
+`Tension` in `src/applications/game/music.rs` has the rule for the intensity.
 
 ## Choosing a seed
 

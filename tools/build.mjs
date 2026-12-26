@@ -1,8 +1,8 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
-//   src/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/modules/level/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
-//   src/game.js + imported modules + shaders  --esbuild--> bundled JS
+//   src/applications/game/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
+//   src/modules/level/shaders/* + src/applications/game/shaders/*  --glsl-min.mjs-->  shaders
+//   src/applications/game/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
 //   dist/index.html = small HTML + boot script + <plaintext> + payload
@@ -13,8 +13,8 @@
 // See docs/adr/0003-self-reading-page.md.
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
-// same steps from src/core_page.rs and src/core.js (#339). MINIMAL=1 builds the
-// minimal page, dist/minimal/index.html, from src/minimal/ and src/core/ (#361).
+// same steps from src/applications/core/page.rs and src/applications/core/page.js (#339). MINIMAL=1 builds the
+// minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361).
 // Each builds without the files of the game and of the modules it does not take
 // (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
 // never changes what a build of the game reads or writes.
@@ -42,18 +42,18 @@ const diagnostics = process.argv.includes('--diagnostics');
 // their place in the page: the game's packs smaller than vertex shaders first or pairs.
 const pages = {
   game: {
-    label: 'index.html', title: '', modules: ['level', 'shadows', 'post', 'input', 'audio'], folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
+    label: 'index.html', title: '', modules: ['level', 'shadows', 'post', 'input', 'audio'], folder: '', script: 'src/applications/game/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
     shaders: {
       IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag',
       GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
     },
   },
   core: {
-    label: 'core page', title: ' core', modules: ['level', 'shadows', 'post', 'input'], folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
+    label: 'core page', title: ' core', modules: ['level', 'shadows', 'post', 'input'], folder: 'core/', script: 'src/applications/core/page.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
     shaders: {FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
   },
   minimal: {
-    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
+    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/applications/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
     shaders: {FF: 'flat.frag', FV: 'flat.vert'},
   },
 };
@@ -96,7 +96,7 @@ const target = diagnostics ? ['--features', process.argv.includes('--large') ? '
 // The other pages have no weapons, and so not even their files or the cues they name.
 async function weapons() {
   const [{compileWeapons, glassAxis}, {finishConstants}, {catalog, resolveModes}] =
-      await Promise.all([import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('../src/weapon-catalog.js')]);
+      await Promise.all([import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('../src/applications/game/weapon-catalog.js')]);
   return {weaponFiles: compileWeapons(), gun: {GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()}};
 }
 const {weaponFiles, gun} = game ? await weapons() : {weaponFiles: {}, gun: {}};
@@ -255,7 +255,7 @@ const payload = deflateRawSync(raw, {level: 9, memLevel: 9, strategy: constants.
 // 5. Page. The payload must be the very last bytes of the file.
 const boot = `fetch('').then(r=>r.arrayBuffer()).then(b=>(Z=b.byteLength,new Response(new Blob([b.slice(-${payload.length})]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())).then(b=>{b=new Uint8Array(b);let n=b[0]|b[1]<<8|b[2]<<16;Function('W',new TextDecoder().decode(b.subarray(3,3+n)))(b.subarray(3+n))}).catch(e=>h.textContent=e)`;
 // viewport-fit=cover draws beside a display cutout too. Text and buttons keep clear of it
-// with safe-area-inset, here and in src/input.js.
+// with safe-area-inset, here and in src/applications/game/input.js.
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps${page.title} ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
   '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +

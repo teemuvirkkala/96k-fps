@@ -4,18 +4,19 @@ import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {fillLayout} from './layout.mjs';
 
 // The weapon's plasma at rest and charged, in display colour: #FFC66B and
-// #FF5433 in src/overlay.js.
+// #FF5433 in src/applications/game/overlay.js.
 export const PLASMA = {idle: [1, .776, .42], hot: [1, .329, .2]};
 
 // The island's daylight in linear colour: from the sun face-on, and from the sky.
 const DAY = {SUN_LIGHT: 'vec3(3.7, 3.1, 2.3)', SKY_LIGHT: 'vec3(.3, .38, .46)'};
 
-// The core's shaders, each module's (ADR-0111), the game's and the minimal page's, and what
-// the game puts into the level's.
-const SRC = new URL('../src/', import.meta.url), MODULES = new URL('modules/', SRC);
-const folders = () => ['core/', ...existsSync(MODULES) ? readdirSync(MODULES).map((name) => `modules/${name}/`) : [], 'shaders/', 'minimal/']
+// The core's shaders, each module's (ADR-0111) and each application's, in a folder of its
+// own or with its code, and what the game puts into the level's. No two have the same name.
+const SRC = new URL('../src/', import.meta.url);
+const inside = (path) => existsSync(new URL(path, SRC)) ? readdirSync(new URL(path, SRC)).map((name) => `${path}${name}/`) : [];
+const folders = () => ['core/', ...inside('modules/'), ...inside('applications/').flatMap((path) => [path, path + 'shaders/'])]
     .map((path) => new URL(path, SRC));
-const SLOTS = new URL('shaders/slots/', SRC);
+const SLOTS = new URL('applications/game/shaders/slots/', SRC);
 
 // A module names no file of the game. A line `#slot sky` in its shaders is a place
 // for the game's slots/sky.glsl. Another page (bare) leaves it out, or keeps the

@@ -4,12 +4,12 @@ import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {catalog, resolveModes} from '../src/weapon-catalog.js';
+import {catalog, resolveModes} from '../src/applications/game/weapon-catalog.js';
 import {readCues} from '../src/modules/audio/cues.js';
-import {baseNames, splitrail} from '../src/splitrail.js';
+import {baseNames, splitrail} from '../src/applications/game/splitrail.js';
 import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
 import {finishConstants} from '../tools/weapon-finishes.mjs';
-import {warp} from '../src/weapons.js';
+import {warp} from '../src/applications/game/weapons.js';
 import {validate} from '../tools/wrc1.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';

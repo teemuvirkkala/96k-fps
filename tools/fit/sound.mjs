@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {deflateRawSync} from 'node:zlib';
 import {CUE, KINDS, cueRows} from '../../src/modules/audio/cues.js';
-import {cues} from '../../src/sound-cues.js';
+import {cues} from '../../src/applications/game/sound-cues.js';
 import {readLayout} from '../layout.mjs';
 
 export const RATE = readLayout(readFileSync(new URL('../../src/layout.rs', import.meta.url), 'utf8')).CUE_RATE;

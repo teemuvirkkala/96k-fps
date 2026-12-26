@@ -71,7 +71,7 @@ pub fn light_levels() -> [lamps::Table; 2] {
 pub struct Generated {
     /// Rust source of the level's constants for src/modules/level/level.rs.
     pub level: String,
-    /// The same for src/world.rs: those that are only the game's.
+    /// The same for src/applications/game/world.rs: those that are only the game's.
     pub source: String,
     /// Its packed lights (src/modules/lighting/light_pack.rs).
     #[cfg_attr(test, allow(dead_code))]
@@ -157,7 +157,7 @@ fn bounds(map: &maps::Compiled, baked: usize, lift: Option<usize>) -> Bounds {
 }
 
 /// The connectors of the inner and the outer lift of the airlock to the island
-/// (src/airlock.rs). Behind the inner one the page drops all that lies south of it.
+/// (src/applications/game/airlock.rs). Behind the inner one the page drops all that lies south of it.
 fn airlock(map: &maps::Compiled) -> [usize; 2] {
     let g = &map.graph;
     let into = |room: usize| (0..g.connectors.len()).find(|&c| g.connectors[c].kind == graph::Kind::Lift && g.openings[g.connectors[c].to].room == room);
@@ -350,7 +350,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let cap = graph::Budget::CAPACITY;
     assert!(budget.solids <= cap.solids, "collision capacity: {} solids", budget.solids);
     assert!(budget.supports <= cap.supports, "support capacity");
-    // A pickup is one box without its bottom, or three (src/world.rs).
+    // A pickup is one box without its bottom, or three (src/applications/game/world.rs).
     let boxes = |e: &Spawn| match e.kind { Kind::Boost => 1, Kind::Health => 3, _ => 0 };
     let vertices = budget.vertices + 30 * entities.iter().map(boxes).sum::<usize>();
     let end = -table.hosts.iter().map(|h| h.volume[4]).max().unwrap();
@@ -457,7 +457,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
-        /// Every enemy at its post (src/enemy.rs).
+        /// Every enemy at its post (src/applications/game/enemy.rs).
         pub(super) const ENEMIES: [Enemy; {}] = {enemies:?};
         pub(super) const ENEMY_COUNT: usize = {};
         /// What those without legs look like.
@@ -465,7 +465,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         /// The meshes in them (src/mesh.rs), and a bit for each operator in use.
         pub(super) const MESHES: [&[i8]; {}] = [{}];
         pub(super) const MESH_OPS: u8 = {};
-        /// The last enemies walk (src/walker.rs). Their models start here.
+        /// The last enemies walk (src/applications/game/walker.rs). Their models start here.
         pub(super) const WALKERS: [Walker; {}] = [{}];
         pub(super) const WALKER_KINDS: [(Recipe, Gait); {}] = {kinds:?};
         pub(super) const WALKER_VERTEX: usize = {tracked};
@@ -473,7 +473,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const ENEMY_PARTS: usize = {};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
-        /// Whether an island lies outside (src/island.rs), its seed, the
+        /// Whether an island lies outside (src/applications/game/island.rs), its seed, the
         /// middle of the exit's sill and the airlock's south end in centimetres.
         pub(super) const ISLAND: bool = {};
         pub(super) const ISLAND_SEED: u32 = {};

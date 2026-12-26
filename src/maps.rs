@@ -882,7 +882,7 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
 }
 
 impl Species {
-    /// What `preview_enemy` gives to src/preview.rs: one byte, 0 for a look or
+    /// What `preview_enemy` gives to src/applications/game/preview.rs: one byte, 0 for a look or
     /// the number of legs, and then the numbers of the model. The stream of a mesh
     /// follows each row that names it, after its length.
     pub fn record(&self) -> Vec<u8> {

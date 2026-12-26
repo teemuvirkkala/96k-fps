@@ -74,9 +74,9 @@ pub const HURT_RIGHT: usize = 35; // where the last hit came from, against the v
 pub const HURT_AHEAD: usize = 36;
 pub const DOWN: usize = 37; // progress from 0 HP to the restart
 pub const ENEMY_EVENTS: usize = 38; // CRAWLER_* since the last frame
-pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
+pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/applications/game/airlock.rs)
 pub const HACK_EVENTS: usize = 40; // HACK_* since the last frame
-pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/music.rs)
+pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/applications/game/music.rs)
 pub const PART_COUNT: usize = 49; // how many rows of PTR_PARTS to draw: moving parts leave with the level
 pub const SHIELD_BROKEN: usize = 1; // the page plays one cue per bit, in this order
 pub const SHIELD_READY: usize = 2;
@@ -94,19 +94,19 @@ pub const HACK_TOOK: usize = 1; // one cue per bit here too
 pub const HACK_TRACED: usize = 2;
 pub const HACK_FAILED: usize = 4;
 pub const HACK_SOLVED: usize = 8;
-pub const HACK_COLS: usize = 5; // the lock's net of nodes (src/hack.rs)
+pub const HACK_COLS: usize = 5; // the lock's net of nodes (src/applications/game/hack.rs)
 pub const HACK_ROWS: usize = 3;
 pub const HACK_RIGHT: usize = 1; // bits of a node: linked to the next one to the right and down, and held
 pub const HACK_DOWN: usize = 2;
 pub const HACK_HELD: usize = 4;
 pub const PTR_PARTS: usize = 11; // a row per moving part: transform (12), first vertex, vertices, glow, heat. Then each part's room
 pub const PTR_PART_MESH: usize = 12; // the vertices those rows draw
-pub const PTR_ISLAND: usize = 13; // see src/island.rs
+pub const PTR_ISLAND: usize = 13; // see src/applications/game/island.rs
 pub const PTR_ISLAND_COVER: usize = 14;
 pub const PTR_ISLAND_PLANTS: usize = 15;
-pub const PTR_HACK: usize = 16; // see src/hack.rs
+pub const PTR_HACK: usize = 16; // see src/applications/game/hack.rs
 pub const PTR_ISLAND_VIEW: usize = 17; // what to draw and to load of the island: the slots VIEW_*, all of them floats
-pub const PTR_MODELS: usize = 18; // see src/plant.rs
+pub const PTR_MODELS: usize = 18; // see src/applications/game/plant.rs
 pub const PTR_MODEL_INDICES: usize = 19;
 pub const PTR_MODEL_TABLE: usize = 20;
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
@@ -115,7 +115,7 @@ pub const MUSIC_RATE: usize = 16000; // samples of the music per second
 pub const MUSIC_STEP: usize = 4000; // the most samples in a sixteenth of the music
 pub const MUSIC_STEPS: usize = 17; // sixteenths made of a bar: the last fades out under the next bar
 
-// The island's grid (src/island.rs): vertices along a side, the first row in front of the exit, metres
+// The island's grid (src/applications/game/island.rs): vertices along a side, the first row in front of the exit, metres
 // between rows and between that row and the one behind it, the sea's height over the exit's sill, and the
 // mountain's over the sea. Plants are listed by blocks of this many cells along a side.
 pub const ISLAND_SIDE: usize = 512;
@@ -125,16 +125,16 @@ pub const ISLAND_SEAM: f32 = 0.1;
 pub const ISLAND_SEA: f32 = -26.0;
 pub const ISLAND_PEAK: f32 = 900.0;
 pub const ISLAND_BLOCK: usize = 16;
-// The models of its plants (src/plant.rs), and what a plant's number is per kind on top of its height.
+// The models of its plants (src/applications/game/plant.rs), and what a plant's number is per kind on top of its height.
 pub const MODEL_CORNERS: usize = 12288;
 pub const MODEL_INDICES: usize = 65536;
 pub const PLANT_KIND: f32 = 100.0;
 // Metres from the eye by which the low plants, every second tall tree and three in four of them have shrunk
-// to nothing (island.vert). No row of blocks that src/island_view.rs draws without them is nearer.
+// to nothing (island.vert). No row of blocks that src/applications/game/island_view.rs draws without them is nearer.
 pub const THIN_LOW: f32 = 232.0;
 pub const THIN_HALF: f32 = 312.0;
 pub const THIN_MOST: f32 = 712.0;
-// Slots of what src/island_view.rs lists for each frame.
+// Slots of what src/applications/game/island_view.rs lists for each frame.
 pub const VIEW_DRAWN: usize = 0; // how many draws
 pub const VIEW_ROWS: usize = 1; // how many rows
 pub const VIEW_LOAD: usize = 2; // the piece to load next, LOAD_* or 0, and which slice of it

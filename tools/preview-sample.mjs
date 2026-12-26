@@ -1,7 +1,7 @@
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {createPreviewApi} from './preview-api.mjs';
-import {catalog} from '../src/weapon-catalog.js';
+import {catalog} from '../src/applications/game/weapon-catalog.js';
 
 const wasmPath = process.argv[2];
 const outputDirectory = resolve(process.argv[3] ?? 'preview-output');

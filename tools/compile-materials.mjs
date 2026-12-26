@@ -142,7 +142,7 @@ export function shippedMaterial(layer, base = root) {
   return {id, rows: material.rows, bytes: compileFile(material)};
 }
 
-// Every program in layer order, which is how material_program() in src/lib.rs finds them.
+// Every program in layer order, which is how material_program() in src/applications/game/lib.rs finds them.
 export function compileMaterials(base = root) {
   return Buffer.concat(readCatalog(base).map(id => compileFile(readMaterial(base, id))));
 }
