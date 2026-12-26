@@ -1,15 +1,23 @@
-// The definitions src/layout.rs must hold, by owner (ADR-0111) and Rust type.
+// The definitions src/layout.rs must hold, by owner (ADR-0111) and Rust type. A module that
+// shares no value is not here.
 const OWNERS = {
   core: {
-    usize: ['PTR_VERTICES', 'PTR_FRAME', 'FRAME_VIEW_START', 'FRAME_VIEW_LEN', 'VERTEX_STRIDE'],
+    usize: ['PTR_VERTICES', 'PTR_FRAME', 'FRAME_VIEW_START', 'FRAME_VIEW_LEN', 'FRAME_EYE_START',
+      'FRAME_EYE_LEN', 'VERTEX_STRIDE'],
     f32: ['FOCAL'],
   },
+  materials: {
+    usize: ['PTR_ALBEDO', 'PTR_NORMALS', 'PTR_DETAIL', 'PTR_HEIGHT', 'PTR_BLOCKS'],
+    f32: [],
+  },
+  lighting: {
+    usize: ['PTR_PROBES', 'PTR_CONTACT', 'PTR_LAMPS', 'PTR_FILL', 'PTR_STALE', 'LAYER_SPAN', 'PROBE_X', 'PROBE_Y',
+      'PROBE_Z', 'CONTACT_W', 'CONTACT_H'],
+    f32: [],
+  },
   level: {
-    usize: ['FRAME_LEN', 'FRAME_EYE_START', 'FRAME_EYE_LEN', 'FRAME_ROW_STRIDE', 'DOOR_HEIGHT', 'WORLD_CHANGES',
-      'ROOM_START', 'ROOM', 'LIFT_MOVED', 'WORLD_REBUILT', 'PROBES_CHANGED', 'CONTACT_CHANGED', 'RESTARTED',
-      'LAMPS_CHANGED', 'ROOM_RELIT', 'PTR_ALBEDO', 'PTR_NORMALS', 'PTR_PROBES', 'PTR_DETAIL', 'PTR_CONTACT',
-      'PTR_HEIGHT', 'PTR_LAMPS', 'PTR_FILL', 'PTR_BLOCKS', 'PTR_STALE', 'LAYER_SPAN', 'MAX_VERTICES', 'PROBE_X',
-      'PROBE_Y', 'PROBE_Z', 'CONTACT_W', 'CONTACT_H'],
+    usize: ['FRAME_LEN', 'FRAME_ROW_STRIDE', 'DOOR_HEIGHT', 'WORLD_CHANGES', 'ROOM_START', 'ROOM', 'LIFT_MOVED',
+      'WORLD_REBUILT', 'PROBES_CHANGED', 'CONTACT_CHANGED', 'RESTARTED', 'LAMPS_CHANGED', 'ROOM_RELIT', 'MAX_VERTICES'],
     f32: [],
   },
   audio: {
@@ -37,7 +45,7 @@ const OWNERS = {
       'GUN_RIGHT', 'GUN_RIGHT_NARROW', 'GUN_DOWN', 'GUN_SCOPE_DROP', 'GUN_LIFT', 'GUN_LIFT_MAX'],
   },
 };
-const names = (type, owners = Object.keys(OWNERS)) => owners.flatMap((owner) => OWNERS[owner][type]);
+const names = (type, owners = Object.keys(OWNERS)) => owners.flatMap((owner) => OWNERS[owner]?.[type] ?? []);
 const FLOATS = new Set(names('f32'));
 
 // Keep this intentionally narrower than a Rust parser: the source of truth is

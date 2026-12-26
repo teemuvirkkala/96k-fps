@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkPrograms} from '../src/core/render.js';
 import {startPrograms as startLevel} from '../src/modules/level/scene.js';
-import {lit, outdoorPrograms, startPrograms} from '../src/programs.js';
+import {lit, outdoorPrograms, startPrograms} from '../src/applications/game/programs.js';
 
 test('every program starts before the first one is waited for', (t) => {
   const env = {DIAGNOSTICS: false, IV: '#define PART 0\n', IF: '#define PART 0\n', location: {hash: ''}, FS: '#define CUBIC 1.\n#define METAL true\n#define SKY false\n#define REFLECT false\n', GF: 'gun\n#define SKY false\n#define REFLECT false\n'};
-  for (const name of ['VS', 'GV', 'SV', 'SF', 'PV', 'PF', 'BV', 'BF']) env[name] = name;
+  for (const name of ['VS', 'GV', 'SV', 'DF', 'PV', 'PF', 'BV', 'BF']) env[name] = name;
   for (const [key, value] of Object.entries(env)) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     Object.defineProperty(globalThis, key, {configurable: true, writable: true, value});
@@ -35,10 +35,10 @@ test('every program starts before the first one is waited for', (t) => {
   // One of the two room programs, which sit in a list of their own.
   broken = programs.rooms[1];
   assert.throws(() => checkPrograms(gl, programs), (error) => error == 'log ' + broken);
-  // The core page starts its own five alone.
+  // A page without more starts the level's three alone.
   calls.length = 0;
-  assert.deepEqual(Object.keys(startLevel(gl)).sort(), ['depth', 'post', 'rooms', 'shadow']);
-  assert.equal(calls.filter((name) => name == 'linkProgram').length, 5);
+  assert.deepEqual(Object.keys(startLevel(gl)).sort(), ['depth', 'rooms']);
+  assert.equal(calls.filter((name) => name == 'linkProgram').length, 3);
   // With reflections: both rooms' and the gun's, in the order createReflections takes.
   const from = made;
   sources.length = 0;

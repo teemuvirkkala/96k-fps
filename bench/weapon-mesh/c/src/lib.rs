@@ -17,7 +17,7 @@ const CHECK: bool = true;
 fn root(x: f32) -> f32 {
     sqrtf(x)
 }
-include!("../../../../src/wrc1.rs");
+include!("../../../../src/applications/game/wrc1.rs");
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn weapon_validate(ptr: *const u8, len: usize) -> i32 {

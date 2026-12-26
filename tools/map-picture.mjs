@@ -2,7 +2,7 @@
 import {layout} from './capture.mjs';
 import {LETTER, MARGIN, SAMPLES, VOID, ZOOM, cover, png, shrink, unit, write} from './picture.mjs';
 
-// A flat colour for each material layer of src/modules/level/structure.rs's records, and for
+// A flat colour for each material layer of src/modules/environment/structure.rs's records, and for
 // the walls that the view from above cuts through.
 const CUT = 'cut';
 const PAINT = {

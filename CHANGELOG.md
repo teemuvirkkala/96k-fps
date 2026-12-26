@@ -2,12 +2,19 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.68.2-alpha
+## 0.68.3-alpha
 
-- The recipe server checks changes to any recipes before a file changes ([ADR-0114](docs/adr/0114-one-patch-for-checks-and-previews.md), #365). `check_recipes` takes materials, meshes, enemies, weapons, maps, plants and sounds in one call and runs the build's compilers on them and on what uses them. It returns every mistake with a code, the path of the field and the change behind it, or the compiled sizes and what is used of the limits.
+- The recipe server checks changes to any recipes before a file changes ([ADR-0115](docs/adr/0115-one-patch-for-checks-and-previews.md), #365). `check_recipes` takes materials, meshes, enemies, weapons, maps, plants and sounds in one call and runs the build's compilers on them and on what uses them. It returns every mistake with a code, the path of the field and the change behind it, or the compiled sizes and what is used of the limits.
 - Every preview takes the same `changes`, with paths that start with the kind, and `before` for a picture of the files on disk from the same place. `preview_material` takes a material by its name. `baseHashes` refuses changes written for a file that is another one by now. The older arguments still work.
 - `measure_cost` can remove a whole recipe.
 - The page does not change.
+
+## 0.68.2-alpha
+
+- A fourth page, [the walkable page](docs/spec/concept.md#the-walkable-page), is one room to walk around with the movement, collision and controls of the game, and none of its rendering (#380). `npm run build:walkable` builds it, and it takes 7,606 bytes.
+- The level module is split into [modules by concern](docs/spec/concept.md#the-boundary): collision, movement, environment, materials, lighting, shadows, post, input and animation ([ADR-0114](docs/adr/0114-modules-by-concern.md)). A page can leave out shadows or post with their shaders and targets. Each page has a folder in `src/applications/`.
+- `npm run module-size` measures [what each module costs](docs/size.md#the-optional-modules).
+- The game and the core page look and play as before. The game grows by 106 bytes to 97,323 and the core page by 110 to 32,542, for the boundaries between the modules. The minimal page does not change.
 
 ## 0.68.1-alpha
 
@@ -262,7 +269,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.52.5-alpha
 
-- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/modules/level/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
+- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/modules/lighting/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
 - The shaders start compiling before the level is generated and side by side, not one after another. In Chromium on a cloud machine the page is ready no sooner. Phones are not measured.
 - The page grows by 185 bytes to 71,449.
 

@@ -1,11 +1,11 @@
-//! The plants of the island: `assets/plants/plants.json`. src/plant.rs grows them.
+//! The plants of the island: `assets/plants/plants.json`. src/applications/game/plant.rs grows them.
 use super::fields::{array, flag, header, list, number, one_of, whole, Errors, Field, Obj};
 use super::json::Json;
 use super::schema::{document, id, list as list_of, names, need, object, part, Description, Part, Shape};
 use super::{Documents, Files};
 use std::fmt::Write;
 
-/// From the top down, each with how many plants it holds. src/island.rs places one
+/// From the top down, each with how many plants it holds. src/applications/game/island.rs places one
 /// kind of each tree, picks between the palms and sows two kinds on the floor.
 const LAYERS: [(&str, usize, usize); 4] = [("emergent", 1, 1), ("canopy", 1, 1), ("understory", 1, usize::MAX), ("floor", 2, 2)];
 const FLOOR: usize = 3;
@@ -14,8 +14,8 @@ const FLOOR: usize = 3;
 /// takes a texture 2048 wide. The rock has one of them.
 const MOST_PICTURES: usize = 8;
 
-/// The numbers of a plant, named and ordered as in `Species` of src/plant.rs.
-/// preview_plant() of src/preview.rs takes them in this order.
+/// The numbers of a plant, named and ordered as in `Species` of src/applications/game/plant.rs.
+/// preview_plant() of src/applications/game/preview.rs takes them in this order.
 const FIELDS: [Field; 18] = [
     flag("blade", "One broad leaf in place of a frond"),
     number("height", 0.2, 60., "In metres: of a tree, or of a palm's stems up to the leaves"),
@@ -108,7 +108,7 @@ pub(crate) fn check(documents: &Documents, e: &mut Errors) -> Option<Files> {
     Some(vec![("plants.rs", table(&plants).into()), ("plants.json", resolved(&plants, pictures).into()), ("plants.bin", words(&plants))])
 }
 
-/// The rows of `SPECIES` in src/plant.rs, and where each layer starts in it.
+/// The rows of `SPECIES` in src/applications/game/plant.rs, and where each layer starts in it.
 fn table(plants: &[Plant]) -> String {
     let rows: Vec<_> = plants.iter().map(|p| {
         let fields: Vec<_> = FIELDS.iter().zip(&p.values).map(|(f, v)| format!("{}: {}", f.name, f.rust(v))).collect();

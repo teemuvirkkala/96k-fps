@@ -1,4 +1,4 @@
-// Compiles assets/materials into the programs that src/modules/level/materials.rs runs:
+// Compiles assets/materials into the programs that src/modules/materials/materials.rs runs:
 //
 //   node tools/compile-materials.mjs <folder>    writes materials.bin there
 //
@@ -145,7 +145,7 @@ export function compileMaterial(id, base = root) {
 // Those of a layer's file.
 export const shippedMaterial = (layer, base = root) => compileMaterial(readCatalog(base)[layer], base);
 
-// Every program in layer order, which is how material_program() in src/lib.rs finds them.
+// Every program in layer order, which is how material_program() in src/applications/game/lib.rs finds them.
 export function compileMaterials(base = root) {
   return Buffer.concat(readCatalog(base).map(id => compileFile(readMaterial(base, id))));
 }

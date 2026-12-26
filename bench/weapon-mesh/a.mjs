@@ -1,7 +1,7 @@
-import {splitrail} from '../../src/splitrail.js';
-import {warp, weapons} from '../../src/weapons.js';
+import {splitrail} from '../../src/applications/game/splitrail.js';
+import {warp, weapons} from '../../src/applications/game/weapons.js';
 
-// This is the frozen A implementation from src/overlay.js, without a DOM or
+// This is the frozen A implementation from src/applications/game/overlay.js, without a DOM or
 // WebGL dependency.  It deliberately keeps the JS-number intermediate values
 // and converts to Float32Array at the same upload boundary as the game.
 const PI = Math.PI;

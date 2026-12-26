@@ -1,5 +1,5 @@
-import {launchRay} from '../src/bolt.js';
-import {weapons} from '../src/weapons.js';
+import {launchRay} from '../src/applications/game/bolt.js';
+import {weapons} from '../src/applications/game/weapons.js';
 // Checks dist/index.html (run `npm test`, which builds first).
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
@@ -195,7 +195,7 @@ const SIZE_GOLDEN = {
   1024: 'fc1e99f205aa242418d6d671dcce3a4afc10a4f390745ce4cbce9ce3107fe7c5',
 };
 
-// The first plant of each block of the island, as src/island.rs lists them: block by
+// The first plant of each block of the island, as src/applications/game/island.rs lists them: block by
 // block the tall ones, then the low ones. No export has the list, but the plants do.
 function blockStarts(plants) {
   const {ISLAND_SIDE, ISLAND_ROW, ISLAND_STEP, ISLAND_SEAM, ISLAND_BLOCK} = layout, across = ISLAND_SIDE / ISLAND_BLOCK;
@@ -459,7 +459,7 @@ test('a stack can lose its top box alone or collapse from below', () => {
   assert.deepEqual(heights(bothGone, count), [0, Math.fround(2.1)], 'both boxes survive in the dissolve range');
 });
 
-// One upload per weapon in src/weapons.js: the shared base mesh reshaped
+// One upload per weapon in src/applications/game/weapons.js: the shared base mesh reshaped
 // for it, then each weapon's own parts. Another weapon's parts collapse to a
 // point, so their triangles are degenerate and draw nothing.
 const BASE_VERTICES = 89556;

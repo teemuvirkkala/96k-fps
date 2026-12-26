@@ -1,6 +1,6 @@
 // The recipes of one moment, and the same with the changes of a call. Checks and
 // previews get theirs here, so that both see the same patch on the same bytes
-// (docs/adr/0114-one-patch-for-checks-and-previews.md). Nothing here writes to assets/.
+// (docs/adr/0115-one-patch-for-checks-and-previews.md). Nothing here writes to assets/.
 import {cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';

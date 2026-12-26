@@ -6,7 +6,7 @@
 //! Lengths are centimetres right, ahead and up of the mesh's origin.
 #![allow(dead_code)]
 
-// A builtin that becomes one instruction in Wasm, as in src/lib.rs.
+// A builtin that becomes one instruction in Wasm, as in src/applications/game/lib.rs.
 unsafe extern "C" {
     safe fn sqrtf(x: f32) -> f32;
 }

@@ -1,16 +1,18 @@
-import {createMaterials, workerProducer} from './refine.js';
-import {createPostPass, drawVisible, resolveScene, still} from './scene.js';
+import {createMaterials, workerProducer} from '../materials/refine.js';
+import {drawVisible, still} from './scene.js';
 import {uploadMesh} from '../../core/render.js';
 /* global DIAGNOSTICS */
 
 // The level's textures, targets and passes. It reads Wasm memory M at the
 // addresses ptr gives, and the frame F that Rust wrote there. The page makes
 // every call into Wasm. programs come from startPrograms, already checked.
-// n is the mesh's vertex count and side the maps' size. A page that fills slots
-// of the room's shaders gives the names of their uniforms, a letter each, and of
-// their samplers, by unit. draw() takes what it adds to the frame.
-export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, names = '', samplers) {
-  const {shadow: Q, post: O, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q'), qH = gl.getUniformLocation(Q, 'H');
+// n is the mesh's vertex count and side the maps' size. shadows and post are createShadows
+// and createPost of those modules, or left out of a page without them: then the frame goes
+// straight to the canvas, which needs a depth buffer. A page that fills slots of the room's
+// shaders gives the names of their uniforms, a letter each, and of their samplers, by unit.
+// draw() takes what it adds to the frame.
+export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, shadows, post, names = '', samplers) {
+  const {depth: Z} = programs;
   // The two programs that draw rooms, for the metal finish and the rest, each as
   // p with the locations of its uniforms under their names in room.vert and
   // room.frag, and its samplers pointed at their units. The build gives letters that
@@ -84,65 +86,14 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer());
 
   stage('Uploads');
-  // Shadow maps: one depth layer per lamp that casts shadows, sampled with hardware comparison.
-  // The light's projection mirrors the image, so back-face culling keeps the
-  // faces turned away from the light: surfaces facing it never shadow themselves.
-  const SM = 512, T = gl.TEXTURE_2D_ARRAY, shadowTexture = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE2);
-  gl.bindTexture(T, shadowTexture);
-  gl.texStorage3D(T, 1, gl.DEPTH_COMPONENT24, SM, SM, SHADOW_COUNT);
-  gl.texParameteri(T, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-  gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  const FB = gl.FRAMEBUFFER, shadowBuffer = gl.createFramebuffer();
-  // Maps stay as drawn until something moves (ADR-0007). all: draw every one, in
+  // Shadow maps stay as drawn until something moves (ADR-0007). all: draw every one, in
   // the first frame, or in each with #shadows in the address, to measure the cost.
-  let all = true;
+  // hdr is 1 while the scene is drawn in linear colour, for post.
+  let all = true, hdr;
+  shadows = shadows?.(gl, programs.shadow);
+  post = post?.(gl, programs.post);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);
-
-  // Bloom (ADR-0012). The scene is drawn with 4x multisampling into a linear
-  // RGBA16F target, resolved into a texture (unit 6), reduced to a quarter
-  // of the size keeping only bright light (unit 7), blurred across (unit 8)
-  // and down (unit 7), spread through its mips (unit 8, ADR-0104) and added
-  // back before tone mapping. Without float
-  // targets (or with #ldr in the address) room.frag tone maps into RGBA8 and
-  // the resolve goes straight to the canvas.
-  const RB = gl.RENDERBUFFER, sceneBuffer = gl.createFramebuffer(), colour = gl.createRenderbuffer(),
-      depth = gl.createRenderbuffer();
-  let hdr = location.hash != '#ldr' &&
-      (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')) ? 1 : 0;
-  const targets = [6, 7, 8].map((unit) => {
-    const f = gl.createFramebuffer(), t = gl.createTexture();
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(D, t);
-    gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, unit == 7 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
-    gl.texParameteri(D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindFramebuffer(FB, f);
-    gl.framebufferTexture2D(FB, gl.COLOR_ATTACHMENT0, D, t, 0);
-    return f;
-  });
-  let size = '';
-  const resize = (w, h) => {
-    const f = hdr ? gl.RGBA16F : gl.RGBA8, samples = Math.min(4, gl.getInternalformatParameter(RB, f, gl.SAMPLES)[0] | 0);
-    gl.bindFramebuffer(FB, sceneBuffer);
-    [[colour, f, gl.COLOR_ATTACHMENT0], [depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([r, f, a]) => {
-      gl.bindRenderbuffer(RB, r);
-      gl.renderbufferStorageMultisample(RB, samples, f, w, h);
-      gl.framebufferRenderbuffer(FB, a, RB, r);
-    });
-    for (let i = 0; hdr && i < 3; i++) {
-      gl.activeTexture(gl.TEXTURE6 + i);
-      gl.texImage2D(D, 0, gl.RGBA16F, i ? w + 3 >> 2 : w, i ? h + 3 >> 2 : h, 0, gl.RGBA, gl.HALF_FLOAT, null);
-      // The first blur already reads this texture, which needs all its mips by then.
-      if (i == 1) gl.generateMipmap(D);
-    }
-    const complete = (f) => gl.bindFramebuffer(FB, f) || gl.checkFramebufferStatus(FB) == gl.FRAMEBUFFER_COMPLETE;
-    if (hdr && !(complete(sceneBuffer) && complete(targets[0]) && complete(targets[1]))) return hdr = 0, resize(w, h);
-  };
-  // A post pass into target f (null: the canvas), reading units t and b.
-  const pass = createPostPass(gl, O);
 
   // The scene is drawn through view: the camera with Rust's zoom applied.
   const view = new Float32Array(16);
@@ -186,22 +137,10 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
     //   nearest(hdr) draws into the nearest hundredth of the depth range;
     //   after(view, hdr, both), with the level drawn: both(fn) is as above;
     //   post(), with post.frag in use for the composite: returns its K.xy.
-    draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], before, nearest, after, post} = {}) {
-      for (let i = 0; i < LAMP_COUNT; i++) {
-        // The layer of its map, or -1 without shadows.
-        const row = i * LAMP_STRIDE, layer = lamps[row + 17];
-        if (layer < 0 || !(all || stale[i >> 5] >> i & 1)) continue;
-        gl.useProgram(Q);
-        gl.uniform1f(qH, F[DOOR_HEIGHT]);
-        gl.bindFramebuffer(FB, shadowBuffer);
-        gl.viewport(0, 0, SM, SM);
-        gl.framebufferTextureLayer(FB, gl.DEPTH_ATTACHMENT, shadowTexture, 0, layer);
-        gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.uniform3fv(uQ, lamps, row, 3);
-        gl.drawArrays(gl.TRIANGLES, 0, n);
-      }
+    draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], before, nearest, after, post: place} = {}) {
+      shadows?.(lamps, all, stale, F[DOOR_HEIGHT], n);
       all = location.hash == '#shadows';
-      if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
+      hdr = post?.fit(w, h) ?? 0;
       // What the level is lit by, for a camera at eye.
       const light = (view, eye, glow, lit) => both((u) => {
         gl.uniformMatrix4fv(u.V, false, view);
@@ -217,7 +156,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
         light(view, eye, 0);
         both(level);
       }) ?? own;
-      gl.bindFramebuffer(FB, sceneBuffer);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, post?.scene);
       gl.viewport(0, 0, w, h);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       // What takes the nearest hundredth of the depth range is never cut into by a
@@ -234,18 +173,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
       drawVisible(gl, Z, level, () => both(level));
       after?.(view, hdr, both);
       gl.depthRange(0, 1);
-      resolveScene(gl, hdr ? targets[0] : null, w, h);
-      if (hdr) {
-        const qw = w + 3 >> 2, qh = h + 3 >> 2;
-        gl.useProgram(O);
-        pass(targets[1], qw, qh, 6, 6, 0, 0, 0);
-        pass(targets[2], qw, qh, 7, 7, 1, 0, 1);
-        pass(targets[1], qw, qh, 8, 8, 0, 1, 1);
-        gl.activeTexture(gl.TEXTURE7);
-        gl.generateMipmap(D);
-        pass(targets[2], qw, qh, 7, 7, 0, 0, 3);
-        pass(null, w, h, 6, 8, ...post?.() ?? [0, 0], DIAGNOSTICS || reduced ? 2 : 2 + Math.random() * .4);
-      }
+      post?.draw(w, h, reduced, place);
     },
   };
   if (DIAGNOSTICS) renderer.hdr = () => !!hdr;

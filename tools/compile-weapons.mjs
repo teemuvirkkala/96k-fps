@@ -1,9 +1,9 @@
 import {writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {warp} from '../src/weapons.js';
-import {catalog, resolveModes} from '../src/weapon-catalog.js';
-import {tracks} from '../src/weapon-data.js';
+import {warp} from '../src/applications/game/weapons.js';
+import {catalog, resolveModes} from '../src/applications/game/weapon-catalog.js';
+import {tracks} from '../src/applications/game/weapon-data.js';
 import {compile, MAX_VERTICES} from './wrc1.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.

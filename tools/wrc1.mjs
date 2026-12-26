@@ -1,5 +1,5 @@
-import {splitrail} from '../src/splitrail.js';
-import {REACH, material as isMaterial} from '../src/weapon-fields.js';
+import {splitrail} from '../src/applications/game/splitrail.js';
+import {REACH, material as isMaterial} from '../src/applications/game/weapon-fields.js';
 
 // Match the single-precision ring used by the Splitrail lamp fasteners.
 const PI = Math.PI;

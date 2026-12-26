@@ -4,7 +4,7 @@
 //
 // Files go to dist/music/<style>-<seed>-<level>.wav. Without a style it takes every
 // one that has an area, without --seed the one in its file, and without --level the
-// intensity 0. The bars join as in src/audio.js.
+// intensity 0. The bars join as in src/applications/game/audio.js.
 import {mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {readLayout} from './layout.mjs';

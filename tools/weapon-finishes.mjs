@@ -1,9 +1,9 @@
 // Turns assets/weapons/finishes.json and the display's position in
 // assemblies.json into the GLSL that tools/build.mjs puts in gun.frag.
 // See assets/weapons/README.md for the fields and ADR-0067 for the reasons.
-import {positional} from '../src/weapon-rows.js';
-import {REACH, coordinate, isObject, list, material, noted, oneOf, part, parts, positive, rule, size, tuple, within} from '../src/weapon-fields.js';
-import {readRecipe} from '../src/weapon-source.js';
+import {positional} from '../src/applications/game/weapon-rows.js';
+import {REACH, coordinate, isObject, list, material, noted, oneOf, part, parts, positive, rule, size, tuple, within} from '../src/applications/game/weapon-fields.js';
+import {readRecipe} from '../src/applications/game/weapon-source.js';
 
 // Materials 6 and 7 only glow, so they have no finish.
 const IDS = ['0', '1', '2', '3', '4', '5', '8', '9'];

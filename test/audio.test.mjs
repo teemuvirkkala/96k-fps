@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createAudio} from '../src/audio.js';
-import {cues} from '../src/sound-cues.js';
+import {createAudio} from '../src/applications/game/audio.js';
+import {cues} from '../src/applications/game/sound-cues.js';
 import {compile, createSynth, spectrum} from '../tools/fit/sound.mjs';
 import {join} from '../tools/music.mjs';
 import {drive, frameOf, layout} from './frame.mjs';
@@ -65,7 +65,7 @@ test('sound effects play at the rate of the synth and the music at its own', t =
 });
 
 test('the cues that the page plays by number keep their places', () => {
-  // src/audio.js and src/game.js: the charge, the lift and the breath, and the
+  // src/applications/game/audio.js and src/applications/game/game.js: the charge, the lift and the breath, and the
   // suit's, the crawler's and the lock's events by the order of their bits in src/layout.rs.
   assert.deepEqual(Object.keys(cues), ['shot', 'charge', 'charged', 'open', 'close', 'sniper', 'launch',
     'crack', 'hum', 'impact', 'restore', 'breath', 'warning', 'rush', 'crash', 'wreck', 'blip']);

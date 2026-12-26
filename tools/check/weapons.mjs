@@ -35,7 +35,7 @@ function family(id, tree) {
 async function eachWeapon(modes, tree, load) {
   const mistakes = new Map();
   try {
-    const {catalog, resolveModes} = await load('src/weapon-catalog.js'), {compile} = await load('tools/wrc1.mjs');
+    const {catalog, resolveModes} = await load('src/applications/game/weapon-catalog.js'), {compile} = await load('tools/wrc1.mjs');
     for (const id of modes.toSorted((a, b) => family(a, tree).length - family(b, tree).length)) {
       const own = family(id, tree);
       if (own.some(id => mistakes.has(id))) continue;
@@ -60,7 +60,7 @@ export const checkWeapons = ({tree, tried, disk, changed, refused}) => refused.i
     found.push(...lost.map(id => ({file: `assets/${KIND}catalog.json: modes[${modes.indexOf(id)}]`, message: `unknown weapon "${id}", must be one of ${known}`})));
   } else {
     try {
-      const {compileWeapons, glassAxis} = await load('tools/compile-weapons.mjs'), {catalog, resolveModes} = await load('src/weapon-catalog.js');
+      const {compileWeapons, glassAxis} = await load('tools/compile-weapons.mjs'), {catalog, resolveModes} = await load('src/applications/game/weapon-catalog.js');
       files = compileWeapons();
       glassAxis(resolveModes(catalog()));
     } catch (error) {

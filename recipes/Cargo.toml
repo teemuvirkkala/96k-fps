@@ -1,4 +1,4 @@
-# Only for the Wasm module of tools/recipes.mjs. The build includes src/lib.rs as a
+# Only for the Wasm module of tools/recipes.mjs. The build includes src/applications/game/lib.rs as a
 # module, and its tests run with the game's.
 [package]
 name = "recipes"

@@ -2,7 +2,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
-const shader = readFileSync(new URL('../src/shaders/gun.frag', import.meta.url), 'utf8');
+const shader = readFileSync(new URL('../src/applications/game/shaders/gun.frag', import.meta.url), 'utf8');
 
 // Runs a scalar GLSL function from gun.frag as JavaScript, so the tests check
 // what it computes instead of how it is spelled.

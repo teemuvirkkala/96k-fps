@@ -10,22 +10,22 @@ import {listOf, needsChanges} from './documents.mjs';
 const SHARED = ['catalog', 'assemblies', 'finishes'];
 const FILE = 'weapons/', CUES = 'sounds/cues';
 
-// The list of base assemblies that src/splitrail.js took from assemblies.json as it
+// The list of base assemblies that src/applications/game/splitrail.js took from assemblies.json as it
 // loaded. It keeps this one, so another recipe's names go into it.
 let names;
-// The cues that src/weapon-catalog.js has now, as text.
+// The cues that src/applications/game/weapon-catalog.js has now, as text.
 let heard;
 
 // Compiles a weapon of a tree of tools/recipe-tree.mjs. parts: its rows, as
 // tools/weapon-parts.mjs has them.
 async function compileFrom(weapon, tree) {
-  // Keeps src/weapons.js and src/sound-cues.js from checking the files on disk as they load.
+  // Keeps src/applications/game/weapons.js and src/applications/game/sound-cues.js from checking the files on disk as they load.
   Object.assign(globalThis, {BUNDLED: true, WEAPON_ROWS: []});
   const [{default: shared}, {cues, cuesOf}, {catalog, resolveModes}, {compileWeapons, glassAxis}, {finishConstants}, {rowsOf}] = await Promise.all([
-    import('../../assets/weapons/assemblies.json', {with: {type: 'json'}}), import('../../src/sound-cues.js'), import('../../src/weapon-catalog.js'),
+    import('../../assets/weapons/assemblies.json', {with: {type: 'json'}}), import('../../src/applications/game/sound-cues.js'), import('../../src/applications/game/weapon-catalog.js'),
     import('../compile-weapons.mjs'), import('../weapon-finishes.mjs'), import('../weapon-parts.mjs')]);
   const read = id => {
-    // As src/weapon-source.js says it.
+    // As src/applications/game/weapon-source.js says it.
     if (!tree.has(FILE + id)) throw new Error(`${id}.json: does not exist`);
     return tree.read(FILE + id);
   };

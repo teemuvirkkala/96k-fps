@@ -381,7 +381,7 @@ Declare routes by the rooms each branch passes. Branches share only their first 
 lift, written from south to north, one [baked room](#the-baked-room) and one door on a north or
 south face. It has no weapon pickups yet.
 
-`"island":{"seed":42}` grows an [island](../../src/island.rs) outside the map's `exit`, from a seed
+`"island":{"seed":42}` grows an [island](../../src/applications/game/island.rs) outside the map's `exit`, from a seed
 of 1–65535. The way there is an airlock ([ADR-0102](../../docs/adr/0102-places-behind-airlocks.md)):
 a room at Z = 0 with two more lifts, again written from south to north, and no other way out. Behind
 the outer lift lies the `exit`, a platform. All other rooms lie south of the inner lift, because

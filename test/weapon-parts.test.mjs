@@ -203,7 +203,7 @@ test('the placeholder is on the rear screen and nowhere else', async () => {
   const gun = await generateWeapon({weapon: 'splitrail'}), {at: [, y, z], size: [, height, width]} = assemblies.display[0];
   assert.equal(gun.screen, y);
   // The image has the size that gun.frag gives it.
-  assert.match(readFileSync('src/shaders/gun.frag', 'utf8'), /vec2\(1\.\/\.7,1\.\/\.3\)/);
+  assert.match(readFileSync('src/applications/game/shaders/gun.frag', 'utf8'), /vec2\(1\.\/\.7,1\.\/\.3\)/);
   for (const weapon of WEAPONS) {
     const own = await generateWeapon({weapon});
     // The base gun from every side, and the others where the screen shows and where not.

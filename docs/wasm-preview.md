@@ -57,7 +57,7 @@ The descriptions come from the code that checks the recipes, in the form that
 |---|---|---|
 | Materials | `tools/describe-materials.mjs` | `tools/operators.mjs` |
 | Sounds | `tools/describe-sounds.mjs` | `src/modules/audio/cues.js` |
-| Weapons | `tools/describe-weapons.mjs` | `src/weapon-fields.js`, `src/weapon-rows.js`, `src/attachments.js`, `tools/weapon-finishes.mjs` |
+| Weapons | `tools/describe-weapons.mjs` | `src/applications/game/weapon-fields.js`, `src/applications/game/weapon-rows.js`, `src/applications/game/attachments.js`, `tools/weapon-finishes.mjs` |
 | Plants | `recipes/src/plants.rs` | The same file |
 | Meshes, enemies, maps | `src/recipe_schema.rs` | `src/mesh_source.rs`, `src/maps.rs`, `src/graph.rs` |
 
@@ -73,7 +73,7 @@ To change a format:
 `check_recipes`, every preview, `list_parts`, `check_maps` and `measure_cost` take the same `changes`:
 a list of `add`, `remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902),
 applied in order to a copy of the files on disk
-([ADR-0114](adr/0114-one-patch-for-checks-and-previews.md)). This shows the gun with and without the
+([ADR-0115](adr/0115-one-patch-for-checks-and-previews.md)). This shows the gun with and without the
 ribs on its display:
 
 ```json
@@ -154,7 +154,7 @@ In pictures of enemies:
 
 In pictures of plants:
 
-- `src/plant.rs` grows the model and `island.vert` and `island.frag` draw it, on flat ground in full
+- `src/applications/game/plant.rs` grows the model and `island.vert` and `island.frag` draw it, on flat ground in full
   sun. In the forest most plants stand in shade.
 - A test checks that a plant alone is the model that the island grows.
 - Each plant of the island turns by an angle of its own and has its own tone, from dark to light
@@ -249,7 +249,7 @@ How `walk_level` works. This stands in front of the crawler, then steps aside:
  "actions": [{"wait": 1100}, {"walk": 1000, "way": "left"}, {"wait": 2000}]}
 ```
 
-- It sends the same timestamped calls to the page's own Wasm as `src/input.js`, one action after
+- It sends the same timestamped calls to the page's own Wasm as `src/applications/game/input.js`, one action after
   another, and draws a frame for each tick of the game. It decides no rule: exact times stay the job
   of `test/replay.test.mjs`.
 - Times count from the first action, in ms, rounded down. A tick is 8.33 ms.

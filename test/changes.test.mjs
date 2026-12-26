@@ -1,5 +1,5 @@
 // Small changes to recipe documents (#300): tools/changes.mjs alone, and what a call
-// tries with them (ADR-0114). The tools that take them are in test/mcp.test.mjs and
+// tries with them (ADR-0115). The tools that take them are in test/mcp.test.mjs and
 // test/weapon-parts.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';

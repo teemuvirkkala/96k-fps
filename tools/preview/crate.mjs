@@ -1,4 +1,4 @@
-// The preview Wasm: this crate with the exports of src/preview.rs. Every picture of a
+// The preview Wasm: this crate with the exports of src/applications/game/preview.rs. Every picture of a
 // recipe that Rust generates comes from it.
 import {readdirSync} from 'node:fs';
 import {join, resolve} from 'node:path';
