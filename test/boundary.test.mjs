@@ -1,6 +1,6 @@
 // The core never names the game (#339, ADR-0109): nothing in src/core/ uses code
 // outside it. The compiler checks the Rust, as src/core/ must build alone. The rest
-// is in the text: files a module pulls in, imports in JS and the game's switches.
+// is in the text: files a module or shader pulls in, imports in JS and the game's switches.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFile, execFileSync} from 'node:child_process';
@@ -35,6 +35,8 @@ function reachesOut(files) {
     } else if (file.endsWith('.js')) {
       for (const [, path] of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]*)['"]/g)) if (!inside(path)) fail(`imports ${path}`);
       if (/\bFULL\b/.test(code)) fail('asks whether this is the game');
+    } else {
+      for (const [, path] of code.matchAll(/^#include (\S+)/gm)) if (!inside(path)) fail(`includes ${path}`);
     }
   }
   return mistakes;
@@ -66,7 +68,7 @@ async function compile(files, page, ...options) {
 const wasm = '--target=wasm32-unknown-unknown', GAME = 'target/', CORE = 'target/core/';
 
 test('the core includes, imports and asks for nothing outside src/core/', () => {
-  assert.ok('math.rs' in core && 'refine.js' in core);
+  assert.ok('math.rs' in core && 'refine.js' in core && 'shaders/room.frag' in core);
   assert.deepEqual(reachesOut(core), []);
   assert.deepEqual(reachesOut({
     'a.rs': '// include!("../x.rs")\nuse crate::*;\n#[path = "tests/a.rs"]\nmod tests;\n#[path = "../enemy.rs"]\nmod enemy;\ninclude!("b.rs");\n' +
@@ -75,6 +77,8 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
     'c.js': "import {a} from './d.js';\nimport {weapons} from '../weapons.js';\nimport('../hud.js');\nif (FULL) a();",
     'd.js': '// FULL\nexport const a = 1;',
     'tests/a.rs': 'use super::*;',
+    'shaders/a.frag': '#version 300 es\n#include b.glsl\n// #include c.glsl\n#include ../../shaders/sun.glsl',
+    'shaders/b.glsl': 'float x;',
   }), [
     'src/core/a.rs includes ../enemy.rs',
     'src/core/a.rs includes /rules.rs of the build',
@@ -84,6 +88,7 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
     'src/core/c.js imports ../weapons.js',
     'src/core/c.js imports ../hud.js',
     'src/core/c.js asks whether this is the game',
+    'src/core/shaders/a.frag includes ../../shaders/sun.glsl',
   ]);
 });
 

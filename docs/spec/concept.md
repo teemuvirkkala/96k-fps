@@ -368,7 +368,7 @@ surfaces free of random grain and wear. Seams, grip patterns and cable braid
 remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
-the room's own pass with the [lighting](../../src/shaders/light.glsl) the room
+the room's own pass with the [lighting](../../src/core/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
 its depth first, so that only what shows is shaded

@@ -1,7 +1,7 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
 //   src/lib.rs  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/shaders/*  --glsl-min.mjs-->  shaders
+//   src/core/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
