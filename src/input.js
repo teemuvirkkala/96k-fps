@@ -1,8 +1,8 @@
 import {createAudio} from './audio.js';
-import {createWalk} from './core/walk.js';
+import {createWalk} from './modules/level/walk.js';
 import {weapons} from './weapons.js';
-// The menu, the touch layout and the weapon's controls, around the core's movement,
-// look, touch and pause (src/core/walk.js).
+// The menu, the touch layout and the weapon's controls, around the level module's movement,
+// look, touch and pause (src/modules/level/walk.js).
 // The EVENT_* kinds sent to Rust and its ANSWER_* are in src/layout.rs.
 /* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD, EVENT_SCOPE, EVENT_INSPECT, EVENT_AIM */
 /* global ANSWER_CHARGING, ANSWER_CANCELLED, ANSWER_INSUFFICIENT */
@@ -325,7 +325,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
   }
   layout();
   fps.onchange();
-  // The core let go of the movement, the touches and the latches.
+  // walk.js let go of the movement, the touches and the latches.
   function letGo() {
     latch(0);
     owner = null;

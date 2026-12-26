@@ -13,7 +13,7 @@ fn grown() -> Box<State> {
 fn sight(land: &Island, [x, y]: [f32; 2], yaw: f32, pitch: f32, aspect: f32, zoom: f32) -> Sight {
     let eye = [EXIT[0] + x, land.sample(x, y).0 + 1.65, -EXIT[1] - y];
     let mut frame = [0.; FRAME_LEN];
-    frame[..FRAME_VIEW_LEN].copy_from_slice(&camera(yaw, pitch, eye, aspect));
+    frame[..FRAME_VIEW_LEN].copy_from_slice(&camera(yaw, pitch, eye, aspect, FAR));
     frame[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
     Sight::new(&frame, zoom)
 }
@@ -151,16 +151,22 @@ fn all_that_shows_is_on_the_list() {
                 models += 1;
                 assert!(near.contains(&bits(p)), "{what}: no model of {p:?}");
             }
-            // The nearest blocks have a picture of every tree.
-            if i < tall && d < 250. {
+            // A picture may be missing only once island.vert has shrunk it to nothing.
+            let gone = if i >= tall { THIN_LOW } else { [1e9, THIN_HALF, THIN_MOST, THIN_HALF][i % 4] };
+            if d < gone {
                 pictures += 1;
-                assert!(far.contains(&bits(p)), "{what}: no picture of {p:?}");
+                assert!(far.contains(&bits(p)), "{what}: no picture of {p:?} at {d}");
             }
         }
         let mut floor = vec![];
         s.island.sow(at[0], at[1], |p| floor.push(p));
+        // Those at the edge are smaller, down to nothing.
+        let sown: Vec<_> = rows(&s, NEAR).into_iter().filter(|p| (FLOOR..KINDS - 1).contains(&((p[3] / PLANT_KIND) as usize))).collect();
         for p in floor.iter().filter(|p| inside(&from, [p[0], p[1], p[2]])) {
-            assert!(near.contains(&bits(p)), "{what}: no {p:?} on the floor");
+            let (d, now) = (from.far(p[0], p[2]), sown.iter().find(|q| q[..3] == p[..3]));
+            let share = now.map_or(0., |q| size_of(q[3]) / size_of(p[3]));
+            assert!(if d < SOWN * 0.75 { share > 0.999 } else { share < 1.001 && (d < SOWN * 0.97 || share < 0.05) }, "{what}: {share} of {p:?} at {d}");
+            assert!(d >= SOWN * 0.97 || share > 0., "{what}: no {p:?} on the floor");
         }
         // Of a tree far off, the way one looks does not decide whether it is drawn.
         let back = sight(&s.island, at, yaw + 0.4, pitch, aspect, zoom);
@@ -174,6 +180,28 @@ fn all_that_shows_is_on_the_list() {
         }
     });
     assert!(models > 1000 && pictures > 10000 && turned > 1000, "{models} models, {pictures} pictures and {turned} after a turn");
+}
+
+#[test]
+fn pictures_know_their_numbers() {
+    let mut s = grown();
+    s.outside.loaded(LOAD_SHOW);
+    let mut steps = HashSet::new();
+    views(|at, yaw, pitch, aspect, zoom| {
+        let from = sight(&s.island, at, yaw, pitch, aspect, zoom);
+        look(&mut s, &from);
+        for d in draws(&s).iter().filter(|d| d[0] as usize == AFAR) {
+            let [first, step] = [d[4], d[6]].map(|v| v as usize);
+            // island.vert counts on from these to know which trees shrink.
+            assert_eq!([d[8], d[9]], [(first % 4) as f32, step as f32]);
+            assert_eq!(d[10] > 0., first >= s.island.blocks[BLOCKS] as usize);
+            assert_eq!(first % step, 0);
+            steps.insert(step);
+        }
+    });
+    assert_eq!(steps, HashSet::from([1, 2, 4]));
+    // What shrinks to nothing has no part that keeps its size.
+    assert!(plant::SPECIES[FLOOR..].iter().all(|s| s.crown == 1.));
 }
 
 #[test]

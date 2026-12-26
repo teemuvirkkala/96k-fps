@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkPrograms, startPrograms as startCore} from '../src/core/render.js';
+import {checkPrograms} from '../src/core/render.js';
+import {startPrograms as startLevel} from '../src/modules/level/scene.js';
 import {lit, outdoorPrograms, startPrograms} from '../src/programs.js';
 
 test('every program starts before the first one is waited for', (t) => {
@@ -36,7 +37,7 @@ test('every program starts before the first one is waited for', (t) => {
   assert.throws(() => checkPrograms(gl, programs), (error) => error == 'log ' + broken);
   // The core page starts its own five alone.
   calls.length = 0;
-  assert.deepEqual(Object.keys(startCore(gl)).sort(), ['depth', 'post', 'rooms', 'shadow']);
+  assert.deepEqual(Object.keys(startLevel(gl)).sort(), ['depth', 'post', 'rooms', 'shadow']);
   assert.equal(calls.filter((name) => name == 'linkProgram').length, 5);
   // With reflections: both rooms' and the gun's, in the order createReflections takes.
   const from = made;

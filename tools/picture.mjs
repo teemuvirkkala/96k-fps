@@ -247,6 +247,7 @@ export function draw({mesh: {vertices, stride}, corner, drawn, ends}, look, {box
 }
 
 export const VOID = [16, 20, 26];
+
 // Letters of 5 by 7 pixels: a digit in base 32 for each row, the top one first.
 export const FONT = {
   a: '00e1fhf', b: 'ggmphhu', c: '00egghe', d: '11djhhf', e: '00ehvge', f: '698s888', g: '00fhf1e',

@@ -1,14 +1,15 @@
 // Prints the build's size tables as Markdown for the summary of a CI run.
-//   node .github/size-summary.mjs [<base size.json> [<base core size.json>]]
-// Reads dist/size.json, and dist/core/size.json for the core page (#339). With
-// a report of the base build it adds the differences.
+//   node .github/size-summary.mjs [<base size.json> [<base core size.json> [<base minimal size.json>]]]
+// Reads dist/size.json, dist/core/size.json for the core page (#339) and
+// dist/minimal/size.json for the minimal page (#361). With a report of the base build it
+// adds the differences.
 import {existsSync, readFileSync} from 'node:fs';
-import {BUDGET, CORE_BUDGET} from '../tools/budget.mjs';
+import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET} from '../tools/budget.mjs';
 import {readBaseline, readCurrentReport} from '../tools/compare-size.mjs';
 
 const at = (path) => new URL('../' + path, import.meta.url).pathname;
 const {components} = readCurrentReport(at('dist/size.json'), at('dist/index.html'));
-const [, , game, core] = process.argv;
+const [, , game, core, minimal] = process.argv;
 
 const bytes = (n) => n.toLocaleString('en');
 const change = (now, then) => then === undefined ? 'new' : now == then ? '0' : (now > then ? '+' : '−') + bytes(Math.abs(now - then));
@@ -28,11 +29,12 @@ function table(title, page, components, base, budget) {
 }
 
 table('Page size', 'index.html', components, game && readBaseline(game).components, BUDGET);
-const report = at('dist/core/size.json');
-if (existsSync(report)) {
-  // A base from before the core page builds the game instead, without this row.
-  const base = core && existsSync(core) && JSON.parse(readFileSync(core, 'utf8'));
-  table('Core page', 'core page', JSON.parse(readFileSync(report, 'utf8')), base?.['core page'] && base, CORE_BUDGET);
-  if (core && !base?.['core page']) console.log('The base branch has no core page to compare with.\n');
+for (const [name, saved, budget] of [['core', core, CORE_BUDGET], ['minimal', minimal, MINIMAL_BUDGET]]) {
+  const report = at(`dist/${name}/size.json`), page = name + ' page';
+  if (!existsSync(report)) continue;
+  // A base from before the page builds the game instead, without this row.
+  const base = saved && existsSync(saved) && JSON.parse(readFileSync(saved, 'utf8'));
+  table(page[0].toUpperCase() + page.slice(1), page, JSON.parse(readFileSync(report, 'utf8')), base?.[page] && base, budget);
+  if (saved && !base?.[page]) console.log(`The base branch has no ${page} to compare with.\n`);
 }
 console.log('The payload is JS and wasm compressed together, so it is smaller than the two apart.');

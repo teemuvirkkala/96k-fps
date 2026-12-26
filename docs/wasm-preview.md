@@ -213,7 +213,7 @@ serve(import.meta.url, [materials, meshes]);
 ```
 
 - The entry point does nothing else, since the Worker of each call runs it again.
-- `tools/mcp/` has the modules for any application on the core, and `tools/mcp/game/` those of the
+- `tools/mcp/` has the modules for any application, and `tools/mcp/game/` those of the
   game. The first may not import the second. `test/mcp-modules.test.mjs` lists what they import.
 - A new tool goes into the module of its kind, with the fields that `tools/mcp/server.mjs`
   describes. `cargo` says whether it may start Cargo, and `guide` how the instructions name it.

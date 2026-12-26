@@ -2,7 +2,7 @@
 //! trim included, but skip groups they cannot reach. Sight tests only the
 //! collision's solids and supports.
 use super::collision::Collision;
-use super::geometry::Mesh;
+use super::shapes::Mesh;
 use super::layout::{FRAME_ROW_STRIDE, FRAME_VIEW_START, MAX_VERTICES};
 use super::door::LIFT_HEIGHT;
 use super::lighting::layer;

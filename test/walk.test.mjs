@@ -1,8 +1,8 @@
-// The core's movement, look, touch and pause (#339) without the game, as the core
+// The level module's movement, look, touch and pause (#339) without the game, as the core
 // page uses them. test/input.test.mjs drives them with the game's controls around.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createWalk} from '../src/core/walk.js';
+import {createWalk} from '../src/modules/level/walk.js';
 
 // The Wasm here has only what the core page exports, so a call to a weapon would throw.
 function setup(t, ...hooks) {
