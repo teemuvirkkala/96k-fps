@@ -1,5 +1,8 @@
 //! Host only: turns a compiled map (src/maps.rs) into the constants of the
 //! page's level, which build.rs writes as `rooms.rs` in OUT_DIR.
+#[allow(dead_code)]
+#[path = "recipes/src/lib.rs"]
+pub mod recipes;
 #[path = "src/graph.rs"]
 pub mod graph;
 #[path = "src/maps.rs"]

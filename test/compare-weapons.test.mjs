@@ -69,7 +69,7 @@ test('the report names the rows, the weapons that draw them and the fields', () 
 test('the tool compares a removed block, and a side that this compiler refuses', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'compare-weapons-')), tests = ['attachments', 'build', 'weapon-recipe-c'].map(name => `test/${name}.test.mjs`);
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml', 'package.json', 'package-lock.json',
+  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml', 'package.json', 'package-lock.json',
     'src', 'tools', 'assets', 'bench/frame', 'bench/weapon-mesh', ...tests]) cpSync(path, join(cwd, path), {recursive: true});
   symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'));
   const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, ...env} = process.env;

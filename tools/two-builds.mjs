@@ -13,7 +13,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {deserialize, serialize} from 'node:v8';
-import {cargoError} from './preview.mjs';
+import {cargoError} from './cached-wasm.mjs';
 
 const FILE = fileURLToPath(import.meta.url), ROOT = resolve(FILE, '../..');
 const run = promisify(execFile);

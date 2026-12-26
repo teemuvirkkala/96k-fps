@@ -45,7 +45,7 @@ function game(wasm) {
 test('a map with two boosts and breakable cargo plays through frame and trace', t => {
   const cwd = mkdtempSync(join(tmpdir(), 'entities-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const file = join(cwd, 'assets/maps/assemblies/terminal.json');
   const map = JSON.parse(readFileSync(file, 'utf8'));

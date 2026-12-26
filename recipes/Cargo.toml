@@ -1,0 +1,15 @@
+# Only for the Wasm module of tools/recipes.mjs. The build includes src/lib.rs as a
+# module, and its tests run with the game's.
+[package]
+name = "recipes"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 1
+panic = "abort"

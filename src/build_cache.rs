@@ -53,6 +53,7 @@ impl MapCache {
         }
         let mut source = Vec::new();
         files(Path::new("src"), &mut source);
+        files(Path::new("recipes/src"), &mut source);
         source.sort();
         for path in source.into_iter().filter(|p| p.extension().is_some_and(|x| x == "rs")) {
             common.file(&path);

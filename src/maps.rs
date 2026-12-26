@@ -14,6 +14,8 @@ use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX
 use super::scatter::{self, Run, Stream};
 use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, RAIL, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
+use super::recipes::fields::{array, header, int_of, one_of, str_of, valid_id, Errors, Obj};
+use super::recipes::json::{parse, Json};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -26,8 +28,6 @@ mod music_source;
 #[cfg_attr(test, allow(unused_imports))]
 pub use music_source::styles;
 
-/// The only source version this build reads.
-pub const VERSION: i64 = 1;
 pub const OBJECT_VERSION: i16 = 2;
 pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
@@ -66,348 +66,14 @@ pub const LAMP: Emitter =
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
-// ----- JSON -----
-
-/// A parsed JSON value. Objects keep their source order, which fixes the
-/// order of ports and therefore of the compiled openings. Lengths are whole
-/// centimetres; only a light's `tint` takes a decimal, kept as written.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Json {
-    Null,
-    Bool(bool),
-    Int(i64),
-    Decimal(String),
-    Str(String),
-    Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
+/// What only maps, enemies and meshes read from an object.
+trait MapFields {
+    fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>>;
+    fn triple(&mut self, key: &'static str, e: &mut Errors) -> Option<[i32; 3]>;
+    fn triple_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<[i32; 3]>>;
 }
 
-impl Json {
-    fn kind(&self) -> &'static str {
-        match self {
-            Json::Null => "null",
-            Json::Bool(_) => "a boolean",
-            Json::Int(_) => "an integer",
-            Json::Decimal(_) => "a fraction",
-            Json::Str(_) => "a string",
-            Json::Array(_) => "an array",
-            Json::Object(_) => "an object",
-        }
-    }
-}
-
-/// Parse one JSON document. Errors name the line and column.
-pub fn parse(text: &str) -> Result<Json, String> {
-    let mut p = Parser { s: text.as_bytes(), i: 0 };
-    let v = p.value(0)?;
-    p.ws();
-    if p.i < p.s.len() {
-        return Err(p.err("unexpected characters after the document"));
-    }
-    Ok(v)
-}
-
-struct Parser<'a> {
-    s: &'a [u8],
-    i: usize,
-}
-
-impl Parser<'_> {
-    fn err(&self, message: &str) -> String {
-        let before = &self.s[..self.i.min(self.s.len())];
-        let line = before.iter().filter(|&&b| b == b'\n').count() + 1;
-        let column = before.iter().rev().take_while(|&&b| b != b'\n').count() + 1;
-        format!("line {line} column {column}: {message}")
-    }
-
-    fn peek(&self) -> Option<u8> {
-        self.s.get(self.i).copied()
-    }
-
-    fn ws(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.i += 1;
-        }
-    }
-
-    fn expect(&mut self, b: u8) -> Result<(), String> {
-        self.ws();
-        if self.peek() != Some(b) {
-            return Err(self.err(&format!("expected `{}`", b as char)));
-        }
-        self.i += 1;
-        Ok(())
-    }
-
-    fn literal(&mut self, word: &str, v: Json) -> Result<Json, String> {
-        if self.s[self.i..].starts_with(word.as_bytes()) {
-            self.i += word.len();
-            Ok(v)
-        } else {
-            Err(self.err("unexpected word"))
-        }
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Json, String> {
-        if depth > 32 {
-            return Err(self.err("nested too deeply"));
-        }
-        self.ws();
-        match self.peek() {
-            Some(b'{') => {
-                self.i += 1;
-                let mut fields: Vec<(String, Json)> = vec![];
-                self.ws();
-                if self.peek() == Some(b'}') {
-                    self.i += 1;
-                    return Ok(Json::Object(fields));
-                }
-                loop {
-                    self.ws();
-                    if self.peek() != Some(b'"') {
-                        return Err(self.err("expected a quoted field name"));
-                    }
-                    let at = self.i;
-                    let key = self.string()?;
-                    if fields.iter().any(|(k, _)| *k == key) {
-                        self.i = at;
-                        return Err(self.err(&format!("duplicate field `{key}`")));
-                    }
-                    self.expect(b':')?;
-                    let v = self.value(depth + 1)?;
-                    fields.push((key, v));
-                    self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b'}') => {
-                            self.i += 1;
-                            return Ok(Json::Object(fields));
-                        }
-                        _ => return Err(self.err("expected `,` or `}`")),
-                    }
-                }
-            }
-            Some(b'[') => {
-                self.i += 1;
-                let mut items = vec![];
-                self.ws();
-                if self.peek() == Some(b']') {
-                    self.i += 1;
-                    return Ok(Json::Array(items));
-                }
-                loop {
-                    items.push(self.value(depth + 1)?);
-                    self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b']') => {
-                            self.i += 1;
-                            return Ok(Json::Array(items));
-                        }
-                        _ => return Err(self.err("expected `,` or `]`")),
-                    }
-                }
-            }
-            Some(b'"') => Ok(Json::Str(self.string()?)),
-            Some(b't') => self.literal("true", Json::Bool(true)),
-            Some(b'f') => self.literal("false", Json::Bool(false)),
-            Some(b'n') => self.literal("null", Json::Null),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            None => Err(self.err("unexpected end of file")),
-            Some(_) => Err(self.err("unexpected character")),
-        }
-    }
-
-    fn number(&mut self) -> Result<Json, String> {
-        let start = self.i;
-        if self.peek() == Some(b'-') {
-            self.i += 1;
-        }
-        let digits = self.i;
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
-            self.i += 1;
-        }
-        if self.i == digits || (self.s[digits] == b'0' && self.i - digits > 1) {
-            return Err(self.err("invalid number"));
-        }
-        let whole = self.i;
-        if self.peek() == Some(b'.') {
-            self.i += 1;
-            while matches!(self.peek(), Some(b'0'..=b'9')) {
-                self.i += 1;
-            }
-            if self.i == whole + 1 {
-                return Err(self.err("invalid number"));
-            }
-        }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
-            return Err(self.err("numbers have no exponents"));
-        }
-        let text = std::str::from_utf8(&self.s[start..self.i]).unwrap();
-        if self.i > whole {
-            return Ok(Json::Decimal(text.into()));
-        }
-        text.parse().map(Json::Int).map_err(|_| self.err("number out of range"))
-    }
-
-    fn string(&mut self) -> Result<String, String> {
-        self.i += 1;
-        let mut out = vec![];
-        loop {
-            let Some(b) = self.peek() else {
-                return Err(self.err("unterminated string"));
-            };
-            self.i += 1;
-            match b {
-                b'"' => return Ok(String::from_utf8(out).unwrap()),
-                b'\\' => {
-                    let e = self.peek().ok_or_else(|| self.err("unterminated string"))?;
-                    self.i += 1;
-                    let c = match e {
-                        b'"' => '"',
-                        b'\\' => '\\',
-                        b'/' => '/',
-                        b'b' => '\u{8}',
-                        b'f' => '\u{c}',
-                        b'n' => '\n',
-                        b'r' => '\r',
-                        b't' => '\t',
-                        b'u' => {
-                            let hex = self.s.get(self.i..self.i + 4).and_then(|h| std::str::from_utf8(h).ok());
-                            let code = hex.and_then(|h| u32::from_str_radix(h, 16).ok());
-                            self.i += 4;
-                            code.and_then(char::from_u32).ok_or_else(|| self.err("invalid \\u escape"))?
-                        }
-                        _ => return Err(self.err("invalid escape")),
-                    };
-                    let mut buf = [0; 4];
-                    out.extend(c.encode_utf8(&mut buf).bytes());
-                }
-                0..0x20 => return Err(self.err("control character in string")),
-                _ => out.push(b),
-            }
-        }
-    }
-}
-
-// ----- Field access with paths -----
-
-#[derive(Default)]
-struct Errors(Vec<Diagnostic>);
-
-impl Errors {
-    fn at(&mut self, file: &str, field: &str, message: impl Into<String>) {
-        let path = if field.is_empty() { file.to_string() } else { format!("{file}: {field}") };
-        self.0.push(Diagnostic { path, message: message.into() });
-    }
-}
-
-fn join(path: &str, key: &str) -> String {
-    if path.is_empty() { key.into() } else { format!("{path}.{key}") }
-}
-
-/// IDs name files and are joined with `.` and `/` in references, so they
-/// use neither.
-pub fn valid_id(s: &str) -> bool {
-    let b = s.as_bytes();
-    (1..=32).contains(&b.len())
-        && b[0].is_ascii_lowercase()
-        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
-}
-
-/// One JSON object being read. Every field must be asked for by name;
-/// `finish` reports the rest as unknown.
-struct Obj<'a> {
-    file: &'a str,
-    path: String,
-    fields: &'a [(String, Json)],
-    known: Vec<&'static str>,
-}
-
-impl<'a> Obj<'a> {
-    fn new(file: &'a str, path: String, v: &'a Json, e: &mut Errors) -> Option<Self> {
-        match v {
-            Json::Object(fields) => Some(Obj { file, path, fields, known: vec![] }),
-            _ => {
-                e.at(file, &path, format!("expected an object, found {}", v.kind()));
-                None
-            }
-        }
-    }
-
-    fn field(&self, key: &str) -> String {
-        join(&self.path, key)
-    }
-
-    fn get(&mut self, key: &'static str) -> Option<&'a Json> {
-        self.known.push(key);
-        self.fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
-    }
-
-    fn need(&mut self, key: &'static str, e: &mut Errors) -> Option<&'a Json> {
-        let v = self.get(key);
-        if v.is_none() {
-            e.at(self.file, &self.field(key), "missing field");
-        }
-        v
-    }
-
-    fn finish(self, e: &mut Errors) {
-        for (k, _) in self.fields {
-            if !self.known.contains(&k.as_str()) {
-                e.at(self.file, &join(&self.path, k), "unknown field");
-            }
-        }
-    }
-
-    fn int(&mut self, key: &'static str, range: (i32, i32), e: &mut Errors) -> Option<i32> {
-        let v = self.need(key, e)?;
-        int_of(v, range, self.file, &self.field(key), e)
-    }
-
-    /// Absent gives the default; present but invalid gives None.
-    fn int_or(&mut self, key: &'static str, range: (i32, i32), default: i32, e: &mut Errors) -> Option<i32> {
-        match self.get(key) {
-            None => Some(default),
-            Some(v) => int_of(v, range, self.file, &self.field(key), e),
-        }
-    }
-
-    fn flag(&mut self, key: &'static str, e: &mut Errors) -> Option<bool> {
-        match self.get(key) {
-            None => Some(false),
-            Some(Json::Bool(b)) => Some(*b),
-            Some(v) => {
-                e.at(self.file, &self.field(key), format!("expected true or false, found {}", v.kind()));
-                None
-            }
-        }
-    }
-
-    fn string(&mut self, key: &'static str, e: &mut Errors) -> Option<String> {
-        let v = self.need(key, e)?;
-        str_of(v, self.file, &self.field(key), e)
-    }
-
-    fn id(&mut self, key: &'static str, e: &mut Errors) -> Option<String> {
-        let s = self.string(key, e)?;
-        if !valid_id(&s) {
-            e.at(self.file, &self.field(key), format!("`{s}` is not an ID: 1–32 lowercase letters, digits, `_` or `-`, starting with a letter"));
-            return None;
-        }
-        Some(s)
-    }
-
-    /// An optional ID: absent gives Some(None), invalid gives None.
-    fn id_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
-        if self.fields.iter().any(|(k, _)| k == key) { self.id(key, e).map(Some) } else { Some(None) }
-    }
-
-    /// As `id_opt`, for any string.
-    fn string_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
-        if self.fields.iter().any(|(k, _)| k == key) { self.string(key, e).map(Some) } else { Some(None) }
-    }
-
+impl MapFields for Obj<'_> {
     fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>> {
         match self.get("seed") {
             None => Some(None),
@@ -424,58 +90,6 @@ impl<'a> Obj<'a> {
         match self.get(key) {
             None => Some(None),
             Some(v) => triple_of(v, self.file, &self.field(key), e).map(Some),
-        }
-    }
-
-    fn ids(&mut self, key: &'static str, required: bool, e: &mut Errors) -> Option<Vec<String>> {
-        const EMPTY: &Json = &Json::Array(vec![]);
-        let v = if required { self.need(key, e)? } else { self.get(key).unwrap_or(EMPTY) };
-        let path = self.field(key);
-        let Json::Array(items) = v else {
-            e.at(self.file, &path, format!("expected an array of IDs, found {}", v.kind()));
-            return None;
-        };
-        let mut out: Vec<String> = vec![];
-        let mut ok = true;
-        for (i, item) in items.iter().enumerate() {
-            let at = format!("{path}[{i}]");
-            match str_of(item, self.file, &at, e) {
-                Some(s) if !valid_id(&s) => {
-                    e.at(self.file, &at, format!("`{s}` is not an ID"));
-                    ok = false;
-                }
-                Some(s) if out.contains(&s) => {
-                    e.at(self.file, &at, format!("duplicate ID `{s}`"));
-                    ok = false;
-                }
-                Some(s) => out.push(s),
-                None => ok = false,
-            }
-        }
-        ok.then_some(out)
-    }
-}
-
-fn int_of(v: &Json, (lo, hi): (i32, i32), file: &str, path: &str, e: &mut Errors) -> Option<i32> {
-    match v {
-        Json::Int(n) if (lo as i64..=hi as i64).contains(n) => Some(*n as i32),
-        Json::Int(n) => {
-            e.at(file, path, format!("{n} is outside {lo}..={hi}"));
-            None
-        }
-        _ => {
-            e.at(file, path, format!("expected an integer, found {}", v.kind()));
-            None
-        }
-    }
-}
-
-fn str_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<String> {
-    match v {
-        Json::Str(s) => Some(s.clone()),
-        _ => {
-            e.at(file, path, format!("expected a string, found {}", v.kind()));
-            None
         }
     }
 }
@@ -923,29 +537,6 @@ fn read(dir: &Path, label: &str, rel: &str, e: &mut Errors) -> Option<(String, J
     }
 }
 
-/// Read the common header. A document of another version is not read further.
-fn header<'a>(file: &'a str, v: &'a Json, id: Option<&str>, e: &mut Errors) -> Option<Obj<'a>> {
-    let mut o = Obj::new(file, String::new(), v, e)?;
-    match o.need("version", e)? {
-        Json::Int(VERSION) => {}
-        Json::Int(n) => {
-            e.at(file, "version", format!("unsupported version {n}; this build reads version {VERSION}"));
-            return None;
-        }
-        other => {
-            e.at(file, "version", format!("expected an integer, found {}", other.kind()));
-            return None;
-        }
-    }
-    if let Some(stem) = id {
-        let found = o.id("id", e)?;
-        if found != stem {
-            e.at(file, "id", format!("`{found}` does not match the file name `{stem}`"));
-        }
-    }
-    Some(o)
-}
-
 /// Milliseconds as ticks of the game's clock.
 fn ticks(o: &mut Obj, key: &'static str, e: &mut Errors) -> Option<u32> {
     let ms = o.int(key, (25, 60_000), e)?;
@@ -1079,16 +670,6 @@ fn lengths<const N: usize>(v: &Json, names: &str, file: &str, path: &str, e: &mu
         *to = halves as i32;
     }
     Some(out)
-}
-
-/// The place of `name` in a list of names.
-fn one_of<'a>(o: &mut Obj, key: &'static str, what: &str, names: impl Iterator<Item = &'a str>, e: &mut Errors) -> Option<usize> {
-    let (name, names) = (o.string(key, e)?, names.collect::<Vec<_>>());
-    let found = names.iter().position(|n| *n == name);
-    if found.is_none() {
-        e.at(o.file, &o.field(key), format!("unknown {what} `{name}`: {}", names.join(", ")));
-    }
-    found
 }
 
 /// One of an enemy's `shapes`: its part, its row and its vertices. A mesh that it
@@ -2243,16 +1824,6 @@ fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
         }
     }
     out
-}
-
-fn array<'a>(file: &str, path: &str, v: &'a Json, e: &mut Errors) -> &'a [Json] {
-    match v {
-        Json::Array(items) => items,
-        _ => {
-            e.at(file, path, format!("expected an array, found {}", v.kind()));
-            &[]
-        }
-    }
 }
 
 /// An operator and the theme of a corridor, stairs or a ramp.

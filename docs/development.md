@@ -357,6 +357,7 @@ serve it over HTTP. It does not run when opened as a file.
 
 ```
 build.rs, rooms.rs     host build: compiles and checks the map, emits its records and bounds
+recipes/               host: checks and compiles recipes, in the build and as a Wasm module for the tools
 assets/maps/           map recipes
 assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies can use
