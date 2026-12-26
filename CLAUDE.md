@@ -49,8 +49,9 @@ source file.
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs` | `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` |
 | The island outside | `src/island.rs`, `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
-| Plants of the island | `assets/plants/` and its README, `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
+| Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `loadIsland` in `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
+| Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Materials | `assets/materials/`, `src/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
@@ -72,8 +73,9 @@ for the work in progress: `npm test` still runs before every commit.
 - Search for a symbol, then read only the lines around it. Do not read whole files over about
   500 lines, such as `src/maps.rs`.
 - Search `src/`, `assets/` or `tools/` first. Add `docs/` only for the reason behind something.
-- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`. Leave `src/tests/` out of
-  a search for behaviour, and put new tests there, not in the source file.
+- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`, and those of `recipes/src/`
+  in `recipes/src/tests/`. Leave both out of a search for behaviour, and put new tests there, not
+  in the source file.
 - Read the top 30 lines of `CHANGELOG.md` to add an entry. Older entries are history.
 - Open an ADR when a link or comment names it, and check its status in the
   [list](docs/adr/README.md) first: later ones replace some. In the concept, read only the
@@ -90,7 +92,8 @@ rule in the layer that owns it:
 | Layer | Responsibility |
 |---|---|
 | Versioned JSON | Editable recipes and reusable templates, as in `assets/weapons/`, `assets/materials/` and #153 for maps. |
-| Host Rust with `std` | Map graph resolution, validation and compact outputs through `build.rs`. Host-only weapon and material compilation and build orchestration stay in Node (`tools/`) where they already are. |
+| Host Rust with `std` | Checking and compiling recipes through `build.rs`: map graph resolution, validation and compact outputs, and `recipes/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), which the Node tools run as a Wasm module. |
+| Node (`tools/`) | Build orchestration, shaders and their constants, previews and the recipe search. Sounds, materials and weapons still compile here until they move to `recipes/`. |
 | `no_std` Rust/Wasm | Deterministic generation, baked lighting, procedural audio samples, and all gameplay: interpreting actions, camera, movement, collision, doors, weapon rules, damage and enemy AI. New map and movement work uses X/Y horizontally and Z up (#148). |
 | Browser JS | Timestamped device events, browser lifecycle (focus, pointer lock, pause), WebGL uploads, HUD and cosmetic overlays, Web Audio playback. |
 | GLSL | Vertex transforms, shading, shadows and visual effects. |

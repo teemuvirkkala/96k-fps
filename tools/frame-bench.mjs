@@ -1,6 +1,7 @@
 // The phone test page, dist/bench/index.html (bench/frame/): the build writes it
 // next to the game. Run directly, this opens the built page in headless Chromium
-// as a phone and checks every run: node tools/frame-bench.mjs. Needs Playwright.
+// as a phone and checks every run: node tools/frame-bench.mjs. --island and --crawler
+// check the pages of those names. Needs Playwright.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {buildSync} from 'esbuild';
@@ -28,13 +29,14 @@ if (import.meta.url == `file://${process.argv[1]}`) {
   await new Promise((resolve) => server.listen(0, resolve));
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   let failed = false;
+  const part = ['island', 'crawler'].find((name) => process.argv.includes('--' + name));
   try {
     // Small, because software WebGL is slow. The numbers mean nothing here.
     const page = await browser.newPage({viewport: {width: 320, height: 144}, hasTouch: true, isMobile: true});
     page.on('pageerror', (e) => { failed = true; console.error('page error:', e.message); });
     page.on('console', (m) => m.type() == 'log' && console.log(m.text()));
     await page.addInitScript(() => localStorage.maps = 256);
-    await page.goto(`http://localhost:${server.address().port}/bench/index.html?quick${process.argv.includes('--island') ? '&island' : ''}`);
+    await page.goto(`http://localhost:${server.address().port}/bench/index.html?quick${part ? '&' + part : ''}`);
     await page.locator('#start').tap();
     // The page gives up on a run that hangs, so this only has to outlast all of
     // them: the island's take over 5 minutes on GitHub's machines.

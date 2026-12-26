@@ -8,6 +8,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads';
 import {cues} from '../src/sound-cues.js';
+import {cargoError} from './cached-wasm.mjs';
 import {copySources, measure} from './asset-size.mjs';
 import {readCatalog, shippedMaterial} from './compile-materials.mjs';
 import {readPng, readWav, sideBySide, spectrumPicture, wav} from './fit/files.mjs';
@@ -16,7 +17,6 @@ import {search} from './fit/search.mjs';
 import * as sound from './fit/sound.mjs';
 import {materialPicture} from './picture.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
-import {cargoError} from './preview.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const SIZES = [64, 128, 256, 512], FULL = 512;

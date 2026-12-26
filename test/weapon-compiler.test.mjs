@@ -130,7 +130,7 @@ test('direct Cargo rebuilds from a catalog edit with zero and three carried atta
   // No generated files, npm packages or local build artifacts enter this copy.
   const cwd = mkdtempSync(join(tmpdir(), 'splitrail-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const file = join(cwd, 'assets/weapons/catalog.json');
   const manifest = JSON.parse(readFileSync(file));

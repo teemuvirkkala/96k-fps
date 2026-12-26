@@ -12,8 +12,10 @@ use super::lights::{self, Host, Light, MANY_LIGHTS, NO_LEVEL};
 use super::mesh;
 use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX_LEGS, MAX_PARTS, MOTIONS, STATES};
 use super::scatter::{self, Run, Stream};
-use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, REST, SOLID};
+use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, RAIL, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
+use super::recipes::fields::{array, header, int_of, one_of, str_of, valid_id, Errors, Obj};
+use super::recipes::json::{parse, Json};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::path::Path;
@@ -26,8 +28,6 @@ mod music_source;
 #[cfg_attr(test, allow(unused_imports))]
 pub use music_source::styles;
 
-/// The only source version this build reads.
-pub const VERSION: i64 = 1;
 pub const OBJECT_VERSION: i16 = 2;
 pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
@@ -66,348 +66,14 @@ pub const LAMP: Emitter =
 /// A catwalk's deck unless it sets `thickness`: a grating.
 pub const CATWALK_DECK: i32 = 10;
 
-// ----- JSON -----
-
-/// A parsed JSON value. Objects keep their source order, which fixes the
-/// order of ports and therefore of the compiled openings. Lengths are whole
-/// centimetres; only a light's `tint` takes a decimal, kept as written.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Json {
-    Null,
-    Bool(bool),
-    Int(i64),
-    Decimal(String),
-    Str(String),
-    Array(Vec<Json>),
-    Object(Vec<(String, Json)>),
+/// What only maps, enemies and meshes read from an object.
+trait MapFields {
+    fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>>;
+    fn triple(&mut self, key: &'static str, e: &mut Errors) -> Option<[i32; 3]>;
+    fn triple_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<[i32; 3]>>;
 }
 
-impl Json {
-    fn kind(&self) -> &'static str {
-        match self {
-            Json::Null => "null",
-            Json::Bool(_) => "a boolean",
-            Json::Int(_) => "an integer",
-            Json::Decimal(_) => "a fraction",
-            Json::Str(_) => "a string",
-            Json::Array(_) => "an array",
-            Json::Object(_) => "an object",
-        }
-    }
-}
-
-/// Parse one JSON document. Errors name the line and column.
-pub fn parse(text: &str) -> Result<Json, String> {
-    let mut p = Parser { s: text.as_bytes(), i: 0 };
-    let v = p.value(0)?;
-    p.ws();
-    if p.i < p.s.len() {
-        return Err(p.err("unexpected characters after the document"));
-    }
-    Ok(v)
-}
-
-struct Parser<'a> {
-    s: &'a [u8],
-    i: usize,
-}
-
-impl Parser<'_> {
-    fn err(&self, message: &str) -> String {
-        let before = &self.s[..self.i.min(self.s.len())];
-        let line = before.iter().filter(|&&b| b == b'\n').count() + 1;
-        let column = before.iter().rev().take_while(|&&b| b != b'\n').count() + 1;
-        format!("line {line} column {column}: {message}")
-    }
-
-    fn peek(&self) -> Option<u8> {
-        self.s.get(self.i).copied()
-    }
-
-    fn ws(&mut self) {
-        while matches!(self.peek(), Some(b' ' | b'\t' | b'\n' | b'\r')) {
-            self.i += 1;
-        }
-    }
-
-    fn expect(&mut self, b: u8) -> Result<(), String> {
-        self.ws();
-        if self.peek() != Some(b) {
-            return Err(self.err(&format!("expected `{}`", b as char)));
-        }
-        self.i += 1;
-        Ok(())
-    }
-
-    fn literal(&mut self, word: &str, v: Json) -> Result<Json, String> {
-        if self.s[self.i..].starts_with(word.as_bytes()) {
-            self.i += word.len();
-            Ok(v)
-        } else {
-            Err(self.err("unexpected word"))
-        }
-    }
-
-    fn value(&mut self, depth: usize) -> Result<Json, String> {
-        if depth > 32 {
-            return Err(self.err("nested too deeply"));
-        }
-        self.ws();
-        match self.peek() {
-            Some(b'{') => {
-                self.i += 1;
-                let mut fields: Vec<(String, Json)> = vec![];
-                self.ws();
-                if self.peek() == Some(b'}') {
-                    self.i += 1;
-                    return Ok(Json::Object(fields));
-                }
-                loop {
-                    self.ws();
-                    if self.peek() != Some(b'"') {
-                        return Err(self.err("expected a quoted field name"));
-                    }
-                    let at = self.i;
-                    let key = self.string()?;
-                    if fields.iter().any(|(k, _)| *k == key) {
-                        self.i = at;
-                        return Err(self.err(&format!("duplicate field `{key}`")));
-                    }
-                    self.expect(b':')?;
-                    let v = self.value(depth + 1)?;
-                    fields.push((key, v));
-                    self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b'}') => {
-                            self.i += 1;
-                            return Ok(Json::Object(fields));
-                        }
-                        _ => return Err(self.err("expected `,` or `}`")),
-                    }
-                }
-            }
-            Some(b'[') => {
-                self.i += 1;
-                let mut items = vec![];
-                self.ws();
-                if self.peek() == Some(b']') {
-                    self.i += 1;
-                    return Ok(Json::Array(items));
-                }
-                loop {
-                    items.push(self.value(depth + 1)?);
-                    self.ws();
-                    match self.peek() {
-                        Some(b',') => self.i += 1,
-                        Some(b']') => {
-                            self.i += 1;
-                            return Ok(Json::Array(items));
-                        }
-                        _ => return Err(self.err("expected `,` or `]`")),
-                    }
-                }
-            }
-            Some(b'"') => Ok(Json::Str(self.string()?)),
-            Some(b't') => self.literal("true", Json::Bool(true)),
-            Some(b'f') => self.literal("false", Json::Bool(false)),
-            Some(b'n') => self.literal("null", Json::Null),
-            Some(b'-' | b'0'..=b'9') => self.number(),
-            None => Err(self.err("unexpected end of file")),
-            Some(_) => Err(self.err("unexpected character")),
-        }
-    }
-
-    fn number(&mut self) -> Result<Json, String> {
-        let start = self.i;
-        if self.peek() == Some(b'-') {
-            self.i += 1;
-        }
-        let digits = self.i;
-        while matches!(self.peek(), Some(b'0'..=b'9')) {
-            self.i += 1;
-        }
-        if self.i == digits || (self.s[digits] == b'0' && self.i - digits > 1) {
-            return Err(self.err("invalid number"));
-        }
-        let whole = self.i;
-        if self.peek() == Some(b'.') {
-            self.i += 1;
-            while matches!(self.peek(), Some(b'0'..=b'9')) {
-                self.i += 1;
-            }
-            if self.i == whole + 1 {
-                return Err(self.err("invalid number"));
-            }
-        }
-        if matches!(self.peek(), Some(b'e' | b'E')) {
-            return Err(self.err("numbers have no exponents"));
-        }
-        let text = std::str::from_utf8(&self.s[start..self.i]).unwrap();
-        if self.i > whole {
-            return Ok(Json::Decimal(text.into()));
-        }
-        text.parse().map(Json::Int).map_err(|_| self.err("number out of range"))
-    }
-
-    fn string(&mut self) -> Result<String, String> {
-        self.i += 1;
-        let mut out = vec![];
-        loop {
-            let Some(b) = self.peek() else {
-                return Err(self.err("unterminated string"));
-            };
-            self.i += 1;
-            match b {
-                b'"' => return Ok(String::from_utf8(out).unwrap()),
-                b'\\' => {
-                    let e = self.peek().ok_or_else(|| self.err("unterminated string"))?;
-                    self.i += 1;
-                    let c = match e {
-                        b'"' => '"',
-                        b'\\' => '\\',
-                        b'/' => '/',
-                        b'b' => '\u{8}',
-                        b'f' => '\u{c}',
-                        b'n' => '\n',
-                        b'r' => '\r',
-                        b't' => '\t',
-                        b'u' => {
-                            let hex = self.s.get(self.i..self.i + 4).and_then(|h| std::str::from_utf8(h).ok());
-                            let code = hex.and_then(|h| u32::from_str_radix(h, 16).ok());
-                            self.i += 4;
-                            code.and_then(char::from_u32).ok_or_else(|| self.err("invalid \\u escape"))?
-                        }
-                        _ => return Err(self.err("invalid escape")),
-                    };
-                    let mut buf = [0; 4];
-                    out.extend(c.encode_utf8(&mut buf).bytes());
-                }
-                0..0x20 => return Err(self.err("control character in string")),
-                _ => out.push(b),
-            }
-        }
-    }
-}
-
-// ----- Field access with paths -----
-
-#[derive(Default)]
-struct Errors(Vec<Diagnostic>);
-
-impl Errors {
-    fn at(&mut self, file: &str, field: &str, message: impl Into<String>) {
-        let path = if field.is_empty() { file.to_string() } else { format!("{file}: {field}") };
-        self.0.push(Diagnostic { path, message: message.into() });
-    }
-}
-
-fn join(path: &str, key: &str) -> String {
-    if path.is_empty() { key.into() } else { format!("{path}.{key}") }
-}
-
-/// IDs name files and are joined with `.` and `/` in references, so they
-/// use neither.
-pub fn valid_id(s: &str) -> bool {
-    let b = s.as_bytes();
-    (1..=32).contains(&b.len())
-        && b[0].is_ascii_lowercase()
-        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_' || *c == b'-')
-}
-
-/// One JSON object being read. Every field must be asked for by name;
-/// `finish` reports the rest as unknown.
-struct Obj<'a> {
-    file: &'a str,
-    path: String,
-    fields: &'a [(String, Json)],
-    known: Vec<&'static str>,
-}
-
-impl<'a> Obj<'a> {
-    fn new(file: &'a str, path: String, v: &'a Json, e: &mut Errors) -> Option<Self> {
-        match v {
-            Json::Object(fields) => Some(Obj { file, path, fields, known: vec![] }),
-            _ => {
-                e.at(file, &path, format!("expected an object, found {}", v.kind()));
-                None
-            }
-        }
-    }
-
-    fn field(&self, key: &str) -> String {
-        join(&self.path, key)
-    }
-
-    fn get(&mut self, key: &'static str) -> Option<&'a Json> {
-        self.known.push(key);
-        self.fields.iter().find(|(k, _)| k == key).map(|(_, v)| v)
-    }
-
-    fn need(&mut self, key: &'static str, e: &mut Errors) -> Option<&'a Json> {
-        let v = self.get(key);
-        if v.is_none() {
-            e.at(self.file, &self.field(key), "missing field");
-        }
-        v
-    }
-
-    fn finish(self, e: &mut Errors) {
-        for (k, _) in self.fields {
-            if !self.known.contains(&k.as_str()) {
-                e.at(self.file, &join(&self.path, k), "unknown field");
-            }
-        }
-    }
-
-    fn int(&mut self, key: &'static str, range: (i32, i32), e: &mut Errors) -> Option<i32> {
-        let v = self.need(key, e)?;
-        int_of(v, range, self.file, &self.field(key), e)
-    }
-
-    /// Absent gives the default; present but invalid gives None.
-    fn int_or(&mut self, key: &'static str, range: (i32, i32), default: i32, e: &mut Errors) -> Option<i32> {
-        match self.get(key) {
-            None => Some(default),
-            Some(v) => int_of(v, range, self.file, &self.field(key), e),
-        }
-    }
-
-    fn flag(&mut self, key: &'static str, e: &mut Errors) -> Option<bool> {
-        match self.get(key) {
-            None => Some(false),
-            Some(Json::Bool(b)) => Some(*b),
-            Some(v) => {
-                e.at(self.file, &self.field(key), format!("expected true or false, found {}", v.kind()));
-                None
-            }
-        }
-    }
-
-    fn string(&mut self, key: &'static str, e: &mut Errors) -> Option<String> {
-        let v = self.need(key, e)?;
-        str_of(v, self.file, &self.field(key), e)
-    }
-
-    fn id(&mut self, key: &'static str, e: &mut Errors) -> Option<String> {
-        let s = self.string(key, e)?;
-        if !valid_id(&s) {
-            e.at(self.file, &self.field(key), format!("`{s}` is not an ID: 1–32 lowercase letters, digits, `_` or `-`, starting with a letter"));
-            return None;
-        }
-        Some(s)
-    }
-
-    /// An optional ID: absent gives Some(None), invalid gives None.
-    fn id_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
-        if self.fields.iter().any(|(k, _)| k == key) { self.id(key, e).map(Some) } else { Some(None) }
-    }
-
-    /// As `id_opt`, for any string.
-    fn string_opt(&mut self, key: &'static str, e: &mut Errors) -> Option<Option<String>> {
-        if self.fields.iter().any(|(k, _)| k == key) { self.string(key, e).map(Some) } else { Some(None) }
-    }
-
+impl MapFields for Obj<'_> {
     fn seed_opt(&mut self, e: &mut Errors) -> Option<Option<u16>> {
         match self.get("seed") {
             None => Some(None),
@@ -424,58 +90,6 @@ impl<'a> Obj<'a> {
         match self.get(key) {
             None => Some(None),
             Some(v) => triple_of(v, self.file, &self.field(key), e).map(Some),
-        }
-    }
-
-    fn ids(&mut self, key: &'static str, required: bool, e: &mut Errors) -> Option<Vec<String>> {
-        const EMPTY: &Json = &Json::Array(vec![]);
-        let v = if required { self.need(key, e)? } else { self.get(key).unwrap_or(EMPTY) };
-        let path = self.field(key);
-        let Json::Array(items) = v else {
-            e.at(self.file, &path, format!("expected an array of IDs, found {}", v.kind()));
-            return None;
-        };
-        let mut out: Vec<String> = vec![];
-        let mut ok = true;
-        for (i, item) in items.iter().enumerate() {
-            let at = format!("{path}[{i}]");
-            match str_of(item, self.file, &at, e) {
-                Some(s) if !valid_id(&s) => {
-                    e.at(self.file, &at, format!("`{s}` is not an ID"));
-                    ok = false;
-                }
-                Some(s) if out.contains(&s) => {
-                    e.at(self.file, &at, format!("duplicate ID `{s}`"));
-                    ok = false;
-                }
-                Some(s) => out.push(s),
-                None => ok = false,
-            }
-        }
-        ok.then_some(out)
-    }
-}
-
-fn int_of(v: &Json, (lo, hi): (i32, i32), file: &str, path: &str, e: &mut Errors) -> Option<i32> {
-    match v {
-        Json::Int(n) if (lo as i64..=hi as i64).contains(n) => Some(*n as i32),
-        Json::Int(n) => {
-            e.at(file, path, format!("{n} is outside {lo}..={hi}"));
-            None
-        }
-        _ => {
-            e.at(file, path, format!("expected an integer, found {}", v.kind()));
-            None
-        }
-    }
-}
-
-fn str_of(v: &Json, file: &str, path: &str, e: &mut Errors) -> Option<String> {
-    match v {
-        Json::Str(s) => Some(s.clone()),
-        _ => {
-            e.at(file, path, format!("expected a string, found {}", v.kind()));
-            None
         }
     }
 }
@@ -791,7 +405,7 @@ pub struct MapSource {
     pub seeds: Vec<Option<u16>>,
     /// The seed of the island outside its exit, if it has one (#157).
     pub island: Option<u16>,
-    /// The theme of every enclosed room and corridor that names none, itself
+    /// The theme of every enclosed room and connector that names none, itself
     /// or through its template.
     pub theme: Option<String>,
     /// Theme named by each room instance, and by each connection.
@@ -921,29 +535,6 @@ fn read(dir: &Path, label: &str, rel: &str, e: &mut Errors) -> Option<(String, J
             None
         }
     }
-}
-
-/// Read the common header. A document of another version is not read further.
-fn header<'a>(file: &'a str, v: &'a Json, id: Option<&str>, e: &mut Errors) -> Option<Obj<'a>> {
-    let mut o = Obj::new(file, String::new(), v, e)?;
-    match o.need("version", e)? {
-        Json::Int(VERSION) => {}
-        Json::Int(n) => {
-            e.at(file, "version", format!("unsupported version {n}; this build reads version {VERSION}"));
-            return None;
-        }
-        other => {
-            e.at(file, "version", format!("expected an integer, found {}", other.kind()));
-            return None;
-        }
-    }
-    if let Some(stem) = id {
-        let found = o.id("id", e)?;
-        if found != stem {
-            e.at(file, "id", format!("`{found}` does not match the file name `{stem}`"));
-        }
-    }
-    Some(o)
 }
 
 /// Milliseconds as ticks of the game's clock.
@@ -1079,16 +670,6 @@ fn lengths<const N: usize>(v: &Json, names: &str, file: &str, path: &str, e: &mu
         *to = halves as i32;
     }
     Some(out)
-}
-
-/// The place of `name` in a list of names.
-fn one_of<'a>(o: &mut Obj, key: &'static str, what: &str, names: impl Iterator<Item = &'a str>, e: &mut Errors) -> Option<usize> {
-    let (name, names) = (o.string(key, e)?, names.collect::<Vec<_>>());
-    let found = names.iter().position(|n| *n == name);
-    if found.is_none() {
-        e.at(o.file, &o.field(key), format!("unknown {what} `{name}`: {}", names.join(", ")));
-    }
-    found
 }
 
 /// One of an enemy's `shapes`: its part, its row and its vertices. A mesh that it
@@ -2245,25 +1826,15 @@ fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
     out
 }
 
-fn array<'a>(file: &str, path: &str, v: &'a Json, e: &mut Errors) -> &'a [Json] {
-    match v {
-        Json::Array(items) => items,
-        _ => {
-            e.at(file, path, format!("expected an array, found {}", v.kind()));
-            &[]
-        }
-    }
-}
-
-/// An operator and the theme of a corridor.
+/// An operator and the theme of a corridor, stairs or a ramp.
 fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Option<String>)> {
     let mut o = Obj::new(file, path.into(), v, e)?;
     let name = o.string("op", e)?;
-    let theme = if name == "corridor" {
+    let theme = if matches!(name.as_str(), "corridor" | "stairs" | "ramp") {
         o.id_opt("theme", e)?
     } else {
         if o.get("theme").is_some() {
-            e.at(file, &o.field("theme"), "themes apply to rooms and corridors");
+            e.at(file, &o.field("theme"), "themes apply to rooms, corridors, stairs and ramps");
         }
         None
     };
@@ -2765,7 +2336,8 @@ struct Miss {
 }
 
 /// A host's local frame: floor centre, quarter turn, local [X, Y, Z]
-/// extents, and the spaces its details must leave free.
+/// extents, and the spaces its details must leave free. On stairs and ramps
+/// Z starts at the lower end's floor.
 struct Frame {
     name: String,
     origin: [i32; 3],
@@ -2778,7 +2350,10 @@ struct Frame {
     band: [bool; 2],
     shell: Option<Shell>,
     keep: Vec<Keep>,
+    /// Between two rooms: no end walls, and its ends stay clear.
     corridor: bool,
+    /// How far the floor climbs along +Y, over the whole length.
+    climb: i32,
 }
 
 impl Frame {
@@ -2801,6 +2376,68 @@ impl Frame {
     fn inner(&self, [a, b]: [i32; 2]) -> (i32, i32) {
         let x = a.min(b).max(-a.max(b)).max(0);
         (x, graph::clear_height(self.shell, self.size, x))
+    }
+
+    /// `climb` times how far local `y` lies from the lower end, so that the
+    /// floor's height there is this over the length.
+    fn risen(&self, y: i32) -> i32 {
+        let along = y + self.size[1] / 2;
+        self.climb.abs() * if self.climb < 0 { self.size[1] - along } else { along }
+    }
+
+    /// The floor's height at local `y`, to the nearest centimetre.
+    fn floor(&self, y: i32) -> i32 {
+        (self.risen(y) + self.size[1] / 2).div_euclid(self.size[1])
+    }
+
+    /// The lowest floor from local `y[0]` to `y[1]`, rounded down, and the
+    /// highest, rounded up.
+    fn floors(&self, y: [i32; 2]) -> [i32; 2] {
+        let [a, b] = y.map(|y| self.risen(y));
+        [a.min(b).div_euclid(self.size[1]), -(-a.max(b)).div_euclid(self.size[1])]
+    }
+
+    /// The local Y extent of a world box.
+    fn stretch(&self, b: &[i32; 6]) -> [i32; 2] {
+        let y = |x, y| graph::rotate([x - self.origin[0], y - self.origin[1]], (4 - self.turn) % 4)[1];
+        let (p, q) = (y(b[0], b[1]), y(b[3], b[4]));
+        [p.min(q), p.max(q)]
+    }
+
+    /// Whether two boxes overlap, each with whether it climbs with the floor.
+    /// Such a box is as high as its strip only at its ends.
+    fn clash(&self, (a, a_climbs): (&[i32; 6], bool), (b, b_climbs): (&[i32; 6], bool)) -> bool {
+        if !overlaps(a, b) || !(a_climbs || b_climbs) {
+            return overlaps(a, b);
+        }
+        let (p, q) = (self.stretch(a), self.stretch(b));
+        // Two strips climb alike, so one point tells.
+        let from = p[0].max(q[0]);
+        let to = if a_climbs && b_climbs { from } else { p[1].min(q[1]) };
+        let z = |b: &[i32; 6], climbs: bool, y: [i32; 2]| {
+            if !climbs {
+                return [b[2], b[5]];
+            }
+            let ends = |y: [i32; 2]| y.map(|y| self.floor(y));
+            let ([a0, a1], [b0, b1]) = (ends([from, to]), ends(y));
+            [b[2] + a0.min(a1) - b0.min(b1), b[5] + a0.max(a1) - b0.max(b1)]
+        };
+        let (s, t) = (z(a, a_climbs, p), z(b, b_climbs, q));
+        s[0] < t[1] && t[0] < s[1]
+    }
+
+    /// The record of a strip over the local box `b`, whose Z is above the
+    /// floor. It is flat, at the face that looks into the host.
+    fn strip(&self, b: &[i32; 6], mat: i8) -> Part {
+        let x = if b[0] + b[3] < 0 { b[3] } else { b[0] };
+        let (low, high) = if self.climb < 0 { (b[4], b[1]) } else { (b[1], b[4]) };
+        let (from, to) = (self.floor(low), self.floor(high));
+        Part {
+            // Its X points up the slope.
+            turn: (self.turn + if self.climb < 0 { 3 } else { 1 }) % 4,
+            arg: [b[2], b[5] - b[2], 0, 0].map(|v| v as i16),
+            ..Part::new(RAIL, self.world([x, low, from]), [b[4] - b[1], 0, to - from], [mat, -1, -1], 0)
+        }
     }
 
     /// World bounds in a surface's frame.
@@ -2915,6 +2552,10 @@ struct Placed<'a> {
     boxes: Vec<[i32; 6]>,
     /// Further copies of repeated boxes.
     copies: Vec<[i32; 6]>,
+    /// Which of `boxes`, then of `copies`, climb with the floor, and the
+    /// records that draw those.
+    climbs: Vec<bool>,
+    strips: Vec<Part>,
     emitter: Option<[i32; 3]>,
     solid: bool,
     /// Its own Y runs along world X.
@@ -3202,7 +2843,7 @@ impl Catalog {
         for (c, edge) in src.map.connections.iter().enumerate() {
             let chosen = match &src.connection_themes[c] {
                 Some(t) => Some((t.clone(), format!("{}[2].theme", src.connections_at[c]))),
-                None => default.clone().filter(|_| matches!(edge.op, Op::Corridor { .. })),
+                None => default.clone().filter(|_| matches!(edge.op, Op::Corridor { .. } | Op::Stairs { .. } | Op::Ramp { .. })),
             };
             if let Some((t, at)) = chosen {
                 let seed = room_seed(src.seed, &format!("{}>{}", edge.from, edge.to));
@@ -3261,9 +2902,10 @@ impl Catalog {
                     }
                     lights.len() - 1
                 });
-                for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate() {
+                let lamp = |k: usize| if k == 0 && light.is_some() { LIGHT } else { 0 };
+                for (k, (b, fb)) in p.boxes.iter().zip(&p.fixture.boxes).enumerate().filter(|(k, _)| !p.climbs[*k]) {
                     let solid = fb.solid.unwrap_or(p.solid);
-                    let mut flags = if fb.tile { 0 } else { FIT } | if solid { SOLID } else { 0 } | if k == 0 && light.is_some() { LIGHT } else { 0 };
+                    let mut flags = if fb.tile { 0 } else { FIT } | if solid { SOLID } else { 0 } | lamp(k);
                     // Only the baked room has a contact map.
                     if fb.rest && baked == Some(h) {
                         flags |= REST;
@@ -3279,6 +2921,8 @@ impl Catalog {
                     part.arg = [fb.copies, x, y, fb.step[2]].map(|v| v as i16);
                     details.push(part);
                 }
+                // The first strip is the first box, if that climbs.
+                details.extend(p.strips.iter().enumerate().map(|(k, s)| Part { flags: if p.climbs[0] { lamp(k) } else { 0 }, ..*s }));
                 placements.push(Placement {
                     host: h,
                     fixture: p.fixture.id.clone(),
@@ -3367,8 +3011,9 @@ impl Catalog {
     }
 
     /// The frame of host `h`: a room's floor centre and turn, or for a
-    /// corridor the midpoint of its floor with local +Y along the written
-    /// direction, local X across its width and Z up to its clearance.
+    /// corridor, stairs or a ramp the middle of its lowest floor with local +Y
+    /// along the written direction, local X across its width and Z up to its
+    /// ceiling.
     fn frame(&self, graph: &Graph, objects: &[Object], h: usize) -> Frame {
         let rooms = graph.rooms.len();
         let mut keep = vec![];
@@ -3386,20 +3031,26 @@ impl Catalog {
                 keep.push(Keep { space: o.space(), why: format!("overlaps object `{}`", o.id), doorway: false });
             }
             let size = if r.turn % 2 == 1 { [r.size[1], r.size[0], r.size[2]] } else { r.size };
-            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, outer: r.outer(), band: [true, true], shell: r.shell, keep, corridor: false }
+            Frame { name: format!("room `{}`", r.id), origin: r.origin, turn: r.turn, size, volume: v, outer: r.outer(), band: [true, true], shell: r.shell, keep, corridor: false, climb: 0 }
         } else {
             let c = &graph.connectors[h - rooms];
             let v = c.volume();
             let turn = (0..4).find(|&t| graph::rotate([0, 1], t) == c.dir).unwrap();
-            let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, c.start[2]];
-            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, c.clearance], volume: v, outer: v, band: [true, false], shell: None, keep: vec![], corridor: true };
+            let origin = [c.start[0] + c.dir[0] * c.run / 2, c.start[1] + c.dir[1] * c.run / 2, v[2]];
+            let height = v[5] - v[2];
+            let frame = Frame { name: String::new(), origin, turn, size: [c.width, c.run, height], volume: v, outer: v, band: [true, false], shell: None, keep: vec![], corridor: true, climb: c.rise };
+            let (what, whose) = match c.kind {
+                Kind::Stairs => ("stairs", "stairs'"),
+                Kind::Ramp => ("ramp", "ramp's"),
+                _ => ("corridor", "corridor's"),
+            };
             for end in [-1, 1] {
                 let a = frame.world([-c.width / 2, end * c.run / 2, 0]);
-                let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), c.clearance]);
-                keep.push(Keep { space: bounds(a, b), why: "blocks the corridor's end".to_string(), doorway: false });
+                let b = frame.world([c.width / 2, end * (c.run / 2 - KEEP), height]);
+                keep.push(Keep { space: bounds(a, b), why: format!("blocks the {whose} end"), doorway: false });
             }
             let (from, to) = (&graph.openings[c.from], &graph.openings[c.to]);
-            let name = format!("corridor `{}.{}` → `{}.{}`", graph.rooms[from.room].id, from.name, graph.rooms[to.room].id, to.name);
+            let name = format!("{what} `{}.{}` → `{}.{}`", graph.rooms[from.room].id, from.name, graph.rooms[to.room].id, to.name);
             Frame { name, keep, ..frame }
         }
     }
@@ -3427,10 +3078,29 @@ impl Catalog {
     }
 
     /// Place a fixture at `p` in the host's frame, checking it against the
-    /// host and what is already there.
-    fn place<'a>(&self, f: &Frame, node: &'a Node, fx: &'a Fixture, solved: &[Solved], p: [i32; 3], turn: u8, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
+    /// host and what is already there. `anchor` is what `p` was measured from
+    /// in Z: −1 the floor, 0 the middle or 1 the ceiling. Where the floor
+    /// climbs, the fixture stands on the lowest floor under its width, and its
+    /// boxes that a `fill` stretched along a wall climb with the floor.
+    #[allow(clippy::too_many_arguments)]
+    fn place<'a>(&self, f: &Frame, node: &'a Node, fx: &'a Fixture, solved: &[Solved], p: [i32; 3], anchor: i32, turn: u8, out: &mut Vec<Placed<'a>>) -> Result<(), Miss> {
         let Item::Place { solid, embed, .. } = &node.item else { unreachable!() };
+        let climbs: Vec<bool> = fx.boxes.iter().map(|b| f.climb != 0 && anchor < 1 && matches!(b.size[1], Extent::Span(_))).collect();
+        let steps: Vec<[i32; 3]> = fx.boxes.iter().map(|b| {
+            let [x, y] = graph::rotate([b.step[0], b.step[1]], turn);
+            [x, y, b.step[2]]
+        }).collect();
+        let copy = |b: &[i32; 6], k: usize, i: i32| [0, 1, 2, 3, 4, 5].map(|j| b[j] + i * steps[k][j % 3]);
         let mut local: Vec<[i32; 6]> = solved.iter().map(|b| b.bounds(turn, p)).collect();
+        // The lowest floor under what stays level.
+        let ends = (0..local.len()).filter(|&k| !climbs[k]).flat_map(|k| [0, fx.boxes[k].copies].map(|i| copy(&local[k], k, i)));
+        let under = ends.map(|b| [b[1], b[4]]).reduce(|a, b| [a[0].min(b[0]), a[1].max(b[1])]).unwrap_or([p[1]; 2]);
+        let low = f.floors(under)[0];
+        let up = low * (1 - anchor) / 2;
+        let p = [p[0], p[1], p[2] + up];
+        for (b, _) in local.iter_mut().zip(&climbs).filter(|(_, climbs)| !**climbs) {
+            (b[2], b[5]) = (b[2] + up, b[5] + up);
+        }
         let emitter = fx.light.map(|l| {
             let [x, y] = graph::rotate([l.at[0], l.at[1]], turn);
             [p[0] + x, p[1] + y, p[2] + l.at[2]]
@@ -3442,55 +3112,70 @@ impl Catalog {
         }
         // Under a vault a box may run into the arch on its far side, but its
         // inner face, the nearest to the centre line, must end below it. A
-        // span in Z ends there.
+        // span in Z ends there, and starts at the floor.
         for (i, b) in local.iter_mut().enumerate() {
             let (x, clear) = f.inner([b[0], b[3]]);
             if matches!(fx.boxes[i].size[2], Extent::Span(_)) {
-                b[5] -= f.size[2] - clear;
+                let floor = if climbs[i] { f.floors([b[1], b[4]])[1] } else { low };
+                b[5] -= f.size[2] - clear + floor;
                 if b[5] <= b[2] {
-                    return miss(format!("has no Z span left for {}: the arch is {clear} cm high there", fx.field(i)), false);
+                    let why = if f.climb != 0 { format!("the ceiling is {} cm above the floor there", clear - floor) } else { format!("the arch is {clear} cm high there") };
+                    return miss(format!("has no Z span left for {}: {why}", fx.field(i)), false);
                 }
             }
             if !embed && b[5] > clear && b[5] <= f.size[2] {
                 return miss(format!("passes the arch: it reaches {} cm where the arch is {clear} cm high, {x} cm from the centre line", b[5]), false);
             }
         }
-        let boxes: Vec<[i32; 6]> = local.iter().map(|b| bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]))).collect();
+        // Each box, then the further copies of each, as [box, copy].
+        let all = (0..local.len()).map(|k| (k, 0)).chain((0..local.len()).flat_map(|k| (1..=fx.boxes[k].copies).map(move |i| (k, i))));
         let turned = (turn + f.turn) % 4;
-        let mut copies = vec![];
-        for (b, fb) in boxes.iter().zip(&fx.boxes) {
-            let [x, y] = graph::rotate([fb.step[0], fb.step[1]], turned);
-            let step = [x, y, fb.step[2]];
-            copies.extend((1..=fb.copies).map(|i| [0, 1, 2, 3, 4, 5].map(|k| b[k] + i * step[k % 3])));
-        }
-        let solids = fx.boxes.iter().map(|b| b.solid.unwrap_or(solid)).chain(fx.boxes.iter().flat_map(|b| (0..b.copies).map(move |_| b.solid.unwrap_or(solid))));
         let (v, outer) = (&f.volume, &f.outer);
-        for (b, solid) in boxes.iter().chain(&copies).zip(solids) {
-            if (0..3).any(|k| b[k] < outer[k] || b[k + 3] > outer[k + 3]) {
+        let (mut boxes, mut all_climb, mut strips) = (vec![], vec![], vec![]);
+        for (k, i) in all {
+            let (mut b, solid) = (copy(&local[k], k, i), fx.boxes[k].solid.unwrap_or(solid));
+            // Details end above the floor: what climbs by its own height, and
+            // the rest above the floor the fixture stands on.
+            let sunk = b[2] < if climbs[k] { 0 } else { low };
+            if climbs[k] {
+                if solid {
+                    return miss(format!("is solid and climbs with the floor: {} is drawn as a flat strip, which blocks nothing", fx.field(k)), false);
+                }
+                strips.push(f.strip(&b, fx.boxes[k].mat[0]));
+                let ends = [b[1], b[4]].map(|y| f.floor(y));
+                (b[2], b[5]) = (b[2] + ends[0].min(ends[1]), b[5] + ends[0].max(ends[1]));
+            }
+            let head = f.floors([b[1], b[4]])[1] + HEADROOM;
+            let b = bounds(f.world([b[0], b[1], b[2]]), f.world([b[3], b[4], b[5]]));
+            if sunk || (0..3).any(|k| b[k] < outer[k] || b[k + 3] > outer[k + 3]) {
                 return miss("leaves the clear volume".into(), false);
             }
-            if let Some(k) = f.keep.iter().find(|k| overlaps(&k.space, b)) {
+            if let Some(k) = f.keep.iter().find(|k| overlaps(&k.space, &b)) {
                 return miss(k.why.clone(), true);
             }
             let near = |k: usize| b[k + 3] <= v[k] + BAND || b[k] >= v[k + 3] - BAND;
             // Local X and Y bands, turned into world axes.
             let axis = |local: usize| if f.turn % 2 == 1 { 1 - local } else { local };
             let banded = (0..2).any(|l| f.band[l] && near(axis(l)));
-            if solid && !banded && b[2] < v[2] + HEADROOM {
+            if solid && !banded && b[2] < v[2] + head {
                 return miss(format!("is solid in the walking space: keep it within {BAND} cm of a wall or {HEADROOM} cm above the floor"), false);
             }
-            if let Some(q) = out.iter().find(|q| !embed && q.boxes.iter().chain(&q.copies).any(|c| overlaps(c, b))) {
+            let hit = |q: &&Placed| q.boxes.iter().chain(&q.copies).zip(&q.climbs).any(|(c, &climb)| f.clash((c, climb), (&b, climbs[k])));
+            if let Some(q) = out.iter().find(|q| !embed && hit(q)) {
                 return miss(format!("overlaps `{}` from {}", q.fixture.id, q.node.path), true);
             }
+            boxes.push(b);
+            all_climb.push(climbs[k]);
         }
-        let under = emitter.is_none_or(|at| at[2] <= f.inner([at[0]; 2]).1);
+        let inside = emitter.is_none_or(|at| at[2] <= f.inner([at[0]; 2]).1 && at[2] >= f.floors([at[1]; 2])[0]);
         let emitter = emitter.map(|at| f.world(at));
         if let Some(at) = emitter {
-            if !under || (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
+            if !inside || (0..3).any(|k| at[k] < v[k] || at[k] > v[k + 3]) {
                 return miss("emits light outside the clear volume".into(), false);
             }
         }
-        out.push(Placed { fixture: fx, node, boxes, copies, emitter, solid, across: turned % 2 == 1, turn: turned, along: None });
+        let copies = boxes.split_off(local.len());
+        out.push(Placed { fixture: fx, node, boxes, copies, climbs: all_climb, strips, emitter, solid, across: turned % 2 == 1, turn: turned, along: None });
         Ok(())
     }
 
@@ -3505,7 +3190,7 @@ impl Catalog {
                     let half = if k == 2 { (anchor[2] + 1) * f.size[2] / 2 } else { anchor[k] * f.size[k] / 2 };
                     half + at[k] + off[k]
                 });
-                self.place(f, node, fx, &Self::solve(node, fx, [None, None, Some(f.size[2])])?, p, *turn, out)
+                self.place(f, node, fx, &Self::solve(node, fx, [None, None, Some(f.size[2])])?, p, anchor[2], *turn, out)
             }
             Item::Repeat { count, offset, item } => {
                 for k in 0..*count {
@@ -3574,6 +3259,11 @@ impl Catalog {
             if !earlier.iter().any(matches) {
                 return fail(format!("no earlier fill places `{id}` along the {}", along.name()), false);
             }
+        }
+        // The ceiling is level, so pipes can run along it.
+        if f.climb != 0 && *along != Along::Ceiling && fx.boxes.iter().any(|b| b.round && matches!(b.size[1], Extent::Span(_))) {
+            left.push(format!("`{}` has pipes along the wall, and pipes do not climb with the floor", fx.id));
+            return Ok(());
         }
         for &i in surfaces {
             let s = f.surface(i);
@@ -3654,7 +3344,7 @@ impl Catalog {
                 }
             }
             for (solved, y) in copies {
-                match self.place(f, item, fx, &solved, at_y(y), (s.turn + turn) % 4, out) {
+                match self.place(f, item, fx, &solved, at_y(y), if i == 4 { 1 } else { -1 }, (s.turn + turn) % 4, out) {
                     Ok(()) => {
                         let [a, b] = reach(&sides(&solved));
                         out.last_mut().unwrap().along = Some((i, [y + a, y + b]));

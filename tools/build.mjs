@@ -23,7 +23,6 @@ import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
 import {compileWeapons, glassAxis} from './compile-weapons.mjs';
 import {finishConstants} from './weapon-finishes.mjs';
-import {picturesOf, readPlants} from './plant-rows.mjs';
 import {catalog, resolveModes} from '../src/weapon-catalog.js';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
@@ -76,7 +75,7 @@ for (const [file, data] of Object.entries(weaponFiles)) {
     throw new Error('Stale weapon output ' + file);
 }
 const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
-const plantKinds = readPlants(JSON.parse(readFileSync(at('assets/plants/plants.json'), 'utf8'))), pictures = picturesOf(plantKinds);
+const {plants: plantKinds, pictures} = JSON.parse(readFileSync(out_dir + '/plants.json', 'utf8'));
 const depth = -Number(readFileSync(out_dir + '/end')) / 100;
 const rooms = readFileSync(out_dir + '/rooms.rs', 'utf8');
 const terminalStart = /const TERMINAL_START: f32 = (-?[\d.]+);/.exec(rooms)[1];

@@ -10,7 +10,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {readLayout} from './layout.mjs';
 import {png} from './picture.mjs';
 import {EXIT, drive, sealIn} from './drive.mjs';
-import {readPlants} from './plant-rows.mjs';
+import {readPlants} from './recipes.mjs';
 
 const L = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
 Object.assign(globalThis, L); // for drive.mjs
@@ -27,7 +27,7 @@ export function grow(module, seed) {
     cover: new Uint8Array(e.memory.buffer, e.ptr(L.PTR_ISLAND_COVER), SIDE * SIDE * 2).slice()};
 }
 
-const KINDS = [...readPlants(JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url), 'utf8'))), {id: 'rock', layer: 'rock', height: 1}];
+const KINDS = [...readPlants(JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url), 'utf8'))).plants, {id: 'rock', layer: 'rock', height: 1}];
 const kindOf = (n) => KINDS[Math.floor(n / L.PLANT_KIND)];
 
 export function facts({ground, plants, cover}) {

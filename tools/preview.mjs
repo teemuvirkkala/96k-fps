@@ -1,11 +1,10 @@
 // Recipes in, pictures and counts out: what tools/mcp.mjs offers Claude, for any
 // other command too. Reads assets/ and src/ on every call, writes only to target/
 // and never prints. See docs/wasm-preview.md.
-import {execFileSync} from 'node:child_process';
-import {createHash, randomUUID} from 'node:crypto';
-import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {cachedWasm, cargoError, rustFiles} from './cached-wasm.mjs';
 import {applyChanges} from './changes.mjs';
 import {compileRows, shippedMaterial} from './compile-materials.mjs';
 import {budget, compileMaps, section} from './maps.mjs';
@@ -13,46 +12,18 @@ import {LAYERS} from './operators.mjs';
 import {STATES, enemyPicture, mapPicture, meshRecipePicture, materialPicture, weaponPicture, weaponSheet} from './picture.mjs';
 import {readLayout} from './layout.mjs';
 import {grown, plantSheet} from './plant-picture.mjs';
-import {plantWords, readPlants} from './plant-rows.mjs';
 import {createPreviewWasm} from './preview-wasm.mjs';
+import {readPlants} from './recipes.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '../..');
-
-// The useful part of a failed Cargo run: the map compiler's own lines, else what
-// the build script printed, else the Rust errors.
-export function cargoError({code, stderr, message}) {
-  if (code === 'ENOENT') return new Error('cargo was not found: install rustup, see docs/development.md');
-  const text = String(stderr || message).replace(/^ *note: run with `RUST_BACKTRACE[^]*/m, '');
-  const found = /^ *(?:map|music) sources:\n([^]*)/m.exec(text) ?? /^ *--- stderr\n([^]*)/m.exec(text);
-  return new Error((found?.[1] ?? text).replace(/^ {2}/gm, '').trim().slice(0, 8000));
-}
 
 // The preview Wasm for the Rust sources as they are now. Its recipes come from
 // the caller, so an edited one needs no build. Only the catalog counts, since it
 // sets how many weapons Rust has room for, and the music, which is compiled in.
 export function previewWasm() {
-  const sources = readdirSync(join(root, 'src'), {recursive: true}).filter(file => file.endsWith('.rs')).sort().map(file => 'src/' + file);
   const music = readdirSync(join(root, 'assets/music')).filter(file => file.endsWith('.json')).sort().map(file => 'assets/music/' + file);
-  const hash = createHash('sha256');
-  for (const file of ['Cargo.toml', 'Cargo.lock', '.cargo/config.toml', 'rust-toolchain.toml', 'build.rs', 'rooms.rs',
-    'assets/weapons/catalog.json', ...music, ...sources]) hash.update(file + '\0').update(readFileSync(join(root, file))).update('\0');
-  const dir = join(root, 'target/preview'), file = join(dir, hash.digest('hex').slice(0, 32) + '.wasm');
-  if (existsSync(file)) return readFileSync(file);
-  const target = join(root, 'target/preview-api');
-  try {
-    execFileSync('cargo', ['build', '--locked', '--release', '--quiet', '--features', 'preview-api', '--target-dir', target],
-      {cwd: root, stdio: ['ignore', 'ignore', 'pipe'], maxBuffer: 1 << 26});
-  } catch (error) {
-    throw new Error('The preview Wasm does not build:\n' + cargoError(error).message);
-  }
-  const wasm = readFileSync(join(target, 'wasm32-unknown-unknown/release/game.wasm'));
-  // Another preview may read or build at the same time, so rename it into place.
-  mkdirSync(dir, {recursive: true});
-  for (const old of readdirSync(dir)) if (old.endsWith('.wasm') && join(dir, old) !== file) rmSync(join(dir, old), {force: true});
-  const draft = `${file}.${randomUUID()}`;
-  writeFileSync(draft, wasm);
-  renameSync(draft, file);
-  return wasm;
+  return cachedWasm({name: 'game', what: 'The preview Wasm', target: 'target/preview-api', options: ['--features', 'preview-api'],
+    inputs: ['build.rs', 'rooms.rs', 'assets/weapons/catalog.json', ...music, ...rustFiles('src'), ...rustFiles('recipes/src')]});
 }
 
 const load = () => createPreviewWasm(new WebAssembly.Instance(new WebAssembly.Module(previewWasm())));
@@ -261,8 +232,8 @@ export async function previewPlant({plant, plants, view, views, heights, wind = 
   const read = () => readDocument('plants/plants'), layout = readLayout(readFileSync(join(root, 'src/layout.rs'), 'utf8'));
   const module = new WebAssembly.Module(previewWasm()), {MODEL_CORNERS, MODEL_INDICES} = layout;
   const grow = document => {
-    const all = readPlants(document), models = all.map((one, i) => {
-      const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(one), i, layout);
+    const {plants: all} = readPlants(document), models = all.map((one, i) => {
+      const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(one.words, i, layout);
       if (!model) throw new Error(`${one.id}: its model is larger than the game has room for: ${MODEL_CORNERS} corners and ${MODEL_INDICES / 3 | 0} triangles for all plants. Take fewer limbs or cards`);
       return model;
     });

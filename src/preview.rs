@@ -343,7 +343,7 @@ pub extern "C" fn preview_mesh_output() -> *const f32 {
 pub extern "C" fn preview_mesh_stride() -> usize { VERTEX_STRIDE }
 
 /// Grow the model of one plant from the staged floats, in the order of `FIELDS` in
-/// tools/plant-rows.mjs, as the plant in place `seed` of assets/plants. It is where
+/// recipes/src/plants.rs, as the plant in place `seed` of assets/plants. It is where
 /// PTR_MODELS, PTR_MODEL_INDICES and the first row of PTR_MODEL_TABLE say, and
 /// `island_count` has its size. Returns 0 or a negative status. One that needs more
 /// room than all plants have together stops the module.

@@ -15,7 +15,7 @@ const paragraphs = reply => Object.fromEntries(reply.split('\n\n').map(text => [
 test('the tool builds both sides, names every change and leaves the clone as it is', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'compare-')), tests = ['attachments', 'build', 'weapon-recipe-c'].map(name => `test/${name}.test.mjs`);
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml', 'package.json', 'package-lock.json',
+  for (const path of ['.mcp.json', '.gitignore', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml', 'package.json', 'package-lock.json',
     'src', 'tools', 'assets', 'bench/frame', 'bench/weapon-mesh', ...tests]) cpSync(path, join(cwd, path), {recursive: true});
   symlinkSync(resolve('node_modules'), join(cwd, 'node_modules'));
   // As if npm test ran in a git hook, whose variables must not reach the clone.
@@ -112,7 +112,7 @@ test('the tool builds both sides, names every change and leaves the clone as it 
   assert.match(texts.weapons, /^weapons: changed since \w+\nlongrail: [\d,]+ → [\d,]+ \(-\d+\) vertices, triangles /);
   assert.match(texts.weapons, /^rows: 1 changed\n {2}changed \/longrail\/\w+\/\d+ {2}\/parameters\/rings 3 → 2 {2}\(longrail\)$/m);
   assert.match(texts.weapons, /^ {2}test\/attachments\.test\.mjs, mesh of longrail: \w+ → \w+, not there yet$/m);
-  for (const file of ['cues.rs', 'materials.bin', 'plants.rs']) assert.ok(texts.compiled.includes(`\n  ${file}: `), texts.compiled);
+  for (const file of ['cues.rs', 'materials.bin', 'plants.bin']) assert.ok(texts.compiled.includes(`\n  ${file}: `), texts.compiled);
   assert.match(texts.page, /^page: [\d,]+ (→|bytes as in)/);
   assert.match(changed, /^\| index\.html \| [\d,]+ \| [\d,]+ \| \S+ \| \S+ \|$/m);
   assert.match(changed, /^not compared: the enemy strider, which the page's level does not place\nCode and shaders are not compared, only the bytes of the page\.$/m);

@@ -80,28 +80,6 @@ fn rejects(edits: &[(&str, &str, &str)], expected: &str) {
 }
 
 #[test]
-fn json_parser_keeps_order_and_rejects_ambiguity() {
-    let v = parse(r#" {"b": [1, -2, true, null], "a": {"s": "x\u0041\n"}} "#).unwrap();
-    let Json::Object(f) = &v else { panic!() };
-    assert_eq!(f[0].0, "b");
-    assert_eq!(f[0].1, Json::Array(vec![Json::Int(1), Json::Int(-2), Json::Bool(true), Json::Null]));
-    assert_eq!(f[1].1, Json::Object(vec![("s".into(), Json::Str("xA\n".into()))]));
-    for (text, message) in [
-        ("{\"a\":1,\n \"a\":2}", "line 2 column 2: duplicate field `a`"),
-        ("[1.]", "line 1 column 4: invalid number"),
-        ("[1e3]", "no exponents"),
-        ("[1.5e3]", "no exponents"),
-        ("[01]", "invalid number"),
-        ("[1,]", "unexpected character"),
-        ("{} {}", "unexpected characters after the document"),
-        ("\"abc", "unterminated string"),
-    ] {
-        let err = parse(text).unwrap_err();
-        assert!(err.contains(message), "{text}: {err}");
-    }
-}
-
-#[test]
 fn the_json_freight_map_is_the_worked_example() {
     let c = catalog();
     assert_eq!(c.default, "freight");
@@ -633,8 +611,8 @@ fn host(c: &Compiled, name: &str) -> usize {
 fn themes_place_details_and_lights_from_data() {
     let c = catalog();
     let ids = |v: Vec<&str>| v.join(" ");
-    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib");
-    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-junction echo-vault echo-lock echo-corridor service-bay core-room");
+    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip");
+    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay core-room");
     let depot = compiled("depot");
     let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
     assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -681,11 +659,11 @@ fn the_nearest_theme_wins() {
     let theme = |t: &str| format!("\"seed\":7, \"theme\":\"{t}\",");
     let of = |map: usize, edits: &[(&str, &str, &str)]| themes_of(&build(edits).unwrap_or_else(|e| panic!("{e:#?}"))[map]);
     let warm = "echo-cargo<echo-base";
-    // The map's theme takes the rooms and corridors that name none, also
-    // those of an assembly, and leaves the stairs and the ramp alone.
+    // The map's theme takes the rooms, corridors, stairs and ramps that name
+    // none, also those of an assembly.
     let mut expected = [
         ("fork", warm), ("cargo", "cargo"), ("join", warm), ("service/a", warm), ("service/b", warm),
-        ("fork.n>cargo.s", warm), ("cargo.n>join.s", warm), ("service/a.n>service/b.s", "maintenance"),
+        ("fork.n>cargo.s", warm), ("cargo.n>join.s", warm), ("fork.w>service/a.e", warm), ("service/b.e>join.w", warm), ("service/a.n>service/b.s", "maintenance"),
     ];
     let names = |e: &[(&str, &str)]| e.iter().map(|(h, t)| format!("{h}={t}")).collect::<Vec<_>>();
     let map = ("depot.json", "\"seed\":7,", theme("echo-cargo"));
@@ -699,7 +677,9 @@ fn the_nearest_theme_wins() {
     // Platforms have no walls or ceiling to dress.
     let gantry = ("gantry.json", "\"exit\":\"l\",", "\"exit\":\"l\", \"theme\":\"duct\",");
     let lamp = ("themes/duct.json", ",\n    {\"op\":\"prefab\",\"id\":\"pipe\",\"anchor\":[1,0,1],\"at\":[-30,0,-60]}", "");
-    assert_eq!(of(3, &[gantry, lamp]), names(&["r", "l", "a/start", "a/end", "b/start", "b/end", "r.w>l.e"].map(|h| (h, "duct"))));
+    assert_eq!(of(3, &[gantry, lamp]), names(&[
+        "r", "l", "a/start", "a/end", "b/start", "b/end", "r.w>l.e", "a/start.n>a/up.s", "a/down.n>a/end.s", "b/start.n>b/up.s", "b/down.n>b/end.s",
+    ].map(|h| (h, "duct"))));
     rejects(&[("depot.json", "\"seed\":7,", &theme("echo"))], "maps/depot.json: theme: unknown theme `echo`");
     rejects(&[("depot.json", "\"seed\":7,", "\"seed\":7, \"theme\":3,")], "maps/depot.json: theme: ");
 }
@@ -708,6 +688,7 @@ fn the_nearest_theme_wins() {
 fn the_terminal_is_dressed_throughout() {
     let c = compiled("level");
     let (cargo, service, junction) = ("echo-cargo<echo-base", "echo-service<echo-base", "echo-junction<echo-base");
+    let slope = "echo-slope<echo-service<echo-base";
     // The level's default theme stays out of the rooms that have their own.
     let themes = themes_of(&c);
     assert_eq!(themes[..2], ["start/corridor=echo-corridor", "start/service-bay=service-bay"]);
@@ -717,10 +698,13 @@ fn the_terminal_is_dressed_throughout() {
     assert_eq!([&themes[5..13], &themes[14..]].concat(), [
         ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
         ("a", service), ("node", service), ("store", service), ("b", service),
-        ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("a.n>node.s", service), ("node.n>b.s", service),
+        ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("fork.w>a.e", slope), ("a.n>node.s", service), ("node.n>b.s", service), ("b.e>join.w", slope),
     ].map(|(h, t)| format!("{}={t}", inside(h))));
     let count = |h: &str, f: &str| c.placements.iter().filter(|p| c.host_name(p.host) == inside(h) && p.fixture == f).count();
     assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
+    for h in ["fork.w>a.e", "b.e>join.w"] {
+        assert_eq!(["slope-strip", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count(h, f)), [1, 6, 2, 8, 0], "{h}");
+    }
     let colours = |h: &str| c.lights.iter().filter(|l| c.host_name(l.host as usize) == inside(h)).map(|l| l.colour).collect::<Vec<_>>();
     let (cyan, orange) = (lights::colour([9, 124, 126]), lights::colour([180, 31, 11]));
     assert_eq!(colours("cargo"), [cyan, orange]);
@@ -729,7 +713,7 @@ fn the_terminal_is_dressed_throughout() {
         assert_eq!(colours(h), [cyan, lights::colour([12, 72, 180]), orange, orange], "{h}");
     }
     assert_eq!(colours("vault"), [orange, cyan]);
-    assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s"].iter().all(|h| colours(h) == [lights::colour([8, 84, 150])]));
+    assert!(["a", "node", "store", "b", "a.n>node.s", "node.n>b.s", "fork.w>a.e", "b.e>join.w"].iter().all(|h| colours(h) == [lights::colour([8, 84, 150])]));
     // Only the ribs, against the walls, join the collision.
     assert!(c.placements.iter().filter(|p| c.host_name(p.host).starts_with("terminal")).all(|p| p.solid == (p.fixture == "rib")));
 }
@@ -851,7 +835,7 @@ fn turns_with_its_host(c: &Catalog, src: &MapSource) {
 }
 
 /// The theme of #219: rib and beam frames with strips between them.
-const FRAMES: &str = r#"[
+pub(crate) const FRAMES: &str = r#"[
         {"op":"fill","along":"sides","every":400,"skip":"blocked","item":{"op":"prefab","id":"rib"}},
         {"op":"fill","along":"ceiling","every":400,"skip":"blocked","item":{"op":"prefab","id":"beam","at":[0,0,-40]}},
         {"op":"fill","along":"walls","between":"rib","item":{"op":"prefab","id":"wall-strip","at":[0,0,112]}}
@@ -918,6 +902,26 @@ pub(crate) fn only(mut src: MapSource, room: &str) -> MapSource {
         *t = t.take().filter(|_| r.id == room);
     }
     src
+}
+
+/// The terminal with a theme of these items on its stairs and ramp alone.
+/// With `back` both are written from their other end.
+pub(crate) fn sloped(items: &str, back: bool) -> (Catalog, MapSource) {
+    let (c, src) = dressed(items);
+    let mut src = only(src, "");
+    for (t, edge) in src.connection_themes.iter_mut().zip(&mut src.map.connections) {
+        if !matches!(edge.op, Op::Stairs { .. } | Op::Ramp { .. }) {
+            continue;
+        }
+        *t = Some("test".into());
+        if back {
+            std::mem::swap(&mut edge.from, &mut edge.to);
+            if let Op::Ramp { rise, .. } = &mut edge.op {
+                *rise = -*rise;
+            }
+        }
+    }
+    (c, src)
 }
 
 /// The stretches of a wall that a fixture's copies take, in order and
@@ -1008,6 +1012,99 @@ fn filled_frames_line_up_and_leave_doorways_clear() {
     ] {
         assert!(listing.contains(line), "`{line}` not in {listing}");
     }
+}
+
+#[test]
+fn ribs_stand_and_strips_climb_on_stairs_and_ramps() {
+    for (back, turn) in (0..8).map(|i| (i > 3, i % 4)) {
+        let (c, mut src) = sloped(FRAMES, back);
+        src.map = graph::transformed(&src.map, turn, [700, -1300, 200]);
+        // Compiling also walks both slopes, both ways.
+        let m = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+        assert_eq!(m.themed.len(), 2);
+        for &(h, _, _) in &m.themed {
+            let name = format!("{} turn {turn}", m.host_name(h));
+            let k = &m.graph.connectors[h - m.graph.rooms.len()];
+            let (low, up) = if k.rise > 0 { (k.start, k.dir) } else { (k.end(), k.dir.map(|d| -d)) };
+            // From the middle of the slope's low end: up it, to the left, above.
+            let local = |p: [i32; 3]| {
+                let (x, y) = (p[0] - low[0], p[1] - low[1]);
+                [x * up[0] + y * up[1], y * up[0] - x * up[1], p[2] - low[2]]
+            };
+            let of = |f: &str| {
+                let boxes = m.placements.iter().filter(|p| p.host == h && p.fixture == f).flat_map(|p| &p.boxes);
+                let mut out: Vec<_> = boxes.map(|b| bounds(local([b[0], b[1], b[2]]), local([b[3], b[4], b[5]]))).collect();
+                out.sort_by_key(|b| (b[1] > 0, b[0]));
+                out
+            };
+            // Each rib has a foot 80 cm wide and a post 60 cm wide.
+            let ribs = of("rib");
+            for wall in [&ribs[..6], &ribs[6..]] {
+                let feet: Vec<_> = wall.iter().filter(|b| b[3] - b[0] == 80).map(|b| ((b[0] + b[3]) / 2 - 600, b[2], b[5] - b[2])).collect();
+                let posts: Vec<_> = wall.iter().filter(|b| b[3] - b[0] == 60).map(|b| ((b[0] + b[3]) / 2 - 600, b[2], b[5] - b[2])).collect();
+                assert_eq!(feet, [(-400, 53, 110), (0, 186, 110), (400, 320, 110)], "{name}");
+                assert_eq!(posts, [(-400, 53, 647), (0, 186, 514), (400, 320, 380)], "{name}");
+                // None floats: the slope rises 1 cm in 3.
+                assert!(wall.iter().all(|b| 3 * b[2] <= b[0]), "{name}");
+            }
+            let beams = of("beam");
+            assert_eq!(beams.iter().map(|b| ((b[0] + b[3]) / 2 - 600, b[2], b[5])).collect::<Vec<_>>(), [(-400, 660, 700), (0, 660, 700), (400, 660, 700)], "{name}");
+            // The strips, in the records that draw them.
+            let v = m.hosts[h].volume;
+            let mut strips: Vec<_> = m.parts[m.structure..].iter().filter(|p| {
+                let at = p.at.map(i32::from);
+                p.kind == RAIL && (0..3).all(|k| v[k] <= at[k] && at[k] <= v[k + 3])
+            }).map(|p| {
+                assert_eq!((p.arg, p.mat, p.flags, p.size[1]), ([112, 12, 0, 0], [7, -1, -1], 0, 0), "{name}");
+                let ends = [[0; 3], [p.size[0], 0, p.size[2]]].map(|q| local(p.point(q.map(i32::from))));
+                // At the slope to the nearest centimetre.
+                assert!(ends.iter().all(|e| (3 * e[2] - e[0]).abs() <= 1), "{name}: {ends:?}");
+                (ends[0][1], ends[0][0], ends[1][0])
+            }).collect();
+            strips.sort();
+            let run = [(100, 160), (240, 560), (640, 960), (1040, 1100)];
+            assert_eq!(strips, [-144, 144].map(|x| run.map(|(a, b)| (x, a, b))).concat(), "{name}");
+        }
+    }
+    let (c, src) = sloped(FRAMES, false);
+    turns_with_its_host(&c, &src);
+}
+
+#[test]
+fn parts_keep_clear_of_the_floor_and_each_other_on_a_slope() {
+    let found = |items: &str| {
+        let (c, src) = sloped(items, false);
+        c.compile(&src).map_err(|e| e.iter().map(|d| d.to_string()).collect::<Vec<_>>())
+    };
+    let fails = |items: &str, expected: &str| {
+        let e = found(items).unwrap_err();
+        assert!(e.iter().any(|e| e.contains(expected)), "expected `{expected}` in {e:#?}");
+    };
+    let builds = |items: &str| found(items).unwrap_or_else(|e| panic!("{items}: {e:#?}"));
+    // 200 cm above the highest floor under a part, 347 cm here on the stairs.
+    let hung = |z: i32| format!(r#"[{{"op":"prefab","id":"panel","solid":true,"anchor":[0,0,1],"at":[0,400,{}]}}]"#, z - 700);
+    builds(&hung(547));
+    fails(&hung(546), "test.json: items[0]: `panel` at [0, 400, 546] is solid in the walking space: keep it within 60 cm of a wall or 200 cm above the floor in stairs `fork.w` → `a.e` (assets/maps/assemblies/terminal.json: connections[3][2].theme)");
+    fails(r#"[{"op":"prefab","id":"rib","at":[0,0,0]}]"#, "`rib` at [0, 0, 186] ");
+    fails(r#"[{"op":"prefab","id":"panel","at":[0,0,-1]}]"#, "`panel` at [0, 0, 185] leaves the clear volume");
+    fails(r#"[{"op":"prefab","id":"panel","at":[0,520,0]}]"#, "blocks the stairs' end in stairs");
+    fails(r#"[{"op":"prefab","id":"panel","at":[0,520,0]}]"#, "blocks the ramp's end in ramp `b.e` → `join.w`");
+    // A strip blocks nothing, so it cannot be asked to.
+    let strip = |rest: &str, z: i32| format!(r#"{{"op":"fill","along":"sides","item":{{"op":"prefab","id":"wall-strip"{rest},"at":[0,0,{z}]}}}}"#);
+    fails(&format!("[{}]", strip(r#","solid":true"#, 112)), "is solid and climbs with the floor: boxes[0] is drawn as a flat strip, which blocks nothing in stairs");
+    // A strip is in the way only where it is: 299 to 337 cm up behind this panel,
+    // although its ends are at 145 and 491.
+    let sign = |z: i32| format!(r#"[{},{{"op":"prefab","id":"panel","anchor":[-1,0,-1],"at":[5,0,{z}]}}]"#, strip("", 112));
+    builds(&sign(160));
+    fails(&sign(130), "`panel` at [-145, 0, 316] overlaps `wall-strip` from items[0].item");
+    builds(&format!("[{},{}]", strip("", 112), strip("", 124)));
+    fails(&format!("[{},{}]", strip("", 112), strip("", 123)), "overlaps `wall-strip` from items[0].item");
+    // Pipes along a wall wait for a floor that is level, those under the ceiling do not.
+    let pipes = |along: &str, at: i32| format!(r#"[{{"op":"fill","along":"{along}","item":{{"op":"prefab","id":"pipe-run","at":[0,0,{at}]}}}}]"#);
+    let m = builds(&pipes("sides", 0));
+    assert_eq!((m.placements.len(), m.skipped.len()), (0, 2));
+    assert!(m.listing().contains("SKIPPED fork.w>a.e  test.json: items[0]: `pipe-run` has pipes along the wall, and pipes do not climb with the floor"), "{}", m.listing());
+    assert_eq!(builds(&pipes("ceiling", -300)).placements.len(), 2);
 }
 
 #[test]
@@ -1446,7 +1543,7 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
     // Only the lamps up to the first bay break, and those rooms take no
     // probes; the doorway into the fork does.
-    assert_eq!(c.breakable, [&[true; 8][..], &[false; 21]].concat());
+    assert_eq!(c.breakable, [&[true; 8][..], &[false; 23]].concat());
     assert!(c.hosts[..5].iter().all(|h| h.level == lights::NO_LEVEL));
     // Nor does the platform outside, in the sky's light.
     let inside = |h: usize| if c.graph.rooms[h].platform.is_some() { lights::NO_LEVEL..=lights::NO_LEVEL } else { 0..=1 };
@@ -1589,9 +1686,18 @@ fn diagnose_themes_and_fixtures() {
     rejects(&[("depot.json", "\"theme\":\"cargo\"", "\"theme\":\"cargoes\"")], "maps/depot.json: rooms[1].theme: unknown theme `cargoes`");
     rejects(&[("rooms/service-hall.json", "\"theme\":\"maintenance\"", "\"theme\":\"blue\"")], "maps/rooms/service-hall.json: theme: unknown theme `blue`");
     rejects(
-        &[("freight.json", "\"railings\":true}],\n    [\"a.n\"", "\"railings\":true,\"theme\":\"cargo\"}],\n    [\"a.n\"")],
-        "maps/freight.json: connections[2][2].theme: themes apply to rooms and corridors",
+        &[("freight.json", "\"railings\":true}],\n    [\"a.n\"", "\"railings\":true,\"theme\":\"cargoes\"}],\n    [\"a.n\"")],
+        "maps/freight.json: connections[2][2].theme: unknown theme `cargoes`",
     );
+    // An open deck has no walls to dress.
+    let decks = [
+        ("overpass.json", "\"op\":\"bridge\",", "maps/overpass.json: connections["),
+        ("assemblies/gantry.json", "\"op\":\"catwalk\",", "maps/assemblies/gantry.json: connections[1][2].theme: "),
+    ];
+    for (file, op, at) in decks {
+        let found = edited(&[(file, op, &format!("{op}\"theme\":\"cargo\","))]);
+        assert!(found.iter().any(|e| e.starts_with(at) && e.ends_with("[2].theme: themes apply to rooms, corridors, stairs and ramps")), "{found:#?}");
+    }
     rejects(&[("catalog.json", "\"themes\":[\"maintenance\",", "\"themes\":[\"maintenance\",\"tunnel\",")], "maps/themes/tunnel.json: cannot read");
     rejects(&[("themes/maintenance.json", "\"version\":1", "\"version\":2")], "maps/themes/maintenance.json: version: unsupported version 2");
     check(&[theme("\"id\":\"panel\"", "\"id\":\"crate\"")], "maps/themes/cargo.json: items[3].item.id: unknown fixture `crate`");

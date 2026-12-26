@@ -1,42 +1,49 @@
+// The recipe checker as the tools load it (ADR-0108). Its rules for plants have their
+// tests in recipes/src/tests/plants.rs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {picturesOf, plantRows, readPlants} from '../tools/plant-rows.mjs';
+import {join} from 'node:path';
+import {compileMaps} from '../tools/maps.mjs';
+import {readPlants, recipeChecker} from '../tools/recipes.mjs';
 
-const file = JSON.parse(readFileSync(new URL('../assets/plants/plants.json', import.meta.url)));
-const changed = (change) => { const copy = structuredClone(file); change(copy.plants, copy); return () => readPlants(copy); };
+const text = readFileSync('assets/plants/plants.json', 'utf8'), {check, describe} = recipeChecker();
+const mistakes = change => {
+  const document = JSON.parse(text);
+  change(document.plants);
+  try {
+    check('plants', {plants: document});
+  } catch (error) {
+    return error;
+  }
+};
 
-test('the plants come from the emergent layer down to the floor', () => {
-  const plants = readPlants(file), layers = [...new Set(plants.map((p) => p.layer))];
-  assert.deepEqual(layers, ['emergent', 'canopy', 'understory', 'floor']);
-  assert.deepEqual(plants.filter((p) => p.layer == 'understory').map((p) => p.id), ['huasai']);
-  const rows = plantRows(plants);
-  assert.match(rows, /EMERGENT: usize = 0;/);
-  assert.match(rows, /PALMS: usize = 1;/);
-  assert.equal(rows.match(/Species \{/g).length, plants.length);
+test('the Wasm module compiles the shipped plants to the bytes of the build', () => {
+  const {out_dir} = compileMaps(), files = check('plants', {plants: text});
+  assert.deepEqual(Object.keys(files), ['plants.rs', 'plants.json', 'plants.bin']);
+  for (const [name, bytes] of Object.entries(files)) assert.ok(readFileSync(join(out_dir, name)).equals(bytes), name);
+  // A parsed document is the same as its text.
+  assert.deepEqual(check('plants', {plants: JSON.parse(text)}), files);
 });
 
-test('a new palm gets a picture, up to what the atlas holds', () => {
-  const grown = (n) => changed((p) => { for (let i = 0; i < n; i++) p.splice(2, 0, {...p[2], id: `palm-${i}`}); });
-  assert.equal(picturesOf(readPlants(file)), 4);
-  assert.equal(picturesOf(grown(4)()), 8);
-  assert.throws(grown(5), /plants has 8 above the floor, must have at most 7/);
+test('the tools get every mistake with its file and field', () => {
+  const error = mistakes(plants => Object.assign(plants[3], {height: 90, colour: 1})), file = 'assets/plants/plants.json';
+  assert.equal(error.message, `${file}: fern.height: 90 is outside 0.2..=60\n${file}: fern.colour: unknown field`);
+  assert.deepEqual(error.mistakes, [{file, field: 'fern.height', message: '90 is outside 0.2..=60'}, {file, field: 'fern.colour', message: 'unknown field'}]);
+  // The module goes on after a mistake.
+  assert.equal(readPlants(JSON.parse(text)).pictures, 4);
 });
 
-test('a layer holds the kinds that the island grows', () => {
-  assert.throws(changed((p) => { p.splice(1, 0, {...p[1], id: 'cecropia'}); }), /plants has 2 of the layer canopy, must have 1$/);
-  assert.throws(changed((p) => { p.pop(); }), /plants has 1 of the layer floor, must have 2$/);
+test('numbers that JavaScript writes with an exponent reach the checker', () => {
+  const at = height => mistakes(plants => { plants[0].height = height; }).mistakes;
+  assert.deepEqual(at(1.25e-7), [{file: 'assets/plants/plants.json', field: 'emergent.height', message: '0.000000125 is outside 0.2..=60'}]);
+  assert.match(at(-3e-9)[0].message, /^-0\.000000003 is outside/);
+  assert.match(at(1e21)[0].message, /^1000000000000000000000\.0 is outside/);
+  assert.equal(at(NaN)[0].message, 'expected a number, found null');
+  assert.equal(mistakes(plants => { plants[0].load = 1e-7; }), undefined);
 });
 
-test('a wrong recipe is refused with the place of the mistake', () => {
-  assert.throws(changed((_, doc) => { doc.version = 2; }), /plants\.json: version must be 1/);
-  assert.throws(changed((p) => { p[1].id = p[0].id; }), /emergent is there twice/);
-  assert.throws(changed((p) => { p[0].colour = 1; }), /emergent\.colour is unknown/);
-  assert.throws(changed((p) => { delete p[0].load; }), /emergent\.load is missing/);
-  assert.throws(changed((p) => { p[0].limbs = 2.5; }), /emergent\.limbs is 2\.5, must be a whole number/);
-  assert.throws(changed((p) => { p[0].height = 900; }), /emergent\.height is 900, must be 0\.2 to 60/);
-  assert.throws(changed((p) => { p[2].crown = 2; }), /huasai\.crown is 2, must be 0 to 1/);
-  assert.throws(changed((p) => { p[0].range = [1]; }), /emergent\.range must be 2 numbers/);
-  assert.throws(changed((p) => { p.reverse(); }), /list them from the top down/);
-  assert.throws(changed((p) => { p[0].layer = 'sky'; }), /emergent\.layer is "sky", must be emergent, canopy, understory, floor/);
+test('the guide names every field', () => {
+  const guide = readFileSync('assets/plants/README.md', 'utf8');
+  for (const {name} of describe('plants').fields) assert.ok(guide.includes('`' + name + '`'), name);
 });

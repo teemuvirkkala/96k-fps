@@ -45,7 +45,7 @@ pub const STAIRS: u8 = 2;
 pub const RAMP: u8 = 3;
 /// A sloped trim strip in the local `y = 0` plane, from height `arg[0]` at
 /// `x = 0` climbing `size[2]` over `size[0]`, `arg[1]` tall. Drawn on both
-/// sides and never solid: handrails along an enclosed stair or ramp.
+/// sides and never solid: handrails and light strips along an enclosed stair or ramp.
 pub const RAIL: u8 = 4;
 /// A round pipe along local Y that fills the box `[0, size]`, drawn in
 /// the side layer. Its ends are open, or closed in the bottom layer unless

@@ -2,6 +2,29 @@ mod rooms;
 #[path = "src/build_cache.rs"]
 mod build_cache;
 
+/// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
+fn recipes(kind: &str, out: &std::path::Path) {
+    let dir = std::path::Path::new("assets").join(kind);
+    println!("cargo:rerun-if-changed={}", dir.display());
+    let mut documents: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|x| x == "json"))
+        .map(|path| {
+            let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            (path.file_stem().unwrap().to_string_lossy().into_owned(), text)
+        })
+        .collect();
+    documents.sort();
+    let files = rooms::recipes::check(kind, &documents).unwrap_or_else(|errors| {
+        let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
+        panic!("{kind} sources:\n{}", lines.join("\n"))
+    });
+    for (name, bytes) in files {
+        std::fs::write(out.join(name), bytes).unwrap();
+    }
+}
+
 fn main() {
     println!("cargo:rerun-if-changed=rooms.rs");
     println!("cargo:rerun-if-changed=build.rs");
@@ -31,11 +54,9 @@ fn main() {
         "assets/meshes",
         "assets/materials",
         "assets/sounds",
-        "assets/plants",
         "tools/compile-weapons.mjs",
         "tools/compile-materials.mjs",
         "tools/operators.mjs",
-        "tools/plant-rows.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
         "src/weapon-source.js",
@@ -48,6 +69,8 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
+    println!("cargo:rerun-if-changed=recipes/src");
+    recipes("plants", &out);
     for (tool, what) in [("tools/compile-weapons.mjs", "weapon"), ("tools/compile-materials.mjs", "material")] {
         let status = std::process::Command::new("node")
             .arg(tool)

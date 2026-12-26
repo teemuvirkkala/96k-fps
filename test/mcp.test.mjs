@@ -17,7 +17,7 @@ import {SECTIONS, compileMaps} from '../tools/maps.mjs';
 import {LAYERS, OPERATORS, WARP} from '../tools/operators.mjs';
 import {MARKS, STATES, VIEWS, materialPicture} from '../tools/picture.mjs';
 import {camera, grown} from '../tools/plant-picture.mjs';
-import {plantWords, readPlants} from '../tools/plant-rows.mjs';
+import {readPlants} from '../tools/recipes.mjs';
 import {createPreviewWasm} from '../tools/preview-wasm.mjs';
 import {compileWeapon, mapRecords, previewEnemy, previewMap, previewWasm} from '../tools/preview.mjs';
 
@@ -84,7 +84,7 @@ function snapshot(dir) {
 test('a fresh clone without npm packages serves every tool over stdio', async t => {
   const cwd = mkdtempSync(join(tmpdir(), 'mcp-'));
   t.after(() => rmSync(cwd, {recursive: true, force: true}));
-  for (const path of ['.mcp.json', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', '.cargo', 'rust-toolchain.toml',
+  for (const path of ['.mcp.json', 'Cargo.toml', 'Cargo.lock', 'build.rs', 'rooms.rs', 'recipes', '.cargo', 'rust-toolchain.toml',
     'package.json', 'src', 'tools', 'assets']) cpSync(path, join(cwd, path), {recursive: true});
   const before = snapshot(cwd);
   const {ask, call, write, waiting} = connect(t, cwd, freshCargo(t));
@@ -129,7 +129,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const listing = (await maps).texts[0];
   const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
   assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
-  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/32,000$/);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/36,000$/);
 
   // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [
@@ -471,10 +471,10 @@ test('a plant alone is the model that the island grows', () => {
   sealIn(e);
   const all = (kind, ptr, length) => new kind(e.memory.buffer, e.ptr(ptr), length);
   const corners = all(Float32Array, layout.PTR_MODELS, e.island_count(1) * 12), triangles = all(Uint16Array, layout.PTR_MODEL_INDICES, e.island_count(2));
-  const plants = readPlants(JSON.parse(readFileSync('assets/plants/plants.json')));
+  const {plants} = readPlants(JSON.parse(readFileSync('assets/plants/plants.json')));
   let nc = 0, ni = 0;
   plants.forEach((plant, i) => {
-    const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plantWords(plant), i, layout), row = [...all(Float32Array, layout.PTR_MODEL_TABLE, plants.length * 8).subarray(i * 8 + 1, i * 8 + 7)];
+    const model = createPreviewWasm(new WebAssembly.Instance(module)).previewPlant(plant.words, i, layout), row = [...all(Float32Array, layout.PTR_MODEL_TABLE, plants.length * 8).subarray(i * 8 + 1, i * 8 + 7)];
     assert.deepEqual([...model.corners], [...corners.subarray(nc, nc += model.corners.length)], plant.id);
     assert.deepEqual([...model.triangles].map(n => n + (nc - model.corners.length) / 12), [...triangles.subarray(ni, ni += model.triangles.length)], plant.id);
     assert.deepEqual([model.triangles.length, model.height, model.ball, model.pulse, model.side, model.crown], row, plant.id);
@@ -497,7 +497,7 @@ test('a plant recipe has pictures, next to the file if asked', async t => {
     [{plant: 'fern', before: true}, 'before: needs changes or source'],
     [{plant: 'fern', view: 'below'}, /^view: is "below", must be one of side, /],
     [{plant: 'fern', source: {trees: {}}}, 'source: unknown document "trees", must be plants'],
-    [{plant: 'fern', changes: replace('/plants/plants/0/height', 99)}, 'assets/plants/plants.json: emergent.height is 99, must be 0.2 to 60'],
+    [{plant: 'fern', changes: replace('/plants/plants/0/height', 99)}, 'assets/plants/plants.json: emergent.height: 99 is outside 0.2..=60'],
   ]) {
     const {error} = await show(args);
     typeof message === 'string' ? assert.equal(error, message) : assert.match(error ?? '', message);

@@ -14,7 +14,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {deserialize, serialize} from 'node:v8';
-import {cargoError} from './preview.mjs';
+import {cargoError} from './cached-wasm.mjs';
 
 const FILE = fileURLToPath(import.meta.url), CONTENT = resolve(FILE, '../read-content.mjs'), ROOT = resolve(FILE, '../..');
 const KEPT = 8; // results, of about 40 MB each
