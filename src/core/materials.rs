@@ -470,6 +470,22 @@ impl Materials {
     // register contents reach the result: single_layers_match_generate
     // checks this over junk. The three wall programs share their noise: whichever
     // comes first at this side computes the NOISE planes, the others copy them.
+    /// Layer `layer` alone at `size`² into the one output slot, for the private instance of
+    /// a worker (#169). The bytes equal that layer after `generate`, whatever was made
+    /// before. Returns the byte length of each output (4 * size²), 0 when memory cannot
+    /// grow, or -1 for a side other than 256, 512 or 1024 or a layer outside 0..=9 or the
+    /// reserved 6.
+    pub(super) fn generate_layer(&mut self, size: i32, layer: i32) -> i32 {
+        if !matches!(size, 256 | 512 | 1024) || !matches!(layer, 0..=5 | 7..=9) {
+            return -1;
+        }
+        if !self.reserve(size as usize, 1) {
+            return 0;
+        }
+        self.single(layer as usize);
+        4 * size * size
+    }
+
     pub(super) fn single(&mut self, m: usize) {
         self.memo_on = m >= 8 || m == 1;
         self.run(m, material_program(m));

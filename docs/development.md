@@ -386,6 +386,7 @@ assets/weapons/        weapon recipes, assemblies, finishes and shared gun setti
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
 src/lib.rs             Wasm exports, and the game's state around the core's
+src/core_page.rs       Wasm exports of the core page, around the core alone
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what any game could use: names nothing outside it (ADR-0109)
 src/core/state.rs      the core's state, and its part of a start, a tick and a frame

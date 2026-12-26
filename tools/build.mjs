@@ -1,6 +1,6 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
-//   src/lib.rs  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
+//   src/lib.rs + src/core/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
 //   src/core/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
 //   src/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
@@ -13,9 +13,9 @@
 // See docs/adr/0003-self-reading-page.md.
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
-// same steps from src/core.js, without the Cargo feature `game` (#339). It keeps
-// its own files apart in dist/core/ and target/core/, so it never changes what a
-// build of the game reads or writes.
+// same steps from src/core_page.rs and src/core.js (#339). It keeps its own files
+// apart in dist/core/ and target/core/, so it never changes what a build of the
+// game reads or writes.
 
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -57,15 +57,15 @@ if (reportPath && resolve(process.cwd(), reportPath) === resolve(at('dist/index.
   process.exit(1);
 }
 const output = diagnostics ? 'dist/diagnostics/' : core ? 'dist/core/' : 'dist/';
-const work = core ? 'target/core/' : 'target/', compiled = work + 'wasm32-unknown-unknown/release/game.wasm';
+const work = core ? 'target/core/' : 'target/', compiled = work + 'wasm32-unknown-unknown/release/' + (core ? 'examples/core_page.wasm' : 'game.wasm');
 mkdirSync(at(output), {recursive: true});
-const features = core ? ['--no-default-features'] : diagnostics ? ['--features', process.argv.includes('--large') ? 'large-maps' : 'diagnostics'] : [];
+const target = core ? ['--example', 'core_page'] : diagnostics ? ['--features', process.argv.includes('--large') ? 'large-maps' : 'diagnostics'] : [];
 
 // Fail at the authoring path before compiling Rust. Cargo owns OUT_DIR.
 const weaponFiles = compileWeapons();
 const gun = {GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()};
 // 1. Compile the pinned no_std crate with the wasm target and stack in .cargo/config.toml.
-const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...features, '--target-dir', at(work)], {
+const messages = execFileSync('cargo', ['build', '--message-format=json-render-diagnostics', '--release', '--locked', ...target, '--target-dir', at(work)], {
   cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'],
 });
 const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))

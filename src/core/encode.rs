@@ -302,6 +302,18 @@ impl Materials {
         margin
     }
 
+    /// Layer `layer` at `size`² with its mips, compressed for the GPU (ADR-0066), also for a
+    /// worker's private instance: ETC2 and EAC blocks when `etc` is set, else BC3 and BC5.
+    /// The albedo, normal and metalness maps follow each other at `blocks`. Returns their
+    /// byte length, 0 when memory cannot grow, or -1 for a side other than 256, 512, 1024
+    /// or 2048 or a layer that `generate_layer` refuses.
+    pub(super) fn encode_layer(&mut self, size: i32, layer: i32, etc: bool) -> i32 {
+        if !matches!(size, 256 | 512 | 1024 | 2048) || !matches!(layer, 0..=5 | 7..=9) {
+            return -1;
+        }
+        self.encode(size as usize, layer as usize, etc) as i32
+    }
+
     // Layer m at ts² as blocks at self.blocks: the three maps of MAPS, each
     // from its largest mip to 1 x 1. Returns their bytes, 0 when memory
     // cannot grow. The texels are those of generate(): banded_layers_match.

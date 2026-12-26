@@ -46,6 +46,10 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_4game6encode6blocks'), 'Texture encoder');
   assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_4game5synth7samples'), 'Synth and cues');
   assert.equal(functionLabel('_RNvCsgeXg5kaBmzg_4game10advance_to'), 'Start, tick and frame');
+  // The core page's crate has another name.
+  assert.equal(functionLabel('_RNvCsgeXg5kaBmzg_9core_page10advance_to'), 'Start, tick and frame');
+  assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_9core_page6encode6blocks'), 'Texture encoder');
+  assert.throws(() => functionLabel('_RNvCsgeXg5kaBmzg_9core_page4rain'), /No rule for the Wasm function/);
   // The core's own tick, and the core's state in the names of other modules.
   assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Simulation and shared code');
   assert.equal(functionLabel('_RNvMs0_NtCsgeXg5kaBmzg_4game8geometryNtNtB7_5state4Core6cuboid'), 'Geometry and recipes');

@@ -108,6 +108,19 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
   ]);
 });
 
+test('the core page\'s Rust is src/core/ and one file, and nothing asks which page it is', () => {
+  const page = readFileSync(root + 'src/core_page.rs', 'utf8').replace(/\/\/.*/g, '');
+  const modules = [...page.matchAll(/^mod (\w+);/gm)].map(([, name]) => name);
+  assert.ok(modules.length > 10);
+  assert.deepEqual([...page.matchAll(/#\[path = "core\/(\w+)\.rs"\]\nmod \1;/g)].map(([, name]) => name), modules);
+  assert.doesNotMatch(page, /\binclude(_str|_bytes)?!/);
+  assert.deepEqual(modules.filter(name => !(name + '.rs' in core)), []);
+  // The switches from before each page had a root of its own.
+  for (const file of readdirSync(root + 'src', {recursive: true}).filter(file => /\.(rs|js)$/.test(file)))
+    assert.doesNotMatch(readFileSync(root + 'src/' + file, 'utf8'), /\bGAME\b|feature\s*=\s*"game"/, file);
+  assert.doesNotMatch(readFileSync(root + 'Cargo.toml', 'utf8'), /^(game|default)\s*=/m);
+});
+
 test('every slot in the core\'s shaders has one file of the game, and no file is left over', () => {
   const slots = Object.entries(core).filter(([file]) => file.startsWith('shaders/')).flatMap(([, text]) => [...text.matchAll(/^#slot (\S+)/gm)].map(([, name]) => name + '.glsl'));
   assert.deepEqual(slots.sort(), readdirSync(root + 'src/shaders/slots').sort());
