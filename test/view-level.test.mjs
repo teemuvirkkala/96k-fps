@@ -53,8 +53,11 @@ test('a lamp of another colour changes the picture of its room alone', async t =
   writeFileSync(recipe, JSON.stringify({...longrail, equip: 2 * longrail.equip, additions: longrail.additions.slice(1)}));
   before = state(cwd);
   const pose = (weapon, pose, more) => view({places: args.places.slice(0, 1), weapon, pose, ...more});
-  const [rest, inspect, half, again, charge, scope] = await Promise.all([pose('longrail', undefined, {revision: 'main'}), pose('longrail', 'inspect'),
-    pose('longrail', 'switch', {revision: 'main'}), pose('longrail', 'switch', {revision: 'main'}), pose(undefined, 'charge', {revision: 'main'}), pose('longrail', 'aim', {count: true})]);
+  // Two at a time. Each opens a browser that draws without a GPU, and all six at once kept
+  // CI's machine so busy that a page now and then took over a minute to start.
+  const [rest, inspect] = await Promise.all([pose('longrail', undefined, {revision: 'main'}), pose('longrail', 'inspect')]);
+  const [half, again] = await Promise.all([pose('longrail', 'switch', {revision: 'main'}), pose('longrail', 'switch', {revision: 'main'})]);
+  const [charge, scope] = await Promise.all([pose(undefined, 'charge', {revision: 'main'}), pose('longrail', 'aim', {count: true})]);
   for (const {error, text} of [rest, inspect, half, charge, scope]) assert.equal(error, false, text);
   assert.match(rest.text, /^place 1: terminal\/node, .* pitch 0°, longrail, pose rest\n[^]*\n[\d,]+ of 921,600 pixels differ from /);
   // Only the gun and the glow around it, so the room is at the same moment on both sides.

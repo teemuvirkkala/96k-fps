@@ -5,13 +5,16 @@ A first-person game in **one web page of at most 96 KiB** (98,304 bytes), in the
 
 **[Play it](https://teemuvirkkala.github.io/96k-fps/)** in a desktop browser or on an Android phone.
 
-<img src="docs/views/corridor.webp" alt="The starting corridor" width="480">
+<img src="docs/views/reflections.webp" alt="The starting corridor, mirrored in its damp deck" width="480">
 
 ## How it works
 
 - `no_std` Rust, compiled to WebAssembly, generates the content and runs the game rules.
 - JavaScript forwards input, draws with WebGL2 and plays the sound.
 - Maps, weapons and materials are JSON recipes that the build checks and compiles.
+- A minimal core draws a 3D scene alone. An app imports the
+  [modules](docs/spec/concept.md#the-boundary) it wants, such as audio:
+  `Core → Optional modules → App`
 
 ## Controls
 

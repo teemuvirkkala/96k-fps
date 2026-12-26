@@ -14,7 +14,9 @@ const ASSETS = resolve(fileURLToPath(import.meta.url), '../../assets');
 // .json. Returns the page's bytes before and after, whether both are the same page, and
 // how many are left of the budget, less than 0 over it.
 export async function measureCost({changes}) {
-  const known = readdirSync(ASSETS, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5).replaceAll('\\', '/')).sort();
+  const known = readdirSync(ASSETS, {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5).replaceAll('\\', '/'))
+    // Those of the core page are not in the game's.
+    .filter(id => !id.startsWith('core-page/')).sort();
   const folders = new Set(known.map(id => dirname(id))), read = id => JSON.parse(readFileSync(join(ASSETS, id + '.json'), 'utf8'));
   const documents = applyChanges(changes, {known, read, isNew: id => folders.has(dirname(id)) && /\/[a-z][\w-]*$/.test(id)});
   // One that ends up as it was would only be written in another way.

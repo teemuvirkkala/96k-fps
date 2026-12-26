@@ -84,7 +84,7 @@ fn the_json_freight_map_is_the_worked_example() {
     let c = catalog();
     assert_eq!(c.default, "freight");
     let ids: Vec<_> = c.maps.iter().map(|m| m.map.id.as_str()).collect();
-    assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "level", "breach", "walker", "core"]);
+    assert_eq!(ids, ["freight", "depot", "overpass", "gantry", "crossing", "level", "breach", "walker"]);
     // The same typed input as the in-memory fixture of #150.
     let g = compiled("freight").graph;
     let reference = graph::compile(&templates(), &freight()).unwrap();
@@ -612,7 +612,7 @@ fn themes_place_details_and_lights_from_data() {
     let c = catalog();
     let ids = |v: Vec<&str>| v.join(" ");
     assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip");
-    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay core-room");
+    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay");
     let depot = compiled("depot");
     let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
     assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);

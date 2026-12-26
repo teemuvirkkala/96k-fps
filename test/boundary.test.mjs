@@ -3,10 +3,11 @@
 // of another module. The compiler checks the Rust, as src/core/ must build alone, and so
 // must a module with the parts of the core it uses (test/voices.test.mjs for audio). The rest
 // is in the text: files a module or shader pulls in, imports in JS, the game's switches,
-// the shared values that are the game's, and its things by name, comments included.
+// the shared values that are the game's, and its things by name, comments included. At the
+// end each page without the game is built from its own files alone (#361).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {execFile, execFileSync, spawnSync} from 'node:child_process';
+import {execFile, execFileSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join, posix} from 'node:path';
@@ -50,7 +51,7 @@ function reachesOut(files, home = 'src/core/') {
       for (const [, path] of code.matchAll(/env!\("OUT_DIR"\),\s*"([^"]*)"/g)) if (!generated.includes(path)) fail(`includes ${path} of the build`);
       // A test takes all of the module it tests, and nothing else is a glob of the crate.
       if (/\bcrate::\*/.test(code) || !file.startsWith('tests/') && /\bsuper::\*/.test(code)) fail('imports the whole crate');
-      if (/feature\s*=\s*"game"/.test(code)) fail('asks whether this is the game');
+      if (/feature\s*=\s*"(game|minimal)"/.test(code)) fail('asks whether this is the game');
     } else if (file.endsWith('.js')) {
       for (const [, path] of code.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]*)['"]/g)) if (!inside(path)) fail(`imports ${path}`);
       if (/\b(FULL|ISLAND)\b/.test(code)) fail('asks whether this is the game');
@@ -229,18 +230,76 @@ test('the compiler finds a file of the core or the level module that uses what i
   assert.match(lamps.join('\n'), /cannot find.*`PTR_LAMPS`/);
 });
 
-// ADR-0111: a page that does not ask for a module builds without the module's files, and
-// pays no byte for them where they are.
-test('the core page is the same without the files of the audio module and the game\'s sounds', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'silent-'));
+// The files that each page without the game is made of (docs/development.md#what-each-page-needs).
+// Both take the tools, the core and its shared values.
+const TOOLS = ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'build.rs',
+  ...['build', 'budget', 'glsl', 'glsl-min', 'layout', 'wasm'].map(name => `tools/${name}.mjs`)];
+// The map compiler knows every object that a map can hold, so the types of the game's come
+// along (entity.rs, mesh.rs). They run in the build only.
+const MAPS = ['rooms.rs', 'recipes/src', 'tools/compile-materials.mjs', 'tools/operators.mjs',
+  ...['build_cache', 'entity', 'graph', 'lamps', 'maps', 'mesh', 'mesh_source', 'music_source', 'validate'].map(name => `src/${name}.rs`)];
+const PAGES = {
+  minimal: {values: shared, files: [...TOOLS, 'src/core', 'src/minimal']},
+  core: {values: shared + "// The level module's.\n" + building,
+    files: [...TOOLS, ...MAPS, 'src/core', 'src/modules/level', 'src/core_page.rs', 'src/core.js', 'assets/core-page', 'assets/materials']},
+};
+
+// Copies the files of a page alone to a new folder, never touching the checkout. `build`
+// builds it there and returns the errors, and `out` lists what the build script wrote.
+function alone(t, page) {
+  const dir = mkdtempSync(join(tmpdir(), page + '-')), {values, files} = PAGES[page];
   t.after(() => rmSync(dir, {recursive: true}));
-  const audio = ['src/modules/audio', 'src/audio.js', 'src/sound-cues.js', 'assets/sounds', 'tools/compile-cues.mjs', 'tools/fit'];
-  assert.deepEqual(audio.filter((path) => !existsSync(root + path)), [], 'moved, so update this list');
-  for (const path of ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'build.rs', 'rooms.rs', 'recipes', 'src', 'assets', 'tools'])
-    cpSync(root + path, join(dir, path), {recursive: true, filter: (from) => !audio.includes(from.slice(root.length))});
-  assert.ok(audio.every((path) => !existsSync(join(dir, path))));
+  for (const path of files) cpSync(root + path, join(dir, path), {recursive: true});
+  writeFileSync(join(dir, 'src/layout.rs'), values);
   symlinkSync(root + 'node_modules', join(dir, 'node_modules'));
-  const {status, stderr} = spawnSync(process.execPath, ['tools/build.mjs'], {cwd: dir, env: {...process.env, CORE: '1'}, encoding: 'utf8'});
-  assert.equal(status, 0, stderr);
-  assert.ok(readFileSync(join(dir, 'dist/core/index.html')).equals(readFileSync(root + 'dist/core/index.html')), 'the same bytes');
+  const env = {...process.env, CORE: '', MINIMAL: '', [page.toUpperCase()]: '1'};
+  const release = join(dir, 'target', page, 'wasm32-unknown-unknown/release/build');
+  return {
+    dir,
+    build: () => new Promise(done => execFile(process.execPath, ['tools/build.mjs'], {cwd: dir, env}, (error, _, stderr) => done(error ? stderr || String(error) : ''))),
+    out: () => readdirSync(release).map(name => join(release, name, 'out')).filter(existsSync).flatMap(path => readdirSync(path)).sort(),
+  };
+}
+
+// Adds `code` to a file of the folder and says what the build has against it.
+async function adding({dir, build}, file, code) {
+  const path = join(dir, file), text = readFileSync(path, 'utf8');
+  writeFileSync(path, text + code);
+  try {
+    return await build();
+  } finally {
+    writeFileSync(path, text);
+  }
+}
+const built = page => readFileSync(`${root}dist/${page}/index.html`);
+
+// The same bytes with and without the other files: a page pays nothing for a module it does
+// not take, such as audio, nor for the game.
+test('each page without the game builds from its own files alone, to the same bytes', {concurrency: true}, async t => {
+  await Promise.all([
+    t.test('the minimal page has no module', async t => {
+      const page = alone(t, 'minimal');
+      assert.ok(!existsSync(join(page.dir, 'src/modules')) && !existsSync(join(page.dir, 'assets')));
+      assert.equal(await page.build(), '');
+      assert.ok(readFileSync(join(page.dir, 'dist/minimal/index.html')).equals(built('minimal')));
+      assert.deepEqual(page.out(), ['layout.rs']);
+      assert.match(await adding(page, 'src/minimal/page.rs', '\n#[path = "../modules/level/clock.rs"]\nmod clock;\n'), /couldn't read `src\/minimal\/\.\.\/modules\/level\/clock\.rs`/);
+      assert.match(await adding(page, 'src/minimal/page.rs', '\nconst LAMPS: usize = layout::PTR_LAMPS;\n'), /cannot find .*`PTR_LAMPS`/);
+      assert.match(await adding(page, 'src/minimal/page.js', "\nimport '../modules/audio/voices.js';\n"), /Could not resolve "\.\.\/modules\/audio\/voices\.js"/);
+      assert.match(await adding(page, 'src/minimal/flat.frag', '\n#include ../modules/level/shaders/tone.glsl\n'), /ENOENT.*modules\/level\/shaders\/tone\.glsl/);
+      assert.equal(await page.build(), '', 'as it was');
+    }),
+    t.test('the core page has the level module, without the game and audio', async t => {
+      const page = alone(t, 'core');
+      assert.deepEqual(readdirSync(join(page.dir, 'src/modules')), ['level']);
+      assert.deepEqual(readdirSync(join(page.dir, 'assets')).sort(), ['core-page', 'materials']);
+      assert.equal(await page.build(), '');
+      assert.ok(readFileSync(join(page.dir, 'dist/core/index.html')).equals(built('core')));
+      assert.deepEqual(page.out().filter(file => /^(cues|plants|rooms|styles|tracks|weapon)/.test(file)), []);
+      assert.match(await adding(page, 'src/core_page.rs', '\nmod enemy;\n'), /file not found for module `enemy`/);
+      assert.match(await adding(page, 'src/core_page.rs', '\ninclude!(concat!(env!("OUT_DIR"), "/cues.rs"));\n'), /couldn't read .*cues\.rs/);
+      assert.match(await adding(page, 'src/core.js', "\nimport './modules/audio/voices.js';\n"), /Could not resolve "\.\/modules\/audio\/voices\.js"/);
+      assert.match(await adding(page, 'src/modules/level/shaders/room.frag', '\n#include ../../../shaders/slots/sky.glsl\n'), /ENOENT.*shaders\/slots\/sky\.glsl/);
+    }),
+  ]);
 });

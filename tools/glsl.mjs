@@ -28,13 +28,18 @@ function read(url, bare) {
 }
 
 // A shader by its name alone, from whichever folder has it.
-export const shaderSource = (file, bare = false) => read(FOLDERS.map((folder) => new URL(file, folder)).find((url) => existsSync(url)), bare);
+export function shaderSource(file, bare = false) {
+  const url = FOLDERS.map((folder) => new URL(file, folder)).find((url) => existsSync(url));
+  if (!url) throw Error('No shader is named ' + file);
+  return read(url, bare);
+}
 
 // Writes src/layout.rs's values and then `constants`, GLSL text by name, over
 // the NAMES in a shader. A name that is in neither stays, and does not compile.
-// bare: as a page without the game's slots has it.
+// bare: as a page without the game's slots has it, and without the game's colours.
 export function fillShader(file, layout, constants, bare) {
-  const all = {PLASMA_IDLE: `vec3(${PLASMA.idle})`, PLASMA_HOT: `vec3(${PLASMA.hot})`, ...DAY, ...constants};
+  const games = {PLASMA_IDLE: `vec3(${PLASMA.idle})`, PLASMA_HOT: `vec3(${PLASMA.hot})`, ...DAY};
+  const all = {...bare ? {} : games, ...constants};
   return fillLayout(shaderSource(file, bare), layout)
       .replace(/\b[A-Z][A-Z0-9_]+\b/g, (name) => Object.hasOwn(all, name) ? all[name] : name);
 }

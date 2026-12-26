@@ -2,12 +2,17 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.67.8-alpha
+## 0.67.9-alpha
 
 - The recipe server finds recipes and says how they are written ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md), #364). `list_recipes` lists the documents of a kind, `get_recipe` returns one whole, and `describe_recipe` gives its fields, limits, defaults and rules with a small example of each operation. They cover materials, weapons, enemies, meshes, plants, maps and sounds, and need no build.
 - Two rooms with one ID in a map are a proper error. The map compiler used to crash.
 - A weapon recipe with a size of 0, a coordinate over 8 or a mount with a third number is refused with the name of its field.
 - The page does not change.
+
+## 0.67.8-alpha
+
+- The core page and the minimal page build without the files of the game and of the modules they do not use (#361, stage 3). The build picks its inputs first: the minimal page needs no map compiler, and the core page reads no enemy, mesh, plant or music and has its map in `assets/core-page/`. Each page gets only the shared values of its own layers. [What each page needs](docs/development.md#what-each-page-needs) lists the files, and a test builds both pages from those alone.
+- The three pages have the same sizes as before: 96,447, 32,021 and 3,325 bytes. The README has a new picture, with reflections.
 
 ## 0.67.7-alpha
 

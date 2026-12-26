@@ -88,6 +88,15 @@ test('layout parser rejects duplicate, malformed, missing, and unknown definitio
   assert.throws(() => readLayout(valid + '\npub const EXTRA: f32 = 1.0;'), /Unknown/);
 });
 
+test('a page reads the values of its own layers and no others', () => {
+  const [core, level] = source.split(/^\/\/ The .+'s\.\n/m), names = (...page) => Object.keys(readLayout(...page));
+  assert.ok(names(core, ['core']).includes('FOCAL') && !names(core, ['core']).includes('MAX_VERTICES'));
+  assert.deepEqual(names(core + level, ['core', 'level']), [...names(core, ['core']), ...names(level, ['level'])]);
+  assert.throws(() => readLayout(core, ['core', 'level']), /Missing.*MAX_VERTICES/);
+  assert.throws(() => readLayout(core + level, ['core']), /Unknown layout definition: FRAME_LEN/);
+  assert.throws(() => readLayout(core + level), /Missing.*CUE_RATE/);
+});
+
 test('layout parser takes only literals of the expected type', () => {
   const focal = (declaration) => () => readLayout(source.replace('pub const FOCAL: f32 = 1.43;', declaration));
   for (const value of ['1', '.43', '1.', '1.43e0', '1.43f32', '1_0.0', '+1.43', '- 1.43', '--1.43', '2.0 / 3.0', 'GUN_TILT', 'f32::MAX', ''])
