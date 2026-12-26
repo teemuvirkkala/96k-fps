@@ -61,7 +61,7 @@ source file.
 | Drawing | `src/renderer.js`, `src/shaders/` | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `GAME` in `src/lib.rs`, `FULL` in `src/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | Input and menus | `src/input.js`, `src/core/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
-| Sound | `assets/sounds/` and its README, `src/audio.rs`, `src/audio.js` | `test/audio.test.mjs` |
+| Sound | `assets/sounds/` and its README, `src/core/synth.rs`, `src/audio.js` | `test/audio.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 

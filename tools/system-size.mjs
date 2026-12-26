@@ -74,7 +74,7 @@ const functions = [
   [/game9materials|material_(program|end)|^(generate_layer|texture_size)$/, 'Material generator'],
   [/game11weapon_mesh|^weapon_generate$/, 'Weapon meshes'],
   [/game5music|^music(_len)?$/, 'Music'],
-  [/game5audio|^synth$|^cue_/, 'Synth and cues'],
+  [/game5synth|^synth$|^cue_/, 'Synth and cues'],
   // mesh.rs builds the enemies' sculpted models.
   [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
   [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
