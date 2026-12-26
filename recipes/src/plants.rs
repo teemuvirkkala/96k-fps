@@ -5,8 +5,7 @@ use super::{Documents, Files};
 use std::fmt::Write;
 
 /// From the top down, each with how many plants it holds. src/island.rs places one
-/// kind of each tree and picks between the palms, and src/island.js sows two kinds on
-/// the floor.
+/// kind of each tree, picks between the palms and sows two kinds on the floor.
 const LAYERS: [(&str, usize, usize); 4] = [("emergent", 1, 1), ("canopy", 1, 1), ("understory", 1, usize::MAX), ("floor", 2, 2)];
 const FLOOR: usize = 3;
 

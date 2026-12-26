@@ -62,7 +62,10 @@ fn the_level_goes_and_the_island_comes_behind_shut_doors() {
     assert_eq!(s.place, PLACE_GROWN);
     // The door waits for the lock and for the page, in either order.
     for order in [[true, false], [false, true]] {
-        (s.hack.solved, s.island.shown) = (order[0], order[1]);
+        s.hack.solved = order[0];
+        if order[1] {
+            s.outside.loaded(LOAD_SHOW);
+        }
         ticks(&mut s, 100, false);
         assert_eq!((s.place, s.core.doors[OUTER].lift), (PLACE_GROWN, 0.));
     }
@@ -84,12 +87,12 @@ fn a_restart_brings_the_level_back_and_keeps_the_island() {
     let level: Vec<_> = s.core.mesh.verts[..s.core.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect();
     enter(&mut s);
     ticks(&mut s, 700, false);
-    s.island.shown = true;
+    s.outside.loaded(LOAD_SHOW);
     s.hack.solved = true;
     ticks(&mut s, 1, false);
     assert_eq!(s.place, PLACE_OPEN);
     s.start();
-    assert_eq!((s.place, s.hack.solved, s.island.shown), (PLACE_LEVEL, false, true));
+    assert_eq!((s.place, s.hack.solved, s.outside.shown()), (PLACE_LEVEL, false, true));
     assert!(level == s.core.mesh.verts[..s.core.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>());
     enter(&mut s);
     ticks(&mut s, 1, false);

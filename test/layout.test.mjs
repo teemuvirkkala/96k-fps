@@ -14,7 +14,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
     PTR_PROBES: 4, PTR_DETAIL: 5, PTR_CONTACT: 6, PTR_HEIGHT: 7,
     PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10, PTR_PARTS: 11, PTR_PART_MESH: 12,
     PTR_ISLAND: 13, PTR_ISLAND_COVER: 14, PTR_ISLAND_PLANTS: 15, PTR_HACK: 16,
-    PTR_ISLAND_BLOCKS: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21,
+    PTR_ISLAND_VIEW: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
   assert.equal(layout.FRAME_LEN, 50);

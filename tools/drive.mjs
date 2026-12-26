@@ -1,7 +1,7 @@
 // Runs the game's Wasm without its page: the tests and the phone test page
 // (bench/frame/) both do. The caller defines the values of src/layout.rs as
 // globals: test/frame.mjs, or the build.
-/* global PTR_FRAME, PTR_HACK, PLACE, PLACE_GROWN, PLACE_OPEN, DOOR_ACTION, FRAME_EYE_START, HACK_COLS, HACK_ROWS, HACK_RIGHT, HACK_DOWN */
+/* global PTR_FRAME, PTR_HACK, PLACE, PLACE_GROWN, PLACE_OPEN, DOOR_ACTION, LOAD_SHOW, FRAME_EYE_START, HACK_COLS, HACK_ROWS, HACK_RIGHT, HACK_DOWN */
 
 // Put the player's feet at gameplay [x, y, z] in metres, as if they had stood
 // there all along. No export does this, so it finds the feet in memory: first
@@ -100,7 +100,9 @@ export function drive(raw, now = 0) {
     look: (x, y, at = now) => raw.look(x, y, to(at)),
     interact: (at = now) => raw.interact(to(at)),
     hack_node: (i, at = now) => raw.hack_node(i, to(at)),
-    island_shown: (at = now) => raw.island_shown(to(at)),
+    // The page has loaded all of the island.
+    island_shown: (at = now) => raw.island_loaded(LOAD_SHOW, to(at)),
+    island_loaded: (piece, at = now) => raw.island_loaded(piece, to(at)),
     pause: (at = now) => { raw.pause(to(at)); paused = true; },
     resume: (at = now) => { raw.resume(to(at)); paused = false; },
     weapon_event: (kind, at = now) => raw.weapon_event(kind, to(at)),

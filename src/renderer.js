@@ -1,6 +1,6 @@
 import {createMaterials, workerProducer} from './core/refine.js';
 import {boltRadius} from './bolt.js';
-import {loadIsland} from './island.js';
+import {createIsland} from './island.js';
 import {createReflections} from './reflections.js';
 import {createPostPass, drawVisible, resolveScene} from './render.js';
 /* global FULL, ISLAND, DIAGNOSTICS */
@@ -8,9 +8,9 @@ import {createPostPass, drawVisible, resolveScene} from './render.js';
 // Programs, textures, targets and passes. It reads Wasm memory M at the
 // addresses ptr gives, and the frame F that Rust wrote there; game.js makes
 // every call into gameplay. programs come from startPrograms, already checked.
-// n is the mesh's vertex count, side the maps' size, count what loadIsland takes.
+// n is the mesh's vertex count and side the maps' size.
 // Without FULL, on the core page, there are no effects, moving parts, shots or gun.
-export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage, count) {
+export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects, stage) {
   const {shadow: Q, post: O, bolt: plasma, depth: Z} = programs, uQ = gl.getUniformLocation(Q, 'Q'), qH = gl.getUniformLocation(Q, 'H');
   const still = (at) => gl.uniformMatrix4x3fv(at, false, [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]);
   // Two programs that draw rooms, for the metal finish and the rest, each with
@@ -29,12 +29,12 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   // The pair in use, and the one for the island once it is loaded. both(fn) calls
   // fn with the uniforms of each program while that is in use.
   const indoors = fit(programs.rooms);
-  let rooms = indoors, outdoors, outdoorGun, sunlight, island, shown;
+  let rooms = indoors, outdoors, outdoorGun;
   const both = (fn) => rooms.forEach((u) => {
     gl.useProgram(u.p);
     fn(u);
   });
-  const loading = ISLAND && loadIsland(gl, M, ptr, F, count);
+  const island = ISLAND && createIsland(gl, M, ptr, F);
   const uT = gl.getUniformLocation(O, 'T'), uB = gl.getUniformLocation(O, 'B'),
       uK = gl.getUniformLocation(O, 'K'), uR = gl.getUniformLocation(O, 'R');
 
@@ -176,16 +176,15 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
   const view = new Float32Array(16);
   const renderer = {
     materials,
-    // Bring the island a step closer. Returns whether it can be shown from now on,
-    // once, after it has been drawn the first time.
+    // Load what Rust names next of the island. Returns which LOAD_* that was a part of,
+    // once it is done, for game.js to tell Rust.
     load({fit: fitGun}) {
-      if (!ISLAND || shown) return;
-      if (island) return shown = true;
-      const {value, done} = loading.next();
-      if (!done) return;
-      outdoors = fit(value[0]);
-      outdoorGun = fitGun(value[1]);
-      [, , sunlight, island] = value;
+      const piece = ISLAND && island.load();
+      if (piece == LOAD_SHOW) {
+        outdoors = fit(island.all.slice(0, 2));
+        outdoorGun = fitGun(island.all[2]);
+      }
+      return piece;
     },
     // Follow the changes Rust flagged in the frame, whatever action caused
     // them. count is the mesh's vertex count now.
@@ -217,7 +216,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
     // on, and projectiles Rust's rows of six floats, one per bolt in flight.
     // mirror is the Reflections setting.
     draw(w, h, now, zoom, lit, projectiles, gun, reduced, mirror) {
-      const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && island;
+      const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && outdoors;
       rooms = daylight ? outdoors : indoors;
       for (let i = 0; i < LAMP_COUNT; i++) {
         // The layer of its map, or -1 without shadows.
@@ -233,7 +232,8 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
         gl.drawArrays(gl.TRIANGLES, 0, n);
       }
       all = location.hash == '#shadows';
-      if (daylight) sunlight();
+      if (ISLAND) island.shade();
+      if (daylight) island.light();
       if (size != w + 'x' + h) size = w + 'x' + h, resize(w, h);
       // What the level is lit by, for a camera at eye.
       const light = (view, eye, glare, flash, lit) => both((u) => {
@@ -292,7 +292,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, effects
           gl.uniform4f(u.vapor, 0, 0, 0, 0);
         }
       });
-      if (daylight) island(view, hdr);
+      if (daylight) island.draw(view, hdr);
       if (FULL && (projectiles.length || age < 1 || glass.length)) {
         gl.useProgram(plasma);
         gl.uniformMatrix4fv(pv, false, view);

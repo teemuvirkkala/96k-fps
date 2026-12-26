@@ -726,7 +726,12 @@ beaches and a sea, all from one seed. It has its own music, but no goal, enemies
 - **Plants are recipes** ([fields](../../assets/plants/README.md)). Their limbs are rods on springs that
   bend under their own weight, and the same springs move them in the wind, so a storm can come later.
 - **Trees nearby are models and the rest are pictures** of them
-  ([ADR-0103](../adr/0103-trees-near-and-far.md)). Ferns and herbs grow only around the player.
+  ([ADR-0103](../adr/0103-trees-near-and-far.md)). Ferns and herbs grow only around the player,
+  where the seed says.
+- **Rust picks what to draw and what to load next, and JS carries it out.** For every frame
+  `src/island_view.rs` lists the draws from first to last, with the rows of their instances, and names
+  the next piece to load. All rules of distance, view, order and detail lie there, so tests need no
+  browser. `src/island.js` compiles, uploads and draws what the list says.
 - **Light** outdoors is one sun and the sky. Rust bakes the shade of the mountain and how much of
   the sun and the sky the trees leave. Close to the player a shadow map adds the sun flecks. Leaves
   let light through. The weapon takes the light of the place where the player stands (`light.glsl`).
@@ -738,7 +743,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 |---|---|---|---|
 | level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
 | sealed | From then on | Keeps the airlock alone, makes a few rows of the island per tick | Starts one program of the island per frame |
-| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, draws it once behind the door, then calls `island_shown` |
+| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them, and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 
 `src/airlock.rs` holds the states and `src/hack.rs` the lock. The lock is a small game in the manner

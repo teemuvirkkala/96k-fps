@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.4-alpha
+
+- Rust decides what the page draws of the island and what it loads next (#339). Each frame it lists the draws in memory, and JS carries them out. Rules of distance, view, order and detail now have tests that need no browser.
+- Ferns and herbs grow where Rust says (#332), so they stand in other places than before, as dense and by the same rules. Of the trees far off, the same ones are drawn whichever way the player looks. Else the island looks and loads as before. No phone has measured it.
+- The page grows by 1,437 bytes to 95,998: the rules take 3,364 bytes more as Wasm, and JS and shaders 2,007 less. The core page grows by 1 byte to 32,919.
+
 ## 0.66.3-alpha
 
 - Red digits and bars on the weapon's display no longer repeat faintly around it while it cools, charges or runs low. The composite spread red light over the weapon with 24 samples a pixel, too few for thin digits, and only the display was bright enough to feed it. That glow is gone, so red now looks like the display's other colours.

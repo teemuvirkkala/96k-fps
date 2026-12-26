@@ -52,7 +52,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   checkPrograms(gl, programs);
   stage('Shaders');
   const effects = createEffects();
-  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage, e.island_count), {materials} = renderer;
+  const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, effects, stage), {materials} = renderer;
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 
@@ -203,11 +203,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     }
     if (ISLAND) drawHack();
     renderer.upload(n);
-    if (renderer.load(gun)) {
-      e.island_shown(performance.now());
-      submitted += 'Island loaded at ' + Math.round(performance.now()) + ' ms. ';
-      materials.onchange();
-    }
+    const piece = renderer.load(gun);
     materials.frame();
     if (tq) {
       queries.push(spare.pop() || gl.createQuery());
@@ -217,6 +213,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     renderer.draw(w, h, now, zoom, input.light && !input.inspect,
         bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, gun, reduced.matches, input.mirror);
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
+    // Rust names the next piece of the island once this one is done and drawn.
+    if (piece) {
+      e.island_loaded(piece, performance.now());
+      if (piece == LOAD_SHOW) {
+        submitted += 'Island loaded at ' + Math.round(performance.now()) + ' ms. ';
+        materials.onchange();
+      }
+    }
     if (starting) {
       starting = false;
       stage('Draw');
