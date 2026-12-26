@@ -2,13 +2,13 @@
 // entry of runs.js, each in a fresh frame with that one thing switched off, and
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
-/* global SHADERS, EXPORTS, PTR_FRAME, FRAME_EYE_START */
-import {COLUMNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
+/* global SHADERS, EXPORTS, PTR_FRAME, FRAME_EYE_START, ENEMY_EVENTS, CRAWLER_CHARGES */
+import {COLUMNS, CRAWLER_RUNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // ?quick measures too briefly to trust. It is for the automated check.
-// ?island stands outside instead.
+// ?island stands outside instead, and ?crawler at the hall of the crawler.
 const asked = new URLSearchParams(location.search), quick = asked.has('quick');
 const WARM = quick ? 100 : 1000, MEASURE = quick ? 300 : 2500, FRAMES = quick ? 4 : 30;
 const {plain, small} = SHADERS, files = new Map(Object.entries(small).map(([file, text]) => [text, file]));
@@ -74,7 +74,9 @@ const startAt = (at, log) => ({
     const {module, instance} = await WebAssembly.instantiate(bytes), e = instance.exports;
     const init = (side) => {
       const count = e[EXPORTS.init](side);
-      log.eye = () => [...new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + FRAME_EYE_START * 4, 3)];
+      const read = (i, n) => new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + i * 4, n);
+      log.eye = () => [...read(FRAME_EYE_START, 3)];
+      log.enemy = () => read(ENEMY_EVENTS, 1)[0];
       if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
       return count;
     };
@@ -83,7 +85,7 @@ const startAt = (at, log) => ({
 });
 
 async function play(page, run) {
-  const frame = document.createElement('iframe'), log = {frames: [], upload: false, skipped: 0};
+  const frame = document.createElement('iframe'), log = {frames: [], upload: false, skipped: 0, events: 0};
   let alive = true;
   try {
     await new Promise((loaded) => {
@@ -106,6 +108,7 @@ async function play(page, run) {
         const start = performance.now();
         f(now);
         log.frames.push({at: now, js: performance.now() - start, upload: log.upload});
+        if (log.enemy) log.events |= log.enemy();
       }),
     };
     win.Function(...Object.keys(names), page.js)(...Object.values(names));
@@ -125,14 +128,22 @@ async function play(page, run) {
       doc.body.append(style);
     }
     const from = run.walk && log.eye();
-    const press = (code) => doc.body.dispatchEvent(new win.KeyboardEvent('keydown', {code, bubbles: true}));
+    const press = (code, kind = 'keydown') => doc.body.dispatchEvent(new win.KeyboardEvent(kind, {code, bubbles: true}));
     if (run.walk) press('KeyW');
     if (run.light) press('KeyF');
+    if (run.at?.enter) {
+      press('KeyW');
+      await wait(run.at.enter);
+      press('KeyW', 'keyup');
+    }
     // The setting's own shaders compile first, which stops the game for a moment.
     await wait(run.mirror ? 4 * WARM : WARM);
     log.frames.length = 0;
     const start = performance.now();
-    await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES, 30000, 'Frames');
+    // On a slow device the crawler's charge comes later than the time to measure.
+    const charged = () => log.events & CRAWLER_CHARGES;
+    await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES && (!run.at?.enter || charged()), 30000, 'Frames');
+    if (!run.at?.enter && log.events) throw Error('The crawler noticed the player');
     if (run.walk && Math.hypot(...log.eye().map((v, i) => v - from[i])) < .5) throw Error('Not a step was taken');
     if (run.light && !log.lit) throw Error('The flashlight stayed off');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
@@ -193,7 +204,7 @@ $('start').onclick = async () => {
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     await wait(300);
     const page = await unpackPage(await (await fetch('../index.html', {cache: 'no-store'})).arrayBuffer());
-    const list = schedule(asked.has('island') ? ISLAND_RUNS : RUNS), results = [];
+    const list = schedule(asked.has('island') ? ISLAND_RUNS : asked.has('crawler') ? CRAWLER_RUNS : RUNS), results = [];
     let hidden = false;
     const left = () => hidden ||= document.hidden;
     document.addEventListener('visibilitychange', left);

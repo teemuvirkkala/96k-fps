@@ -25,7 +25,14 @@ const NO_FXAA = [[['post.frag'], /c=fxaa\(.*?,size\);/, 'c=a.rgb;']];
 // The places of ISLAND_RUNS: under the canopy, and on the beach with the mountain ahead.
 export const ISLAND = {name: 'Island', feet: [120, 190, 0], look: [.5, 0], outside: true};
 export const MOUNTAIN = {name: 'Mountain', feet: [-610, 244.5, -26.4], look: [2.68, -.3], outside: true};
-const hidden = (parts) => [[['island.vert'], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
+const hidden = (parts, file = 'island.vert') => [[[file], /\}$/, `if(${parts})gl_Position=vec4(2,2,2,1);}`]];
+
+// The places of CRAWLER_RUNS. In the doorway of its hall the crawler never notices the player
+// and works on. enter: milliseconds to walk ahead before measuring. That brings the player inside, where it
+// warns at once and charges 1.5 s later. Nobody can wait there: after five charges the level restarts.
+// It looks further down, to keep the crawler in the picture when it hits.
+export const DOORWAY = {name: 'Doorway', feet: [0, 39.3, 0], look: [.25, .1]};
+export const FIGHT = {...DOORWAY, name: 'Fight', look: [.25, .4], enter: 400};
 
 // Metal streaks and scratches that cannot show, left before their hashes: a streak
 // faded to nothing, and a cell without a scratch. The picture stays the same. The
@@ -79,6 +86,13 @@ export const RUNS = [
 // Not left out but added, so a plus is what they cost. Frames last whole refreshes,
 // so the normal ones do not show how much time they have left. Twice the pixels does.
 const COSTS = [{name: 'Walking added', walk: true}, {name: 'Twice the pixels', pixels: 2}];
+
+// The crawler's hall, on a page of its own: bench/?crawler. Only moving parts have a K that moves them.
+export const CRAWLER_RUNS = [DOORWAY, FIGHT].flatMap((at) => [
+  {name: 'Crawler', at, edits: hidden('K[3]!=vec3(0)', 'room.vert')},
+  {name: 'Half of the pixels', at, pixels: .5},
+  {name: 'Twice the pixels', at, pixels: 2},
+]);
 
 // The island outside, on a page of its own: bench/?island.
 export const ISLAND_RUNS = [
