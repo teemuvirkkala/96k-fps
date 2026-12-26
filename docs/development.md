@@ -210,6 +210,9 @@ one thing is off:
 - **Hidden metal streaks, scratches** is not measured yet. At the start of the level 78% of the streaks
   on the metal are thinner than a pixel, so they are worked out and then faded to nothing. The run
   leaves them out, and the cells without a scratch. The picture stays the same.
+- **Sines in the metal streaks** is not measured yet. The run reads the streaks' noise from the detail map,
+  once for each of the four layers of streaks in place of four hashes with a sine. It cannot save more than
+  leaving out the whole finish does, and it changes how the metal looks a little.
 - These results are from before each room had its own list of lamps
   ([ADR-0106](adr/0106-lamps-per-room.md)): every pixel then went through six lamps, wherever it was.
   In front of the health pickup, where only two of them reach, the game already held 16.6 ms.
