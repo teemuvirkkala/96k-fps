@@ -13,7 +13,7 @@ pub(super) const CH: usize = CONTACT_H;
 pub(super) const SOLIDS: usize = 320;
 
 pub(super) struct Collision {
-    pub(super) solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/core/movement.rs
+    pub(super) solid: [Solid; SOLIDS], // Z-up gameplay boxes, see src/modules/level/movement.rs
     pub(super) support: [Support; 9],  // walkable floors and slopes, and a game's own ground
     pub(super) nsupport: usize,
     pub(super) feet: [[f32; 6]; 32],  // contact footprints (low xyz, high xyz)

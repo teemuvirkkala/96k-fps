@@ -1,5 +1,5 @@
 #version 300 es
-#include ../core/shaders/lamps.glsl
+#include ../modules/level/shaders/lamps.glsl
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
 layout(location=2) in float m;

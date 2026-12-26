@@ -1,5 +1,5 @@
 //! Host only: turns a compiled map (src/maps.rs) into the constants of the
-//! page's level, which build.rs writes in OUT_DIR: `level.rs` for the core
+//! page's level, which build.rs writes in OUT_DIR: `level.rs` for the level module
 //! (ADR-0109) and `rooms.rs` for the game.
 #[allow(dead_code)]
 #[path = "recipes/src/lib.rs"]
@@ -8,19 +8,19 @@ pub mod recipes;
 pub mod graph;
 #[path = "src/maps.rs"]
 pub mod maps;
-#[path = "src/core/structure.rs"]
+#[path = "src/modules/level/structure.rs"]
 pub mod structure;
 #[path = "src/mesh.rs"]
 pub mod mesh;
-#[path = "src/core/scatter.rs"]
+#[path = "src/modules/level/scatter.rs"]
 pub mod scatter;
 #[path = "src/entity.rs"]
 pub mod entity;
-#[path = "src/core/lights.rs"]
+#[path = "src/modules/level/lights.rs"]
 pub mod lights;
-#[path = "src/core/light_pack.rs"]
+#[path = "src/modules/level/light_pack.rs"]
 pub mod light_pack;
-#[path = "src/core/part_pack.rs"]
+#[path = "src/modules/level/part_pack.rs"]
 pub mod part_pack;
 #[path = "src/lamps.rs"]
 pub mod lamps;
@@ -36,13 +36,13 @@ use scatter::Run;
 use structure::{Part, BEVEL, BOX, FIT, SOLID};
 
 /// Lights whose bounce the runtime bakes apart, so that it follows their live
-/// power (`BAKE_PARTS` in src/core/lighting.rs).
+/// power (`BAKE_PARTS` in src/modules/level/lighting.rs).
 const BAKED_LIGHTS: usize = 4;
 
 /// Records that `scatters` runs must save before they make the page smaller:
 /// the code that expands them costs as much as 120 records, and each run as
 /// much as 3. Measured for #333 with 32 to 288 copies of a panel. ADR-0092 has 40,
-/// from when a copy took more bytes than src/core/part_pack.rs gives it.
+/// from when a copy took more bytes than src/modules/level/part_pack.rs gives it.
 const fn break_even(scatters: usize) -> usize {
     120 + 3 * scatters
 }
@@ -69,11 +69,11 @@ pub fn light_levels() -> [lamps::Table; 2] {
 }
 
 pub struct Generated {
-    /// Rust source of the level's constants for src/core/level.rs.
+    /// Rust source of the level's constants for src/modules/level/level.rs.
     pub level: String,
     /// The same for src/world.rs: those that are only the game's.
     pub source: String,
-    /// Its packed lights (src/core/light_pack.rs).
+    /// Its packed lights (src/modules/level/light_pack.rs).
     #[cfg_attr(test, allow(dead_code))]
     pub lights: Vec<u8>,
     /// The level's far end.
@@ -106,7 +106,7 @@ struct Level {
 }
 
 /// The rooms and grids that the runtime and the shaders treat apart, in render
-/// metres. src/core/level.rs, src/core/lighting.rs, light.glsl and room.frag read these,
+/// metres. src/modules/level/level.rs, src/modules/level/lighting.rs, light.glsl and room.frag read these,
 /// so none of them holds a room's place.
 struct Bounds {
     /// The baked room's deck between its end walls' faces: [x0, z0, x1, z1].
@@ -300,7 +300,7 @@ fn stored(parts: Vec<Part>, scatters: &[Scatter]) -> (Vec<Part>, Vec<Run>) {
     if parts.len() - packed.len() < break_even(scatters.len()) { (parts, vec![]) } else { (packed, runs) }
 }
 
-/// Write a number as src/core/part_pack.rs reads it.
+/// Write a number as src/modules/level/part_pack.rs reads it.
 fn number(out: &mut Vec<u8>, v: i32) {
     let w = if v % 5 == 0 { v / 5 * 2 } else { v * 2 + 1 };
     let mut z = (w << 1 ^ w >> 31) as u32;
@@ -311,7 +311,7 @@ fn number(out: &mut Vec<u8>, v: i32) {
     out.push(z as u8);
 }
 
-/// The table and the stream of src/core/part_pack.rs that unpack to `parts`.
+/// The table and the stream of src/modules/level/part_pack.rs that unpack to `parts`.
 fn packed(parts: &[Part]) -> (Vec<PartLook>, Vec<u8>) {
     let (mut looks, mut stream, mut last) = (vec![], vec![], [0; 3]);
     for p in parts {
@@ -334,8 +334,8 @@ fn packed(parts: &[Part]) -> (Vec<PartLook>, Vec<u8>) {
             stream.push(p.target as u8);
         }
     }
-    assert!(looks.len() <= MAX_LOOKS, "the level's records have {} looks (kind, turn, layers and flags), more than the {MAX_LOOKS} that src/core/part_pack.rs can number", looks.len());
-    assert!(Reader::new(&looks, &stream).eq(parts.iter().copied()), "the level's records do not unpack to themselves (src/core/part_pack.rs)");
+    assert!(looks.len() <= MAX_LOOKS, "the level's records have {} looks (kind, turn, layers and flags), more than the {MAX_LOOKS} that src/modules/level/part_pack.rs can number", looks.len());
+    assert!(Reader::new(&looks, &stream).eq(parts.iter().copied()), "the level's records do not unpack to themselves (src/modules/level/part_pack.rs)");
     (looks, stream)
 }
 
@@ -412,7 +412,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const PROBE_STEP: [f32; 3] = {:?};
         /// The low corner of its contact map.
         pub(super) const CONTACT_AT: [f32; 2] = {:?};
-        /// The {records} structural records (src/core/part_pack.rs), and what they are made of
+        /// The {records} structural records (src/modules/level/part_pack.rs), and what they are made of
         /// (`Sink::KINDS`).
         pub(super) const LOOKS: [PartLook; {}] = {part_looks:?};
         pub(super) const STREAM: [u8; {}] = {stream:?};

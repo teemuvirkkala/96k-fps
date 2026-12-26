@@ -68,8 +68,9 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
   // The size report knows whose each function and module is.
   const {systems, parts, owners, bytes} = json('target/core/system-size.json');
   const found = systems.flatMap(({details}) => Object.entries(details)).filter(([, size]) => size).map(([part]) => part);
-  assert.deepEqual(found.filter((part) => !['core', 'mixed'].includes(parts[part])), []);
-  assert.deepEqual(owners, {core: bytes, module: 0, game: 0});
+  assert.deepEqual(found.filter((part) => !['core', 'level', 'mixed'].includes(parts[part])), []);
+  assert.deepEqual(owners, {core: owners.core, level: bytes - owners.core, module: 0, game: 0});
+  assert.ok(owners.core > 1000);
   // It walks with the game's own movement controls, without the weapon's around them.
   assert.ok(found.includes('Movement controls') && !found.includes('Input and menus'));
 });
@@ -86,7 +87,7 @@ test('the core page has no shader code for what the game puts into the slots', (
     assert.match(games[file], word);
     assert.doesNotMatch(ours[file], word);
   }
-  // Where the game's lines replace the core's own, the core page keeps those.
+  // Where the game's lines replace the module's own, the core page keeps those.
   assert.match(ours['room.frag'], /haze=1\.-exp\(-\.012\*/);
   assert.match(ours['post.frag'], /float r=length\(e\);.*c\+=\.08\*texture\(B,U\)\.rgb;/);
 });

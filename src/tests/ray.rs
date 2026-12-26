@@ -27,7 +27,7 @@ fn every_triangle(s: &State, f: &[f32], start: f32, end: f32) -> (f32, usize) {
 
 // The game's camera, for an eye in gameplay metres.
 fn view(eye: Vec3, yaw: f32, pitch: f32) -> [f32; FRAME_VIEW_LEN] {
-    camera(yaw, pitch, to_render(eye), 16. / 9.)
+    camera(yaw, pitch, to_render(eye), 16. / 9., FAR)
 }
 
 fn level(destroyed: u64) -> Box<State> {

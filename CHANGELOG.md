@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.6-alpha
+
+- A third page, [the minimal page](docs/spec/concept.md#the-minimal-page), draws one solid in perspective with the game's own geometry and WebGL code (#361, stage 2). `npm run build:minimal` builds it, and it takes 3,325 bytes with its loader.
+- `src/core/` holds only what that page needs too: maths, boxes, the camera's projection and WebGL helpers. Walking, collision, the level's records, light, materials and the renderer are [the level module](docs/spec/concept.md#the-level-module), `src/modules/level/`, which the game and the core page take in.
+- The game and the core page look and play as before, with the same shaders. The game shrinks by 16 bytes to 96,321, and the core page by 9 to 32,021.
+
 ## 0.67.5-alpha
 
 - Audio is the first optional module (#361, stage 1). The synth, the playback of cues and the compiler of cues lie in `src/modules/audio/`, which uses the core and nothing of the game ([ADR-0111](docs/adr/0111-optional-modules.md)). The core page builds without them, and without reading a weapon or a cue.
@@ -220,7 +226,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.52.5-alpha
 
-- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/core/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
+- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/modules/level/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
 - The shaders start compiling before the level is generated and side by side, not one after another. In Chromium on a cloud machine the page is ready no sooner. Phones are not measured.
 - The page grows by 185 bytes to 71,449.
 

@@ -13,7 +13,7 @@ fn grown() -> Box<State> {
 fn sight(land: &Island, [x, y]: [f32; 2], yaw: f32, pitch: f32, aspect: f32, zoom: f32) -> Sight {
     let eye = [EXIT[0] + x, land.sample(x, y).0 + 1.65, -EXIT[1] - y];
     let mut frame = [0.; FRAME_LEN];
-    frame[..FRAME_VIEW_LEN].copy_from_slice(&camera(yaw, pitch, eye, aspect));
+    frame[..FRAME_VIEW_LEN].copy_from_slice(&camera(yaw, pitch, eye, aspect, FAR));
     frame[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
     Sight::new(&frame, zoom)
 }
