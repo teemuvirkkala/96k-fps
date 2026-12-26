@@ -27,5 +27,5 @@ It is still one Cargo package and one npm package. There is no registry and no p
 
 - Movement and collision have one implementation for every page.
 - The boundaries cost the game and the core page about 100 bytes each.
-- A new module needs a line in `NEEDS`.
+- A new module needs a line in `NEEDS` and a pair of builds in `npm run module-size`.
 - Lighting declares environment for its lamps, though its basic light needs only the core.

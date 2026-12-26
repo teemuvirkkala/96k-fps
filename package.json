@@ -10,6 +10,7 @@
     "build:core": "CORE=1 node tools/build.mjs",
     "build:minimal": "MINIMAL=1 node tools/build.mjs",
     "build:walkable": "WALKABLE=1 node tools/build.mjs",
+    "module-size": "node tools/module-size.mjs",
     "system-size": "node tools/build.mjs --systems",
     "preview:sample": "node tools/preview-sample.mjs",
     "fit": "node tools/fit.mjs",
