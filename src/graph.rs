@@ -108,7 +108,7 @@ pub struct PortDef {
 }
 
 /// The wall layers a port can name.
-pub const WALLS: [(&str, i8); 2] = [("wall", 1), ("trim", 2)];
+pub const WALLS: [(&str, i8); 3] = [("wall", 1), ("trim", 2), ("concrete", 80)];
 
 impl PortDef {
     pub fn new(name: &str, face: Face, width: i32, height: i32) -> Self {
@@ -1206,6 +1206,7 @@ impl Graph {
     fn lift_frame(&self, c: &Connector, out: &mut Vec<Part>) {
         let rooms = [c.from, c.to].map(|o| &self.rooms[self.openings[o].room]);
         let across = (c.dir[0] != 0) as usize;
+        let finish = self.openings[c.from].wall;
         let [a, b] = rooms.map(|r| r.outer());
         let wall = [a[across].min(b[across]), a[across + 3].max(b[across + 3])];
         let (floor, top) = (c.start[2], a[5].max(b[5]) + WALL);
@@ -1219,9 +1220,9 @@ impl Graph {
             out.push(Part::new(BOX, at, size, mat, flags));
         };
         for span in [[wall[0], centre - jamb], [centre + jamb, wall[1]]] {
-            part(span, [-WALL, WALL], [0, top - floor], [1, -1, -1], SOLID);
+            part(span, [-WALL, WALL], [0, top - floor], [finish, -1, -1], SOLID);
         }
-        part([centre - jamb, centre + jamb], [-WALL, WALL], [frame, top - floor], [1, 2, -1], 0);
+        part([centre - jamb, centre + jamb], [-WALL, WALL], [frame, top - floor], [finish, 2, -1], 0);
         for side in [-1, 1] {
             let beside = |from: i32, to: i32| if side > 0 { [centre + from, centre + to] } else { [centre - to, centre - from] };
             part(beside(half, jamb), [-LIFT_DEPTH, LIFT_DEPTH], [0, frame], [2, -1, 2], SOLID | REST);

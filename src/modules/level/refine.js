@@ -5,8 +5,8 @@
 // typed views are never touched, so play continues unchanged. 2048 arrives as
 // compressed blocks (issue #200, ADR-0066), on devices that can hold it.
 
-// Populated logical layers. Layer 6 stays reserved and empty (zeroed storage).
-export const LAYERS = [0, 1, 2, 3, 4, 5, 7, 8, 9];
+// Populated logical layers.
+export const LAYERS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 // The requested side from localStorage.maps: 256, 512, 1024 or, where offered,
 // 2048 (else 1024). The legacy toggle stored 1 for 1024 and 0 for 512.

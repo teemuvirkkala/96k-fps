@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '4424a6862eb88ed5dda9e154b2187b176e617d5e057e813c85b3533ba6c70653';
+const GOLDEN = '2bc1397cf89aa4adb07daf2bf33523166615b4ca11568e85bc346bed7a24cd9a';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: 'ca06fedeb4033b1ced7a625736893c50767f2346e2a9c7815e48d0f8f37b0bf8',
+  256: '5bda39e043e2378b8e63f016cc287ffc48a9169095e3e4ecf31ba097cb9a4afe',
   512: GOLDEN,
-  1024: 'c24c6c8e9178db3b8f4a840e19ef3649d079551aa552c3b301617faf80e80e17',
+  1024: 'fc1e99f205aa242418d6d671dcce3a4afc10a4f390745ce4cbce9ce3107fe7c5',
 };
 
 // The first plant of each block of the island, as src/island.rs lists them: block by
@@ -255,12 +255,12 @@ for (const side of [256, 512, 1024]) {
 // at 2048², where a whole set takes too long for this suite. Update them with
 // GOLDEN, or when the encoder changes on purpose.
 const BLOCK_GOLDEN = {
-  ETC2: 'bcc272ae14061e724331874f1b762e67f0dbca68d335ef2509053244c67ff888',
-  BC: '768f36f44588ec0a54f65b2fe86c76249091a97f44f1a83eab2b00c255f19e9e',
+  ETC2: '95cb3cd62fa367a520431722cdee7bd0df16a7f62f143551a41d9bd035ff50cb',
+  BC: '3a93b9f89dec9fd012d815107510eb35cadfb43528869a28d9a09135a3ce5cea',
 };
 for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match their recorded bytes`, () => {
   const e = load(), hash = createHash('sha256');
-  for (const [side, layer] of [...[0, 1, 2, 3, 4, 5, 7, 8, 9].map(l => [256, l]), [2048, 8]]) {
+  for (const [side, layer] of [...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(l => [256, l]), [2048, 8]]) {
     const n = e.encode_layer(side, layer, etc);
     assert.ok(n > 0);
     hash.update(new Uint8Array(e.memory.buffer, e.ptr(10), n));

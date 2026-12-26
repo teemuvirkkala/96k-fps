@@ -1,0 +1,9 @@
+{
+  "version":1,"id":"instruments",
+  "boxes":[
+    {"at":[6,0,133],"size":[12,132,52],"material":"trim","bevel":2},
+    {"at":[14,-42,141],"size":[4,32,32],"material":"strip","repeat":{"count":3,"offset":[0,42,0]}},
+    {"at":[15,-42,173],"size":[6,12,4],"material":"alarm","repeat":{"count":3,"offset":[0,42,0]}}
+  ],
+  "pipes":[{"at":[13,0,193],"radius":5,"length":148,"material":"pipe","caps":true}]
+}

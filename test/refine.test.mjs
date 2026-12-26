@@ -336,7 +336,7 @@ test('the worker body gives the bytes of direct generation and rejects bad reque
   const out = [], self = {postMessage: m => out.push(m)};
   produce(self);
   self.onmessage({data: {module, ptrs: PTRS}});
-  for (const [side, layer] of [[2048, 0], [512, 6], [512, 10], [512, -1], [300, 1]])
+  for (const [side, layer] of [[2048, 0], [512, 6.5], [512, 10], [512, -1], [300, 1]])
     self.onmessage({data: {job: 1, side, layer}});
   assert.deepEqual(out.map(m => m.error), Array(5).fill('request'));
   self.onmessage({data: {job: 3, side: 512, layer: 9}});
@@ -382,7 +382,7 @@ test('2048 uploads compressed layers and mips and swaps three arrays', () => {
         assert.equal(rows, side >> level, 'every row once');
         assert.ok(b.every(v => v == layer + 1));
       }
-      assert.equal(Object.keys(t.blocks).length, LAYERS.length * t.levels, 'layer 6 stays empty');
+      assert.equal(Object.keys(t.blocks).length, LAYERS.length * t.levels, 'every layer uploads');
       for (let level = 0; level < t.levels; level++) bytes += 10 * 16 * Math.ceil((side >> level) / 4) ** 2;
     }
     assert.ok(bytes < 121 * 2 ** 20, `${bytes} bytes of textures`);
@@ -450,7 +450,7 @@ test('the worker body encodes blocks in the layout the page uploads', () => {
   const plain = ask(256, 1).albedo;
   assert.ok(Buffer.from(ask(256, 1, true).blocks).equals(Buffer.from(etc)));
   assert.ok(Buffer.from(ask(256, 1).albedo).equals(Buffer.from(plain)));
-  for (const [side, layer] of [[4096, 0], [128, 0], [2048.5, 0], ['2048', 0], [2048, 6], [2048, 10], [2048, -1], [2048, null]])
+  for (const [side, layer] of [[4096, 0], [128, 0], [2048.5, 0], ['2048', 0], [2048, 6.5], [2048, 10], [2048, -1], [2048, null]])
     assert.deepEqual(ask(side, layer, true), {job: 1, side, layer, error: 'request'});
 });
 
@@ -489,7 +489,7 @@ test('generate_layer replies equal direct generation in any order and size', () 
   }};
   produce(self);
   self.onmessage({data: {module, ptrs: PTRS}});
-  const shuffled = [7, 2, 9, 0, 5, 8, 1, 4, 3];
+  const shuffled = [7, 2, 9, 0, 5, 8, 1, 4, 6, 3];
   const requests = [
     ...shuffled.map(layer => [512, layer]),
     [512, 9], [512, 9], [256, 9], // repeated, then a size change on the same layer
@@ -513,7 +513,7 @@ test('generate_layer replies equal direct generation in any order and size', () 
     for (const layer of LAYERS) assert.ok(requests.some(r => r[0] == side && r[1] == layer), `${side}/${layer} covered`);
   }
   const bad = [[2048, 0], [128, 0], [0, 0], [300, 1], [512.5, 1], ['512', 1], [NaN, 1], [undefined, 1],
-    [512, 6], [512, 10], [512, -1], [512, 1.5], [512, '1'], [512, null], [2 ** 32 + 512, 1], [512, 2 ** 32 + 1]];
+    [512, 6.5], [512, 10], [512, -1], [512, 1.5], [512, '1'], [512, null], [2 ** 32 + 512, 1], [512, 2 ** 32 + 1]];
   for (const [side, layer] of bad) {
     self.onmessage({data: {job: ++job, side, layer}});
     assert.deepEqual(out.at(-1), {job, side, layer, error: 'request'}, `side ${side}, layer ${layer}`);

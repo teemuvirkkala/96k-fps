@@ -55,7 +55,7 @@ const jsonPath = arg('--json', null);
 const timing = !process.argv.includes('--no-time');
 const android = process.argv.includes('--android');
 const port = Number(arg('--port', android ? 8000 : 0));
-const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 7];
+const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 6, 7];
 const parse = (v) => {
   const [strategy, intermediate] = v.split('-');
   return {strategy, intermediate};

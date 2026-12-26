@@ -1,6 +1,5 @@
 // The format of the material recipes, from the tables that tools/compile-materials.mjs
 // checks them with. tools/recipe-format.mjs says what a description is.
-import {EMPTY} from './compile-materials.mjs';
 import {EXAMPLE, ID, LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern} from './operators.mjs';
 import {closed, oneOf, ref} from './recipe-format.mjs';
 
@@ -62,9 +61,9 @@ export const describeMaterials = () => ({
   ],
   shapes: {
     catalog: {path: 'catalog', about: 'The material of each texture layer. The game knows a layer by its number',
-      schema: closed({version: {const: 1}, layers: {type: 'array', prefixItems: LAYERS.map((name, i) => i === EMPTY ? {const: null, description: name} : {...id, description: name}),
+      schema: closed({version: {const: 1}, layers: {type: 'array', prefixItems: LAYERS.map(name => ({...id, description: name})),
         minItems: LAYERS.length, maxItems: LAYERS.length}}),
-      example: {version: 1, layers: LAYERS.map((_, i) => i === EMPTY ? null : 'plates')}},
+      example: {version: 1, layers: LAYERS.map(() => 'plates')}},
     material: {path: '*', about: 'One material',
       schema: closed({version: {const: 1}, id: {...id, description: 'As the file\'s name'}, rows: {type: 'array', items: ref('row'), minItems: 1, maxItems: MAX_ROWS}}),
       example: {version: 1, id: 'plates', rows: EXAMPLE}},

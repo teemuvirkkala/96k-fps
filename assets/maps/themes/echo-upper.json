@@ -1,0 +1,1 @@
+{"version":1,"id":"echo-upper","extends":"echo-service","items":[{"op":"prefab","id":"depth-836","anchor":[0,1,-1],"at":[-220,0,180],"turn":2,"embed":true}]}

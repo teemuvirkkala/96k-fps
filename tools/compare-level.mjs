@@ -16,7 +16,7 @@ function trianglesOf({triangles: v}) {
     const corners = [0, 9, 18].map(k => v.subarray(27 * i + k, 27 * i + k + 9));
     // Each lamp's face has a layer of its own from 16 on, in the lamps' order.
     const layer = corners[0][8] % layout.LAYER_SPAN;
-    return {layer: layer > 15 ? 4 : layer, at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
+    return {layer: layer > 15 && layer < 80 ? 4 : layer, at: corners.map(c => [100 * c[0], -100 * c[2], 100 * c[1]]), normals: corners.map(c => c.subarray(3, 6)), uvs: corners.map(c => c.subarray(6, 8))};
   });
 }
 
@@ -157,7 +157,7 @@ export function compareGrid(old, now) {
 // --------------------------------------------------------------------- report
 
 // The layers of the mesh, which room.frag extends past the materials.
-const MESH_LAYERS = {...LAYERS, 6: 'lift door', 8: 'bay door', 9: 'lift lamp', 10: 'bay door lamp', 12: 'boost', 13: 'health pickup'};
+const MESH_LAYERS = {...LAYERS, 6: 'lift door', 8: 'bay door', 9: 'lift lamp', 10: 'bay door lamp', 12: 'boost', 13: 'health pickup', 15: 'observation', 80: 'concrete', 81: 'rock', 82: 'hazard', 83: 'depth-840', 84: 'depth-836'};
 
 export const number = v => v.toLocaleString('en-US', {maximumFractionDigits: 2});
 export const counted = (n, noun) => `${number(n)} ${noun}${n === 1 ? '' : 's'}`;

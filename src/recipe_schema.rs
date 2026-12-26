@@ -488,7 +488,7 @@ pub(super) fn maps() -> Description {
             need("height", whole((BODY, MAX_COORD))),
             may("offset", whole(SIGNED).or(0).note("Of its centre along the face, to its counterclockwise side")),
             may("sill", whole(HEIGHT).or(0).note("Above the room's floor")),
-            may("wall", layers(&graph::WALLS).or(quote(graph::WALLS[0].0)).note("Around the connected doorway: panels, or dark steel")),
+            may("wall", layers(&graph::WALLS).or(quote(graph::WALLS[0].0)).note("Around the connected doorway: panels, dark steel or concrete")),
             may("lintel", layers(&graph::WALLS).note("Above the opening. As `wall` without it")),
         ]), r#"{"face":"+Y","width":200,"height":220}"#),
         part_of("platform", "An open deck. Its ports take no `sill`, `wall` or `lintel`", object(vec![

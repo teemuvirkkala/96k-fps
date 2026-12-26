@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.0-alpha
+
+- The corridor, service bay and terminal share a research station design with staggered plates, amber lamps, instruments and observation windows.
+- Map recipes place depth signs, exposed rock, concrete and hazard stripes from one shared material. Themes can now have up to 20 items.
+
 ## 0.67.9-alpha
 
 - The recipe server finds recipes and says how they are written ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md), #364). `list_recipes` lists the documents of a kind, `get_recipe` returns one whole, and `describe_recipe` gives its fields, limits, defaults and rules with a small example of each operation. They cover materials, weapons, enemies, meshes, plants, maps and sounds, and need no build.

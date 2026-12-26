@@ -40,7 +40,7 @@ pub const MAX_FIXTURES: usize = 32;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
 pub const MAX_PIPES: usize = 8;
-pub const MAX_ITEMS: usize = 16;
+pub const MAX_ITEMS: usize = 20;
 /// Details one theme may place in a host. Those that do not depend on the
 /// host's size are counted before anything is placed.
 pub const MAX_DETAILS: usize = 48;
@@ -249,13 +249,19 @@ impl Fixture {
 
 /// Render layers by name: [side, bottom, top].
 /// `alarm` always glows red, and `none` is not drawn.
-pub const MATERIALS: [(&str, [i8; 3]); 7] = [
+pub const MATERIALS: [(&str, [i8; 3]); 13] = [
     ("trim", [2, 2, 2]),
     ("lamp", [2, 4, 2]),
     ("wall", [1, 1, 1]),
     ("strip", [7, 7, 7]),
     ("pipe", [3, 3, 3]),
     ("alarm", [11, 11, 11]),
+    ("observation", [15, 2, 2]),
+    ("concrete", [80, 2, 2]),
+    ("rock", [81, 2, 2]),
+    ("hazard", [82, 2, 2]),
+    ("depth-840", [83, 2, 2]),
+    ("depth-836", [84, 2, 2]),
     ("none", [-1, -1, -1]),
 ];
 

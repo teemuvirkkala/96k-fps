@@ -2,7 +2,7 @@ use super::*;
 use crate::materials::{tests::fresh, *};
 use crate::math::rnd;
 
-const LAYERS: [usize; 9] = [0, 1, 2, 3, 4, 5, 7, 8, 9];
+const LAYERS: [usize; 10] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 // Decoders written from the format specifications (Khronos Data Format
 // 1.3), with every table entry, not from the encoder.
@@ -131,9 +131,9 @@ fn output(m: &Materials, n: usize) -> Vec<u8> {
 // from a dark housing to saturated LEDs, too far for ETC1 and for four
 // colours on a line. Every channel must keep its average, in the last
 // mips, of a few blocks, less closely.
-const LIMITS: [[f64; 4]; 9] = [
+const LIMITS: [[f64; 4]; 10] = [
     [2.8, 3.9, 2.8, 3.1], [1.6, 4.2, 2.4, 1.5], [3.2, 2.7, 1.6, 0.4], [1.8, 2.6, 0.3, 0.4], [0.1, 2.5, 0.4, 1.4],
-    [1.1, 3.7, 1.5, 2.0], [0.1, 11.5, 0.2, 1.9], [1.6, 3.6, 2.0, 1.5], [1.3, 3.5, 1.1, 1.3],
+    [1.1, 3.7, 1.5, 2.0], [1.6, 10.0, 5.0, 0.4], [0.1, 11.5, 0.2, 1.9], [1.6, 3.6, 2.0, 1.5], [1.3, 3.5, 1.1, 1.3],
 ];
 
 #[test]
@@ -174,7 +174,6 @@ fn decoded_layers_stay_near_the_maps() {
     }
 }
 
-const EMPTY: usize = 6; // The layer without a program.
 const BLURRED: &[u8] = &[
     NOISE, 0, 4, 2, 11, WARP, 0, 0, 90, NOISE, 1, 16, 3, 12, BLUR, 1, 1, 3, BRICK, 2, 3, 5, 4, 1, 0, 0, MUL, 1, 1, 2, BLUR, 3, 1, 1,
     COLOR, 1, 9, 60, 90, 255, 200, 180, SHADE, 3, GLOSS, 1, METAL, 3, NORMAL, 3, 90, END,
@@ -187,13 +186,15 @@ fn banded_layers_match() {
     for ts in [256, 512] {
         let (mut full, mut one) = (fresh(ts), fresh(256));
         full.generate();
-        // Two blurs in a row, up to the limit, over a warp that reads anywhere.
-        full.run(EMPTY, BLURRED);
         // Space for the widest margin, which programs that read less leave unused.
         assert!(one.reserve_rows(ts, BAND + 2 * margin(ts, 4), 1));
-        for l in LAYERS.into_iter().chain([EMPTY]) {
+        for (l, program) in LAYERS.map(|l| (l, material_program(l))).into_iter().chain([(0, BLURRED)]) {
+            // Reuse the deck slot after comparing it, for two blurs over a warp.
+            if program == BLURRED {
+                full.run(l, program);
+            }
             for y in (0..ts).step_by(BAND) {
-                let first = one.band(y, l, if l == EMPTY { BLURRED } else { material_program(l) }) * ts;
+                let first = one.band(y, l, program) * ts;
                 let (band, inner) = (y * ts..(y + BAND) * ts, first..first + BAND * ts);
                 assert!(one.albedo[0][inner.clone()] == full.albedo[l][band.clone()], "albedo {l} at {ts}, row {y}");
                 assert!(one.normals[0][inner] == full.normals[l][band], "normals {l} at {ts}, row {y}");

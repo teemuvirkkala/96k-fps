@@ -8,7 +8,7 @@
     {"id":"a","template":"junction","at":[-1800,300,400],"theme":"echo-service"},
     {"id":"node","template":"node","at":[-1800,1500,400],"theme":"echo-service"},
     {"id":"store","template":"store","at":[-2200,1500,400],"theme":"echo-service","secret":true},
-    {"id":"b","template":"junction","at":[-1800,2700,400],"theme":"echo-service"}
+    {"id":"b","template":"junction","at":[-1800,2700,400],"theme":"echo-upper"}
   ],
   "connections":[
     ["fork.n","cargo.s",{"op":"corridor","width":300}],

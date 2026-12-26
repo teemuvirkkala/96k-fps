@@ -79,9 +79,9 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   assert.match(before.listing, /rgb=\(100,180,255\)/);
 
   // A new strip colour reaches the depot's tunnel and leaves freight alone.
-  // The corridor's rust-red lamp turns white (#227).
+  // The corridor's amber lamp turns white (#227).
   const start = join(cwd, 'assets/maps/themes/echo-corridor.json');
-  writeFileSync(start, readFileSync(start, 'utf8').replace('[0.705,0.12,0.045]', '[1,1,1]'));
+  writeFileSync(start, readFileSync(start, 'utf8').replace('[0.82,0.35,0.085]', '[1,1,1]'));
   writeFileSync(theme, source.replace('"fixture":"strip",', '"fixture":"strip","rgb":[80,255,120],'));
   const after = build();
   assert.match(after.listing, /rgb=\(80,255,120\)/);
@@ -90,7 +90,7 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   // That lamp's light changes and no other's.
   const [old, now] = [before, after].map(b => lights(b.wasm));
   const changed = old.flatMap((row, i) => row.every((v, k) => v === now[i][k]) ? [] : [[row, now[i]]]);
-  assert.deepEqual(changed, [[[...Float32Array.of(.705, .12, .045), 24], [1, 1, 1, 24]]]);
+  assert.deepEqual(changed, [[[...Float32Array.of(.82, .35, .085), 24], [1, 1, 1, 24]]]);
 
   // Ribs fill the hall's walls around the doorways, supports and panels, and
   // the listing names each one left out.

@@ -1,5 +1,5 @@
 {
-  "version":1,"id":"echo-base","key":[9,124,126],"accent":[180,31,11],
+  "version":1,"id":"echo-base","key":[9,124,126],"accent":[210,90,22],
   "items":[
     {"name":"lamp","op":"light","fixture":"flood","anchor":[0,0,1],"at":[0,0,-20],"rgb":"key","intensity":240},
     {"name":"ribs","op":"fill","along":"sides","every":400,"skip":"blocked","item":{"op":"prefab","id":"rib"}},

@@ -3,6 +3,7 @@
   "items":[
     {"op":"light","fixture":"door-lamp","anchor":[-1,0,-1],"at":[20,0,380],"rgb":[12,72,180],"intensity":50},
     {"op":"light","fixture":"door-lamp","anchor":[0,1,-1],"at":[0,-20,380],"turn":1},
-    {"op":"light","fixture":"door-lamp","anchor":[0,-1,-1],"at":[0,20,380],"turn":1}
+    {"op":"light","fixture":"door-lamp","anchor":[0,-1,-1],"at":[0,20,380],"turn":1},
+    {"op":"prefab","id":"chevrons","anchor":[0,1,-1],"at":[0,-10,0],"turn":2,"embed":true}
   ]
 }

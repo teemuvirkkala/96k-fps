@@ -167,7 +167,7 @@ test('diffusers carry their lamp in the mesh, and the terminal probes hold light
   for (let i = 0; i < mesh.length; i += layout.VERTEX_STRIDE) {
     const m = mesh[i + 8] % layout.LAYER_SPAN;
     assert.notEqual(m, 4, 'no diffuser without a lamp');
-    if (m < 16) continue;
+    if (m < 16 || m >= 80) continue;
     const light = m - 16;
     found.add(light);
     for (const k of [0, 1, 2]) assert.ok(Math.abs(mesh[i + k] - e.light_at(light, k)) < 1, `diffuser of ${names[light]}`);

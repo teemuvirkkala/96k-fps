@@ -112,7 +112,6 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{layer: 0, rows: [PLATE, {op: 'shade', in: 'plat'}, NORMAL]}, 'rows[1] shade: in is "plat", which no row makes'],
     [{layer: 0, rows: []}, /^rows: must be a list of rows/],
     [{layer: 0, program: EXAMPLE}, 'program: unknown argument, must be one of layer, rows, channels'],
-    [{layer: 6}, 'layer 6 (empty) has no material: pass rows'],
     [{layer: 10}, 'layer: is 10, must be 0 to 9'],
     [{layer: '0'}, 'layer: must be an integer'],
     [{}, 'layer: missing'],
@@ -128,7 +127,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[8].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[9].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -572,7 +571,7 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
   // (layer 4) from 16, and the strips beside the airlock's locked door (9) are red (11).
   for (let i = stride - 1; i < own.length; i += stride) {
     own[i] %= layout.LAYER_SPAN;
-    if (own[i] > 15) own[i] = 4;
+    if (own[i] > 15 && own[i] < 80) own[i] = 4;
     if (own[i] == 11 && own[i - 6] < -74) own[i] = 9;
   }
   const triangles = ({buffer}) => Array.from({length: buffer.byteLength / stride / 12}, (_, i) => Buffer.from(buffer, i * stride * 12, stride * 12).toString('latin1'));

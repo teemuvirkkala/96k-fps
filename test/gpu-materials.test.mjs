@@ -22,7 +22,7 @@ for (const side of [37, 256]) {
     const b = bench();
     assert.equal(b.bench_allocate(side), 0);
     const n = 4 * side * side;
-    for (const m of [0, 1, 2, 3, 4, 5, 7, 8, 9]) {
+    for (const m of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       b.bench_layer(m);
       const e = emulate(program(b, m), {side});
       assert.equal(count(new Uint8Array(b.memory.buffer, b.ptr(0) + m * n, n), e.albedo), 0, `albedo of layer ${m}`);
