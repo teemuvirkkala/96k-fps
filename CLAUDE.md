@@ -82,8 +82,9 @@ for the work in progress: `npm test` still runs before every commit.
 - Search for a symbol, then read only the lines around it. Do not read whole files over about
   500 lines, such as `src/maps.rs`.
 - Search `src/`, `assets/` or `tools/` first. Add `docs/` only for the reason behind something.
-- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`, those of `src/modules/level/` in
-  `src/modules/level/tests/` and those of `recipes/src/` in `recipes/src/tests/`. Tests of the module that need
+- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`, those of `src/core/` in
+  `src/core/tests/`, those of `src/modules/level/` in `src/modules/level/tests/` and those of `recipes/src/` in
+  `recipes/src/tests/`. Tests of the module that need
   the game's level, such as `ray.rs` and `lighting.rs`, are in `src/tests/`. Leave them all out of a
   search for behaviour, and put new tests there, not in the source file.
 - Read the top 30 lines of `CHANGELOG.md` to add an entry. Older entries are history.

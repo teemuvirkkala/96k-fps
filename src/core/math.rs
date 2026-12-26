@@ -81,3 +81,7 @@ pub(super) fn wrap(i: i32, n: i32) -> i32 {
     unsafe { core::hint::assert_unchecked(n > 0) };
     ((i % n) + n) % n
 }
+
+#[cfg(test)]
+#[path = "tests/math.rs"]
+mod tests;

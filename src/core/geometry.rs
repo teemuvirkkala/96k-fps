@@ -148,3 +148,7 @@ pub(super) trait Triangles {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/geometry.rs"]
+mod tests;
