@@ -8,7 +8,7 @@
 //   npm run test:blocks [-- --side 512]
 import {createRequire} from 'node:module';
 import {server} from './serve.mjs';
-import {LAYERS, blockLayout, compression} from '../src/refine.js';
+import {LAYERS, blockLayout, compression} from '../src/core/refine.js';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const arg = process.argv.indexOf('--side');
@@ -109,7 +109,7 @@ server.close();
 console.log('RMS difference from the RGBA8 maps, in 1/255.');
 console.table(rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v == 'number' && k != 'layer' ? +v.toFixed(2) : v]))));
 // A wrong format, channel order or offset is off by tens. Layer 7's LEDs are
-// the encoder's weak case (src/encode.rs).
+// the encoder's weak case (src/core/encode.rs).
 const worst = Math.max(...rows.flatMap(r => Object.entries(r).filter(([k]) => / /.test(k)).map(([, v]) => r.layer == 7 ? v / 2 : v)));
 if (error || worst > 6) {
   console.error(`GL error ${error}, worst difference ${worst.toFixed(2)}`);

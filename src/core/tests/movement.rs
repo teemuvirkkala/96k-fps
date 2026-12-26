@@ -1,4 +1,5 @@
 use super::*;
+use crate::math::ab;
 
 const FLOOR: Support = [-40., -40., 40., 40., 0., 0., 0.];
 // The recommended surface model: a 3 m ramp rising north from Z=0 to 4 m
@@ -7,7 +8,7 @@ const FLOOR: Support = [-40., -40., 40., 40., 0., 0., 0.];
 // climbing east from the floor to the landing.
 const RAMP: Support = [0., 0., 3., 12., 0., 4., 1.];
 const STAIRS: Support = [-12., 12., 0., 15., 0., 4., 0.];
-pub(super) const FIXTURES: [Support; 3] = [FLOOR, RAMP, STAIRS];
+pub(crate) const FIXTURES: [Support; 3] = [FLOOR, RAMP, STAIRS];
 const SOLIDS: [Solid; 2] = [
     [0., 12., 3.8, 3., 15., 4.],  // landing
     [0., 15., 3.8, 3., 30., 4.],  // catwalk over the lower route

@@ -5,7 +5,7 @@
 ## Decision
 
 Use one explicit instruction in the shared wall program in
-[materials.rs](../../src/materials.rs). Opcode 18 takes two bytes, a height
+[materials.rs](../../src/core/materials.rs). Opcode 18 takes two bytes, a height
 register (0–7) and a border inset (7–54 recipe units). The socket radius
 requires seven units at the edge. The inner channel needs ten units before
 the panel midpoint at 64. One metre is 128 units at both map resolutions.

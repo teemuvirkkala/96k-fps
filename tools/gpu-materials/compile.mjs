@@ -1,4 +1,4 @@
-// Development only (#170): compiles a material program from src/materials.rs
+// Development only (#170): compiles a material program from src/core/materials.rs
 // into GLSL ES 3.00 passes, and into a float32 JavaScript emulation of the
 // same statements. Nothing here is part of the page (tools/build.mjs never
 // imports it). The bytes come from the Rust build itself (bench_program_ptr),

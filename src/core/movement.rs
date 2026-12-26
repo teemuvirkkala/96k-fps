@@ -2,7 +2,7 @@
 //! horizontal and Z is the height of the feet. The renderer and the level
 //! builders still use Y-up coordinates, and `to_render` and `solid` are the only
 //! conversions between the two: gameplay (x, y, z) is render (x, z, -y).
-use crate::*;
+use super::math::{mn, mx, sat, sqr};
 
 include!("limits.rs");
 
@@ -138,8 +138,4 @@ impl Player {
 
 #[cfg(test)]
 #[path = "tests/movement.rs"]
-mod tests;
-
-#[cfg(test)]
-#[path = "tests/movement_level.rs"]
-mod level;
+pub(super) mod tests;

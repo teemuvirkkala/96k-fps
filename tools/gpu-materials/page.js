@@ -27,7 +27,7 @@
     return gl;
   }
 
-  // A pair as src/refine.js allocates it: immutable arrays with full mip
+  // A pair as src/core/refine.js allocates it: immutable arrays with full mip
   // chains, trilinear filtering and 8x anisotropy where available.
   function pair() {
     return [gl.SRGB8_ALPHA8, gl.RGBA8].map(format => {

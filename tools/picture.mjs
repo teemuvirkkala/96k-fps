@@ -347,7 +347,7 @@ function draw({mesh: {vertices, stride}, corner, drawn, ends}, look, {box, scale
   return shrink(big, width, height);
 }
 
-// A flat colour for each material layer of src/structure.rs's records, and for
+// A flat colour for each material layer of src/core/structure.rs's records, and for
 // the walls that the view from above cuts through.
 const CUT = 'cut';
 const PAINT = {

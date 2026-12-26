@@ -3,7 +3,7 @@
 // the page build never includes it. Writes one layer of the production
 // texture pair (SRGB8_ALPHA8 albedo and gloss, RGBA8 normal, metalness and
 // emission) from the shaders of tools/gpu-materials/compile.mjs, then builds
-// the same mip chains as src/refine.js.
+// the same mip chains as src/core/refine.js.
 //
 // gpuMaterials.generate(gl, request) never throws. It returns
 //   {ok, error, stage, times, gpu, transientBytes, passes}
@@ -194,7 +194,7 @@
       }
       mark('draws');
 
-      // 4. Mip chains, as src/refine.js: generateMipmap on each array.
+      // 4. Mip chains, as src/core/refine.js: generateMipmap on each array.
       result.stage = 'mipmaps';
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
       for (const tex of [albedo, normals]) {

@@ -1,5 +1,5 @@
 // Player body and movement limits in metres, shared by the runtime solver in
-// src/movement.rs and, through include!, by host-side map checks (#155).
+// src/core/movement.rs and, through include!, by host-side map checks (#155).
 pub const PLAYER_RADIUS: f32 = 0.35;
 /// Standing body height: the player fits where 1.8 m are clear above the feet.
 pub const BODY_HEIGHT: f32 = 1.8;

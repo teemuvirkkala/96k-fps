@@ -1,7 +1,7 @@
-// The material operators of src/materials.rs: the name, inputs and parameters that
+// The material operators of src/core/materials.rs: the name, inputs and parameters that
 // a row in assets/materials uses, and the bytes they become. tools/compile-materials.mjs
 // checks rows against this table. src/preview.rs has the same limits in bytes, and
-// test/mcp.test.mjs compares both, and the list with src/materials.rs.
+// test/mcp.test.mjs compares both, and the list with src/core/materials.rs.
 const whole = (name, min = 0, max = 255, note = '', fallback) => ({name, min, max, note, fallback, whole: true, size: 1, byte: v => v});
 const signed = name => ({name, min: -128, max: 127, note: '', whole: true, size: 1, anyByte: true, byte: v => v & 255});
 const decimal = (name, min, max, note, byte) => ({name, min, max, note, size: 1, anyByte: true, byte});
@@ -21,7 +21,7 @@ const op = (code, result, inputs, params, about) => ({code, result, inputs, para
     .concat(params.flatMap(({name, min, max, anyByte, size}) => Array(size).fill(anyByte ? {name, min: 0, max: 255} : {name, min, max})))});
 
 // How far the blurs of one material may reach together, in 1/256 tile. A 2048² map is made
-// in bands, and a reach of 4 doubles the rows that each band needs (src/encode.rs).
+// in bands, and a reach of 4 doubles the rows that each band needs (src/core/encode.rs).
 export const MAX_BLUR = 4;
 
 export const OPERATORS = {

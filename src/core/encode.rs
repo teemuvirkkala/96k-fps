@@ -13,7 +13,8 @@
 //! The surface map has half the side: it starts at the other maps' mip 1.
 //!
 //! The layer is generated in bands, so a 2048² layer needs no 2048² plane.
-use crate::*;
+use super::materials::{grow, material_program, reach, used, Materials, Texel, BLUR, MATERIALS, RECIPE_SIZE};
+use super::math::{sqrtf, Vec3};
 
 const BAND: usize = 64; // Rows encoded at a time, plus a margin on each side.
 // The most that a shipped program blurs.

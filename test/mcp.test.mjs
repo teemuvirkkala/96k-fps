@@ -566,7 +566,7 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
 });
 
 test('the operator list has every operator and limit in Rust', () => {
-  const source = readFileSync('src/materials.rs', 'utf8');
+  const source = readFileSync('src/core/materials.rs', 'utf8');
   const codes = [...source.matchAll(/^(?:pub\(super\) )?const ([A-Z]+): u8 = (\d+);/gm)].map(([, name, code]) => [name, +code]);
   const counts = JSON.parse(/PARAM_COUNT: \[u8; \d+\] = (\[[^\]]+\])/.exec(source)[1]);
   // A warp is a field of a row, and an instruction of its own in Rust.

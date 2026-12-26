@@ -1,7 +1,7 @@
 // The core page (CORE=1, #339): one room to walk around, made without anything
 // of the game. Start-up, the frame loop and every call into Wasm, as game.js has
 // them for the game. The loader passes the wasm bytes as `W`.
-import {compression, savedSide} from './refine.js';
+import {compression, savedSide} from './core/refine.js';
 import {createRenderer} from './renderer.js';
 import {checkPrograms, startPrograms} from './render.js';
 import {createWalk} from './walk.js';

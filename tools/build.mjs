@@ -94,7 +94,7 @@ const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), pro
 const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
 const shaderConstants = {
   ...gun,
-  // The uniform buffer of src/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
+  // The uniform buffer of src/core/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
   LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
   LAMP_WORDS: String(Math.ceil(lamps / 32)),
   FILL_LEVEL: fillLevel, FILL_SIZE: vec(fillSize), FILL_AT: vec(constant('FILL_AT').map((v) => v / 100)),

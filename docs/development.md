@@ -54,7 +54,7 @@ build, so run `npm run build` first.
 |---|---|
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
-| `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/refine.js` |
+| `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/core/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow and at a wall |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
 | `npm run shot -- --suit` | Health and shield on the gun and in the lens, from full to the restart |
@@ -384,19 +384,28 @@ assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
 src/lib.rs             Wasm exports and static storage
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
-src/clock.rs           the game's clock: pauses, hitches and ticks
+src/core/              what any game could use: names nothing outside it (ADR-0109)
+src/core/clock.rs      the game's clock: pauses, hitches and ticks
+src/core/movement.rs   walking, falling and collision
+src/core/limits.rs     the player's body and movement limits, shared with the map checks
+src/core/math.rs       maths without the standard library
+src/core/materials.rs  runs the compiled materials and generates their maps
+src/core/encode.rs     2048² material layers as ETC2 or BC blocks
+src/core/structure.rs  structural records: one expansion into mesh, solids and supports
+src/core/scatter.rs    seeded copies of records, placed by the host and expanded in Wasm
+src/core/lights.rs     light coverage and probes per elevation of a room graph
+src/core/light_pack.rs a level's packed lights, unpacked at load
+src/core/part_pack.rs  reads the level's packed structural records one at a time
+src/core/simd.rs       benchmarks only: four-lane material kernels
+src/core/refine.js     larger material maps from a worker, uploaded and swapped in
+src/core/tests/        its Rust unit tests
 src/gameplay.rs        weapon rules, damage and the player's state
 src/health.rs          the player's health, shield and restart
 src/enemy.rs           enemies: states, physics, model and moving parts
 src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
-src/movement.rs        walking, falling and collision
-src/limits.rs          the player's body and movement limits, shared with the map checks
-src/math.rs            maths without the standard library
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/ray.rs             shots against the drawn triangles, and sight against the collision
-src/materials.rs       runs the compiled materials and generates their maps
-src/encode.rs          2048² material layers as ETC2 or BC blocks
 src/geometry.rs        mesh primitives
 src/world.rs           expands the level's records, doors and the contact map
 src/airlock.rs         swaps the level for the island while the player is between them
@@ -413,17 +422,11 @@ src/maps.rs            host: reads the map recipes
 src/mesh_source.rs     host: checks the mesh recipes
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
-src/structure.rs       structural records: one expansion into mesh, solids and supports
-src/scatter.rs         seeded copies of records, placed by the host and expanded in Wasm
-src/lights.rs          light coverage and probes per elevation of a room graph
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
-src/light_pack.rs      a level's packed lights, unpacked at load
-src/part_pack.rs       reads the level's packed structural records one at a time
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/preview.rs         development only: exports for the recipe previews
 src/bench.rs           benchmarks only: runs material layers one at a time
-src/simd.rs            benchmarks only: four-lane material kernels
-src/tests/             Rust unit tests, named after the file they test
+src/tests/             Rust unit tests of the other files, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
@@ -442,7 +445,6 @@ src/reflections.js     the Reflections setting: draws the player's room into a c
 src/island.js          loads the island in small steps and draws it
 src/hack.js            draws the lock's net and takes its taps
 src/effects.js         state of glass, hit flash, steam and vaporization
-src/refine.js          larger material maps from a worker, uploaded and swapped in
 src/bolt.js            looks of a shot: bolt size, recoil and spread
 src/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/hud.js             page size, download link and error display

@@ -41,7 +41,7 @@ const arg = (name, fallback) => {
   return i < 0 ? fallback : process.argv[i + 1];
 };
 
-// Opcodes from src/materials.rs.
+// Opcodes from src/core/materials.rs.
 const END = 0, NOISE = 1, BRICK = 3, ADD = 4, MUL = 5, MIX = 6, SB = 7, COLOR = 8, PAINT = 9, SHADE = 10,
   GLOSS = 11, EMIT = 12, NORMAL = 13, METAL = 14, STRIPE = 15, TO = 17;
 const ORDER = [0, 8, 9, 1, 2, 3, 4, 5, 7];

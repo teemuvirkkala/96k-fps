@@ -1,4 +1,7 @@
-use crate::*;
+use super::math::{ab, cs, flo, fra, lerp, mn, rnd, rnd_at, rnd_row, smooth, sn, sqr, wrap, PI};
+#[cfg(test)]
+use super::math::sat;
+use super::simd;
 
 // Map side in texels: 512 by default, 1024 when the player asks for sharper
 // maps. The large-maps diagnostics build defaults to 1024.
@@ -379,7 +382,47 @@ unsafe fn lines(d: *mut f32, xs: &[f32], rows: usize, row: impl Fn(usize) -> f32
     }
 }
 
+pub(super) struct Materials {
+    pub(super) ts: usize, // side of the maps below, 0 before init
+    pub(super) rows: usize, // rows of each plane: ts, or fewer for a band (encode.rs)
+    pub(super) top: usize, // the tile row that a band starts at, else 0
+    slots: usize, // output layers reserved: NMAT, or 1 for generate_layer
+    #[cfg(feature = "diagnostics")]
+    pub(super) height: Layers<f32>,
+    pub(super) albedo: Layers<Texel>,  // sRGB colour + gloss
+    pub(super) normals: Layers<Texel>, // normal x and y + metalness + emission
+    pub(super) reg: Layers<f32>,
+    pub(super) col: Layers<[f32; 3]>,
+    // Per material, linear: average diffuse colour, average emitted light.
+    pub(super) mean: [[f32; 6]; NMAT],
+    // NOISE planes kept for the next wall layer, by parameters, while
+    // generate() makes three wall layers from the same noise (#167). Empty otherwise.
+    memo: [Option<[u8; 3]>; MEMO_SLOTS],
+    memo_on: bool,
+    pub(super) blocks: *mut u8, // encode_layer's output (PTR_BLOCKS)
+    pub(super) detail: [Texel; 256 * 256],
+}
+
 impl Materials {
+    /// All zeros, which keeps the static state out of the file.
+    pub(super) const NEW: Self = Self {
+        ts: 0,
+        rows: 0,
+        top: 0,
+        slots: 0,
+        #[cfg(feature = "diagnostics")]
+        height: Layers::EMPTY,
+        albedo: Layers::EMPTY,
+        normals: Layers::EMPTY,
+        reg: Layers::EMPTY,
+        col: Layers::EMPTY,
+        mean: [[0.0; 6]; NMAT],
+        memo: [None; MEMO_SLOTS],
+        memo_on: false,
+        blocks: core::ptr::null_mut(),
+        detail: [[0; 4]; 256 * 256],
+    };
+
     // Reserves the maps for a side of ts texels: all NMAT layers, as init
     // needs, or one output slot that every layer shares, as generate_layer
     // needs (#169). A repeated call with the same side and slots reuses them;
@@ -429,7 +472,7 @@ impl Materials {
     // comes first at this side computes the NOISE planes, the others copy them.
     pub(super) fn single(&mut self, m: usize) {
         self.memo_on = m >= 8 || m == 1;
-        self.run(m, crate::material_program(m));
+        self.run(m, material_program(m));
         self.memo_on = false;
     }
 
@@ -647,6 +690,49 @@ impl Materials {
 
 // Material programs, compiled from assets/materials by tools/compile-materials.mjs.
 pub(super) static MATERIALS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/materials.bin"));
+
+fn material_end(mut pc: usize) -> usize {
+    while MATERIALS[pc] != END {
+        pc += PARAM_COUNT[MATERIALS[pc] as usize] as usize + 1;
+    }
+    pc
+}
+
+// The program of logical layer m in MATERIALS, END included. Layer 6 has none.
+pub(super) fn material_program(m: usize) -> &'static [u8] {
+    let mut p = 0;
+    for k in [0, 1, 2, 3, 4, 5, 7, 8, 9] {
+        let end = material_end(p);
+        if k == m {
+            return &MATERIALS[p..=end];
+        }
+        p = end + 1;
+    }
+    &[END]
+}
+
+impl Materials {
+    // Runs layer m's program. The three wall layers share their NOISE
+    // planes, from the first (8) to the last (1).
+    pub(super) fn layer(&mut self, m: usize) {
+        self.memo_on = m >= 8 || m == 1;
+        if m == 8 {
+            self.memo = [None; MEMO_SLOTS];
+        }
+        self.run(m, material_program(m));
+        self.memo_on = false;
+    }
+
+    // Every populated layer, then the detail tile. The walls come first: two
+    // tall plates (8), one full plate (9) and the panels (1).
+    // Layer 6 (hazard stripes until 0.3.20-alpha) stays empty.
+    pub(super) fn generate(&mut self) {
+        for m in [0, 8, 9, 1, 2, 3, 4, 5, 7] {
+            self.layer(m);
+        }
+        self.make_detail();
+    }
+}
 
 // Shared detail tile. Reuse a material register as a scratch height field.
 // Wrap strokes and differences across both edges so mipmaps tile cleanly.
