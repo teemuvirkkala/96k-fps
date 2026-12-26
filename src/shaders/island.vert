@@ -16,7 +16,8 @@ uniform mat4 V;
 uniform vec4 E;  // eye and time
 uniform vec4 S;  // of the model: height, radius of the ball around it, the trunk's pulse, and how
                  // much of its size the crown follows (src/plant.rs).
-                 // Of pictures: how much larger they are drawn
+                 // Of pictures: the number of the first in the list of plants, the numbers
+                 // from one to the next, and whether they are low plants
 uniform vec3 U[OUTLINE_ROWS];  // the outline of each picture: six lines from below up, their left and right end and height
 uniform vec4 R[PICTURES];  // of every model with a picture: height, radius of its ball, reach to the side and S.w
 uniform vec4 Y;  // middle of the sun's shadow map, and its layer
@@ -32,6 +33,8 @@ vec2 grid(vec3 p) {
   return (vec2((p.x - EXIT_X) / ISLAND_STEP + .5 * float(ISLAND_SIDE), (row < 0. ? row - 1. : row) + float(ISLAND_ROW)) + .5) / float(ISLAND_SIDE);
 }
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+// From 0 to 1 on the way to the distance by which plants have gone.
+float thin(float by, float off) { return smoothstep(by * .7, by, off); }
 // Every number here comes from the plant's own wood: the wind holds a limb where
 // its springs balance, and its gusts swing it around that.
 vec3 blown(vec4 d, float tone) {
@@ -88,9 +91,15 @@ void main() {
     // A picture stands in the middle of the tree and turns to the eye. Each tree
     // changes from one to the next at an angle of its own.
     // What grows on the floor has no picture, so the rock is the next after the trees.
-    float kind = min(floor(a.w / PLANT_KIND), float(PICTURES - 1)), size = mod(a.w, PLANT_KIND) * S.x, far = distance(a.xz, E.xz) / max(22., size * 1.6), tone = hash(a.xz);
+    float kind = min(floor(a.w / PLANT_KIND), float(PICTURES - 1)), size = mod(a.w, PLANT_KIND), off = distance(a.xz, E.xz), far = off / max(22., size * 1.6), tone = hash(a.xz);
+    // Far off, a half and then a quarter of the tall trees, drawn larger, are as dense
+    // as all of them. Each of the others shrinks into the ground by its own distance,
+    // before Rust leaves it out with its whole row.
+    int n = int(S.x) + int(S.y) * gl_InstanceID;
+    float fewer = thin(THIN_HALF, off), least = thin(THIN_MOST, off), grown = S.z > 0. ? 1. - thin(THIN_LOW, off)
+      : n % 2 > 0 ? 1. - fewer : mix(mix(1., 1.2746, fewer), n % 4 > 0 ? 0. : 1.6245, least);
     vec4 model = R[int(kind)];
-    vec3 mid = a.xyz + vec3(0, size * .5, 0);
+    vec3 mid = a.xyz + vec3(0, size * .5 * grown, 0);
     vec3 v = normalize(E.xyz - mid), x = normalize(vec3(v.z, 0, -v.x)), y = cross(v, x);
     float up = clamp(floor(asin(v.y) * 2. + .5 + tone), 0., 3.);
     // Two corners on each line of the outline, which half of the trees mirror. Most of
@@ -100,7 +109,7 @@ void main() {
     vec2 q = vec2((i & 1) == 0 == tone > .5 ? line.x : line.y, line.z);
     // If the crown keeps its size, a line parts it from the stem, as in the model.
     float scale = size / model.x, thick = mix(1., scale, model.w), rim = model.x * .5 * cos(up * .5 - .25) / model.y;
-    P = mid + (x * q.x * side * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y;
+    P = mid + (x * q.x * side * thick + y * (min(q.y, rim) * scale + max(q.y - rim, 0.) * thick)) * model.y * grown;
     W = vec4((vec2(kind, up) + .5 + q * .5) / vec2(PICTURES, 4), size, side);
     N = v;
     vec2 on = grid(a.xyz);

@@ -13,12 +13,12 @@ test('production system estimates reconcile with the page and spec', () => {
   assert.equal(report.bytes, statSync(new URL('../dist/index.html', import.meta.url)).size);
   assert.equal(report.remaining + report.bytes, 96 * 1024);
   assert.equal(report.systems.reduce((sum, s) => sum + s.bytes, 0), report.bytes);
-  // Whose the bytes are (#339): each part is in one of the three sums.
-  const {core, module, game} = report.owners;
-  assert.equal(core + module + game, report.bytes);
+  // Whose the bytes are (#339): each part is in one of the four sums.
+  const {core, level, module, game} = report.owners;
+  assert.equal(core + level + module + game, report.bytes);
   const sum = (...whose) => report.systems.flatMap(s => Object.entries(s.details))
     .reduce((n, [part, size]) => n + (whose.includes(report.parts[part]) ? size : 0), 0);
-  assert.deepEqual([core, module, game], [sum('core'), sum('module'), sum('game', 'mixed')]);
+  assert.deepEqual([core, level, module, game], [sum('core'), sum('level'), sum('module'), sum('game', 'mixed')]);
   for (const row of report.systems) {
     assert.equal(Object.values(row.details).reduce((a, b) => a + b), row.bytes);
     assert(row.bytes > 0, row.name);
@@ -39,7 +39,7 @@ test('one compressed stream charges both owners and checks the raw bytes', async
 
 test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('game11weapon_mesh4walk'), 'Weapon meshes');
-  assert.equal(functionLabel('game8geometry9Collision4foot'), 'Simulation and shared code');
+  assert.equal(functionLabel('game8geometry9Collision4foot'), 'Simulation');
   assert.equal(functionLabel('weapon_update'), 'Gameplay');
   assert.equal(functionLabel('game5plantNtB2_6Models4tube'), 'Plant models');
   assert.equal(functionLabel('game6islandNtB2_6Island4grow'), 'Island');
@@ -50,9 +50,11 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('_RNvCsgeXg5kaBmzg_9core_page10advance_to'), 'Start, tick and frame');
   assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_9core_page6encode6blocks'), 'Texture encoder');
   assert.throws(() => functionLabel('_RNvCsgeXg5kaBmzg_9core_page4rain'), /No rule for the Wasm function/);
-  // The core's own tick, and the core's state in the names of other modules.
-  assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Simulation and shared code');
-  assert.equal(functionLabel('_RNvMs0_NtCsgeXg5kaBmzg_4game8geometryNtNtB7_5state4Core6cuboid'), 'Geometry and recipes');
+  // The level module's own tick, and its state in the names of other modules.
+  assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Simulation');
+  assert.equal(functionLabel('_RNvMs0_NtCsgeXg5kaBmzg_4game6shapesNtNtB7_5state4Core6cuboid'), 'Level geometry');
+  // What the core builds into the level's mesh is the core's.
+  assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game6shapes4MeshNtNtB6_8geometry9Triangles4quadB6_'), 'Boxes and quads');
 });
 
 test('a Wasm function that no rule knows stops the report', () => {
@@ -60,5 +62,5 @@ test('a Wasm function that no rule knows stops the report', () => {
     // A function of Rust's library, made for a module without a rule.
     '_RINvMsm_NtCsaLlAxGApxxT_4core5arrayAjj3_3mapNCNvNtCsgeXg5kaBmzg_4game7weather4rain0lEBM_'])
     assert.throws(() => functionLabel(name), new RegExp(`No rule for the Wasm function ${name}`));
-  assert.equal(functionLabel('_RNvMs0_NtCsaLlAxGApxxT_4core3numl10rem_euclid'), 'Simulation and shared code');
+  assert.equal(functionLabel('_RNvMs0_NtCsaLlAxGApxxT_4core3numl10rem_euclid'), 'Shared code');
 });

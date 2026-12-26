@@ -1,5 +1,5 @@
 //! The level as the game has it: its entities, enemies and places, and what they
-//! change when src/core/level.rs builds it.
+//! change when src/modules/level/level.rs builds it.
 use crate::*;
 
 use airlock::{loaded, lock_look};

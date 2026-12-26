@@ -89,44 +89,82 @@ light, the materials with their encoder, and the renderer with the room, shadow 
 Weapons, enemies, music, the island, menus and every rule of the game are left out of its Rust, JS
 and GLSL. It makes no sound, because nothing in the room does.
 
-It is there to measure. It shows what that core costs alone, and has a budget of its own in
-`tools/budget.mjs`, apart from the game's, so growth of the core shows even when the game shrinks
+It is there to measure. It shows what a level to walk in costs alone, and has a budget of its own in
+`tools/budget.mjs`, apart from the game's, so growth of that part shows even when the game shrinks
 ([page size](../size.md#the-core-page)). Another game could start from it.
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It has a
-crate root of its own, `src/core_page.rs`, and `src/core.js`. Both use `src/core/` and nothing of the
-game. The root is an `[[example]]` in `Cargo.toml`, because a package has one library.
+crate root of its own, `src/core_page.rs`, `src/core.js`, and its map in `assets/core-page/`. The first two use `src/core/` and
+[the level module](#the-level-module), and nothing of the game. The root is an `[[example]]` in
+`Cargo.toml`, because a package has one library.
+
+### The minimal page
+
+A third page draws one box in a flat colour, seen by a fixed camera. It takes in no module, so it is
+the smallest page that the core can make, and an application that wants another kind of world can
+start from it. `MINIMAL=1` builds it from `src/minimal/` into `dist/minimal/`, published at `minimal/`:
+
+- `scene.rs` says which box and where the camera is
+- `page.rs` is its crate root, with the storage for the box's triangles
+- `page.js` starts it and draws its only pass, when it opens and when the screen changes its shape
+- `flat.vert` and `flat.frag` are its shaders
 
 ### The boundary
 
-The game may use the core, and **the core never names the game**
-([ADR-0109](../adr/0109-core-boundary.md)). `src/core/` holds what is on the core's side:
+There are three layers, and each may use only those before it: the core in `src/core/`, optional
+modules in `src/modules/`, and applications, which are the game, the core page and the minimal page.
+**The core names neither a module nor the game** ([ADR-0109](../adr/0109-core-boundary.md),
+[ADR-0111](../adr/0111-optional-modules.md)). A module names no other module that it does not need, and
+so far none needs another.
 
-- its state, and what one start, tick and frame do with it
-- maths, the clock, movement and collision, doors and rays
+`src/core/` holds only what the minimal page needs too:
+
+- maths
+- quads and chamfered boxes, written to a list of triangles that the page brings
+- the camera's projection
+- WebGL helpers: starting and checking programs, and uploading a mesh
+
+| Module | Has | Used by |
+|---|---|---|
+| [`src/modules/level/`](#the-level-module) | a level to walk in, its light and its materials | the game, the core page |
+| [`src/modules/audio/`](#the-audio-module) | sound effects from cues | the game |
+
+`test/boundary.test.mjs` compiles the core without the rest, and the level module with the core alone,
+so a file there that needs another module or the game does not pass. It also builds the minimal page and
+the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
+in the repository.
+
+### The level module
+
+`src/modules/level/` holds:
+
+- the state of a level, and what one start, tick and frame do with it
+- the clock, movement and collision, doors and rays
 - structural records with their packing and seeded copies, and the geometry built from them
 - lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
 - the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
 - the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
   around
-- the synth, and the voices that play its cues. Which cues there are, when they play and which gives way
-  first is the game's, and so is the music
 
-The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
-(`src/core/state.rs`) and adds the game's rules around it. The core page's `src/core_page.rs` holds
-only a `Core` and exports only what that needs, so no code asks which page it is in. The core asks the game only what it cannot
-know, through closures: whether a door works, what a lamp's state is, and which records are there.
-What the level decides, such as the number of doors, targets and lights, reaches the core as constants
+It is one module, because both pages with a level take in all of these, and what a page does not call the
+compiler leaves out. A part gets a module of its own when an application wants the rest without it.
+
+The game's state holds the module's, `Core`. Each export in `src/lib.rs` calls the module's step
+(`src/modules/level/state.rs`) and adds the game's rules around it. The core page's `src/core_page.rs`
+holds only a `Core` and exports only what that needs, so no code asks which page it is in. The module
+asks the game only what it cannot know, through closures: whether a door works, what a lamp's state is,
+and which records are there.
+What the level decides, such as the number of doors, targets and lights, reaches it as constants
 in a generated file, `level.rs`. Const generics gave the same bytes and more to write.
 
-The core's shaders have places for the game's code: a line `#slot sky` takes in
-`src/shaders/slots/sky.glsl`. The core page leaves a slot out, or keeps the core's own lines between
+The module's shaders have places for the game's code: a line `#slot sky` takes in
+`src/shaders/slots/sky.glsl`. The core page leaves a slot out, or keeps the module's own lines between
 `#slot haze else` and `#end`. So its shaders hold nothing of the daylight, the reflections, the vapor of
 a removed object, the light of a hit, the suit or the weapon. The marks of damage and the signs on
-doors and pickups are still in the core's `room.frag`.
+doors and pickups are still in the module's `room.frag`.
 
-The renderer has places too, in `draw` of `src/core/renderer.js`. The core page calls it without
+The renderer has places too, in `draw` of `src/modules/level/renderer.js`. The core page calls it without
 passes of its own. The game (`src/passes.js`) gives a function for each place, in the order of a frame:
 
 | Place | When | What the game does there |
@@ -138,8 +176,27 @@ passes of its own. The game (`src/passes.js`) gives a function for each place, i
 
 It also moves the picture when a hit knocks the view (`shift`).
 
-`test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
-does not pass.
+The places stay in the renderer, though an application could order all the passes itself. The passes
+between them share their targets, the depth range and the programs in use, so each page would have to
+repeat that. A page without a level has no use for the renderer, and calls the core's helpers in the
+order it likes.
+
+### The audio module
+
+`src/modules/audio/` has the synth, the voices that play its cues and the compiler of cues. Which cues
+there are, when they play and which gives way first is the application's. The game has that in
+`src/audio.js`, and the music is its own too. An application takes the module in with:
+
+1. `'audio'` in its `modules` in `tools/build.mjs`, and `"audio module"` in its call of `layout` in
+   `build.rs`. They give its Rust and JS the module's shared values.
+2. `mod synth;` for `synth.rs` in its crate root, beside the core's `math` and `layout`, and the exports
+   `cue_count`, `cue_len` and `synth`.
+3. A build step that writes `cues.rs` to `OUT_DIR` with `compileCues` of `cues.js`, as
+   `tools/compile-cues.mjs` does.
+4. `createVoices` of `voices.js` in its JS. Call `unlock` at a touch, click or key, then `play` a cue by
+   its number.
+
+`test/voices.test.mjs` does this with a build of its own, two small cues and nothing of the game.
 
 ## Answer: how big a game?
 
@@ -170,7 +227,7 @@ Preserve the order and timing of presses and releases that happen between frames
 applies gameplay rules and writes the camera, lights and other render data into Wasm
 memory. JavaScript reads those buffers through typed arrays and updates GPU resources
 when the world changes. Keep browser handles in JavaScript and reuse buffers across frames.
-`src/game.js` makes every gameplay call and `src/core/renderer.js` only reads that memory
+`src/game.js` makes every gameplay call and `src/modules/level/renderer.js` only reads that memory
 ([ADR-0075](../adr/0075-split-page-module.md)). On [the core page](#the-core-page) `src/core.js`
 makes the calls. Values that two languages need are literals in
 `src/layout.rs` ([ADR-0074](../adr/0074-shared-constants.md)).
@@ -212,7 +269,7 @@ and through the browser input handlers, and compares the results at matching tim
 Gameplay is Z-up: X and Y are horizontal and Z is height. The player walks over
 solids and sloped support surfaces with a step limit, headroom checks and falling
 ([ADR-0037](../adr/0037-z-up-movement.md)). The renderer stays Y-up, and
-`src/core/movement.rs` holds the one conversion between the two.
+`src/modules/level/movement.rs` holds the one conversion between the two.
 
 Shots test the drawn triangles and skip each group of 64 that the ray cannot hit.
 An enemy's line of sight tests the solids and supports instead
@@ -255,11 +312,11 @@ movement and shots.
 
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in
-`src/core/structure.rs` turns each record into render boxes, solids, walkable
+`src/modules/level/structure.rs` turns each record into render boxes, solids, walkable
 supports and target ranges. Wasm builds the world with it, and the host counts
 budgets with it. The page stores the records as a stream of short numbers, each place
 as the step from the one before, and Wasm unpacks them one at a time
-(`src/core/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
+(`src/modules/level/part_pack.rs`). The whole level is one map file, `assets/maps/level.json`: the first
 rooms, from the starting corridor to the first bay, and the freight terminal
 ([ADR-0050](../adr/0050-freight-terminal-map.md)). The host also works out where the probe
 grid and contact map lie, so neither Rust nor GLSL holds a room's place
@@ -394,7 +451,7 @@ room's detail map ([ADR-0110](../adr/0110-worn-weapons.md)). Seams, grip pattern
 and cable braid remain visible ([ADR-0051](../adr/0051-weapon-pbr-finishes.md)). The finishes and
 carved grooves are [recipe data](../../assets/weapons/finishes.json)
 ([ADR-0067](../adr/0067-weapon-data-on-the-host.md)). It is drawn in
-the room's own pass with the [lighting](../../src/core/shaders/light.glsl) the room
+the room's own pass with the [lighting](../../src/modules/level/shaders/light.glsl) the room
 uses: panels at live power, their shadows, bounce light, bloom and tone mapping
 ([ADR-0063](../adr/0063-weapon-in-the-room-pass.md)). Like the level, it lays down
 its depth first, so that only what shows is shaded
@@ -474,7 +531,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    [ADR-0099](../adr/0099-sculpted-meshes.md).*
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
-   ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)).*
+   ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)), which also gives them the format of each recipe
+   ([ADR-0113](../adr/0113-recipe-formats-as-data.md)).*
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
    of every part in CI. *Material operators and structural record kinds that nothing uses are
    compiled out.*
@@ -535,7 +593,7 @@ pipes and light strips. Realism comes from shapes that are not boxes, from
 materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 - **Sweeps:** a cross-section swept along z gives the vaulted corridor, its ribs and the pipes
-  (`sweep()` in `src/core/geometry.rs`). Textures run a whole number of tiles across each strip of the
+  (`sweep()` in `src/modules/level/shapes.rs`). Textures run a whole number of tiles across each strip of the
   cross-section, so panel seams meet the edges.
 - **Sci-fi materials:** deck plates with a tread, wall panels with vents, riveted dark metal,
   pipes, cargo containers and light strips (hazard stripes on the deck edges and door frames
@@ -723,7 +781,7 @@ The Black Smoker finish pairs gunmetal with copper trim. Amber connects the
 reticle, ammo count, touch controls and standard bolts. Red-orange marks
 High Power and cooling.
 
-The bake carries each fixture's colour: `direct()` in `src/core/lighting.rs` adds every lamp's steady
+The bake carries each fixture's colour: `direct()` in `src/modules/level/lighting.rs` adds every lamp's steady
 output (`steady()`) times its palette entry per channel, and both bounce passes propagate the
 three channels. The panels are not part of the corridor shell the bake's rays hit, so their
 glow is tinted only once, in `room.frag`; the light strips' mint emission enters the bake
@@ -756,6 +814,9 @@ beaches and a sea, all from one seed. It has its own music, but no goal, enemies
 - **Trees nearby are models and the rest are pictures** of them
   ([ADR-0103](../adr/0103-trees-near-and-far.md)). Ferns and herbs grow only around the player,
   where the seed says.
+- **No plant comes or goes at once.** Ferns grow out of the ground as the player comes closer. Far off,
+  a half and then a quarter of the tall trees are drawn, larger, and none of the low plants. The others
+  shrink by their own distance first (`THIN_*`), so Rust can leave them out a whole row of blocks at a time.
 - **Rust picks what to draw and what to load next, and JS carries it out.** For every frame
   `src/island_view.rs` lists the draws from first to last, with the rows of their instances, and names
   the next piece to load. All rules of distance, view, order and detail lie there, so tests need no

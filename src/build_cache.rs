@@ -38,11 +38,12 @@ pub struct MapCache {
 }
 
 impl MapCache {
-    pub fn new(out: &Path, weapons: &[u8]) -> Self {
+    /// `maps` is the folder of the maps. Enemies and meshes are beside it, if there are any.
+    pub fn new(out: &Path, weapons: &[u8], maps: &Path) -> Self {
         println!("cargo:rerun-if-env-changed=MAP_CACHE");
         println!("cargo:rerun-if-env-changed=MAP_BENCH");
         println!("cargo:rerun-if-changed=src/build_cache.rs");
-        println!("cargo:rerun-if-changed=src/core/limits.rs");
+        println!("cargo:rerun-if-changed=src/modules/level/limits.rs");
         let mut common = Digest::new();
         common.add(SCHEMA.as_bytes());
         common.add(weapons);
@@ -61,12 +62,13 @@ impl MapCache {
         // Catalog loading checks every shared document before a cached map is
         // considered. Other top-level map JSON is deliberately excluded.
         let mut assets = Vec::new();
-        files(Path::new("assets/maps"), &mut assets);
-        files(Path::new("assets/enemies"), &mut assets);
-        files(Path::new("assets/meshes"), &mut assets);
+        files(maps, &mut assets);
+        for dir in ["enemies", "meshes"].map(|kind| maps.with_file_name(kind)) {
+            if dir.is_dir() { files(&dir, &mut assets); }
+        }
         assets.sort();
         for path in assets {
-            if path.parent() != Some(Path::new("assets/maps")) || path.file_name().is_some_and(|x| x == "catalog.json") {
+            if path.parent() != Some(maps) || path.file_name().is_some_and(|x| x == "catalog.json") {
                 common.file(&path);
             }
         }

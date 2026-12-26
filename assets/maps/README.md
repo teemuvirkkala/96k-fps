@@ -104,7 +104,7 @@ unless it is an `embed`. A platform cannot have a shell.
 they flicker and break. A map has one such room: a vault without a turn, with `"probes":false`.
 In the page it holds exactly four breakable lamps, lies south of every other room and has the
 lift in its north wall. A map of this one room alone may leave out the lift, as
-[core.json](core.json) does. It then has nothing but its lamps.
+[the core page's](../core-page/maps/core.json) does. It then has nothing but its lamps.
 
 ### Rooms
 
@@ -423,4 +423,7 @@ in `start.json`. Walls, crates, lamp and lift follow:
 | [crossing.json](crossing.json) | Stacked corridors that do not light each other |
 | [breach.json](breach.json) | The first rooms behind a reinforced door. `BREACH=1 npm run build` builds the page with it |
 | [walker.json](walker.json) | The level with a strider on a route over stairs and a ramp. `WALKER=1 npm run build` builds the page with it |
-| [core.json](core.json) | One room and its lamps, for [the core page](../../docs/spec/concept.md#the-core-page). `CORE=1 npm run build` builds it |
+
+[The core page](../../docs/spec/concept.md#the-core-page) has one room and its lamps in a folder of its own,
+[assets/core-page/maps](../core-page/maps/core.json), with its own catalog. `npm run build:core` compiles it, and
+`check_maps` does not.

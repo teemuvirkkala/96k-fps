@@ -12,7 +12,7 @@ use std::fmt::Write;
 
 #[allow(dead_code)]
 mod limits {
-    include!("core/limits.rs");
+    include!("modules/level/limits.rs");
 }
 
 /// Wall, floor and ceiling thickness kept between unrelated volumes, such as
@@ -36,6 +36,9 @@ pub const RAILING_HEIGHT: i32 = 100;
 pub const LIFT_JAMB: i32 = 40;
 pub const LIFT_DEPTH: i32 = 35;
 pub const LIFT_SLOT: i32 = 16;
+/// The player's height and the highest step.
+pub const BODY: i32 = (limits::BODY_HEIGHT * 100.) as i32;
+pub const STEP: i32 = (limits::STEP_HEIGHT * 100.) as i32;
 /// The widest catwalk: a narrow bridge preset (src/maps.rs).
 pub const CATWALK_WIDTH: i32 = 200;
 
@@ -398,7 +401,7 @@ impl Connector {
 }
 
 /// What the lowered parts generate, counted by the expansion that builds
-/// them (src/core/structure.rs), checked against the capacity the map is
+/// them (src/modules/level/structure.rs), checked against the capacity the map is
 /// compiled for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Budget {
@@ -518,7 +521,7 @@ fn resolve_templates(
 
 fn check_size(size: [i32; 3], path: &str, report: &mut Report) -> bool {
     let ok = size.iter().all(|&n| n > 0 && n % 2 == 0 && n <= MAX_COORD)
-        && size[2] >= (limits::BODY_HEIGHT * 100.) as i32;
+        && size[2] >= BODY;
     if !ok {
         report.error(path, format!("invalid size {size:?}: positive even extents with at least body height"));
     }
@@ -527,7 +530,7 @@ fn check_size(size: [i32; 3], path: &str, report: &mut Report) -> bool {
 
 fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
     let face = if p.face.normal()[0] != 0 { size[1] } else { size[0] };
-    let body = (limits::BODY_HEIGHT * 100.) as i32;
+    let body = BODY;
     let reach = (limits::PLAYER_RADIUS * 200.) as i32;
     if p.width < reach || p.width % 2 != 0 || p.offset.abs() + p.width / 2 > face / 2 {
         report.error(format!("{path}.width"), format!("opening {} wide at offset {} does not fit a {face} cm face", p.width, p.offset));
@@ -552,7 +555,7 @@ fn check_shell(s: Shell, size: [i32; 3], ports: &[PortDef], at: impl Fn(&str) ->
         return;
     }
     // The body stops at the deck's edge and must not touch the curve there.
-    let (edge, body) = (clear_height(Some(s), size, size[0] / 2), (limits::BODY_HEIGHT * 100.) as i32);
+    let (edge, body) = (clear_height(Some(s), size, size[0] / 2), BODY);
     if edge < body {
         report.error(at("spring"), format!("the arch is {edge} cm high at the deck's edge, below the {body} cm body height"));
     }
@@ -616,10 +619,12 @@ pub fn compile_within(
     }
     for (i, r) in map.rooms.iter().enumerate() {
         let path = format!("{m}.rooms[{i}]");
-        if room_index.insert(r.id.clone(), rooms.len()).is_some() {
+        // The first of the name keeps it, for the connections checked below.
+        if room_index.contains_key(&r.id) {
             report.error(format!("{path}.id"), format!("duplicate room ID `{}`", r.id));
             continue;
         }
+        room_index.insert(r.id.clone(), rooms.len());
         let Some((template, t)) = resolved.get(&r.template) else {
             report.error(format!("{path}.template"), format!("unknown template `{}`", r.template));
             room_index.remove(&r.id);
@@ -759,7 +764,7 @@ pub fn compile_within(
         if let Some(w) = e.op.width().filter(|&w| w != oa.width) {
             bad(format!("connector width {w} does not match the {} cm openings", oa.width));
         }
-        let step_limit = (limits::STEP_HEIGHT * 100.) as i32;
+        let step_limit = STEP;
         match e.op {
             Op::Join | Op::Lift => {
                 if run != 0 || rise != 0 {
@@ -963,7 +968,7 @@ impl Graph {
         Budget { solids: n.solids, supports: n.supports, lights: n.lights, vertices: n.vertices }
     }
 
-    /// Lower the resolved graph to structural records (src/core/structure.rs).
+    /// Lower the resolved graph to structural records (src/modules/level/structure.rs).
     /// Each room has a solid deck and ceiling slab, a lamp and four walls
     /// outside its clear volume, cut by its connected openings; sealed ones
     /// stay wall. A vault has its shell in place of the ceiling and the two

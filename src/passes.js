@@ -1,7 +1,8 @@
 import {boltRadius} from './bolt.js';
 import {createIsland} from './island.js';
 import {createReflections} from './reflections.js';
-import {still, uploadMesh} from './core/render.js';
+import {uploadMesh} from './core/render.js';
+import {still} from './modules/level/scene.js';
 /* global ISLAND, DIAGNOSTICS */
 
 // What the game draws around the level: the gun, moving parts, removed objects,

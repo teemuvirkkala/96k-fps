@@ -45,7 +45,7 @@ test('the page holds each shader once, although the depth passes share some', ()
 });
 
 test('#bilinear can switch off cubic magnification in room.frag', () => {
-  // render.js replaces this exact text (ADR-0055); the shader must keep it once.
+  // scene.js replaces this exact text (ADR-0055); the shader must keep it once.
   assert.equal(js.split('#define CUBIC 1.').length, 2);
   assert.match(js, /CUBIC 1",\s*"CUBIC "\s*\+\s*\+\(location\.hash\s*!=\s*"#bilinear"\)/);
 });
@@ -889,7 +889,7 @@ test('the muzzle ray hits near cover outside the crosshair and converges on the 
   // Put a 2 cm triangle in the bolt's path, clear of the eye ray.
   const target = [0,1,2].map(j => ray[16+j] + .02 * ray[4*j+3]);
   // Rays skip groups of 64 triangles by bounds taken at the last rebuild
-  // (src/core/ray.rs), so replace one in a group that already spans the target.
+  // (src/modules/level/ray.rs), so replace one in a group that already spans the target.
   const verts = new Float32Array(e.memory.buffer,e.ptr(2),e.mesh_count()*9);
   let at = 0;
   const spans = (j) => {

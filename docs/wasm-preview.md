@@ -9,6 +9,9 @@ recipes and shows the pictures before it edits a source file.
 
 | Tool | Returns |
 |---|---|
+| `list_recipes` | The kinds of recipe, or the documents of one kind with their paths, shapes and the names in them, a page at a time |
+| `get_recipe` | One whole recipe, as text and as data, with the hash of its file |
+| `describe_recipe` | [How a kind is written](#find-a-recipe-and-its-format): files, fields, limits, defaults and rules, with a small example of each operation. `name` asks for one of them |
 | `list_operators` | The material operators with their inputs, parameters and limits |
 | `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
 | `preview_weapon` | A shaded picture, the vertex count and the byte count, with [changes](#small-changes) if given. Several weapons or sides, or `before` for the files on disk next to the changes, make one sheet. `highlight` shows where rows are |
@@ -31,6 +34,39 @@ changes a source file.
 The pictures show shape, colour and relief, not the game's exact shading: check that with
 `view_level`. It needs a browser, through [Playwright](development.md#browser-checks), and so does
 `preview_plant`, because leaves are nothing without the shaders that paint them. [ADR-0084](adr/0084-recipe-previews-over-mcp.md) has the reasons.
+
+### Find a recipe and its format
+
+`list_recipes`, `get_recipe` and `describe_recipe` read files and build nothing, so an answer is always
+that of the files as they are now.
+
+- A kind is a folder in `assets/`: `materials`, `weapons`, `enemies`, `meshes`, `plants`, `maps` or `sounds`.
+- A path starts with the kind and leaves out `.json`: `meshes/crate`, `maps/rooms/cell`. Only a path
+  that `list_recipes` gives can be read. A symbolic link is not in the list.
+- A long list comes in pages. `after` takes the last path of the page before, which the reply gives.
+- `get_recipe` never shortens a document. The `document` in its data goes unchanged into `source` of a
+  preview. `maps/rooms/cell` is `{"rooms/cell": document}` there, and `preview_material` takes a
+  material's `rows` with a `layer`.
+- `describe_recipe` with a kind alone has the units, the rules and, if they are few, all fields. With
+  `name` it has one file shape, part or operation, such as `stairs`, and what that refers to.
+
+The descriptions come from the code that checks the recipes, in the form that
+`tools/recipe-format.mjs` explains ([ADR-0113](adr/0113-recipe-formats-as-data.md)):
+
+| Kind | Description | Limits and fields |
+|---|---|---|
+| Materials | `tools/describe-materials.mjs` | `tools/operators.mjs` |
+| Sounds | `tools/describe-sounds.mjs` | `src/modules/audio/cues.js` |
+| Weapons | `tools/describe-weapons.mjs` | `src/weapon-fields.js`, `src/weapon-rows.js`, `src/attachments.js`, `tools/weapon-finishes.mjs` |
+| Plants | `recipes/src/plants.rs` | The same file |
+| Meshes, enemies, maps | `src/recipe_schema.rs` | `src/mesh_source.rs`, `src/maps.rs`, `src/graph.rs` |
+
+To change a format:
+
+1. Change the check and its table, then the words and the example next to the description.
+2. For a kind in Rust, run `npm run schemas`. It writes `recipes/schemas/`, which the server reads.
+3. Run `node --test test/recipe-format.test.mjs`, and `npm run test:rust -- recipe` for Rust.
+   They compile every example, make each of its values wrong and expect the compiler to refuse it.
 
 ### Small changes
 
@@ -87,7 +123,7 @@ In pictures of maps:
 
 - The records come from the map compiler and the page's own code expands them. A test finds every
   triangle of the level in the page's mesh.
-- From above, faces seen from behind are left out, and the ceilings with them. `tools/picture.mjs`
+- From above, faces seen from behind are left out, and the ceilings with them. `tools/map-picture.mjs`
   adds the tops of the walls, which the mesh lacks, and dark lines at steps.
 - `inside` looks from the edge of the floor. From its centre, half the room is behind the eye.
 - The slabs of doors and the lift, pickups and enemies are not in the records, so they do not show.
@@ -196,8 +232,33 @@ How `measure_cost` works:
 - What it built is kept under the hash of the git tree, the last eight, so the working tree is built
   once for many changes.
 
-Other tools can import the parts: `tools/preview.mjs` runs a recipe,
+Other tools can import the parts: `tools/preview/` runs recipes, with a file for each kind,
 `tools/compile-materials.mjs` turns rows into bytes, and `tools/picture.mjs` draws.
+
+### Choose the tools of a server
+
+`tools/mcp.mjs` is the game's server. Another application lists the modules it wants in an entry
+point of its own in `tools/` ([ADR-0112](adr/0112-authoring-modules.md)):
+
+```js
+import {materialRecipes, materials} from './mcp/materials.mjs';
+import {meshRecipes, meshes} from './mcp/meshes.mjs';
+import {discovery} from './mcp/recipes.mjs';
+import {serve} from './mcp/server.mjs';
+
+serve(import.meta.url, [discovery([materialRecipes, meshRecipes]), materials, meshes]);
+```
+
+- The entry point does nothing else, since the Worker of each call runs it again.
+- `tools/mcp/` has the modules for any application, and `tools/mcp/game/` those of the
+  game. The first may not import the second. `test/mcp-modules.test.mjs` lists what they import.
+- A new tool goes into the module of its kind, with the fields that `tools/mcp/server.mjs`
+  describes. `cargo` says whether it may start Cargo, and `guide` how the instructions name it.
+- `discovery()` makes the tools that [find recipes](#find-a-recipe-and-its-format) for the kinds it gets, and
+  no other kind shows. A preview's text points to `describe_recipe`, so give it the kind of each preview.
+- These and `list_operators` need only the imported files, the recipes and, for kinds in Rust, `recipes/schemas/`. A picture also needs this crate, its recipes and
+  what `build.rs` runs.
+- A build of the page uses none of this.
 
 ## The Wasm API
 

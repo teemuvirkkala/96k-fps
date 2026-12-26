@@ -7,25 +7,25 @@ import {buildSync} from 'esbuild';
 import {OPTIMIZE} from './wasm.mjs';
 
 // Order matches docs/spec/concept.md. Each detail belongs to exactly one row.
-// The word is whose the part is (#339): the core, an optional module or the
-// game. A mixed part does work of both and counts as the game's until it is
-// split. Only the core page (CORE=1), which has nothing of the game, counts it
-// as the core's.
+// The word is whose the part is (#339, #361): the core's, the level module's, another
+// optional module's or the game's. A mixed part does work of the level module and of the
+// game and counts as the game's until it is split. Only the core page (CORE=1), which has
+// nothing of the game, counts it as the level's.
 const systems = [
   ['Loader', 3, 5, {'HTML and boot': 'core', 'JS glue': 'core', 'Wasm metadata': 'core'}],
-  ['Engine core', 15, 20, {'World construction': 'core', 'Renderer': 'core', 'Game passes': 'game', 'Reflections': 'game', 'Simulation and shared code': 'core', 'Movement controls': 'core',
-    'Start, tick and frame': 'mixed', 'Init and lighting': 'core', 'Island': 'module', 'Airlock lock': 'game'}],
-  ['Textures', 6, 10, {'Material generator': 'core', 'Texture encoder': 'core', 'Progressive textures': 'core'}],
-  ['Meshes', 8, 12, {'Geometry and recipes': 'core', 'Weapon meshes': 'module', 'Plant models': 'module'}],
-  ['Shaders', 5, 8, {'Room, shadow and post': 'core', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
-  ['Audio', 5, 8, {'Playback': 'core', 'Synth and cues': 'core', 'Music': 'module', 'When sounds play': 'game'}],
+  ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Game passes': 'game', 'Reflections': 'game', 'Simulation': 'level',
+    'Movement controls': 'level', 'Start, tick and frame': 'mixed', 'Init and lighting': 'level', 'Island': 'module', 'Airlock lock': 'game'}],
+  ['Textures', 6, 10, {'Material generator': 'level', 'Texture encoder': 'level', 'Progressive textures': 'level'}],
+  ['Meshes', 8, 12, {'Boxes and quads': 'core', 'Level geometry': 'level', 'Weapon meshes': 'module', 'Plant models': 'module'}],
+  ['Shaders', 5, 8, {'Room, shadow and post': 'level', 'Gun and bolts': 'game', 'Island shaders': 'module'}],
+  ['Audio', 5, 8, {'Playback': 'module', 'Synth and cues': 'module', 'Music': 'module', 'When sounds play': 'game'}],
   ['Game', 10, 15, {'Input and menus': 'game', 'Weapon overlay': 'game', 'Gameplay': 'game', 'Enemies': 'module', 'Frame feedback': 'game',
     'HUD': 'game', 'Bolts': 'game', 'Weapon helpers': 'game'}],
   ['Content data', 25, 35, {'Wasm data and constants': 'mixed', 'Anchors': 'game', 'Weapon rows': 'game', 'Recoil tracks': 'game'}],
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Renderer', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
+  'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
   'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'core.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
@@ -81,14 +81,17 @@ const functions = [
   [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
   [/^(weapon_|projectile_|aim_)|^(shoot|advance|ray_ptr|hurt|interact|boost_time|broken_lights|light_at)$/, 'Gameplay'],
   // Before the modules that hold parts of Collision.
-  [/9Collision|game(8movement|3ray|6limits|9collision|4door|5state)/, 'Simulation and shared code'],
-  [/8geometry|9structure|7scatter|9part_pack/, 'Geometry and recipes'],
+  [/9Collision|game(8movement|3ray|6limits|9collision|4door|5state)/, 'Simulation'],
+  // The core's own shapes, whose list of triangles the page brings.
+  [/8geometry9Triangles/, 'Boxes and quads'],
+  [/6shapes|9structure|7scatter|9part_pack/, 'Level geometry'],
   [/game(5world|5level|6entity)/, 'World construction'],
   [/^init$|game(8lighting|6lights|5lamps|10light_pack)/, 'Init and lighting'],
   [/^frame$|game10advance_to|5State(5start|4step|4view)/, 'Start, tick and frame'],
-  [/game(4math|4simd|5clock|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation and shared code'],
+  [/game(5clock|4walk|4look|7tick_ms|4down)|^(look|walk|pause|resume|ptr)$/, 'Simulation'],
+  [/game(4math|4simd|6camera)/, 'Shared code'],
   // Rust's own library, unless it names one of the modules above.
-  [/^_R(?!.*game(\d|Nt)).*_4core/, 'Simulation and shared code'],
+  [/^_R(?!.*game(\d|Nt)).*_4core/, 'Shared code'],
 ];
 
 export function functionLabel(name) {
@@ -187,12 +190,12 @@ export async function systemSize({options, compiled, shaders, core, at, jsBytes,
   const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes, shaders), wasmLabels(wasm, named));
   const counts = await attribute(payload, raw, labels);
   counts.set('HTML and boot', html.length - payload.length);
-  const owners = {core: 0, module: 0, game: 0}, parts = {};
+  const owners = {core: 0, level: 0, module: 0, game: 0}, parts = {};
   const rows = systems.map(([name, minKiB, maxKiB, whose]) => {
     const details = Object.fromEntries(Object.keys(whose).map(part => [part, counts.get(part) ?? 0]));
     for (const [part, size] of Object.entries(details)) {
       parts[part] = whose[part];
-      owners[whose[part] == 'mixed' ? core ? 'core' : 'game' : whose[part]] += size;
+      owners[whose[part] == 'mixed' ? core ? 'level' : 'game' : whose[part]] += size;
     }
     const bytes = Object.values(details).reduce((a, b) => a + b, 0);
     return {name, minKiB, maxKiB, bytes, details};

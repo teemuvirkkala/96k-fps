@@ -42,6 +42,13 @@ const NO_HIDDEN_MARKS = [
   [['room.frag'], 'float r=hash(i),a=', 'float r=hash(i);if(r<.35)return vec3(0);float a='],
 ];
 
+// The streaks' noise read from the detail map, which the room has bound already, in place
+// of four hashes with a sine each. Its heights are stretched to about 0 to 1. The scratches
+// keep their hashes. The game does not do this: a minus is what it would save, and the metal
+// would look a little different.
+const TEXTURE_STREAKS = [[['room.frag'], /vec2 i=floor\(p\),s=smoothstep\(0\.,1\.,p-i\),e=vec2\(1,0\);float n=mix\(.*?,s\.y\);/,
+  'float n=clamp(texture(D,p/256.).z*10.-4.5,0.,1.);']];
+
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
@@ -66,6 +73,7 @@ export const RUNS = [
   {name: 'Fine metal finish, cubic filter', edits: [NO_FINISH, NO_FILTER]},
   {name: 'Fine metal finish', edits: [NO_FINISH]},
   {name: 'Hidden metal streaks, scratches', edits: NO_HIDDEN_MARKS},
+  {name: 'Sines in the metal streaks', edits: TEXTURE_STREAKS},
   {name: 'Separate program for the metal finish', edits: [FINISH_EVERYWHERE]},
   {name: 'Other surfaces\' code out of metal', edits: OTHERS_IN_METAL},
   {name: 'Separate programs for daylight', edits: [[LIT, /SKY(?=&&|\?)/g, 'true']]},

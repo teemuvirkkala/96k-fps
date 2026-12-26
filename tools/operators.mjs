@@ -1,7 +1,7 @@
-// The material operators of src/core/materials.rs: the name, inputs and parameters that
+// The material operators of src/modules/level/materials.rs: the name, inputs and parameters that
 // a row in assets/materials uses, and the bytes they become. tools/compile-materials.mjs
 // checks rows against this table. src/preview.rs has the same limits in bytes, and
-// test/mcp.test.mjs compares both, and the list with src/core/materials.rs.
+// test/mcp.test.mjs compares both, and the list with src/modules/level/materials.rs.
 const whole = (name, min = 0, max = 255, note = '', fallback) => ({name, min, max, note, fallback, whole: true, size: 1, byte: v => v});
 const signed = name => ({name, min: -128, max: 127, note: '', whole: true, size: 1, anyByte: true, byte: v => v & 255});
 const decimal = (name, min, max, note, byte) => ({name, min, max, note, size: 1, anyByte: true, byte});
@@ -21,7 +21,7 @@ const op = (code, result, inputs, params, about) => ({code, result, inputs, para
     .concat(params.flatMap(({name, min, max, anyByte, size}) => Array(size).fill(anyByte ? {name, min: 0, max: 255} : {name, min, max})))});
 
 // How far the blurs of one material may reach together, in 1/256 tile. A 2048² map is made
-// in bands, and a reach of 4 doubles the rows that each band needs (src/core/encode.rs).
+// in bands, and a reach of 4 doubles the rows that each band needs (src/modules/level/encode.rs).
 export const MAX_BLUR = 4;
 
 export const OPERATORS = {
@@ -65,12 +65,19 @@ export const readsOf = row => [...OPERATORS[row.op].inputs.map(input => row[inpu
 
 export const LAYERS = ['deck', 'wall panels', 'dark metal', 'pipe', 'light panel', 'cargo container', 'station',
   'light strip', 'tall wall plates', 'full wall plate'];
-export const MAX_ROWS = 256, REGISTERS = 8;
+export const ID = /^[a-z][a-z0-9_-]{0,31}$/, MAX_ROWS = 256, REGISTERS = 8;
 // Warped octaves of noise in one material. A warped texel cannot share its work with the
 // row, so an octave takes seven times as long: four of them, as long as a whole wall layer.
 export const MAX_WARPED = 4;
 
 export const range = ({min, max}) => `${min} to ${max}`;
+
+// The rows of a small material: plates with dark seams.
+export const EXAMPLE = [
+  {id: 'plate', op: 'brick', columns: 2, rows: 2, inset: 3, bevel: 2},
+  {op: 'color', in: 'plate', from: [84, 98, 116], to: [132, 148, 166]},
+  {op: 'normal', in: 'plate', strength: 12},
+];
 
 export function listOperators() {
   const lines = Object.entries(OPERATORS).map(([name, {result, inputs, params, about}]) =>
@@ -79,8 +86,7 @@ export function listOperators() {
       (p.note && ` (${p.note})`) + (p.fallback === undefined ? '' : `, default ${p.fallback}`)).join('') +
     `\n  ${about}${result === 'changed' ? ' The old value is gone afterwards: use the new id.' : ''}`);
   return `A material is a list of rows, at most ${MAX_ROWS}, as in assets/materials/<id>.json:\n` +
-    '{"id":"plate","op":"brick","columns":2,"rows":2,"inset":3,"bevel":2}\n{"op":"color","in":"plate","from":[84,98,116],"to":[132,148,166]}\n' +
-    '{"op":"normal","in":"plate","strength":12}\n\n' +
+    `${EXAMPLE.map(row => JSON.stringify(row)).join('\n')}\n\n` +
     'A row with an id makes a value, and later rows name it as an input. Each id is used once. ' +
     `At most ${REGISTERS} values can be live, from the row that makes them to the last that uses them. ` +
     'Below, the id and the inputs come first, then the parameters. scale, bias and roughness take decimals, the others whole numbers. ' +

@@ -7,6 +7,35 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The corridor, service bay and terminal share a research station design with staggered plates, amber lamps, instruments and observation windows.
 - Map recipes place depth signs, exposed rock, concrete and hazard stripes from one shared material. Themes can now have up to 20 items.
 
+## 0.67.9-alpha
+
+- The recipe server finds recipes and says how they are written ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md), #364). `list_recipes` lists the documents of a kind, `get_recipe` returns one whole, and `describe_recipe` gives its fields, limits, defaults and rules with a small example of each operation. They cover materials, weapons, enemies, meshes, plants, maps and sounds, and need no build.
+- Two rooms with one ID in a map are a proper error. The map compiler used to crash.
+- A weapon recipe with a size of 0, a coordinate over 8 or a mount with a third number is refused with the name of its field.
+- The page does not change.
+
+## 0.67.8-alpha
+
+- The core page and the minimal page build without the files of the game and of the modules they do not use (#361, stage 3). The build picks its inputs first: the minimal page needs no map compiler, and the core page reads no enemy, mesh, plant or music and has its map in `assets/core-page/`. Each page gets only the shared values of its own layers. [What each page needs](docs/development.md#what-each-page-needs) lists the files, and a test builds both pages from those alone.
+- The three pages have the same sizes as before: 96,447, 32,021 and 3,325 bytes. The README has a new picture, with reflections.
+
+## 0.67.7-alpha
+
+- Plants on the island no longer pop in as you walk. Ferns and herbs grow out of the ground from 21 m to 16 m away, where a line of them used to appear at full size every 1.5 m. Trees far off shrink away or grow one by one, by their own distance, where a whole row of blocks used to change every 80 m, which reshaped the mountain's ridge.
+- Trees thin out up to 80 m closer than before, and no more of them are drawn. No phone has measured it.
+- The page grows by 126 bytes to 96,447. The core page does not change.
+
+## 0.67.6-alpha
+
+- A third page, [the minimal page](docs/spec/concept.md#the-minimal-page), draws one solid in perspective with the game's own geometry and WebGL code (#361, stage 2). `npm run build:minimal` builds it, and it takes 3,325 bytes with its loader.
+- `src/core/` holds only what that page needs too: maths, boxes, the camera's projection and WebGL helpers. Walking, collision, the level's records, light, materials and the renderer are [the level module](docs/spec/concept.md#the-level-module), `src/modules/level/`, which the game and the core page take in.
+- The game and the core page look and play as before, with the same shaders. The game shrinks by 16 bytes to 96,321, and the core page by 9 to 32,021.
+
+## 0.67.5-alpha
+
+- Audio is the first optional module (#361, stage 1). The synth, the playback of cues and the compiler of cues lie in `src/modules/audio/`, which uses the core and nothing of the game ([ADR-0111](docs/adr/0111-optional-modules.md)). The core page builds without them, and without reading a weapon or a cue.
+- The game looks, plays and sounds as before, with the same page of 96,337 bytes. The core page has the same code too, and shrinks by 3 bytes to 32,030.
+
 ## 0.67.4-alpha
 
 - The core page has a crate root of its own, `src/core_page.rs`, with a state of its own and only its exports (#359, stage 4). `src/lib.rs` is the game's alone, and the Cargo feature `game` is gone. What both roots need, such as the checks of a material layer, is in `src/core/`.
@@ -220,7 +249,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.52.5-alpha
 
-- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/core/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
+- Lighting, colours and surface detail are marked for 16-bit arithmetic, which phones may run faster ([what stays in 32](src/modules/level/shaders/light.glsl)). The highlight is worked out another way, because the old form does not fit in 16 bits. With every such step rounded to 16 bits, 14 views at 1532 x 720 differ from before by 0.1 to 0.4 of 255 on average. `npm run test:precision` makes that comparison ([how](docs/development.md#16-bit-arithmetic)). The gain on a phone is not measured yet: the [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) has a row for it, **16-bit lighting**.
 - The shaders start compiling before the level is generated and side by side, not one after another. In Chromium on a cloud machine the page is ready no sooner. Phones are not measured.
 - The page grows by 185 bytes to 71,449.
 

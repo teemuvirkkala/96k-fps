@@ -43,30 +43,37 @@ source file.
 |---|---|---|
 | Enemies | `src/enemy.rs`, `src/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `walk_level`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
 | Sculpted meshes | `assets/meshes/README.md`, `src/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs` |
-| Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/core/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
+| Weapon rules, damage, health | `src/gameplay.rs`, `src/health.rs`, `src/modules/level/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/shaders/gun.frag`, `src/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` and `view_level` with `weapon` and `pose` |
-| Walking and collision | `src/core/movement.rs`, `src/core/limits.rs` | `npm run test:rust -- movement` |
-| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs`, `src/core/door.rs` | `walk_level`, `test/entities.test.mjs` |
+| Walking and collision | `src/modules/level/movement.rs`, `src/modules/level/limits.rs` | `npm run test:rust -- movement` |
+| Doors, crates, lamps, pickups | `src/entity.rs`, `src/world.rs`, `src/modules/level/door.rs` | `walk_level`, `test/entities.test.mjs` |
 | Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
 | The island outside | `src/island.rs`, `src/island_view.rs` (what to draw and load), `src/island.js`, `src/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/airlock.rs`, `src/hack.rs`, `src/hack.js`, `LOAD_*` in `src/island_view.rs` and `src/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
+| The format of a recipe | `describe_recipe`, and [where each format is described](docs/wasm-preview.md#find-a-recipe-and-its-format) ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md)) | `test/recipe-format.test.mjs`, `npm run schemas` and `npm run test:rust -- recipe` for a kind that Rust checks |
 | Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
-| Building the level: mesh, collision, contact | `src/core/level.rs`, `src/core/geometry.rs`, `src/core/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
-| Materials | `assets/materials/`, `src/core/materials.rs` | `preview_material`, `test/materials.test.mjs` |
+| Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/level/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/level/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
+| Materials | `assets/materials/`, `src/modules/level/materials.rs` | `preview_material`, `test/materials.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
-| Lighting | `src/core/lighting.rs`, `src/core/lights.rs`, `src/lamps.rs`, `src/core/shaders/light.glsl`, `src/core/shaders/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
+| Lighting | `src/modules/level/lighting.rs`, `src/modules/level/lights.rs`, `src/lamps.rs`, `src/modules/level/shaders/light.glsl`, `src/modules/level/shaders/lamps.glsl`, daylight and reflections in `src/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
-| Drawing | `src/core/renderer.js` (the level), `src/passes.js` (what the game adds), `src/core/shaders/`, `src/shaders/` (`slots/` is what the game adds to the core's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
-| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), `src/core_page.rs` (its crate root), `src/core.js`, `src/core/walk.js`, `src/core/state.rs`, `src/core/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
-| Input and menus | `src/input.js`, `src/core/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
-| Sound | `assets/sounds/` and its README, `src/core/synth.rs`, `src/core/voices.js`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
+| Drawing | `src/modules/level/renderer.js` (the level), `src/passes.js` (what the game adds), `src/modules/level/shaders/`, `src/shaders/` (`slots/` is what the game adds to the level's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
+| The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), [what each page needs](docs/development.md#what-each-page-needs), `assets/core-page/`, `src/core_page.rs` (its crate root), `src/core.js`, `src/modules/level/walk.js`, `src/modules/level/state.rs`, `src/modules/level/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
+| The minimal page (`MINIMAL=1`) and what the core holds | [The concept](docs/spec/concept.md#the-minimal-page), `src/minimal/`, `src/core/` | `npm run build:minimal`, `test/minimal.test.mjs`, `npm run shot:minimal` |
+| Input and menus | `src/input.js`, `src/modules/level/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
+| Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/music.rs`, `src/music_source.rs`, `score` in `src/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
+| The recipe server and its tools | `tools/mcp.mjs`, `tools/mcp/` ([how to choose modules](docs/wasm-preview.md#choose-the-tools-of-a-server)), `tools/preview/` | `test/mcp-modules.test.mjs`, `test/mcp.test.mjs` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
-The names with underscores are tools of the `recipes` MCP server. Its `measure_cost` says what a change to
-any recipe costs in the page. Run one page test with
+The names with underscores are tools of the `recipes` MCP server. To find a recipe and its format,
+use `list_recipes {kind}`, `get_recipe {path}` and `describe_recipe {kind, name}` before you read a
+compiler. A path is `<kind>/<id>` as in `assets/`, without `.json`, such as `maps/rooms/cell`. A
+change to what a compiler takes changes its description and example in the same commit.
+
+`measure_cost` says what a change to any recipe costs in the page. Run one page test with
 `node --test --test-reporter=dot test/<name>.test.mjs`, after `npm run build`. Quick checks are
 for the work in progress: `npm test` still runs before every commit.
 
@@ -75,8 +82,8 @@ for the work in progress: `npm test` still runs before every commit.
 - Search for a symbol, then read only the lines around it. Do not read whole files over about
   500 lines, such as `src/maps.rs`.
 - Search `src/`, `assets/` or `tools/` first. Add `docs/` only for the reason behind something.
-- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`, those of `src/core/` in
-  `src/core/tests/` and those of `recipes/src/` in `recipes/src/tests/`. Tests of the core that need
+- The Rust unit tests of `src/<name>.rs` are in `src/tests/<name>.rs`, those of `src/modules/level/` in
+  `src/modules/level/tests/` and those of `recipes/src/` in `recipes/src/tests/`. Tests of the module that need
   the game's level, such as `ray.rs` and `lighting.rs`, are in `src/tests/`. Leave them all out of a
   search for behaviour, and put new tests there, not in the source file.
 - Read the top 30 lines of `CHANGELOG.md` to add an entry. Older entries are history.
@@ -88,8 +95,11 @@ for the work in progress: `npm test` still runs before every commit.
 
 ## Architecture ownership
 
-Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)).
-`test/boundary.test.mjs` checks it.
+Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)). An optional
+module in `src/modules/` may use the core, but never names the game
+([ADR-0111](docs/adr/0111-optional-modules.md)). `test/boundary.test.mjs` checks both. In the same way,
+`tools/mcp/*.mjs` never import the game's `tools/mcp/game/` ([ADR-0112](docs/adr/0112-authoring-modules.md)), which
+`test/mcp-modules.test.mjs` checks.
 
 This file is the single source of truth for Claude Code and Codex (`AGENTS.md` only points
 here). Follow [docs/spec/concept.md](docs/spec/concept.md#long-term-architecture). Put each
@@ -109,7 +119,7 @@ rule in the layer that owns it:
 - Never gate gameplay on cached HUD state (such as `input.ammo`) and never feed animated
   transforms (recoil, sway, equip animation) back into the simulation.
 - `test/replay.test.mjs` replays timestamped actions straight into `dist/game.wasm` and
-  through the real handlers in `src/input.js` and `src/core/walk.js`, and compares Rust's outputs at the same
+  through the real handlers in `src/input.js` and `src/modules/level/walk.js`, and compares Rust's outputs at the same
   simulation times. Extend it when a change adds or changes an action or a gameplay rule.
   Tests cannot catch every misplaced rule: reviewers still check ownership by hand.
 

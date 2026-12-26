@@ -9,11 +9,13 @@
 pub mod fields;
 pub mod json;
 mod plants;
+pub mod schema;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
 use fields::{Diagnostic, Errors};
 use json::Json;
+use schema::Description;
 
 /// What a kind of recipe compiles to: files by name.
 pub type Files = Vec<(&'static str, Vec<u8>)>;
@@ -24,7 +26,7 @@ struct Kind {
     /// Its files, without `.json`.
     documents: &'static [&'static str],
     check: fn(&Documents, &mut Errors) -> Option<Files>,
-    describe: fn() -> String,
+    describe: fn() -> Description,
 }
 
 const KINDS: [Kind; 1] = [Kind { name: "plants", documents: &["plants"], check: plants::check, describe: plants::describe }];
@@ -69,8 +71,8 @@ pub fn check(name: &str, documents: &[(String, String)]) -> Result<Files, Vec<Di
     Err(e.0)
 }
 
-/// The fields of a kind of recipe with their limits and defaults, as JSON. It comes
-/// from the table that `check` reads by.
+/// The format of a kind of recipe, as JSON. Its limits come from the table that
+/// `check` reads by. recipes/schemas/ keeps it for a reader without this module.
 pub fn describe(name: &str) -> Result<String, Vec<Diagnostic>> {
-    Ok((kind(name)?.describe)())
+    Ok((kind(name)?.describe)().json())
 }

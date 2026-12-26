@@ -4,6 +4,7 @@
 use super::*;
 use crate::rooms::{graph, structure as host};
 use graph::{transformed, Graph};
+use shapes::sub;
 use structure::rotate;
 
 fn convert(p: &host::Part) -> Part {
@@ -486,7 +487,7 @@ fn trim_is_drawn_and_hit_but_never_blocks() {
     assert!(g.parts().iter().filter(|p| p.kind == host::RAIL).all(|p| p.flags & host::SOLID == 0));
 }
 
-// Sight (src/core/ray.rs) follows the same solids and supports as walking.
+// Sight (src/modules/level/ray.rs) follows the same solids and supports as walking.
 #[test]
 fn sight_passes_trim_and_railings_but_no_deck_or_slope() {
     let g = compile(&graph::overpass(400));

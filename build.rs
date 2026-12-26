@@ -1,8 +1,29 @@
+// The minimal page (#361) has no level: with the feature `minimal` this script builds
+// without the map compiler, so the page does not need its files either.
+#[cfg(not(feature = "minimal"))]
 mod rooms;
+#[cfg(not(feature = "minimal"))]
 #[path = "src/build_cache.rs"]
 mod build_cache;
 
+/// Write the shared values of src/layout.rs that a page may use: the core's, and those
+/// of the `owners`. A line there names the owner of what follows it (ADR-0111).
+/// tools/layout.mjs refuses a page whose values are not all there.
+fn layout(owners: &[&str], out: &std::path::Path, edit: impl Fn(String) -> String) {
+    println!("cargo:rerun-if-changed=src/layout.rs");
+    let mut wanted = true;
+    let text = std::fs::read_to_string("src/layout.rs").unwrap();
+    let text = text.split_inclusive('\n').filter(|line| {
+        if let Some(owner) = line.trim_end().strip_prefix("// The ").and_then(|line| line.strip_suffix("'s.")) {
+            wanted = owners.contains(&owner);
+        }
+        wanted
+    });
+    std::fs::write(out.join("layout.rs"), edit(text.collect())).unwrap();
+}
+
 /// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
+#[cfg(not(feature = "minimal"))]
 fn recipes(kind: &str, out: &std::path::Path) {
     let dir = std::path::Path::new("assets").join(kind);
     println!("cargo:rerun-if-changed={}", dir.display());
@@ -26,62 +47,89 @@ fn recipes(kind: &str, out: &std::path::Path) {
 }
 
 fn main() {
-    println!("cargo:rerun-if-changed=rooms.rs");
     println!("cargo:rerun-if-changed=build.rs");
+    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    #[cfg(feature = "minimal")]
+    layout(&[], &out, |text| text);
+    #[cfg(not(feature = "minimal"))]
+    level(&out);
+}
+
+/// What a page with a level needs: the game, and the core page with CORE=1.
+#[cfg(not(feature = "minimal"))]
+fn level(out: &std::path::Path) {
+    println!("cargo:rerun-if-changed=rooms.rs");
     for file in [
-        "layout",
         "graph",
         "maps",
         "mesh",
         "mesh_source",
         "music_source",
-        "core/scatter",
-        "core/structure",
+        "modules/level/scatter",
+        "modules/level/structure",
         "entity",
-        "core/lights",
-        "core/light_pack",
-        "core/part_pack",
+        "modules/level/lights",
+        "modules/level/light_pack",
+        "modules/level/part_pack",
         "lamps",
-        "core/limits",
+        "modules/level/limits",
         "validate",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
-    let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    for input in [
-        "assets/weapons",
+    // CORE=1 builds the core page, which has a level and nothing of the game (#339,
+    // #361). No weapon, cue, plant, enemy, mesh or music is read for it, and its map has
+    // a folder of its own.
+    println!("cargo:rerun-if-env-changed=CORE");
+    let core = std::env::var("CORE").as_deref() == Ok("1");
+    let game = [
         "assets/enemies",
         "assets/meshes",
-        "assets/materials",
+        "assets/music",
         "assets/sounds",
+        "assets/weapons",
         "tools/compile-weapons.mjs",
-        "tools/compile-materials.mjs",
-        "tools/operators.mjs",
+        "tools/compile-cues.mjs",
         "tools/wrc1.mjs",
         "src/weapon-catalog.js",
         "src/weapon-source.js",
         "src/weapon-data.js",
         "src/sound-cues.js",
+        "src/modules/audio/cues.js",
         "src/attachments.js",
         "src/splitrail.js",
+        "src/weapon-fields.js",
         "src/weapon-rows.js",
         "src/weapons.js",
+    ];
+    for input in if core { &[][..] } else { &game } {
+        println!("cargo:rerun-if-changed={input}");
+    }
+    for input in [
+        "assets/materials",
+        "tools/compile-materials.mjs",
+        "tools/operators.mjs",
     ] {
         println!("cargo:rerun-if-changed={input}");
     }
     println!("cargo:rerun-if-changed=recipes/src");
-    recipes("plants", &out);
-    for (tool, what) in [("tools/compile-weapons.mjs", "weapon"), ("tools/compile-materials.mjs", "material")] {
+    if !core {
+        recipes("plants", out);
+    }
+    for (tool, what) in [("tools/compile-materials.mjs", "material"), ("tools/compile-weapons.mjs", "weapon"), ("tools/compile-cues.mjs", "sound")] {
+        if core && what != "material" {
+            continue;
+        }
         let status = std::process::Command::new("node")
             .arg(tool)
-            .arg(&out)
+            .arg(out)
             .status()
-            .expect("Node is required to compile the weapons and materials");
+            .expect("Node is required to compile the materials, weapons and sounds");
         assert!(status.success(), "{what} compilation failed");
     }
-    // Compile every map in assets/maps (#153) to room graphs (#150) on every
+    // Compile every map of the page's folder (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
-    // src/core/structure.rs, so a map that overflows the runtime's buffers fails
+    // src/modules/level/structure.rs, so a map that overflows the runtime's buffers fails
     // here (#151). Errors name the source file and field. The records are not
     // part of the page until a map selects them. Themes (#154) add details,
     // lights and their coverage, written as <id>.decor.
@@ -89,23 +137,25 @@ fn main() {
         let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
         panic!("map sources:\n{}", lines.join("\n"))
     };
-    println!("cargo:rerun-if-changed=assets/music");
-    let styles = rooms::maps::styles("assets/maps".as_ref(), "assets/maps").unwrap_or_else(|errors| {
-        let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
-        panic!("music sources:\n{}", lines.join("\n"))
-    });
-    std::fs::write(out.join("styles.rs"), styles).unwrap();
+    let home = if core { "assets/core-page/maps" } else { "assets/maps" };
+    if !core {
+        let styles = rooms::maps::styles(home.as_ref(), home).unwrap_or_else(|errors| {
+            let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
+            panic!("music sources:\n{}", lines.join("\n"))
+        });
+        std::fs::write(out.join("styles.rs"), styles).unwrap();
+    }
     // Each map is then walked on foot with the player's limits and the
     // weapon modes' piercing (#155): unreachable rooms, leaks, obstructions,
     // gates and declared routes fail the build with their source fields.
     // MAPS_DIR names another folder to read, for sources that are not saved
-    // (#262). Errors still say assets/maps. The cache's keys cover only the
-    // files in assets/maps, so such a run neither reads nor fills it.
+    // (#262). Errors still name the page's own. The cache's keys cover only the
+    // files in that, so such a run neither reads nor fills it.
     println!("cargo:rerun-if-env-changed=MAPS_DIR");
     let draft = std::env::var_os("MAPS_DIR").map(std::path::PathBuf::from);
-    let dir = draft.clone().unwrap_or_else(|| "assets/maps".into());
+    let dir = draft.clone().unwrap_or_else(|| home.into());
     println!("cargo:rerun-if-changed={}", dir.display());
-    let mut catalog = rooms::maps::load(&dir, "assets/maps").unwrap_or_else(|e| fail(e));
+    let mut catalog = rooms::maps::load(&dir, home).unwrap_or_else(|e| fail(e));
     // For a preview, before the maps can refuse them (#277).
     if let Some(draft) = &draft {
         for s in &catalog.enemies {
@@ -116,23 +166,22 @@ fn main() {
             std::fs::write(draft.join(format!("{}.corners", m.id)), m.corners()).unwrap();
         }
     }
-    let weapons = std::fs::read(out.join("weapons.txt")).unwrap();
+    let weapons = if core { vec![] } else { std::fs::read(out.join("weapons.txt")).unwrap() };
     catalog.weapons = rooms::maps::weapon_table(std::str::from_utf8(&weapons).unwrap());
-    let cache = build_cache::MapCache::new(&out, &weapons);
+    let cache = build_cache::MapCache::new(out, &weapons, home.as_ref());
     let bench = std::env::var("MAP_BENCH").as_deref() == Ok("1");
     // The map the page plays (#234). BREACH=1 builds the small test map with a
     // reinforced door instead, WALKER=1 the level with a walker (#215) and CORE=1
-    // the core page's empty room (#339).
+    // the core page's empty room (#339), the only map in its folder.
     println!("cargo:rerun-if-env-changed=BREACH");
     println!("cargo:rerun-if-env-changed=WALKER");
-    println!("cargo:rerun-if-env-changed=CORE");
     let chosen = [("BREACH", "breach"), ("WALKER", "walker"), ("CORE", "core")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
     let mut level = None;
     for source in &catalog.maps {
         let started = std::time::Instant::now();
         let name = &source.map.id;
         let key = cache.key(&source.file, &source.bases);
-        if draft.is_none() && cache.restore(name, &key, &out) {
+        if draft.is_none() && cache.restore(name, &key, out) {
             // The runtime generator needs the level's lowered parts even
             // when its successful validation and outputs come from cache.
             if name == chosen {
@@ -173,7 +222,7 @@ fn main() {
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
         let (parts, runs) = rooms::maps::pack(&map.parts, &map.scatters);
         std::fs::write(out.join(format!("{name}.records")), format!("(&{parts:?}, &{runs:?})")).unwrap();
-        if draft.is_none() { cache.save(name, &key, &out); }
+        if draft.is_none() { cache.save(name, &key, out); }
         if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
     let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include!({:?})", out.join(format!("{}.records", m.map.id)))).collect();
@@ -182,16 +231,19 @@ fn main() {
         format!("pub const MAPS: [(&[Part], &[Run]); {}] = [{}];\n", includes.len(), includes.join(", ")),
     )
     .unwrap();
-    let level = level.unwrap_or_else(|| panic!("assets/maps/catalog.json lists no `{chosen}` map"));
-    let rooms::Generated { level: mut core, source, lights, end, enemies } = rooms::generate(&level);
+    let level = level.unwrap_or_else(|| panic!("{home}/catalog.json lists no `{chosen}` map"));
+    let rooms::Generated { level: mut constants, source, lights, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();
-    core.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
-    std::fs::write(out.join("level.rs"), core).unwrap();
-    std::fs::write(out.join("rooms.rs"), source).unwrap();
-    // PART_VERTICES starts at 0. Only enemies have moving parts so far.
-    let layout = include_str!("src/layout.rs").replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};"));
-    std::fs::write(out.join("layout.rs"), layout).unwrap();
+    constants.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
+    std::fs::write(out.join("level.rs"), constants).unwrap();
+    if core {
+        layout(&["level module"], out, |text| text);
+    } else {
+        std::fs::write(out.join("rooms.rs"), source).unwrap();
+        // PART_VERTICES starts at 0. Only enemies have moving parts so far.
+        layout(&["level module", "audio module", "game"], out, |text| text.replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};")));
+    }
     std::fs::write(out.join("end"), end.to_string()).unwrap();
 }

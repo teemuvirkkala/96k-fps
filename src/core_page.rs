@@ -1,9 +1,9 @@
 //! The core page's Wasm module (CORE=1, #339): one room to walk around, made of
-//! src/core/ alone. src/lib.rs is the game's. As there, the instance is
+//! src/core/ and src/modules/level/ alone. src/lib.rs is the game's. As there, the instance is
 //! single-threaded and has no imports, so no call can re-enter an export.
 #![no_std]
 #![allow(non_snake_case)]
-// Parts of the core that only a game with more in it calls.
+// Parts of both that only a game with more in it calls.
 #![allow(dead_code)]
 
 #[panic_handler]
@@ -11,43 +11,47 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-#[path = "core/clock.rs"]
+#[path = "core/camera.rs"]
+mod camera;
+#[path = "modules/level/clock.rs"]
 mod clock;
-#[path = "core/collision.rs"]
+#[path = "modules/level/collision.rs"]
 mod collision;
-#[path = "core/door.rs"]
+#[path = "modules/level/door.rs"]
 mod door;
-#[path = "core/encode.rs"]
+#[path = "modules/level/encode.rs"]
 mod encode;
 #[path = "core/geometry.rs"]
 mod geometry;
 #[path = "core/layout.rs"]
 mod layout;
-#[path = "core/level.rs"]
+#[path = "modules/level/level.rs"]
 mod level;
-#[path = "core/light_pack.rs"]
+#[path = "modules/level/light_pack.rs"]
 mod light_pack;
-#[path = "core/lighting.rs"]
+#[path = "modules/level/lighting.rs"]
 mod lighting;
-#[path = "core/lights.rs"]
+#[path = "modules/level/lights.rs"]
 mod lights;
-#[path = "core/materials.rs"]
+#[path = "modules/level/materials.rs"]
 mod materials;
 #[path = "core/math.rs"]
 mod math;
-#[path = "core/movement.rs"]
+#[path = "modules/level/movement.rs"]
 mod movement;
-#[path = "core/part_pack.rs"]
+#[path = "modules/level/part_pack.rs"]
 mod part_pack;
-#[path = "core/ray.rs"]
+#[path = "modules/level/ray.rs"]
 mod ray;
-#[path = "core/scatter.rs"]
+#[path = "modules/level/scatter.rs"]
 mod scatter;
-#[path = "core/simd.rs"]
+#[path = "modules/level/shapes.rs"]
+mod shapes;
+#[path = "modules/level/simd.rs"]
 mod simd;
-#[path = "core/state.rs"]
+#[path = "modules/level/state.rs"]
 mod state;
-#[path = "core/structure.rs"]
+#[path = "modules/level/structure.rs"]
 mod structure;
 
 use movement::EYE_HEIGHT;
