@@ -9,9 +9,10 @@ version and the `wasm32-unknown-unknown` target pinned in `rust-toolchain.toml`.
 npm install
 npm run build      # writes dist/index.html and prints its size
 npm run build:core # writes dist/core/index.html, the core page
-npm test           # builds both, then runs every test
+npm run build:minimal # writes dist/minimal/index.html, the minimal page
+npm test           # builds all three, then runs every test
 npm run test:rust  # only the Rust unit tests
-npm run test:page  # builds both, then runs the other tests; CI runs both parts at once
+npm run test:page  # builds all three, then runs the other tests; CI runs both parts at once
 npm run serve      # serves dist/ on port 8000
 ```
 
@@ -24,6 +25,7 @@ npm run serve      # serves dist/ on port 8000
 - `WALKER=1 npm run build` builds the level with an enemy on legs, which starts beside you.
 - `CORE=1 npm run build` is `npm run build:core`: [one room without the game](spec/concept.md#the-core-page).
   It writes to `dist/core/` and `target/core/`, so the build of the game stays as it is.
+  `MINIMAL=1` is the same for `npm run build:minimal` and [the minimal page](spec/concept.md#the-minimal-page).
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
@@ -32,7 +34,7 @@ npm run serve      # serves dist/ on port 8000
   [`npm run compare-builds`](#compare-with-a-revision) names everything generated that a change
   touched.
 
-CI runs the tests and the first four browser checks below on every pull request. `main` is
+CI runs the tests and the first five browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
 
 The version is in `package.json` and shown in the page title. Versions follow
@@ -54,6 +56,7 @@ build, so run `npm run build` first.
 |---|---|
 | `npm run shot` | Opens the page as a desktop and a Pixel 7, walks and saves screenshots. Fails on page errors |
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
+| `npm run shot:minimal` | Opens the minimal page on both, upright and turned. Fails unless each face of the solid is where the camera sees it, and on any request besides the page. Needs `npm run build:minimal` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/level/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
@@ -308,7 +311,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 
 - The first line names all that changed. Compiled files are there only if nothing else changed, and
   bounce light only if no material did, since it follows from them.
-- Code and shaders are not compared, only the bytes of the page. The core page is not compared.
+- Code and shaders are not compared, only the bytes of the page. The core page and the minimal page are not compared.
 - What a revision does not give is listed as not compared. That goes for what the page does not
   hold, too, such as an enemy of a test map.
 - Nothing is fetched, so run `git fetch origin main` first if the clone is old.
@@ -387,6 +390,7 @@ assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
 src/lib.rs             Wasm exports, and the game's state around the level's
 src/core_page.rs       Wasm exports of the core page, around the core and the level module
+src/minimal/           the minimal page: its scene, exports, script and shaders
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library

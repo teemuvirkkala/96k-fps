@@ -10,9 +10,9 @@ export const PLASMA = {idle: [1, .776, .42], hot: [1, .329, .2]};
 // The island's daylight in linear colour: from the sun face-on, and from the sky.
 const DAY = {SUN_LIGHT: 'vec3(3.7, 3.1, 2.3)', SKY_LIGHT: 'vec3(.3, .38, .46)'};
 
-// The shaders of the level module (ADR-0111), the game's, and what the game puts
-// into the level's.
-const FOLDERS = ['modules/level/shaders/', 'shaders/'].map((path) => new URL('../src/' + path, import.meta.url));
+// The shaders of the level module (ADR-0111), the game's, the minimal page's, and what the
+// game puts into the level's.
+const FOLDERS = ['modules/level/shaders/', 'shaders/', 'minimal/'].map((path) => new URL('../src/' + path, import.meta.url));
 const SLOTS = new URL('slots/', FOLDERS[1]);
 
 // The module names no file of the game. A line `#slot sky` in its shaders is a place

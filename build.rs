@@ -27,6 +27,15 @@ fn recipes(kind: &str, out: &std::path::Path) {
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-env-changed=MINIMAL");
+    // MINIMAL=1 builds the minimal page (#361), which has no level and no recipe: only
+    // the shared values.
+    if std::env::var("MINIMAL").as_deref() == Ok("1") {
+        println!("cargo:rerun-if-changed=src/layout.rs");
+        let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+        std::fs::write(out.join("layout.rs"), include_str!("src/layout.rs")).unwrap();
+        return;
+    }
     println!("cargo:rerun-if-changed=rooms.rs");
     for file in [
         "layout",

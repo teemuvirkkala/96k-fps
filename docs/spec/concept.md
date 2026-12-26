@@ -98,15 +98,26 @@ crate root of its own, `src/core_page.rs`, and `src/core.js`. Both use `src/core
 [the level module](#the-level-module), and nothing of the game. The root is an `[[example]]` in
 `Cargo.toml`, because a package has one library.
 
+### The minimal page
+
+A third page draws one box in a flat colour, seen by a fixed camera. It takes in no module, so it is
+the smallest page that the core can make, and an application that wants another kind of world can
+start from it. `MINIMAL=1` builds it from `src/minimal/` into `dist/minimal/`, published at `minimal/`:
+
+- `scene.rs` says which box and where the camera is
+- `page.rs` is its crate root, with the storage for the box's triangles
+- `page.js` starts it and draws its only pass, when it opens and when the screen changes its shape
+- `flat.vert` and `flat.frag` are its shaders
+
 ### The boundary
 
 There are three layers, and each may use only those before it: the core in `src/core/`, optional
-modules in `src/modules/`, and applications, which are the game and the core page.
+modules in `src/modules/`, and applications, which are the game, the core page and the minimal page.
 **The core names neither a module nor the game** ([ADR-0109](../adr/0109-core-boundary.md),
 [ADR-0111](../adr/0111-optional-modules.md)). A module names no other module that it does not need, and
 so far none needs another.
 
-`src/core/` holds only what a page without a level would need too:
+`src/core/` holds only what the minimal page needs too:
 
 - maths
 - quads and chamfered boxes, written to a list of triangles that the page brings

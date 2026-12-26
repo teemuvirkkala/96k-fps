@@ -55,7 +55,7 @@ test('a change costs what two real builds say, and a walk repeats', async t => {
     const dir = clone(t, name), read = id => JSON.parse(readFileSync(join(dir, 'assets', id + '.json')));
     const known = changes.map(({path}) => path.split('/').slice(1, 3).join('/'));
     for (const [id, document] of Object.entries(applyChanges(changes, {known, read}))) writeFileSync(join(dir, 'assets', id + '.json'), JSON.stringify(document));
-    await promisify(execFile)('node', ['tools/build.mjs'], {cwd: dir, env: {...process.env, CORE: ''}});
+    await promisify(execFile)('node', ['tools/build.mjs'], {cwd: dir, env: {...process.env, CORE: '', MINIMAL: ''}});
     return readFileSync(join(dir, 'dist/index.html')).length;
   };
   // All at once: each waits for the copy that they share.

@@ -14,7 +14,7 @@ import {dirname, join, posix} from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const folder = path => Object.fromEntries(readdirSync(root + path, {recursive: true}).filter(file => /\.\w+$/.test(file)).sort()
     .map(file => [file, readFileSync(root + path + file, 'utf8')]));
-const core = folder('src/core/'), levels = folder('src/modules/level/'), audio = folder('src/modules/audio/');
+const core = folder('src/core/'), levels = folder('src/modules/level/'), audio = folder('src/modules/audio/'), minimal = folder('src/minimal/');
 // The shared values of each owner, apart in src/layout.rs, and the constants of a page's
 // level that the build hands to the level module.
 const [shared, building, sound, games] = readFileSync(root + 'src/layout.rs', 'utf8').split(/^\/\/ The (?:level module|audio module|game)'s\.\n/m);
@@ -27,6 +27,7 @@ const THINGS = /\b(guns?|weapons?|bolts?|islands?|reflections|suits?|daylight|pl
 // What the build may hand to each in OUT_DIR, and the shared values that are not its own.
 const HOMES = {
   'src/core/': {generated: ['/layout.rs'], modules: values(building + sound)},
+  'src/minimal/': {generated: [], modules: values(building + sound)},
   'src/modules/level/': {generated: ['/materials.bin', '/level.rs'], modules: values(sound)},
   'src/modules/audio/': {generated: ['/cues.rs'], modules: values(building)},
 };
@@ -138,6 +139,20 @@ test('the level module uses the core and nothing of the game or of audio', () =>
     'src/modules/level/a.js imports ../../hud.js',
     'src/modules/level/b.rs includes /cues.rs of the build',
     'src/modules/level/shaders/c.frag includes ../../../shaders/slots/sky.glsl',
+  ]);
+});
+
+test('the minimal page uses the core and no module', () => {
+  const check = files => reachesOut(files, 'src/minimal/');
+  assert.deepEqual(Object.keys(minimal), ['flat.frag', 'flat.vert', 'page.js', 'page.rs', 'scene.rs']);
+  assert.deepEqual(check(minimal), []);
+  assert.deepEqual(check({
+    'page.js': "import {start} from '../core/render.js';\nimport {still} from '../modules/level/scene.js';\nf(MAX_VERTICES);",
+    'page.rs': '#[path = "../core/math.rs"]\nmod math;\n#[path = "../modules/level/ray.rs"]\nmod ray;',
+  }), [
+    'src/minimal/page.js reads MAX_VERTICES of a module',
+    'src/minimal/page.js imports ../modules/level/scene.js',
+    'src/minimal/page.rs includes ../modules/level/ray.rs',
   ]);
 });
 

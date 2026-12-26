@@ -57,7 +57,7 @@ fail the command.
 
 `npm run build:core` builds [the core page](spec/concept.md#the-core-page) and prints its table and
 budget. Its limit, `CORE_BUDGET` in `tools/budget.mjs`, is the size it first had plus 1,024 bytes.
-The build fails above it, and so does `npm test`, which builds both pages. The CI summary has a
+The build fails above it, and so does `npm test`, which builds all pages. The CI summary has a
 second table for it, with the change from the base branch.
 
 - Its size is exact. The sums of the core and the level in the game's report are estimates, and
@@ -68,3 +68,9 @@ second table for it, with the change from the base branch.
 - esbuild gives its short names by how often each letter occurs in the source. A longer or shorter
   name, or one more use of it, can so move the game's page by a few bytes without a change in its
   code.
+
+## The minimal page
+
+`npm run build:minimal` builds [the minimal page](spec/concept.md#the-minimal-page): the loader and the
+core around one box. Its limit, `MINIMAL_BUDGET`, is the size it first had plus 512 bytes. The goal is to
+stay under 10 KiB. It has a table in the CI summary, and no report of its systems.

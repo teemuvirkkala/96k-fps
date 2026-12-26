@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.6-alpha
+
+- A third page, [the minimal page](docs/spec/concept.md#the-minimal-page), draws one solid in perspective with the game's own geometry and WebGL code (#361, stage 2). `npm run build:minimal` builds it, and it takes 3,325 bytes with its loader.
+- `src/core/` holds only what that page needs too: maths, boxes, the camera's projection and WebGL helpers. Walking, collision, the level's records, light, materials and the renderer are [the level module](docs/spec/concept.md#the-level-module), `src/modules/level/`, which the game and the core page take in.
+- The game and the core page look and play as before, with the same shaders. The game shrinks by 16 bytes to 96,321, and the core page by 9 to 32,021.
+
 ## 0.67.5-alpha
 
 - Audio is the first optional module (#361, stage 1). The synth, the playback of cues and the compiler of cues lie in `src/modules/audio/`, which uses the core and nothing of the game ([ADR-0111](docs/adr/0111-optional-modules.md)). The core page builds without them, and without reading a weapon or a cue.

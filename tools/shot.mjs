@@ -1,7 +1,8 @@
 // Opens dist/index.html in headless Chromium as a desktop and as a phone,
 // walks a few steps, and saves screenshots to dist/shots/. Fails on page errors.
 // --only desktop or --only phone opens one of the two.
-// --core opens dist/core/index.html on both instead (npm run build:core).
+// --core opens dist/core/index.html on both instead (npm run build:core), and --minimal
+// dist/minimal/index.html (npm run build:minimal), whose pixels it checks.
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -505,6 +506,88 @@ if (process.argv.includes('--walker')) {
     await page.evaluate(async () => { for (let i = 0; i < 8 && !(wasm.shoot(100, 3), 0); i++) await play(60); await play(1200); face(); await play(0); });
     await shot('walker-*-wreck');
   });
+}
+
+// --minimal: the minimal page (#361) on both viewports, as minimal-<viewport>.png. The
+// picture must hold the solid of its Wasm module, where the camera sees it.
+if (process.argv.includes('--minimal')) {
+  const names = JSON.parse(readFileSync(new URL('../target/minimal/exports.json', import.meta.url)));
+  const {PTR_FRAME, PTR_VERTICES, VERTEX_STRIDE} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  await Promise.all([
+    ['desktop', {viewport: {width: 1280, height: 720}}],
+    ['phone', {...devices['Pixel 7 landscape']}],
+  ].map(async ([name, options]) => {
+    const page = await browser.newPage(options);
+    page.setDefaultTimeout(60000);
+    const fail = (...why) => { failed = true; console.error(name, ...why); };
+    page.on('pageerror', (e) => fail('page error:', e.message));
+    page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
+    page.on('request', (r) => r.url() == base + 'minimal/index.html' || fail('request:', r.url()));
+    await page.addInitScript(({frame, ptr, memory, init, PTR_FRAME, PTR_VERTICES, VERTEX_STRIDE}) => {
+      const start = WebAssembly.instantiate;
+      WebAssembly.instantiate = async (...args) => {
+        const made = await start(...args), e = made.instance.exports;
+        // Where the middle of each triangle that faces the camera is on the screen, from 0
+        // to 1, and which way it looks. The solid is convex, so nothing hides one of them.
+        globalThis.seen = () => {
+          const n = e[init](), read = (i, length) => [...new Float32Array(e[memory].buffer, e[ptr](i), length)];
+          e[frame](innerWidth / innerHeight);
+          const view = read(PTR_FRAME, 16), v = read(PTR_VERTICES, n * VERTEX_STRIDE), found = [];
+          for (let i = 0; i < v.length; i += 3 * VERTEX_STRIDE) {
+            const [a, b, c] = [0, 1, 2].map((k) => {
+              const p = [...v.slice(i + k * VERTEX_STRIDE, i + k * VERTEX_STRIDE + 3), 1];
+              const [x, y, , w] = [0, 1, 2, 3].map((row) => p.reduce((sum, value, column) => sum + value * view[4 * column + row], 0));
+              return [x / w, y / w];
+            });
+            if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) <= 0) continue;
+            found.push({x: (a[0] + b[0] + c[0]) / 6 + .5, y: .5 - (a[1] + b[1] + c[1]) / 6, face: v.slice(i + 3, i + 6).join()});
+          }
+          return found;
+        };
+        return made;
+      };
+    }, {...names, PTR_FRAME, PTR_VERTICES, VERTEX_STRIDE});
+    await page.goto(base + 'minimal/index.html');
+    await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
+    const status = await page.textContent('#h');
+    if (status) fail('status:', status);
+    // What is wrong with a picture, or with a black one of its size.
+    const mistakes = (picture, blank) => page.evaluate(async ([data, blank]) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt())]));
+      const {width, height} = image, canvas = new OffscreenCanvas(width, height), context = canvas.getContext('2d');
+      context.fillRect(0, 0, width, height);
+      if (!blank) context.drawImage(image, 0, 0);
+      const {data: pixels} = context.getImageData(0, 0, width, height);
+      const at = (x, y) => [...pixels.subarray(4 * ((y * height | 0) * width + (x * width | 0))).subarray(0, 3)].join();
+      const wrong = [], shades = new Map(), triangles = seen();
+      if (triangles.length < 6) wrong.push(`only ${triangles.length} triangles face the camera`);
+      for (const {x, y, face} of triangles) {
+        if (!(x > 0 && x < 1 && y > 0 && y < 1)) wrong.push(`${face} is off the screen`);
+        else if (at(x, y) == '0,0,0') wrong.push(`${face} is not drawn`);
+        else if (shades.has(face) && shades.get(face) != at(x, y)) wrong.push(`${face} has two shades`);
+        else shades.set(face, at(x, y));
+      }
+      if (new Set(shades.values()).size < 3) wrong.push('its faces look alike');
+      for (const x of [.01, .99]) for (const y of [.01, .99]) if (at(x, y) != '0,0,0') wrong.push(`something is in the corner ${x}, ${y}`);
+      return wrong;
+    }, [picture.toString('base64'), blank]);
+    // As the page opens, then with the screen turned.
+    const {width, height} = page.viewportSize();
+    for (const [state, size] of [['', {width, height}], ['-turned', {width: height, height: width}]]) {
+      await page.setViewportSize(size);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+      const picture = await page.screenshot({path: `${out}minimal-${name}${state}.png`}), wrong = await mistakes(picture, false);
+      for (const what of wrong) fail(what + state);
+      if (!(await mistakes(picture, true)).length) fail('the check passes for a blank canvas');
+      console.log(name + state, wrong.length ? 'differs' : 'shows the solid');
+    }
+    const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
+    if (error) fail('WebGL error', error);
+    await page.close();
+  }));
+  await browser.close();
+  server.close();
+  process.exit(failed ? 1 : 0);
 }
 
 // --core: the core page (#339) on both viewports, as core-<viewport>-<state>.png. The
