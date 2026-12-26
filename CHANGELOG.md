@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.6-alpha
+
+- Plants on the island no longer pop in as you walk. Ferns and herbs grow out of the ground from 21 m to 16 m away, where a line of them used to appear at full size every 1.5 m. Trees far off shrink away or grow one by one, by their own distance, where a whole row of blocks used to change every 80 m, which reshaped the mountain's ridge.
+- Trees thin out up to 80 m closer than before, and no more of them are drawn. No phone has measured it.
+- The page grows by 126 bytes to 96,463. The core page does not change.
+
 ## 0.67.5-alpha
 
 - Audio is the first optional module (#361, stage 1). The synth, the playback of cues and the compiler of cues lie in `src/modules/audio/`, which uses the core and nothing of the game ([ADR-0111](docs/adr/0111-optional-modules.md)). The core page builds without them, and without reading a weapon or a cue.
