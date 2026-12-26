@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.0-alpha
+
+- Maps can place the meshes of `assets/meshes`, as a fixture or as a crate (#272). The mesh is drawn and shots meet its triangles, while the box around it blocks the body and leaves the contact shadow ([ADR-0114](docs/adr/0114-meshes-in-maps.md)). A crate with a mesh breaks as a box of its size does. A room or connection takes at most 2,400 vertices of meshes.
+- `preview_map` shows them, and the listing of a map names the meshes in use.
+- No level uses one yet, so the page does not change. The first would cost about 890 bytes and the next ones about 30 each.
+
 ## 0.68.1-alpha
 
 - The core gets a page's WebGL2 context, or stops with the reason, and sizes its canvas (`openGl` and `fitCanvas` in `src/core/render.js`). Each of the three pages had its own copy.
