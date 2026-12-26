@@ -291,7 +291,7 @@ impl State {
 
     /// A drum across a limb at height `z`.
     fn joint(&mut self, z: i32, r: i32) {
-        structure::Sink::pipe(self, [-6, -r, z - r], [6, r, z + r], true, 2, 2);
+        structure::Sink::pipe(&mut self.core, [-6, -r, z - r], [6, r, z + r], true, 2, 2);
     }
 }
 

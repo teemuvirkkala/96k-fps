@@ -1,4 +1,15 @@
-use crate::*;
+//! Mesh primitives, in render metres.
+use super::layout::{MAX_VERTICES, VERTEX_STRIDE};
+use super::level::TARGETS;
+use super::math::{ab, cs, flo, mn, mx, sn, sqr, Vec3, PI};
+use super::movement::{self, to_render};
+use super::ray::GROUPS;
+use super::state::Core;
+use super::structure;
+
+pub(super) const FIT: i32 = structure::FIT as i32;
+pub(super) const SOLID: i32 = structure::SOLID as i32;
+pub(super) const REST: i32 = structure::REST as i32;
 
 // Tops of a vault's sloped lower walls and of the light strips on them.
 const SLOPE: f32 = structure::VAULT_SLOPE as f32 / 100.;
@@ -14,18 +25,40 @@ pub(super) struct Pt {
     pub(super) m: i32,
     pub(super) start: bool,
 }
+
+const PROFILE_POINTS: usize = 64;
+
+pub(super) struct Mesh {
+    pub(super) verts: [[f32; VERTEX_STRIDE]; MAX_VERTICES], // position, normal, UV, material layer
+    pub(super) targets: [(usize, usize); TARGETS], // each entity's triangles, empty without any
+    pub(super) nv: usize,
+    pub(super) bounds: [[f32; 6]; GROUPS], // of each 64 triangles, see src/core/ray.rs
+    pub(super) pr: [Pt; PROFILE_POINTS],
+    pub(super) np: usize,
+    pub(super) mark: usize, // first vertex of the target a structural part is emitting
+}
+
+impl Mesh {
+    pub(super) const NEW: Mesh = Mesh {
+        verts: [[0.; VERTEX_STRIDE]; MAX_VERTICES],
+        targets: [(0, 0); TARGETS],
+        nv: 0,
+        bounds: [[0.; 6]; GROUPS],
+        pr: [Pt { x: 0., y: 0., nx: 0., ny: 0., v: 0., m: 0, start: false }; PROFILE_POINTS],
+        np: 0,
+        mark: 0,
+    };
+}
+
+pub(super) fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
 #[inline(never)]
 pub(super) fn dist(a: Pt, b: Pt) -> f32 {
     let dx = b.x - a.x;
     let dy = b.y - a.y;
     sqr(dx * dx + dy * dy)
-}
-
-impl Collision {
-    pub(super) fn foot(&mut self, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32) {
-        self.feet[self.nfeet] = [x, y, z, X, Y, Z];
-        self.nfeet += 1;
-    }
 }
 
 impl Mesh {
@@ -67,11 +100,23 @@ fn profile(rx: f32, ry: f32, start: f32, end: f32, n: i32, mut emit: impl FnMut(
     }
 }
 
-impl State {
+impl Core {
     // Geometry assembly spans mesh and collision storage; quad itself belongs to Mesh.
     pub(super) fn quad(&mut self, c: &[[f32; 9]; 4]) {
         self.mesh.quad(c);
     }
+    /// A flat face with its corners in gameplay centimetres.
+    pub(super) fn face(&mut self, c: [Vec3; 4], mat: i8) {
+        let p = c.map(|q| to_render(q.map(|cm| cm / 100.)));
+        let (u, v) = (sub(p[1], p[0]), sub(p[2], p[0]));
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let l = sqr(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        // World-space UVs on the two axes the face spans most.
+        let a = if ab(n[0]) >= mx(ab(n[1]), ab(n[2])) { 0 } else if ab(n[1]) >= ab(n[2]) { 1 } else { 2 };
+        let (i, j) = ([2, 0, 0][a], [1, 2, 1][a]);
+        self.quad(&p.map(|q| [q[0], q[1], q[2], n[0] / l, n[1] / l, n[2] / l, q[i] * 0.5, q[j] * 0.5, mat as f32]));
+    }
+
     // Negative material numbers omit a face. A chamfer trims the sides, cuts
     // the caps' corners (each cap becomes three quads) and adds a narrow face
     // per vertical edge, with the side material and the UV of the sides it

@@ -116,6 +116,9 @@ function outputs(dir) {
   return readdirSync(builds).map(name => join(builds, name, 'out')).find(path => existsSync(join(path, 'rooms.rs')));
 }
 
+// The level's constants, in Rust. Older revisions have them all in rooms.rs.
+const levelSource = out => ['level.rs', 'rooms.rs'].map(file => join(out, file)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('');
+
 // The useful part of a failed build. tools/build.mjs ends in Node's own trace,
 // also for a Cargo run that has already said what is wrong.
 function reason(error) {
@@ -190,7 +193,7 @@ function readLights(data) {
 // - rooms: their low and high corners
 // What a revision does not have is undefined.
 function readLevel(dir, collision) {
-  const out = outputs(dir), read = file => readFileSync(join(out, file), 'utf8'), rooms = read('rooms.rs');
+  const out = outputs(dir), read = file => readFileSync(join(out, file), 'utf8'), rooms = levelSource(out);
   const listing = read('level.txt'), constant = name => {
     const found = new RegExp(`\\bconst ${name}: [^=]+ = `).exec(rooms);
     return found ? readDebug(rooms.slice(found.index + found[0].length)) : undefined;
@@ -248,7 +251,7 @@ function readLevel(dir, collision) {
           const point = Math.floor(i / 12), x = point % px, z = Math.floor(point / px) % pz, y = Math.floor(point / px / pz);
           return probes[4 * (3 * px * (py * z + y) + px * Math.floor(i % 12 / 4) + x) + i % 4];
         })},
-      // The fourth value is only the order in which src/lighting.rs filled them.
+      // The fourth value is only the order in which src/core/lighting.rs filled them.
       'bounce light in the other rooms': fill && {size: [cols, rows, levels.length],
         axes: [axis(cols, fill[0] / 100, 1.5), axis(rows, fill[1] / 100, 1.5), levels.map(z => round(100 * z + 120))],
         values: memory(Float32Array, 'PTR_FILL', cols * rows * levels.length * 4).filter((_, i) => i % 4 < 3)},

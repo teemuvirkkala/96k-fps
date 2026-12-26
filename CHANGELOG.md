@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.66.2-alpha
+
+- The state and the code of a start, a tick and a frame are split into the core's and the game's (#339). Doors, collision, geometry, baked light, rays and the building of a level now lie in `src/core/`, and [the concept](docs/spec/concept.md#the-boundary) says what is left.
+- The game plays and looks as before. Its page grows by 40 bytes to 94,589, because the core's work now runs in steps of its own, and the core page shrinks by 426 bytes to 32,954: it no longer contains rules of the game that it never used.
+
 ## 0.66.1-alpha
 
 - What any game could use has a folder of its own, `src/core/`: maths, clock, movement, structural records, lights and materials so far (#339). Nothing in it names the game ([ADR-0109](docs/adr/0109-core-boundary.md)), and a test compiles it alone to check that.

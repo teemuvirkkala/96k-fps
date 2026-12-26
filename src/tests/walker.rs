@@ -32,12 +32,12 @@ impl Trip {
         let (e, gait, route) = strider();
         let mut s = State::fresh();
         s.rebuild();
-        s.player.pos = [0., 0., 0.];
+        s.core.player.pos = [0., 0., 0.];
         Trip { s, e, gait, walk: Walk::new(&e, &gait), body: Crawler::new(&e), route }
     }
 
     fn tick(&mut self) {
-        self.walk.tick(&mut self.body, &self.e, &self.gait, &self.route, &self.s.collision, &self.s.player);
+        self.walk.tick(&mut self.body, &self.e, &self.gait, &self.route, &self.s.core.collision, &self.s.core.player);
         let w = &self.walk;
         assert!([w.z, w.high, w.rise].iter().chain(&self.body.at).chain(&self.body.rate).all(|v| v.is_finite()));
     }
@@ -50,7 +50,7 @@ impl Trip {
 
     // The heights of all level triangles turned up at (x, y).
     fn surfaces(&self, [x, y]: [f32; 2]) -> Vec<f32> {
-        let m = &self.s.mesh;
+        let m = &self.s.core.mesh;
         m.verts[..m.nv].chunks_exact(3).filter(|t| t[0][4] > 0.5).filter_map(|t| {
             let p = [0, 1, 2].map(|i| [t[i][0], -t[i][2], t[i][1]]);
             let area = |a: [f32; 3], b: [f32; 3]| (a[0] - x) * (b[1] - y) - (a[1] - y) * (b[0] - x);
@@ -171,7 +171,7 @@ fn it_climbs_and_descends_both_slopes_between_the_ribs() {
             if z > 0.01 && z < 3.99 {
                 // 60 cm wide, and clear of what is higher than a step.
                 let within = |b: &Solid, p: [f32; 2], r: f32| (0..2).all(|k| p[k] + r > b[k] && p[k] - r < b[k + 3]);
-                for b in &t.s.collision.solid[..t.s.collision.nsolid] {
+                for b in &t.s.core.collision.solid[..t.s.core.collision.nsolid] {
                     if b[2] < z + 1.25 && b[5] > z + STEP_HEIGHT {
                         assert!(!within(b, [x, y], 0.3), "back {back}: in {b:?} at {x}, {y}, {z}");
                         // The foot of a rib is 80 cm long and 56 cm deep.
@@ -256,7 +256,7 @@ fn shots_push_it_and_it_walks_on_until_they_kill_it() {
         let a = 7. * rnd(i, 0, 9);
         let hit = gameplay::Hit { damage: 200, piercing: 0, head: 0 };
         let p = t.body.position();
-        t.body.shot(&t.e, &hit, false, [p[0] + 0.2, p[1] - 0.3], [sn(a), cs(a)], &t.s.player);
+        t.body.shot(&t.e, &hit, false, [p[0] + 0.2, p[1] - 0.3], [sn(a), cs(a)], &t.s.core.player);
         assert!(t.body.hp > 0, "armor holds");
         for _ in 0..200 {
             t.tick();
@@ -272,7 +272,7 @@ fn shots_push_it_and_it_walks_on_until_they_kill_it() {
     assert_ne!(t.walk.stop, stop);
     let all = gameplay::Hit { damage: 200, piercing: 3, head: 200 };
     let p = t.body.position();
-    assert_eq!(t.body.shot(&t.e, &all, true, p, [1., 0.], &t.s.player), CRAWLER_DIES);
+    assert_eq!(t.body.shot(&t.e, &all, true, p, [1., 0.], &t.s.core.player), CRAWLER_DIES);
     for _ in 0..240 {
         t.tick();
     }
@@ -286,7 +286,7 @@ fn shots_push_it_and_it_walks_on_until_they_kill_it() {
 fn it_stops_at_the_player_and_harms_nobody() {
     let mut t = Trip::new();
     t.route = vec![[0., 60.]];
-    t.s.player.pos = [0., 36., 0.];
+    t.s.core.player.pos = [0., 36., 0.];
     for _ in 0..1200 {
         t.tick();
     }
@@ -298,11 +298,11 @@ fn it_stops_at_the_player_and_harms_nobody() {
 fn the_model_is_as_long_as_its_limbs_and_inside_its_box() {
     let (e, gait, _) = strider();
     let mut s = State::fresh();
-    s.mesh.nv = 0;
+    s.core.mesh.nv = 0;
     s.walker_model(&e.recipe, &gait);
     let limbs = LIMBS[1] + LIMBS[2];
-    assert_eq!(s.mesh.nv, LIMBS[0] + gait.count * limbs, "LIMBS in src/entity.rs");
-    let verts = &s.mesh.verts[..s.mesh.nv];
+    assert_eq!(s.core.mesh.nv, LIMBS[0] + gait.count * limbs, "LIMBS in src/entity.rs");
+    let verts = &s.core.mesh.verts[..s.core.mesh.nv];
     let span = |v: &[[f32; VERTEX_STRIDE]], k: usize| v.iter().fold((9f32, -9f32), |(a, b), v| (a.min(v[k]), b.max(v[k])));
     let (low, high) = span(&verts[..LIMBS[0]], 1);
     assert!(low > 0.5 && (high - e.recipe.size[2]).abs() < 0.011, "{low}..{high}");

@@ -11,8 +11,12 @@ import {dirname, join, posix} from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const core = Object.fromEntries(readdirSync(root + 'src/core', {recursive: true}).filter(file => /\.\w+$/.test(file)).sort()
     .map(file => [file, readFileSync(root + 'src/core/' + file, 'utf8')]));
-// What the build may hand to the core: generated for every page, in OUT_DIR.
-const GENERATED = ['/materials.bin'];
+// What the build may hand to the core: generated for every page, in OUT_DIR. Of the
+// shared values the core has those above the line that starts the game's, and of the
+// level what is in level.rs.
+const GENERATED = ['/materials.bin', '/layout.rs', '/level.rs'];
+const [shared, games] = readFileSync(root + 'src/layout.rs', 'utf8').split("// The game's.\n");
+const level = page => readFileSync(root + page + 'level.rs', 'utf8');
 // Pulled in by movement.rs with include!, so it is no module of its own.
 const INCLUDED = ['limits.rs'];
 
@@ -36,8 +40,9 @@ function reachesOut(files) {
   return mistakes;
 }
 
-// Compiles the files as a crate of their own, without generating code. Returns the errors.
-async function compile(files, ...options) {
+// Compiles the files as a crate of their own with the level of `page`, without
+// generating code. Returns the errors.
+async function compile(files, page, ...options) {
   const dir = mkdtempSync(join(tmpdir(), 'core-'));
   try {
     for (const [file, text] of Object.entries(files)) {
@@ -48,6 +53,8 @@ async function compile(files, ...options) {
     writeFileSync(join(dir, 'lib.rs'), '#![cfg_attr(not(test), no_std)]\n#![allow(warnings)]\n' +
         modules.map(file => `#[path = "core/${file}"]\nmod ${file.slice(0, -3)};\n`).join(''));
     execFileSync(process.execPath, ['tools/compile-materials.mjs', dir], {cwd: root});
+    writeFileSync(join(dir, 'layout.rs'), shared);
+    writeFileSync(join(dir, 'level.rs'), level(page));
     // rustc runs in the repository, which pins its version.
     return await new Promise(done => execFile('rustc', ['--crate-name=core_alone', '--crate-type=lib', '--edition=2024', '--emit=metadata',
       '--out-dir', dir, ...options, join(dir, 'lib.rs')], {cwd: root, env: {...process.env, OUT_DIR: dir}}, (error, _, stderr) =>
@@ -56,7 +63,7 @@ async function compile(files, ...options) {
     rmSync(dir, {recursive: true});
   }
 }
-const wasm = ['--target=wasm32-unknown-unknown'];
+const wasm = '--target=wasm32-unknown-unknown', GAME = 'target/', CORE = 'target/core/';
 
 test('the core includes, imports and asks for nothing outside src/core/', () => {
   assert.ok('math.rs' in core && 'refine.js' in core);
@@ -80,18 +87,27 @@ test('the core includes, imports and asks for nothing outside src/core/', () => 
   ]);
 });
 
-test('src/core/ compiles alone, with its tests and for the tools', async () => {
-  const tools = ['diagnostics', 'preview-api', 'bench'].flatMap(name => ['--cfg', `feature="${name}"`]);
-  assert.deepEqual(await Promise.all([compile(core, ...wasm), compile(core, ...wasm, ...tools), compile(core, '--test')]), [[], [], []]);
+test('src/core/ compiles alone, for both pages, with its tests and for the tools', async () => {
+  const tools = ['diagnostics', 'preview-api', 'bench', 'map-walk'].flatMap(name => ['--cfg', `feature="${name}"`]);
+  assert.deepEqual(await Promise.all([compile(core, CORE, wasm), compile(core, GAME, wasm), compile(core, GAME, wasm, ...tools), compile(core, CORE, '--test')]),
+    [[], [], [], []]);
+});
+
+test('the build hands the core nothing of the game', () => {
+  assert.match(games, /^pub const HEALTH: /m);
+  for (const text of [shared, level(GAME), level(CORE)])
+    assert.doesNotMatch(text, /\b(ENTITIES|ENEM\w+|WALKER\w*|ISLAND\w*|EXIT|LOCK|HACK\w*|HEALTH|SHIELD\w*|WEAPON\w*|GUN_\w+)\b/);
 });
 
 test('the compiler finds a core file that uses the game', async () => {
-  const add = (file, code) => compile({...core, [file]: core[file] + code}, ...wasm);
-  const [named, method] = await Promise.all([
+  const add = (file, code) => compile({...core, [file]: core[file] + code}, GAME, wasm);
+  const [named, method, value] = await Promise.all([
     add('scatter.rs', '\nfn f() -> usize { crate::enemy::MAX }\n'),
     // gameplay.rs gives the core's Player this method.
     add('movement.rs', '\nfn f(p: &Player) -> bool { p.touches_pickup([0.; 3]) }\n'),
+    add('clock.rs', '\nfn f() -> usize { super::layout::HACK_ROWS }\n'),
   ]);
   assert.match(named.join('\n'), /cannot find.*`enemy`|unresolved.*`enemy`/);
   assert.match(method.join('\n'), /no method named `touches_pickup`/);
+  assert.match(value.join('\n'), /cannot find.*`HACK_ROWS`/);
 });

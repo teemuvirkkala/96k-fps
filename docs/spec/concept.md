@@ -102,17 +102,23 @@ compilers fold away.
 The game may use the core, and **the core never names the game**
 ([ADR-0109](../adr/0109-core-boundary.md)). `src/core/` holds what is on the core's side:
 
-- maths, the clock, movement and collision
-- structural records with their packing and seeded copies
-- lights, their coverage and packing
+- its state, and what one start, tick and frame do with it
+- maths, the clock, movement and collision, doors and rays
+- structural records with their packing and seeded copies, and the geometry built from them
+- lights, their coverage and packing, and the baked light
 - the material generator and encoder, and the page's larger maps
+
+The game's state holds the core's. Each export in `src/lib.rs` calls the core's step
+(`src/core/state.rs`) and adds the game's rules around it. The core asks the game only what it cannot
+know, through closures: whether a door works, what a lamp's state is, and which records are there.
+What the level decides, such as the number of doors, targets and lights, reaches the core as constants
+in a generated file, `level.rs`. Const generics gave the same bytes and more to write.
 
 `test/boundary.test.mjs` compiles that folder without the rest, so a file there that needs the game
 does not pass.
 
-The split is not finished. Geometry, baked light, rays, the renderer, the shaders and the sound synth
-belong to the core too, but still share files or state with the game. They move once `State` and the
-functions in `src/lib.rs` that do the work of both are split.
+The split is not finished. The renderer, the shaders and the sound synth belong to the core too, but
+still share files with the game.
 
 ## Answer: how big a game?
 
@@ -501,7 +507,7 @@ pipes and light strips. Realism comes from shapes that are not boxes, from
 materials that show wear, and from light that bounces. Done in 0.3.0-alpha:
 
 - **Sweeps:** a cross-section swept along z gives the vaulted corridor, its ribs and the pipes
-  (`sweep()` in `src/world.rs`). Textures run a whole number of tiles across each strip of the
+  (`sweep()` in `src/core/geometry.rs`). Textures run a whole number of tiles across each strip of the
   cross-section, so panel seams meet the edges.
 - **Sci-fi materials:** deck plates with a tread, wall panels with vents, riveted dark metal,
   pipes, cargo containers and light strips (hazard stripes on the deck edges and door frames
@@ -689,7 +695,7 @@ The Black Smoker finish pairs gunmetal with copper trim. Amber connects the
 reticle, ammo count, touch controls and standard bolts. Red-orange marks
 High Power and cooling.
 
-The bake carries each fixture's colour: `direct()` in `src/lighting.rs` adds every lamp's steady
+The bake carries each fixture's colour: `direct()` in `src/core/lighting.rs` adds every lamp's steady
 output (`steady()`) times its palette entry per channel, and both bounce passes propagate the
 three channels. The panels are not part of the corridor shell the bake's rays hit, so their
 glow is tinted only once, in `room.frag`; the light strips' mint emission enters the bake

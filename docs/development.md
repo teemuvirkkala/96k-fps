@@ -385,20 +385,28 @@ assets/meshes/         sculpted meshes that enemies can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
-src/lib.rs             Wasm exports and static storage
+src/lib.rs             Wasm exports, and the game's state around the core's
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what any game could use: names nothing outside it (ADR-0109)
+src/core/state.rs      the core's state, and its part of a start, a tick and a frame
+src/core/level.rs      builds the level from its records: mesh, collision and light
 src/core/clock.rs      the game's clock: pauses, hitches and ticks
 src/core/movement.rs   walking, falling and collision
+src/core/collision.rs  the solids and supports of the level, and its contact map
+src/core/door.rs       a sliding door: opening, closing and reversing
+src/core/ray.rs        shots against the drawn triangles, and sight against the collision
 src/core/limits.rs     the player's body and movement limits, shared with the map checks
 src/core/math.rs       maths without the standard library
 src/core/materials.rs  runs the compiled materials and generates their maps
 src/core/encode.rs     2048² material layers as ETC2 or BC blocks
 src/core/structure.rs  structural records: one expansion into mesh, solids and supports
+src/core/geometry.rs   mesh primitives
 src/core/scatter.rs    seeded copies of records, placed by the host and expanded in Wasm
 src/core/lights.rs     light coverage and probes per elevation of a room graph
+src/core/lighting.rs   baked probe lighting and the rooms each triangle faces
 src/core/light_pack.rs a level's packed lights, unpacked at load
 src/core/part_pack.rs  reads the level's packed structural records one at a time
+src/core/layout.rs     the core's part of src/layout.rs, as the build writes it
 src/core/simd.rs       benchmarks only: four-lane material kernels
 src/core/refine.js     larger material maps from a worker, uploaded and swapped in
 src/core/tests/        its Rust unit tests
@@ -408,14 +416,11 @@ src/enemy.rs           enemies: states, physics, model and moving parts
 src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/entity.rs          crates, lamps, doors and pickups in one table
-src/ray.rs             shots against the drawn triangles, and sight against the collision
-src/geometry.rs        mesh primitives
-src/world.rs           expands the level's records, doors and the contact map
+src/world.rs           what the entities change when the level is built, and the pickups
 src/airlock.rs         swaps the level for the island while the player is between them
 src/hack.rs            the game at the airlock's lock
 src/island.rs          the island outside the exit: ground, what grows where and where feet can go
 src/plant.rs           grows the models of the plants and works out how their limbs bend
-src/lighting.rs        baked probe lighting and the rooms each triangle faces
 src/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
 src/wrc1.rs            weapon mesh decoder and generator
 src/audio.rs           sound effects
@@ -429,7 +434,7 @@ src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, pa
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/preview.rs         development only: exports for the recipe previews
 src/bench.rs           benchmarks only: runs material layers one at a time
-src/tests/             Rust unit tests of the other files, named after the file they test
+src/tests/             Rust unit tests of the other files and of the core with the game's level, named after the file they test
 src/weapon-catalog.js  host: resolves and checks the weapon recipes
 src/weapon-source.js   host: reads the weapon recipe files
 src/weapon-rows.js     host: checks named shape rows and expands mirrors, repeats and rings
