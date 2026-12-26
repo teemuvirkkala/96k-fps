@@ -5,8 +5,8 @@ import {compile, MAGIC, OPS, validate, VERSION} from '../bench/weapon-mesh/recip
 test('variant C compiles bounded base and Longrail streams', () => {
   const base = compile({includeLongrail: false});
   const full = compile();
-  assert.equal(base.report.vertices, 89364);
-  assert.equal(full.report.vertices, 95580);
+  assert.equal(base.report.vertices, 89556);
+  assert.equal(full.report.vertices, 95772);
   assert.equal(full.report.parts, 20);
   assert.ok(full.bytes.length < 65536);
   assert.deepEqual([...full.bytes.slice(0, 5)], [...MAGIC, VERSION]);

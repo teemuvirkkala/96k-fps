@@ -93,6 +93,7 @@ test('finishes and carvings become GLSL, and bad data names its file and field',
   };
   assert.deepEqual(built(), finishConstants());
   assert.equal(built().FINISH_METALNESS, '(M==0.||M==2.?0.9:M==1.||M==4.?1.:0.)');
+  assert.equal(built(s => Object.values(s.finishes).forEach((finish, i) => finish.wear = i ? .5 : 1)).FINISH_WEAR, '(M==0.?1.:0.5)');
   assert.equal(built(s => s.finishes[4].color = [1, .5, 0]).COPPER_COLOR, 'vec3(1.,0.5,0.)');
   assert.equal(built(s => s.carvings = []).CARVINGS, '');
   assert.equal(built(s => s.carvings = [{face: 'back', material: 2, y: [.88, null], z: [null, .5],
@@ -109,6 +110,8 @@ test('finishes and carvings become GLSL, and bad data names its file and field',
     ['finishes.1.color', s => s.finishes[1].color[2] = 1.1],
     ['finishes.2.metalness', s => s.finishes[2].metalness = '1'],
     ['finishes.5.roughness', s => s.finishes[5].roughness = 0],
+    ['finishes.3.wear', s => s.finishes[3].wear = 2],
+    ['finishes.4.wear', s => delete s.finishes[4].wear],
     ['finishes.5.gloss', s => s.finishes[5].gloss = 1],
     ['carvings', s => delete s.carvings],
     ['carvings[1].face', s => s.carvings[1].face = 'constructor'],

@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.67.0-alpha
+
+- The weapons look used. Scuffs and stains break up plates that were one flat colour, and metal is rubbed bare along its edges. The marks come from the detail map that the room already uses ([ADR-0110](docs/adr/0110-worn-weapons.md)), and `wear` in the finishes says how much each material takes.
+- The orange and red lights on the weapons look like small lenses, darker towards the rim, in place of flat discs.
+- The weapon's display has faint scan lines over its digits and bars, and its big number glows.
+- Each pixel of the weapon costs two more texture reads. No phone has measured it.
+- The page grows by 189 bytes to 96,284. The core page does not change.
+
 ## 0.66.5-alpha
 
 - Movement, look, touch and pause are one file in `src/core/`, used by the game and the core page (#339). They were written twice, once between the weapon's controls.
