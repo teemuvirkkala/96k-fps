@@ -34,7 +34,7 @@ them, with the same `tint` and `flicker`.
 ## Decision: one packed stream per level
 
 `src/lamps.rs` packs a level's light table and `LEVELS` holds one stream per level, one so far.
-[src/light_pack.rs](../../src/light_pack.rs) documents the format and unpacks it. The host and
+[src/light_pack.rs](../../src/core/light_pack.rs) documents the format and unpacks it. The host and
 Wasm compile the same file, as they do `src/lights.rs`.
 
 - **Each field is its own run**, which deflates better. Colours are a shared palette and a light

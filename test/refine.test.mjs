@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {inflateRawSync} from 'node:zlib';
-import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/refine.js';
+import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/core/refine.js';
 import {frameOf, layout, starter} from './frame.mjs';
 import {asPage, readable} from './page.mjs';
 

@@ -19,9 +19,11 @@ unsafe extern "C" {
 }
 
 mod audio;
+#[path = "core/clock.rs"]
 mod clock;
 mod gameplay;
 mod health;
+#[path = "core/encode.rs"]
 mod encode;
 mod enemy;
 mod entity;
@@ -37,17 +39,26 @@ mod layout {
 }
 mod lighting;
 // Light coverage and probes for room graphs (#154); runtime tests use it.
+#[path = "core/lights.rs"]
 mod lights;
+#[path = "core/light_pack.rs"]
 mod light_pack;
+#[path = "core/materials.rs"]
 mod materials;
+#[path = "core/math.rs"]
 mod math;
 mod mesh;
+#[path = "core/movement.rs"]
 mod movement;
 mod music;
+#[path = "core/part_pack.rs"]
 mod part_pack;
 mod ray;
+#[path = "core/scatter.rs"]
 mod scatter;
+#[path = "core/simd.rs"]
 mod simd;
+#[path = "core/structure.rs"]
 mod structure;
 mod world;
 #[cfg(any(test, feature = "preview-api"))]

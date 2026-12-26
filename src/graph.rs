@@ -12,7 +12,7 @@ use std::fmt::Write;
 
 #[allow(dead_code)]
 mod limits {
-    include!("limits.rs");
+    include!("core/limits.rs");
 }
 
 /// Wall, floor and ceiling thickness kept between unrelated volumes, such as

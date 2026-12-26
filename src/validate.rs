@@ -47,7 +47,7 @@ fn peak_rss_kib() -> usize {
 }
 
 mod limits {
-    include!("limits.rs");
+    include!("core/limits.rs");
 }
 
 const fn cm(metres: f32) -> i32 {

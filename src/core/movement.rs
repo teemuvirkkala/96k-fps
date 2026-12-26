@@ -141,5 +141,5 @@ impl Player {
 mod tests;
 
 #[cfg(test)]
-#[path = "tests/movement_level.rs"]
+#[path = "../tests/movement_level.rs"]
 mod level;

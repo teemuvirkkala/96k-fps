@@ -8,7 +8,7 @@
 //   npm run test:blocks [-- --side 512]
 import {createRequire} from 'node:module';
 import {server} from './serve.mjs';
-import {LAYERS, blockLayout, compression} from '../src/refine.js';
+import {LAYERS, blockLayout, compression} from '../src/core/refine.js';
 
 const {chromium} = createRequire(import.meta.url)('playwright');
 const arg = process.argv.indexOf('--side');

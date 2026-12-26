@@ -3,7 +3,7 @@
 // next to each other, within deflate's 32 KiB window.
 import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
-import {compression, savedSide} from './refine.js';
+import {compression, savedSide} from './core/refine.js';
 import {createRenderer} from './renderer.js';
 import {createOverlay} from './overlay.js';
 import {checkPrograms, startPrograms} from './render.js';
