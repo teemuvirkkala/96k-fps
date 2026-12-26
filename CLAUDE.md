@@ -59,8 +59,10 @@ source file.
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/modules/lighting/lighting.rs`, `src/modules/lighting/lights.rs`, `src/lamps.rs`, `src/modules/lighting/light.glsl`, `src/modules/lighting/lamps.glsl`, daylight and reflections in `src/applications/game/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |
-| Drawing | `src/modules/level/renderer.js` (the level), `src/applications/game/passes.js` (what the game adds), `src/modules/level/shaders/`, `src/applications/game/shaders/` (`slots/` is what the game adds to the level's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
+| Drawing | `src/modules/level/renderer.js` (the level), `src/applications/game/passes.js` (what the game adds), `src/modules/shadows/`, `src/modules/post/`, `src/modules/level/room.*`, `src/applications/game/shaders/` (`slots/` is what the game adds to the level's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), [what each page needs](docs/development.md#what-each-page-needs), `assets/core-page/`, `src/applications/core/page.rs` (its crate root), `src/applications/core/page.js`, `src/modules/input/walk.js`, `src/modules/level/state.rs`, `src/modules/level/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
+| The walkable page (`WALKABLE=1`) | [The concept](docs/spec/concept.md#the-walkable-page), `src/applications/walkable/`, `src/modules/lighting/basic.glsl` | `npm run build:walkable`, `test/walkable.test.mjs`, `npm run shot:walkable` |
+| The modules and what each needs | [The boundary](docs/spec/concept.md#the-boundary), `tools/modules.mjs` | `test/boundary.test.mjs` |
 | The minimal page (`MINIMAL=1`) and what the core holds | [The concept](docs/spec/concept.md#the-minimal-page), `src/applications/minimal/`, `src/core/` | `npm run build:minimal`, `test/minimal.test.mjs`, `npm run shot:minimal` |
 | Input and menus | `src/applications/game/input.js`, `src/modules/input/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/applications/game/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
@@ -97,8 +99,9 @@ for the work in progress: `npm test` still runs before every commit.
 ## Architecture ownership
 
 Code in `src/core/` names nothing outside it ([ADR-0109](docs/adr/0109-core-boundary.md)). An optional
-module in `src/modules/` may use the core, but never names the game
-([ADR-0111](docs/adr/0111-optional-modules.md)). `test/boundary.test.mjs` checks both. In the same way,
+module in `src/modules/` may use the core and the modules that `NEEDS` in `tools/modules.mjs` gives it, but
+never names an application in `src/applications/`
+([ADR-0111](docs/adr/0111-optional-modules.md), [ADR-0114](docs/adr/0114-modules-by-concern.md)). `test/boundary.test.mjs` checks both. In the same way,
 `tools/mcp/*.mjs` never import the game's `tools/mcp/game/` ([ADR-0112](docs/adr/0112-authoring-modules.md)), which
 `test/mcp-modules.test.mjs` checks.
 

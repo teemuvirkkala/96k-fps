@@ -20,6 +20,13 @@ pub(super) fn solid(x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32) -> Solid {
     [x, -Z, y, X, -z, Y]
 }
 
+/// The walkable surface over `lo..hi` in gameplay centimetres, `z[0]` high at the low edge
+/// of `axis` and `z[1]` at the high edge.
+pub(super) fn support(lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) -> Support {
+    let m = |cm: i32| cm as f32 / 100.;
+    [m(lo[0]), m(lo[1]), m(hi[0]), m(hi[1]), m(z[0]), m(z[1]), axis as f32]
+}
+
 fn overlaps(p: &[f32; 3], x0: f32, y0: f32, x1: f32, y1: f32) -> bool {
     const R: f32 = PLAYER_RADIUS;
     p[0] > x0 - R && p[0] < x1 + R && p[1] > y0 - R && p[1] < y1 + R

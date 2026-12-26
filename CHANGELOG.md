@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.2-alpha
+
+- A fourth page, [the walkable page](docs/spec/concept.md#the-walkable-page), is one room to walk around with the movement, collision and controls of the game, and none of its rendering (#380). `npm run build:walkable` builds it, and it takes 7,606 bytes.
+- The level module is split into [modules by concern](docs/spec/concept.md#the-boundary): collision, movement, environment, materials, lighting, shadows, post, input and animation ([ADR-0114](docs/adr/0114-modules-by-concern.md)). A page can leave out shadows or post with their shaders and targets. Each page has a folder in `src/applications/`.
+- The game and the core page look and play as before. The game grows by 106 bytes to 97,323 and the core page by 110 to 32,542, for the boundaries between the modules. The minimal page does not change.
+
 ## 0.68.1-alpha
 
 - The core gets a page's WebGL2 context, or stops with the reason, and sizes its canvas (`openGl` and `fitCanvas` in `src/core/render.js`). Each of the three pages had its own copy.

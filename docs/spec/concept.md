@@ -95,12 +95,27 @@ It is there to measure. It shows what a level to walk in costs alone, and has a 
 
 `CORE=1` builds it into `dist/core/`, published beside the game at `core/`. It has a
 crate root of its own, `src/applications/core/page.rs`, `src/applications/core/page.js`, and its map in `assets/core-page/`. The first two use `src/core/` and
-[the level module](#the-level-module), and nothing of the game. The root is an `[[example]]` in
+[the modules](#the-boundary) level, shadows, post and input, and nothing of the game. The root is an `[[example]]` in
 `Cargo.toml`, because a package has one library.
+
+### The walkable page
+
+One enclosed room to walk around, without a level: a doorway, a pillar, crates, and stairs up to a
+platform. It walks, slides along walls, climbs and listens to keys, mouse and touch with the same code
+as the game. An application that wants to walk and brings its own look can start from it. It has one
+material and two lamps without shadows, drawn in one pass straight to the canvas. Shadow maps, post,
+doors, sound and everything of a level or the game are left out.
+
+`WALKABLE=1` builds it from `src/applications/walkable/` into `dist/walkable/`, published at `walkable/`:
+
+- `scene.rs` has the room as structural records, and where the player starts
+- `page.rs` is its crate root: it builds the records into triangles and collision, and moves the player
+- `page.js` binds the keys and draws the frame
+- `walkable.vert` and `walkable.frag` are its shaders, with the material in the second
 
 ### The minimal page
 
-A third page draws one box in a flat colour, seen by a fixed camera. It takes in no module, so it is
+A smaller page draws one box in a flat colour, seen by a fixed camera. It takes in no module, so it is
 the smallest page that the core can make, and an application that wants another kind of world can
 start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist/minimal/`, published at `minimal/`:
 
@@ -112,10 +127,11 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 ### The boundary
 
 There are three layers, and each may use only those before it: the core in `src/core/`, optional
-modules in `src/modules/`, and applications, which are the game, the core page and the minimal page.
+modules in `src/modules/`, and applications in `src/applications/`: the game and the core, walkable and
+minimal pages.
 **The core names neither a module nor the game** ([ADR-0109](../adr/0109-core-boundary.md),
 [ADR-0111](../adr/0111-optional-modules.md)). A module names no other module that it does not need, and
-so far none needs another.
+no two need each other ([ADR-0114](../adr/0114-modules-by-concern.md)).
 
 `src/core/` holds only what the minimal page needs too:
 
@@ -124,31 +140,40 @@ so far none needs another.
 - the camera's projection
 - WebGL helpers: getting the context, sizing the canvas, starting and checking programs, and uploading a mesh
 
-| Module | Has | Used by |
-|---|---|---|
-| [`src/modules/level/`](#the-level-module) | a level to walk in, its light and its materials | the game, the core page |
-| [`src/modules/audio/`](#the-audio-module) | sound effects from cues | the game |
+| Module | Has | Needs | Used by |
+|---|---|---|---|
+| `collision/` | solids and supports: what a body stands on, slides along and sees past, and the body's limits | – | all but the minimal page |
+| `movement/` | the clock, and a player who walks, turns and falls | collision | all but the minimal page |
+| `environment/` | structural records with their packing and seeded copies, and the shapes they make | – | all but the minimal page |
+| `input/` | movement, look, touch and pause. The application binds the keys | – | all but the minimal page |
+| `materials/` | the material generator and encoder, and larger maps from a worker | – | the game, the core page |
+| `lighting/` | lamps, their coverage, baked light and contact map, and [basic light](../../src/modules/lighting/basic.glsl) without a level | environment | all but the minimal page |
+| `shadows/` | shadow maps of the lamps | lighting | the game, the core page |
+| `post/` | multisampling, bloom, tone mapping, FXAA and grain | lighting | the game, the core page |
+| `animation/` | a door that lifts. The application says when | collision, movement | the game, the core page |
+| [`level/`](#the-level-module) | a level's state, mesh, rays, room shaders and renderer | collision, movement, environment, materials, lighting, animation | the game, the core page |
+| [`audio/`](#the-audio-module) | sound effects from cues | – | the game |
 
-`test/boundary.test.mjs` compiles the core without the rest, and the level module with the core alone,
-so a file there that needs another module or the game does not pass. It also builds the minimal page and
-the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
+`NEEDS` in `tools/modules.mjs` holds the third column for the build and the tests. A page names its modules
+in `tools/build.mjs` and gets what they need with them.
+
+`test/boundary.test.mjs` compiles the core without the rest, and each module with the core and what it
+needs alone, so a file there that uses another module or the game does not pass. It refuses modules that
+need each other. It also builds the minimal, the walkable and the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
 in the repository.
 
 ### The level module
 
-`src/modules/level/` holds:
+`src/modules/level/` puts the modules it needs together into a level:
 
 - the state of a level, and what one start, tick and frame do with it
-- the clock, movement and collision, doors and rays
-- structural records with their packing and seeded copies, and the geometry built from them
-- lights, their coverage and packing, and the baked light
-- the material generator and encoder, and the page's larger maps
-- the shaders of the level, its lamps' shadows and the post passes, and the renderer that runs them
-- the controls for movement, look, touch and pause, which the game puts its menu and weapon controls
-  around
+- the mesh, the solids and the light built from its records
+- shots against the drawn triangles
+- the shaders of its rooms, and the renderer that runs the passes of a frame
 
-It is one module, because both pages with a level take in all of these, and what a page does not call the
-compiler leaves out. A part gets a module of its own when an application wants the rest without it.
+The renderer takes shadows and post as functions that the page hands it, `createShadows` and
+`createPost`. Without them it makes none of their targets and draws straight to the canvas, and the build
+leaves out their shaders and the lines between `#module shadows` and `#end` in the light.
 
 The game's state holds the module's, `Core`. Each export in `src/applications/game/lib.rs` calls the module's step
 (`src/modules/level/state.rs`) and adds the game's rules around it. The core page's `src/applications/core/page.rs`

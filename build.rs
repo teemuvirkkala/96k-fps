@@ -1,8 +1,8 @@
-// The minimal page (#361) has no level: with the feature `minimal` this script builds
-// without the map compiler, so the page does not need its files either.
-#[cfg(not(feature = "minimal"))]
+// The minimal and the walkable page (#361, #380) have no level: with the feature `bare` this
+// script builds without the map compiler, so those pages do not need its files either.
+#[cfg(not(feature = "bare"))]
 mod rooms;
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 #[path = "src/build_cache.rs"]
 mod build_cache;
 
@@ -23,7 +23,7 @@ fn layout(owners: &[&str], out: &std::path::Path, edit: impl Fn(String) -> Strin
 }
 
 /// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 fn recipes(kind: &str, out: &std::path::Path) {
     let dir = std::path::Path::new("assets").join(kind);
     println!("cargo:rerun-if-changed={}", dir.display());
@@ -49,14 +49,19 @@ fn recipes(kind: &str, out: &std::path::Path) {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    #[cfg(feature = "minimal")]
-    layout(&[], &out, |text| text);
-    #[cfg(not(feature = "minimal"))]
+    #[cfg(feature = "bare")]
+    {
+        // Of what the walkable page takes, lighting alone has shared values.
+        println!("cargo:rerun-if-env-changed=WALKABLE");
+        let walkable = std::env::var("WALKABLE").as_deref() == Ok("1");
+        layout(if walkable { &["lighting module"] } else { &[] }, &out, |text| text);
+    }
+    #[cfg(not(feature = "bare"))]
     level(&out);
 }
 
 /// What a page with a level needs: the game, and the core page with CORE=1.
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 fn level(out: &std::path::Path) {
     println!("cargo:rerun-if-changed=rooms.rs");
     for file in [

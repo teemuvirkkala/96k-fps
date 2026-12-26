@@ -1,8 +1,9 @@
 // Opens dist/index.html in headless Chromium as a desktop and as a phone,
 // walks a few steps, and saves screenshots to dist/shots/. Fails on page errors.
 // --only desktop or --only phone opens one of the two.
-// --core opens dist/core/index.html on both instead (npm run build:core), and --minimal
-// dist/minimal/index.html (npm run build:minimal), whose pixels it checks.
+// --core opens dist/core/index.html on both instead (npm run build:core), --walkable
+// dist/walkable/index.html (npm run build:walkable), and --minimal dist/minimal/index.html
+// (npm run build:minimal), whose pixels it checks.
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
@@ -590,10 +591,12 @@ if (process.argv.includes('--minimal')) {
   process.exit(failed ? 1 : 0);
 }
 
-// --core: the core page (#339) on both viewports, as core-<viewport>-<state>.png. The
-// player walks through the page's own controls until the wall ahead stops them.
-if (process.argv.includes('--core')) {
-  const names = JSON.parse(readFileSync(new URL('../target/core/exports.json', import.meta.url)));
+// --core and --walkable: the core page (#339) or the walkable page (#380) on both
+// viewports, as core-<viewport>-<state>.png. The player walks through the page's own
+// controls until the wall ahead stops them.
+const room = ['core', 'walkable'].find((name) => process.argv.includes('--' + name));
+if (room) {
+  const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
   const {PTR_FRAME, FRAME_EYE_START} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
@@ -615,12 +618,12 @@ if (process.argv.includes('--core')) {
         return made;
       };
     }, {...names, PTR_FRAME, FRAME_EYE_START});
-    await page.goto(base + 'core/index.html');
+    await page.goto(`${base}${room}/index.html`);
     await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
     const status = await page.textContent('#h');
     if (!/walk/.test(status)) fail('status:', status);
     await page.evaluate(() => draw(2));
-    const shot = (state) => page.screenshot({path: `${out}core-${name}-${state}.png`});
+    const shot = (state) => page.screenshot({path: `${out}${room}-${name}-${state}.png`});
     await shot('start');
     // Rust plays at most 250 ms a frame, so eight frames of walking cross the room.
     const [from, near, far] = await page.evaluate(async (touch) => {

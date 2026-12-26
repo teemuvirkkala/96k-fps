@@ -45,11 +45,10 @@ fail the command.
   ([ADR-0045](adr/0045-system-size.md)).
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).
-- The same report says whose each part is, and adds them up to four sums: the **core**, the **level**
-  module, the other optional **modules** (audio, and what may become one: weapon meshes, enemies, music,
-  plants and the island) and the **game**. A **mixed** part does work of the level module and of the
-  game. It counts as the game's until it is split. A shader counts as one part, so what the game adds
-  to the level's shaders counts as the level's.
+- The same report says whose each part is, and adds them up: the **core**, each optional module, a sum
+  named **module** for what may become one (weapon meshes, enemies, music, plants and the island) and the
+  **game**. A **mixed** part does work of a module and of the game. It counts as the game's until it is
+  split. A shader counts as one part, so what the game adds to the level's shaders counts as the level's.
 - Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,
   stops at a function that no rule knows. Add a rule for a new module or export.
 
@@ -74,3 +73,10 @@ second table for it, with the change from the base branch.
 `npm run build:minimal` builds [the minimal page](spec/concept.md#the-minimal-page): the loader and the
 core around one box. Its limit, `MINIMAL_BUDGET`, is the size it first had plus 512 bytes. The goal is to
 stay under 10 KiB. It has a table in the CI summary, and no report of its systems.
+
+## The walkable page
+
+`npm run build:walkable` builds [the walkable page](spec/concept.md#the-walkable-page): one room with the
+movement and collision of the game. Its limit, `WALKABLE_BUDGET`, is its first measured size plus 512
+bytes: 7,606 bytes in #380. The goal is to stay under 20 KiB. It has a table in the CI summary, and no
+report of its systems.

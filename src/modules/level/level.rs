@@ -172,9 +172,8 @@ impl structure::Sink for Core {
     }
 
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
-        let m = |cm: i32| cm as f32 / 100.;
         let c = &mut self.collision;
-        c.support[c.nsupport] = [m(lo[0]), m(lo[1]), m(hi[0]), m(hi[1]), m(z[0]), m(z[1]), axis as f32];
+        c.support[c.nsupport] = collision::support(lo, hi, z, axis);
         c.nsupport += 1;
     }
 

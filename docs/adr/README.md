@@ -112,9 +112,10 @@
 | [ADR-0108](0108-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
 | [ADR-0109](0109-core-boundary.md) | Keep a core that never names the game | Accepted; amended by ADR-0111, optional modules |
 | [ADR-0110](0110-worn-weapons.md) | Wear the weapons with the room's detail map | Accepted; not timed on a phone |
-| [ADR-0111](0111-optional-modules.md) | Put what a page can leave out in optional modules | Accepted; audio is the first |
+| [ADR-0111](0111-optional-modules.md) | Put what a page can leave out in optional modules | Accepted; amended by ADR-0114, modules by concern |
 | [ADR-0112](0112-authoring-modules.md) | Choose the recipe server's tools by module | Accepted; pictures still need the game's crate |
 | [ADR-0113](0113-recipe-formats-as-data.md) | Describe each recipe format from its compiler's tables | Accepted; music has none yet |
+| [ADR-0114](0114-modules-by-concern.md) | Split the level module by concern and give each page a folder | Accepted; amends ADR-0111 |
 
 ## Rules
 

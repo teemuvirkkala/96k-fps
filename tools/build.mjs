@@ -1,7 +1,7 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
 //   src/applications/game/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/modules/level/shaders/* + src/applications/game/shaders/*  --glsl-min.mjs-->  shaders
+//   the shaders of src/modules/ + src/applications/game/shaders/  --glsl-min.mjs-->  shaders
 //   src/applications/game/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
@@ -14,7 +14,8 @@
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
 // same steps from src/applications/core/page.rs and src/applications/core/page.js (#339). MINIMAL=1 builds the
-// minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361).
+// minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361), and
+// WALKABLE=1 the walkable page, dist/walkable/index.html, from src/applications/walkable/ (#380).
 // Each builds without the files of the game and of the modules it does not take
 // (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
 // never changes what a build of the game reads or writes.
@@ -25,7 +26,7 @@ import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
-import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, packerNotice} from './budget.mjs';
+import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
 import {withNeeds} from './modules.mjs';
@@ -53,24 +54,28 @@ const pages = {
     shaders: {FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
   },
   minimal: {
-    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/applications/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
+    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/applications/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'bare'], budget: MINIMAL_BUDGET,
     shaders: {FF: 'flat.frag', FV: 'flat.vert'},
   },
+  walkable: {
+    label: 'walkable page', title: ' walkable', modules: ['movement', 'environment', 'lighting', 'input'], folder: 'walkable/', script: 'src/applications/walkable/page.js', wasm: 'examples/walkable.wasm', target: ['--example', 'walkable', '--features', 'bare'], budget: WALKABLE_BUDGET,
+    shaders: {WF: 'walkable.frag', WV: 'walkable.vert'},
+  },
 };
-const chosen = ['core', 'minimal'].filter(name => process.env[name.toUpperCase()] == '1');
+const chosen = ['core', 'minimal', 'walkable'].filter(name => process.env[name.toUpperCase()] == '1');
 if (chosen.length > 1) {
-  console.error('CORE=1 and MINIMAL=1 are two pages: choose one');
+  console.error(`${chosen.map(name => name.toUpperCase() + '=1').join(' and ')} are different pages: choose one`);
   process.exit(1);
 }
-const core = chosen[0] == 'core', minimal = chosen[0] == 'minimal', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
+const core = chosen[0] == 'core', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
 // With the modules that those need.
 const modules = withNeeds(page.modules);
 if (!game && diagnostics) {
   console.error(`The ${page.label} has no diagnostics build`);
   process.exit(1);
 }
-if (minimal && process.argv.includes('--systems')) {
-  console.error('The minimal page has no report of its systems');
+if (!game && !core && process.argv.includes('--systems')) {
+  console.error(`The ${page.label} has no report of its systems`);
   process.exit(1);
 }
 const reportArg = process.argv.indexOf('--report');
