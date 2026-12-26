@@ -262,7 +262,7 @@ npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
 | `--hash nodepth` | Opens the page with that switch, or with `bilinear` or `shadows` |
 
 Claude has the same as [`view_level`](wasm-preview.md), which can also compare the picture with that of
-another revision.
+another revision and hold any weapon [in a pose](wasm-preview.md#poses-of-the-gun).
 
 The counts follow the depth test. A phone GPU that shades before that test shades more, so they do
 not replace a measurement on a phone.
