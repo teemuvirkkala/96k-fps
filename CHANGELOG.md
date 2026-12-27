@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.4-alpha
+
+- Materials can share rows as [fragments](assets/materials/README.md#fragments), with typed parameters and a list of the values that they give (#391). The build puts the rows in before it compiles. `tall-wall-plates` and `full-wall-plate` take the plate, its raised centre and the wear from `plate-base`.
+- `check_recipes`, `preview_material`, `measure_cost`, `describe_recipe` and `npm run fit` know them. A mistake in a fragment names the material and the row that uses it.
+- `check_recipes` also gives the change behind a mistake if that change is to what leads there, such as an argument.
+- The page does not change.
+
 ## 0.69.3-alpha
 
 - When the browser loses the graphics device, the game says so with the times of its start, and loads itself again once the browser can draw. The picture used to stay blank, white on Windows, with the HUD still over it. A page that loses it again within a minute stays on the message. What makes a laptop lose it is not known yet.

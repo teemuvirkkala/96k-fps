@@ -3,10 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {compileMaterials, compileRows, readCatalog, shippedMaterial} from '../tools/compile-materials.mjs';
+import {compileMaterial, compileMaterials, compileRows, compileSource, expandRows, readCatalog, shippedMaterial} from '../tools/compile-materials.mjs';
 
 const dots = id => ({id, op: 'dots', count: 4});
 const add = (id, a, b) => ({id, op: 'add', a, b});
@@ -145,4 +146,131 @@ test('mistakes in a file name it, and stop the build', t => {
   assert.equal(run().stderr, 'assets/materials/light-panel.json: does not exist\n');
   writeFileSync(join(cwd, 'assets/materials/catalog.json'), '{"version":1,"layers":["deck"]}');
   assert.equal(run().stderr, 'assets/materials/catalog.json: layers must be 10 ids\n');
+});
+
+// ----------------------------------------------------------------- fragments (#391)
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const use = (id, args, as) => ({use: id, ...args && {args}, ...as && {as}});
+const fragment = (rows, given = [], parameters = {}) => ({version: 1, parameters, exports: given, rows});
+// The loader that a preview has: documents by id, those of fragments by fragments/<id>.
+const loader = fragments => path => {
+  const id = path.replace('fragments/', '');
+  if (id === path || !fragments[id]) throw Object.assign(new Error(path), {code: 'ENOENT'});
+  return JSON.stringify({id, ...fragments[id]});
+};
+const FILE = id => `assets/materials/fragments/${id}.json`;
+
+test('the plates are the rows they were before they shared a fragment', () => {
+  // Of the rows as JSON and of the bytes, at 210d4a0. Update them when the plates change on purpose.
+  for (const [id, rows, bytes] of [
+    ['tall-wall-plates', 'cdbdfcb206f04123b4dd25a419749112a27596cb5a448c9f69d98ad38f4783a9', '828775bcaf4aa5b884a31ef75883c9fd41bdf5d4681234c6546a91f7ef903800'],
+    ['full-wall-plate', 'fde5c0e9115ac934d25bd25ab5318740b960d93990c00f99dd63c7e006e6d767', '5cfaea4e32116a1a92376b767f17d53affcf9a561a99ea2dd43557918fd10c58'],
+  ]) {
+    const made = compileMaterial(id);
+    assert.deepEqual([made.rows[0].use, made.fragments], ['plate-base', ['plate-base']]);
+    assert.deepEqual([sha256(JSON.stringify(made.expanded)), sha256(made.bytes)], [rows, bytes], id);
+    // From files and from a function.
+    assert.deepEqual(compileMaterial(id, path => readFileSync(`assets/materials/${path}.json`, 'utf8')), made);
+  }
+});
+
+test('whitespace in a recipe or a fragment changes no byte', () => {
+  const read = path => readFileSync(`assets/materials/${path}.json`, 'utf8'), bytes = compileMaterials();
+  for (const indent of [0, 1, '\t']) assert.deepEqual(compileMaterials(path => `\n${JSON.stringify(JSON.parse(read(path)), null, indent)}\r\n`), bytes);
+});
+
+test('a fragment takes arguments and gives only its exports', () => {
+  const base = loader({
+    spots: fragment([dots('dots'), {id: 'dull', op: 'sb', in: '$from', scale: '$scale', bias: 0}, add('sum', 'dots', 'dull'),
+      {op: 'color', in: 'sum', from: '$tint', to: [255, '$blue', 0]}], ['sum'], {from: 'value', scale: 'number', tint: 'color', blue: 'integer'}),
+    outer: fragment([use('spots', {from: '$mask', scale: 1, tint: '$tint', blue: 9}, {sum: 'dots'}), {id: 'bent', op: 'noise', cells: 4, octaves: 1, seed: 1, warp: ['$mask', 'dots', '$by']}],
+      ['bent', 'dots'], {mask: 'value', tint: 'color', by: 'number'}),
+  });
+  const args = {from: 'dots', scale: .5, tint: [1, 2, 3], blue: 4}, color = (id, tint, blue) => ({op: 'color', in: id, from: tint, to: [255, blue, 0]});
+  const sb = (id, from, scale) => ({id, op: 'sb', in: from, scale, bias: 0});
+  // The material's names stay, and those in the fragment that are taken get a number.
+  assert.deepEqual(expandRows([dots('dots'), use('spots', args), use('spots', args, {sum: 'other'}), add('dull', 'sum', 'other'), normal('dull')], base).rows, [
+    dots('dots'), dots('dots-2'), sb('dull-2', 'dots', .5), add('sum', 'dots-2', 'dull-2'), color('sum', [1, 2, 3], 4),
+    dots('dots-3'), sb('dull-3', 'dots', .5), add('other', 'dots-3', 'dull-3'), color('other', [1, 2, 3], 4), add('dull', 'sum', 'other'), normal('dull')]);
+  // One within another, with the arguments and exports passed on.
+  const nested = expandRows([dots('a'), use('outer', {mask: 'a', tint: [7, 8, 9], by: .1}, {dots: 'b'}), normal('bent')], base);
+  assert.deepEqual(nested.rows, [dots('a'), dots('dots'), sb('dull', 'a', 1), add('b', 'dots', 'dull'), color('b', [7, 8, 9], 9),
+    {id: 'bent', op: 'noise', cells: 4, octaves: 1, seed: 1, warp: ['a', 'b', .1]}, normal('bent')]);
+  assert.deepEqual(nested.fragments, ['outer', 'spots']);
+  // The names never reach the program.
+  assert.deepEqual(compileRows(nested.rows), compileSource([dots('a'), use('outer', {mask: 'a', tint: [7, 8, 9], by: .1}, {dots: 'z'}), normal('bent')], base).bytes);
+  // A name with a number is still an id.
+  const long = 'x'.repeat(32), two = expandRows([use('long'), use('long')], loader({long: fragment([dots(long)])})).rows;
+  assert.deepEqual(two.map(({id}) => id), [long, 'x'.repeat(30) + '-2']);
+});
+
+test('mistakes with fragments name the row that uses one and the place in it', () => {
+  const eight = [...'abcdefgh'], plate = fragment([dots('face'), dots('hidden')], ['face'], {columns: 'integer'});
+  const nest = (rows, more) => [[use('it')], {it: fragment(rows), ...more}];
+  for (const [rows, fragments, message] of [
+    // The row with use.
+    [[use('../deck')], {}, 'rows[0] use: use is "../deck", must be the id of a fragment'],
+    [[{...use('plate', {columns: 1}), op: 'dots'}], {plate}, 'rows[0] use: unknown field "op", must be one of use, args, as'],
+    [[use('none')], {}, `rows[0] → ${FILE('none')}: does not exist`],
+    [[use('plate')], {plate}, 'rows[0] use: args.columns is missing'],
+    [[use('plate', {columns: 1, rows: 2})], {plate}, 'rows[0] use: unknown field "args.rows", must be one of columns'],
+    [[use('plate', {a: 1})], {plate: fragment([dots('a')])}, 'rows[0] use: unknown field "args.a", plate has none'],
+    [[use('plate', [])], {plate}, 'rows[0] use: args is [], must be an object'],
+    [[use('plate', {columns: 1}, {hidden: 'x'})], {plate}, 'rows[0] use: unknown field "as.hidden", must be one of face'],
+    [[use('plate', {columns: 1}, {face: 'X'})], {plate}, 'rows[0] use: as.face is "X", must be an id'],
+    // The types.
+    ...[['integer', 1.5, 'a whole number'], ['integer', '2', 'a whole number'], ['number', 'a', 'a number'], ['number', null, 'a number'], ['color', [1, 2], '3 whole numbers 0 to 255'],
+      ['color', [1, 2, 256], '3 whole numbers 0 to 255'], ['value', 'b', 'the id of an earlier row'], ['value', 4, 'the id of an earlier row']]
+      .map(([type, value, words]) => [[dots('a'), use('it', {x: value}), dots('b')], {it: fragment([dots('a')], [], {x: type})}, `rows[1] use: args.x is ${JSON.stringify(value)}, must be ${words}`]),
+    // Scopes: neither side sees the names of the other.
+    [[use('plate', {columns: 1}), normal('hidden')], {plate}, 'rows[1] normal: in is "hidden", which no row makes'],
+    [[dots('a'), use('it')], {it: fragment([normal('a')])}, `rows[1] → ${FILE('it')}: rows[0] normal: in is "a", which no row makes`],
+    [[normal('face'), use('plate', {columns: 1})], {plate}, 'rows[0] normal: in is "face", which does not exist before rows[0] of plate'],
+    [[dots('face'), use('plate', {columns: 1})], {plate}, `rows[1] → ${FILE('plate')}: rows[0] dots: id is "face", which rows[0] of the material has`],
+    [[dots('a'), use('it', {x: 'a'}), normal('a')], {it: fragment([{id: 'b', op: 'to', in: '$x', mask: '$x', roughness: 1}], [], {x: 'value'})},
+      'rows[2] normal: in is "a", which rows[0] of it changed into "b"'],
+    // Within a fragment, by the names it has there.
+    [[dots('a'), ...nest([dots('a'), dots('a')])[0]], nest([dots('a'), dots('a')])[1], `rows[1] → ${FILE('it')}: rows[1] dots: id is "a", which rows[0] has`],
+    [[use('it', {}, {a: 'z'})], {it: fragment([dots('a'), dots('a')], ['a'])}, `rows[0] → ${FILE('it')}: rows[1] dots: id is "a", which rows[0] has`],
+    [[use('it', {n: 0})], {it: fragment([{...dots('a'), count: '$n'}], [], {n: 'integer'})}, `rows[0] → ${FILE('it')}: rows[0] dots: count is 0, must be a whole number 1 to 128`],
+    [...nest([{...dots('a'), count: '$n'}]), `rows[0] → ${FILE('it')}: rows[0] dots: count is "$n", which is not one of the parameters: there are none`],
+    [[{...dots('a'), count: '$n'}], {}, 'rows[0] dots: count is "$n", must be a whole number 1 to 128'],
+    [...nest([null]), `rows[0] → ${FILE('it')}: rows[0]: is null, must be an object`],
+    [...nest([{op: 'dot'}]), /^rows\[0\] → assets\/materials\/fragments\/it\.json: rows\[0\]: unknown op "dot"/],
+    [...nest([dots('a'), use('plate', {columns: true})], {plate}), `rows[0] → ${FILE('it')}: rows[1] use: args.columns is true, must be a whole number`],
+    // The file of a fragment.
+    [[use('it')], {it: fragment([dots('a')], ['b'])}, `rows[0] → ${FILE('it')}: exports[0] is "b", which no row makes`],
+    [[use('it')], {it: fragment([dots('a')], ['a', 'a'])}, `rows[0] → ${FILE('it')}: exports is ["a","a"], must be a list of different ids`],
+    [[use('it')], {it: fragment([])}, `rows[0] → ${FILE('it')}: rows: must be a list of rows`],
+    [[use('it')], {it: fragment([dots('a')], [], {n: 'int'})}, `rows[0] → ${FILE('it')}: parameters.n is "int", must be one of integer, number, color, value`],
+    [[use('it')], {it: {...fragment([dots('a')]), id: 'other'}}, `rows[0] → ${FILE('it')}: id is "other", must be "it"`],
+    // Cycles, and growth without one.
+    [...nest([use('it')]), `rows[0] → ${FILE('it')}: rows[0] use: use is "it", which must not use itself: it uses it`],
+    [...nest([use('b')], {b: fragment([dots('a'), use('it')])}), `rows[0] → ${FILE('it')}: rows[0] → ${FILE('b')}: rows[1] use: use is "it", which must not use itself: it uses b uses it`],
+    [[use('f0')], Object.fromEntries(Array.from({length: 40}, (_, i) => ['f' + i, fragment(i < 39 ? [use('f' + (i + 1)), use('f' + (i + 1))] : [dots('a')])])),
+      'rows: has more than 256 rows with those of its fragments, the limit is 256'],
+    // A ninth value, in the fragment and after it.
+    [[...eight.map(dots), use('plate', {columns: 1}), ...[...eight, 'face'].map(id => normal(id))], {plate},
+      `rows[8] → ${FILE('plate')}: rows[0] dots: "face" is live value 9, the limit is 8. Still needed: ${eight.map(id => id + ' of the material').join(', ')}`],
+    [[use('plate', {columns: 1}), ...eight.map(dots), ...['face', ...eight].map(id => normal(id))], {plate},
+      'rows[8] dots: "h" is live value 9, the limit is 8. Still needed: face of plate, a, b, c, d, e, f, g'],
+  ]) assert.throws(() => compileSource(rows, loader(fragments)), ({message: found}) => {
+    typeof message === 'string' ? assert.equal(found, message) : assert.match(found, message);
+    return true;
+  });
+});
+
+test('mistakes in the file of a fragment stop the build, and name the material', t => {
+  const cwd = copy(t), file = join(cwd, 'assets/materials/fragments/plate-base.json'), source = readFileSync(file, 'utf8');
+  const run = () => spawnSync(process.execPath, ['tools/compile-materials.mjs', cwd], {cwd, encoding: 'utf8'});
+  const document = JSON.parse(source), way = `assets/materials/tall-wall-plates.json: rows[0] → ${FILE('plate-base')}: `;
+  document.rows[2].scale = 99;
+  writeFileSync(file, JSON.stringify(document));
+  assert.deepEqual([run().status, run().stderr], [1, way + 'rows[2] sb: scale is 99, must be -16 to 15.875\n']);
+  rmSync(file);
+  assert.equal(run().stderr, way + 'does not exist\n');
+  // A normal can come from a fragment, and it is missing if no row anywhere makes one.
+  const read = rows => path => JSON.stringify(path === 'flat' ? {version: 1, id: 'flat', rows: [use('it')]} : {id: 'it', ...fragment(rows)});
+  assert.equal(compileMaterial('flat', read([dots('a'), normal('a')])).bytes.length, 7);
+  assert.throws(() => compileMaterial('flat', read([dots('a')])), {message: 'assets/materials/flat.json: rows: has no normal'});
 });

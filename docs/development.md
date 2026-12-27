@@ -427,7 +427,7 @@ assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies and maps can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
-assets/materials/      material recipes and the texture layer of each
+assets/materials/      material recipes and the texture layer of each, and in fragments/ the rows they share
 assets/sounds/         the numbers of every sound effect
 src/applications/game/lib.rs             Wasm exports, and the game's state around the level's
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
