@@ -31,6 +31,22 @@ const {hud, bytes, updateFrameStats, showStats} = createHud();
 // is drawn into its own multisampled target, so the canvas needs neither.
 const gl = openGl(c, {powerPreference: 'high-performance', antialias: false, depth: false});
 
+// The driver or the browser may drop the context, even while the shaders compile, and
+// the canvas then stays blank, white on Windows. Say so, with the times of the start so
+// far, and load the page again once the browser can draw. A page that was loaded for
+// this and is lost within a minute too does not ask for the context back, or it could
+// reload for ever. The hidden canvas stops the frame loop below.
+c.addEventListener('webglcontextlost', (ev) => {
+  if (!history.state || performance.now() > 6e4) ev.preventDefault();
+  c.hidden = true;
+  hud.hidden = false;
+  hud.textContent = 'Graphics lost at ' + Math.round(performance.now()) + ' ms. Reload to try again. ' + timings;
+});
+c.addEventListener('webglcontextrestored', () => {
+  history.replaceState(1, '');
+  location.reload();
+});
+
 stage('WebGL');
 const programs = startPrograms(gl);
 WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
@@ -50,6 +66,8 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const M = e.memory.buffer;
   const F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_LEN);
 
+  // A lost context has no programs to check, and its message is up already.
+  if (gl.isContextLost()) return;
   // What is left of the shaders' compiling.
   checkPrograms(gl, programs);
   stage('Shaders');
@@ -84,7 +102,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   let starting = true;
   const loop = (now) => {
     if (!DIAGNOSTICS) requestAnimationFrame(loop);
-    if (input.paused) return;
+    if (input.paused || c.hidden) return;
     if (starting) stage('Wait');
     const dt = last ? (now - last) / 1000 : 0;
     if (!last) second = now;

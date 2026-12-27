@@ -119,6 +119,12 @@ The lock is a net of nodes. Start at OUT on the left and take the CORE on the ri
 "Opening" after that means that the island is not ready yet. It takes a few seconds from when the
 door shut behind you.
 
+## Graphics lost
+
+"Graphics lost" means that the browser or the graphics driver stopped the game's 3D drawing. The page
+loads itself again, from the start of the level, as soon as it can. If that is lost within a minute too,
+the message stays until you reload. Its times say how far the start came: include them in a bug report.
+
 ## Pause menu
 
 Pausing, leaving the page or turning a phone to portrait stops the whole game, reloads included.
