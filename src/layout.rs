@@ -236,10 +236,11 @@ pub const PTR_TUFTS: usize = 35;
 pub const PTR_LISTS: usize = 36;
 pub const PTR_KNOWN: usize = 37; // what all passes of light found, LIGHT_FOUND floats for a point
 pub const PTR_DRAPE: usize = 38; // how the curtains hang: src/applications/interior/drape.rs
+pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
-pub const LIGHT_CONSTANTS: usize = 8; // rows of four floats, in the order that page.rs writes them
+pub const LIGHT_CONSTANTS: usize = 9; // rows of four floats, in the order that page.rs writes them
 pub const DRAPE_WIDE: usize = 129; // points along a curtain, two rows of four floats for each
 pub const DRAPE_HIGH: usize = 25; // and from its hem to its head
 pub const DRAPE_FOLD: usize = 16; // points from one ring to the next
@@ -272,6 +273,20 @@ pub const MAT_PILE: usize = 15;
 pub const MAT_IRON: usize = 16;
 pub const MAT_LANTERN: usize = 17;
 pub const MAT_RING: usize = 18; // brass that a curtain carries along
+// The window's insulated glass, the metal bar around it between its panes, and the glass star.
+pub const MAT_PANE: usize = 19;
+pub const MAT_SPACER: usize = 20;
+pub const MAT_STAR: usize = 21;
+// The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
+pub const STAR_X: f32 = -0.3;
+pub const STAR_Y: f32 = 0.7;
+pub const STAR_LONG: f32 = 0.14;
+pub const STAR_WIDE: f32 = 0.034;
+pub const STAR_RIM: f32 = 0.014;
+pub const STAR_HIGH: f32 = 0.056;
+pub const CAST_Y: f32 = 0.6;
+pub const CAST_WIDE: f32 = 0.6;
+pub const CAST_SIDE: usize = 256;
 // The sea, in metres: how many waves it adds up, and how high it stands when it is calm. The room's floor is at 0.
 pub const SWELLS: usize = 8;
 pub const SEA_LEVEL: f32 = -8.0;

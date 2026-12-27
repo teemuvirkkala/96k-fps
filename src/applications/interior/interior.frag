@@ -10,11 +10,11 @@ uniform vec3 E;     // eye
 // To the sun, and how wide it is a metre away; its light, and the curtains' plane; what cloth passes on, and their
 // hem; what it lets through, and their head; the room's corner; the table's; their plane
 // in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
-// and the table's w are the metres of cloth to a texel of light, along and up.
+// and the table's w are the metres of cloth to a texel of light, along and up. Last the table's top in the atlas.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
-uniform sampler2D L, D, S, W, T, R, Q;  // light, where from, sun, boards, tile, the room under the floor and under the table
+uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the sun around the star
 uniform samplerCube C;
 in vec3 P;
 centroid in vec2 U;  // on the right curtain 2 more
@@ -63,12 +63,12 @@ vec3 outside(vec3 d) {
 }
 
 // ---------------------------------------------------------------- what a surface mirrors
-// The room from its middle, as P would see it along d.
-vec3 around(vec3 d, float rough) {
+// The room from its middle, as p would see it along d. In w is more than 8 for the window.
+vec4 around(vec3 p, vec3 d, float rough) {
   vec3 low = vec3(-K[4].x, 0, K[4].z), high = vec3(K[4].x, K[4].y, -K[4].z);
-  vec3 to = (mix(low, high, step(0., d)) - P) / (d + vec3(equal(d, vec3(0))) * 1e-5);
+  vec3 to = (mix(low, high, step(0., d)) - p) / (d + vec3(equal(d, vec3(0))) * 1e-5);
   float far = max(min(to.x, min(to.y, to.z)), 0.);
-  return textureLod(C, P + d * far - vec3(0, 1.35, 0), 7. * rough * (1.7 - .7 * rough)).rgb;
+  return textureLod(C, p + d * far - vec3(0, 1.35, 0), 7. * rough * (1.7 - .7 * rough));
 }
 
 // Where the mirrored room has the point p, which is really above the plane.
@@ -99,8 +99,7 @@ vec3 level(sampler2D room, vec3 v, vec3 n, float alpha, float plane) {
 // ---------------------------------------------------------------- wood
 // Boards along p.x, `size` long and wide, each with its own place in the texture. Returns the
 // colour and the height, and in `slope` how it falls along and across.
-vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) {
-  vec2 dx = dFdx(p), dy = dFdy(p);
+vec4 boards(vec2 p, vec2 size, float from, vec2 dx, vec2 dy, out vec2 slope, out float own) {
   float lane = floor(p.y / size.y);
   p.x += size.x * hash(vec2(lane, from));
   vec2 cell = vec2(floor(p.x / size.x), lane), f = p - cell * size;
@@ -119,35 +118,168 @@ vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) {
   slope *= way * vec2(.05, .16) * whole / vec2(WOOD_LONG, 2 * WOOD_LONG);
   return vec4(c.rgb * c.rgb, c.a);
 }
+vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) { return boards(p, size, from, dFdx(p), dFdy(p), slope, own); }
+const vec3 STAIN = vec3(.375, .288, .252); // the table's
+
+// ---------------------------------------------------------------- the star
+// The glass on the table. star.rs has its shape and colours, and has traced what it does to the light. Here a ray from the
+// eye goes through the same planes. Places are metres right of its foot's middle, towards the window and up.
+const vec3 SLOPE = vec3(1. / STAR_LONG, (1. - STAR_WIDE / STAR_LONG) / STAR_WIDE, 1. / STAR_HIGH);
+const float DENSE = 1.52;
+// The planes around a point: two slopes, the rim below each, the foot, and the two that it shares with its neighbours.
+// The way that each looks, and how far out it is.
+vec4 plane(int i) {
+  float a = i % 2 == 0 ? 1. : -1.;
+  return i < 2 ? vec4(SLOPE * vec3(1, a, 1), 1. + STAR_RIM * SLOPE.z) : i < 4 ? vec4(SLOPE.x, SLOPE.y * a, 0, 1) : i < 5 ? vec4(0, 0, -1, 0) : vec4(-1, -a, 0, 0);
+}
+const vec2 STAR = vec2(STAR_X, STAR_Y);
+// In the axes of point k, which is green, blue, red or yellow: out along it, across it and up. And back.
+vec3 into(int k, vec3 v) { return k == 0 ? v.yxz : k == 1 ? v : k == 2 ? vec3(-v.y, v.xz) : vec3(-v.x, v.yz); }
+vec3 back(int k, vec3 v) { return k == 0 ? v.yxz : k == 1 ? v : k == 2 ? vec3(v.y, -v.x, v.z) : vec3(-v.x, v.yz); }
+// What is left of light after `far` metres of it.
+vec3 faded(int k, float far) {
+  return exp(-far * (k == 0 ? vec3(75, 9, 50) : k == 1 ? vec3(90, 38, 6) : k == 2 ? vec3(6, 95, 90) : vec3(4, 16, 110)));
+}
+
+// The sun on the table's top at q, against all of it, and in w how much there would be without the star. Both
+// are without the curtains.
+// `known`: how far this is inside the texture of the star's surroundings.
+vec4 sunny(vec2 q, out float known) {
+  vec2 at = (q - vec2(0, CAST_Y - STAR_Y)) / CAST_WIDE + .5, edge = min(at, 1. - at);
+  known = smoothstep(0., .06, min(edge.x, edge.y));
+  return textureLod(A, at, 0.);
+}
+// The light on the table's top at q.
+vec3 lit(vec2 q) {
+  vec2 place = q + STAR, at = K[8].xy + K[8].zw * place;
+  float known;
+  vec4 near = sunny(q, known);
+  // The curtains count where the light lands. Glass bends it by less than their edges are soft or their folds deep.
+  vec3 sun = mix(vec3(textureLod(S, at, 0.).r), near.rgb, known) * mix(vec3(1), K[3].rgb, covered(vec3(place.x, K[5].z, -place.y)));
+  return textureLod(L, at, 0.).rgb + K[1].rgb * K[0].y * sun;
+}
+// The foot is ground, so that it is as white as the light on it.
+vec3 foot(vec2 q) { return .62 * lit(q) / PI; }
+// What there is to see from q along d, but for the star itself.
+vec3 beyond(vec3 q, vec3 d) {
+  vec2 at = q.xy - d.xy * q.z / min(d.z, -1e-4), place = at + STAR;
+  if (d.z < 0. && all(lessThan(abs(place), K[5].xy))) {
+    vec2 slope;
+    float own;
+    vec4 wood = boards(vec2(.95 - place.y, place.x + 4.95), vec2(1.9, .1125), 6., vec2(.002, 0), vec2(0, .002), slope, own);
+    return wood.rgb * STAIN * (.86 + .28 * own) * lit(at) / PI;
+  }
+  vec4 c = around(vec3(q.x + STAR_X, q.z + K[5].z, -q.y - STAR_Y), vec3(d.x, d.z, -d.y), 0.);
+  // Eyes are used to the day behind the window.
+  return c.rgb * mix(1., .3, smoothstep(4., 8., c.a));
+}
+// The same with the star, as light that leaves one point of it sees another.
+vec3 across(vec3 q, vec3 d) {
+  for (int k = 0; k < 4; k++) {
+    vec3 o = into(k, q), a = into(k, d);
+    float from = 1e-4, to = 9.;
+    for (int i = 0; i < 7; i++) {
+      vec4 n = plane(i);
+      float left = n.w - dot(n.xyz, o), pace = dot(n.xyz, a), t = left / (abs(pace) < 1e-6 ? 1e-6 : pace);
+      if (pace < 0.) from = max(from, t);
+      else to = min(to, t);
+    }
+    if (from < to) {
+      q += d * to;
+      return .9 * faded(k, to - from) * (q.z < 1e-4 ? foot(q.xy) : beyond(q, d));
+    }
+  }
+  return beyond(q, d);
+}
+// How much a surface mirrors. c and k: how straight light meets it and goes on, eta: how much denser what it leaves is.
+float mirrored(float c, float k, float eta) {
+  vec2 r = vec2(eta * c - k, eta * k - c) / vec2(eta * c + k, eta * k + c);
+  return .5 * dot(r, r);
+}
+
+vec3 star(vec3 v) {
+  vec3 q = vec3(vec2(P.x, -P.z) - STAR, P.y - K[5].z), d = vec3(-v.x, v.z, -v.y), sun = vec3(K[0].x, -K[0].z, K[0].y);
+  int k = abs(q.x) > abs(q.y) ? q.x > 0. ? 1 : 3 : q.y > 0. ? 0 : 2;
+  // The edges are polished round, a millimetre wide or as wide as a pixel.
+  vec3 apart = fwidth(P);
+  float wide = max(.0007, .6 * max(apart.x, max(apart.y, apart.z)));
+  vec3 n = normalize(back(k, SLOPE * vec3(1, clamp(into(k, q).y / wide, -1., 1.), smoothstep(-wide, wide, q.z - STAR_RIM))));
+  n = normalize(n - d * max(.02 + dot(n, d), 0.));
+  float c = -dot(d, n), g = sqrt(1. - (1. - c * c) / (DENSE * DENSE)), share = mirrored(c, g, 1. / DENSE);
+  vec3 seen = across(q, reflect(d, n)) * share, left = vec3(1. - share);
+  // The sun in it, where no curtain is in the way.
+  float known, nl = dot(n, sun), nh = max(dot(n, normalize(sun - d)), 0.), e = nh * nh * (1.6e-5 - 1.) + 1.;
+  if (nl > 0.) seen += K[1].rgb * nl * sunny(q.xy - sun.xy * q.z / sun.z, known).a * (1. - covered(P)) * share * min(1.6e-5 / (PI * e * e), 200.) * .25;
+  d = d / DENSE + n * (c / DENSE - g);
+  for (int i = 0; i < 9; i++) {
+    // The nearest of the planes around this point of the star.
+    vec3 o = into(k, q), a = into(k, d);
+    float t = 9.;
+    int side = 4;
+    for (int j = 0; j < 7; j++) {
+      vec4 m = plane(j);
+      float pace = dot(m.xyz, a), s = max(m.w - dot(m.xyz, o), 0.) / max(pace, 1e-6);
+      if (pace > 1e-6 && s < t) t = s, side = j;
+    }
+    q += d * t;
+    left *= faded(k, t);
+    if (side == 4) return seen + left * foot(q.xy);
+    if (side > 4) {
+      k = side == 5 ? 1 - k % 2 : 3 - k % 2;
+      continue;
+    }
+    n = normalize(back(k, plane(side).xyz));
+    c = dot(d, n);
+    g = 1. - DENSE * DENSE * (1. - c * c);
+    if (g > 0.) {
+      g = sqrt(g);
+      share = mirrored(c, g, DENSE);
+      seen += left * (1. - share) * across(q, d * DENSE + n * (g - DENSE * c));
+      left *= share;
+      if (max(left.r, max(left.g, left.b)) < .02) break;
+    }
+    d = reflect(d, n);
+  }
+  return seen;
+}
 
 void main() {
   // The cube is seen from under the lamp, which would be in the way.
-  if (M.x > .5 && (P.y < M.y + .001 || M.y < 0. && P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1)) discard;
+  // Of the panes only the outer one is in the mirrors and the cube. The star is not in the cube, which would show it
+  // where it is not to whatever is close to it.
+  if (M.x > .5 && (mat == MAT_PANE || P.y < M.y + .001 || M.y < 0. && (mat == MAT_STAR || P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1))) discard;
   // A curtain is one sheet with a front, into the room, and a back.
   bool back = mat == MAT_CURTAIN && !gl_FrontFacing;
   vec2 at = U;
   if (U.x > 1.) at -= 2.;
   if (back) at += U.x > 1. ? K[7].zw : K[7].xy;
   vec3 v = normalize(E - P), g = normalize(back ? -N : N), n = g, base = vec3(.8), c;
-  if (mat == MAT_OUTSIDE) {
+  if (mat == MAT_OUTSIDE || mat == MAT_PANE) {
     c = outside(-v);
     if (M.x < .5) {
-      // The pane lets the view behind it through and mirrors the room a little. page.js blends the two.
-      float share = .05 + .9 * pow(1. - abs(dot(v, g)), 5.);
-      c = around(reflect(-v, g), 0.) * share * EXPOSURE * .13; // against a day that the eye has got used to
+      // A pane lets the view behind it through and mirrors the room a little, on both of its sides. page.js blends
+      // the two. The gas between the two of the insulated glass bends them apart, so each has a picture of its own,
+      // and a film of metal on one of them colours what it mirrors.
+      float bow = U.x < .5 ? 0. : U.x < 1.5 ? -.012 : .012, once;
+      n = normalize(g + vec3((P.xy - vec2(sign(P.x) * .475, 1.4)) * bow, 0));
+      once = .04 + .96 * pow(1. - abs(dot(v, n)), 5.);
+      float share = 2. * once / (1. + once);
+      vec3 film = U.x > .5 && U.x < 1.5 ? vec3(1.3, .9, 1.15) : vec3(1);
+      c = around(P, reflect(-v, n), 0.).rgb * film * share * EXPOSURE * .13; // against a day that the eye has got used to
       o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1. - share);
       return;
     }
+  } else if (mat == MAT_STAR) {
+    c = star(v);
   } else if (mat == MAT_BULB) {
     c = vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.));
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
     vec3 light = texture(L, at).rgb, from = texture(D, at).rgb, sheen = vec3(0);
     // What the sun gives without the curtains, and through them.
-    vec2 sun = texture(S, at).rr, slope;
-    float veiled = sun.x > 0. ? covered(P) : 0.;
-    sun *= vec2(1. - veiled, veiled);
-    vec3 way = abs(g);
+    vec2 slope;
+    float sun = texture(S, at).r, hidden = sun > 0. ? covered(P) : 0.;
+    vec3 way = abs(g), bare = vec3(sun * (1. - hidden)), veiled = K[3].rgb * sun * hidden;
     if (mat == MAT_FLOOR) {
       const vec2 size = vec2(1.6, .14);
       float own;
@@ -170,7 +302,14 @@ void main() {
       if (dot(b, b) < .5) b = a.x > .5 ? vec3(0, 1, 0) : vec3(1, 0, 0);
       float own;
       vec4 wood = boards(vec2(dot(P, a) + .95, dot(P, b) + 4.95), vec2(1.9, .1125), 3. + float(mat), slope, own);
-      base = wood.rgb * vec3(.375, .288, .252) * (.86 + .28 * own);
+      base = wood.rgb * STAIN * (.86 + .28 * own);
+      if (g.y > .999 && P.y > K[5].z - .001) {
+        // Around the star.
+        float known;
+        vec4 near = sunny(vec2(P.x, -P.z) - STAR, known);
+        bare = mix(bare, near.rgb * (1. - hidden), known);
+        veiled = mix(veiled, near.rgb * K[3].rgb * hidden, known);
+      }
       n = normalize(g - (a * slope.x + b * slope.y) * .55);
       rough = .27 + .2 * (1. - wood.a);
     } else if (mat == MAT_CURTAIN) {
@@ -182,13 +321,17 @@ void main() {
       // The side towards the window has the sun on it.
       light = light * (.45 + 1.1 * weave.a) + K[1].rgb * lit * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
       base = vec3(1);
-      sun = vec2(0);
+      bare = veiled = vec3(0);
       rough = 1.;
       gloss = 0.;
       sheen = light * vec3(.3, .1, .1) * pow(1. - max(dot(v, g), 0.), 3.);
     } else if (mat == MAT_BRASS) {
       base = vec3(.87, .64, .32);
       rough = .27;
+      metal = 1.;
+    } else if (mat == MAT_SPACER) {
+      base = vec3(.8, .81, .82);
+      rough = .42;
       metal = 1.;
     } else if (mat == MAT_ENAMEL) {
       base = vec3(.82, .8, .74);
@@ -217,22 +360,22 @@ void main() {
     float nl = max(dot(n, l), 0.), nv = max(dot(n, v), .001), nh = max(dot(n, half_), 0.), alpha = rough * rough, a2 = alpha * alpha;
     // Cloth mirrors nothing, not even at a flat angle.
     float mirrors = step(.001, gloss);
-    vec3 on = K[1].rgb * sun.r * nl;
+    vec3 on = K[1].rgb * bare * nl;
     // What the surface mirrors, by the split-sum fit of Karis.
     vec4 t = rough * vec4(-1, -.0275, -.572, .022) + vec4(1, .0425, 1.04, -.04);
     float a4 = min(t.x * t.x, exp2(-9.28 * nv)) * t.x + t.y;
     vec3 share = (f0 * (-1.04 * a4 + t.z) + 1.04 * a4 + t.w) * mirrors;
     vec3 shine;
     if (M.x == 0. && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
-    else if (M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].y - .001) shine = level(Q, v, n, alpha, K[5].y);
+    else if (M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].z - .001) shine = level(Q, v, n, alpha, K[5].z);
     else {
-      shine = around(reflect(-v, n), rough);
+      shine = around(P, reflect(-v, n), rough).rgb;
       // Where less light arrives than in the middle of the room, less is mirrored too.
       if (metal < .5) shine *= clamp(dot(light, vec3(1)) / (dot(textureLod(C, g, 6.).rgb, vec3(1)) * PI + .01), 0., 1.3);
     }
     float d = nh * nh * (a2 - 1.) + 1., vis = .25 / mix(nl * nv, 1., alpha * .5 + .02);
     vec3 fresnel = f0 + (1. - f0) * pow(1. - max(dot(v, half_), 0.), 5.);
-    c = base * (1. - metal) * (1. - share) * (light + on + K[1].rgb * K[3].rgb * sun.g * max(dot(g, l), 0.)) / PI;
+    c = base * (1. - metal) * (1. - share) * (light + on + K[1].rgb * veiled * max(dot(g, l), 0.)) / PI;
     c = (c + shine * share + on * fresnel * min(a2 / (PI * d * d), 60.) * vis) * dark + sheen / PI;
   }
   if (M.x > .5) {

@@ -26,7 +26,7 @@ pub(super) const CHARTS: usize = VEIL + 1;
 pub(super) const CLOTH_SIZE: [usize; 2] = [104, 72];
 
 /// The most points of light, and the atlas they go to.
-pub(super) const POINTS: usize = 200_000;
+pub(super) const POINTS: usize = 210_000;
 pub(super) const SIDE: usize = LIGHT_SIDE;
 /// Points of sunlight along one of light: the sun draws sharper edges.
 pub(super) const FINE: usize = LIGHT_FINE;
@@ -195,6 +195,14 @@ impl Atlas {
         self.rows = taken.iter().fold(0, |y, &t| t.max(y));
     }
 
+    /// The top of the table in the atlas: where its middle is, and how far a metre across and along it goes.
+    pub(super) fn across_top(&self) -> [f32; 4] {
+        let chart = &self.charts[BOXES + 5];
+        let [[x0, y0], [x1, y1]] = [[0.; 2], [1.; 2]].map(|at| chart.place(at, self.rows));
+        let [wide, long] = [chart.sides[0][0], chart.sides[1][1]];
+        [0.5 * (x0 + x1), 0.5 * (y0 + y1), (x1 - x0) / wide, (y1 - y0) / long]
+    }
+
     /// The triangles of everything there is to see. The curtains' are flat, from 0 to 1 along
     /// and up, and their rings are in one place: interior.vert puts both where the drape has them.
     pub(super) fn draw(&self, drape: &Drape, out: &mut impl Triangles) {
@@ -251,10 +259,17 @@ impl Atlas {
         for i in 0..2 * (FOLDS + 1) {
             ring([0., y, ROD - 0.007], [(i / 2) as f32, (i % 2) as f32], out);
         }
-        // The view through the glass, which comes last.
+        super::star::draw(out);
+        // The panes, the farthest first, as page.js blends each over what is behind it. The outer one fills the
+        // whole opening, for pictures in which it is the view. The others are in their sashes, and
+        // have their number in place of a place in the atlas.
         let [lo, hi] = WINDOW;
-        let corner = |x: f32, z: f32| vertex([x, PANE, z], [0., -1., 0.], [0.; 2], MAT_OUTSIDE);
-        out.quad(&[corner(lo[0], lo[2]), corner(hi[0], lo[2]), corner(hi[0], hi[2]), corner(lo[0], hi[2])]);
+        for (i, x0, x1) in [(0, lo[0], hi[0]), (1, -0.9, -0.05), (1, 0.05, 0.9), (2, -0.9, -0.05), (2, 0.05, 0.9)] {
+            let mat = if i == 0 { MAT_OUTSIDE } else { MAT_PANE };
+            let corner = |x: f32, z: f32| vertex([x, PANES[i], z], [0., -1., 0.], [i as f32, 0.], mat);
+            let [z0, z1] = if i == 0 { [lo[2], hi[2]] } else { [0.6, 2.2] };
+            out.quad(&[corner(x0, z0), corner(x1, z0), corner(x1, z1), corner(x0, z1)]);
+        }
     }
 
     /// The part of a chart between two values of u and of v.

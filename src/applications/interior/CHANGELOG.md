@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.5.0-alpha
+
+- A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.
+- The window is triple glazed: an insulated glass of two panes in the inner sashes, with a metal bar around its edge, and a single pane in new outer sashes. Each pane mirrors the room a little, so the lamp shows more than once, and the view is a little dimmer.
+- The table top mirrors the room as exactly as the floor does. Until now only its documentation said so.
+- No phone or graphics card has measured the star or the panes yet.
+- The page grows by 6,355 bytes to 64,624.
+
 ## 0.4.0-alpha
 
 - The curtains are cloth that moves. Close to one, hold the mouse button and drag it open or shut, or drag it with a finger ([how](README.md#controls)). The rings slide along the rod, the folds bunch and stretch, and the cloth sways when you let go or brush past it.
