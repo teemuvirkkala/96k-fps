@@ -877,7 +877,8 @@ The same way can join any two places, so that the game feels like one world. For
 indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.
 
 The phone's [frame test](../development.md#the-island) times it at two places: under the canopy, and
-on the beach with the mountain ahead. Pixels limit it there, so a change should shade fewer of them.
+on the beach with the mountain ahead. CI checks the two places in parallel and checks that their
+combined results fit the phone screen. Pixels limit it there, so a change should shade fewer of them.
 
 Next, roughly in this order:
 
