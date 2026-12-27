@@ -57,6 +57,7 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game5store4MeshNtNtB6_6shapes6Shapes5sweepB6_'), 'Building shapes');
   // What the core builds into the level's mesh is the core's.
   assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game5store4MeshNtNtB6_8geometry9Triangles4quadB6_'), 'Boxes and quads');
+  assert.equal(functionLabel('_RNvMNtCsaO6xIkBKQcg_9core_page8geometryNtB2_6Cuboid6vertex'), 'Boxes and quads');
 });
 
 test('a Wasm function that no rule knows stops the report', () => {

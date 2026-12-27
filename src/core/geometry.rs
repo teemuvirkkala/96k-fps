@@ -37,104 +37,91 @@ pub(super) trait Triangles {
         }
     }
 
-    // Negative material numbers omit a face. A chamfer trims the sides, cuts
-    // the caps' corners (each cap becomes three quads) and adds a narrow face
-    // per vertical edge, with the side material and the UV of the sides it
-    // joins, so texture scale and the outer bounds stay as they were.
-    fn cuboid(
-        &mut self,
-        x: f32,
-        y: f32,
-        z: f32,
-        X: f32,
-        Y: f32,
-        Z: f32,
-        side: i32,
-        bottom: i32,
-        top: i32,
-        flags: i32,
-    ) {
-        let lo = [x, y, z];
-        let hi = [X, Y, Z];
-        let b = mn((flags >> 4) as f32 * 0.02, 0.25 * mn(X - x, Z - z));
-        let uv = |p: &[f32; 3], j: usize| {
-            if flags & FIT != 0 {
-                (p[j] - lo[j]) / (hi[j] - lo[j])
-            } else {
-                p[j] * 0.5
-            }
-        };
-        let make_vertex = |p: &[f32; 3], n: &[f32; 3], u: usize, v: usize, m: i32| -> Vertex {
-            [p[0], p[1], p[2], n[0], n[1], n[2], uv(p, u), uv(p, v), m as f32]
-        };
-        for a in 0..3 {
-            for s in 0..2 {
-                let m = if a != 1 {
-                    side
-                } else if s == 1 {
-                    top
-                } else {
-                    bottom
-                };
-                if m < 0 {
-                    continue;
-                }
-                let u = (a + 1) % 3;
-                let v = (a + 2) % 3;
-                let mut n = [0.; 3];
-                n[a] = if s == 1 { 1. } else { -1. };
-                // A chamfered cap: strips along z, the outer two with cut corners.
-                for t in 0..if a == 1 && b > 0. { 3 } else { 1 } {
-                    let mut c = [[0.; VERTEX_STRIDE]; 4];
-                    for k in 0..4 {
-                        let mut p = lo;
-                        if s == 1 {
-                            p[a] = hi[a];
-                        }
-                        if k == 1 || k == 2 {
-                            p[u] = hi[u];
-                        }
-                        if k >= 2 {
-                            p[v] = hi[v];
-                        }
-                        if a == 1 && b > 0. {
-                            p[2] = [z, z + b, Z - b, Z][t + (k == 1 || k == 2) as usize];
-                        }
-                        if a == 0 {
-                            p[2] = mx(z + b, mn(Z - b, p[2]));
-                        } else if p[2] == z || p[2] == Z {
-                            p[0] = mx(x + b, mn(X - b, p[0]));
-                        }
-                        c[k] = make_vertex(&p, &n, if a == 0 { 2 } else { 0 }, if a == 1 { 2 } else { 1 }, m);
-                    }
-                    self.quad(&c);
+    // Negative material numbers omit a face.
+    fn cuboid(&mut self, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, side: i32, bottom: i32, top: i32, flags: i32) {
+        let chamfer = mn((flags >> 4) as f32 * 0.02, 0.25 * mn(X - x, Z - z));
+        let solid = Cuboid { ends: [[x, y, z], [X, Y, Z]], chamfer, fit: flags & FIT != 0 };
+        for i in 0..6 {
+            let (a, s) = (i / 2, i % 2);
+            let material = [side, side, bottom, top, side, side][i];
+            if material >= 0 {
+                for strip in 0..if a == 1 && chamfer > 0. { 3 } else { 1 } {
+                    self.quad(&solid.face(a, s, strip, material));
                 }
             }
         }
-        if b > 0. && side >= 0 {
+        if chamfer > 0. && side >= 0 {
             for i in 0..4 {
-                // Corner (cx, cz); the face runs from the side facing z to the side facing x.
-                let (sx, sz) = (
-                    if i & 1 != 0 { 1. } else { -1. },
-                    if i & 2 != 0 { 1. } else { -1. },
-                );
-                let (cx, cz) = (
-                    if i & 1 != 0 { X } else { x },
-                    if i & 2 != 0 { Z } else { z },
-                );
-                let mut c = [[0.; VERTEX_STRIDE]; 4];
-                for k in 0..4 {
-                    let e = k == 1 || k == 2;
-                    let p = [
-                        if e { cx } else { cx - sx * b },
-                        if k >= 2 { Y } else { y },
-                        if e { cz - sz * b } else { cz },
-                    ];
-                    c[k] = make_vertex(&p, &[sx * 0.70710677, 0., sz * 0.70710677], if e { 2 } else { 0 }, 1, side);
-                }
-                self.quad(&c);
+                self.quad(&solid.chamfer(i, side));
             }
         }
+    }
+}
+
+/// A box between its low and high corner. A chamfer trims the sides, cuts the caps'
+/// corners (each cap becomes three quads) and adds a narrow face per vertical edge, with
+/// the side material and the UV of the sides it joins, so texture scale and the outer
+/// bounds stay as they were.
+struct Cuboid {
+    ends: [Vec3; 2],
+    chamfer: f32,
+    fit: bool,
+}
+
+/// Whether corner k of a quad is at the far end of its first and its second direction.
+fn far(k: usize) -> [usize; 2] {
+    [(k == 1 || k == 2) as usize, (k >= 2) as usize]
+}
+
+impl Cuboid {
+    /// The face at end `s` of axis `a`. A chamfered cap is three strips along z, the outer
+    /// two with cut corners.
+    fn face(&self, a: usize, s: usize, strip: usize, material: i32) -> [Vertex; 4] {
+        let ([lo, hi], b) = (self.ends, self.chamfer);
+        let (u, v) = ((a + 1) % 3, (a + 2) % 3);
+        let mut n = [0.; 3];
+        n[a] = [-1., 1.][s];
+        let mut c = [[0.; VERTEX_STRIDE]; 4];
+        for k in 0..4 {
+            let [i, j] = far(k);
+            let mut p = [0.; 3];
+            p[a] = self.ends[s][a];
+            p[u] = self.ends[i][u];
+            p[v] = self.ends[j][v];
+            if a == 1 && b > 0. {
+                p[2] = [lo[2], lo[2] + b, hi[2] - b, hi[2]][strip + i];
+            }
+            if a == 0 {
+                p[2] = mx(lo[2] + b, mn(hi[2] - b, p[2]));
+            } else if p[2] == lo[2] || p[2] == hi[2] {
+                p[0] = mx(lo[0] + b, mn(hi[0] - b, p[0]));
+            }
+            c[k] = self.vertex(p, n, if a == 0 { 2 } else { 0 }, if a == 1 { 2 } else { 1 }, material);
+        }
+        c
+    }
+
+    /// The narrow face at vertical edge `i`, from the side facing z to the side facing x.
+    fn chamfer(&self, i: usize, material: i32) -> [Vertex; 4] {
+        let (ends, b) = (self.ends, self.chamfer);
+        let (sx, sz) = (i & 1, i >> 1);
+        let (cx, cz) = (ends[sx][0], ends[sz][2]);
+        let [nx, nz] = [sx, sz].map(|s| [-1., 1.][s]);
+        let mut c = [[0.; VERTEX_STRIDE]; 4];
+        for k in 0..4 {
+            let [e, j] = far(k);
+            let y = ends[j][1];
+            let p = if e == 1 { [cx, y, cz - nz * b] } else { [cx - nx * b, y, cz] };
+            c[k] = self.vertex(p, [nx * 0.70710677, 0., nz * 0.70710677], 2 * e, 1, material);
+        }
+        c
+    }
+
+    /// A vertex at p, whose UV runs along the axes `u` and `v`.
+    fn vertex(&self, p: Vec3, n: Vec3, u: usize, v: usize, material: i32) -> Vertex {
+        let [lo, hi] = self.ends;
+        let [u, v] = [u, v].map(|j| if self.fit { (p[j] - lo[j]) / (hi[j] - lo[j]) } else { p[j] * 0.5 });
+        [p[0], p[1], p[2], n[0], n[1], n[2], u, v, material as f32]
     }
 }
 
