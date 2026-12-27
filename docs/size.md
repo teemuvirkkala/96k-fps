@@ -47,12 +47,76 @@ fail the command.
 - `npm run module-size` measures [each optional module](#the-optional-modules) with paired builds.
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).
+- `npm run material-size` measures [a material, or an operator that several of them
+  use](#materials-and-their-operators).
 - The same report says whose each part is, and adds them up: the **core**, each optional module, a sum
   named **module** for what may become one (weapon meshes, enemies, music, plants and the island) and the
   **game**. A **mixed** part does work of a module and of the game. It counts as the game's until it is
   split. A shader counts as one part, so what the game adds to the level's shaders counts as the level's.
 - Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,
   stops at a function that no rule knows. Add a rule for a new module or export.
+
+## Materials and their operators
+
+```sh
+node tools/material-size.mjs --material full-wall-plate --generator rect,disc
+node tools/material-size.mjs --material full-wall-plate --fallback dark-metal,light-strip --json > /tmp/plate.json
+```
+
+The number of texture layers is fixed, so no layer of the [catalog](../assets/materials/catalog.json)
+can go. The control is the same page with another shipped material in that layer: the
+**fallback**, `dark-metal` unless `--fallback` names others. Both pages have the same layers and the
+same uses of them. A cost is the page with the feature less the control, so a negative one means that
+the control is larger.
+
+- `--material` replaces a material, and `--generator` an operator's users: first all but the last in
+  the catalog, then that one too. Several names have commas between them.
+- **Code and data** are told apart with one more build, where the engine keeps the operator that no
+  material uses any more. It differs from the control in nothing else. If its Wasm code is no larger,
+  the operator's code did not leave the page, and the report says so.
+- The report has the toolchain, every catalog that was built, the page and its SHA-256, the raw sizes of the
+  Wasm code and data, and for each material the bytes of its JSON and of its compiled rows. `--json`
+  prints all of it as data.
+- A run takes about a minute. It builds in temporary copies, so the checkout and `dist/` stay as they
+  are. It builds the baseline twice and stops if the two pages differ.
+- **What it cannot measure** is refused before a build: an operator that no material uses, one that
+  every material uses (`normal`), and a fallback that has the operator itself.
+- Only materials of the catalog and their operators are supported. For others, use `npm run asset-size` or
+  [`measure_cost`](wasm-preview.md).
+
+### A worked report
+
+On the sources of `54678af`, with Node 22.24.0, Rust 1.97.0, Binaryen 132.0.0 and esbuild 0.28.2, the baseline
+is 81,264 bytes. Against `dark-metal`:
+
+| Cost | Page | Wasm code | Wasm data |
+|---|---:|---:|---:|
+| `full-wall-plate`, 3,595 bytes of JSON and 259 compiled | +97 | 0 | +230 |
+| `rect` in `wall-panels` and `station` | +462 | +96 | +1,112 |
+| `rect` in `tall-wall-plates`, its last use | +218 | +383 | +260 |
+| – of that, the code of `rect` | +111 | +383 | 0 |
+| – of that, the data | +107 | 0 | +260 |
+| `disc` in `wall-panels`, its only use | +217 | 0 | +416 |
+
+- The plate is data alone, since other materials use all its operators.
+- The code of `rect` leaves the page with its last use, and not before. The row above has some code
+  too, because those two materials are also the last to use `mix`.
+- `disc` shares its code with `rect`, which stays. So its 217 bytes are the whole material's and cannot be
+  split.
+
+**Why the fallback matters.** The control still has to store something in the layer, and the packer predicts
+it from the rest of the Wasm. The same plate against three fallbacks:
+
+| Fallback | Its compiled bytes | Cost of `full-wall-plate` |
+|---|---:|---:|
+| `dark-metal` | 31 | +97 |
+| `light-strip` | 53 | +94 |
+| `tall-wall-plates` | 288 | +29 |
+
+A second copy of a fallback packs well, but it is not free, and a longer one takes more. That is why the plate
+seems to cost least against `tall-wall-plates`, whose compiled rows are even longer than its own. A cost is
+only valid with its fallback, and with the packer that made it: a change to the packer or its settings
+changes them all. Compare two materials against the same fallback, and do not add costs up.
 
 ## The core page
 
