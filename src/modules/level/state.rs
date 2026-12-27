@@ -2,20 +2,19 @@
 //! the core page has. The game holds a `Core`, calls these from its own and adds its rules around them.
 use super::camera::camera;
 use super::clock::{Clock, DT};
-use super::collision::Collision;
+use super::collision::Support;
+use super::contact::Contact;
 use super::door::{raised, Door};
+use super::geometry::to_render;
 use super::layout::*;
-use super::level::{DOORS, FAR, LEVELS, LIFTED, LIFTS, SPAWN};
+use super::map::{DOORS, FAR, LEVELS, LIFTED, LIFTS, SPAWN};
 use super::light_pack;
 use super::lighting::{host, steady, Lighting, BAKE_PARTS};
 use super::lights::Light;
 use super::materials::{Materials, DEFAULT_SIZE};
-use super::math::{cs, mn, mx, rnd, sn, sqr, Vec3};
-use super::movement::{to_render, Player, Support};
-use super::shapes::Mesh;
-
-/// How fast a player walks, in m/s.
-pub(super) const WALK: f32 = 4.5;
+use super::math::{rnd, Vec3};
+use super::movement::Player;
+use super::store::{Collision, Mesh};
 
 pub(super) struct FrameOutput {
     pub(super) values: [f32; FRAME_LEN],
@@ -51,6 +50,7 @@ pub(super) struct Core {
     before: (Vec3, f32),
     pub(super) materials: Materials,
     pub(super) lighting: Lighting,
+    pub(super) contact: Contact,
     pub(super) collision: Collision,
     pub(super) mesh: Mesh,
 }
@@ -62,6 +62,7 @@ impl Core {
         near: 0,
         mesh: Mesh::NEW,
         collision: Collision::NEW,
+        contact: Contact::NEW,
         gone: 0,
         lighting: Lighting::NEW,
         materials: Materials::NEW,
@@ -88,7 +89,7 @@ impl Core {
         self.keys = 0;
         self.stick = [0.; 2];
         // Forget the last game's footprints: a new one bakes the whole map.
-        self.collision.nfeet = 0;
+        self.contact.nfeet = 0;
         true
     }
 
@@ -113,7 +114,7 @@ impl Core {
                 #[cfg(feature = "diagnostics")]
                 PTR_HEIGHT => (*s).materials.height.ptr(),
                 // Unknown selectors historically alias contact, including height in production.
-                _ => (&raw mut (*s).collision.contact).cast(),
+                _ => (&raw mut (*s).contact.texels).cast(),
             }
         }
     }
@@ -151,8 +152,7 @@ impl Core {
 
     /// Turn the view, between ticks.
     pub(super) fn turn(&mut self, dyaw: f32, dpitch: f32) {
-        self.player.yaw += dyaw;
-        self.player.pitch = mx(-1.5, mn(1.5, self.player.pitch - dpitch));
+        self.player.turn(dyaw, dpitch);
     }
 
     /// The first half of a tick: the doors that work move. Returns how far the player
@@ -161,11 +161,7 @@ impl Core {
     pub(super) fn step(&mut self, free: bool, speed: f32, works: impl Fn(usize) -> bool) -> [f32; 2] {
         let s = self;
         s.settle();
-        let held = |bit: u32| ((s.keys >> bit) & 1) as f32;
-        let (strafe, fwd) = if free { (held(0) - held(1) + s.stick[0], held(2) - held(3) + s.stick[1]) } else { (0., 0.) };
-        let l = strafe * strafe + fwd * fwd;
-        let (sy, cy) = (sn(s.player.yaw), cs(s.player.yaw));
-        let k = speed * DT / if l > 1. { sqr(l) } else { 1. };
+        let d = if free { s.player.stride(s.keys, s.stick, speed) } else { [0.; 2] };
         // Reverse if someone enters the closing door's travel.
         let c = &mut s.collision;
         if LIFTED {
@@ -182,7 +178,7 @@ impl Core {
                 }
             }
         }
-        [(cy * strafe + sy * fwd) * k, (cy * fwd - sy * strafe) * k]
+        d
     }
 
     /// The second half: the player moves by `d`, over the level and `ground`.

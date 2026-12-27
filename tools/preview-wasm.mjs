@@ -1,6 +1,6 @@
 const exportsOf = instance => instance.exports ?? instance;
 
-// The preview exports of src/preview.rs: raw bytes in, texels and vertices out.
+// The preview exports of src/applications/game/preview.rs: raw bytes in, texels and vertices out.
 export function createPreviewWasm(instance) {
   const wasm = exportsOf(instance);
   const stageCapacity = wasm.preview_stage_capacity();
@@ -85,7 +85,7 @@ export function createPreviewWasm(instance) {
   }
 
   // words: the plant's bytes from readPlants() of tools/recipes.mjs. place: its place
-  // in the recipes, which seeds it. Returns the model as src/plant.rs describes it, or
+  // in the recipes, which seeds it. Returns the model as src/applications/game/plant.rs describes it, or
   // nothing if it needs more room than the game has for all plants. Load the module
   // again then.
   function previewPlant(words, place, {PTR_MODELS, PTR_MODEL_INDICES, PTR_MODEL_TABLE}) {

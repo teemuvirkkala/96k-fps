@@ -82,8 +82,8 @@ require code changes. Warps move every vertex in their span.
 
 ## Add an attachment
 
-The current [Longrail recipe](../../src/weapons.js) composes two
-[host-side builders](../../src/attachments.js) into one selectable mode.
+The current [Longrail recipe](../../src/applications/game/weapons.js) composes two
+[host-side builders](../../src/applications/game/attachments.js) into one selectable mode.
 For example, this shorter optic and two-ring brake use the same operators.
 
 ```js

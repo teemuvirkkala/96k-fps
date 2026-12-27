@@ -5,6 +5,7 @@ import {readFileSync, statSync} from 'node:fs';
 import {inflateRawSync} from 'node:zlib';
 import {CORE_BUDGET} from '../tools/budget.mjs';
 import {readLayout} from '../tools/layout.mjs';
+import {withNeeds} from '../tools/modules.mjs';
 
 // The core page, dist/core/index.html (#339, `npm run build:core`): one room to
 // walk around, with nothing of the game. `npm run test:page` builds it first.
@@ -58,7 +59,7 @@ test('the core page starts, the player walks and the walls stop them', () => {
 
 test('the core page holds nothing of the weapons, enemies, music or island', () => {
   const {small} = json('target/core/shaders.json'), game = json('target/shaders.json').small;
-  assert.deepEqual(Object.keys(small).sort(), ['post.frag', 'post.vert', 'room.frag', 'room.vert', 'shadow.frag', 'shadow.vert']);
+  assert.deepEqual(Object.keys(small).sort(), ['depth.frag', 'post.frag', 'post.vert', 'room.frag', 'room.vert', 'shadow.vert']);
   for (const [file, text] of Object.entries(game))
     if (/^(gun|bolt|island)/.test(file)) assert.ok(!js.includes(text.split('\n').at(-1)), file);
   assert.equal(js.match(/#version 300 es/g).length, 6);
@@ -68,8 +69,10 @@ test('the core page holds nothing of the weapons, enemies, music or island', () 
   // The size report knows whose each function and module is.
   const {systems, parts, owners, bytes} = json('target/core/system-size.json');
   const found = systems.flatMap(({details}) => Object.entries(details)).filter(([, size]) => size).map(([part]) => part);
-  assert.deepEqual(found.filter((part) => !['core', 'level', 'mixed'].includes(parts[part])), []);
-  assert.deepEqual(owners, {core: owners.core, level: bytes - owners.core, module: 0, game: 0});
+  const modules = withNeeds(['level', 'shadows', 'post', 'input']);
+  assert.deepEqual(found.filter((part) => !['core', 'mixed', ...modules].includes(parts[part])), []);
+  assert.deepEqual([owners.audio, owners.module, owners.game], [0, 0, 0]);
+  assert.equal(['core', ...modules].reduce((sum, name) => sum + owners[name], 0), bytes);
   assert.ok(owners.core > 1000);
   // It walks with the game's own movement controls, without the weapon's around them.
   assert.ok(found.includes('Movement controls') && !found.includes('Input and menus'));

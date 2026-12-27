@@ -6,7 +6,7 @@ Extends [mesh recipes](0018-mesh-recipes.md) and
 
 ## Authoring
 
-Declare a constant `Extrusion<W, N>` in [world.rs](../../src/world.rs).
+Declare a constant `Extrusion<W, N>` in [world.rs](../../src/applications/game/world.rs).
 Each of the N rows specifies an XY profile in signed i16 centimetres.
 The compiler checks row length against W. The constant constructor checks
 the whole batch and converts to metres. Arguments after the rows give

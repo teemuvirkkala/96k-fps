@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
 import {deflateRawSync} from 'node:zlib';
+import {NEEDS} from '../tools/modules.mjs';
 import {attribute, functionLabel} from '../tools/system-size.mjs';
 
 test('production system estimates reconcile with the page and spec', () => {
@@ -13,12 +14,12 @@ test('production system estimates reconcile with the page and spec', () => {
   assert.equal(report.bytes, statSync(new URL('../dist/index.html', import.meta.url)).size);
   assert.equal(report.remaining + report.bytes, 96 * 1024);
   assert.equal(report.systems.reduce((sum, s) => sum + s.bytes, 0), report.bytes);
-  // Whose the bytes are (#339): each part is in one of the four sums.
-  const {core, level, module, game} = report.owners;
-  assert.equal(core + level + module + game, report.bytes);
-  const sum = (...whose) => report.systems.flatMap(s => Object.entries(s.details))
-    .reduce((n, [part, size]) => n + (whose.includes(report.parts[part]) ? size : 0), 0);
-  assert.deepEqual([core, level, module, game], [sum('core'), sum('level'), sum('module'), sum('game', 'mixed')]);
+  // Whose the bytes are (#339, #380): each part is in one of the sums, and the game has every module.
+  const sums = Object.fromEntries(Object.keys(report.owners).map((owner) => [owner, 0]));
+  assert.deepEqual(Object.keys(sums), ['core', ...Object.keys(NEEDS), 'module', 'game']);
+  for (const [part, size] of report.systems.flatMap(s => Object.entries(s.details))) sums[report.parts[part] == 'mixed' ? 'game' : report.parts[part]] += size;
+  assert.deepEqual(report.owners, sums);
+  for (const [owner, size] of Object.entries(sums)) assert(size > 0, owner);
   for (const row of report.systems) {
     assert.equal(Object.values(row.details).reduce((a, b) => a + b), row.bytes);
     assert(row.bytes > 0, row.name);
@@ -39,7 +40,7 @@ test('one compressed stream charges both owners and checks the raw bytes', async
 
 test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('game11weapon_mesh4walk'), 'Weapon meshes');
-  assert.equal(functionLabel('game8geometry9Collision4foot'), 'Simulation');
+  assert.equal(functionLabel('game5store9Collision5clear'), 'Level state');
   assert.equal(functionLabel('weapon_update'), 'Gameplay');
   assert.equal(functionLabel('game5plantNtB2_6Models4tube'), 'Plant models');
   assert.equal(functionLabel('game6islandNtB2_6Island4grow'), 'Island');
@@ -51,10 +52,11 @@ test('specific Wasm names take priority over broader categories', () => {
   assert.equal(functionLabel('_RNvNtCsgeXg5kaBmzg_9core_page6encode6blocks'), 'Texture encoder');
   assert.throws(() => functionLabel('_RNvCsgeXg5kaBmzg_9core_page4rain'), /No rule for the Wasm function/);
   // The level module's own tick, and its state in the names of other modules.
-  assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Simulation');
-  assert.equal(functionLabel('_RNvMs0_NtCsgeXg5kaBmzg_4game6shapesNtNtB7_5state4Core6cuboid'), 'Level geometry');
+  assert.equal(functionLabel('_RNvMs_NtCsgeXg5kaBmzg_4game5stateNtB4_4Core4step'), 'Level state');
+  assert.equal(functionLabel('_RNvMNtCsgeXg5kaBmzg_4game9collisionNtB4_5state4Core5slide'), 'Collision');
+  assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game5store4MeshNtNtB6_6shapes6Shapes5sweepB6_'), 'Building shapes');
   // What the core builds into the level's mesh is the core's.
-  assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game6shapes4MeshNtNtB6_8geometry9Triangles4quadB6_'), 'Boxes and quads');
+  assert.equal(functionLabel('_RNvYNtNtCsgeXg5kaBmzg_4game5store4MeshNtNtB6_8geometry9Triangles4quadB6_'), 'Boxes and quads');
 });
 
 test('a Wasm function that no rule knows stops the report', () => {

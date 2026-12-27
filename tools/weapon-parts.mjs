@@ -1,9 +1,9 @@
 // Which row of the weapon recipes made which vertices, for list_parts and the
 // highlight of preview_weapon. See docs/wasm-preview.md.
-import {resolveModes} from '../src/weapon-catalog.js';
-import {mounted} from '../src/attachments.js';
-import {splitrail} from '../src/splitrail.js';
-import {positional} from '../src/weapon-rows.js';
+import {resolveModes} from '../src/applications/game/weapon-catalog.js';
+import {mounted} from '../src/applications/game/attachments.js';
+import {splitrail} from '../src/applications/game/splitrail.js';
+import {positional} from '../src/applications/game/weapon-rows.js';
 import {pathOf} from './changes.mjs';
 import {compile, ring} from './wrc1.mjs';
 
@@ -13,7 +13,7 @@ function owner(modes, id, field) {
   return Object.hasOwn(mode, field) || mode.extends === undefined ? mode : owner(modes, mode.extends, field);
 }
 
-// Every shape that src/weapon-rows.js makes of named rows, in its order, each with
+// Every shape that src/applications/game/weapon-rows.js makes of named rows, in its order, each with
 // the path of its own row, that of the row to list it under and whether it is on the
 // mirrored side. A repeat is listed whole and a mirror group by the rows in it.
 function trace(rows, path, whole) {
@@ -27,7 +27,7 @@ function trace(rows, path, whole) {
   });
 }
 
-// Every authored row of a gun, as src/weapon-catalog.js returns it, in the order of
+// Every authored row of a gun, as src/applications/game/weapon-catalog.js returns it, in the order of
 // the mesh: {path, group, op, pieces}. group is a base assembly, or "parts" or
 // "additions" of the weapon in `slot`. pieces: a shape each, with its material, its
 // vertices [first, past the last], the path of its own row and whether it is on the

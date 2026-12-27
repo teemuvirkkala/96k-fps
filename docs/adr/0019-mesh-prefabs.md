@@ -22,7 +22,7 @@ rectangles or contact footprints. Keep solid assets on the existing world path.
 
 ## Place a prefab twice
 
-Edit the arguments of `place!` in [wall_prefabs](../../src/world.rs).
+Edit the arguments of `place!` in [wall_prefabs](../../src/applications/game/world.rs).
 The existing records use wall sign, Z in whole metres and fin count.
 
 ```rust

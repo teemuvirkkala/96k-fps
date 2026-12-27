@@ -72,8 +72,8 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   Scope secondary needs `scope`. Rust lets the player use only the active mode's
   list. See [ADR-0038](../../docs/adr/0038-shot-damage.md).
 - Timing uses milliseconds, speed uses m/s and caliber uses metres.
-  See [the field notes](../../src/weapons.js), the
-  [named recoil tracks](../../src/weapon-data.js) and the [cues](../sounds/README.md).
+  See [the field notes](../../src/applications/game/weapons.js), the
+  [named recoil tracks](../../src/applications/game/weapon-data.js) and the [cues](../sounds/README.md).
 - The host resolves references and validates the selected geometry before
   compiling WRC1, Rust rules and presentation tables. Save the original JSON
   to retain editable operations. The production page excludes source files,

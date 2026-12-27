@@ -206,7 +206,7 @@ around it for `solid` and the placement rules.
 #### Meshes
 
 `mesh` names a recipe of [`assets/meshes`](../meshes/README.md). The mesh is drawn, and the box around
-it stands for it everywhere else ([ADR-0114](../../docs/adr/0114-meshes-in-maps.md)):
+it stands for it everywhere else ([ADR-0116](../../docs/adr/0116-meshes-in-maps.md)):
 
 ```json
 {"version":1,"id":"crate-panel","mesh":"crate","solid":true}
@@ -402,7 +402,7 @@ Declare routes by the rooms each branch passes. Branches share only their first 
 lift, written from south to north, one [baked room](#the-baked-room) and one door on a north or
 south face. It has no weapon pickups yet.
 
-`"island":{"seed":42}` grows an [island](../../src/island.rs) outside the map's `exit`, from a seed
+`"island":{"seed":42}` grows an [island](../../src/applications/game/island.rs) outside the map's `exit`, from a seed
 of 1–65535. The way there is an airlock ([ADR-0102](../../docs/adr/0102-places-behind-airlocks.md)):
 a room at Z = 0 with two more lifts, again written from south to north, and no other way out. Behind
 the outer lift lies the `exit`, a platform. All other rooms lie south of the inner lift, because

@@ -85,7 +85,7 @@ export async function readContent(dir, out) {
   })();
 
   // corners: 12 numbers each, triangles: corners counted from the plant's first,
-  // table: the numbers of its row after those two. See Models in src/plant.rs.
+  // table: the numbers of its row after those two. See Models in src/applications/game/plant.rs.
   const plants = async () => {
     const {e, kinds} = await island(), [corners, indices] = [e.island_count(1), e.island_count(2)], width = 8;
     const table = copy(e, Float32Array, 'PTR_MODEL_TABLE', kinds.length * width), at = copy(e, Float32Array, 'PTR_MODELS', corners * 12);

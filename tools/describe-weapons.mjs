@@ -1,9 +1,9 @@
-// The format of the weapon recipes, from the rules that src/weapon-catalog.js,
-// src/weapon-rows.js, src/attachments.js and tools/weapon-finishes.mjs check them with.
+// The format of the weapon recipes, from the rules that src/applications/game/weapon-catalog.js,
+// src/applications/game/weapon-rows.js, src/applications/game/attachments.js and tools/weapon-finishes.mjs check them with.
 // tools/recipe-format.mjs says what a description is.
-import {PARAMETERS} from '../src/attachments.js';
-import {CATALOG, CHARGED, MODE, WARP, id, list, noted, part, parts, point, rule, schemaOf, text, unique} from '../src/weapon-fields.js';
-import {FIELDS, GROUPS, fieldsOf} from '../src/weapon-rows.js';
+import {PARAMETERS} from '../src/applications/game/attachments.js';
+import {CATALOG, CHARGED, MODE, WARP, id, list, noted, part, parts, point, rule, schemaOf, text, unique} from '../src/applications/game/weapon-fields.js';
+import {FIELDS, GROUPS, fieldsOf} from '../src/applications/game/weapon-rows.js';
 import {closed, oneOf} from './recipe-format.mjs';
 import {CARVING, FINISH, FINISHES, GROOVE, SCREW_HEAD} from './weapon-finishes.mjs';
 import {MAX_VERTICES, MAX_WARPS} from './wrc1.mjs';

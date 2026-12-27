@@ -6,7 +6,7 @@ or shrink them. An [enemy](../enemies/README.md#shapes-parts-and-poses) can use 
 origin, from -127 to 127. The build checks every row and names the file, row and field that is wrong.
 
 Nothing in the game uses a mesh yet, so the page holds none of this:
-[ADR-0099](../../docs/adr/0099-sculpted-meshes.md) and [ADR-0114](../../docs/adr/0114-meshes-in-maps.md)
+[ADR-0099](../../docs/adr/0099-sculpted-meshes.md) and [ADR-0116](../../docs/adr/0116-meshes-in-maps.md)
 say why, and when that changes.
 
 `rows` run in order:

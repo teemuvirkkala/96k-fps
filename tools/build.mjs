@@ -1,8 +1,8 @@
 // Builds dist/index.html: one self-contained page of at most 96 KiB.
 //
-//   src/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
-//   src/modules/level/shaders/* + src/shaders/*  --glsl-min.mjs-->  shaders
-//   src/game.js + imported modules + shaders  --esbuild--> bundled JS
+//   src/applications/game/lib.rs + src/core/ + src/modules/  --cargo-->  wasm  --wasm-opt (wasm.mjs)-->  wasm
+//   the shaders of src/modules/ + src/applications/game/shaders/  --glsl-min.mjs-->  shaders
+//   src/applications/game/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
 //   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
 //   dist/index.html = small HTML + boot script + <plaintext> + payload
@@ -13,8 +13,9 @@
 // See docs/adr/0003-self-reading-page.md.
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
-// same steps from src/core_page.rs and src/core.js (#339). MINIMAL=1 builds the
-// minimal page, dist/minimal/index.html, from src/minimal/ and src/core/ (#361).
+// same steps from src/applications/core/page.rs and src/applications/core/page.js (#339). MINIMAL=1 builds the
+// minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361), and
+// WALKABLE=1 the walkable page, dist/walkable/index.html, from src/applications/walkable/ (#380).
 // Each builds without the files of the game and of the modules it does not take
 // (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
 // never changes what a build of the game reads or writes.
@@ -25,9 +26,10 @@ import {dirname, resolve} from 'node:path';
 import {deflateRawSync, constants} from 'node:zlib';
 import {buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
-import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, packerNotice} from './budget.mjs';
+import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET, packerNotice} from './budget.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
+import {withNeeds} from './modules.mjs';
 import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
@@ -41,33 +43,39 @@ const diagnostics = process.argv.includes('--diagnostics');
 // their place in the page: the game's packs smaller than vertex shaders first or pairs.
 const pages = {
   game: {
-    label: 'index.html', title: '', modules: ['level', 'audio'], folder: '', script: 'src/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
+    label: 'index.html', title: '', modules: ['level', 'shadows', 'post', 'input', 'audio'], folder: '', script: 'src/applications/game/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
     shaders: {
-      IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag',
+      IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag',
       GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
     },
   },
   core: {
-    label: 'core page', title: ' core', modules: ['level'], folder: 'core/', script: 'src/core.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
-    shaders: {FS: 'room.frag', SF: 'shadow.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
+    label: 'core page', title: ' core', modules: ['level', 'shadows', 'post', 'input'], folder: 'core/', script: 'src/applications/core/page.js', wasm: 'examples/core_page.wasm', target: ['--example', 'core_page'], budget: CORE_BUDGET,
+    shaders: {FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},
   },
   minimal: {
-    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'minimal'], budget: MINIMAL_BUDGET,
+    label: 'minimal page', title: ' minimal', modules: [], folder: 'minimal/', script: 'src/applications/minimal/page.js', wasm: 'examples/minimal.wasm', target: ['--example', 'minimal', '--features', 'bare'], budget: MINIMAL_BUDGET,
     shaders: {FF: 'flat.frag', FV: 'flat.vert'},
   },
+  walkable: {
+    label: 'walkable page', title: ' walkable', modules: ['movement', 'environment', 'lighting', 'input'], folder: 'walkable/', script: 'src/applications/walkable/page.js', wasm: 'examples/walkable.wasm', target: ['--example', 'walkable', '--features', 'bare'], budget: WALKABLE_BUDGET,
+    shaders: {WF: 'walkable.frag', WV: 'walkable.vert'},
+  },
 };
-const chosen = ['core', 'minimal'].filter(name => process.env[name.toUpperCase()] == '1');
+const chosen = ['core', 'minimal', 'walkable'].filter(name => process.env[name.toUpperCase()] == '1');
 if (chosen.length > 1) {
-  console.error('CORE=1 and MINIMAL=1 are two pages: choose one');
+  console.error(`${chosen.map(name => name.toUpperCase() + '=1').join(' and ')} are different pages: choose one`);
   process.exit(1);
 }
-const core = chosen[0] == 'core', minimal = chosen[0] == 'minimal', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
+const core = chosen[0] == 'core', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
+// With the modules that those need.
+const modules = withNeeds(page.modules);
 if (!game && diagnostics) {
   console.error(`The ${page.label} has no diagnostics build`);
   process.exit(1);
 }
-if (minimal && process.argv.includes('--systems')) {
-  console.error('The minimal page has no report of its systems');
+if (!game && !core && process.argv.includes('--systems')) {
+  console.error(`The ${page.label} has no report of its systems`);
   process.exit(1);
 }
 const reportArg = process.argv.indexOf('--report');
@@ -93,7 +101,7 @@ const target = diagnostics ? ['--features', process.argv.includes('--large') ? '
 // The other pages have no weapons, and so not even their files or the cues they name.
 async function weapons() {
   const [{compileWeapons, glassAxis}, {finishConstants}, {catalog, resolveModes}] =
-      await Promise.all([import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('../src/weapon-catalog.js')]);
+      await Promise.all([import('./compile-weapons.mjs'), import('./weapon-finishes.mjs'), import('../src/applications/game/weapon-catalog.js')]);
   return {weaponFiles: compileWeapons(), gun: {GLASS_AXIS: glassAxis(resolveModes(catalog())), ...finishConstants()}};
 }
 const {weaponFiles, gun} = game ? await weapons() : {weaponFiles: {}, gun: {}};
@@ -107,7 +115,7 @@ for (const [file, data] of Object.entries(weaponFiles)) {
   if (!readFileSync(out_dir + '/' + file).equals(Buffer.from(data)))
     throw new Error('Stale weapon output ' + file);
 }
-const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...page.modules, ...game ? ['game'] : []]);
+const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...modules, ...game ? ['game'] : []]);
 // Reads the constants that build.rs wrote to a file of OUT_DIR.
 const constantsIn = (text) => (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(text)[1]);
 // What the shaders and the JS of the level module take from the level that the build made,
@@ -129,7 +137,7 @@ function levelConstants() {
   const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), probeStep = constant('PROBE_STEP');
   const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
   const shaderConstants = {
-    // The uniform buffer of src/modules/level/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
+    // The uniform buffer of src/modules/lighting/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
     LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
     LAMP_WORDS: String(Math.ceil(lamps / 32)),
     FILL_LEVEL: fillLevel, FILL_SIZE: vec(fillSize), FILL_AT: vec(constant('FILL_AT').map((v) => v / 100)),
@@ -176,7 +184,7 @@ function gameConstants() {
     PART_ROWS: String(constant('ENEMY_PARTS')),
   }};
 }
-const taken = [...page.modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
+const taken = [...modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
 const [shaderConstants, defines] = ['shaderConstants', 'defines'].map((kind) => Object.assign({}, ...taken.map((from) => from[kind])));
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
@@ -190,7 +198,7 @@ const exported = exportNames(readableWasm);
 // Debug and diagnostics builds only drop comments and spaces: capture.mjs
 // patches those shaders by their text.
 const glsl = (f) => {
-  const lines = fillShader(f, layout, shaderConstants, !game)
+  const lines = fillShader(f, layout, shaderConstants, !game, modules)
       .replace(/\/\/.*|\/\*[^]*?\*\//g, '')
       .split('\n').map((l) => l.trim()).filter(Boolean);
   const body = lines.filter((l) => l[0] != '#').join(' ')
@@ -252,7 +260,7 @@ const payload = deflateRawSync(raw, {level: 9, memLevel: 9, strategy: constants.
 // 5. Page. The payload must be the very last bytes of the file.
 const boot = `fetch('').then(r=>r.arrayBuffer()).then(b=>(Z=b.byteLength,new Response(new Blob([b.slice(-${payload.length})]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())).then(b=>{b=new Uint8Array(b);let n=b[0]|b[1]<<8|b[2]<<16;Function('W',new TextDecoder().decode(b.subarray(3,3+n)))(b.subarray(3+n))}).catch(e=>h.textContent=e)`;
 // viewport-fit=cover draws beside a display cutout too. Text and buttons keep clear of it
-// with safe-area-inset, here and in src/input.js.
+// with safe-area-inset, here and in src/applications/game/input.js.
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps${page.title} ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
   '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +

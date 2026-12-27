@@ -1,4 +1,4 @@
-//! Sculpted meshes (#271, ADR-0099, ADR-0114): blocks whose faces are selected, inset and
+//! Sculpted meshes (#271, ADR-0099, ADR-0116): blocks whose faces are selected, inset and
 //! extruded. `src/mesh_source.rs` compiles `assets/meshes` to a stream of bytes
 //! on the host, and Wasm builds the faces from it. The host counts and checks them
 //! with this code too, so the two cannot disagree. Only `core` is used.
@@ -6,7 +6,7 @@
 //! Lengths are centimetres right, ahead and up of the mesh's origin.
 #![allow(dead_code)]
 
-// A builtin that becomes one instruction in Wasm, as in src/lib.rs.
+// A builtin that becomes one instruction in Wasm.
 unsafe extern "C" {
     safe fn sqrtf(x: f32) -> f32;
 }

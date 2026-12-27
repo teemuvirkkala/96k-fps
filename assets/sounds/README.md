@@ -48,10 +48,10 @@ has the limits, and the build names the cue and the field of a mistake.
 | Cues | Played by |
 |---|---|
 | `shot`, `sniper`, `launch` | A weapon mode's `cue`, by name |
-| `charged` | [src/game.js](../../src/game.js) for a charged shot, by the number 2 |
-| `charge`, `open`, `close`, `breath` | [src/audio.js](../../src/audio.js), by the numbers 1, 3, 4 and 11. `breath` loops while health is low |
+| `charged` | [src/applications/game/game.js](../../src/applications/game/game.js) for a charged shot, by the number 2 |
+| `charge`, `open`, `close`, `breath` | [src/applications/game/audio.js](../../src/applications/game/audio.js), by the numbers 1, 3, 4 and 11. `breath` loops while health is low |
 | `crack`, `hum`, `impact`, `restore` | The suit's events, in the order of their bits from `SHIELD_BROKEN` in [src/layout.rs](../../src/layout.rs) |
 | `warning`, `rush`, `crash`, `wreck` | The crawler's events, in the order of their bits from `CRAWLER_WARNS` |
-| `blip`, `warning`, `crash`, `restore` | The lock's events, by number in [src/game.js](../../src/game.js), in the order of their bits from `HACK_TOOK` |
+| `blip`, `warning`, `crash`, `restore` | The lock's events, by number in [src/applications/game/game.js](../../src/applications/game/game.js), in the order of their bits from `HACK_TOOK` |
 
-When too many play at once, `src/audio.js` cuts off cues below 7 first.
+When too many play at once, `src/applications/game/audio.js` cuts off cues below 7 first.

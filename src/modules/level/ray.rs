@@ -1,14 +1,12 @@
 //! Rays through the world (#233, ADR-0070). Shots test the drawn triangles,
 //! trim included, but skip groups they cannot reach. Sight tests only the
-//! collision's solids and supports.
-use super::collision::Collision;
-use super::shapes::Mesh;
+//! collision's solids and supports (`clear` in src/modules/collision/collision.rs).
 use super::layout::{FRAME_ROW_STRIDE, FRAME_VIEW_START, MAX_VERTICES};
 use super::door::LIFT_HEIGHT;
 use super::lighting::layer;
 use super::math::{mn, mx, Vec3};
-use super::movement::{Solid, Support};
 use super::state::Core;
+use super::store::Mesh;
 
 /// Vertices per group: 64 triangles, in buffer order. Neighbours in the
 /// buffer are mostly neighbours in space, so nothing is sorted.
@@ -98,41 +96,4 @@ pub(super) fn intersect(s: &Core, f: &[f32], start: f32, end: f32) -> (f32, usiz
         i += 3;
     }
     (nearest, hit)
-}
-
-impl Collision {
-    /// Whether solids and supports leave the line from `a` to `b` (gameplay
-    /// metres) free. Trim, such as pipes and handrails, never blocks it, and
-    /// neither does a surface that an end only touches.
-    pub(super) fn clear(&self, a: Vec3, b: Vec3) -> bool {
-        let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        // The part of the line, from 0 at `a` to 1 at `b`, inside a box on its
-        // first `n` axes. Empty unless the first value is below the second.
-        let span = |s: &[f32], n: usize| {
-            let (mut from, mut to) = (0f32, 1f32);
-            for k in 0..n {
-                let (lo, hi) = (s[k] - a[k], s[k + n] - a[k]);
-                if d[k] != 0. {
-                    from = mx(from, mn(lo / d[k], hi / d[k]));
-                    to = mn(to, mx(lo / d[k], hi / d[k]));
-                } else if lo >= 0. || hi <= 0. {
-                    to = 0.;
-                }
-            }
-            (from, to)
-        };
-        let blocked = |s: &Solid| {
-            let (from, to) = span(s, 3);
-            from < to
-        };
-        // A support is linear over its footprint, so the line crosses it
-        // there when its ends lie on opposite sides.
-        let crossed = |s: &Support| {
-            let (from, to) = span(s, 2);
-            let k = s[6] as usize;
-            let above = |t: f32| a[2] + d[2] * t - s[4] - (s[5] - s[4]) * (a[k] + d[k] * t - s[k]) / (s[k + 2] - s[k]);
-            from < to && above(from) * above(to) < 0.
-        };
-        !self.solid[..self.nsolid].iter().any(blocked) && !self.support[..self.nsupport].iter().any(crossed)
-    }
 }

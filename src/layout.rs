@@ -5,20 +5,44 @@
 // that says so (ADR-0111). test/boundary.test.mjs compiles src/core/ with its own alone.
 
 // What a page asks `ptr` for: its vertices, and what it writes for each frame, the camera's
-// view-projection first.
+// view-projection first, then the eye and the time.
 pub const PTR_VERTICES: usize = 2;
 pub const PTR_FRAME: usize = 3;
 pub const FRAME_VIEW_START: usize = 0;
 pub const FRAME_VIEW_LEN: usize = 16;
+pub const FRAME_EYE_START: usize = 16;
+pub const FRAME_EYE_LEN: usize = 4;
 pub const VERTEX_STRIDE: usize = 9;
 // The camera's focal length over half the screen's short edge.
 pub const FOCAL: f32 = 1.43;
 
+// The materials module's.
+pub const PTR_ALBEDO: usize = 0;
+pub const PTR_NORMALS: usize = 1;
+pub const PTR_DETAIL: usize = 5;
+pub const PTR_HEIGHT: usize = 7;
+pub const PTR_BLOCKS: usize = 10;
+
+// The lighting module's.
+pub const PTR_PROBES: usize = 4;
+pub const PTR_CONTACT: usize = 6;
+pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/lighting/lamps.glsl
+pub const PTR_FILL: usize = 9;
+pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
+pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/lighting/lighting.rs)
+
+// Bounce light: probes along each axis. The build places them (rooms.rs).
+pub const PROBE_X: usize = 9;
+pub const PROBE_Y: usize = 6;
+pub const PROBE_Z: usize = 13;
+
+// Contact map in texels of 5 cm.
+pub const CONTACT_W: usize = 256;
+pub const CONTACT_H: usize = 512;
+
 // The level module's.
 // Memory layout. The slots of a frame and the pointers left out here are the core's or the game's.
 pub const FRAME_LEN: usize = 50;
-pub const FRAME_EYE_START: usize = 16;
-pub const FRAME_EYE_LEN: usize = 4;
 pub const FRAME_ROW_STRIDE: usize = 4;
 pub const DOOR_HEIGHT: usize = 20;
 pub const WORLD_CHANGES: usize = 25;
@@ -31,27 +55,7 @@ pub const CONTACT_CHANGED: usize = 8;
 pub const RESTARTED: usize = 16; // the level started again, all of the above included
 pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
 pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
-pub const PTR_ALBEDO: usize = 0;
-pub const PTR_NORMALS: usize = 1;
-pub const PTR_PROBES: usize = 4;
-pub const PTR_DETAIL: usize = 5;
-pub const PTR_CONTACT: usize = 6;
-pub const PTR_HEIGHT: usize = 7;
-pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/level/shaders/lamps.glsl
-pub const PTR_FILL: usize = 9;
-pub const PTR_BLOCKS: usize = 10;
-pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
-pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/level/lighting.rs)
 pub const MAX_VERTICES: usize = 36864;
-
-// Bounce light: probes along each axis. The build places them (rooms.rs).
-pub const PROBE_X: usize = 9;
-pub const PROBE_Y: usize = 6;
-pub const PROBE_Z: usize = 13;
-
-// Contact map in texels of 5 cm.
-pub const CONTACT_W: usize = 256;
-pub const CONTACT_H: usize = 512;
 
 // The audio module's.
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
@@ -70,9 +74,9 @@ pub const HURT_RIGHT: usize = 35; // where the last hit came from, against the v
 pub const HURT_AHEAD: usize = 36;
 pub const DOWN: usize = 37; // progress from 0 HP to the restart
 pub const ENEMY_EVENTS: usize = 38; // CRAWLER_* since the last frame
-pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/airlock.rs)
+pub const PLACE: usize = 39; // PLACE_*: how far the player is on the way outside (src/applications/game/airlock.rs)
 pub const HACK_EVENTS: usize = 40; // HACK_* since the last frame
-pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/music.rs)
+pub const INTENSITY: usize = 41; // how tense the music is, 0 to 2 (src/applications/game/music.rs)
 pub const PART_COUNT: usize = 49; // how many rows of PTR_PARTS to draw: moving parts leave with the level
 pub const SHIELD_BROKEN: usize = 1; // the page plays one cue per bit, in this order
 pub const SHIELD_READY: usize = 2;
@@ -90,19 +94,19 @@ pub const HACK_TOOK: usize = 1; // one cue per bit here too
 pub const HACK_TRACED: usize = 2;
 pub const HACK_FAILED: usize = 4;
 pub const HACK_SOLVED: usize = 8;
-pub const HACK_COLS: usize = 5; // the lock's net of nodes (src/hack.rs)
+pub const HACK_COLS: usize = 5; // the lock's net of nodes (src/applications/game/hack.rs)
 pub const HACK_ROWS: usize = 3;
 pub const HACK_RIGHT: usize = 1; // bits of a node: linked to the next one to the right and down, and held
 pub const HACK_DOWN: usize = 2;
 pub const HACK_HELD: usize = 4;
 pub const PTR_PARTS: usize = 11; // a row per moving part: transform (12), first vertex, vertices, glow, heat. Then each part's room
 pub const PTR_PART_MESH: usize = 12; // the vertices those rows draw
-pub const PTR_ISLAND: usize = 13; // see src/island.rs
+pub const PTR_ISLAND: usize = 13; // see src/applications/game/island.rs
 pub const PTR_ISLAND_COVER: usize = 14;
 pub const PTR_ISLAND_PLANTS: usize = 15;
-pub const PTR_HACK: usize = 16; // see src/hack.rs
+pub const PTR_HACK: usize = 16; // see src/applications/game/hack.rs
 pub const PTR_ISLAND_VIEW: usize = 17; // what to draw and to load of the island: the slots VIEW_*, all of them floats
-pub const PTR_MODELS: usize = 18; // see src/plant.rs
+pub const PTR_MODELS: usize = 18; // see src/applications/game/plant.rs
 pub const PTR_MODEL_INDICES: usize = 19;
 pub const PTR_MODEL_TABLE: usize = 20;
 pub const PART_VERTICES: usize = 0; // of all moving parts; build.rs counts them
@@ -111,7 +115,7 @@ pub const MUSIC_RATE: usize = 16000; // samples of the music per second
 pub const MUSIC_STEP: usize = 4000; // the most samples in a sixteenth of the music
 pub const MUSIC_STEPS: usize = 17; // sixteenths made of a bar: the last fades out under the next bar
 
-// The island's grid (src/island.rs): vertices along a side, the first row in front of the exit, metres
+// The island's grid (src/applications/game/island.rs): vertices along a side, the first row in front of the exit, metres
 // between rows and between that row and the one behind it, the sea's height over the exit's sill, and the
 // mountain's over the sea. Plants are listed by blocks of this many cells along a side.
 pub const ISLAND_SIDE: usize = 512;
@@ -121,16 +125,16 @@ pub const ISLAND_SEAM: f32 = 0.1;
 pub const ISLAND_SEA: f32 = -26.0;
 pub const ISLAND_PEAK: f32 = 900.0;
 pub const ISLAND_BLOCK: usize = 16;
-// The models of its plants (src/plant.rs), and what a plant's number is per kind on top of its height.
+// The models of its plants (src/applications/game/plant.rs), and what a plant's number is per kind on top of its height.
 pub const MODEL_CORNERS: usize = 12288;
 pub const MODEL_INDICES: usize = 65536;
 pub const PLANT_KIND: f32 = 100.0;
 // Metres from the eye by which the low plants, every second tall tree and three in four of them have shrunk
-// to nothing (island.vert). No row of blocks that src/island_view.rs draws without them is nearer.
+// to nothing (island.vert). No row of blocks that src/applications/game/island_view.rs draws without them is nearer.
 pub const THIN_LOW: f32 = 232.0;
 pub const THIN_HALF: f32 = 312.0;
 pub const THIN_MOST: f32 = 712.0;
-// Slots of what src/island_view.rs lists for each frame.
+// Slots of what src/applications/game/island_view.rs lists for each frame.
 pub const VIEW_DRAWN: usize = 0; // how many draws
 pub const VIEW_ROWS: usize = 1; // how many rows
 pub const VIEW_LOAD: usize = 2; // the piece to load next, LOAD_* or 0, and which slice of it

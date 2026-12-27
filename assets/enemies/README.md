@@ -56,7 +56,7 @@ Shots and sight use only `size` and `sensor`, never the shapes. The states thems
 
 An enemy with `legs` walks the `route` its map gives it, and does nothing else yet. It takes no
 `warning`, `attack`, `recover` or `forget`, and no `parts`, `shapes` or `poses`: its model follows from
-its sizes, in `src/walker.rs`. [strider.json](strider.json) is one, and
+its sizes, in `src/applications/game/walker.rs`. [strider.json](strider.json) is one, and
 [ADR-0093](../../docs/adr/0093-walkers.md) says how it works.
 
 | Field | Meaning |
@@ -74,6 +74,6 @@ Leave some length to spare for stairs.
 
 `preview_enemy` shows a recipe in any state before it is saved
 ([Preview recipes with Claude](../../docs/wasm-preview.md#preview-recipes-with-claude)).
-The springs are constants in `src/enemy.rs`. After a change, `npm test` replays the
+The springs are constants in `src/applications/game/enemy.rs`. After a change, `npm test` replays the
 fight in `test/replay.test.mjs`, and `npm run shot -- --crawler` shows each state.
 `WALKER=1 npm run build` and then `npm run shot -- --walker` show the strider.

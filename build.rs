@@ -1,8 +1,8 @@
-// The minimal page (#361) has no level: with the feature `minimal` this script builds
-// without the map compiler, so the page does not need its files either.
-#[cfg(not(feature = "minimal"))]
+// The minimal and the walkable page (#361, #380) have no level: with the feature `bare` this
+// script builds without the map compiler, so those pages do not need its files either.
+#[cfg(not(feature = "bare"))]
 mod rooms;
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 #[path = "src/build_cache.rs"]
 mod build_cache;
 
@@ -23,7 +23,7 @@ fn layout(owners: &[&str], out: &std::path::Path, edit: impl Fn(String) -> Strin
 }
 
 /// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 fn recipes(kind: &str, out: &std::path::Path) {
     let dir = std::path::Path::new("assets").join(kind);
     println!("cargo:rerun-if-changed={}", dir.display());
@@ -49,14 +49,19 @@ fn recipes(kind: &str, out: &std::path::Path) {
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
-    #[cfg(feature = "minimal")]
-    layout(&[], &out, |text| text);
-    #[cfg(not(feature = "minimal"))]
+    #[cfg(feature = "bare")]
+    {
+        // Of what the walkable page takes, lighting alone has shared values.
+        println!("cargo:rerun-if-env-changed=WALKABLE");
+        let walkable = std::env::var("WALKABLE").as_deref() == Ok("1");
+        layout(if walkable { &["lighting module"] } else { &[] }, &out, |text| text);
+    }
+    #[cfg(not(feature = "bare"))]
     level(&out);
 }
 
 /// What a page with a level needs: the game, and the core page with CORE=1.
-#[cfg(not(feature = "minimal"))]
+#[cfg(not(feature = "bare"))]
 fn level(out: &std::path::Path) {
     println!("cargo:rerun-if-changed=rooms.rs");
     for file in [
@@ -65,14 +70,14 @@ fn level(out: &std::path::Path) {
         "mesh_source",
         "music_source",
         "modules/level/mesh",
-        "modules/level/scatter",
-        "modules/level/structure",
+        "modules/environment/scatter",
+        "modules/environment/structure",
         "entity",
-        "modules/level/lights",
-        "modules/level/light_pack",
-        "modules/level/part_pack",
+        "modules/lighting/lights",
+        "modules/lighting/light_pack",
+        "modules/environment/part_pack",
         "lamps",
-        "modules/level/limits",
+        "modules/collision/limits",
         "validate",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
@@ -91,16 +96,16 @@ fn level(out: &std::path::Path) {
         "tools/compile-weapons.mjs",
         "tools/compile-cues.mjs",
         "tools/wrc1.mjs",
-        "src/weapon-catalog.js",
-        "src/weapon-source.js",
-        "src/weapon-data.js",
-        "src/sound-cues.js",
+        "src/applications/game/weapon-catalog.js",
+        "src/applications/game/weapon-source.js",
+        "src/applications/game/weapon-data.js",
+        "src/applications/game/sound-cues.js",
         "src/modules/audio/cues.js",
-        "src/attachments.js",
-        "src/splitrail.js",
-        "src/weapon-fields.js",
-        "src/weapon-rows.js",
-        "src/weapons.js",
+        "src/applications/game/attachments.js",
+        "src/applications/game/splitrail.js",
+        "src/applications/game/weapon-fields.js",
+        "src/applications/game/weapon-rows.js",
+        "src/applications/game/weapons.js",
     ];
     for input in if core { &[][..] } else { &game } {
         println!("cargo:rerun-if-changed={input}");
@@ -129,7 +134,7 @@ fn level(out: &std::path::Path) {
     }
     // Compile every map of the page's folder (#153) to room graphs (#150) on every
     // build. Their budgets are counted by expanding the lowered parts with
-    // src/modules/level/structure.rs, so a map that overflows the runtime's buffers fails
+    // src/modules/environment/structure.rs, so a map that overflows the runtime's buffers fails
     // here (#151). Errors name the source file and field. The records are not
     // part of the page until a map selects them. Themes (#154) add details,
     // lights and their coverage, written as <id>.decor.
@@ -229,11 +234,11 @@ fn level(out: &std::path::Path) {
     constants.push_str(&format!("pub(super) const LEVELS: [&[u8]; 1] = [include_bytes!({stream:?})];\n"));
     std::fs::write(out.join("level.rs"), constants).unwrap();
     if core {
-        layout(&["level module"], out, |text| text);
+        layout(&["materials module", "lighting module", "level module"], out, |text| text);
     } else {
         std::fs::write(out.join("rooms.rs"), source).unwrap();
         // PART_VERTICES starts at 0. Only enemies have moving parts so far.
-        layout(&["level module", "audio module", "game"], out, |text| text.replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};")));
+        layout(&["materials module", "lighting module", "level module", "audio module", "game"], out, |text| text.replace("PART_VERTICES: usize = 0;", &format!("PART_VERTICES: usize = {enemies};")));
     }
     std::fs::write(out.join("end"), end.to_string()).unwrap();
 }

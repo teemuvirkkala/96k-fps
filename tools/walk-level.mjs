@@ -1,5 +1,5 @@
 // A walk through the built level in Node, for tools/mcp.mjs: the page's own Wasm, the
-// timestamped calls that src/input.js makes, and what the frame then says. It decides no
+// timestamped calls that src/applications/game/input.js makes, and what the frame then says. It decides no
 // rule, and reads the state with the layout of the build. See docs/wasm-preview.md.
 import {drive, place} from './drive.mjs';
 import {readLamps} from './lamps.mjs';
@@ -7,8 +7,8 @@ import {readLayout} from './layout.mjs';
 import {keptBuilds} from './two-builds.mjs';
 import {checkPlace, findPlace, hostNames} from './view-level.mjs';
 
-const WAYS = {right: 1, left: 2, forward: 4, back: 8}; // the keys of walk() in src/lib.rs
-const FRAME = 1000 / 120; // milliseconds: one frame for each tick of src/modules/level/clock.rs
+const WAYS = {right: 1, left: 2, forward: 4, back: 8}; // the keys of walk() in src/applications/game/lib.rs
+const FRAME = 1000 / 120; // milliseconds: one frame for each tick of src/modules/movement/clock.rs
 const EYE = 165, LONGEST = 600_000, MOST = 200; // centimetres, milliseconds, actions
 const STEP = 50; // centimetres between the places to try in a room
 const FLICKERS = 4; // more changes than these are one line for the lamp

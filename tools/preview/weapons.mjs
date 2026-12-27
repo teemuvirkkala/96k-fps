@@ -7,17 +7,17 @@ import {jsonFiles, listOf, readDocument} from './documents.mjs';
 const SHARED = ['catalog', 'assemblies', 'finishes'];
 const WEAPON = /^[a-z][a-z0-9_-]*$/;
 
-// The list of base assemblies that src/splitrail.js took from assemblies.json as it
+// The list of base assemblies that src/applications/game/splitrail.js took from assemblies.json as it
 // loaded. It keeps this one, so another recipe's names go into it.
 let names;
 
 // source: whole documents by name that stand in for those in assets/weapons.
 // parts: its rows, as tools/weapon-parts.mjs has them.
 export async function compileWeapon(weapon, source = {}) {
-  // Keeps src/weapons.js from resolving the catalog on disk as it loads.
+  // Keeps src/applications/game/weapons.js from resolving the catalog on disk as it loads.
   Object.assign(globalThis, {BUNDLED: true, WEAPON_ROWS: []});
   const [{default: shared}, {readRecipe}, {catalog, resolveModes}, {compileWeapons, glassAxis}, {finishConstants}, {rowsOf}] = await Promise.all([
-    import('../../assets/weapons/assemblies.json', {with: {type: 'json'}}), import('../../src/weapon-source.js'), import('../../src/weapon-catalog.js'),
+    import('../../assets/weapons/assemblies.json', {with: {type: 'json'}}), import('../../src/applications/game/weapon-source.js'), import('../../src/applications/game/weapon-catalog.js'),
     import('../compile-weapons.mjs'), import('../weapon-finishes.mjs'), import('../weapon-parts.mjs')]);
   const read = id => Object.hasOwn(source, id) ? structuredClone(source[id]) : readRecipe(id);
   // Node keeps the file as it first read it, and another call may have changed that.

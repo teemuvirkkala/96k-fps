@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {drive} from './frame.mjs';
-import {boltRadius, recoilAt, spreadAt} from '../src/bolt.js';
+import {boltRadius, recoilAt, spreadAt} from '../src/applications/game/bolt.js';
 
 const module = new WebAssembly.Module(readFileSync(new URL('../dist/game.wasm', import.meta.url)));
 function setup() {
@@ -135,9 +135,9 @@ test('motion uses absolute timestamps and keeps rail feedback under reduced moti
   }
 });
 
-// RULES in src/gameplay.rs and the recipes in src/weapons.js.
-import {weapons, warp} from '../src/weapons.js';
-import {splitrail} from '../src/splitrail.js';
+// RULES in src/applications/game/gameplay.rs and the recipes in src/applications/game/weapons.js.
+import {weapons, warp} from '../src/applications/game/weapons.js';
+import {splitrail} from '../src/applications/game/splitrail.js';
 function armory() {
   const w = drive(new WebAssembly.Instance(module).exports);
   return {w, frame(now) {

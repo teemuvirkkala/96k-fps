@@ -3,7 +3,7 @@
 `plants.json` holds the plants of the [island](../../docs/spec/concept.md#the-island). Each entry
 grows one model, and the wood of its limbs decides how they hang and swing. The build checks the
 file (`recipes/src/plants.rs`, with the limits of each field) and lists every mistake by its plant and
-field. `src/plant.rs` grows the models.
+field. `src/applications/game/plant.rs` grows the models.
 
 List the plants from the top layer down: `emergent`, `canopy`, `understory`, `floor`. The palms are
 the ones in the understory, and the forest grows them in stands of one kind.
@@ -37,7 +37,7 @@ and each rod is as heavy as its wood and leaves. Gravity bends the chain before 
 so a longer frond or a heavier `load` hangs lower without another number. The same springs say how
 far a wind moves each point and how fast the limb swings. The model stores both, and `island.vert`
 moves the leaves with a steady wind, `WIND_X` and `WIND_Z` in `src/layout.rs`. A storm only has to
-change the wind. `src/tests/plant.rs` compares the chain with the textbook formulas for a beam.
+change the wind. `src/applications/game/tests/plant.rs` compares the chain with the textbook formulas for a beam.
 
 ## The palms
 
@@ -46,7 +46,7 @@ change the wind. `src/tests/plant.rs` compares the chain with the textbook formu
 To add another palm, such as the barrigona, the walking palm or the palla, add an entry to the
 understory. No code changes. Each palm and tree takes a column in the atlas of pictures for afar
 ([ADR-0103](../../docs/adr/0103-trees-near-and-far.md)), and the build fails when it is full. The other
-layers hold the kinds they have now: `src/island.rs` places one kind of each tree and two on the
+layers hold the kinds they have now: `src/applications/game/island.rs` places one kind of each tree and two on the
 floor. A second kind of tree needs a rule for where it grows.
 
 ## Try a change

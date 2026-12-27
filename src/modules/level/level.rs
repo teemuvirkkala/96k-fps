@@ -1,27 +1,27 @@
-//! The level of the page: what the build hands to this module (rooms.rs), and its records
-//! expanded into the mesh and the collision.
-use super::collision::SOLIDS;
-use super::layout::{CONTACT_CHANGED, MAX_VERTICES, WORLD_REBUILT};
-use super::math::PI;
+//! The level of the page: the map that the build hands over (src/modules/environment/map.rs),
+//! expanded into the mesh and the collision, and the rooms and lamps of its triangles.
+use super::collision;
+use super::geometry::{Triangles, FIT};
+use super::layout::{CONTACT_CHANGED, LAYER_SPAN, MAX_VERTICES, WORLD_REBUILT};
+use super::lighting::{faced, host};
+use super::lights;
+use super::map::*;
 use super::mesh;
-use super::part_pack::{PartLook, Reader};
-use super::scatter::{self, Run};
-use super::shapes::dist;
+use super::scatter;
+use super::shapes::{dist, render_box, Shapes};
 use super::state::Core;
+use super::store::SOLIDS;
 use super::structure::{self, Part};
-
-include!(concat!(env!("OUT_DIR"), "/level.rs"));
 
 /// The operators of `mesh::build` that the page has code for: those its meshes use, and
 /// all for the tests and tools.
 pub(super) const OPS: u8 = if cfg!(any(test, feature = "map-walk", feature = "preview-api")) { !0 } else { MESH_OPS };
 
 const _: () = assert!(LEVEL_VERTICES <= MAX_VERTICES, "the level's mesh is over capacity");
-
-/// The level's structural records, unpacked one at a time.
-pub(super) fn records() -> Reader<'static> {
-    Reader::new(&LOOKS, &STREAM)
-}
+// The records' flags are those of a box.
+const _: () = assert!(FIT == structure::FIT as i32 && structure::BEVEL == 1 << 4);
+const SOLID: i32 = structure::SOLID as i32;
+const REST: i32 = structure::REST as i32;
 
 /// A record of any map, whose meshes are numbered as in `assets/meshes`: MESHES has all of
 /// those after the page's own.
@@ -35,14 +35,27 @@ pub(super) fn numbered(p: &Part) -> Part {
 }
 
 impl Core {
-    /// Expand the level's records again (src/modules/level/structure.rs), without the targets
+    /// A box as `Triangles::cuboid` builds it. SOLID makes it block the player, and REST
+    /// leaves a footprint in the contact map.
+    pub(super) fn cuboid(&mut self, x: f32, y: f32, z: f32, X: f32, Y: f32, Z: f32, side: i32, bottom: i32, top: i32, flags: i32) {
+        if flags & SOLID != 0 {
+            self.collision.solid[self.collision.nsolid] = collision::solid(x, y, z, X, Y, Z);
+            self.collision.nsolid += 1;
+        }
+        if flags & REST != 0 {
+            self.contact.foot(x, y, z, X, Y, Z);
+        }
+        self.mesh.cuboid(x, y, z, X, Y, Z, side, bottom, top, flags);
+    }
+
+    /// Expand the level's records again (src/modules/environment/structure.rs), without the targets
     /// in `gone`, a bit each. `dress` gives each record as it is now, or none if it is
     /// not loaded, and `more` adds what no record has. The host lists objects before
     /// the shells, so depth testing skips hidden fragments.
     /// Returns the WORLD_CHANGES bits for JS: the mesh, and the contact map if
     /// `contact` and its bytes were baked again (ADR-0068).
     pub(super) fn rebuild(&mut self, gone: u64, contact: bool, dress: impl Fn(&Part) -> Option<Part>, more: impl FnOnce(&mut Core)) -> usize {
-        let (feet, nfeet) = (self.collision.feet, self.collision.nfeet);
+        let (feet, nfeet) = (self.contact.feet, self.contact.nfeet);
         self.gone = gone;
         self.clear();
         // What is not loaded has no triangles to hit.
@@ -64,12 +77,12 @@ impl Core {
         self.assign_hosts();
         self.mesh.bound();
         // The contact map is the baked room's. A restart bakes all of it again.
-        if contact && self.collision.bake_contact(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
+        if contact && self.contact.bake(&feet[..nfeet]) { WORLD_REBUILT | CONTACT_CHANGED } else { WORLD_REBUILT }
     }
 
     fn clear(&mut self) {
         self.mesh.nv = 0;
-        self.collision.nfeet = 0;
+        self.contact.nfeet = 0;
         self.collision.nsolid = 0;
         self.collision.nsupport = 0;
         self.collision.moving = [SOLIDS; DOORS];
@@ -80,7 +93,7 @@ impl Core {
     /// then runs over the map's own solids and supports. Lighting and contact
     /// keep the level's.
     #[cfg(feature = "map-walk")]
-    pub(super) fn load_map(&mut self, (parts, runs): (&[Part], &[Run])) {
+    pub(super) fn load_map(&mut self, (parts, runs): (&[Part], &[scatter::Run])) {
         self.clear();
         scatter::expand(parts, runs, |p| structure::expand(&numbered(p), self));
         self.mesh.bound();
@@ -103,7 +116,7 @@ impl Core {
             // Zero stays positive.
             out[i] = [x + at[0] as f32, y + at[1] as f32, z + at[2] as f32];
         }
-        self.face(out, mat);
+        self.mesh.face(out, mat);
     }
 
     /// The baked room's cross-section for the bounce bake: its deck, then the
@@ -112,12 +125,12 @@ impl Core {
         let m = |cm: i16| cm as f32 / 100.;
         let foot = m(p.size[0]) / 2.;
         let [spring, flare] = [m(p.arg[0]), m(p.arg[1])];
-        self.mesh.np = 0;
-        self.line(-foot, 0., foot, 0., 0);
-        self.vault_profile(foot, [foot + flare, spring, m(p.size[2]) - spring], p.mat.map(i32::from));
+        self.mesh.profile.count = 0;
+        self.mesh.line(-foot, 0., foot, 0., 0);
+        self.mesh.vault_profile(foot, [foot + flare, spring, m(p.size[2]) - spring], p.mat.map(i32::from));
         self.lighting.npl = 0;
-        for i in 1..self.mesh.np {
-            let (a, b) = (self.mesh.pr[i - 1], self.mesh.pr[i]);
+        for i in 1..self.mesh.profile.count {
+            let (a, b) = (self.mesh.profile.points[i - 1], self.mesh.profile.points[i]);
             if b.start {
                 continue;
             }
@@ -131,74 +144,67 @@ impl Core {
             self.lighting.npl += 1;
         }
     }
+
+    /// Note in every triangle of the level which hosts it faces: those a little in
+    /// front of its corners, seen from just inside them, and of its sides' middles.
+    pub(super) fn assign_hosts(&mut self) {
+        let hosts = self.lighting.level.hosts();
+        for t in self.mesh.verts[..self.mesh.nv].chunks_exact_mut(3) {
+            let sum = [0, 1, 2].map(|k| t[0][k] + t[1][k] + t[2][k]);
+            let (mut low, mut high) = (lights::MAX_HOSTS, 0);
+            // The far corner's weight, against the sum of all three.
+            for w in [0.94, -0.47] {
+                for v in t.iter() {
+                    let h = host(hosts, [0, 1, 2].map(|k| v[k] * w + sum[k] * (1. - w) / 3. + v[k + 3] * 0.05));
+                    low = low.min(h);
+                    high = high.max(h);
+                }
+            }
+            for v in t {
+                v[8] += (LAYER_SPAN * (low + lights::MAX_HOSTS * high)) as f32;
+            }
+        }
+    }
+
+    /// The lamps that shine in a room which the triangles from vertex `from` to
+    /// `to` face, a bit for each.
+    pub(super) fn shining(&self, (from, to): (usize, usize)) -> u64 {
+        let mut lamps = 0;
+        for v in &self.mesh.verts[from..to] {
+            let [a, b] = faced(v);
+            lamps |= self.lighting.level.buffer.lists[a][0] | self.lighting.level.buffer.lists[b][0];
+        }
+        lamps
+    }
+
+    /// Those triangles moved or go: draw these lamps' shadow maps again.
+    pub(super) fn unshadow(&mut self, triangles: (usize, usize)) {
+        self.lighting.stale |= self.shining(triangles);
+    }
 }
 
 // Records in gameplay centimetres become render boxes in metres through the
-// one conversion in src/modules/level/movement.rs: gameplay (x, y, z) is render (x, z, -y).
+// one conversion, `to_render` in src/core/geometry.rs.
 impl structure::Sink for Core {
     // Host tests expand room graphs with every kind.
     const KINDS: u32 = if cfg!(test) || cfg!(feature = "map-walk") { !0 } else { PART_KINDS };
 
     fn block(&mut self, lo: [i32; 3], hi: [i32; 3], mat: [i8; 3], flags: u8) {
-        let m = |cm: i32| cm as f32 / 100.;
         let [side, bottom, top] = mat.map(i32::from);
-        self.cuboid(m(lo[0]), m(lo[2]), m(-hi[1]), m(hi[0]), m(hi[2]), m(-lo[1]), side, bottom, top, flags as i32);
+        let [x, y, z, X, Y, Z] = render_box(lo, hi);
+        self.cuboid(x, y, z, X, Y, Z, side, bottom, top, flags as i32);
     }
 
     fn quad(&mut self, c: [[i32; 3]; 4], mat: i8) {
-        self.face(c.map(|q| q.map(|cm| cm as f32)), mat);
+        self.mesh.face(c.map(|q| q.map(|cm| cm as f32)), mat);
     }
 
-    // Swept along render z like the corridor's pipes. One along X is swept
-    // with X in z's place and then turned a quarter turn about Y.
     fn pipe(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, mat: i8, cap: i8) {
-        let m = |cm: i32| cm as f32 / 100.;
-        let start = self.mesh.nv;
-        let (x, r) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
-        let (z0, z1) = if across { (m(lo[0]), m(hi[0])) } else { (m(-hi[1]), m(-lo[1])) };
-        self.mesh.np = 0;
-        self.arc(x, m(lo[2] + hi[2]) / 2., r, r, PI / 2., PI * 2.5, structure::PIPE_SIDES, mat as i32, -1.);
-        self.sweep(z0, z1, 0.);
-        if cap >= 0 {
-            // A fan of quads from the profile's first point.
-            for (z, n) in [(z0, -1.), (z1, 1.)] {
-                for i in 0..structure::PIPE_CAP as usize {
-                    let c = [0, 2 * i + 1, 2 * i + 2, 2 * i + 3].map(|k| {
-                        let p = self.mesh.pr[k];
-                        [p.x, p.y, z, 0., 0., n, p.x * 0.5, p.y * 0.5, cap as f32]
-                    });
-                    self.quad(&c);
-                }
-            }
-        }
-        if across {
-            self.mesh.turn(start);
-        }
+        self.mesh.pipe(lo, hi, across, mat, cap);
     }
 
-    // The corridor's shell around its own centre line, moved over the deck and
-    // then turned like a pipe.
     fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]) {
-        let m = |cm: i32| cm as f32 / 100.;
-        let start = self.mesh.nv;
-        let (x, foot) = if across { (m(lo[1] + hi[1]) / 2., m(hi[1] - lo[1]) / 2.) } else { (m(lo[0] + hi[0]) / 2., m(hi[0] - lo[0]) / 2.) };
-        let (z0, z1) = if across { (m(lo[0]), m(hi[0])) } else { (m(-hi[1]), m(-lo[1])) };
-        self.mesh.np = 0;
-        let arch = [foot + m(flare), m(spring), m(hi[2] - lo[2] - spring)];
-        let mat = mat.map(i32::from);
-        if rib > 0 {
-            self.upper(arch, mat[0], -1);
-        } else {
-            self.vault_profile(foot, arch, mat);
-        }
-        self.sweep(z0, z1, m(rib));
-        for v in &mut self.mesh.verts[start..self.mesh.nv] {
-            v[0] += x;
-            v[1] += m(lo[2]);
-        }
-        if across {
-            self.mesh.turn(start);
-        }
+        self.mesh.vault(lo, hi, across, spring, flare, rib, mat);
     }
 
     fn mesh(&mut self, which: usize, _: usize, at: [i32; 3], turn: u8) {
@@ -206,9 +212,8 @@ impl structure::Sink for Core {
     }
 
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
-        let m = |cm: i32| cm as f32 / 100.;
         let c = &mut self.collision;
-        c.support[c.nsupport] = [m(lo[0]), m(lo[1]), m(hi[0]), m(hi[1]), m(z[0]), m(z[1]), axis as f32];
+        c.support[c.nsupport] = collision::support(lo, hi, z, axis);
         c.nsupport += 1;
     }
 
