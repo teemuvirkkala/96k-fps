@@ -4,6 +4,12 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.5.0-alpha
+
+- The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly all white there.
+- The pier's reflection in the waves no longer has thin dark outlines.
+- The page grows by 24 bytes to 58,293.
+
 ## 0.4.0-alpha
 
 - The curtains are cloth that moves. Close to one, hold the mouse button and drag it open or shut, or drag it with a finger ([how](README.md#controls)). The rings slide along the rod, the folds bunch and stretch, and the cloth sways when you let go or brush past it.

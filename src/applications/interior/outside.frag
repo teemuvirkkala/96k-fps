@@ -85,16 +85,19 @@ vec4 ripples(vec2 q) {
 // How much of the pier a ray from the water at p along d meets.
 float met(vec3 p, vec3 d, float soft) {
   if (d.y < .02) return 0.;
-  vec2 to = vec2(d.x * PIER_COS + d.z * PIER_SIN, d.x * PIER_SIN - d.z * PIER_COS), from = along(p.xz), at = from + to * (PIER_DECK - .3 - p.y) / d.y;
-  float edge = .12 + soft * (PIER_DECK - p.y);
-  float half_ = at.y > PIER_LONG ? PIER_HEAD : PIER_HALF, hit = smoothstep(edge, -edge, abs(at.x) - half_) * step(0., at.y) * smoothstep(edge, -edge, at.y - PIER_LONG - 2. * PIER_HEAD);
+  vec2 to = vec2(d.x * PIER_COS + d.z * PIER_SIN, d.x * PIER_SIN - d.z * PIER_COS), from = along(p.xz);
+  // The further a ray goes before it is as high as the deck, the wider it has spread, and the less of it the deck stops.
+  float way = (PIER_DECK - .3 - p.y) / d.y, edge = .12 + soft * way;
+  vec2 at = from + to * way;
+  float half_ = at.y > PIER_LONG ? PIER_HEAD : PIER_HALF, hit = smoothstep(edge, -edge, abs(at.x) - half_) * step(0., at.y) * smoothstep(edge, -edge, at.y - PIER_LONG - 2. * PIER_HEAD) * min(1., half_ / edge);
   // The piles on its way there.
   for (int i = -1; i < 2; i += 2) {
     float t = (float(i) * PIER_PILE - from.x) / (abs(to.x) < 1e-3 ? 1e-3 : to.x), y = from.y + to.y * t, off = abs(fract(y / PIER_BENT + .5) - .5) * PIER_BENT;
     float wide = .2 + soft * t;
     if (t > 0. && p.y + d.y * t < PIER_DECK && y > 3. && y < PIER_LONG + 1.) hit = max(hit, .2 / wide * smoothstep(wide * 1.6, wide * .4, off));
   }
-  return hit;
+  // A ray that is nearly level meets the next wave first.
+  return hit * smoothstep(.02, .25, d.y);
 }
 // The height of rock or ground at a place.
 float surface(vec2 p) {
@@ -139,11 +142,15 @@ vec3 sea(vec3 v, float far) {
   float behind = pow(max(dot(normalize(vec3(SUN.x, 0, SUN.z)), normalize(vec3(-v.x, 0, -v.z))), 0.), 3.);
   body += vec3(.012, .1, .085) * lit * (.25 + .75 * behind) * smoothstep(.25, 2.3, rise + 1.2 * r.z) * (.35 + .65 * smoothstep(.0, .3, length(slope)));
   vec3 c = mix(body, seen, mirror);
-  // The sun on all the little slopes that a pixel holds.
+  // The sun on all the little slopes that a pixel holds: how many of them throw it into the eye here, of the most
+  // that ever do. It falls off faster than the slopes themselves, so that single waves break the path up.
   vec3 h = normalize(SUN + v);
   vec2 off = -h.xz / h.y - slope;
-  float share = exp(-.5 * dot(off, off) / rough) / (2. * PI * rough), f = .02 + .98 * pow(1. - max(dot(h, v), 0.), 5.);
-  c += SUNLIGHT * lit * min(share * f / (4. * max(v.y, .04) * h.y * h.y * h.y * h.y), 7.);
+  float falls = exp(-1.4 * dot(off, off) / rough), f = .02 + .98 * pow(1. - max(dot(h, v), 0.), 5.);
+  // Seen this flat, waves hide each other (after Smith), or the sea would only get brighter towards the horizon.
+  float most = f / (8. * PI * rough * max(v.y, .5 * v.y + .4 * sigma) * h.y * h.y * h.y * h.y);
+  // A soft shoulder: with a hard limit all of the path would be equally white.
+  c += SUNLIGHT * lit * falls * 2.6 * most / (most + 8.);
 
   // Foam: where a crest folds over, in streaks behind it, and against rocks and piles.
   vec2 at = U + .6 * r.xy;

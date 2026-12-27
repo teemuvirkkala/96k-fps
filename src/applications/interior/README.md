@@ -82,7 +82,8 @@ wave is higher than that from trough to crest, and the largest four fall in and 
 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs` measures them.
 Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
 mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
-away. Foam lies where crests are steep, behind them, and around rocks and piles.
+away. Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
+its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white. Foam lies where crests are steep, behind them, and around rocks and piles.
 
 ### The shore
 
