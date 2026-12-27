@@ -87,11 +87,14 @@ A mistake names both places: `tall-wall-plates.json: rows[0] → …/fragments/p
 [tools/operators.mjs](../../tools/operators.mjs) describes every operator with its fields and
 limits. The preview tool `list_operators` prints the same list. The page keeps only the operators
 that some material uses, so an unused one costs nothing and a row that needs it brings it back.
+The core page also leaves out the materials that its room does not show
+([how](../../docs/size.md#what-each-page-keeps)).
 
 ## Files
 
 [catalog.json](catalog.json) lists the materials by texture layer. The engine still knows the layers
-by number, so a new material can only replace a listed one. [Layer 6](station.json) holds the station finishes.
+by number, so a new material can only replace a listed one. The build checks a file that is not listed, and
+leaves it out. [Layer 6](station.json) holds the station finishes.
 The mesh still uses number 6 for moving lift doors, which sample steel.
 
 The station texture uses four equal regions in recipe coordinates. The first

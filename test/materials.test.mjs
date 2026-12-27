@@ -124,6 +124,24 @@ test('mistakes name the row and the field', () => {
   });
 });
 
+test('a file that no layer has is checked and left out', t => {
+  const cwd = copy(t), run = () => spawnSync(process.execPath, ['tools/compile-materials.mjs', cwd], {cwd, encoding: 'utf8'});
+  const add = (path, change) => writeFileSync(join(cwd, `assets/materials/${path}.json`), JSON.stringify({version: 1, id: path.split('/').at(-1), ...change}));
+  add('brass', {rows: [dots('a'), normal('a')]});
+  assert.equal(run().status, 0);
+  assert.deepEqual(readFileSync(join(cwd, 'materials.bin')), compileMaterials());
+  assert.deepEqual(readFileSync(join(cwd, 'materials.txt'), 'utf8').trim().split('\n').map(Number), readCatalog().map((_, layer) => shippedMaterial(layer).bytes.length));
+  add('brass', {rows: [dots('a'), normal('b')]});
+  assert.match(run().stderr, /^assets\/materials\/brass\.json: rows\[1\] normal: in is "b", which no row makes/);
+  add('brass', {rows: [dots('a'), normal('a')]});
+  add('fragments/studs', {parameters: {count: 'length'}, exports: [], rows: [dots('a')]});
+  assert.match(run().stderr, /^assets\/materials\/fragments\/studs\.json: parameters\.count is "length"/);
+  // No fragments at all, and no folder of them.
+  rmSync(join(cwd, 'assets/materials/fragments'), {recursive: true});
+  for (const id of ['tall-wall-plates', 'full-wall-plate']) add(id, {rows: [dots('a'), normal('a')]});
+  assert.equal(run().status, 0);
+});
+
 test('mistakes in a file name it, and stop the build', t => {
   const cwd = copy(t), panel = join(cwd, 'assets/materials/light-panel.json'), source = readFileSync(panel, 'utf8');
   const run = () => spawnSync(process.execPath, ['tools/compile-materials.mjs', cwd], {cwd, encoding: 'utf8'});

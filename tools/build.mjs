@@ -211,6 +211,8 @@ function gameConstants() {
     PART_ROWS: String(constant('ENEMY_PARTS')),
   }};
 }
+// What the level keeps and why, for tools/live-assets.mjs.
+if (modules.includes('level') && !diagnostics) writeFileSync(at(work + 'live.json'), readFileSync(out_dir + '/live.json'));
 const taken = [...modules.includes('level') ? [levelConstants()] : [], ...game ? [gameConstants()] : []];
 const [shaderConstants, defines] = ['shaderConstants', 'defines'].map((kind) => Object.assign({}, ...taken.map((from) => from[kind])));
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
