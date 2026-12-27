@@ -79,6 +79,7 @@ fn level(out: &std::path::Path) {
         "lamps",
         "modules/collision/limits",
         "validate",
+        "live",
     ] {
         println!("cargo:rerun-if-changed=src/{file}.rs");
     }
@@ -256,7 +257,22 @@ fn level(out: &std::path::Path) {
     let level = level.unwrap_or_else(|| {
         refuse(vec![rooms::graph::Diagnostic { path: format!("{home}/catalog.json: maps"), message: format!("lists no `{chosen}` map") }])
     });
-    let rooms::Generated { level: mut constants, source, lights, end, enemies } = rooms::generate(&level);
+    let rooms::Generated { level: mut constants, source, lights, end, enemies, mut live, meshes, kinds } = rooms::generate(&level);
+    // Leave out the materials that the page cannot draw (#392). The core page's code names no
+    // layer but those that its level names. The game's does (pickups, the airlock's lamps), and
+    // tools can load other maps and materials, so there a layer without a record stays.
+    let tool = std::env::vars_os().any(|(name, _)| name.to_string_lossy().starts_with("CARGO_FEATURE_")) || !std::env::var("TARGET").unwrap().starts_with("wasm32");
+    if !core || tool {
+        live.keep_all("not certain: code can name it while the page runs");
+    }
+    let sizes: Vec<usize> = std::fs::read_to_string(out.join("materials.txt")).unwrap().lines().map(|n| n.parse().unwrap()).collect();
+    let programs = std::fs::read(out.join("materials.bin")).unwrap();
+    std::fs::write(out.join("materials.bin"), live.programs(&programs, &sizes)).unwrap();
+    let maps: Vec<_> = catalog.maps.iter().map(|m| &m.map.id[..]).collect();
+    let on_map = |s: &rooms::maps::Species| level.objects.iter().any(|o| o.enemy.is_some_and(|e| e == s.recipe) && o.gait == s.gait && o.look == s.look);
+    let species: Vec<_> = catalog.enemies.iter().map(|s| (&s.id[..], on_map(s))).collect();
+    let sculpted: Vec<_> = catalog.meshes.iter().map(|m| (&m.id[..], meshes.0.contains(&m.stream))).collect();
+    std::fs::write(out.join("live.json"), live.report(&level, &maps, &species, &sculpted, kinds, meshes.1)).unwrap();
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");
     std::fs::write(&stream, lights).unwrap();

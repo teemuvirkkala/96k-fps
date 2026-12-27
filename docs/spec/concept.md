@@ -575,7 +575,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
    of every part in CI. *Done for the game's page: see
    [ADR-0117](../adr/0117-ship-the-packer.md). Material operators and
-   structural record kinds that nothing uses are compiled out.*
+   structural record kinds that nothing uses are compiled out, and
+   [so are materials](../size.md#what-each-page-keeps) that a page cannot draw.*
 6. **Game.** Choose the genre only after steps 2–5 show the real budget.
 
 ### Lighting

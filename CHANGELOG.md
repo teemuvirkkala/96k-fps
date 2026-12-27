@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.71.3-alpha
+
+- A page without code of the game leaves out the materials that its level cannot draw (#392). The core page drops the pipe, the cargo container and the station finishes, and shrinks by 473 bytes to 32,096. Its room looks as before.
+- The game draws all ten materials, so its page does not change. Its unused operators, meshes, enemies and maps were already left out.
+- `npm run live-assets` lists what each page keeps of the recipes and why ([how](docs/size.md#what-each-page-keeps)).
+- The build refuses a mistake in a material that no layer names, too.
+
 ## 0.71.2-alpha
 
 - The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.

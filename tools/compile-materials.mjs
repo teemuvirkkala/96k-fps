@@ -1,12 +1,15 @@
 // Compiles assets/materials into the programs that src/modules/materials/materials.rs runs:
 //
-//   node tools/compile-materials.mjs <folder>    writes materials.bin there
+//   node tools/compile-materials.mjs <folder>    writes materials.bin and materials.txt there
+//
+// materials.txt has the bytes of each program, a line per layer. With it build.rs leaves
+// out those that a page cannot draw. Files that no layer names are checked too.
 //
 // Rows keep their order. Each value gets the lowest free register, which is free
 // again after the last row that uses the value. See docs/adr/0088-material-rows.md.
 // A row with `use` stands for the rows of a fragment, which are put in its place first,
 // so what follows sees one flat list. See assets/materials/README.md.
-import {readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {ID, LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern, range} from './operators.mjs';
@@ -275,9 +278,25 @@ export function compileMaterials(base = root) {
   return Buffer.concat(readCatalog(base).map(id => compileMaterial(id, base).bytes));
 }
 
+// Refuses a mistake in a file that no layer has, which would show only once one does.
+function checkOthers(base = root) {
+  const ids = folder => {
+    const path = join(base, FOLDER, folder);
+    // There may be no fragments, and so no folder of them.
+    return existsSync(path) ? readdirSync(path).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)).sort() : [];
+  };
+  const listed = ['catalog', ...readCatalog(base)];
+  for (const id of ids('')) if (!listed.includes(id)) compileMaterial(id, base);
+  // What a fragment makes depends on its arguments, so this checks its fields only.
+  for (const id of ids(FRAGMENTS)) readFragment(id, base);
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    writeFileSync(join(process.argv[2], 'materials.bin'), compileMaterials());
+    const programs = readCatalog().map(id => compileMaterial(id).bytes);
+    checkOthers();
+    writeFileSync(join(process.argv[2], 'materials.bin'), Buffer.concat(programs));
+    writeFileSync(join(process.argv[2], 'materials.txt'), programs.map(({length}) => length + '\n').join(''));
   } catch (error) {
     console.error(error.message);
     process.exit(1);
