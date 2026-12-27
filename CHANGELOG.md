@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.70.1-alpha
+
+- A part of an enemy can keep less of the rooms' scuffs and stains: `detail` names the detail map and a strength in percent ([how](assets/enemies/README.md#surface-detail), #396). It adds no texture and no texture read.
+- No enemy uses it yet, so the game looks as before and its page does not grow.
+
 ## 0.70.0-alpha
 
 - The game is packed with its own context-mixing packer in place of deflate ([ADR-0117](docs/adr/0117-ship-the-packer.md)), which was due from 90% of the budget. The page shrinks by 16,269 bytes to 81,264. The script and the Wasm inside do not change, so the game plays and looks as before. The other pages stay on deflate.

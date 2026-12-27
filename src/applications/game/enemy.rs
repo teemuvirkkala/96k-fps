@@ -459,7 +459,7 @@ pub(super) struct Enemies {
     pub(super) units: [Crawler; ENEMY_COUNT],
     /// The models of every kind (PTR_PART_MESH): MODELS and then the walkers'.
     pub(super) mesh: [[f32; VERTEX_STRIDE]; PART_VERTICES],
-    /// Rows of transform, first vertex, vertices, glow and heat (PTR_PARTS): the
+    /// Rows of transform, first vertex, vertices, glow with PART_DETAIL and heat (PTR_PARTS): the
     /// parts of each enemy in turn. After them view() puts the room of each part,
     /// by its number among the lists of lamps.
     pub(super) parts: [[f32; 16]; ENEMY_PARTS + ENEMY_PARTS.div_ceil(16)],
@@ -515,6 +515,9 @@ impl Enemies {
             let end = row + 1 + 2 * gait.count;
             w.draw(&self.units[CRAWLERS + i], gait, part, first, &mut self.parts[row..end]);
             row = end;
+        }
+        for (row, &lack) in self.parts.iter_mut().zip(&PART_DETAIL) {
+            row[14] += lack as f32;
         }
     }
 }

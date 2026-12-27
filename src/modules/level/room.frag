@@ -25,6 +25,8 @@ uniform vec4 T; // first impacts in slab coordinates
 uniform vec2 W; // lift and fixed door damage
 uniform float X;           // 1: write linear colour for bloom (post.frag)
 out vec4 o;
+// Code from tools/detail.mjs, or nothing if every moving part keeps all of its detail.
+PART_DETAIL_INPUT
 #include ../lighting/light.glsl
 
 // Metal finish for the dark steel and the pipes, worked out per pixel so that
@@ -193,6 +195,7 @@ void main() {
   mediump vec2 mid = texture(D, (U * scale).yx * (repeats * .5) + vec2(.37, .13)).yx - .5;
   micro.xy += mid * scale * (M == 0. ? .35 : .65);
   if (M == 4. || M >= 7.) micro = vec3(0);
+  PART_DETAIL
   a.rgb *= 1. + micro.z * .85;
   a.a = clamp(a.a + micro.z * .45, 0., 1.);
   // Layers 2 and 3. room.vert picks their surfaces: keep the two in step.

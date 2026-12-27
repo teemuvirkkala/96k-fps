@@ -151,6 +151,8 @@ In pictures of enemies:
   game's code, so the picture cannot drift from the game.
 - If only a map refuses the enemy, the picture still comes, with the map's error.
 - `warning` shows the first pulse, when the lamp is brightest.
+- The colours are flat, so a part's [`detail`](../assets/enemies/README.md#surface-detail) is checked but does
+  not show. `view_level` shows it once it is saved.
 
 In pictures of plants:
 

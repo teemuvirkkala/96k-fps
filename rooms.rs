@@ -374,7 +374,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     }
     let looks: Vec<_> = models
         .iter()
-        .map(|Look { shapes, meshes: own, parts, poses }| {
+        .map(|Look { shapes, meshes: own, parts, poses, .. }| {
             let mut shapes = shapes.clone();
             for row in shapes.iter_mut().filter(|row| row[0] % entity::TWIN == entity::MESH) {
                 row[1] = i8::try_from(number(&mut meshes, &own[row[1] as usize])).expect("mesh capacity");
@@ -477,6 +477,13 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         b.lift_half,
         b.sides,
     );
+    // The light of a part is at most 1, so room.vert finds twice the percent of the detail map
+    // that it lacks above that.
+    let mut lacks: Vec<_> = enemies[..enemies.len() - walkers.len()].iter().flat_map(|e| models[e.model].parts.iter().zip(&models[e.model].detail)).map(|(_, &kept)| 2 * (maps::DETAIL_STRENGTH.1 as u8 - kept)).collect();
+    if lacks.iter().all(|&n| n == 0) {
+        lacks.clear();
+    }
+    let details = &maps::DETAIL_SOURCES[..!lacks.is_empty() as usize];
     let source = format!(
         "/// Every entity as a new game starts it (src/entity.rs).
         pub(super) const ENTITIES: [Spawn; {}] = {entities:?};
@@ -491,6 +498,11 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const WALKER_VERTEX: usize = {tracked};
         /// Drawn parts of all enemies.
         pub(super) const ENEMY_PARTS: usize = {};
+        /// What to add to the light of the first parts, and the detail maps they name
+        /// (tools/detail.mjs). None if every part keeps all of its detail.
+        pub(super) const PART_DETAIL: [u8; {}] = {lacks:?};
+        #[allow(dead_code)]
+        pub(super) const DETAIL_MAPS: [&str; {}] = {details:?};
         /// The entity of lamp 0; the cargo comes before it.
         pub(super) const LIGHT: usize = {lamp};
         /// Whether an island lies outside (src/applications/game/island.rs), its seed, the
@@ -509,6 +521,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         routes.join(", "),
         kinds.len(),
         enemies[..enemies.len() - walkers.len()].iter().map(|e| models[e.model].parts.len()).sum::<usize>() + limbs,
+        lacks.len(),
+        details.len(),
         map.island.is_some(),
         map.island.unwrap_or(0),
         lock[1],

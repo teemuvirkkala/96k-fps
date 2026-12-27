@@ -230,6 +230,22 @@ fn enemies_that_look_alike_share_a_model() {
 }
 
 #[test]
+fn parts_say_what_they_lack_of_the_detail_map() {
+    let shipped = map("level");
+    let plain = generate(&shipped).source;
+    assert!(plain.contains("PART_DETAIL: [u8; 0] = [];") && plain.contains("DETAIL_MAPS: [&str; 0] = [];"));
+    let mut map = shipped.clone();
+    let first = map.objects.iter().position(|o| o.look.is_some()).unwrap();
+    let mut other = map.objects[first].clone();
+    other.look.as_mut().unwrap().detail = vec![100, 0, 35, 100];
+    map.objects.push(other);
+    let made = generate(&map).source;
+    // Twice the percent, for the rows of both in the order in which they are drawn.
+    assert!(made.contains("PART_DETAIL: [u8; 8] = [0, 0, 0, 0, 0, 200, 130, 0];"));
+    assert!(made.contains("DETAIL_MAPS: [&str; 1] = [\"room-detail\"];"));
+}
+
+#[test]
 fn copies_become_runs_only_where_they_save_the_page_bytes() {
     // No theme of the page's level scatters, so it keeps the plain loop.
     let mut m = map("level");

@@ -536,6 +536,21 @@ fn enemies_state_a_sound_body() {
     let many: String = (0..5).map(|i| format!("{{\"id\":\"p{i}\",\"moves\":\"fixed\"}},")).collect();
     recipe("\"parts\":[", &format!("\"parts\":[{many}"), "parts: 9 parts: it needs 1 to 8");
     recipe("\"parts\"", "\"limbs\"", "parts: missing field");
+    // How much of the rooms' detail map each keeps: all of it by default.
+    assert_eq!(look.detail, [100; 4]);
+    let detail = |fields: &str| lamp.replace("}", &format!(",\"detail\":{{{fields}}}}}"));
+    for strength in [0, 35, 100] {
+        let c = loaded(&[("../enemies/crawler.json", lamp, &detail(&format!("\"source\":\"room-detail\",\"strength\":{strength}")))]).unwrap();
+        let kept = c.enemies.iter().find(|s| s.id == "crawler").unwrap().look.as_ref().unwrap();
+        assert_eq!(kept.detail, [100, strength, 100, 100]);
+        assert_eq!((&kept.parts, &kept.shapes), (&look.parts, &look.shapes), "nothing else changes");
+    }
+    recipe(lamp, &detail("\"source\":\"rust\",\"strength\":35"), "parts[1].detail.source: unknown detail map `rust`: room-detail");
+    recipe(lamp, &detail("\"strength\":35"), "parts[1].detail.source: missing field");
+    recipe(lamp, &detail("\"source\":\"room-detail\""), "parts[1].detail.strength: missing field");
+    recipe(lamp, &detail("\"source\":\"room-detail\",\"strength\":101"), "parts[1].detail.strength: 101 is outside 0..=100");
+    recipe(lamp, &detail("\"source\":\"room-detail\",\"strength\":-1"), "parts[1].detail.strength: -1 is outside 0..=100");
+    recipe(lamp, &detail("\"source\":\"room-detail\",\"strength\":35,\"scale\":2"), "parts[1].detail.scale: unknown field");
     // Its shapes.
     recipe("\"top\":[25,38,-68,66,15]", "\"top\":[25,38,-68,66,-15]", "shapes[0].top: the top must be above the bottom");
     recipe("\"top\":[25,38,-68,66,15]", "\"top\":[38,25,-68,66,15]", "shapes[0].top: x1 and y1 must be more than x0 and y0");

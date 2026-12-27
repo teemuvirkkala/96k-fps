@@ -30,6 +30,7 @@ import {build, buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
 import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET} from './budget.mjs';
 import {deflatePage} from './deflate-page.mjs';
+import {detailConstants} from './detail.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
 import {withNeeds} from './modules.mjs';
@@ -161,6 +162,7 @@ function levelConstants() {
   const [, bakedFar] = constant('BAKED_ROOM'), probeAt = constant('PROBE_AT'), probeStep = constant('PROBE_STEP');
   const [dark, liftAt, liftHalf] = ['DARK_SIDES', 'LIFT_AT', 'LIFT_HALF'].map(constant);
   const shaderConstants = {
+    ...detailConstants([], modules),
     // The uniform buffer of src/modules/lighting/light_pack.rs. LAMP_WORDS hold a bit for each lamp.
     LAMP_COUNT: String(lamps), LAMP_ROWS: String(lampRows), CLIP_BOXES: String(boxes), HOST_COUNT: String(hosts),
     LAMP_WORDS: String(Math.ceil(lamps / 32)),
@@ -194,6 +196,7 @@ function gameConstants() {
   const constant = constantsIn(readFileSync(out_dir + '/rooms.rs', 'utf8')), island = constant('ISLAND'), exit = constant('EXIT');
   return {shaderConstants: {
     ...gun,
+    ...detailConstants(constant('DETAIL_MAPS'), modules),
     PICTURES: String(pictures),
     OUTLINE_ROWS: String(pictures * 4 * 6),
     // Where the exit's sill is, in render space, or past the end of a level without one.

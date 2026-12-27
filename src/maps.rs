@@ -593,6 +593,8 @@ pub struct Look {
     /// The streams that its MESH rows name, each once.
     pub meshes: Vec<Vec<i8>>,
     pub parts: Vec<Joint>,
+    /// How much of the detail map each part keeps, in percent.
+    pub detail: Vec<u8>,
     pub poses: [Pose; STATES.len()],
 }
 
@@ -636,6 +638,10 @@ const REACH: i32 = 127;
 /// The sides of an enemy's body and sensor.
 const ENEMY_SIZE: (i32, i32) = (1, 300);
 const SHAPE_COPIES: (i32, i32) = (2, 12);
+/// The detail maps a part may name. tools/detail.mjs says what the page has for each.
+pub const DETAIL_SOURCES: [&str; 1] = ["room-detail"];
+/// How much of it a part keeps, in percent. One that says nothing keeps all.
+pub const DETAIL_STRENGTH: (i32, i32) = (0, 100);
 const LEG: Numbers<3> = [
     ("upper", (5, 150), "Length of the upper limb in cm"),
     ("lower", (5, 150), "Length of the lower limb in cm. It ends 5 cm above the ground"),
@@ -835,7 +841,7 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
     if !(1..=MAX_PARTS).contains(&part_rows.len()) && e.0.len() == before {
         e.at(file, "parts", format!("{} parts: it needs 1 to {MAX_PARTS}", part_rows.len()));
     }
-    let (mut ids, mut parts) = (vec![], vec![]);
+    let (mut ids, mut parts, mut detail) = (vec![], vec![], vec![]);
     for (i, v) in part_rows.iter().enumerate() {
         let Some(mut p) = Obj::new(file, format!("parts[{i}]"), v, e) else { continue };
         let id = p.id("id", e);
@@ -846,6 +852,13 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
         if at.is_some_and(|at| at.iter().any(|n| n.abs() > REACH)) {
             e.at(file, &p.field("at"), format!("outside -{REACH}..={REACH} cm"));
         }
+        let inner = p.field("detail");
+        let strength = p.get("detail").and_then(|v| Obj::new(file, inner, v, e)).and_then(|mut d| {
+            one_of(&mut d, "source", "detail map", DETAIL_SOURCES.into_iter(), e);
+            let strength = d.int("strength", DETAIL_STRENGTH, e);
+            d.finish(e);
+            strength
+        });
         let path = p.field("id");
         p.finish(e);
         if id.as_ref().is_some_and(|id| ids.contains(id)) {
@@ -853,6 +866,7 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
         }
         // A broken one keeps its place, so that later ones are checked against it.
         ids.push(id.unwrap_or_default());
+        detail.push(strength.unwrap_or(DETAIL_STRENGTH.1) as u8);
         parts.push(Joint { at: at.unwrap_or_default().map(|n| n as i8), on: on.unwrap_or(0) as u8, moves: moves.unwrap_or(0) as u8, vertices: 0 });
     }
     let (mut found, mut used) = (vec![], vec![]);
@@ -885,7 +899,7 @@ fn look(o: &mut Obj, meshes: &[Sculpture], e: &mut Errors) -> Option<Look> {
         }
         p.finish(e);
     }
-    (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), meshes: used, parts, poses })
+    (e.0.len() == before).then(|| Look { shapes: found.into_iter().map(|s| s.1).collect(), meshes: used, parts, detail, poses })
 }
 
 impl Species {

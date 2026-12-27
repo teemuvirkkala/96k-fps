@@ -271,7 +271,9 @@ simulates each as a rigid body on its room's floor, pushed by its tracks, walls 
 ([ADR-0090](../adr/0090-simulated-enemies.md)). The page draws them as general **moving parts**: one
 row in Wasm memory for each, with its transform, vertices, glow, heat and room. Rust says how many rows
 to draw, none once the airlock has taken the level away. The renderer does not know what they are,
-so another moving thing needs no JavaScript. A recipe
+so another moving thing needs no JavaScript. A part
+can keep less of the rooms' detail map: the strength travels with its glow, and `room.frag` scales the reads that
+it makes anyway ([how](../../assets/enemies/README.md#surface-detail)). A recipe
 also holds the enemy's shapes, parts, poses and driving, so another machine with the same behaviour
 needs no code ([ADR-0097](../adr/0097-enemy-shapes-as-rows.md)). The cable crawler is the first. A shape can
 also be a mesh of `assets/meshes`, sculpted by selecting, insetting and extruding faces. Maps can place
