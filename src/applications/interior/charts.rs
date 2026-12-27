@@ -1,12 +1,14 @@
 //! Every lit surface as a chart: a grid of points of light, with a place of its own in one
 //! atlas that the shader reads. The same charts make the triangles.
+use super::drape::Drape;
 use super::layout::*;
 use super::geometry::{to_render, Triangles, Vertex};
 use super::math::*;
 use super::scene::*;
 
 // Charts by number: the room's six faces, those of the window's opening, the curtains'
-// front and back, and the dome's outside and inside. Then six for each block.
+// front and back, and the dome's outside and inside. Then six for each block, and last the
+// curtains' plane as the sun would light it without them, which nobody sees.
 pub(super) const GROUND: usize = 0;
 pub(super) const ROOF: usize = 1;
 pub(super) const LEFT: usize = 2;
@@ -17,7 +19,11 @@ pub(super) const REVEAL: usize = 6;
 pub(super) const CLOTH: usize = 10;
 pub(super) const DOMES: usize = 14;
 pub(super) const BOXES: usize = 16;
-pub(super) const CHARTS: usize = BOXES + 6 * BLOCKS.len();
+pub(super) const VEIL: usize = BOXES + 6 * BLOCKS.len();
+pub(super) const CHARTS: usize = VEIL + 1;
+
+/// Points of light along a curtain and up it.
+pub(super) const CLOTH_SIZE: [usize; 2] = [104, 72];
 
 /// The most points of light, and the atlas they go to.
 pub(super) const POINTS: usize = 200_000;
@@ -75,7 +81,7 @@ impl Chart {
 
     /// Where it is in the atlas, from 0 to 1. The first point of light is on the chart's edge, so
     /// a filtered read never reaches another chart.
-    fn place(&self, [u, v]: [f32; 2], rows: usize) -> [f32; 2] {
+    pub(super) fn place(&self, [u, v]: [f32; 2], rows: usize) -> [f32; 2] {
         let at = |i: usize, u: f32| self.at[i] as f32 + 0.5 + u * (self.size[i] - 1) as f32;
         [at(0, u) / SIDE as f32, at(1, v) / rows as f32]
     }
@@ -88,9 +94,9 @@ pub(super) struct Atlas {
 }
 
 /// Chart `c` at (u, v): the point and the way it looks there.
-pub(super) fn surface(c: usize, chart: &Chart, [u, v]: [f32; 2]) -> (Vec3, Vec3) {
+pub(super) fn surface(c: usize, chart: &Chart, drape: &Drape, [u, v]: [f32; 2]) -> (Vec3, Vec3) {
     if (CLOTH..DOMES).contains(&c) {
-        let (p, n) = curtain((c - CLOTH) / 2, u, v);
+        let (p, n) = drape.cloth((c - CLOTH) / 2, u, v);
         return (p, if c % 2 == 0 { n } else { n.map(|x| -x) });
     }
     if (DOMES..BOXES).contains(&c) {
@@ -133,7 +139,8 @@ impl Atlas {
         chart.normal[a] = if (s == 1) != within { 1. } else { -1. };
     }
 
-    /// Lay out every chart, then give each its place: rows of charts, the tallest first.
+    /// Lay out every chart, then give each its place: the tallest first, each as low
+    /// in the atlas as it can go.
     pub(super) fn build(&mut self) {
         self.points = 0;
         let [lo, hi] = ROOM;
@@ -151,8 +158,7 @@ impl Atlas {
             self.face(REVEAL + i, WINDOW[0], WINDOW[1], a, s, true, MAT_WALL, 0.02);
         }
         for c in CLOTH..DOMES {
-            let [x0, x1] = DRAWN[(c - CLOTH) / 2];
-            self.add(c, MAT_CURTAIN, [((x1 - x0) * 100.) as usize, 96]);
+            self.add(c, MAT_CURTAIN, CLOTH_SIZE);
         }
         self.add(DOMES, MAT_BRASS, [32, 10]);
         self.add(DOMES + 1, MAT_ENAMEL, [32, 12]);
@@ -161,8 +167,10 @@ impl Atlas {
                 self.face(BOXES + 6 * b + f, block.lo, block.hi, f / 2, f % 2, false, block.mat as usize, block.grain);
             }
         }
-        let (mut x, mut y, mut tall) = (0, 0, 0);
+        let [[x0, _], [_, x1]] = DRAWN;
+        self.face(VEIL, [x0, HANG, HEM], [x1, HANG, HEAD], 1, 1, false, MAT_CURTAIN, 0.026);
         let mut placed = [false; CHARTS];
+        let mut taken = [0; SIDE]; // rows, in each column
         for _ in 0..CHARTS {
             let mut next = CHARTS;
             for c in 0..CHARTS {
@@ -172,41 +180,41 @@ impl Atlas {
             }
             placed[next] = true;
             let chart = &mut self.charts[next];
-            if x + chart.size[0] > SIDE {
-                (x, y, tall) = (0, y + tall, 0);
+            let [w, h] = chart.size;
+            chart.at = [0, usize::MAX];
+            // Beside what is there already.
+            for x in (0..SIDE - w + 1).filter(|&x| x == 0 || taken[x] != taken[x - 1]) {
+                let y = taken[x..x + w].iter().fold(0, |y, &t| t.max(y));
+                if y < chart.at[1] {
+                    chart.at = [x, y];
+                }
             }
-            chart.at = [x, y];
-            x += chart.size[0];
-            tall = tall.max(chart.size[1]);
+            let [x, y] = chart.at;
+            taken[x..x + w].fill(y + h);
         }
-        self.rows = y + tall;
+        self.rows = taken.iter().fold(0, |y, &t| t.max(y));
     }
 
-    /// The triangles of everything there is to see.
-    pub(super) fn draw(&self, out: &mut impl Triangles) {
-        for (c, chart) in self.charts.iter().enumerate() {
+    /// The triangles of everything there is to see. The curtains' are flat, from 0 to 1 along
+    /// and up, and their rings are in one place: interior.vert puts both where the drape has them.
+    pub(super) fn draw(&self, drape: &Drape, out: &mut impl Triangles) {
+        for (c, chart) in self.charts[..VEIL].iter().enumerate().filter(|(c, _)| !(CLOTH..DOMES).contains(c)) {
             if c == FAR_WALL {
                 // Around the window's opening.
                 let (u, v) = ([0., 0.25, 0.75, 1.], [0., 0.5 / 2.6, 2.3 / 2.6, 1.]);
                 for (i, j) in (0..9).map(|i| (i % 3, i / 3)).filter(|&at| at != (1, 1)) {
                     // Across this face goes Z, and up goes X.
-                    self.patch(c, [v[i], v[i + 1]], [u[j], u[j + 1]], out);
-                }
-            } else if (CLOTH..DOMES).contains(&c) {
-                let wide = 112;
-                for i in 0..wide * 10 {
-                    let at = |k: usize, n: usize| [k as f32 / n as f32, (k + 1) as f32 / n as f32];
-                    self.patch(c, at(i % wide, wide), at(i / wide, 10), out);
+                    self.patch(c, drape, [v[i], v[i + 1]], [u[j], u[j + 1]], out);
                 }
             } else if (DOMES..BOXES).contains(&c) {
                 for i in 0..48 * 12 {
                     let at = |k: usize, n: f32| [k as f32 / n, (k + 1) as f32 / n];
-                    self.patch(c, at(i % 48, 48.), at(i / 48, 12.), out);
+                    self.patch(c, drape, at(i % 48, 48.), at(i / 48, 12.), out);
                 }
             } else if c >= BOXES {
                 self.rounded(chart, &BLOCKS[(c - BOXES) / 6], (c - BOXES) % 6, out);
             } else {
-                self.patch(c, [0., 1.], [0., 1.], out);
+                self.patch(c, drape, [0., 1.], [0., 1.], out);
             }
         }
         // The lamp's bulb, neck and cable, and what it hangs from.
@@ -228,23 +236,32 @@ impl Atlas {
         for x in [-1.36, 1.36] {
             turned(&[([x, y, ROD], 0.006), ([x, 2.488, ROD], 0.006), ([x, 2.488, ROD], 0.024), ([x, 2.5, ROD], 0.026)], 1, 16, MAT_BRASS, out);
         }
-        for (which, [x0, x1]) in DRAWN.into_iter().enumerate() {
-            for i in 0..FOLDS[which] as usize + 1 {
-                let x = x0 + 0.02 + (x1 - x0 - 0.04) * i as f32 / FOLDS[which];
-                ring([x, y, ROD - 0.007], out);
-            }
+        for i in 0..2 * (FOLDS + 1) {
+            ring([0., y, ROD - 0.007], [(i / 2) as f32, (i % 2) as f32], out);
         }
         // The view through the glass.
         let [lo, hi] = WINDOW;
         let corner = |x: f32, z: f32| vertex([x, PANE, z], [0., -1., 0.], [0.; 2], MAT_OUTSIDE);
         out.quad(&[corner(lo[0], lo[2]), corner(hi[0], lo[2]), corner(hi[0], hi[2]), corner(lo[0], hi[2])]);
+        // The curtains last, as page.js draws them on their own: one sheet each, seen from both
+        // sides. Its corners say where in the front's chart they are.
+        for which in 0..2 {
+            let (wide, high) = (DRAPE_WIDE - 1, DRAPE_HIGH - 1);
+            for (i, j) in (0..wide * high).map(|i| (i % wide, i / wide)) {
+                out.quad(&[[0, 0], [1, 0], [1, 1], [0, 1]].map(|[a, b]| {
+                    let at = [(i + a) as f32 / wide as f32, (j + b) as f32 / high as f32];
+                    let place = self.charts[CLOTH + 2 * which].place(at, self.rows);
+                    vertex([at[0], -(which as f32), at[1]], [0., -1., 0.], place, MAT_CURTAIN)
+                }));
+            }
+        }
     }
 
     /// The part of a chart between two values of u and of v.
-    fn patch(&self, c: usize, u: [f32; 2], v: [f32; 2], out: &mut impl Triangles) {
+    fn patch(&self, c: usize, drape: &Drape, u: [f32; 2], v: [f32; 2], out: &mut impl Triangles) {
         let chart = &self.charts[c];
         out.quad(&[[u[0], v[0]], [u[1], v[0]], [u[1], v[1]], [u[0], v[1]]].map(|at| {
-            let (p, n) = surface(c, chart, at);
+            let (p, n) = surface(c, chart, drape, at);
             vertex(p, n, chart.place(at, self.rows), chart.mat)
         }));
     }
@@ -321,15 +338,15 @@ fn ball(at: Vec3, r: f32, mat: usize, out: &mut impl Triangles) {
     }
 }
 
-/// A ring around the rod.
-fn ring(at: Vec3, out: &mut impl Triangles) {
+/// A ring around the rod. `whose`: which one it is, from the left, and of which curtain.
+fn ring(at: Vec3, whose: [f32; 2], out: &mut impl Triangles) {
     const N: usize = 18;
     for k in 0..N * 8 {
         let corner = |i: usize, j: usize| {
             let (a, b) = (2. * PI * i as f32 / N as f32, 2. * PI * j as f32 / 8.);
             let n = [sn(b), cs(b) * cs(a), cs(b) * sn(a)];
             let middle = [at[0], at[1] + 0.02 * cs(a), at[2] + 0.02 * sn(a)];
-            vertex(along(middle, n, 0.0022), n, [0.; 2], MAT_BRASS)
+            vertex(along(middle, n, 0.0022), n, whose, MAT_RING)
         };
         let (i, j) = (k % N, k / N);
         out.quad(&[corner(i, j), corner(i + 1, j), corner(i + 1, j + 1), corner(i, j + 1)]);

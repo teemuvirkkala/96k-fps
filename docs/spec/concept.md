@@ -136,17 +136,29 @@ it has **no size limit**. It is still generated: it has no image, model or recip
 `INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`:
 
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
+- `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
-- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
-  frame rate and times as the game does
-- `interior.vert`, `interior.frag` and `lens.frag` are its shaders
+- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a
+  curtain, `rays.js` runs the workers and `stats.js` shows the frame rate and times as the game does
+- `interior.vert`, `interior.frag`, `fade.frag` and `lens.frag` are its shaders
 
-**Light.** Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
+**Curtains.** Each is cloth: a grid of points under gravity whose distances hold, hung from rings that slide on
+the rod with friction. Within 2 metres the player can take hold of a curtain and drag it open or shut: with the mouse
+button held, or with a finger. While the mouse is locked the hand is in the middle of the picture, so looking around
+drags the cloth. The lowest part of a touch screen never takes a curtain, so that walking and looking
+always work in front of closed ones. Rust decides what is in reach, moves the hand no farther than an arm, and lets
+go when the player walks off. The rings give way to the hand, push each other and are pulled along by taut
+cloth. Cloth that is taut slips through the hand. The player's body pushes the cloth too. A curtain at rest costs nothing.
+
+**Light.** Only the curtains move, so Rust traces the light ahead and a frame looks it up. Workers
 with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
 room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
-before it, so the result does not depend on how many workers share it. The sun, seen through the window, has
-an atlas of its own with finer points, for sharp edges. The curtains scatter some of the light that falls on one side
+before it, so the result does not depend on how many workers share it. The sun, seen through the window without
+the curtains, has an atlas of its own with finer points, for sharp edges. What the curtains cover of it the shader works out
+from their edges in every frame, so the sun on the floor follows them at once. The rest of the light follows within
+seconds: the passes go on with the curtains as they hang then, older passes count less, and the light on show
+glides to what the last one found (`fade.frag`). The workers stop once the light is found, and start again when a curtain moves. The curtains scatter some of the light that falls on one side
 to the other and let a little of the sun straight through, which makes them glow and tints the floor.
 
 **Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.

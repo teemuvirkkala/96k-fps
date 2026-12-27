@@ -1,7 +1,7 @@
-//! The interior page's Wasm module (INTERIOR=1): one furnished room to walk around, whose light
-//! this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
-//! single-threaded and has no imports. The page runs one instance to walk in and to gather the
-//! light, and one in each worker (rays.js) that traces it and paints the textures.
+//! The interior page's Wasm module (INTERIOR=1): one furnished room to walk around, with curtains
+//! to draw, whose light this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
+//! single-threaded and has no imports. The page runs one instance to walk in and to move the
+//! curtains, and one in each worker (rays.js) that traces the light and paints the textures.
 #![no_std]
 #![allow(non_snake_case)]
 // Parts of the core and the modules that only a page with more in it calls.
@@ -17,8 +17,10 @@ mod camera;
 mod charts;
 #[path = "../../modules/movement/clock.rs"]
 mod clock;
+mod cloth;
 #[path = "../../modules/collision/collision.rs"]
 mod collision;
+mod drape;
 #[path = "../../core/geometry.rs"]
 mod geometry;
 #[path = "../../core/layout.rs"]
@@ -31,17 +33,23 @@ mod movement;
 mod paint;
 mod scene;
 
-use charts::{Atlas, CLOTH, DOMES, FINE, POINTS, SIDE};
+use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
+use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
 use geometry::{to_render, Triangles, Vertex};
 use layout::*;
 use light::{Light, FOUND};
-use math::Vec3;
+use math::{cs, mn, sn, Vec3};
 use movement::Player;
 use scene::*;
 
-const VERTICES: usize = 65_000;
+const VERTICES: usize = 90_000;
+/// How far the cloth moves before the light has to follow, and at least when it comes to rest.
+const MOVED: f32 = 0.006;
+const SETTLED: f32 = 0.002;
+/// Ticks in which the curtains come to rest before anybody sees them.
+const HANGING: usize = 300;
 
 struct Room {
     player: Player,
@@ -53,8 +61,22 @@ struct Room {
     before: Vec3,
     // The view-projection, the eye and the time.
     frame: [f32; FRAME_EYE_START + FRAME_EYE_LEN],
+    // Across over up, for the pointer.
+    aspect: f32,
     count: usize,
     vertices: [Vertex; VERTICES],
+    curtains: [Curtain; 2],
+    hand: Hand,
+    // Whether the hand holds cloth, how far away it took it and at which Y, and where on the
+    // screen it is.
+    holds: bool,
+    far: f32,
+    plane: f32,
+    point: [f32; 2],
+    // Which curtains moved since the last frame, and how they hung when the light last
+    // heard of them.
+    moved: [bool; 2],
+    told: [cloth::Grid; 2],
     atlas: Atlas,
     light: Light,
     // What a pass found, the sum of the passes, and where each point's light comes from.
@@ -62,8 +84,8 @@ struct Room {
     known: [[f32; FOUND]; POINTS],
     from: [Vec3; POINTS],
     // The atlases as the shader reads them, and a texture.
-    lit: [[[f32; 4]; SIDE * SIDE]; 2],
-    sunlit: [[u8; 2]; SIDE * SIDE * FINE * FINE],
+    lit: [[[u16; 4]; SIDE * SIDE]; 2],
+    sunlit: [u8; SIDE * SIDE * FINE * FINE],
     texture: [[u8; 4]; paint::WOOD[0] * paint::WOOD[1]],
     constants: [[f32; 4]; LIGHT_CONSTANTS],
 }
@@ -76,15 +98,24 @@ static mut ROOM_STATE: Room = Room {
     stick: [0.; 2],
     before: [0.; 3],
     frame: [0.; FRAME_EYE_START + FRAME_EYE_LEN],
+    aspect: 0.,
     count: 0,
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
+    curtains: [Curtain::NEW, Curtain::NEW],
+    hand: Hand::NEW,
+    holds: false,
+    far: 0.,
+    plane: 0.,
+    point: [0.; 2],
+    moved: [false; 2],
+    told: [[[[0.; 3]; cloth::COLS]; cloth::ROWS]; 2],
     atlas: Atlas::NEW,
     light: Light::NEW,
     found: [[0.; FOUND]; POINTS],
     known: [[0.; FOUND]; POINTS],
     from: [[0.; 3]; POINTS],
-    lit: [[[0.; 4]; SIDE * SIDE]; 2],
-    sunlit: [[0; 2]; SIDE * SIDE * FINE * FINE],
+    lit: [[[0; 4]; SIDE * SIDE]; 2],
+    sunlit: [0; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; paint::WOOD[0] * paint::WOOD[1]],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
@@ -111,8 +142,58 @@ fn advance_to(at: f64) -> &'static mut Room {
         s.before = s.player.pos;
         let d = s.player.stride(s.keys, s.stick, PACE);
         s.player.walk(&SOLIDS, &[], d, DT);
+        s.tick();
     }
     s
+}
+
+impl Room {
+    /// One tick of the curtains and the hand.
+    fn tick(&mut self) {
+        if self.holds {
+            let (eye, d) = self.ray(self.point);
+            // The hand slides along the curtains, and no farther away than an arm can.
+            let k = (self.plane - eye[1]) / d[1];
+            self.hand.to = along(eye, d, if d[1] > 0. && k < HOLD { k } else { self.far });
+            self.hand.to[1] = mn(self.hand.to[1], self.plane);
+            // Whoever walks off lets go.
+            let [x, _, z] = self.hand.at;
+            let gone = along([x, HANG, z], eye, -1.);
+            self.holds = dot(gone, gone) < HOLD * HOLD;
+        }
+        for (which, curtain) in self.curtains.iter_mut().enumerate() {
+            let hand = if self.holds && self.hand.which == which { Some(&mut self.hand) } else { None };
+            self.moved[which] |= curtain.tick(which, hand, self.player.pos);
+        }
+    }
+
+    /// The player's eyes, and the way from there to a point of the screen: right and up, each
+    /// from -1 to 1. As camera.rs sees it.
+    fn ray(&self, [x, y]: [f32; 2]) -> (Vec3, Vec3) {
+        let (sy, cy, sp, cp) = (sn(self.player.yaw), cs(self.player.yaw), sn(self.player.pitch), cs(self.player.pitch));
+        let (x, y) = if self.aspect < 1. { (x, y / self.aspect) } else { (x * self.aspect, y) };
+        let d = along([sy * cp, cy * cp, sp], [cy, -sy, 0.], x / FOCAL);
+        let [px, py, pz] = self.player.pos;
+        ([px, py, pz + EYE_HEIGHT], unit(along(d, [-sy * sp, -cy * sp, cp], y / FOCAL)))
+    }
+
+    /// The curtain at a point of the screen, near enough to take: which, where, and how far away.
+    fn aimed(&self, at: [f32; 2]) -> Option<(usize, Vec3, f32)> {
+        let (eye, d) = self.ray(at);
+        let k = (HANG - eye[1]) / d[1];
+        if !(k > 0. && k < REACH) {
+            return None;
+        }
+        let p = along(eye, d, k);
+        // First what is right there, then an edge beside it.
+        [0., 0.06].iter().find_map(|&beside| {
+            (0..2).find_map(|which| {
+                let spot = self.light.drape.spot(which, p, beside)?;
+                let (at, _) = self.light.drape.cloth(which, spot.at[0], spot.at[1]);
+                Some((which, at, k))
+            })
+        })
+    }
 }
 
 /// The chart of a point of light, and which of its points that is.
@@ -123,7 +204,8 @@ fn chart_of(atlas: &Atlas, point: usize) -> (usize, usize) {
 
 // ---------------------------------------------------------------- walking
 
-/// Lay out the room, with the player at their start. Returns the vertex count.
+/// Lay out the room, with the player at their start. Returns the vertex count. The drape
+/// needs `hang` or another instance's.
 #[unsafe(no_mangle)]
 pub extern "C" fn init() -> usize {
     let s = room();
@@ -132,22 +214,48 @@ pub extern "C" fn init() -> usize {
     s.before = SPAWN;
     s.atlas.build();
     let mut mesh = Mesh(&mut s.vertices, 0);
-    s.atlas.draw(&mut mesh);
+    s.atlas.draw(&s.light.drape, &mut mesh);
     s.count = mesh.1;
     let point = |p: Vec3, w: f32| {
         let [x, y, z] = to_render(p);
         [x, y, z, w]
     };
     let colour = |[r, g, b]: Vec3, w: f32| [r, g, b, w];
+    // Where the curtains' plane has x = 0 and z = 0 in the atlas, and how far a metre is.
+    let veil = &s.atlas.charts[VEIL];
+    let [[x0, _], [_, x1]] = DRAWN;
+    let ([z, x], [Z, X]) = (veil.place([0.; 2], s.atlas.rows), veil.place([1.; 2], s.atlas.rows));
+    let (up, right) = ((Z - z) / (HEAD - HEM), (X - x) / (x1 - x0));
+    let [a, b] = [CLOTH, CLOTH + 2].map(|c| {
+        let [front, back] = [c, c + 1].map(|c| s.atlas.charts[c].place([0.; 2], s.atlas.rows));
+        [back[0] - front[0], back[1] - front[1]]
+    });
     s.constants = [
-        point(SUN_AT, 0.),
-        colour(SUN, 0.),
-        colour(THROUGH, 0.),
-        colour(STRAIGHT, 0.),
-        point(ROOM[1], 0.),
-        colour(BLOCKS[0].hi, 0.),
+        point(SUN_AT, SUN_R),
+        colour(SUN, HANG),
+        colour(THROUGH, HEM),
+        colour(STRAIGHT, HEAD),
+        point(ROOM[1], CLOTH_WIDE / (CLOTH_SIZE[0] - 1) as f32),
+        colour(BLOCKS[0].hi, (HEAD - HEM) / (CLOTH_SIZE[1] - 1) as f32),
+        [z - HEM * up, x - x0 * right, up, right],
+        [a[0], a[1], b[0], b[1]],
     ];
     s.count
+}
+
+/// Hang the curtains and let them come to rest. Only the instance that the player walks in does.
+#[unsafe(no_mangle)]
+pub extern "C" fn hang() {
+    let s = room();
+    s.holds = false;
+    for (which, curtain) in s.curtains.iter_mut().enumerate() {
+        curtain.hang(which);
+        for _ in 0..HANGING {
+            curtain.tick(which, None, SPAWN);
+        }
+        s.light.drape.take(which, curtain, 1.);
+        s.told[which] = curtain.at;
+    }
 }
 
 /// Where the page reads the lists of src/layout.rs.
@@ -163,6 +271,8 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_LIT => s.lit.as_ptr().cast(),
         PTR_SUNLIT => s.sunlit.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
+        PTR_KNOWN => s.known.as_ptr().cast(),
+        PTR_DRAPE => (&raw const s.light.drape).cast(),
         _ => s.constants.as_ptr().cast(),
     }
 }
@@ -192,10 +302,60 @@ pub extern "C" fn resume(at: f64) {
     advance_to(at).clock.paused = false;
 }
 
-/// Bring the room to `now` and write what to draw then to ptr(PTR_FRAME).
+/// Whether a curtain is near enough to take at a point of the screen: right and up from its
+/// middle, each from -1 to 1.
 #[unsafe(no_mangle)]
-pub extern "C" fn frame(now: f64, aspect: f32) {
+pub extern "C" fn near(x: f32, y: f32) -> bool {
+    room().aimed([x, y]).is_some()
+}
+
+/// Take hold of the curtain at a point of the screen, if one is near enough. Returns whether it is.
+/// From then on the cloth follows that point, also when the player turns or walks.
+#[unsafe(no_mangle)]
+pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
+    let s = advance_to(at);
+    let Some((which, p, far)) = s.aimed([x, y]) else { return false };
+    s.hand.take(which, &s.curtains[which], p);
+    s.curtains[which].wake();
+    (s.holds, s.far, s.plane, s.point) = (true, far, p[1], [x, y]);
+    true
+}
+
+/// The hand is at another point of the screen.
+#[unsafe(no_mangle)]
+pub extern "C" fn drag(x: f32, y: f32, at: f64) {
+    advance_to(at).point = [x, y];
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn letGo(at: f64) {
+    advance_to(at).holds = false;
+}
+
+/// Bring the room to `now` and write what to draw then to ptr(PTR_FRAME). Returns, in bits,
+/// whether the drape at ptr(PTR_DRAPE) is new, whether that changes the light, and whether the
+/// player holds a curtain.
+#[unsafe(no_mangle)]
+pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     let s = advance_to(now);
+    s.aspect = aspect;
+    let mut news = (s.holds as usize) << 2;
+    for (which, curtain) in s.curtains.iter().enumerate() {
+        if !core::mem::take(&mut s.moved[which]) {
+            continue;
+        }
+        news |= 1;
+        s.light.drape.take(which, curtain, s.clock.part());
+        let least = if curtain.resting() { SETTLED } else { MOVED };
+        let far = |(a, b): (&Vec3, &Vec3)| {
+            let d = along(*a, *b, -1.);
+            dot(d, d) > least * least
+        };
+        if curtain.at.iter().flatten().zip(s.told[which].iter().flatten()).any(far) {
+            s.told[which] = curtain.at;
+            news |= 2;
+        }
+    }
     let mut feet = s.player.pos;
     for (p, before) in feet.iter_mut().zip(s.before) {
         *p = before + (*p - before) * s.clock.part();
@@ -203,6 +363,7 @@ pub extern "C" fn frame(now: f64, aspect: f32) {
     let eye = to_render([feet[0], feet[1], feet[2] + EYE_HEIGHT]);
     s.frame[..FRAME_VIEW_LEN].copy_from_slice(&camera::camera(s.player.yaw, s.player.pitch, eye, aspect, FAR));
     s.frame[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
+    news
 }
 
 // ---------------------------------------------------------------- light
@@ -217,8 +378,8 @@ pub extern "C" fn rows() -> usize {
     room().atlas.rows
 }
 
-/// Find the sun's light on the points from `from` to `to`, FINE * FINE for each of them, in
-/// ptr(PTR_SUN). Both are where a row of a chart starts, as `row` gives them.
+/// Find the sun's light on the points from `from` to `to` without the curtains, FINE * FINE for
+/// each of them, in ptr(PTR_SUN). Both are where a row of a chart starts, as `row` gives them.
 #[unsafe(no_mangle)]
 pub extern "C" fn sun(from: usize, to: usize) {
     let s = room();
@@ -245,7 +406,7 @@ pub extern "C" fn row(point: usize) -> usize {
 }
 
 /// Trace pass `pass`, from 1, for the points from `from` to `to`, from the light at
-/// ptr(PTR_LIGHT) to ptr(PTR_FOUND).
+/// ptr(PTR_LIGHT) and the drape at ptr(PTR_DRAPE) to ptr(PTR_FOUND).
 #[unsafe(no_mangle)]
 pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
     let s = room();
@@ -255,13 +416,14 @@ pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
     }
 }
 
-/// Take in a whole pass from ptr(PTR_FOUND): the light for the next one goes to ptr(PTR_LIGHT) and
-/// the picture's to ptr(PTR_LIT).
+/// Take in a whole pass from ptr(PTR_FOUND), with all before it, at ptr(PTR_KNOWN), counting for
+/// `most` passes at most. The light for the next one goes to ptr(PTR_LIGHT) and the picture's,
+/// in half floats, to ptr(PTR_LIT).
 #[unsafe(no_mangle)]
-pub extern "C" fn settle(pass: usize) {
+pub extern "C" fn settle(most: f32) {
     let s = room();
     let n = s.atlas.points;
-    light::settle(&s.atlas, pass, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
+    light::settle(&s.atlas, most, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
     for (c, chart) in s.atlas.charts.iter().enumerate() {
         let [w, h] = chart.size;
         for i in 0..w * h {
@@ -274,22 +436,27 @@ pub extern "C" fn settle(pass: usize) {
             }
             let texel = (chart.at[1] + i / w) * SIDE + chart.at[0] + i % w;
             let [x, y, z] = to_render(s.from[at]);
-            s.lit[0][texel] = [light[0], light[1], light[2], 1.];
-            s.lit[1][texel] = [x, y, z, 1.];
+            s.lit[0][texel] = [light[0], light[1], light[2], 1.].map(half);
+            s.lit[1][texel] = [x, y, z, 1.].map(half);
         }
     }
+}
+
+/// A number as a half float, without those too small for one.
+fn half(x: f32) -> u16 {
+    let bits = x.to_bits();
+    let size = ((bits >> 13) & 0x3ffff) as i32 - (112 << 10);
+    ((bits >> 16) & 0x8000) as u16 | if size < 1 << 10 { 0 } else { size.min(0x7bff) as u16 }
 }
 
 /// Lay the sun's light at ptr(PTR_SUN) out for the picture, in ptr(PTR_SUNLIT).
 #[unsafe(no_mangle)]
 pub extern "C" fn dawn() {
     let s = room();
-    for (c, chart) in s.atlas.charts.iter().enumerate() {
+    for chart in &s.atlas.charts {
         let [w, h] = chart.size.map(|n| n * FINE);
-        // A curtain's front holds what falls on its back.
-        let start = s.atlas.charts[if (CLOTH..DOMES).contains(&c) { c & !1 } else { c }].start;
         for j in 0..h {
-            let from = start * FINE * FINE + j * w;
+            let from = chart.start * FINE * FINE + j * w;
             let to = (chart.at[1] * FINE + j) * SIDE * FINE + chart.at[0] * FINE;
             s.sunlit[to..to + w].copy_from_slice(&s.light.sun[from..from + w]);
         }

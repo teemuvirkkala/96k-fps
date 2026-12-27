@@ -1,4 +1,4 @@
-// The interior page (INTERIOR=1): a furnished room to walk around, drawn as true to life as it can
+// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
 // floor and in the table, draws it, and finishes the picture. The loader passes the wasm
@@ -6,13 +6,19 @@
 import {checkPrograms, fitCanvas, openGl, start, uploadMesh} from '../../core/render.js';
 import {createWalk, walkOnly} from '../../modules/input/walk.js';
 import {createPost} from '../../modules/post/post.js';
+import {createHand} from './hand.js';
 import {light} from './rays.js';
 import {createStats} from './stats.js';
-/* global W, IV, IF, PV, LF */
+/* global W, IV, IF, PV, LF, EF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
 // Texture units, by the sampler's name in interior.frag. post.js has 6 to 8.
-const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10};
+const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 11};
+// The unit of the light that a pass found, and how much of the way to it the light on show goes in
+// a second.
+const NEXT = 12, HASTE = 5;
+// The curtains' vertices, the last ones.
+const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6;
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256;
 const c = document.querySelector('canvas'), h = document.getElementById('h');
@@ -21,7 +27,7 @@ const gl = openGl(c, {antialias: false, alpha: false, powerPreference: 'high-per
 if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw 'This page needs float render targets';
 const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
 
-const room = start(gl, IV, IF), lens = start(gl, PV, LF);
+const room = start(gl, IV, IF), lens = start(gl, PV, LF), fade = start(gl, PV, EF);
 
 const D = gl.TEXTURE_2D, CM = gl.TEXTURE_CUBE_MAP;
 function texture(unit, target, wrap, min, mag = gl.LINEAR) {
@@ -48,25 +54,34 @@ function faceView(i) {
 
 WebAssembly.compile(W).then(async (module) => {
   const {exports: e} = await WebAssembly.instantiate(module);
-  const n = e.init(), M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + 3);
-  checkPrograms(gl, [room, lens]);
+  const n = e.init();
+  e.hang();
+  const M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + 3);
+  checkPrograms(gl, [room, lens, fade]);
   uploadMesh(gl, new Float32Array(M, e.ptr(PTR_VERTICES), n * VERTEX_STRIDE));
   gl.enable(gl.CULL_FACE);
 
   // The light and where it comes from, the sun's, the boards and the tile.
   const rows = e.rows(), fine = LIGHT_SIDE * LIGHT_FINE, wide = {0: [WOOD_LONG, WOOD_WIDE], 1: [TILE_SIDE, TILE_SIDE]};
-  for (const unit of [UNITS.L, UNITS.D]) {
-    texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
+  const [shown] = [UNITS.L, UNITS.D, NEXT].map((unit) => {
+    const t = texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
     gl.texStorage2D(D, 1, gl.RGBA16F, LIGHT_SIDE, rows);
-  }
+    return t;
+  });
+  const shownTarget = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shownTarget);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, D, shown, 0);
   texture(UNITS.S, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
-  gl.texStorage2D(D, 1, gl.RG8, fine, rows * LIGHT_FINE);
+  gl.texStorage2D(D, 1, gl.R8, fine, rows * LIGHT_FINE);
   for (const tile of [0, 1]) {
     const [w, h] = wide[tile];
     texture(UNITS.W + tile, D, tile ? gl.REPEAT : gl.MIRRORED_REPEAT, gl.LINEAR_MIPMAP_LINEAR);
     gl.texStorage2D(D, Math.log2(Math.max(w, h)) + 1, gl.RGBA8, w, h);
     if (sharp) gl.texParameterf(D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
   }
+  // How the curtains hang (drape.rs).
+  texture(UNITS.H, D, gl.CLAMP_TO_EDGE, gl.NEAREST, gl.NEAREST);
+  gl.texStorage2D(D, 1, gl.RGBA32F, 2 * DRAPE_WIDE, 2 * DRAPE_HIGH);
   // The room from its middle, twice: each is drawn with the other in its metal.
   const cubes = [0, 1].map(() => {
     const t = texture(UNITS.C, CM, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
@@ -79,10 +94,20 @@ WebAssembly.compile(W).then(async (module) => {
   gl.bindRenderbuffer(gl.RENDERBUFFER, cubeDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CUBE, CUBE);
 
-  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS), [uV, uE, uK, uM] = ['V', 'E', 'K', 'M'].map((name) => gl.getUniformLocation(room, name));
+  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS), [uV, uE, uK, uM, uB] = ['V', 'E', 'K', 'M', 'B'].map((name) => gl.getUniformLocation(room, name));
   gl.useProgram(room);
   for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(room, name), unit);
   gl.uniform4fv(uK, constants);
+  const points = new Float32Array(M, e.ptr(PTR_DRAPE), DRAPE_EDGES), edges = new Float32Array(M, e.ptr(PTR_DRAPE) + 4 * DRAPE_EDGES, 4 * DRAPE_HIGH);
+  const drape = () => {
+    gl.useProgram(room);
+    gl.uniform4fv(uB, edges);
+    gl.activeTexture(gl.TEXTURE0 + UNITS.H);
+    gl.texSubImage2D(D, 0, 0, 0, 2 * DRAPE_WIDE, 2 * DRAPE_HIGH, gl.RGBA, gl.FLOAT, points);
+  };
+  drape();
+  gl.useProgram(fade);
+  gl.uniform1i(gl.getUniformLocation(fade, 'T'), NEXT);
   gl.useProgram(lens);
   const post = createPost(gl, lens);
 
@@ -93,7 +118,10 @@ WebAssembly.compile(W).then(async (module) => {
     gl.uniform3fv(uE, eye);
     gl.uniform2f(uM, mode, floor);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, n);
+    gl.drawArrays(gl.TRIANGLES, 0, n - SHEETS);
+    gl.disable(gl.CULL_FACE);
+    gl.drawArrays(gl.TRIANGLES, n - SHEETS, SHEETS);
+    gl.enable(gl.CULL_FACE);
   };
   const bind = (unit, target, t) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -121,46 +149,72 @@ WebAssembly.compile(W).then(async (module) => {
     gl.generateMipmap(CM);
   };
 
-  let ready = false;
+  // The light on show follows what the passes find smoothly, for this many seconds after each.
+  let ready = false, follow = 0;
+  const approach = (part) => {
+    gl.useProgram(fade);
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+    gl.blendColor(0, 0, 0, part);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shownTarget);
+    gl.viewport(0, 0, LIGHT_SIDE, rows);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  };
   const upload = (unit, format, type, view, w, h) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.texSubImage2D(D, 0, 0, 0, w, h, format, type, view);
   };
-  light(module, e, {
+  const rays = light(module, e, {
     painted(tile, texels, first) {
       const [w] = wide[tile];
       gl.activeTexture(gl.TEXTURE0 + UNITS.W + tile);
       gl.texSubImage2D(D, 0, 0, first, w, texels.length / 4 / w, gl.RGBA, gl.UNSIGNED_BYTE, texels);
     },
-    lit(pass, last) {
-      const size = LIGHT_SIDE * rows * 4;
-      for (const i of [0, 1]) upload(i, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_LIT) + i * 16 * LIGHT_SIDE * LIGHT_SIDE, size), LIGHT_SIDE, rows);
-      if (pass == 1) {
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        upload(UNITS.S, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(M, e.ptr(PTR_SUNLIT), 2 * fine * rows * LIGHT_FINE), fine, rows * LIGHT_FINE);
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        for (const unit of [UNITS.W, UNITS.T]) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
-      }
-      // What the metal mirrors changes with the light, but less and less.
-      if (last || !(pass & pass - 1)) look();
+    sunny() {
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      upload(UNITS.S, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(M, e.ptr(PTR_SUNLIT), fine * rows * LIGHT_FINE), fine, rows * LIGHT_FINE);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      for (const unit of [UNITS.W, UNITS.T]) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
+    },
+    lit(colour, from, pass, calm, last) {
+      upload(NEXT, gl.RGBA, gl.HALF_FLOAT, colour, LIGHT_SIDE, rows);
+      upload(UNITS.D, gl.RGBA, gl.HALF_FLOAT, from, LIGHT_SIDE, rows);
+      if (!ready) approach(1);
+      follow = 1.5;
+      // What the metal mirrors changes with the light, but less and less. While a curtain moves
+      // it waits.
+      if (last || calm > 1 && !(calm & calm - 1)) look();
       if (last) look();
       // The first passes are too dark and too noisy to show.
       ready ||= pass > 3;
     },
-  }).catch((error) => { h.textContent = error; });
+    failed(error) { h.textContent = error; },
+  });
 
   const stats = createStats(gl, h), hint = document.getElementById('d');
-  const walk = createWalk(c, e, KEYS, () => false, () => {}, () => stats.rest());
-  hint.textContent = walkOnly(c, walk);
+  const walk = createWalk(c, e, KEYS, () => false, () => hand.release(), () => stats.rest());
+  const help = walkOnly(c, walk), hand = createHand(c, e, document.getElementById('g'));
+  hint.textContent = help;
   const view = F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN), eye = F.subarray(FRAME_EYE_START);
   const mirrored = new Float32Array(16), above = new Float32Array(3), still = matchMedia('(prefers-reduced-motion: reduce)');
-  let size = '';
+  let size = '', last = 0;
   const loop = (now) => {
     requestAnimationFrame(loop);
+    const passed = Math.min((now - last) / 1000, .25);
+    last = now;
     if (walk.paused || !ready) return;
     const [w, h] = fitCanvas(c), hw = w + 1 >> 1, hh = h + 1 >> 1;
     stats.begin(now);
-    e.frame(now, w / h);
+    const news = e.frame(now, w / h);
+    if (news & 1) drape();
+    if (news & 2) rays.moved();
+    hand.show(news & 4);
+    if (follow > 0) {
+      follow -= passed;
+      approach(follow > 0 ? 1 - Math.exp(-HASTE * passed) : 1);
+    }
     if (size != w + 'x' + h) {
       size = w + 'x' + h;
       gl.bindRenderbuffer(gl.RENDERBUFFER, depth);

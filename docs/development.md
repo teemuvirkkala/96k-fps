@@ -99,7 +99,7 @@ build, so run `npm run build` first.
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run shot:minimal` | Opens the minimal page on both, upright and turned. Fails unless each face of the solid is where the camera sees it, and on any request besides the page. Needs `npm run build:minimal` |
 | `npm run shot:walkable` | Opens the walkable page on both, walks into a wall and turns around. Needs `npm run build:walkable` |
-| `npm run shot:interior` | Opens the interior page on both, waits until its light has settled, walks into a wall and turns around. Add `-- --only desktop` or `-- --only phone` for one. Needs `npm run build:interior` |
+| `npm run shot:interior` | Opens the interior page on both, waits until its light has settled, walks into a wall, draws the curtains and turns around. Add `-- --only desktop` or `-- --only phone` for one. Needs `npm run build:interior` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/materials/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |

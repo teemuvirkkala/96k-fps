@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.0-alpha
+
+- The curtains of [the interior page](docs/spec/concept.md#the-interior-page) are cloth that moves. Close to one, hold the mouse button and drag it open or shut, or drag it with a finger. The rings slide along the rod, the folds bunch and stretch, and the cloth sways when you let go or brush past it.
+- The sun on the floor and the table follows the curtains at once, and the rest of the room's light within seconds.
+- On a touch screen the lowest part always walks and looks, also in front of a closed curtain.
+- No phone or graphics card has measured the moving curtains yet. On a cloud machine they take about 1.6 ms of a frame while they move, and nothing at rest.
+- The game and the other pages do not change.
+
 ## 0.74.0-alpha
 
 - A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
