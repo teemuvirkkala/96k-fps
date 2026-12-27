@@ -7,8 +7,8 @@ export const MITE = {
   warning: {pulses: 2, every: 400}, attack: {damage: 10, speed: 500, reach: 500}, recover: 1000, forget: 2000,
   body: {grip: 2400, turn: 360, bounce: 50, scrape: 20, push: 60},
   parts: [
-    {id: 'body', moves: 'fixed'},
-    {id: 'eye', moves: 'lamp', at: [0, 25, 30]},
+    {id: 'body', moves: 'fixed', detail: {source: 'room-detail', strength: 0}},
+    {id: 'eye', moves: 'lamp', at: [0, 25, 30], detail: {source: 'room-detail', strength: 35}},
     {id: 'rotor', moves: 'spin', on: 'eye', at: [0, 0, 10]},
   ],
   shapes: [

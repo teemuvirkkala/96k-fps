@@ -2,10 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.71.1-alpha
+## 0.71.2-alpha
 
 - The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.
 - The game shrinks by 129 bytes to 81,135. The other pages do not change.
+
+## 0.71.1-alpha
+
+- A part of an enemy can keep less of the rooms' scuffs and stains: `detail` names the detail map and a strength in percent ([how](assets/enemies/README.md#surface-detail), #396). It adds no texture and no texture read.
+- No enemy uses it yet, so the game looks as before and its page does not grow.
 
 ## 0.71.0-alpha
 

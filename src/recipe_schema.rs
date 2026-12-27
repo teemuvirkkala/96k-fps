@@ -173,6 +173,10 @@ pub(super) fn enemies() -> Description {
                 need("moves", names(MOTIONS).note("What turns it about its joint. `spin` is the blade")),
                 may("at", near("Its joint, from the origin of the part it is on. Only a `fixed` part may leave it out")),
                 may("on", id().note("An earlier part that carries it. On the body without it")),
+                may("detail", object(vec![
+                    need("source", names(DETAIL_SOURCES).note("The scuffs and stains that the rooms' surfaces have")),
+                    need("strength", whole(DETAIL_STRENGTH).note("Percent of them that it keeps. 0 is clean")),
+                ]).note("Less of a detail map on this part. All of it without")),
             ]), r#"{"id":"turret","moves":"lamp","at":[0,20,50],"on":"base"}"#),
             part_of("pose", "What a state looks like", object(numbers(&POSE)), r#"{"lamp":20,"arm":-10,"blade":0,"glow":60,"red":0}"#),
             part_of("shape", "One piece of what it looks like", either_part(&["shape.hull", "shape.drum", "shape.mesh"]), ""),

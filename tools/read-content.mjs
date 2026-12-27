@@ -130,6 +130,9 @@ export async function readContent(dir, out) {
     for (const {id, assembly} of level.assemblies ?? []) place(json(`maps/assemblies/${assembly}.json`).objects, id + '-');
     const listed = Object.fromEntries([...readFileSync(join(out, 'level.txt'), 'utf8').matchAll(/^ENEMY +id=(\S+) .*?at=\(([^)]+)\)/gm)].map(([, id, at]) => [at, id]));
     const spawns = constant('ENEMIES'), [models, walkers, gaits] = ['MODELS', 'WALKERS', 'WALKER_KINDS'].map(constant), found = {};
+    // What each drawn part lacks of the detail map, or nothing before there was such a thing.
+    const lacks = rooms.includes('const PART_DETAIL:') ? constant('PART_DETAIL') : [];
+    let row = 0;
     for (const [i, {at, recipe, model}] of spawns.entries()) {
       const object = listed[at.map(v => Math.round(100 * v))], walker = walkers[i - spawns.length + walkers.length], id = recipes[object];
       if (!id) throw new Error(`no map source has the enemy ${object ?? 'at ' + at}`);
@@ -138,7 +141,8 @@ export async function readContent(dir, out) {
         continue;
       }
       const {first, parts, poses} = models[model], count = parts.reduce((n, {vertices}) => n + vertices, 0);
-      found[id] = {id, fields: {recipe, parts: parts.map(({vertices, ...joint}) => joint), poses}, triangles: mesh.slice(9 * first, 9 * (first + count))};
+      const detail = parts.map(() => 100 - (lacks[row++] ?? 0) / 2);
+      found[id] = {id, fields: {recipe, parts: parts.map(({vertices, ...joint}, k) => ({...joint, detail: detail[k]})), poses}, triangles: mesh.slice(9 * first, 9 * (first + count))};
     }
     const ids = documents('enemies').map(({id}) => id);
     return {placed: Object.values(found), others: ids.filter(id => !found[id])};

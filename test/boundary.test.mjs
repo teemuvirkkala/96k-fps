@@ -269,7 +269,7 @@ test('the compiler finds a file of the core or a module that uses what it may no
 // The files that each page without the game is made of (docs/development.md#what-each-page-needs).
 // Both take the tools, the core and its shared values.
 const TOOLS = ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'build.rs',
-  ...['build', 'budget', 'deflate-page', 'glsl', 'glsl-min', 'layout', 'modules', 'wasm'].map(name => `tools/${name}.mjs`)];
+  ...['build', 'budget', 'deflate-page', 'detail', 'glsl', 'glsl-min', 'layout', 'modules', 'wasm'].map(name => `tools/${name}.mjs`)];
 // The map compiler knows every object that a map can hold, so the types of the game's come
 // along (entity.rs). They run in the build only.
 const MAPS = ['rooms.rs', 'recipes/src', 'tools/compile-materials.mjs', 'tools/operators.mjs',
