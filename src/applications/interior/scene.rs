@@ -1,9 +1,11 @@
 //! What the interior page has: a room of 4 by 5 metres, 2.6 metres tall, with one window
-//! behind two red curtains, and a dining table under the only lamp, with a glass star on it (star.rs). In metres with Z up.
-//! The mesh, the collision and the traced light all come from what stands here.
+//! behind two red curtains, and a dining table under the only lamp, with a glass star
+//! on it (star.rs). In metres with Z up.
+//! The mesh, the collision and the traced light all come from what stands here. How the
+//! curtains move is in cloth.rs.
 use super::collision::Solid;
 use super::layout::*;
-use super::math::{cs, flo, sn, Vec3, PI};
+use super::math::{cs, flo, sn, Vec3};
 
 /// The room, from low to high corner.
 pub(super) const ROOM: [Vec3; 2] = [[-2., -2.5, 0.], [2., 2.5, 2.6]];
@@ -21,6 +23,8 @@ pub(super) const SPAWN_PITCH: f32 = -0.1;
 pub(super) const PACE: f32 = 2.2;
 /// How far the camera sees.
 pub(super) const FAR: f32 = 20.;
+/// Farther than anything.
+pub(super) const NEVER: f32 = 1e9;
 
 const TABLE: u8 = MAT_TABLE as u8;
 const TABLE_UP: u8 = MAT_TABLE_UP as u8;
@@ -125,7 +129,7 @@ pub(super) const BLOCKS: [Block; TRACED + 15] = [
     block([0.024, 2.555, 1.2], [0.04, 2.567, 1.318], BRASS, 0.005, 0.03),
 ];
 
-/// What stops the player: the walls, the table and the curtains.
+/// What stops the player: the walls, the table and, just before the window, the curtains' plane.
 pub(super) const SOLIDS: [Solid; 6] = [
     [-2.5, -3., 0., -2., 3., 2.6],
     [2., -3., 0., 2.5, 3., 2.6],
@@ -142,36 +146,17 @@ pub(super) const HANG: f32 = 2.38;
 pub(super) const DEEP: f32 = 0.06;
 pub(super) const HEM: f32 = 0.015;
 pub(super) const HEAD: f32 = 2.405;
-/// The left and the right one, from edge to edge. Between them the window is bare.
+/// The left and the right one, from edge to edge, as they hang at first. Between them the
+/// window is bare. The outer edges stay where they are.
 pub(super) const DRAWN: [[f32; 2]; 2] = [[-1.3, -0.46], [0.36, 1.3]];
-/// How many folds each has.
-pub(super) const FOLDS: [f32; 2] = [7., 8.];
-
-/// How far the cloth is from its plane, `u` of the way across curtain `which` at height `z`.
-fn fold(which: usize, u: f32, z: f32) -> f32 {
-    let w = which as f32;
-    let low = (HEAD - z) / HEAD; // 0 at the head, 1 at the hem
-    let turn = 2. * PI * (u * FOLDS[which] + 0.16 * sn(u * 9. + 2.1 * w) + 0.07 * low * sn(u * 17. + 5. * z + w));
-    let size = 0.026 + 0.013 * low + 0.007 * sn(u * 23. + 1.7 * w) * low;
-    size * (sn(turn) + 0.24 * sn(2. * turn + 0.9 + w))
-}
-
-/// The cloth at (u, v), v from hem to head, and which way its front looks: into the room.
-pub(super) fn curtain(which: usize, u: f32, v: f32) -> (Vec3, Vec3) {
-    let [x0, x1] = DRAWN[which];
-    let z = HEM + (HEAD - HEM) * v;
-    const E: f32 = 0.002;
-    let wide = x1 - x0;
-    let dx = (fold(which, u + E, z) - fold(which, u - E, z)) / (2. * E * wide);
-    let dz = (fold(which, u, z + 0.02) - fold(which, u, z - 0.02)) / 0.04;
-    ([x0 + wide * u, HANG + fold(which, u, z), z], unit([dx, -1., dz]))
-}
-
-/// How far a point is behind the cloth, seen from the room. Only over the curtain itself.
-pub(super) fn behind(which: usize, p: Vec3) -> f32 {
-    let [x0, x1] = DRAWN[which];
-    p[1] - HANG - fold(which, (p[0] - x0) / (x1 - x0), p[2])
-}
+/// How many folds each has, and how wide it is without them. Drawn all the way they meet in
+/// the middle, each this far from it.
+pub(super) const FOLDS: usize = 8;
+pub(super) const CLOTH_WIDE: f32 = 1.55;
+pub(super) const SEAM: f32 = 0.008;
+/// How near the player's eyes must be to take hold of one, and to keep it.
+pub(super) const REACH: f32 = 2.;
+pub(super) const HOLD: f32 = 2.8;
 
 // ---------------------------------------------------------------- the lamp
 

@@ -1,14 +1,20 @@
 // The workers that trace the room's light and paint its textures (light.rs, paint.rs), each with
-// an instance of the Wasm module of its own. The page's instance adds up what they find.
+// an instance of the Wasm module of its own. One of them also adds up what they find, so that the
+// page only hands lists on and stays free to draw.
 
-// The passes after which the light is as good as it gets, and how many parts each has.
-const PASSES = 56, PARTS = 24;
+// The passes after which the light is as good as it gets, and how many parts each has. The first
+// FILL only fill the room with light and do not count.
+const PASSES = 56, PARTS = 24, FILL = 6;
+// While a curtain moves, and for CALM passes after that, what older passes found counts for LOOSE at
+// most: the light follows fast, and little of the old one is left when the passes add up again.
+const LOOSE = 2.5, CALM = 8;
 // The jobs, by their place in the list of exports below.
-const PAINT = 0, SUN = 1, TRACE = 2, CAST = 3;
+const PAINT = 0, SUN = 1, TRACE = 2, SETTLE = 3, CAST = 4;
 
 // Worker body: stringified into a Blob, so it may use nothing from this module. The first
 // message is the module, and each other one a job:
-//   [what is new for ptr, [PAINT, SUN, TRACE or CAST, its arguments], where ptr finds the result, from and to in bytes]
+//   [what is new for ptr, [PAINT, SUN, TRACE, SETTLE or CAST, its arguments], what to send back]
+// The first and the last are lists of [ptr, the bytes, from which byte] and [ptr, from, to].
 function trace(self) {
   let e;
   self.onmessage = ({data}) => {
@@ -17,16 +23,16 @@ function trace(self) {
       e.init();
       return;
     }
-    const [given, [job, ...args], at, from, to] = data, M = e.memory.buffer;
-    for (const [at, bytes] of given) new Uint8Array(M).set(new Uint8Array(bytes), e.ptr(at));
-    [e.paint, e.sun, e.trace, e.cast][job](...args);
-    const found = M.slice(e.ptr(at) + from, e.ptr(at) + to);
-    self.postMessage(found, [found]);
+    const [given, [job, ...args], wanted] = data, M = e.memory.buffer;
+    for (const [at, bytes, from] of given) new Uint8Array(M).set(new Uint8Array(bytes), e.ptr(at) + from);
+    [e.paint, e.sun, e.trace, e.settle, e.cast][job](...args);
+    const found = wanted.map(([at, from, to]) => M.slice(e.ptr(at) + from, e.ptr(at) + to));
+    self.postMessage(found, found);
   };
 }
 
 // Starts a worker for each processor but one, and six at most. run(jobs, took) resolves when all are done;
-// took(result, job) hears of each.
+// took(results, job) hears of each.
 function createWorkers(module) {
   const url = URL.createObjectURL(new Blob(['(' + trace + ')(self)']));
   const workers = Array.from({length: Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1))}, () => {
@@ -35,10 +41,16 @@ function createWorkers(module) {
     worker.stale = [];
     return worker;
   });
+  const post = (worker, job, given, took, fail) => {
+    worker.onmessage = ({data}) => took(data);
+    worker.onerror = (ev) => fail(ev.message || 'A worker stopped');
+    worker.postMessage([[...worker.stale, ...given], ...job], given.map(([, bytes]) => bytes));
+    worker.stale = [];
+  };
   return {
     // Lets each worker know what `bytes` of the page's memory hold, with its next job.
     tell(at, bytes) {
-      for (const worker of workers) worker.stale = [...worker.stale.filter(([old]) => old != at), [at, bytes]];
+      for (const worker of workers) worker.stale = [...worker.stale.filter(([old]) => old != at), [at, bytes, 0]];
     },
     run: (jobs, took) => new Promise((done, fail) => {
       let left = jobs.length;
@@ -47,18 +59,17 @@ function createWorkers(module) {
         const next = () => {
           const {value: job} = queue.next();
           if (!job) return;
-          worker.onmessage = ({data}) => {
+          post(worker, job, [], (data) => {
             took(data, job);
             if (!--left) done();
             else next();
-          };
-          worker.postMessage([worker.stale, ...job]);
-          worker.stale = [];
+          }, fail);
         };
-        worker.onerror = (ev) => fail(ev.message || 'A worker stopped');
         next();
       }
     }),
+    // The first worker's own job, which takes `given` from the page. Resolves with the results.
+    first: (job, given) => new Promise((done, fail) => post(workers[0], job, given, done, fail)),
     stop() {
       for (const worker of workers) worker.terminate();
       URL.revokeObjectURL(url);
@@ -72,9 +83,9 @@ export const textureSize = (tile, long) => tile ? [long / 2, long / 2] : [long, 
 // The jobs that paint both textures, and what tells the page of the rows that one has painted.
 const strips = (long) => [1, 0].flatMap((tile) => {
   const [w, h] = textureSize(tile, long);
-  return Array.from({length: h / PAINT_ROWS}, (_, i) => [[PAINT, tile, w, i * PAINT_ROWS, (i + 1) * PAINT_ROWS], PTR_TEXTURE, 0, 4 * w * PAINT_ROWS]);
+  return Array.from({length: h / PAINT_ROWS}, (_, i) => [[PAINT, tile, w, i * PAINT_ROWS, (i + 1) * PAINT_ROWS], [[PTR_TEXTURE, 0, 4 * w * PAINT_ROWS]]]);
 });
-const hanger = (painted) => (found, [[, tile, , first]]) => painted(tile, new Uint8Array(found), first);
+const hanger = (painted) => ([found], [[, tile, , first]]) => painted(tile, new Uint8Array(found), first);
 
 // Paints the textures alone, for boards `long` texels long, as light() does.
 export async function paint(module, long, painted) {
@@ -83,28 +94,71 @@ export async function paint(module, long, painted) {
   workers.stop();
 }
 
-// Finds the light of the room in e, whose init() has run, and paints the textures for boards `long`
-// texels long. The page hears of
+// Finds the light of the room in e, whose init() and hang() have run, and paints the textures for
+// boards `long` texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
-//   lit(pass, last)              a pass. ptr(PTR_LIT) has its light, and with the first the sun's
-//                                is at ptr(PTR_SUNLIT), and at ptr(PTR_CAST) around the star
-export async function light(module, e, long, {painted, lit}) {
-  const M = e.memory.buffer, n = e.points(), workers = createWorkers(module);
-  const keep = (at) => (found, [, , from]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(at) + from);
+//   sunny()                      the sun's light, at ptr(PTR_SUNLIT) and around the star at ptr(PTR_CAST). Both textures are done by then
+//   lit(light, from, pass, calm, last)  a pass, as rows of half floats: the light and where it comes from.
+//                                calm: how many passes the curtains have been still for
+//   failed(error)
+// Returns moved(), for the page to call when the curtains did. The light then goes on from
+// what it was. The workers stop once the light is found, and start again for that.
+export function light(module, e, long, {painted, sunny, lit, failed}) {
+  const M = e.memory.buffer, n = e.points(), rows = e.rows();
   const parts = Array.from({length: PARTS}, (_, i) => [e.row(i * n / PARTS | 0), e.row((i + 1) * n / PARTS | 0)]);
-  const SUNNY = 2 * LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND;
-  const suns = parts.map(([from, to]) => [[SUN, from, to], PTR_SUN, from * SUNNY, to * SUNNY]);
-  const hang = hanger(painted);
-  // The star takes longest of these, so it starts first.
-  const star = [[CAST], PTR_CAST, 0, 16 * CAST_SIDE * CAST_SIDE];
-  await workers.run([star, ...suns, ...strips(long)], (found, job) => (job[0][0] == PAINT ? hang : keep(job[1]))(found, job));
-  e.dawn();
-  workers.tell(PTR_SUN, M.slice(e.ptr(PTR_SUN), e.ptr(PTR_SUN) + n * SUNNY));
-  for (let pass = 1; pass <= PASSES; pass++) {
-    await workers.run(parts.map(([from, to]) => [[TRACE, pass, from, to], PTR_FOUND, from * STRIDE, to * STRIDE]), keep(PTR_FOUND));
-    e.settle(pass);
-    workers.tell(PTR_LIGHT, M.slice(e.ptr(PTR_LIGHT), e.ptr(PTR_LIGHT) + n * 12));
-    lit(pass, pass == PASSES);
+  const SUNNY = LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND, LIT = 8 * LIGHT_SIDE * LIGHT_SIDE;
+  const suns = parts.map(([from, to]) => [[SUN, from, to], [[PTR_SUN, from * SUNNY, to * SUNNY]]]);
+  // What workers that start later must know: the sun, the light and all that was found.
+  let pass = 0, calm = 0, stirred = true, running = true, sun, light, known;
+
+  async function dawn(workers) {
+    const keep = ([found], [, [[at, from]]]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(at) + from), hang = hanger(painted);
+    // The star takes longest of these, so it starts first.
+    const star = [[CAST], [[PTR_CAST, 0, 16 * CAST_SIDE * CAST_SIDE]]];
+    await workers.run([star, ...suns, ...strips(long)], (found, job) => (job[0][0] == PAINT ? hang : keep)(found, job));
+    e.dawn();
+    sun = M.slice(e.ptr(PTR_SUN), e.ptr(PTR_SUN) + n * SUNNY);
+    sunny();
   }
-  workers.stop();
+  async function run() {
+    const workers = createWorkers(module);
+    let given = [];
+    if (sun) {
+      workers.tell(PTR_LIGHT, light);
+      given = [[PTR_KNOWN, known, 0]];
+      stirred = true;
+    } else await dawn(workers);
+    workers.tell(PTR_SUN, sun);
+    do {
+      if (stirred) workers.tell(PTR_DRAPE, M.slice(e.ptr(PTR_DRAPE), e.ptr(PTR_DRAPE) + 4 * DRAPE_FLOATS)), stirred = false, calm = 0;
+      pass++;
+      await workers.run(parts.map(([from, to]) => [[TRACE, pass, from, to], [[PTR_FOUND, from * STRIDE, to * STRIDE]]]),
+          ([found], [, [[, from]]]) => given.push([PTR_FOUND, found, from]));
+      calm++;
+      const last = calm >= PASSES && !stirred, most = pass <= FILL ? 0 : calm <= CALM ? LOOSE : PASSES;
+      const size = 8 * LIGHT_SIDE * rows;
+      const [next, colour, from, all] = await workers.first([[SETTLE, most], [[PTR_LIGHT, 0, 12 * n], [PTR_LIT, 0, size], [PTR_LIT, LIT, LIT + size],
+        ...last ? [[PTR_KNOWN, 0, n * STRIDE]] : []]], given);
+      given = [];
+      light = next;
+      known = all;
+      workers.tell(PTR_LIGHT, light);
+      lit(new Uint16Array(colour), new Uint16Array(from), pass, calm, last);
+      running = !last;
+    } while (running);
+    workers.stop();
+    // The curtains may have moved after the last pass was given out.
+    if (stirred) begin();
+  }
+  function begin() {
+    running = true;
+    run().catch(failed);
+  }
+  begin();
+  return {
+    moved() {
+      stirred = true;
+      if (!running) begin();
+    },
+  };
 }

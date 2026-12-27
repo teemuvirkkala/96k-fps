@@ -23,15 +23,33 @@ const module = new WebAssembly.Module(wasm);
 function start() {
   const page = new WebAssembly.Instance(module).exports;
   const e = Object.fromEntries(Object.entries(names).map(([name, short]) => [name, page[short]])), count = e.init();
+  e.hang();
   const floats = (at, n) => new Float32Array(e.memory.buffer, e.ptr(at), n);
   return {e, count, floats, bytes: (at, n) => new Uint8Array(e.memory.buffer, e.ptr(at), n)};
 }
 
-// Every corner of a triangle, in metres with Z up: where, which way it looks, where in the atlas, and its material.
+// How the curtains hang: a point of the left (0) or right (1) one, from hem to head and along X, with the way its
+// front looks, and the edges in each row.
+function drape({floats}) {
+  const all = floats(L.PTR_DRAPE, L.DRAPE_FLOATS);
+  return {
+    all,
+    point(which, row, i) {
+      const k = 8 * ((which * L.DRAPE_HIGH + row) * L.DRAPE_WIDE + i);
+      return {p: [...all.subarray(k, k + 3)], n: [...all.subarray(k + 4, k + 7)]};
+    },
+    edges: (row) => [...all.subarray(L.DRAPE_EDGES + 4 * row, L.DRAPE_EDGES + 4 * row + 4)],
+  };
+}
+
+// Every corner of a triangle, in metres with Z up: where, which way it looks, where in the atlas, and its material. Those of
+// the curtains and their rings are where interior.vert puts them.
 function corners({count, floats}) {
-  const v = floats(L.PTR_VERTICES, count * L.VERTEX_STRIDE);
+  const v = floats(L.PTR_VERTICES, count * L.VERTEX_STRIDE), {point} = drape({floats});
   return Array.from({length: count}, (_, i) => {
     const [x, y, z, nx, ny, nz, s, t, mat] = v.subarray(i * L.VERTEX_STRIDE);
+    if (mat == L.MAT_CURTAIN) return {...point(z, Math.round(y * (L.DRAPE_HIGH - 1)), Math.round(x * (L.DRAPE_WIDE - 1))), at: [s, t], mat};
+    if (mat == L.MAT_RING) return {p: [x + point(t, L.DRAPE_HIGH - 1, s * L.DRAPE_FOLD).p[0], -z, y], n: [nx, -nz, ny], at: [s, t], mat};
     return {p: [x, -z, y], n: [nx, -nz, ny], at: [s, t], mat};
   });
 }
@@ -112,6 +130,140 @@ test('the curtains hang in front of the window, cover a part of it and touch not
   const inner = [Math.max(...cloth.map(({p}) => p[0]).filter((x) => x < 0)), Math.min(...cloth.map(({p}) => p[0]).filter((x) => x > 0))];
   const open = (inner[1] - inner[0]) / 2;
   assert.ok(open > .25 && open < .6, `${open} of the window is bare`);
+});
+
+// Someone in front of the window who takes hold of curtains.
+function visitor(room = start()) {
+  const {e, floats} = room, eye = () => floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START), {point, edges, all} = drape(room);
+  let now = 0;
+  const wait = (seconds) => { let news = 0; for (const end = now + 1000 * seconds; now < end - 1;) news |= e.frame(now += 1000 / 60, 16 / 9); return news; };
+  const step = (keys, seconds) => (e.walk(keys, 0, 0, now), wait(seconds), e.walk(0, 0, 0, now), wait(.1));
+  // Where a place in the curtains' plane is on the screen, from -1 to 1.
+  const at = (x, z = 1.4) => {
+    const m = floats(L.PTR_FRAME, 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => m[i] * x + m[4 + i] * z - m[8 + i] * 2.38 + m[12 + i]);
+    return [X / W, Y / W];
+  };
+  const visit = {
+    ...room, wait, step, at, eye, point, edges, all, edge: (which) => edges(12)[which ? 2 : 1],
+    look: (yaw) => (e.look(yaw, 0, now), wait(.02)),
+    near: (x) => e.near(...at(x)),
+    grab: (x) => e.grab(...at(x), now),
+    drag(from, to, seconds) {
+      for (let i = 1, n = Math.ceil(60 * seconds); i <= n; i++) e.drag(...at(from + (to - from) * i / n), now), wait(1 / 60);
+    },
+    letGo: () => e.letGo(now),
+  };
+  wait(.05);
+  visit.look(-.34);
+  return visit;
+}
+const atWindow = (room) => { const visit = visitor(room); visit.step(FORWARD, 1.1); visit.step(1, .55); return visit; };
+
+test('the cloth hangs still in folds, from rings on the rod', () => {
+  const {e, wait, point, all} = visitor(), before = all.slice();
+  wait(1);
+  assert.equal(e.frame(5000, 1) & 7, 0, 'nothing moves');
+  assert.ok(all.every((x, i) => Math.abs(x - before[i]) < .003));
+  for (const which of [0, 1]) for (const row of [0, 12, L.DRAPE_HIGH - 1]) {
+    const line = Array.from({length: L.DRAPE_WIDE}, (_, i) => point(which, row, i));
+    let turns = 0;
+    line.forEach(({p, n}, i) => {
+      near(Math.hypot(...n), 1, 'a normal', 1e-4);
+      assert.ok(n[1] < 0, 'the front looks into the room');
+      if (i) assert.ok(p[0] > line[i - 1].p[0], 'in order');
+      if (i && (p[1] > 2.38) != (line[i - 1].p[1] > 2.38)) turns++;
+    });
+    assert.ok(turns >= 13 && turns <= 18, `${turns} sides of folds`);
+  }
+});
+
+test('a curtain can be taken from nearby alone, and only where it is', () => {
+  const visit = visitor();
+  assert.ok(!visit.near(-.8) && !visit.grab(-.8), 'from the back of the room');
+  visit.step(FORWARD, 1.1);
+  visit.step(1, .55);
+  assert.deepEqual([-1.6, -.8, -.05, .8].map((x) => visit.near(x)), [0, 1, 0, 1]);
+  assert.equal(visit.grab(-.05), 0, 'the bare window');
+  assert.equal(visit.wait(.1) & 4, 0);
+  assert.equal(visit.grab(.8), 1);
+  assert.equal(visit.wait(.1) & 4, 4);
+  // Walking off, past the table, takes it out of the hand.
+  visit.step(2, .6);
+  visit.step(BACK, 1.5);
+  assert.equal(visit.wait(.1) & 4, 0);
+});
+
+test('dragging an edge closes and opens a curtain, and it stays there', () => {
+  const visit = atWindow(), {edge, drag, grab, letGo, wait, point} = visit, right = edge(1);
+  const pull = (from, to, seconds = 1, creep = .06) => {
+    assert.equal(grab(from), 1, `the cloth at ${from}`);
+    drag(from, to, seconds);
+    const news = wait(.2);
+    letGo();
+    const left = edge(0);
+    wait(7);
+    near(edge(0), left, 'where it was left', creep);
+    assert.equal(wait(1) & 3, 0, 'at rest');
+    return news;
+  };
+  near(edge(0), -.46, 'the edge', .02);
+  assert.equal(pull(-.5, -.03), 7, 'new, for the light too, and held');
+  assert.ok(edge(0) > -.07 && edge(0) < 0, `closed to ${edge(0)}`);
+  assert.equal(edge(1), right, 'the other one hangs still');
+  // The outer edge stays at the wall, and the hem over the floor.
+  near(point(0, L.DRAPE_HIGH - 1, 0).p[0], -1.3);
+  near(point(0, 0, 60).p[2], .015, 'the hem', .01);
+  pull(edge(0) - .04, -1.05);
+  assert.ok(edge(0) < -.9, `open to ${edge(0)}`);
+  // Taken near the wall it slips through the hand, and closes all the same.
+  pull(-1.1, -.03, 1.5);
+  assert.ok(edge(0) > -.12, `closed to ${edge(0)}`);
+  // A slow pull has every ring taut. Letting go does not throw them back.
+  pull(edge(0) - .04, -1.05);
+  pull(edge(0) - .05, .03, 4, .03);
+  assert.ok(edge(0) > -.05, `closed to ${edge(0)}`);
+});
+
+test('no pull tears the cloth, turns it over or takes it through the wall', () => {
+  const visit = atWindow(), {e, grab, wait, point} = visit;
+  let now = 3000;
+  for (const [x, ...places] of [[-.5, [3, 0], [-3, 2], [0, -5], [9, 9]], [.5, [-3, 1], [1, 3], [0, -9]]]) {
+    assert.equal(grab(x), 1);
+    for (const place of places) {
+      e.drag(...place, now += 1);
+      for (let i = 0; i < 20; i++) {
+        wait(1 / 60);
+        for (const which of [0, 1]) for (let row = 0; row < L.DRAPE_HIGH; row += 4) for (let i = 1; i < L.DRAPE_WIDE; i += 1) {
+          const {p: [x, y, z]} = point(which, row, i), [before] = point(which, row, i - 1).p;
+          assert.ok(x > before && y > 1.6 && y < 2.45 && z > -.01 && z < 2.42 && (which ? x > -.001 : x < .001), `${which} ${row} ${i}: ${[x, y, z]}`);
+        }
+      }
+    }
+    visit.letGo();
+  }
+});
+
+test('the player brushes the cloth in passing, and the curtains move alike on any frame rate', () => {
+  const visit = atWindow();
+  const calm = visit.all.slice();
+  visit.step(FORWARD, 1);
+  visit.step(1, .4);
+  assert.ok(visit.all.some((x, i) => i < L.DRAPE_EDGES && Math.abs(x - calm[i]) > .02), 'it gives way');
+  const run = (rate) => {
+    const room = start(), {e} = room;
+    e.frame(0, 1.5);
+    e.look(-.34, 0, 0);
+    e.walk(FORWARD, 0, 0, 0);
+    for (let t = 0; t < 1400; t += 1000 / rate) e.frame(t, 1.5);
+    e.walk(0, 0, 0, 1400);
+    assert.equal(e.grab(.5, 0, 1500), 1);
+    e.drag(.9, .1, 1600);
+    for (let t = 1600; t < 2200; t += 1000 / rate) e.frame(t, 1.5);
+    e.letGo(2200);
+    e.frame(2250, 1.5);
+    return Buffer.from(room.bytes(L.PTR_DRAPE, 4 * L.DRAPE_FLOATS));
+  };
+  assert.ok(run(50).equals(run(125)));
 });
 
 // Everything outside is on the page's far side of the pane, in metres with Z up from the room's floor.
@@ -236,6 +388,10 @@ test('the player walks at an indoor pace and stops at the walls and at the table
   near(walk(BACK, 2)[0], -2 + RADIUS, 'the wall');
 });
 
+// The light in the atlas, from half floats.
+const halves = ({e}) => Float32Array.from(new Uint16Array(e.memory.buffer, e.ptr(L.PTR_LIT), 4 * L.LIGHT_SIDE * e.rows()), (x) =>
+  (x >> 10 & 31 ? (1 + (x & 1023) / 1024) * 2 ** ((x >> 10 & 31) - 15) : (x & 1023) / 2 ** 24) * (x >> 15 ? -1 : 1));
+
 // The sun and two passes, as rays.js does them, with the points shared out as `share` says.
 function lit(share) {
   const room = start(), {e, floats, bytes} = room, n = e.points(), cuts = share.map((part) => e.row(part * n | 0));
@@ -245,16 +401,16 @@ function lit(share) {
   e.dawn();
   for (let pass = 1; pass <= 2; pass++) {
     for (const [from, to] of parts) e.trace(pass, from, to);
-    e.settle(pass);
+    e.settle(0);
   }
   const rows = e.rows(), fine = L.LIGHT_SIDE * L.LIGHT_FINE;
-  const light = floats(L.PTR_LIT, 4 * L.LIGHT_SIDE * rows), sun = bytes(L.PTR_SUNLIT, 2 * fine * rows * L.LIGHT_FINE);
+  const light = halves(room), sun = bytes(L.PTR_SUNLIT, fine * rows * L.LIGHT_FINE);
   // What an atlas has where the shader looks it up, for a corner of the mesh.
   const at = (list, wide, stride) => ([s, t]) => {
     const k = wide / L.LIGHT_SIDE, i = Math.floor(s * wide) + wide * Math.floor(t * rows * k);
     return [...list.subarray(i * stride, (i + 1) * stride)];
   };
-  return {...room, n, light, sun, rows, lightAt: at(light, L.LIGHT_SIDE, 4), sunAt: at(sun, fine, 2)};
+  return {...room, n, light, sun, rows, lightAt: at(light, L.LIGHT_SIDE, 4), sunAt: at(sun, fine, 1)};
 }
 
 let whole;
@@ -267,17 +423,21 @@ test('the light does not depend on how the workers share it', () => {
 });
 
 test('the sun comes through the window and, red, through the curtains', () => {
-  const {light, sun, lightAt, sunAt} = whole;
+  const {light, sun, lightAt, sunAt} = whole, {edges} = drape(whole);
+  // The curtains' share of the sun, as interior.frag finds it.
+  const covered = (x, y) => {
+    const k = (2.38 - y) / .8197, z = .4695 * k, X = x + .328 * k, [a, b, c, d] = edges(Math.min(L.DRAPE_HIGH - 1, Math.round(z / 2.39 * (L.DRAPE_HIGH - 1))));
+    return X > a && X < b || X > c && X < d;
+  };
   assert.ok(light.every(Number.isFinite) && light.every((x, i) => i % 4 == 3 || x >= 0));
   // Sunlit points of the floor: bare ones between the curtains, and ones behind the cloth.
   const all = corners(whole), floor = all.filter(({mat}) => mat == L.MAT_FLOOR);
   const corner = (x, y) => floor.find(({p}) => p[0] == x && p[1] == y).at, a = corner(-2, -2.5), b = corner(2, -2.5), c = corner(-2, 2.5);
   const seen = {bare: 0, cloth: 0, dark: 0, far: 0}, N = 160;
   for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
-    const at = [0, 1].map((k) => a[k] + (b[k] - a[k]) * i / N + (c[k] - a[k]) * j / N), [bare, cloth] = sunAt(at);
-    if (bare > 200) seen.bare++;
-    else if (cloth > 200) seen.cloth++;
-    else if (!bare && !cloth) seen.dark++;
+    const at = [0, 1].map((k) => a[k] + (b[k] - a[k]) * i / N + (c[k] - a[k]) * j / N), [bare] = sunAt(at);
+    if (bare > 200) seen[covered(4 * i / N - 2, 5 * j / N - 2.5) ? 'cloth' : 'bare']++;
+    else if (!bare) seen.dark++;
     // The sun is high: it never gets to the back of the room.
     if (bare && 5 * j / N < 1) seen.far++;
   }
@@ -290,6 +450,32 @@ test('the sun comes through the window and, red, through the curtains', () => {
   assert.ok(glow[0] > .02 && glow[0] > 8 * glow[1] && glow[0] > 8 * glow[2], `${glow}`);
   // All of the room gets some light, also away from the window and the lamp.
   for (const x of [-1.5, 1.5]) assert.ok(lightAt([0, 1].map((k) => a[k] + (b[k] - a[k]) * (x + 2) / 4 + (c[k] - a[k]) * .1)).slice(0, 3).every((v) => v > .01));
+});
+
+test('closed curtains darken the room, and the light on show gets there in steps', () => {
+  const visit = atWindow(whole), {e, rows} = whole;
+  // The floor's and the ceiling's points, the first in the lists. The ceiling gets no sun, only what the room throws back.
+  const all = corners(whole).filter(({mat}) => mat == L.MAT_CEILING).map(({at}) => at), ends = [0, 1].map((k) => [Math.min, Math.max].map((most) => most(...all.map((at) => at[k]))));
+  const [[left, right], [low, high]] = ends.map((pair, k) => pair.map((x) => Math.floor(x * [L.LIGHT_SIDE, rows][k])));
+  const ceiling = () => {
+    const light = halves(whole);
+    let sum = 0;
+    for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) sum += light[4 * (y * L.LIGHT_SIDE + x) + 1];
+    return sum / (high - low + 1) / (right - left + 1);
+  };
+  const pass = (number, most, points = e.row(75000)) => (e.trace(number, 0, points), e.settle(most), ceiling());
+  const open = pass(3, 0);
+  for (const [from, to] of [[-.5, -.03], [.4, .03]]) {
+    assert.equal(visit.grab(from), 1);
+    visit.drag(from, to, 1);
+    visit.wait(.2);
+    visit.letGo();
+    visit.wait(2);
+  }
+  assert.ok(visit.edge(1) - visit.edge(0) < .15);
+  // The old light counts for one pass: this one goes half of the way.
+  const half = pass(4, 1), closed = pass(4, 0);
+  assert.ok(half < .95 * open && closed < .95 * half, `${open} to ${half} and ${closed}`);
 });
 
 test('the boards and the tile are the same in strips and do not repeat a row', () => {
@@ -328,12 +514,12 @@ class Element {
 // Runs the page's own script in a browser of stand-ins: a canvas, a WebGL that notes every call,
 // and workers that run where they are made and answer a moment later. localStorage.interior holds `saved`.
 async function open({saved, passed = 4} = {}) {
-  const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}}, workers = [];
+  const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}, g: {className: ''}}, workers = [];
   let now = 0;
   const gl = new Proxy({getProgramParameter: () => true, getShaderParameter: () => true, getUniformLocation: (_, name) => name, checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
     getInternalformatParameter: () => [4], getError: () => 0, getParameter: (name) => name == 'MAX_TEXTURE_SIZE' ? 4096 : 8, getExtension: (name) => /timer/.test(name) ? null : {}},
   {get: (o, k) => /^[A-Z]/.test(k) ? /^TEXTURE\d/.test(k) ? +k.slice(7) : k : (...args) => (calls.push([k, ...args]), o[k] ? o[k](...args) : {})});
-  const canvas = {clientWidth: 800, clientHeight: 400, setPointerCapture() {}, getContext: () => gl};
+  const canvas = {clientWidth: 800, clientHeight: 400, style: {}, setPointerCapture() {}, getContext: () => gl};
   const body = new Element('body'), localStorage = saved ? {interior: saved} : {};
   const document = {querySelector: () => canvas, getElementById: (id) => elements[id], createElement: (tag) => new Element(tag), body, hidden: false};
   const sources = new Map();
@@ -346,14 +532,14 @@ async function open({saved, passed = 4} = {}) {
     }
     terminate() { this.stopped = true; }
   }
-  const page = {document, W: wasm, WebAssembly, Float32Array, Uint8Array, Worker, setTimeout, localStorage, innerWidth: 800, devicePixelRatio: 3,
+  const page = {document, W: wasm, WebAssembly, Float32Array, Uint8Array, Uint16Array, Worker, setTimeout, localStorage, innerWidth: 800, innerHeight: 400, devicePixelRatio: 3,
     Blob: class { constructor(parts) { this.text = parts.join(''); } }, matchMedia: () => ({matches: false}), location: {hash: ''},
     URL: {createObjectURL: (blob) => (sources.set('blob:' + sources.size, blob.text), 'blob:' + (sources.size - 1)), revokeObjectURL() {}},
     navigator: {maxTouchPoints: 0, hardwareConcurrency: 2}, performance: {now: () => now}, requestAnimationFrame: (loop) => frames.push(loop)};
   page.window = page;
   runInNewContext(js, page);
   const play = (ms) => { for (const end = now + ms; now < end;) now += 50, frames.splice(0).forEach((loop) => loop(now)); };
-  const passes = () => calls.filter(([name, , , , , w, , , type]) => name == 'texSubImage2D' && type == 'FLOAT' && w == L.LIGHT_SIDE).length / 2;
+  const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'HALF_FLOAT').length / 2;
   // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
   for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.ok(passes() >= passed, elements.h.textContent);
@@ -369,14 +555,15 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     play(100);
     calls.length = 0;
     play(50);
-    // The mirror of the floor, that of the table, the ripples in two sizes, the room but for its panes, the pier,
-    // rocks and grass list by list, the ground, the sea and the sky, the panes, then the lens in five passes.
+    // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the
+    // curtains apart, the ripples in two sizes, the room but for its panes, the pier, rocks and grass list by list,
+    // the ground, the sea and the sky, the panes, then the lens in five passes.
     const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), draws = all.filter(([name]) => !/Instanced/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
-    const room = sizes[0], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[5];
+    const sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6, room = sizes[2], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[9];
     assert.ok(room > 1e4 && pier > 1e4);
-    assert.deepEqual(sizes, [room, room, 3, 3, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
-    assert.deepEqual([draws[5], draws[9]].map(([, , first]) => first), [room, room - PANES]);
-    const lists = all.slice(6, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
+    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, sheets, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
+    assert.deepEqual([draws[2], draws[9], draws[13]].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
+    const lists = all.slice(10, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
     assert.ok(lists.length > 4 && lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([name, , size, , , n]) => /Instanced/.test(name) && size > 0 && n > 0));
     assert.ok(tufts[0] > 2000 && tufts[1] > 5000);
     // The room comes first in depth, wherever the outside is.
@@ -387,10 +574,74 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     page.onmousemove({movementX: Math.PI / .0025, movementY: 0});
     calls.length = 0;
     play(50);
-    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)).map(([, , , n]) => n), [room, room, room - PANES, 3, 3, 3, 3, 3]);
+    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)).map(([, , , n]) => n), [3, sheets, room, sheets, room, sheets, room - PANES, 3, 3, 3, 3, 3]);
     play(1100);
     // A frame every 50 ms.
     assert.equal(elements.h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');
+  } finally {
+    stop();
+  }
+});
+
+test('the mouse and a finger drag curtains, and walk and look elsewhere', async () => {
+  const {calls, elements: {g}, play, page, canvas, dialog, stop} = await open();
+  try {
+    // A touch and a mouse at a part of the screen.
+    const send = (type, x, y, pointerType = 'touch', pointerId = 1) => canvas['on' + type]({pointerType, pointerId, button: 0, isTrusted: false, clientX: 800 * x, clientY: 400 * y});
+    const drapes = () => calls.filter(([name, , , , , w]) => name == 'texSubImage2D' && w == 2 * L.DRAPE_WIDE).length;
+    play(100);
+    // At the start the curtains are out of reach: a click locks the mouse.
+    let locks = 0;
+    canvas.requestPointerLock = () => { locks++; };
+    send('pointerdown', .5, .5, 'mouse');
+    play(50);
+    assert.deepEqual([locks, g.className], [1, '']);
+    // To the window by touch: turn, then walk.
+    send('pointerdown', .9, .9);
+    send('pointermove', .9 - .34 / .006 / 800, .9);
+    send('pointerup', .5, .9);
+    page.window.onkeydown({code: 'KeyW'});
+    play(1000);
+    page.window.onkeyup({code: 'KeyW'});
+    play(100);
+    const still = drapes();
+    send('pointermove', .7, .5, 'mouse', 2);
+    play(50);
+    assert.deepEqual([g.className, canvas.style.cursor], ['n', 'grab']);
+    // A free mouse drags what is under it.
+    send('pointerdown', .7, .5, 'mouse', 2);
+    play(50);
+    assert.deepEqual([locks, g.className, canvas.style.cursor], [1, 'n h', 'grabbing']);
+    send('pointermove', .85, .5, 'mouse', 2);
+    play(300);
+    assert.ok(drapes() > still + 3);
+    send('pointerup', .85, .5, 'mouse', 2);
+    play(50);
+    assert.ok(!g.className.includes('h'));
+    // So does a finger, but at the bottom of the screen it looks around.
+    send('pointerdown', .7, .5);
+    play(50);
+    assert.ok(g.className.includes('h'));
+    // Losing the focus lets go.
+    page.window.onblur();
+    page.window.onfocus();
+    play(50);
+    assert.ok(!g.className.includes('h'));
+    send('pointerdown', .7, .9, 'touch', 4);
+    play(50);
+    assert.ok(!g.className.includes('h'));
+    // A locked mouse holds what is in the middle, and Esc lets go.
+    send('pointerup', .7, .9, 'touch', 4);
+    page.document.pointerLockElement = canvas;
+    page.window.onmousemove({movementX: 90, movementY: 0});
+    play(50);
+    assert.equal(g.className, 'n r');
+    send('pointerdown', 0, 0, 'mouse', 2);
+    play(50);
+    assert.equal(g.className, 'n r h');
+    page.document.pointerLockElement = null;
+    page.document.onpointerlockchange();
+    assert.deepEqual([g.className.includes('h'), g.className.includes('r'), dialog.open], [false, false, true], 'and opens the options');
   } finally {
     stop();
   }
@@ -458,9 +709,9 @@ test('the page starts with the options that it kept, and without broken ones', a
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
-  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
+  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);
 });
 

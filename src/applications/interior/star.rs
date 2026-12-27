@@ -4,7 +4,7 @@
 use super::geometry::Triangles;
 use super::charts::vertex;
 use super::layout::*;
-use super::light::{sunlight, sunward};
+use super::light::{sunlit, sunward};
 use super::math::*;
 use super::scene::*;
 
@@ -185,7 +185,7 @@ fn follow(mut q: Vec3, mut d: Vec3, mut k: usize, n: Vec3) -> Option<(Vec3, Vec3
 }
 
 /// The sun on a square of the table around the star, against all of it: red, green and blue, and how much there would be
-/// without the star.
+/// without the star. The curtains move, so the shader adds what they keep.
 pub(super) type Cast = [[f32; 4]; CAST_SIDE * CAST_SIDE];
 /// Metres between its texels, and its corner seen from the star's foot.
 const TEXEL: f32 = CAST_WIDE / CAST_SIDE as f32;
@@ -209,12 +209,12 @@ pub(super) fn cast(out: &mut Cast) {
                 let [a, b] = [r % n, r / n].map(|k| if n == 2 { k as f32 } else { (k as f32 + 0.5) / n as f32 });
                 let d = sunward(hash(r as u32));
                 let q = along(place(i, j, a, b), d, 1.5e-3);
-                let light = sunlight(along(q, FOOT, 1.), d);
+                let light = sunlit(along(q, FOOT, 1.), d) as u32 as f32 / rays;
                 let free = !close(q, d) || (0..4).all(|k| clip(k, q, d).is_none_or(|[_, (to, _)]| to < 0.));
-                for c in 0..3 {
-                    sum[c] += light[c] * free as u32 as f32 / rays;
+                for part in &mut sum[..3] {
+                    *part += light * free as u32 as f32;
                 }
-                sum[3] += light[1] / rays;
+                sum[3] += light;
             }
             if sum == [0.; 4] || sum == [1.; 4] {
                 break;
@@ -234,8 +234,7 @@ pub(super) fn cast(out: &mut Cast) {
             let from = along(place(i, j, a, b), up, 1.);
             let Some((t, k, n)) = meet(from, d) else { continue };
             let q = along(from, d, t);
-            let light = sunlight(along(along(q, n, 1e-3), FOOT, 1.), up);
-            if light == [0.; 3] {
+            if !sunlit(along(along(q, n, 1e-3), FOOT, 1.), up) {
                 continue;
             }
             let Some((q, left)) = follow(q, d, k, n) else { continue };
@@ -248,7 +247,7 @@ pub(super) fn cast(out: &mut Cast) {
             let at = y as usize * CAST_SIDE + x as usize;
             for (at, k) in [(at, (1. - s) * (1. - t)), (at + 1, s * (1. - t)), (at + CAST_SIDE, (1. - s) * t), (at + CAST_SIDE + 1, s * t)] {
                 for c in 0..3 {
-                    out[at][c] += light[c] * left[c] * k / (RAYS * RAYS) as f32;
+                    out[at][c] += left[c] * k / (RAYS * RAYS) as f32;
                 }
             }
         }

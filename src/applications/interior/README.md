@@ -9,7 +9,7 @@ It shows how far the picture goes when the size does not count, so it has **no s
 generated: it has no image, model or recipe.
 
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
-metre above the floor, red curtains that cover part of it, and a dining table under the only lamp. On the table
+metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. On the table
 lies a star of red, green, blue and yellow glass, whose green point points at the window. Through the window one sees grass, a rocky shore,
 a timber pier and a rough sea.
 
@@ -17,6 +17,9 @@ a timber pier and a rough sea.
 
 - **Phone:** drag on the left to walk and on the right to look.
 - **Desktop:** walk with W A S D or the arrow keys. Click to look with the mouse.
+- **Curtains:** within 2 metres, drag them open or shut, with a finger or with the mouse button held. While the mouse looks
+  around, a ring in the middle of the picture shows that a curtain is in reach, and looking drags it. The lowest 30% of a touch screen
+  always walks and looks, also in front of a closed curtain.
 - **Options:** tap or click the top-left corner, or press Esc.
 
 The line in that corner shows the frames per second, the average and the worst frame time, and the GPU's time per
@@ -39,22 +42,33 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 ## How it works
 
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
+- `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
 - `star.rs` has the glass star on the table, and bends the sunlight that passes through it
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
-- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers, `stats.js` shows the
-  frame rate and times as the game does, and `menu.js` has the options
-- `interior.vert`, `interior.frag` and `lens.frag` are its shaders
+- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain,
+  `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
+- `interior.vert`, `interior.frag`, `fade.frag` and `lens.frag` are its shaders
+
+### Curtains
+
+Each is cloth: a grid of points under gravity whose distances hold, hung from rings that slide on the rod with
+friction. Rust decides what is in reach, moves the hand no farther than an arm, and lets go when the player walks off.
+The rings give way to the hand, push each other and are pulled along by taut cloth. Cloth that is taut slips
+through the hand. The player's body pushes the cloth too. A curtain at rest costs nothing.
 
 ### Light
 
-Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
+Only the curtains move, so Rust traces the light ahead and a frame looks it up. Workers
 with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
 room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
-before it, so the result does not depend on how many workers share it. The sun, seen through the window, has
-an atlas of its own with finer points, for sharp edges. The curtains scatter some of the light that falls on one side
+before it, so the result does not depend on how many workers share it. The sun, seen through the window without the curtains, has
+an atlas of its own with finer points, for sharp edges. The shader works out from the curtains' edges in every frame what they
+cover of it, so the sun on the floor follows them at once. The rest of the light follows within seconds: the passes go on
+with the curtains as they hang then, older passes count less, and the light on show glides to what the last one
+found (`fade.frag`). The workers stop once the light is found, and start again when a curtain moves. The curtains scatter some of the light that falls on one side
 to the other and let a little of the sun straight through, which makes them glow and tints the floor.
 
 ### Surfaces
@@ -70,7 +84,8 @@ the planes that it is made of: the ray bends where it enters and leaves, turns b
 loses more colour the farther it goes. Rust sends the sun's rays through the same planes once, while the light is traced,
 and gathers where they land in a texture of the table around the star. So its shadow holds coloured light, sharper than
 the points of light could show it. All other light that passes through takes the colour but goes straight on. The glass does
-not split white light into its colours, and bent sunlight that misses the table is lost.
+not split white light into its colours, and bent sunlight that misses the table is lost. The texture is without the
+curtains, so that it is found only once: the shader takes away what they keep from the place where the light lands.
 
 ### The window
 
@@ -119,8 +134,8 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, lights it and tries the options.
-- `npm run shot:interior` waits until the light has settled, walks into a wall, turns around and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, lights it and tries the options.
+- `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, turns around and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
 - [Development](../../../docs/development.md) has the rest, which it shares with the game.

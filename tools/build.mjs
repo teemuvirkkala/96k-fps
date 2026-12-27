@@ -68,7 +68,7 @@ const pages = {
   },
   interior: {
     label: 'interior page', title: ' interior', modules: ['movement', 'post', 'input'], folder: 'interior/', script: 'src/applications/interior/page.js', wasm: 'examples/interior.wasm', target: ['--example', 'interior', '--features', 'bare', '--config', 'profile.release.opt-level=3'], budget: Infinity,
-    changelog: 'src/applications/interior/CHANGELOG.md', optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', IV: 'interior.vert', PV: 'post.vert', OV: 'outside.vert', OF: 'outside.frag'},
+    changelog: 'src/applications/interior/CHANGELOG.md', optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', EF: 'fade.frag', IV: 'interior.vert', PV: 'post.vert', OV: 'outside.vert', OF: 'outside.frag'},
   },
 };
 // An experiment (#385), never the game's page: `--gpu-detail upload` or `--gpu-detail height`
@@ -306,10 +306,15 @@ const loading = `<style>#l{position:fixed;inset:0;margin:0;padding:7vh max(7vw,e
 #l:not(.o)~:not(.rotate,dialog){visibility:hidden}</style><pre id=l>SIMULATION 96K-FPS
 
 program   0%</pre>`.replace(/\}\n/g, '}');
+// The interior page's hint, and what tells that a curtain is in reach (src/applications/interior/hand.js):
+// a ring in the middle of the picture while the mouse is locked.
+const HAND = '<style>#g{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;color:#fff;opacity:0;transition:opacity .2s}' +
+  '#g.n{opacity:1}#g.r:before{content:"";width:18px;height:18px;border:2px solid;border-radius:50%;box-shadow:0 0 4px #000}#g.h:before{width:8px;height:8px}</style>' +
+  '<div id=d style=bottom:0></div><div id=g></div>';
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps${page.title} ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
   '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +
-  `<canvas></canvas><div id=h>${game && !diagnostics ? '' : 'loading'}</div>${game && !diagnostics ? loading : ''}${game ? '<a id=d href="" download=96k-fps.html></a>' : page.hint ? '<div id=d style=bottom:0></div>' : ''}` +
+  `<canvas></canvas><div id=h>${game && !diagnostics ? '' : 'loading'}</div>${game && !diagnostics ? loading : ''}${game ? '<a id=d href="" download=96k-fps.html></a>' : page.hint ? HAND : ''}` +
   `<script>${boot}</script><plaintext style=display:none>`;
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);

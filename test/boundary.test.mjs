@@ -213,7 +213,7 @@ test('the walkable page uses the core and the modules it names, and nothing of a
 
 test('the interior page uses the core and the modules it names, and its shared values are its own', () => {
   const check = files => reachesOut(files, 'src/applications/interior/', withNeeds(INTERIOR_MODULES));
-  assert.deepEqual(Object.keys(interior), ['CHANGELOG.md', 'README.md', 'charts.rs', 'interior.frag', 'interior.vert', 'lens.frag', 'light.rs', 'menu.js', 'outside.frag', 'outside.glsl', 'outside.js', 'outside.rs', 'outside.vert', 'page.js', 'page.rs', 'paint.rs', 'rays.js', 'scene.rs', 'shore.rs', 'star.rs', 'stats.js']);
+  assert.deepEqual(Object.keys(interior), ['CHANGELOG.md', 'README.md', 'charts.rs', 'cloth.rs', 'drape.rs', 'fade.frag', 'hand.js', 'interior.frag', 'interior.vert', 'lens.frag', 'light.rs', 'menu.js', 'outside.frag', 'outside.glsl', 'outside.js', 'outside.rs', 'outside.vert', 'page.js', 'page.rs', 'paint.rs', 'rays.js', 'scene.rs', 'shore.rs', 'star.rs', 'stats.js']);
   assert.deepEqual(check(interior), []);
   assert.deepEqual(check({
     'page.js': "import '../../modules/post/post.js';\nimport '../../modules/shadows/shadows.js';\nimport '../walkable/page.js';\nf(PTR_LIT, MAX_VERTICES);",
