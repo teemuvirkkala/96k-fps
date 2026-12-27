@@ -656,6 +656,32 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    - Only the player's own room is mirrored, as an empty box: enemies are missing, and what stands in
      the middle of a room shows up on its walls. Nothing is mirrored in the closed airlock or on the island.
 
+### Only what is in sight
+
+Since 0.75.0-alpha the game leaves out the parts of the level that the player cannot see, so the work per
+frame follows the view and not the size of the level. The picture stays the same, but for a few pixels at
+the edges of doors and walls, where a room behind them used to shine through hairline cracks.
+[`visible.rs`](../../src/modules/level/visible.rs) finds them for each frame:
+
+- The mesh is in groups of 64 triangles, each with a box around it, which shots and shadow maps use too.
+  A group is drawn if its box is in the view, the scope's zoom and a hit's jolt included.
+- It must also face a room that the player looks into. The eye sees its own room through the whole
+  screen. Each way out is a window into the next room, cut to the window that this room is seen through.
+  A shut door has none, and the glass of a window always has one.
+- The build writes which two rooms each way joins and which door shuts it (`WAYS`). Their boxes, and the
+  rooms that each triangle faces, are those of the [lamps](#lighting).
+- An eye in a doorway is in both rooms. One outside, on the island, gets everything in the view.
+- Rust gives JavaScript a byte for each group. Groups that follow each other take one draw.
+
+With the doors shut this leaves about an eighth of the level's vertices, on average over all rooms and
+directions, and 38% at most. With them broken it is 18%, and 52% at most. `npm run test:rust -- visible -- --nocapture`
+prints it for each room. Sorting the parts by room saved only a tenth more and changed the order
+of the whole mesh, so they stay as they are.
+
+The reflections still draw the whole level, from places of their own, and so do the other pages. Shadow maps
+have [their own check](#lighting). No phone has measured what this saves: the
+[frame test](../development.md#where-the-time-goes) has a row for it.
+
 ### Look
 
 The four ceiling fixtures have a 12 m radius and run at 400%, 200%, 350% and 250%

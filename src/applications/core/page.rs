@@ -61,6 +61,8 @@ mod state;
 mod store;
 #[path = "../../modules/environment/structure.rs"]
 mod structure;
+#[path = "../../modules/level/visible.rs"]
+mod visible;
 
 use collision::EYE_HEIGHT;
 use movement::WALK;
