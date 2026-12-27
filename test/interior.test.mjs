@@ -241,26 +241,49 @@ test('the sun comes through the window and, red, through the curtains', () => {
 });
 
 test('the boards and the tile are the same in strips and do not repeat a row', () => {
-  const {e, bytes} = start(), size = 4 * L.WOOD_LONG * 8, strip = (...rows) => (e.paint(...rows), Buffer.from(bytes(L.PTR_TEXTURE, size)));
-  const boards = strip(0, 640, 648);
-  assert.deepEqual(strip(0, 644, 648).subarray(0, size / 2), boards.subarray(size / 2));
+  const {e, bytes} = start(), size = 4 * L.WOOD_LONG * 8, strip = (...job) => (e.paint(...job), Buffer.from(bytes(L.PTR_TEXTURE, size)));
+  const boards = strip(0, L.WOOD_LONG, 640, 648);
+  assert.deepEqual(strip(0, L.WOOD_LONG, 644, 648).subarray(0, size / 2), boards.subarray(size / 2));
   assert.notDeepEqual(boards.subarray(0, 4 * L.WOOD_LONG), boards.subarray(4 * L.WOOD_LONG, 8 * L.WOOD_LONG));
   // Wood is brown.
   const mean = [0, 1, 2].map((k) => boards.reduce((sum, x, i) => sum + (i % 4 == k ? x : 0), 0));
   assert.ok(mean[0] > mean[1] && mean[1] > mean[2]);
-  assert.ok(new Set(strip(1, 0, 8).subarray(0, 4 * L.TILE_SIDE)).size > 8);
+  assert.ok(new Set(strip(1, L.WOOD_LONG / 2, 0, 8).subarray(0, 2 * L.WOOD_LONG)).size > 8);
+  // The smaller boards are means of these, and the larger ones show the same wood.
+  const small = strip(0, L.WOOD_LONG / 2, 320, 324), large = strip(0, L.WOOD_MOST, 1280, 1296);
+  for (const x of [0, 77, L.WOOD_LONG / 2 - 1]) for (let k = 0; k < 4; k++) {
+    const at = 4 * 2 * x + k, down = 4 * L.WOOD_LONG;
+    near(small[4 * x + k], (boards[at] + boards[at + 4] + boards[at + down] + boards[at + down + 4]) / 4, 'a mean', 1);
+  }
+  const red = (row, n) => row.subarray(0, 4 * n).reduce((sum, x, i) => sum + (i % 4 ? 0 : x), 0) / n;
+  near(red(large, 2 * L.WOOD_LONG), red(boards, L.WOOD_LONG), 'the red', 6);
 });
 
+// As much of an element as the options need.
+class Element {
+  children = [];
+  open = false;
+  constructor(tag) { this.tag = tag; }
+  appendChild(node) { return this.children.push(node), node.parentNode = this, node; }
+  setAttribute(name, value) { this[name] = value; }
+  get options() { return this.children; }
+  get value() { return this.chosen ?? this.textContent; }
+  set value(value) { this.chosen = '' + value; }
+  showModal() { this.open = true; }
+  close() { this.open = false, this.onclose(); }
+}
+
 // Runs the page's own script in a browser of stand-ins: a canvas, a WebGL that notes every call,
-// and workers that run where they are made and answer a moment later.
-async function open() {
+// and workers that run where they are made and answer a moment later. localStorage.interior holds `saved`.
+async function open({saved, passed = 4} = {}) {
   const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}}, workers = [];
   let now = 0;
   const gl = new Proxy({getProgramParameter: () => true, getShaderParameter: () => true, getUniformLocation: (_, name) => name, checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
-    getInternalformatParameter: () => [4], getParameter: () => 4096, getError: () => 0, getExtension: (name) => /timer/.test(name) ? null : {}},
+    getInternalformatParameter: () => [4], getError: () => 0, getParameter: (name) => name == 'MAX_TEXTURE_SIZE' ? 4096 : 8, getExtension: (name) => /timer/.test(name) ? null : {}},
   {get: (o, k) => /^[A-Z]/.test(k) ? /^TEXTURE\d/.test(k) ? +k.slice(7) : k : (...args) => (calls.push([k, ...args]), o[k] ? o[k](...args) : {})});
   const canvas = {clientWidth: 800, clientHeight: 400, setPointerCapture() {}, getContext: () => gl};
-  const document = {querySelector: () => canvas, getElementById: (id) => elements[id], hidden: false};
+  const body = new Element('body'), localStorage = saved ? {interior: saved} : {};
+  const document = {querySelector: () => canvas, getElementById: (id) => elements[id], createElement: (tag) => new Element(tag), body, hidden: false};
   const sources = new Map();
   class Worker {
     constructor(url) {
@@ -271,7 +294,7 @@ async function open() {
     }
     terminate() { this.stopped = true; }
   }
-  const page = {document, W: wasm, WebAssembly, Float32Array, Uint8Array, Worker, setTimeout, innerWidth: 800, devicePixelRatio: 1,
+  const page = {document, W: wasm, WebAssembly, Float32Array, Uint8Array, Worker, setTimeout, localStorage, innerWidth: 800, devicePixelRatio: 3,
     Blob: class { constructor(parts) { this.text = parts.join(''); } }, matchMedia: () => ({matches: false}), location: {hash: ''},
     URL: {createObjectURL: (blob) => (sources.set('blob:' + sources.size, blob.text), 'blob:' + (sources.size - 1)), revokeObjectURL() {}},
     navigator: {maxTouchPoints: 0, hardwareConcurrency: 2}, performance: {now: () => now}, requestAnimationFrame: (loop) => frames.push(loop)};
@@ -279,16 +302,17 @@ async function open() {
   runInNewContext(js, page);
   const play = (ms) => { for (const end = now + ms; now < end;) now += 50, frames.splice(0).forEach((loop) => loop(now)); };
   const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'FLOAT').length / 2;
-  // Until the first picture, which comes after the fourth pass.
-  for (const end = Date.now() + 60000; passes() < 4 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
-  assert.ok(passes() >= 4, elements.h.textContent);
-  return {calls, elements, play, page, stop: () => workers.forEach((worker) => worker.terminate())};
+  // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
+  for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
+  assert.ok(passes() >= passed, elements.h.textContent);
+  const [corner, dialog] = body.children.slice(-2), [long, full, mirror] = dialog.children.map(({children}) => children[0]);
+  return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
 }
 
 test('the page traces in workers, mirrors the room and shows the frame rate and times', async () => {
   const {calls, elements, play, page, stop} = await open();
   try {
-    assert.match(elements.d.textContent, /^WASD to walk/);
+    assert.match(elements.d.textContent, /^WASD to walk.*corner for options$/);
     assert.equal(elements.h.textContent, 'loading');
     play(100);
     calls.length = 0;
@@ -320,11 +344,78 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
   }
 });
 
+test('the top-left corner opens the options, which show at once what they do and are kept', async () => {
+  const {calls, play, page, canvas, localStorage, corner, dialog, long, full, mirror, close, stop} = await open();
+  // How often the room is drawn: what is outside comes after it in the list.
+  const drawn = (ms = 50) => {
+    calls.length = 0;
+    play(ms);
+    return calls.filter(([name, , first, n]) => name == 'drawArrays' && !first && n > 3).length;
+  };
+  const pick = (input, value) => {
+    input[typeof value == 'boolean' ? 'checked' : 'value'] = value;
+    input.onchange();
+  };
+  try {
+    assert.deepEqual([corner.tag, corner['aria-label'], corner.textContent], ['button', 'Options', undefined], 'no icon');
+    assert.deepEqual([long.options.map(({value}) => +value), long.value, full.checked, mirror.checked], [[512, 1024, 2048], '1024', false, true]);
+    assert.ok(!full.parentNode.hidden, 'the screen has 3 pixels for each of CSS');
+    play(100);
+    assert.deepEqual([drawn(), canvas.width], [3, 1600]);
+    corner.onclick();
+    assert.ok(dialog.open);
+    drawn();
+    assert.equal(drawn(500), 0, 'the room stands still');
+    // Without mirrors only the room itself is drawn, once.
+    pick(mirror, false);
+    assert.equal(drawn(500), 1);
+    pick(full, true);
+    assert.deepEqual([drawn(500), canvas.width], [1, 2400]);
+    // Other textures are painted beside those on show, one choice at a time.
+    calls.length = 0;
+    pick(long, 512);
+    assert.ok(long.disabled);
+    for (const end = Date.now() + 30000; long.disabled && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
+    assert.ok(!long.disabled);
+    const made = calls.filter(([name]) => name == 'texStorage2D').map(([, , , , w, h]) => [w, h]);
+    assert.deepEqual(made, [[512, 1024], [256, 256]]);
+    assert.equal(calls.filter(([name]) => name == 'deleteTexture').length, 2);
+    assert.equal(drawn(500), 1);
+    assert.equal(localStorage.interior, '[512,true,false]');
+    close.onclick();
+    assert.ok(!dialog.open && drawn(200) == 4, 'the room goes on');
+    // Esc opens them too, and so does losing the mouse to it.
+    page.onkeydown({code: 'Escape', preventDefault() {}});
+    assert.ok(dialog.open);
+    close.onclick();
+    page.document.onpointerlockchange();
+    assert.ok(dialog.open);
+  } finally {
+    stop();
+  }
+});
+
+test('the page starts with the options that it kept, and without broken ones', async () => {
+  const sizes = async (saved) => {
+    const {calls, long, full, mirror, stop} = await open({saved, passed: 0});
+    stop();
+    return [long.value, full.checked, mirror.checked, calls.some(([name, , , , w, h]) => name == 'texStorage2D' && w == long.value && h == 2 * w)];
+  };
+  assert.deepEqual(await sizes('[2048,true,false]'), ['2048', true, false, true]);
+  for (const broken of ['{', '[7]']) assert.deepEqual(await sizes(broken), ['1024', false, true, true]);
+});
+
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
   assert.deepEqual(Object.keys(names).sort(), ['dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
-  assert.doesNotMatch(js, /AudioContext|localStorage|https?:|fetch\(/);
+  assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);
+});
+
+test('the page has a version of its own, the newest in its changelog', () => {
+  const newest = /^## (.+)$/m.exec(read('src/applications/interior/CHANGELOG.md'))[1];
+  assert.match(newest, /^\d+\.\d+\.\d+(-[a-z]+)?$/);
+  assert.equal(/<title>(.*?)<\/title>/.exec(html.toString('latin1'))[1], `96k-fps interior ${newest}`);
 });
 
 test('the interior page has no size limit of its own, and is built apart from the others', () => {

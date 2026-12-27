@@ -8,7 +8,7 @@ precision highp samplerCube;
 uniform mat4 V;
 uniform vec3 E;     // eye
 uniform vec4 K[LIGHT_CONSTANTS];  // to the sun; its light; what cloth passes on and lets through; the room's corner; the table's
-uniform vec2 M;     // 1 for a mirror's or the cube's picture, and the height that its room ends at
+uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q;  // light, where from, sun, boards, tile, the room under the floor and under the table
 uniform samplerCube C;
 in vec3 P;
@@ -91,9 +91,10 @@ vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) {
   dx *= scale;
   dy *= scale;
   vec4 c = textureGrad(W, at, dx, dy);
-  vec2 texel = 1. / vec2(WOOD_LONG, WOOD_WIDE);
+  // Whatever the size of the texture, the slope is that over a texel of WOOD_LONG.
+  vec2 whole = vec2(textureSize(W, 0)), texel = 1. / whole;
   slope = vec2(textureGrad(W, at + vec2(texel.x, 0), dx, dy).a, textureGrad(W, at + vec2(0, texel.y), dx, dy).a) - c.a;
-  slope *= way * vec2(.05, .16);
+  slope *= way * vec2(.05, .16) * whole / vec2(WOOD_LONG, 2 * WOOD_LONG);
   return vec4(c.rgb * c.rgb, c.a);
 }
 
@@ -189,8 +190,8 @@ void main() {
     float a4 = min(t.x * t.x, exp2(-9.28 * nv)) * t.x + t.y;
     vec3 share = (f0 * (-1.04 * a4 + t.z) + 1.04 * a4 + t.w) * mirrors;
     vec3 shine;
-    if (M.x < .5 && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
-    else if (M.x < .5 && mat == MAT_TABLE && g.y > .999 && P.y > K[5].y - .001) shine = level(Q, v, n, alpha, K[5].y);
+    if (M.x == 0. && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
+    else if (M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].y - .001) shine = level(Q, v, n, alpha, K[5].y);
     else {
       shine = around(reflect(-v, n), rough);
       // Where less light arrives than in the middle of the room, less is mirrored too.

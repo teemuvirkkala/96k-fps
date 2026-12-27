@@ -66,10 +66,10 @@ struct Room {
     found: [[f32; FOUND]; POINTS],
     known: [[f32; FOUND]; POINTS],
     from: [Vec3; POINTS],
-    // The atlases as the shader reads them, and a texture.
+    // The atlases as the shader reads them, and some rows of a texture.
     lit: [[[f32; 4]; SIDE * SIDE]; 2],
     sunlit: [[u8; 2]; SIDE * SIDE * FINE * FINE],
-    texture: [[u8; 4]; paint::WOOD[0] * paint::WOOD[1]],
+    texture: [[u8; 4]; WOOD_MOST * PAINT_ROWS],
     constants: [[f32; 4]; LIGHT_CONSTANTS],
 }
 
@@ -92,7 +92,7 @@ static mut ROOM_STATE: Room = Room {
     from: [[0.; 3]; POINTS],
     lit: [[[0.; 4]; SIDE * SIDE]; 2],
     sunlit: [[0; 2]; SIDE * SIDE * FINE * FINE],
-    texture: [[0; 4]; paint::WOOD[0] * paint::WOOD[1]],
+    texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -329,11 +329,11 @@ pub extern "C" fn dawn() {
     }
 }
 
-/// Paint rows of the boards, or of the tile, at the start of ptr(PTR_TEXTURE).
+/// Paint rows of the boards, or of the tile, `wide` texels each, at the start of ptr(PTR_TEXTURE):
+/// PAINT_ROWS of WOOD_MOST at most.
 #[unsafe(no_mangle)]
-pub extern "C" fn paint(tile: usize, from: usize, to: usize) {
+pub extern "C" fn paint(tile: usize, wide: usize, from: usize, to: usize) {
     let s = room();
-    let wide = [paint::WOOD[0], paint::TILE][tile];
     for (y, row) in (from..to).zip(s.texture.chunks_exact_mut(wide)) {
         if tile == 0 { paint::boards(y, row) } else { paint::tile(y, row) }
     }

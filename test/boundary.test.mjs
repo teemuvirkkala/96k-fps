@@ -43,7 +43,9 @@ function reachesOut(files, home = 'src/core/', needs = []) {
       const at = posix.join(home, posix.dirname(file), path);
       return at.startsWith('src/core/') && at.slice(9) in core || needs.some(name => at.startsWith(`src/modules/${name}/`) && at.slice(`src/modules/${name}/`.length) in modules[name]);
     };
-    if (!file.startsWith('tests/') && THINGS.test(text)) fail(`speaks of the ${THINGS.exec(text)[1]}`);
+    // The interior page has reflections of its own, and an option for them.
+    const thing = THINGS.exec(home == 'src/applications/interior/' ? text.replace(/\breflections\b/gi, '') : text);
+    if (!file.startsWith('tests/') && thing) fail(`speaks of the ${thing[1]}`);
     if (!home.startsWith('src/applications/') && /\bapplications\//.test(text)) fail('names an application');
     if (!file.endsWith('.rs')) for (const [owner, constants] of Object.entries(owned)) if (!own.includes(owner))
       for (const name of values(constants)) if (new RegExp(`\\b${name}\\b`).test(code)) fail(`reads ${name} of ${owner == 'game' ? 'the game' : owner.endsWith(' page') ? 'the ' + owner : 'module ' + owner}`);
@@ -211,16 +213,18 @@ test('the walkable page uses the core and the modules it names, and nothing of a
 
 test('the interior page uses the core and the modules it names, and its shared values are its own', () => {
   const check = files => reachesOut(files, 'src/applications/interior/', withNeeds(INTERIOR_MODULES));
-  assert.deepEqual(Object.keys(interior), ['charts.rs', 'interior.frag', 'interior.vert', 'lens.frag', 'light.rs', 'outside.frag', 'outside.glsl', 'outside.js', 'outside.rs', 'outside.vert', 'page.js', 'page.rs', 'paint.rs', 'rays.js', 'scene.rs', 'shore.rs', 'stats.js']);
+  assert.deepEqual(Object.keys(interior), ['CHANGELOG.md', 'README.md', 'charts.rs', 'interior.frag', 'interior.vert', 'lens.frag', 'light.rs', 'menu.js', 'outside.frag', 'outside.glsl', 'outside.js', 'outside.rs', 'outside.vert', 'page.js', 'page.rs', 'paint.rs', 'rays.js', 'scene.rs', 'shore.rs', 'stats.js']);
   assert.deepEqual(check(interior), []);
   assert.deepEqual(check({
     'page.js': "import '../../modules/post/post.js';\nimport '../../modules/shadows/shadows.js';\nimport '../walkable/page.js';\nf(PTR_LIT, MAX_VERTICES);",
     'page.rs': '#[path = "../../modules/movement/clock.rs"]\nmod clock;\n#[path = "../../modules/level/ray.rs"]\nmod ray;',
+    'menu.js': "'Reflections and weapons'",
   }), [
     'src/applications/interior/page.js reads MAX_VERTICES of module level',
     'src/applications/interior/page.js imports ../../modules/shadows/shadows.js',
     'src/applications/interior/page.js imports ../walkable/page.js',
     'src/applications/interior/page.rs includes ../../modules/level/ray.rs',
+    'src/applications/interior/menu.js speaks of the weapons',
   ]);
   // No other page and no module reads them.
   assert.deepEqual(reachesOut({'page.js': 'f(PTR_LIT);'}, 'src/applications/walkable/'), ['src/applications/walkable/page.js reads PTR_LIT of the interior page']);

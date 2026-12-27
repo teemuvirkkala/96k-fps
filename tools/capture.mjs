@@ -137,7 +137,11 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
       const weapon = e.frame(0, aspect);
       check(F[FRAME_EYE_START] == Math.fround(pose[0]) && Math.abs(F[FRAME_EYE_START + 1] - feet - 1.65) < 1e-5 &&
           F[FRAME_EYE_START + 2] == Math.fround(pose[1]) && F[FRAME_EYE_START + 3] == 0, 'Camera mismatch');
-      if (overhead) F.set(overhead.matrix, layout.FRAME_VIEW_START);
+      if (overhead) {
+        F.set(overhead.matrix, layout.FRAME_VIEW_START);
+        // Rust listed what the player sees.
+        new Uint8Array(F.buffer, e.ptr(layout.PTR_SEEN), layout.MAX_VERTICES / layout.GROUP_VERTICES).fill(1);
+      }
       this.frame = Array.from(F);
       if (lamps) this.lamps = Array.from(new Uint32Array(F.buffer, e.ptr(PTR_LAMPS), lamps.words));
       return this.cooling ? weapon | 1 << layout.STATE_RELOADING | layout.STATE_FRACTION_ONE / 2 : weapon;

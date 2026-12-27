@@ -127,59 +127,11 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 
 ### The interior page
 
-A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing.
-It began as the walkable page and walks the same way. The room is 4 by 5 metres and 2.6 metres tall, with
-white walls, a wooden floor, a window of 2 by 1.8 metres half a metre above the floor, red curtains that
-cover part of it, and a dining table under the only lamp. Through the window one sees grass, a rocky shore, a timber
-pier and a rough sea. It shows how far the picture goes when the size does not count, so
-it has **no size limit**. It is still generated: it has no image, model or recipe.
-
-`INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`:
-
-- `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
-- `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
-- `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
-- `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
-- `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
-- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
-  frame rate and times as the game does
-- `interior.vert`, `interior.frag` and `lens.frag` are its shaders
-
-**Light.** Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
-with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
-room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
-before it, so the result does not depend on how many workers share it. The sun, seen through the window, has
-an atlas of its own with finer points, for sharp edges. The curtains scatter some of the light that falls on one side
-to the other and let a little of the sun straight through, which makes them glow and tints the floor.
-
-**Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.
-The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
-a cube map of the room. The picture is finished with [the post module](#the-boundary) and a film curve in `lens.frag`.
-
-**The sea.** The game's [island](#the-island) has a level sea whose ripples only shade it, which is not enough
-here. This one is a grid that eight waves move up, down and towards their crests. The heights of the eight add
-up to 5 m, so none is higher than that from trough to crest, and the largest four fall in and out of step, so
-that waves of 1 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs`
-measures them. Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
-mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
-away. Foam lies where crests are steep, behind them, and around rocks and piles.
-
-**The shore.** Rust makes a few shapes of rock, each a ball broken along planes, worn and cracked. It drops them on the
-slope, the largest first, and each comes to rest between those that lie there already. How many points a
-rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room.
-Grass grows where no rock lies. A tuft is one instance, and the vertex shader makes up its blades and bends them with the
-wind. The tufts of each list are in no order, so any first part of it is the same lawn, only thinner: a touch screen draws
-half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves but the grass, two pictures are
-taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
-say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
-shadows but casts none.
-The surfaces of stone, gravel and lichen are drawn once into a texture that repeats, with how the surface leans as well as its
-colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
-
-**The view.** What is outside is drawn into the picture after the room and behind it in depth, so only the
-pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
-its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
-plain sky over a plain sea instead.
+A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing. It
+began as the walkable page. It shows how far the picture goes when the size does not count, so it has no
+size limit. `INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`.
+It is a demo of its own, with [its own documentation](../../src/applications/interior/README.md),
+version and [changelog](../../src/applications/interior/CHANGELOG.md).
 
 ### The boundary
 
@@ -683,6 +635,32 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    - The lamps are left out of the map: their highlights are already worked out per pixel.
    - Only the player's own room is mirrored, as an empty box: enemies are missing, and what stands in
      the middle of a room shows up on its walls. Nothing is mirrored in the closed airlock or on the island.
+
+### Only what is in sight
+
+Since 0.75.0-alpha the game leaves out the parts of the level that the player cannot see, so the work per
+frame follows the view and not the size of the level. The picture stays the same, but for a few pixels at
+the edges of doors and walls, where a room behind them used to shine through hairline cracks.
+[`visible.rs`](../../src/modules/level/visible.rs) finds them for each frame:
+
+- The mesh is in groups of 64 triangles, each with a box around it, which shots and shadow maps use too.
+  A group is drawn if its box is in the view, the scope's zoom and a hit's jolt included.
+- It must also face a room that the player looks into. The eye sees its own room through the whole
+  screen. Each way out is a window into the next room, cut to the window that this room is seen through.
+  A shut door has none, and the glass of a window always has one.
+- The build writes which two rooms each way joins and which door shuts it (`WAYS`). Their boxes, and the
+  rooms that each triangle faces, are those of the [lamps](#lighting).
+- An eye in a doorway is in both rooms. One outside, on the island, gets everything in the view.
+- Rust gives JavaScript a byte for each group. Groups that follow each other take one draw.
+
+With the doors shut this leaves about an eighth of the level's vertices, on average over all rooms and
+directions, and 38% at most. With them broken it is 18%, and 52% at most. `npm run test:rust -- visible -- --nocapture`
+prints it for each room. Sorting the parts by room saved only a tenth more and changed the order
+of the whole mesh, so they stay as they are.
+
+The reflections still draw the whole level, from places of their own, and so do the other pages. Shadow maps
+have [their own check](#lighting). No phone has measured what this saves: the
+[frame test](../development.md#where-the-time-goes) has a row for it.
 
 ### Look
 

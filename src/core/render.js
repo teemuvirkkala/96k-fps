@@ -49,3 +49,13 @@ export function uploadMesh(gl, vertices) {
   }, 0);
   return buffer;
 }
+
+// Draws the vertices from first up to n in the groups of `size` for which shown(i) is true.
+// Groups that follow each other take one draw.
+export function drawGroups(gl, first, n, size, shown) {
+  for (let v = 0, from; v < n; v += size) {
+    for (from = v; v < n && shown(v / size);) v += size;
+    const start = Math.max(from, first), end = Math.min(v, n);
+    if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start);
+  }
+}

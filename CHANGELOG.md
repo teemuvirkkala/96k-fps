@@ -4,21 +4,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.75.0-alpha
 
-- The window of [the interior page](docs/spec/concept.md#the-interior-page) shows a sharp view in place of a blurred garden: grass, a rocky shore, a timber pier with lamps, a cloudy sky and the open sea.
-- The sea has real waves, 1 to 5 metres from trough to crest. They come in groups, break into foam and wash around the rocks and the piles.
-- The shore is of separate rocks, from pebbles to boulders, that lie in each other's gaps. Blades of grass grow between them and sway in the wind. Rocks shade each other and the grass, and the gaps between them are dark.
-- The stone has grain, pits, cracks and stains, with crusts of lichen above the spray and a dark, wet foot below it.
-- A touch screen draws half of the grass. `#grass=0.2` in the address draws a fifth of it.
-- The sun stands further to the right, so that it glitters on the sea behind the pier. The player starts a metre closer to the window.
-- No phone or graphics card has measured the new view yet. It costs nothing while the window is out of sight.
-- The interior page grows by 16,944 bytes to 47,190. The game and the other pages do not change.
+- The game draws only the parts of the level that the player can see: those in the view, in rooms that open doors and windows show ([how](docs/spec/concept.md#only-what-is-in-sight)). The picture stays the same, but for a few pixels where light from behind a door or wall came through hairline cracks at its edge. On average this leaves about an eighth of the level's vertices with the doors shut.
+- `#whole` in the address draws the whole level again, and the [frame test](docs/development.md#where-the-time-goes) has two rows for it. No phone has measured the difference yet.
+- The game grows by 936 bytes to 85,007 and the core page, which does not use this, by 69 for the draws it shares. The minimal page grows by 2, and the others stay as they are.
 
 ## 0.74.0-alpha
 
-- A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
-- Its light is traced while the room is already on show, so the picture clears over the first seconds. The sun shines through the curtains and tints the floor.
-- It shows the frame rate and the frame times as the game does, and has no size limit. No phone or graphics card has measured it yet.
-- The game and the other pages do not change.
+- The game and its page do not change. This version published [the interior page](src/applications/interior/README.md) beside it, a demo that now has versions and [a changelog](src/applications/interior/CHANGELOG.md) of its own.
 
 ## 0.73.0-alpha
 

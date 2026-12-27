@@ -1,6 +1,6 @@
 import {createMaterials, workerProducer} from '../materials/refine.js';
 import {drawVisible, still} from './scene.js';
-import {uploadMesh} from '../../core/render.js';
+import {drawGroups, uploadMesh} from '../../core/render.js';
 /* global DIAGNOSTICS */
 
 // The level's textures, targets and passes. It reads Wasm memory M at the
@@ -137,7 +137,10 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
     //   nearest(hdr) draws into the nearest hundredth of the depth range;
     //   after(view, hdr, both), with the level drawn: both(fn) is as above;
     //   post(), with post.frag in use for the composite: returns its K.xy.
-    draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], before, nearest, after, post: place} = {}) {
+    // seen has a byte for each group of the level's vertices: whether the camera can see
+    // something of it. Without that, and with #whole in the address to measure what it saves,
+    // the whole level is drawn, as shoot always does.
+    draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], seen, before, nearest, after, post: place} = {}) {
       shadows?.(lamps, all, stale, F[DOOR_HEIGHT], from, n);
       all = location.hash == '#shadows';
       hdr = post?.fit(w, h) ?? 0;
@@ -151,6 +154,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
         gl.uniform1f(u.X, hdr);
       });
       const level = () => gl.drawArrays(gl.TRIANGLES, from, n - from);
+      const visible = seen && location.hash != '#whole' ? () => drawGroups(gl, from, n, GROUP_VERTICES, (i) => seen[i]) : level;
       rooms = own;
       rooms = before?.(own, hdr, (view, eye) => {
         light(view, eye, 0);
@@ -170,7 +174,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
       gl.uniformMatrix4fv(zV, false, view);
       gl.uniform1f(zH, F[DOOR_HEIGHT]);
       light(view, F.subarray(FRAME_EYE_START, FRAME_EYE_START + 3), 1, lit);
-      drawVisible(gl, Z, level, () => both(level));
+      drawVisible(gl, Z, visible, () => both(visible));
       after?.(view, hdr, both);
       gl.depthRange(0, 1);
       post?.draw(w, h, reduced, place);

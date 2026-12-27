@@ -36,7 +36,7 @@ npm run serve      # serves dist/ on port 8000
   It writes to `dist/core/` and `target/core/`, so the build of the game stays as it is.
   `MINIMAL=1` is the same for `npm run build:minimal` and [the minimal page](spec/concept.md#the-minimal-page),
   `WALKABLE=1` for `npm run build:walkable` and [the walkable page](spec/concept.md#the-walkable-page),
-  and `INTERIOR=1` for `npm run build:interior` and [the interior page](spec/concept.md#the-interior-page).
+  and `INTERIOR=1` for `npm run build:interior` and [the interior page](../src/applications/interior/README.md).
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
@@ -51,7 +51,8 @@ CI shares the output of `npm run build:pages` across the browser checks and Node
 After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
 The size comparison reuses reports from the exact base commit or builds that commit on a cache miss.
 
-The version is in `package.json` and shown in the page title. Versions follow
+The version is in `package.json` and shown in the page title. The interior page has
+[its own](../src/applications/interior/README.md#versions). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
 
 ### What each page needs
@@ -99,7 +100,7 @@ build, so run `npm run build` first.
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run shot:minimal` | Opens the minimal page on both, upright and turned. Fails unless each face of the solid is where the camera sees it, and on any request besides the page. Needs `npm run build:minimal` |
 | `npm run shot:walkable` | Opens the walkable page on both, walks into a wall and turns around. Needs `npm run build:walkable` |
-| `npm run shot:interior` | Opens the interior page on both, waits until its light has settled, walks into a wall and turns around. Add `-- --only desktop` or `-- --only phone` for one. Needs `npm run build:interior` |
+| `npm run shot:interior` | Opens the interior page on both ([what it checks](../src/applications/interior/README.md#build-and-test)). Needs `npm run build:interior` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/materials/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
@@ -122,8 +123,9 @@ build, so run `npm run build` first.
 
 To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to the address.
 `#shadows` redraws every shadow map in every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
-`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
-`#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
+`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)),
+`#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)) and `#whole` draws the
+level also where [the player cannot see it](spec/concept.md#only-what-is-in-sight).
 
 ### Where the time goes
 
@@ -147,6 +149,10 @@ The last rows, **Fork: …**, stand at the start of the terminal instead, where 
 room: `npm run maps` lists them. Their changes are against the normal runs of that place, on the line
 **Fork: normal**. To see what lamps per room cost ([ADR-0106](adr/0106-lamps-per-room.md)), compare the
 normal runs of both places with those of an older version. No phone has measured it yet.
+
+**Only the level in sight** draws the whole level instead, at the start and at the fork, so a plus is what
+[leaving out the rest](spec/concept.md#only-what-is-in-sight) saves, less the time that finding it takes.
+No phone has measured it yet.
 
 **4x multisampling** leaves FXAA on, so it shows the game with FXAA alone. **FXAA** leaves only the
 samples, and **FXAA and 4x multisampling** smooths no edges at all. The results below are from before the
@@ -314,7 +320,7 @@ npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
 | `--count` | How often each pixel is shaded, for the room without the gun and for the gun, with heat maps: black is 0, blue 1, green 2, yellow 3 and white 4 or more |
 | `--time` | The median frame time. Only comparable on one machine |
 | `--mirror` | Turns on the **Reflections** setting |
-| `--hash nodepth` | Opens the page with that switch, or with `bilinear` or `shadows` |
+| `--hash nodepth` | Opens the page with that switch, or with `bilinear`, `shadows` or `whole` |
 
 Claude has the same as [`view_level`](wasm-preview.md), which can also compare the picture with that of
 another revision and hold any weapon [in a pose](wasm-preview.md#poses-of-the-gun).
@@ -449,7 +455,7 @@ src/applications/game/lib.rs             Wasm exports, and the game's state arou
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
 src/applications/minimal/           the minimal page: its scene, exports, script and shaders
 src/applications/walkable/          the walkable page: its room, exports, script and shaders
-src/applications/interior/          the interior page: its room, the light it traces, the sea, the pier and the shore outside, exports, scripts and shaders
+src/applications/interior/          the interior page: its room, the light it traces, the view outside, exports, scripts and shaders, with a README and a changelog
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library
@@ -466,6 +472,7 @@ src/modules/movement/movement.rs    walking and falling over what collision find
 src/modules/collision/collision.rs   solids and supports: what a body stands on, slides along and is stopped by
 src/modules/animation/door.rs        a sliding door: opening, closing and reversing
 src/modules/level/ray.rs         shots against the drawn triangles, and sight against the collision
+src/modules/level/visible.rs     which triangles of the level the player can see
 src/modules/level/mesh.rs        builds a sculpted mesh, on the host and in Wasm
 src/modules/collision/limits.rs      the player's body and movement limits, shared with the map checks
 src/modules/materials/materials.rs   runs the compiled materials and generates their maps

@@ -1,0 +1,114 @@
+# The interior page
+
+A furnished room to walk around, drawn as true to life as a phone can draw it, for looking at rather than for
+playing. **[Open it](https://teemuvirkkala.github.io/96k-fps/interior/)** in a desktop browser or on an Android phone.
+
+It is a demo beside the game of this repository, built from the same
+[core and modules](../../../docs/spec/concept.md#the-boundary), with a version and [a changelog](CHANGELOG.md) of its own.
+It shows how far the picture goes when the size does not count, so it has **no size limit**. It is still
+generated: it has no image, model or recipe.
+
+The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
+metre above the floor, red curtains that cover part of it, and a dining table under the only lamp. Through the window one sees grass, a rocky shore,
+a timber pier and a rough sea.
+
+## Controls
+
+- **Phone:** drag on the left to walk and on the right to look.
+- **Desktop:** walk with W A S D or the arrow keys. Click to look with the mouse.
+- **Options:** tap or click the top-left corner, or press Esc.
+
+The line in that corner shows the frames per second, the average and the worst frame time, and the GPU's time per
+frame where the browser can measure it.
+
+## Options
+
+As in the game without its HUD, nothing on show marks the corner that opens them. The room stands still behind
+them, but shows at once what an option does. The browser remembers them.
+
+- **Textures** is the number of texels along 2 metres of a board. The workers paint the new ones while the old
+  ones are still on show. It shows mostly close to the wood, and with every pixel drawn.
+- **Full resolution (slower)** draws every pixel of a sharp screen, as in the game. It is listed only where it makes
+  a difference.
+- **Reflections (slower)** draws the room twice more in each frame, for the floor and the table top. Without it they
+  mirror the cube map, as everything else does, which is less exact.
+
+A touch screen draws half of the grass outside. `#grass=0.2` in the address draws a fifth of it, and `#grass=0` none.
+
+## How it works
+
+- `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
+- `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
+- `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
+- `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
+- `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
+- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers, `stats.js` shows the
+  frame rate and times as the game does, and `menu.js` has the options
+- `interior.vert`, `interior.frag` and `lens.frag` are its shaders
+
+### Light
+
+Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
+with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
+room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
+before it, so the result does not depend on how many workers share it. The sun, seen through the window, has
+an atlas of its own with finer points, for sharp edges. The curtains scatter some of the light that falls on one side
+to the other and let a little of the sun straight through, which makes them glow and tints the floor.
+
+### Surfaces
+
+Shading is physically based, with a colour, a roughness and a metalness for each material.
+The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
+a cube map of the room. The picture is finished with [the post module](../../../docs/spec/concept.md#the-boundary) and a film curve in `lens.frag`.
+
+### The sea
+
+A grid that eight waves move up, down and towards their crests. The heights of the eight add up to 5 m, so no
+wave is higher than that from trough to crest, and the largest four fall in and out of step, so that waves of 1
+to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs` measures them.
+Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
+mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
+away. Foam lies where crests are steep, behind them, and around rocks and piles.
+
+### The shore
+
+Rust makes a few shapes of rock, each a ball broken along planes, worn and cracked. It drops them on the
+slope, the largest first, and each comes to rest between those that lie there already. How many points a
+rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room.
+Grass grows where no rock lies. A tuft is one instance, and the vertex shader makes up its blades and bends them with the
+wind. The tufts of each list are in no order, so any first part of it is the same lawn, only thinner: a touch screen draws
+half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves but the grass, two pictures are
+taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
+say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
+shadows but casts none.
+The surfaces of stone, gravel and lichen are drawn once into a texture that repeats, with how the surface leans as well as its
+colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
+
+### The view
+
+What is outside is drawn into the picture after the room and behind it in depth, so only the
+pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
+its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
+plain sky over a plain sea instead.
+
+## Build and test
+
+From the root of the repository, after `npm install`:
+
+```sh
+npm run build:interior # writes dist/interior/index.html and prints its size
+npm run shot:interior  # opens it as a desktop and a phone, and saves screenshots to dist/shots/
+npm run serve          # then open http://localhost:8000/interior/
+```
+
+- `test/interior.test.mjs` measures the room, the pier, the rocks and the waves, walks in it, lights it and tries the options.
+- `npm run shot:interior` waits until the light has settled, walks into a wall, turns around and tries the options.
+  Add `-- --only desktop` or `-- --only phone` for one.
+- The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
+- [Development](../../../docs/development.md) has the rest, which it shares with the game.
+
+## Versions
+
+The newest version in [the changelog](CHANGELOG.md) is the page's, and has no other place. A pull request that changes
+what this page shows or does adds an entry there. It leaves the version and the changelog of the game alone,
+unless the game changes too.
