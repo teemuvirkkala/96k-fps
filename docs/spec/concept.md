@@ -856,7 +856,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 | `PLACE` | When | Rust | Page |
 |---|---|---|---|
 | level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
-| sealed | From then on | Keeps the airlock alone, makes a few rows of the island per tick | Starts one program of the island per frame |
+| sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Starts one program of the island per frame |
 | grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them, and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 

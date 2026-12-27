@@ -128,8 +128,8 @@ test('the same place, view and seed list the same draws, however the player got 
   const first = look(0), ferns = only(first, NEAR).filter(([, , , kind]) => [FLOOR, FLOOR + 1].includes(kind / layout.PLANT_KIND | 0));
   assert.ok(ferns.length > 50 && only(first, PATCH).length > 20, `${ferns.length} ferns and herbs`);
   // These change only with the island, its plants or the rules of src/applications/game/island_view.rs.
-  assert.equal(digest(first), 'bea3672baa00ba7f');
-  assert.equal(digest(ferns), 'beed000e7d2b6285');
+  assert.equal(digest(first), '8f8073b3c2e729d8');
+  assert.equal(digest(ferns), 'cc558c52d2809b0b');
   assert.notEqual(digest(look(1.5)), digest(first));
   assert.equal(digest(look(-1.5)), digest(first));
   outside(e, [2, 380, -15]);
