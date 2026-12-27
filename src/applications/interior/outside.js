@@ -106,6 +106,8 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     before += n;
     return [vao, list.length, 0, Math.round(n * lush)];
   });
+  // Or the pier's shadow would be drawn from the grass.
+  gl.bindVertexArray(null);
   const drawLists = (lists) => {
     for (const [vao, size, from, n] of lists) {
       gl.bindVertexArray(vao);
