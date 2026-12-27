@@ -27,15 +27,16 @@ export const materials = {
       changes: changes('materials', [{op: 'replace', path: '/materials/deck/rows/0/columns', value: 4}]),
       baseHashes: BASE_HASHES,
       before: BEFORE,
-      rows: {type: 'array', items: {type: 'object', properties: {op: {type: 'string', enum: Object.keys(OPERATORS)}}, required: ['op']}, description: 'In place of changes: the "rows" of a document in assets/materials, such as ' + JSON.stringify(EXAMPLE)},
+      rows: {type: 'array', items: {type: 'object', properties: {op: {type: 'string', enum: Object.keys(OPERATORS)}, use: {type: 'string', description: 'In place of op: the id of a fragment'}}}, description: 'In place of changes: the "rows" of a document in assets/materials, such as ' + JSON.stringify(EXAMPLE)},
       channels: {type: 'array', items: {type: 'string', enum: Object.keys(CHANNELS)}, description: 'Channels to show as separate pictures too'},
     },
     async run(args, kinds = [materialRecipes]) {
       const {previewMaterial} = await import('../preview/materials.mjs');
-      const {id, layer, rows, bytes, channels, before, ...shown} = previewMaterial(args, await tryRecipes(args, {home: 'materials', kinds}));
-      const notes = [`${step(before?.bytes.length, bytes.length)} bytes, ${step(before?.rows.length, rows.length)} rows`];
-      if (!rows.some(({op}) => op === 'normal')) notes.push('No normal: drawn flat here, but the game needs one in every material.');
+      const {id, layer, rows, expanded, fragments, bytes, channels, before, ...shown} = previewMaterial(args, await tryRecipes(args, {home: 'materials', kinds}));
+      const notes = [`${step(before?.bytes.length, bytes.length)} bytes, ${step(before?.expanded.length, expanded.length)} rows`];
+      if (!expanded.some(({op}) => op === 'normal')) notes.push('No normal: drawn flat here, but the game needs one in every material.');
       if (id) notes.push(`assets/materials/${id}.json, for layer ${layer}, ${LAYERS[layer]}:\n${rows.map(row => JSON.stringify(row)).join(',\n')}`);
+      if (id && fragments.length) notes.push(`With the rows of ${fragments.map(id => `materials/fragments/${id}`).join(', ')}`);
       return [text(notes.join('\n')), ...compared(id ?? LAYERS[layer], {...shown, before}),
         ...channels.flatMap(({name, picture}, i) => before ? compared(name, {picture, before: before.channels[i]}) : [text(name), image(picture)])];
     },

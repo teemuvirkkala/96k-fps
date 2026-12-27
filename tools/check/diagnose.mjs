@@ -70,14 +70,16 @@ export function diagnose(mistakes, tree) {
 }
 
 // Adds `index` where a mistake is at a place that a change made, or within or around it.
-// Of several, the last one counts. touched: from tryRecipes().
+// Of several, the last one counts. Without one, it is a change to what leads there, such as
+// an argument of a template. touched: from tryRecipes().
 export const withIndex = (diagnostics, touched) => diagnostics.map(one => {
   const near = (a, b) => a === b || a.startsWith(b + '/');
-  const change = one.path && touched.findLast(({id, keys}) => {
+  const changeAt = path => touched.findLast(({id, keys}) => {
     const at = '/' + id + pathOf(...keys);
     // A mistake of a whole document is not one of a change somewhere in it.
-    return near(one.path, at) || one.path !== '/' + id && near(at, one.path);
+    return near(path, at) || path !== '/' + id && near(at, path);
   });
+  const change = one.path && [one.path, ...(one.via ?? []).toReversed()].map(changeAt).find(Boolean);
   return change ? {code: one.code, index: change.index, ...one} : one;
 });
 

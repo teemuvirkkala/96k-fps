@@ -128,7 +128,12 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[9].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[9].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n\{"use":"plate-base",[^]*\nWith the rows of materials\/fragments\/plate-base$/);
+  // A change to a fragment shows in a material that uses it, and rows can use one too.
+  const {rows} = JSON.parse(readFileSync('assets/materials/full-wall-plate.json')), wide = [{op: 'replace', path: '/materials/fragments/plate-base/rows/0/inset', value: 9}];
+  const [inset, pasted] = await Promise.all([call('preview_material', {layer: 9, changes: wide, before: true}), call('preview_material', {layer: 9, rows})]);
+  assert.ok(inset.pictures[0].equals(shipped[9].pictures[0]) && !inset.pictures[1].equals(shipped[9].pictures[0]));
+  assert.ok(pasted.pictures[0].equals(shipped[9].pictures[0]));
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);

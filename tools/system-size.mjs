@@ -130,6 +130,16 @@ function reader(bytes, start = 0) {
   return {uint, blob, get pos() { return pos; }};
 }
 
+// The sections of a Wasm file by their id. 10 is the code and 11 the data.
+export function sections(bytes) {
+  const r = reader(bytes, 8), result = new Map();
+  while (r.pos < bytes.length) {
+    const start = r.pos, id = r.uint(), data = r.blob();
+    result.set(id, {start, data, end: r.pos});
+  }
+  return result;
+}
+
 function wasmLabels(wasm, named) {
   const module = new WebAssembly.Module(named);
   assert.equal(WebAssembly.Module.imports(module).length, 0, 'Expected import-free game');
@@ -141,14 +151,6 @@ function wasmLabels(wasm, named) {
     if (id !== 1) continue;
     const entries = reader(data);
     for (let n = entries.uint(); n; n--) names.set(entries.uint(), entries.blob().toString());
-  }
-  function sections(bytes) {
-    const r = reader(bytes, 8), result = new Map();
-    while (r.pos < bytes.length) {
-      const start = r.pos, id = r.uint(), data = r.blob();
-      result.set(id, {start, data, end: r.pos});
-    }
-    return result;
   }
   const prod = sections(wasm), code = prod.get(10), data = prod.get(11);
   assert(code.data.equals(sections(named).get(10).data), 'Named Wasm code differs from production');

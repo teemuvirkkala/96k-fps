@@ -158,4 +158,7 @@ test('a compiler\'s message becomes a code, a path and the change behind it', ()
   assert.equal(found[0].expected, '0 to 2');
   const touched = [{index: 0, id: 'plants/plants', keys: ['plants', 2]}, {index: 1, id: 'plants/plants', keys: ['plants', 2, 'hang']}, {index: 2, id: 'meshes/crate', keys: ['rows', 1]}];
   assert.deepEqual(withIndex(found, touched).map(({index}) => index), [1, undefined, undefined]);
+  // A change to the place that leads to the mistake counts if none is at the mistake itself.
+  const way = {index: 3, id: 'maps/level', keys: ['assemblies', 0, 'at']}, there = {index: 4, id: 'maps/assemblies/start', keys: ['objects', 0]};
+  assert.deepEqual([[way], [there, way]].map(touched => withIndex(found, touched)[1].index), [3, 4]);
 });

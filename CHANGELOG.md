@@ -7,6 +7,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. A mistake names the argument, or the variant and the template's field.
 - The maps and the level do not change.
 
+## 0.70.1-alpha
+
+- Materials can share rows as [fragments](assets/materials/README.md#fragments), with typed parameters and a list of the values that they give (#391). The build puts the rows in before it compiles. `tall-wall-plates` and `full-wall-plate` take the plate, its raised centre and the wear from `plate-base`.
+- `check_recipes`, `preview_material`, `measure_cost`, `describe_recipe` and `npm run fit` know them. A mistake in a fragment names the material and the row that uses it.
+- `check_recipes` also gives the change behind a mistake if that change is to what leads there, such as an argument.
+- The page does not change.
+
 ## 0.70.0-alpha
 
 - The game is packed with its own context-mixing packer in place of deflate ([ADR-0117](docs/adr/0117-ship-the-packer.md)), which was due from 90% of the budget. The page shrinks by 16,269 bytes to 81,264. The script and the Wasm inside do not change, so the game plays and looks as before. The other pages stay on deflate.

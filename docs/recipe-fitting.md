@@ -42,6 +42,8 @@ their meaning and check it with `npm run shot`. For a cue, copy the
 candidate over its entry in [assets/sounds/cues.json](../assets/sounds/README.md). The search
 changes the numbers that a cue names and keeps its layers: to try another layer, add it to an earlier
 result and give that to `--start`.
+The candidate of a material that uses [fragments](../assets/materials/README.md#fragments) has all rows
+written out: move the numbers that changed back by hand, and look at the other materials with that fragment.
 The walls have [numbers that depend on each other](../assets/materials/README.md#files): keep those rows.
 
 ## How it compares

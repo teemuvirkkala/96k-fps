@@ -388,7 +388,9 @@ The build compiles the data independently of source whitespace.
 
 Use the material interpreter as a model for reusing operations. Its programs are JSON rows
 that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)), and the wall plates
-need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Keep separate formats
+need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Materials share rows as
+[fragments](../../assets/materials/README.md#fragments) with typed parameters, which the build expands
+before it compiles, so the runtime does not know them. Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate

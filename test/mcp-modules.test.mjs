@@ -93,6 +93,17 @@ test('a server of materials alone needs no Cargo for its list and no file of the
   assert.deepEqual([fits.data.valid, fits.data.checked, fits.data.changed], [true, ['materials'], ['/materials/deck']]);
   assert.deepEqual(wrong.data.errors.map(({code, index, path}) => [code, index, path]), [['invalid_value', 0, '/materials/deck/rows/0/columns']]);
   assert.deepEqual(other.data.errors.map(({code, index, path}) => [code, index, path]), [['unknown_document', 0, '/meshes/crate/rows']]);
+  // A fragment counts for every material that uses it, and a wrong argument is one of the change.
+  const plate = '/materials/fragments/plate-base', users = ['/materials/tall-wall-plates', '/materials/full-wall-plate'];
+  const [shared, broken, argument, gone] = await Promise.all([edit(plate + '/rows/0/inset', 3), edit(plate + '/rows/0/inset', 999), edit(users[1] + '/rows/0/args/columns', 0),
+    call('check_recipes', {changes: [{op: 'remove', path: plate}]})]);
+  assert.deepEqual([shared.data.valid, shared.data.sizes.map(({path}) => path)], [true, users]);
+  assert.deepEqual(broken.data.errors.map(({code, index, path, via}) => [code, index, path, via]), [['invalid_value', 0, plate + '/rows/0/inset', [users[0] + '/rows/0']]]);
+  assert.deepEqual(argument.data.errors.map(({code, index, path, via}) => [code, index, path, via]), [['invalid_value', 0, plate + '/rows/0/columns', [users[1] + '/rows/0']]]);
+  assert.deepEqual(gone.data.errors.map(({code, index, path}) => [code, index, path]), [['missing_document', 0, plate]]);
+  const {document} = (await call('get_recipe', {path: 'materials/fragments/plate-base'})).data;
+  const spare = await call('check_recipes', {changes: [{op: 'add', path: '/materials/fragments/spare', value: {...document, id: 'spare'}}]});
+  assert.deepEqual([spare.data.valid, spare.data.warnings.map(({code, path}) => [code, path])], [true, [['not_used', '/materials/fragments/spare']]]);
   assert.ok(!existsSync(join(cwd, 'used')), 'no Cargo');
 
   // A preview runs the crate, so that needs its sources, its recipes and what build.rs runs.
