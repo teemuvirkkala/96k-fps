@@ -80,6 +80,8 @@ mod world;
 mod preview;
 #[cfg(feature = "bench")]
 mod bench;
+#[cfg(feature = "gpu-detail")]
+mod gpu_detail;
 
 use camera::camera;
 use clock::DT;

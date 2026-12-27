@@ -744,6 +744,8 @@ impl Materials {
         for m in [0, 8, 9, 1, 2, 3, 4, 5, 6, 7] {
             self.layer(m);
         }
+        // The page of that experiment asks for the tile later, or draws it (#385).
+        #[cfg(not(feature = "gpu-detail"))]
         self.make_detail();
     }
 }
@@ -755,7 +757,15 @@ pub(super) fn pixel(x: i32, y: i32) -> usize {
 }
 
 impl Materials {
+    #[cfg_attr(feature = "gpu-detail", allow(dead_code))]
     pub(super) fn make_detail(&mut self) {
+        self.detail_tile(false);
+    }
+
+    // The heights in register 0, and then as bytes the slopes along x and y and the height.
+    // heights: stop at the first, for a page that draws the rest (#385).
+    #[cfg_attr(not(feature = "gpu-detail"), inline(always))]
+    pub(super) fn detail_tile(&mut self, heights: bool) {
         let h = &mut self.reg[0];
         for i in 0..65536 {
             h[i] = 0.45 + 0.1 * rnd(i as i32, 0, 1);
@@ -775,6 +785,9 @@ impl Materials {
                 x += cs(a);
                 y += sn(a);
             }
+        }
+        if heights {
+            return;
         }
         for i in 0..65536 {
             let (x, y) = ((i % 256) as i32, (i / 256) as i32);

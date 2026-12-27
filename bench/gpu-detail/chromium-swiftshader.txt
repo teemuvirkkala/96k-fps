@@ -1,0 +1,167 @@
+
+upload:
+index.html  97323 -> 97880 (+557 B)
+HTML + boot script raw      817 -> 817 (0 B)
+HTML + boot script packed  817 -> 817 (0 B)
+JS + shaders raw      90635 -> 92411 (+1776 B)
+JS + shaders packed  36336 -> 36882 (+546 B)
+wasm raw      115290 -> 115350 (+60 B)
+wasm packed  59343 -> 59349 (+6 B)
+payload (JS + wasm) raw      205928 -> 207764 (+1836 B)
+payload (JS + wasm) packed  96506 -> 97063 (+557 B)
+Component measurements are diagnostic; only index.html bytes determine the final delta.
+
+height:
+index.html  97323 -> 98341 (+1018 B)
+HTML + boot script raw      817 -> 817 (0 B)
+HTML + boot script packed  817 -> 817 (0 B)
+JS + shaders raw      90635 -> 93955 (+3320 B)
+JS + shaders packed  36336 -> 37357 (+1021 B)
+wasm raw      115290 -> 115304 (+14 B)
+wasm packed  59343 -> 59343 (0 B)
+payload (JS + wasm) raw      205928 -> 209262 (+3334 B)
+payload (JS + wasm) packed  96506 -> 97524 (+1018 B)
+Component measurements are diagnostic; only index.html bytes determine the final delta.
+
+Size of the page in bytes, limit 98304
+page                 index.html  change  headroom  JS + shaders packed  wasm packed
+rust                 97323               981
+upload               97880       +557    424       +546                 +6
+upload, no fallback  97639       +316    665       +466                 -152
+height               98341       +1018   -37       +1021                0
+height, no fallback  97914       +591    390       +940                 -331
+
+Bytes of the 256² tile against Rust, headless Chromium 159.0.8154.112, ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)
+variant        texels that differ  on an edge  bytes  largest error  bytes of mips  same each time  GL state left changed
+upload         0                   0           0      0              0              yes, 5          viewport program
+height         0                   0           0      0              0              yes, 5          viewport program
+height-native  0                   0           0      0              0              yes, 5          viewport program
+
+The packed page as a desktop against the game's
+page    fault        fell back  tile and mips are Rust's  same picture at the start  and at the floor
+rust                 no         yes                       yes                        yes
+rust    flat         no         NO                        NO                         NO
+upload               no         yes                       yes                        yes
+height               no         yes                       yes                        yes
+upload  compile      yes        yes
+upload  framebuffer  yes        yes
+height  compile      yes        yes
+height  framebuffer  yes        yes
+height  format       yes        yes
+
+The packed page as a phone against the game's
+page    fault        fell back  tile and mips are Rust's  same picture at the start  and at the floor
+rust                 no         yes                       yes                        yes
+rust    flat         no         NO                        NO                         NO
+upload               no         yes                       yes                        yes
+height               no         yes                       yes                        yes
+upload  compile      yes        yes
+upload  framebuffer  yes        yes
+height  compile      yes        yes
+height  framebuffer  yes        yes
+height  format       yes        yes
+
+The tile alone, 5 fresh browsers (cold), 5 reloads of each (warm), 3 more in the page of a cold run (repeat). Milliseconds: median [least, most]
+                            rust               upload                height
+cold    Rust                3.00 [2.50, 3.70]  2.10 [1.70, 2.30]     -
+cold    upload              0.30 [0.20, 0.30]  0.30 [0.30, 0.40]     -
+cold    mipmaps             0.00 [0.00, 0.00]  0.00 [0.00, 0.00]     0.00 [0.00, 0.00]
+cold    submitted           3.40 [2.90, 4.30]  6.70 [5.90, 7.40]     19.80 [17.20, 25.70]
+cold    done                4.80 [4.40, 5.70]  49.50 [42.50, 56.10]  95.60 [93.20, 109.40]
+cold    GPU time            -                  -                     -
+cold    compile and link    -                  2.60 [2.30, 3.20]     5.60 [5.00, 6.50]
+cold    framebuffer checks  -                  0.60 [0.50, 1.10]     13.00 [11.10, 19.50]
+cold    draws               -                  0.10 [0.00, 0.10]     0.00 [0.00, 0.20]
+warm    Rust                0.90 [0.60, 1.30]  0.30 [0.20, 0.40]     -
+warm    upload              0.20 [0.10, 0.30]  0.20 [0.10, 0.40]     -
+warm    mipmaps             0.00 [0.00, 0.10]  0.00 [0.00, 0.00]     0.00 [0.00, 0.00]
+warm    submitted           1.30 [1.00, 1.80]  2.30 [1.80, 3.20]     14.90 [12.10, 23.70]
+warm    done                2.50 [2.00, 4.40]  40.00 [33.60, 49.20]  89.70 [81.20, 123.40]
+warm    GPU time            -                  -                     -
+warm    compile and link    -                  0.90 [0.50, 1.40]     1.50 [0.90, 2.20]
+warm    framebuffer checks  -                  0.50 [0.30, 0.70]     13.10 [10.50, 21.20]
+warm    draws               -                  0.00 [0.00, 0.20]     0.00 [0.00, 0.20]
+repeat  Rust                0.70 [0.60, 1.20]  0.20 [0.10, 2.00]     -
+repeat  upload              0.00 [0.00, 0.10]  0.10 [0.00, 0.20]     -
+repeat  mipmaps             0.00 [0.00, 0.00]  0.00 [0.00, 0.00]     0.00 [0.00, 0.00]
+repeat  submitted           0.80 [0.60, 1.40]  2.20 [1.80, 4.50]     16.30 [13.50, 21.00]
+repeat  done                2.00 [1.50, 2.60]  35.60 [30.60, 49.70]  89.40 [73.90, 124.80]
+repeat  GPU time            -                  -                     -
+repeat  compile and link    -                  1.10 [0.80, 1.50]     1.50 [1.10, 2.00]
+repeat  framebuffer checks  -                  0.60 [0.30, 1.40]     14.30 [11.90, 19.20]
+repeat  draws               -                  0.00 [0.00, 0.00]     0.00 [0.00, 0.00]
+
+The packed page with 256² textures, 5 fresh browsers (cold) and once more in each (warm). Milliseconds: median [least, most]
+                   rust               upload             height
+cold  Boot         33 [30, 34]        33 [27, 37]        33 [31, 37]
+cold  WebGL        18 [13, 19]        17 [14, 20]        18 [15, 19]
+cold  Wasm         42 [37, 51]        42 [37, 49]        54 [45, 61]
+cold  Generation   610 [466, 634]     594 [469, 740]     623 [529, 647]
+cold  Shaders      13 [12, 16]        13 [10, 15]        15 [13, 18]
+cold  Uploads      9 [8, 10]          9 [8, 10]          10 [10, 12]
+cold  Setup        77 [74, 84]        87 [81, 89]        88 [80, 112]
+cold  Wait         6 [5, 7]           6 [6, 7]           6 [5, 8]
+cold  Draw         38 [33, 44]        45 [41, 50]        43 [38, 43]
+cold  Ready        800 [641, 836]     785 [660, 947]     841 [753, 896]
+cold  First frame  2647 [2347, 2934]  2560 [2475, 2685]  2622 [2547, 2802]
+warm  Boot         22 [20, 27]        22 [21, 28]        21 [19, 28]
+warm  WebGL        6 [5, 7]           6 [4, 8]           6 [5, 8]
+warm  Wasm         2 [1, 5]           5 [2, 6]           5 [2, 6]
+warm  Generation   348 [292, 374]     344 [282, 381]     344 [278, 356]
+warm  Shaders      3 [3, 4]           3 [2, 5]           3 [2, 5]
+warm  Uploads      8 [7, 9]           9 [8, 11]          8 [8, 10]
+warm  Setup        72 [66, 72]        67 [56, 101]       80 [72, 92]
+warm  Wait         0 [0, 2]           1 [0, 2]           1 [0, 1]
+warm  Draw         38 [36, 42]        49 [45, 50]        44 [43, 55]
+warm  Ready        467 [400, 496]     465 [388, 503]     478 [403, 485]
+warm  First frame  2209 [2177, 2272]  2288 [2261, 2775]  2255 [2052, 2501]
+
+The packed page with 512² textures, 5 fresh browsers (cold) and once more in each (warm). Milliseconds: median [least, most]
+                   rust               upload             height
+cold  Boot         33 [29, 35]        33 [30, 34]        32 [30, 33]
+cold  WebGL        16 [14, 17]        15 [14, 16]        17 [15, 18]
+cold  Wasm         43 [42, 48]        46 [43, 50]        45 [39, 51]
+cold  Generation   630 [558, 841]     616 [472, 777]     606 [473, 891]
+cold  Shaders      13 [13, 15]        13 [12, 14]        13 [10, 20]
+cold  Uploads      11 [9, 11]         9 [8, 11]          9 [8, 10]
+cold  Setup        84 [72, 91]        88 [79, 96]        87 [65, 94]
+cold  Wait         6 [5, 7]           6 [5, 7]           6 [6, 6]
+cold  Draw         38 [34, 50]        44 [41, 59]        41 [37, 49]
+cold  Ready        838 [743, 1030]    815 [680, 990]     785 [685, 1103]
+cold  First frame  2644 [2442, 3108]  2772 [2471, 2838]  2576 [2351, 2816]
+warm  Boot         22 [20, 23]        22 [22, 28]        23 [19, 29]
+warm  WebGL        6 [4, 7]           7 [5, 7]           6 [5, 7]
+warm  Wasm         2 [1, 4]           5 [1, 6]           2 [1, 6]
+warm  Generation   367 [333, 377]     361 [313, 534]     365 [340, 507]
+warm  Shaders      3 [2, 4]           3 [2, 4]           3 [3, 3]
+warm  Uploads      8 [8, 10]          8 [8, 9]           9 [8, 10]
+warm  Setup        66 [65, 71]        67 [55, 99]        79 [76, 110]
+warm  Wait         0 [0, 1]           1 [0, 2]           0 [0, 2]
+warm  Draw         40 [31, 42]        50 [49, 56]        47 [44, 52]
+warm  Ready        473 [448, 482]     468 [425, 678]     486 [462, 669]
+warm  First frame  2338 [2218, 2463]  2410 [2168, 2748]  2403 [2214, 2699]
+
+The packed page with 1024² textures, 5 fresh browsers (cold) and once more in each (warm). Milliseconds: median [least, most]
+                   rust               upload             height
+cold  Boot         32 [30, 36]        33 [32, 42]        31 [27, 35]
+cold  WebGL        15 [15, 18]        16 [15, 21]        15 [14, 18]
+cold  Wasm         44 [41, 52]        46 [44, 59]        56 [51, 58]
+cold  Generation   611 [500, 616]     612 [500, 755]     626 [594, 948]
+cold  Shaders      14 [12, 18]        14 [12, 16]        15 [13, 17]
+cold  Uploads      9 [9, 12]          9 [8, 10]          10 [9, 12]
+cold  Setup        84 [81, 108]       91 [88, 102]       82 [74, 113]
+cold  Wait         6 [5, 7]           6 [6, 7]           6 [5, 7]
+cold  Draw         38 [37, 39]        48 [40, 49]        43 [41, 45]
+cold  Ready        809 [703, 830]     838 [718, 962]     830 [820, 1160]
+cold  First frame  2544 [2412, 2738]  2730 [2543, 2950]  2654 [2411, 2914]
+warm  Boot         22 [18, 28]        22 [19, 29]        24 [20, 27]
+warm  WebGL        6 [4, 7]           6 [5, 7]           7 [6, 8]
+warm  Wasm         4 [2, 5]           5 [4, 7]           5 [2, 6]
+warm  Generation   367 [288, 448]     367 [333, 586]     347 [292, 445]
+warm  Shaders      4 [3, 5]           3 [3, 4]           3 [2, 3]
+warm  Uploads      9 [8, 10]          8 [7, 10]          8 [7, 9]
+warm  Setup        69 [64, 100]       61 [55, 96]        105 [70, 114]
+warm  Wait         1 [0, 2]           1 [0, 2]           2 [0, 2]
+warm  Draw         39 [35, 40]        47 [44, 55]        47 [34, 55]
+warm  Ready        478 [434, 593]     496 [435, 723]     495 [451, 581]
+warm  First frame  2470 [2180, 2706]  2468 [2230, 2963]  2377 [2224, 2476]
