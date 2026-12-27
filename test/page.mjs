@@ -18,3 +18,13 @@ const originals = Object.fromEntries(Object.entries(names).map(([name, short]) =
 export const readable = wasm => renameExports(wasm, originals);
 // Readable exports, or stand-ins for them, under the names the page's JS uses.
 export const asPage = exports => Object.fromEntries(Object.entries(exports).map(([name, value]) => [names[name], value]));
+
+// Draws a page with a stand-in for the browser until its loading screen is gone. e is its game
+// as drive() has it, started before time 0, tick(at) its next frame, and texts its elements.
+export async function untilPlayable(texts, e, tick) {
+  while (!texts.some(t => /Playable/.test(t.textContent))) {
+    await new Promise(setImmediate); // the page's promises go first
+    if (e.now >= 0) throw Error('The loading screen does not end');
+    tick(e.now + 50);
+  }
+}

@@ -72,8 +72,8 @@ function hook(win, run, log) {
 const startAt = (at, log) => ({
   async instantiate(bytes) {
     const {module, instance} = await WebAssembly.instantiate(bytes), e = instance.exports;
-    const init = (side) => {
-      const count = e[EXPORTS.init](side);
+    const raise = (side, seed) => {
+      const count = e[EXPORTS.raise](side, seed);
       const read = (i, n) => new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + i * 4, n);
       log.eye = () => [...read(FRAME_EYE_START, 3)];
       log.enemy = () => read(ENEMY_EVENTS, 1)[0];
@@ -81,7 +81,7 @@ const startAt = (at, log) => ({
       if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
       return count;
     };
-    return {module, instance: {exports: {...e, [EXPORTS.init]: init}}};
+    return {module, instance: {exports: {...e, [EXPORTS.raise]: raise}}};
   },
 });
 
@@ -121,8 +121,8 @@ async function play(page, run) {
         await wait(50);
       }
     };
-    // Larger textures load in the background after the first frame.
-    await until(() => (run.at?.outside ? /Island loaded/ : /Frame submitted/).test(note()) && !/loading/.test(note()), 60000, 'Start');
+    // Larger textures load in the background once the loading screen is gone.
+    await until(() => (run.at?.outside ? /Island loaded/ : /Playable/).test(note()) && !/loading/.test(note()), 60000, 'Start');
     if (run.bare) {
       const style = doc.createElement('style');
       style.textContent = 'body *{visibility:hidden!important}body>canvas:first-of-type{visibility:visible!important}';
@@ -133,14 +133,15 @@ async function play(page, run) {
     if (run.walk) press('KeyW');
     if (run.light) press('KeyF');
     if (run.door) {
-      // It takes 0.67 s each way. At rest for longer than a slow frame, it goes back.
+      // It takes 0.67 s each way. Once a frame shows it at rest, it goes back: two presses
+      // within a slow frame would undo each other.
       const heights = log.heights = new Set();
-      let height, since;
+      let height, since, shown;
       working = setInterval(() => {
         const now = performance.now();
         heights.add(log.door());
-        if (height != log.door()) height = log.door(), since = now;
-        else if (now - since > 120) press('KeyE'), since = now;
+        if (height != log.door()) height = log.door(), since = now, shown = log.frames.at(-1);
+        else if (now - since > 120 && shown != log.frames.at(-1)) press('KeyE'), since = now, shown = log.frames.at(-1);
       }, 10);
     }
     if (run.at?.enter) {

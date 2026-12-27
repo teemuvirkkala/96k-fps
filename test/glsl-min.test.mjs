@@ -213,7 +213,7 @@ test('unknown syntax is an error with the file name', () => {
 
 test('production shaders: stable and still worth it', () => {
   const {plain, small} = JSON.parse(readFileSync(new URL('../target/shaders.json', import.meta.url)));
-  assert.equal(Object.keys(plain).length, 12);
+  assert.equal(Object.keys(plain).length, 14);
   assert.deepEqual(minify(plain), small);
   const text = (shaders) => Object.values(shaders).join('');
   const pack = (shaders) => deflateRawSync(text(shaders), {level: 9}).length;

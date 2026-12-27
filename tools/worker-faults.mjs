@@ -25,13 +25,15 @@ function instrument({side, fault, memory = 8, names}) {
   localStorage.maps = side;
   // 2048² is only offered from 8 GB up (ADR-0066).
   Object.defineProperty(Navigator.prototype, 'deviceMemory', {get: () => memory});
-  const log = globalThis.faultLog = {workers: 0, terminated: 0, urls: [], revoked: [], requests: 0, replies: 0,
+  const log = globalThis.faultLog = {workers: 0, terminated: 0, urls: [], boot: [], revoked: [], requests: 0, replies: 0,
     outstanding: 0, maxOutstanding: 0, frames: [], isolated: globalThis.crossOriginIsolated,
     shared: typeof SharedArrayBuffer, cancelledBusy: false};
   const raf = requestAnimationFrame;
   requestAnimationFrame = f => raf(t => (log.frames.push(t), f(t)));
   const {createObjectURL, revokeObjectURL} = URL;
+  // The boot script unpacks the page in workers of its own, which stay as they are.
   URL.createObjectURL = b => {
+    if (!b.producer) return log.boot[log.boot.push(createObjectURL(b)) - 1];
     if (fault == 'blob') throw new DOMException('blocked', 'SecurityError');
     const url = createObjectURL(b);
     log.urls.push(url);
@@ -68,14 +70,15 @@ function instrument({side, fault, memory = 8, names}) {
     };
   };
   const RealBlob = Blob;
-  // The boot script inflates its payload through a Blob too: only the
-  // worker source, a string, gets the prefix.
+  // The boot script's Blobs hold its payload and its unpacker. Only the source
+  // of the worker that makes textures, a function in brackets, gets the prefix.
   globalThis.Blob = function (parts, options) {
     const source = typeof parts[0] == 'string' && parts[0].startsWith('(');
-    return new RealBlob(source ? ['(' + prefix + ')(' + JSON.stringify(fault) + ',' + JSON.stringify(names) + ');', ...parts] : parts, options);
+    return Object.assign(new RealBlob(source ? ['(' + prefix + ')(' + JSON.stringify(fault) + ',' + JSON.stringify(names) + ');', ...parts] : parts, options), {producer: source});
   };
   const RealWorker = Worker;
   globalThis.Worker = function (url, options) {
+    if (log.boot.includes(url)) return new RealWorker(url, options);
     if (fault == 'denied') throw new DOMException('denied', 'SecurityError');
     const w = new RealWorker(url, options);
     log.workers++;
@@ -149,10 +152,6 @@ for (const c of CASES) {
   await page.addInitScript(instrument, {...c, names});
   const response = await page.goto(base);
   const headers = response.headers();
-  // Uploads wait while the menu is open: resume after the first frame.
-  await page.waitForFunction(() => /Frame submitted/.test(document.querySelector('dialog')?.textContent));
-  if (await page.evaluate(() => document.querySelector('dialog').open))
-    await page.getByText('Resume', {exact: true}).click();
   const text = await page.waitForFunction(() => {
     const t = document.querySelector('dialog')?.textContent || '';
     return /Textures (\d+² at|stay)/.test(t) && t;
@@ -172,14 +171,14 @@ for (const c of CASES) {
     'workers released': log.terminated == log.workers,
     'urls revoked': log.urls.every(u => log.revoked.includes(u)),
     // The worker script loads from the page's own Blob URL; nothing else.
-    'no fetches but the page': requests.every(u => u == base || log.urls.includes(u)),
+    'no fetches but the page': requests.every(u => u == base || [...log.urls, ...log.boot].includes(u)),
     'blob workers only': workerUrls.every(u => u.startsWith('blob:')),
     'no page errors': errors.length == 0,
     // A lost context reports itself as an error.
     ...c.fault == 'cancel' ? {'cancelled while busy': log.cancelledBusy} : {'no WebGL error': !log.glError},
   };
   const failed = Object.keys(checks).filter(k => !checks[k]);
-  if (!checks['no fetches but the page']) failed.push(...new Set(requests.filter(u => u != base && !log.urls.includes(u))));
+  if (!checks['no fetches but the page']) failed.push(...new Set(requests.filter(u => u != base && ![...log.urls, ...log.boot].includes(u))));
   results.push({...c, expect: String(c.expect), text: text.slice(text.lastIndexOf('Textures'), text.lastIndexOf('Resume')), log, requests, workerUrls,
     errors, failed});
   console.log(`${c.fault.padEnd(11)}${String(c.side).padEnd(6)}${failed.length ? 'FAIL ' + failed.join(', ') : 'ok'}  ` +

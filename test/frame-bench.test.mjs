@@ -36,7 +36,7 @@ test('the published page unpacks to its script and Wasm', async () => {
   const page = await unpackPage(html.buffer.slice(html.byteOffset, html.byteOffset + html.length));
   assert.equal(page.size, html.length);
   assert.deepEqual([...page.wasm.slice(0, 4)], [0, 97, 115, 109]);
-  assert.match(page.head, /<canvas><\/canvas>.*id=h.*id=d/);
+  assert.match(page.head, /<canvas><\/canvas>.*id=h.*id=l.*id=d/s);
   // The names that page.js replaces must stay plain names in the game.
   for (const name of ['localStorage.maps', 'localStorage.trigger', 'location.hash', 'devicePixelRatio', 'requestAnimationFrame('])
     assert.ok(page.js.includes(name), name);

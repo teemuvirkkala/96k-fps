@@ -8,7 +8,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {EXIT, drive, frameOf, layout, rayOf, sealIn, starter} from './frame.mjs';
 import {exportNames} from '../tools/wasm.mjs';
-import {asPage, names, openPage, readable} from './page.mjs';
+import {asPage, names, openPage, readable, untilPlayable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
@@ -17,7 +17,7 @@ const BUDGET = 96 * 1024;
 const {html, js, wasm} = openPage();
 const module = new WebAssembly.Module(readable(wasm));
 // load() has no level yet, for tests of generation; newGame() has one.
-const load = () => drive(new WebAssembly.Instance(module).exports);
+const load = (now = 0) => drive(new WebAssembly.Instance(module).exports, now);
 const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
@@ -53,7 +53,8 @@ test('the page shortens every Wasm export name, and nothing else differs from di
   assert.ok(readable(wasm).equals(built));
   assert.deepEqual(exportNames(wasm), exportNames(built).map(name => names[name]));
   for (const [name, short] of Object.entries(names)) {
-    assert.equal(short.length, 1, name);
+    // The page starts with raise and build, so init may have a longer one.
+    assert.ok(short.length == 1 || name == 'init', name);
     assert.doesNotMatch(js, new RegExp(`\\.${name}\\b`));
   }
 });
@@ -260,6 +261,25 @@ for (const [name, etc] of [['ETC2', 1], ['BC', 0]]) test(`${name} blocks match t
   }
   const hex = hash.digest('hex');
   assert.equal(hex, BLOCK_GOLDEN[name], `compressed content changed: ${hex}`);
+});
+
+test('a start in steps, with frames in between, gives the same bytes as init', () => {
+  const whole = load(), steps = load(), count = whole.init(256), layers = [];
+  assert.equal(steps.raise(256), count);
+  steps.raw.pause(steps.now);
+  for (let i = 0; i < layout.BUILD_STEPS; i++) {
+    layers.push(steps.build(i));
+    // The loading screen draws while the lamps have no baked light yet.
+    if (i % 5 == 0) steps.raw.frame(steps.now, 1);
+  }
+  assert.deepEqual(layers.filter(l => l >= 0).sort(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], 'says which layer is new');
+  // Colours, normals and gloss, the detail tile, the mesh, the baked light and the terminal's.
+  const side = 256 * 256 * 4, parts = [[0, 10 * side], [1, 10 * side], [5, side], [2, count * 36], [4, 27 * 6 * 13 * 16], [9, 20 * 25 * 2 * 16]];
+  for (const [at, length] of parts) {
+    const [a, b] = [whole, steps].map(e => Buffer.from(e.memory.buffer, e.ptr(at), length));
+    assert.ok(a.equals(b), 'ptr ' + at);
+    assert.ok(a.some(byte => byte), 'there is something to compare');
+  }
 });
 
 test('the dark steel map is flat: room.frag draws its seams and rivets', () => {
@@ -483,8 +503,8 @@ function checkRifle(data, k) {
   assert.deepEqual(groups, new Set([0,1,2,3]));
 }
 
-test('packed shadow pass and vertex attributes use the production ABI before and after door movement', () => {
-  const e = load(), uploads = [], strides = [], arrays = [];
+test('packed shadow pass and vertex attributes use the production ABI before and after door movement', async () => {
+  const e = load(-1500), texts = [], uploads = [], strides = [], arrays = [];
   let meshUploads = 0, contactUploads = 0, lampUploads = 0;
   let dissolves = 0, steam = 0;
   const location = {hash: '', search: ''};
@@ -548,10 +568,14 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     translate(x, y) { orb = [x, y]; },
     createRadialGradient: () => ({addColorStop: noop}),
   }, {get: (target, key) => target[key] ?? noop});
-  const element = () => ({
-    style: {}, children: [], append: noop, setAttribute: noop, after: noop, querySelector: element, getContext: () => pen,
-    clientWidth: 640, clientHeight: 360,
-  });
+  const element = () => {
+    const made = {
+      style: {}, textContent: '', children: [], append: noop, remove: noop, setAttribute: noop, after: noop, querySelector: element, getContext: () => pen,
+      clientWidth: 640, clientHeight: 360,
+    };
+    texts.push(made);
+    return made;
+  };
   // Run the real packed loop synchronously with the production Wasm instance.
   // Rust launches every bolt; record the shots its frames report.
   const launches = [];
@@ -577,9 +601,14 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     W: wasm, Z: html.length,
     WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: asPage(page)}})})},
   });
-  assert.equal(meshUploads, 1, 'initialization uploads the mesh once');
+  await untilPlayable(texts, e, at => tick(at));
+  assert.equal(meshUploads, 2, 'the loading screen uploads the mesh once, and the game once');
+  assert.equal(gunDraws, 0, 'the weapon comes with the controls');
   meshUploads = 0;
-  assert.deepEqual(strides, [[3, 36, 0], [3, 36, 12], [2, 36, 24], [1, 36, 32]]);
+  crawlerDraws.length = 0;
+  const layout = [[3, 36, 0], [3, 36, 12], [2, 36, 24], [1, 36, 32]];
+  assert.deepEqual(strides.splice(4), layout);
+  assert.deepEqual(strides, layout);
   assert.deepEqual(crawlerStrides, strides);
   const y = Math.fround(4.38);
   // One shadow map per lamp that casts shadows, first those that light either side of the lift:
@@ -592,7 +621,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   later.splice(0).forEach((callback) => callback());
   assert.equal(parts(), 16);
   // The page starts at 256². Without a Worker the 512 request fails and keeps them.
-  assert.deepEqual(arrays, [[9, 256], [9, 256]]);
+  assert.deepEqual(arrays, [[9, 256], [9, 256], [9, 256]], 'the loading screen\'s colours, then the game\'s pair');
   // Both halves of the switch blend start on the Splitrail.
   assert.deepEqual(gunStrides, [[3, 28, 0], [3, 28, 12], [1, 28, 24], [3, 28, 0], [3, 28, 12]]);
   assert.equal(islandDraws, 0, 'nothing of the island is drawn inside');

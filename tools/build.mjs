@@ -50,7 +50,7 @@ const pages = {
     label: 'index.html', title: '', modules: ['level', 'shadows', 'post', 'input', 'audio'], folder: '', script: 'src/applications/game/game.js', wasm: 'game.wasm', target: [], budget: BUDGET,
     shaders: {
       IF: 'island.frag', IV: 'island.vert', GF: 'gun.frag', BF: 'bolt.frag', FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag',
-      GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
+      LF: 'load.frag', LV: 'load.vert', GV: 'gun.vert', BV: 'bolt.vert', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert',
     },
   },
   core: {
@@ -285,10 +285,20 @@ if (!diagnostics) writeFileSync(at(work + 'exports.json'), JSON.stringify(names,
 const end = game ? (await import('./cm/pack.mjs')).packPage(jsBytes, wasm) : deflatePage(jsBytes, wasm), {boot, payload} = end;
 // viewport-fit=cover draws beside a display cutout too. Text and buttons keep clear of it
 // with safe-area-inset, here and in src/applications/game/input.js.
+// The loading screen (src/applications/game/load.js) starts as a grid with the text of #l, which
+// the boot script counts up. Until it ends, in class o, it hides what the game adds after it.
+const loading = `<style>#l{position:fixed;inset:0;margin:0;padding:7vh max(7vw,env(safe-area-inset-left));color:#5fe;font:bold 14px/1.6 monospace;text-shadow:0 0 6px #000,0 0 6px #000,0 0 6px #000;white-space:pre;pointer-events:none;overflow:hidden}
+#l:before{content:"";position:fixed;inset:50% -100% -300%;transform-origin:50% 0;transform:perspective(40vh) rotateX(75deg);background:linear-gradient(#5fe 4px,#0000 0) 0 0/100% 16vh,linear-gradient(90deg,#5fe 4px,#0000 0) 50% 0/16vh;mask:linear-gradient(#0000,#000 15%)}
+#l:is(.g,.e,.o):before{content:none}
+#l:is(.e,.o){display:grid;place-items:center;font:bold clamp(20px,5vw,44px) monospace;letter-spacing:.15em;text-shadow:0 0 1em}
+#l.o{opacity:0;transition:opacity .8s}
+#l:not(.o)~:not(.rotate,dialog){visibility:hidden}</style><pre id=l>SIMULATION 96K-FPS
+
+program   0%</pre>`.replace(/\}\n/g, '}');
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps${page.title} ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
   '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +
-  `<canvas></canvas><div id=h>loading</div>${game ? '<a id=d href="" download=96k-fps.html></a>' : ''}` +
+  `<canvas></canvas><div id=h>${game && !diagnostics ? '' : 'loading'}</div>${game && !diagnostics ? loading : ''}${game ? '<a id=d href="" download=96k-fps.html></a>' : ''}` +
   `<script>${boot}</script><plaintext style=display:none>`;
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);

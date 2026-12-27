@@ -76,7 +76,17 @@ impl Core {
     /// Make the materials with maps of `size`² texels and set the clock to 0. Other sizes
     /// than 256, 512 and 1024 use the build's default, large-map diagnostics included.
     /// Returns false when memory cannot grow. `start` and `Lighting::bake` come next.
+    #[allow(dead_code)] // the game makes them one at a time, with `open`
     pub(super) fn load(&mut self, size: i32) -> bool {
+        let open = self.open(size);
+        if open {
+            self.materials.generate();
+        }
+        open
+    }
+
+    /// `load` without the materials, which `Materials::step` then makes.
+    pub(super) fn open(&mut self, size: i32) -> bool {
         let side = match size {
             256 | 512 | 1024 => size as usize,
             _ => DEFAULT_SIZE,
@@ -84,7 +94,6 @@ impl Core {
         if !self.materials.allocate(side) {
             return false;
         }
-        self.materials.generate();
         self.clock = Clock::NEW;
         self.keys = 0;
         self.stick = [0.; 2];

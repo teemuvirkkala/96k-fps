@@ -741,12 +741,23 @@ impl Materials {
     // Every populated layer, then the detail tile. The walls come first: two
     // tall plates (8), one full plate (9) and the panels (1).
     pub(super) fn generate(&mut self) {
-        for m in [0, 8, 9, 1, 2, 3, 4, 5, 6, 7] {
+        for i in 0..=NMAT {
+            self.step(i);
+        }
+    }
+
+    /// Step `i` of `generate`, for a page that draws between them: a layer each, which it
+    /// returns, and at NMAT the tile, which is none.
+    pub(super) fn step(&mut self, i: usize) -> i32 {
+        if i < NMAT {
+            let m = [0, 8, 9, 1, 2, 3, 4, 5, 6, 7][i];
             self.layer(m);
+            return m as i32;
         }
         // The page of that experiment asks for the tile later, or draws it (#385).
         #[cfg(not(feature = "gpu-detail"))]
         self.make_detail();
+        -1
     }
 }
 

@@ -7,10 +7,19 @@ export function sections(text) {
   return {stub: Number(stub), data: Number(data)};
 }
 
-// Runs the inflated unpacker on the streams, and takes the game's script and Wasm
-// where the page would start them.
+// Runs the inflated boot.js on the streams, with workers that work at once, and takes the game's
+// script and Wasm where the page would start them.
 export function unpackWith(stub, data) {
   let page;
-  Function('b', 'Function', stub)(data, (_, js) => (wasm) => { page = {js, wasm}; });
+  class Worker {
+    constructor(code) { this.code = code; }
+    terminate() {}
+    postMessage(job) {
+      const post = (data) => this.onmessage({data});
+      Function('postMessage', `let onmessage;${this.code};return onmessage`)(post)({data: job});
+    }
+  }
+  Function('b', 'Function', 'Worker', 'Blob', 'URL', 'document', stub)(data, (_, js) => (wasm) => { page = {js, wasm}; },
+    Worker, function(parts) { return parts; }, {createObjectURL: ([code]) => code}, {getElementById() {}});
   return page;
 }

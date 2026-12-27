@@ -1,7 +1,9 @@
 # Playing
 
-Click or tap to start. Phones play in landscape: where the browser cannot lock the
-orientation, turn the phone to resume. Touching the playfield goes full screen where supported.
+The game starts by itself, without a menu. While it loads you see the level come up as a simulation:
+its wires first, then each material as it is made, then the light. After "LOADING COMPLETED" you can
+move. Phones play in landscape: where the browser cannot lock the orientation, turn the phone to
+resume. Touching the playfield goes full screen where supported.
 
 ## Controls
 
@@ -144,6 +146,6 @@ Pausing, leaving the page or turning a phone to portrait stops the whole game, r
   **About** says what is missing. Play starts with 256² textures, and the sharper ones replace them
   when they are ready.
 - **About** shows the page size and how long the start took. Compare **Ready** across reloads.
-  **Generation** covers materials, geometry and lighting, and **Wait** the time spent in the first
-  menu or waiting for landscape. Pause again after playing to see when the first frame was
-  submitted; the GPU may finish it later. See [startup measurements](adr/0041-startup.md).
+  **Generation** covers materials, geometry, lighting and the pictures of them on the loading screen,
+  and **Wait** the time before the first frame of the game. **Frame submitted** is when that frame was
+  sent to the GPU, which may finish it later, and **Playable** when the controls went on. See [startup measurements](adr/0041-startup.md).

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {MODELS, buildPage, estimate, pack, readPage, readSettings, unpacker} from '../tools/cm/pack.mjs';
+import {MODELS, buildPage, estimate, pack, readPage, readSettings, unpackWorker, unpacker} from '../tools/cm/pack.mjs';
 
 const html = readFileSync(new URL('../dist/index.html', import.meta.url));
 const {head, js, wasm} = readPage(html);
@@ -32,6 +32,16 @@ for (const [section, data] of Object.entries({js, wasm})) {
     assert.ok(Math.abs(size - expected) < 20, `${size} bytes, estimated ${expected}`);
   });
 }
+
+test('the worker unpacks the same bytes and says how far it is', () => {
+  const s = settings[MODELS].js, packed = pack(js, s), posts = [];
+  const run = Function('postMessage', `let onmessage;${unpackWorker()};return onmessage`)(m => posts.push(m));
+  run({data: [Uint8Array.from([9, ...packed]), 1, js.length, ...s]});
+  assert.ok(Buffer.from(posts.pop()).equals(js));
+  assert.ok(posts.length >= packed.length >> 10, 'about every kilobyte');
+  assert.deepEqual(posts, [...posts].sort((a, b) => a - b));
+  assert.ok(posts.at(-1) <= packed.length + 1);
+});
 
 test('the unpacker uses only arithmetic that every engine rounds alike', () => {
   const calls = new Set(unpacker().match(/Math\.\w+/g));

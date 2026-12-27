@@ -90,6 +90,13 @@ export function holdClock(breaking, fault) {
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pixels))].map((b) => b.toString(16).padStart(2, 0)).join('');
     return {hash, png, colours: new Set(new Uint32Array(pixels.buffer)).size, error: gl.getError()};
   };
+  // Draws until the loading screen is gone. A page that waits for the browser has no frame to draw.
+  globalThis.load = async () => {
+    while (!/Playable/.test(document.querySelector('dialog')?.textContent)) {
+      await new Promise((r) => setTimeout(r));
+      if (queue.length) await step(1);
+    }
+  };
   globalThis.readDetail = () => {
     gl.activeTexture(gl.TEXTURE4);
     const t = gl.getParameter(gl.TEXTURE_BINDING_2D), f = gl.createFramebuffer();

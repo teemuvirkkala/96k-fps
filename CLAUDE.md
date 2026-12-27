@@ -73,6 +73,7 @@ source file.
 | The walkable page (`WALKABLE=1`) | [The concept](docs/spec/concept.md#the-walkable-page), `src/applications/walkable/`, `src/modules/lighting/basic.glsl` | `npm run build:walkable`, `test/walkable.test.mjs`, `npm run shot:walkable` |
 | The modules and what each needs | [The boundary](docs/spec/concept.md#the-boundary), `tools/modules.mjs` | `test/boundary.test.mjs`, `npm run module-size` |
 | The minimal page (`MINIMAL=1`) and what the core holds | [The concept](docs/spec/concept.md#the-minimal-page), `src/applications/minimal/`, `src/core/` | `npm run build:minimal`, `test/minimal.test.mjs`, `npm run shot:minimal` |
+| The loading screen and the start | [The concept](docs/spec/concept.md#loading-screen), `src/applications/game/load.js`, `src/applications/game/shaders/load.*`, `tools/cm/boot.js`, `loading` in `tools/build.mjs`, `raise` and `build` in `src/applications/game/lib.rs` | `test/cm-pack.test.mjs`, `test/input.test.mjs`, `test/refine.test.mjs`, then `npm run shot` |
 | Input and menus | `src/applications/game/input.js`, `src/modules/input/walk.js` (movement, look, touch, pause) | `test/input.test.mjs`, `test/walk.test.mjs` |
 | Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/applications/game/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/applications/game/music.rs`, `src/music_source.rs`, `score` in `src/applications/game/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |

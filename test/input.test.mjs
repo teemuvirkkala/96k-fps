@@ -7,7 +7,7 @@ import {drive} from './frame.mjs';
 
 // Drive the real handlers without a renderer. Blur can arrive without any
 // keyup, pointerup, pointercancel or lostpointercapture event.
-function setup(t, engine, storage, page = {}) {
+function setup(t, engine, storage, page = {}, loading) {
   const elements = [];
   let time = 0;
   const fields = {};
@@ -51,7 +51,7 @@ function setup(t, engine, storage, page = {}) {
     weapon_rule: (k, field) => rules[k]?.[field] ?? 0,
     weapon_accessory: bit => !!(accessories[slot] >> bit & 1),
     weapon_select: (k, at) => (events.push(['select', k, at]), slot = k, true),
-    look: (...l) => looks.push(l), ...engine}, '0', '', '', undefined, undefined, on => stats.push(on));
+    look: (...l) => looks.push(l), ...engine}, '0', '', '', undefined, undefined, on => stats.push(on), undefined, loading);
   const button = name => elements.find(el => el.textContent === name);
   return {canvas, input, button, fire: button('Fire\nNormal'), fields, stats, tick: ms => time += ms, events, reply, accessories, looks, walks, clock,
     keys: () => walks.at(-1)?.[0] ?? 0,
@@ -579,13 +579,42 @@ test('menu, blur, a hidden page and portrait stop the clock together and once', 
   assert.ok(!input.paused);
 });
 
-test('a phone that starts in portrait or in the menu starts with the clock stopped', t => {
-  const portrait = {matches: true};
-  let {clock} = setup(t, undefined, undefined, {matchMedia: () => portrait});
+test('a phone that starts in portrait starts with the clock stopped', t => {
+  const portrait = {matches: true}, {clock} = setup(t, undefined, undefined, {matchMedia: () => portrait});
   assert.deepEqual(clock, [['pause', 0]]);
   portrait.matches = false;
   portrait.onchange();
   assert.deepEqual(clock.at(-1), ['resume', 0]);
-  ({clock} = setup(t, undefined, {trigger: '['}));
-  assert.deepEqual(clock, [['pause', 0]], 'the first visit opens the menu');
+});
+
+test('the first visit goes straight into the game, without the menu', t => {
+  const {input, clock, button} = setup(t, undefined, {trigger: undefined});
+  assert.ok(!input.paused);
+  assert.ok(!clock.some(([name]) => name == 'pause'));
+  button('Resume').onclick(); // the menu is there for later
+});
+
+test('nothing moves or shoots until the loading screen ends', t => {
+  const {canvas, input, events, looks, walks, clock, fire, keys} = setup(t, undefined, undefined, {}, true);
+  assert.ok(input.paused);
+  assert.deepEqual(clock, [['pause', 0]]);
+  const hold = () => {
+    window.onkeydown({code: 'KeyW'});
+    canvas.onpointerdown(pointer(1, 600, 100));
+    canvas.onpointermove(pointer(1, 640, 130));
+    canvas.onpointerup(pointer(1, 640, 130));
+    fire.onpointerdown(pointer(2));
+    fire.onpointerup(pointer(2));
+  };
+  hold();
+  window.onblur();
+  window.onfocus();
+  assert.ok(input.paused, 'the focus alone does not start it');
+  assert.ok(!keys() && !looks.length && !events.some(([kind]) => kind == 1), 'nothing reached Rust');
+  walks.length = 0;
+  input.play();
+  assert.ok(!input.paused);
+  assert.deepEqual(clock.at(-1), ['resume', 0]);
+  hold();
+  assert.ok(keys() & 4 && looks.length && events.some(([kind]) => kind == 1));
 });

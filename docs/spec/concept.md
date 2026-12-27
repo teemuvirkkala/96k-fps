@@ -245,7 +245,7 @@ scene. These are the boundaries to aim for as features grow.
 | Layer | Responsibilities |
 |---|---|
 | `no_std` Rust compiled to WebAssembly | Generate textures, geometry, levels and baked lighting. Interpret player actions, advance movement, collision, doors, weapons, damage and enemy AI. Generate samples for procedural audio. |
-| JavaScript | Unpack the page, collect keyboard, mouse and touch events, manage pointer lock and pause, schedule frames, issue WebGL2 commands, draw the HUD and weapon overlay, and play audio through Web Audio. |
+| JavaScript | Unpack the page, draw the loading screen, collect keyboard, mouse and touch events, manage pointer lock and pause, schedule frames, issue WebGL2 commands, draw the HUD and weapon overlay, and play audio through Web Audio. |
 | GLSL | Transform vertices, shade materials, sample shadows and baked lighting, and apply visual effects such as bloom and tone mapping. |
 
 Keep the interface small. JavaScript turns device events into axes and button actions.
@@ -716,6 +716,24 @@ a time ([ADR-0052](../adr/0052-material-interpreter-loops.md)). Recipe dimension
 stay in units of 1/256 of a tile. The menu shows startup timings including
 generation, uploads and first frame submission. See [ADR-0041](../adr/0041-startup.md).
 
+### Loading screen
+
+The game has no title screen and no menu at the start. The load itself is shown, as a simulation that
+comes up, and nothing in it is a pretence: each part appears when it is really there.
+
+1. The page's own HTML shows a grid and a line of text. The boot script unpacks the script and the Wasm
+   in a worker each, so the page stays free, and counts how much of them is read.
+2. Rust's `raise` places the level, whose triangles a scan draws as wires. `build` then does the rest of
+   `init` in `BUILD_STEPS` steps, and the page draws in between. Each finished material fills
+   its surfaces in blocks that get finer. The baked light counts in percent.
+3. The first real frames are drawn under the simulation, which gives way from the player outwards.
+4. "LOADING COMPLETED" ends it: the controls, the HUD and the gun appear, and Rust's clock starts.
+
+The simulation has a shader program of its own, which is deleted at the end, so play pays nothing for
+it. `init` still does everything at once, for the tests, the tools and the diagnostics build, and gives
+the same bytes. The island is not shown, as it is a surprise. The last two steps take about a second
+that the player waits for the picture alone.
+
 In 0.3.2-alpha, a shared 256 x 256 tile adds fine scratches and pitting. The generator
 wraps strokes and height differences at tile edges. The fine sample supplies
 two slopes and a height for colour and gloss. The tile repeats four times on cargo and
@@ -876,7 +894,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 
 | `PLACE` | When | Rust | Page |
 |---|---|---|---|
-| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight. After the first frame, which a menu covers on a phone, it starts those of the island |
+| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight. After the first frame, which the loading screen covers, it starts those of the island |
 | sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Makes sure that the island's programs are ready |
 | grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them every few ticks (`REST` in `island_view.rs`), and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |

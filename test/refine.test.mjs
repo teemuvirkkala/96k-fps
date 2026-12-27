@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
 import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/modules/materials/refine.js';
 import {frameOf, layout, starter} from './frame.mjs';
-import {asPage, openPage, readable} from './page.mjs';
+import {asPage, openPage, readable, untilPlayable} from './page.mjs';
 
 const {html, js, wasm} = openPage();
 // The page's JS and its worker need the short export names, src/modules/materials/refine.js the readable ones.
@@ -614,13 +614,15 @@ test('the worker producer releases its worker and URL on every path', () => {
   }
 });
 
-// The packed page with a fake Worker that runs the real Blob source.
-function page(maps, script = [], {memory, extensions, state = null} = {}) {
+// The packed page with a fake Worker that runs the real Blob source, once its loading screen is
+// gone. The player's first frame is at 0, so everything before that has negative times.
+async function page(maps, script = [], {memory, extensions, state = null} = {}) {
   const {gl, live, bound, storage, lose} = fakeGL({extensions});
-  const live0 = newGame(256), inits = [], bits = [];
+  const live0 = newGame(256, -1500), inits = [], bits = [], steps = [];
   const e = {...live0.raw,
     // The game above starts at 256², the only side the page may ask for.
-    init: s => (inits.push(s), assert.equal(s, 256), live0.mesh_count()),
+    raise: s => (inits.push(s), assert.equal(s, 256), live0.mesh_count()),
+    build: i => (steps.push(i), i < 10 ? i : -1),
     frame: (...args) => (bits.push(live0.raw.frame(...args)), bits.at(-1)),
   };
   const blobs = [], toWorker = [], toMain = [], workers = [], texts = [];
@@ -651,7 +653,7 @@ function page(maps, script = [], {memory, extensions, state = null} = {}) {
   const gun = new Proxy({getProgramParameter: () => true, createRadialGradient: () => ({addColorStop: noop})},
       {get: (o, k) => o[k] ?? noop});
   const element = () => {
-    const el = {style: {}, children: [], append: noop, setAttribute: noop, after: noop, querySelector: element,
+    const el = {style: {}, textContent: '', children: [], append: noop, remove: noop, setAttribute: noop, after: noop, querySelector: element,
       getContext: () => gun, clientWidth: 640, clientHeight: 360, addEventListener: noop};
     texts.push(el);
     return el;
@@ -675,9 +677,11 @@ function page(maps, script = [], {memory, extensions, state = null} = {}) {
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
     URL: {createObjectURL: b => 'blob:' + (blobs.push(b) - 1), revokeObjectURL: noop},
-    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); }, setTimeout: noop, // the island's programs
+    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); }, setTimeout: noop, // the island's programs, and the end of the loading screen's last words
     W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module: pageModule, instance: {exports: asPage(e)}})})},
   });
+  await untilPlayable(texts, live0, at => tick(at));
+  assert.deepEqual(steps, Array.from({length: layout.BUILD_STEPS}, (_, i) => i), 'each step once, in order');
   const F = () => frameOf(live0).slice();
   const log = [];
   let swapped = -1;
@@ -694,26 +698,26 @@ function page(maps, script = [], {memory, extensions, state = null} = {}) {
     inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at), canvas, tab, send, lose, bits};
 }
 
-test('each saved choice starts at 256 and requests only its own side', () => {
+test('each saved choice starts at 256 and requests only its own side', async () => {
   const rows = [['256', null], ['512', 512], ['1024', 1024], ['1', 1024], ['0', 512], [undefined, 512], [Error, 512]];
   for (const [maps, target] of rows) {
-    const p = page(maps);
+    const p = await page(maps);
     p.tick(1);
     assert.deepEqual(p.inits, [256], `${maps}: the live game generates 256 once`);
     const messages = p.toWorker.map(([, m]) => m.module ? 'module' : {...m});
     // The first frame starts the job: the module, then the first layer.
     assert.deepEqual(messages, target ? ['module', {job: 1, side: target, layer: 0}] : [], String(maps));
-    assert.deepEqual(p.storage(), [256, 256]);
+    assert.deepEqual(p.storage(), [256, 256, 256], 'the colours of the loading screen, then the game\'s pair');
   }
 });
 
-test('the page offers 2048 by memory and format and says so when it does not', () => {
+test('the page offers 2048 by memory and format and says so when it does not', async () => {
   const etc = ['WEBGL_compressed_texture_etc'], bc = ['WEBGL_compressed_texture_s3tc_srgb', 'EXT_texture_compression_rgtc'];
   for (const [options, side, format] of [
     [{memory: 8, extensions: etc}, 2048, {etc: true}], [{memory: 8, extensions: bc}, 2048, {etc: false}],
     [{memory: 4, extensions: etc}, 1024], [{memory: 8, extensions: []}, 1024], [{extensions: etc}, 1024],
   ]) {
-    const p = page('2048', [], options);
+    const p = await page('2048', [], options);
     p.tick(1);
     assert.deepEqual({...p.toWorker[1][1]}, {job: 1, side, layer: 0, ...format});
     assert.equal(p.menu.includes('<option>2048</option>'), side == 2048);
@@ -740,33 +744,33 @@ const PLAY = [
   [9000],
 ];
 
-test('play across the swap matches a run that never refines', () => {
-  const control = page('256', PLAY);
+test('play across the swap matches a run that never refines', async () => {
+  const control = await page('256', PLAY);
   assert.equal(control.swapped, -1);
   assert.ok(control.log.at(-1).mesh != control.log[0].mesh, 'the charged shot destroys cargo');
   assert.ok(control.log.some(r => r.bolts), 'a bolt flies');
   for (const maps of ['512', '1024']) {
-    const p = page(maps, PLAY);
+    const p = await page(maps, PLAY);
     const side = +maps;
     assert.ok(p.swapped > 1201 && p.swapped < 4202, `${side}² swaps in while charging (${p.swapped} ms)`);
     assert.deepEqual(p.log, control.log, `${side}: player, weapon, damage and collision outputs match`);
     assert.equal(p.bound[TEXTURE0].side, side);
-    assert.deepEqual(p.storage(), [256, 256, side, side]);
+    assert.deepEqual(p.storage(), [256, 256, 256, side, side]);
     assert.equal(p.live.size - (control.live.size - 2), 2, 'the 256 pair is released');
     assert.ok(p.workers.every(w => w.dead), 'the worker is terminated');
-    assert.match(p.status, new RegExp(`\\(256²\\)\\..*Frame submitted at \\d+ ms\\. Textures ${side}² at \\d+ ms`));
+    assert.match(p.status, new RegExp(`\\(256²\\)\\..*Frame submitted at -?\\d+ ms\\. Playable at -?\\d+ ms\\. Textures ${side}² at \\d+ ms`));
   }
-  assert.match(control.status, /\(256²\)\..*Frame submitted at \d+ ms\. $/);
+  assert.match(control.status, /\(256²\)\..*Frame submitted at -?\d+ ms\. Playable at -?\d+ ms\. $/);
 });
 
-test('a lost context stops the game, says when, and loads the page again once', () => {
-  const p = page('256');
+test('a lost context stops the game, says when, and loads the page again once', async () => {
+  const p = await page('256');
   p.tick(1);
   const frames = p.bits.length;
   p.lose();
   assert.ok(p.send('webglcontextlost'), 'asks the browser for the context back');
   assert.ok(p.canvas.hidden, 'the blank canvas is hidden');
-  assert.match(p.text(), /Graphics lost at \d+ ms\. Reload to try again\. Boot \d+ ms\. .*Draw \d+ ms/);
+  assert.match(p.text(), /Graphics lost at \d+ ms\. Reload to try again\. Boot -?\d+ ms\. .*Draw \d+ ms/);
   p.tick(2000);
   assert.equal(p.bits.length, frames, 'the game stands still');
   assert.match(p.text(), /Graphics lost/, 'the frame rate does not replace the message');
@@ -775,7 +779,7 @@ test('a lost context stops the game, says when, and loads the page again once', 
   assert.deepEqual([p.tab.reloads, p.tab.history.state], [1, 1]);
 
   // The page loaded for that: lost at once it gives up, after a minute it tries again.
-  const again = page('256', [], {state: 1});
+  const again = await page('256', [], {state: 1});
   again.tick(1);
   assert.ok(!again.send('webglcontextlost'), 'a context that is not asked for stays lost');
   assert.match(again.text(), /Graphics lost/);

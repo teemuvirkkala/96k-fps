@@ -49,7 +49,8 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
     },
     // n is the mesh's vertex count, panes how many of the first are the windows' glass, lit whether the flashlight is on, and projectiles
     // Rust's rows of six floats, one per bolt in flight. mirror is the Reflections setting.
-    draw(w, h, now, n, panes, zoom, lit, projectiles, reduced, mirror) {
+    // over(view, hdr) draws the loading screen over the level, without the gun, until it is gone.
+    draw(w, h, now, n, panes, zoom, lit, projectiles, reduced, mirror, over) {
       const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && outdoors, {age, at, glass} = effects;
       let fitted;
       renderer.draw(w, h, zoom, lit, reduced, {
@@ -67,7 +68,7 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
           return fitted.rooms;
         },
         nearest(hdr) {
-          if (!DIAGNOSTICS || globalThis.capture.weapon) gun.render(F, hdr, fitted.gun);
+          if (!over && (!DIAGNOSTICS || globalThis.capture.weapon)) gun.render(F, hdr, fitted.gun);
         },
         after(view, hdr, both) {
           both((u) => {
@@ -101,6 +102,7 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
             gl.depthMask(true);
             gl.disable(gl.BLEND);
           }
+          over?.(view, hdr);
           if (!projectiles.length && age >= 1 && !glass.length) return;
           gl.useProgram(plasma);
           gl.uniformMatrix4fv(pv, false, view);

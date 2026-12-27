@@ -155,7 +155,7 @@ async function perform(run) {
       };
     }, names);
     await page.goto(base);
-    if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
+    await page.waitForFunction(() => /Playable/.test(document.querySelector('dialog')?.textContent));
     await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
     await page.evaluate(async () => {
       await draw(2);
@@ -683,7 +683,7 @@ if (process.argv.includes('--weapons')) {
     // same texture resolution for both viewports and all equipped modes.
     await page.addInitScript(() => { localStorage.maps = '256'; });
     await page.goto(base);
-    if (options.hasTouch) await page.getByText('Resume', {exact: true}).click();
+    await page.waitForFunction(() => /Playable/.test(document.querySelector('dialog')?.textContent));
     await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent));
     const slots = await page.evaluate(() => document.querySelectorAll('.arms button').length);
     const key = code => page.evaluate(code => onkeydown({code}), code);
@@ -737,17 +737,18 @@ for (const [name, options] of [
   await page.addInitScript(holdFrames);
   await page.goto(base);
   if (options.hasTouch) {
+    await page.waitForFunction(() => /Playable/.test(document.querySelector('dialog')?.textContent));
+    await page.getByText('II', {exact: true}).click();
     const maps = page.getByLabel('Textures (reloads)');
     await maps.waitFor();
     if (await maps.inputValue() != '512') throw Error('Expected default maps');
     await Promise.all([page.waitForEvent('load'), maps.selectOption('256')]);
-    await page.getByText('Resume', {exact:true}).click();
   }
   // Both start at 256². The desktop's default 512 replaces them after the first frame.
   const side = options.hasTouch ? 256 : 512;
   await page.waitForFunction(side => {
     const text = document.querySelector('dialog')?.textContent || '';
-    return text.includes('(256²)') && text.includes('Frame submitted at') &&
+    return text.includes('(256²)') && text.includes('Playable at') &&
         (side == 256 || text.includes('Textures ' + side + '² at'));
   }, side);
   await page.waitForFunction(() => /fps/.test(document.getElementById('h').textContent))
