@@ -382,3 +382,54 @@ fn diagnose_vaults() {
         assert_eq!(found, ["freight.connections[5][0]: `cargo.e` is in a curved side of the vault: only its two ends, +Y and -Y, can have connected ports"]);
     }
 }
+
+/// The freight map with a window from the fork into a booth that nothing else joins.
+pub(crate) fn windowed() -> (Vec<Template>, Map) {
+    let (mut t, mut m) = (templates(), freight());
+    let window = |name, face| PortDef { sill: 124, ..PortDef::new(name, face, 200, 108) };
+    let mut fork = t[0].clone();
+    fork.id = "fork".into();
+    fork.ports.as_mut().unwrap()[2] = window("e", Face::East);
+    t.push(fork);
+    t.push(Template { id: "booth".into(), size: Some([300, 500, 300]), ports: Some(vec![window("w", Face::West)]), ..Template::default() });
+    m.rooms[0].template = "fork".into();
+    m.rooms.push(RoomDef::new("booth", "booth", [450, 0, 0]));
+    m.connections.push(Edge::new("fork.e", "booth.w", Op::Window));
+    (t, m)
+}
+
+#[test]
+fn a_window_shows_a_room_and_closes_its_opening_with_glass() {
+    let (t, m) = windowed();
+    let g = compile(&t, &m).unwrap_or_else(|e| panic!("{e:#?}"));
+    let booth = room(&g, "booth");
+    // Nobody gets there, and it closes no loop.
+    assert_eq!((g.reachable(g.spawn, &[])[booth], g.loops()), (false, 1));
+    let glass: Vec<_> = g.parts().into_iter().filter(|p| p.mat[0] == GLASS).collect();
+    assert_eq!(glass.len(), 1);
+    assert_eq!((glass[0].at, glass[0].size, glass[0].mat, glass[0].flags & SOLID, glass[0].target), ([299, -100, 124], [2, 200, 108], [GLASS, -1, -1], SOLID, -1));
+    // Each room builds its half of the wall around it, so no two faces share a place.
+    let walls: Vec<_> = g.parts().into_iter().filter(|p| p.kind == WALL_KIND && p.arg[1] == 200).map(|p| (p.at[0], p.size[1])).collect();
+    assert_eq!(walls, [(300, 10), (300, 10)]);
+    assert!(g.listing().contains("WINDOW  from=0.e  to=5.w  at=(300,0,124)  size=(200,108)"), "{}", g.listing());
+    // Any turn of the map keeps the pane in its opening.
+    for turn in 1..4 {
+        assert!(compile(&t, &transformed(&m, turn, [700, -1300, 200])).is_ok(), "turn {turn}");
+    }
+}
+
+#[test]
+fn diagnose_windows() {
+    let refuses = |edit: &dyn Fn(&mut Vec<Template>, &mut Map), expected: &str| {
+        let (mut t, mut m) = windowed();
+        edit(&mut t, &mut m);
+        let found = errors(&t, &m);
+        assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+    };
+    // A doorway needs a body's height, and an opening near the floor always does.
+    refuses(&|_, m| m.connections[5].op = Op::Join, "opening clearance 108 cm is below the 180 cm body height: only a window can be lower");
+    refuses(&|t, _| t[3].ports.as_mut().unwrap()[0].sill = 20, "booth.ports.w.height: opening clearance 108 cm is below the 180 cm body height");
+    refuses(&|_, m| m.rooms[5].at[0] += 100, "a join needs coincident openings, found a 100 cm gap");
+    // A room that no window or doorway joins is still a mistake.
+    refuses(&|_, m| drop(m.connections.pop()), "booth");
+}

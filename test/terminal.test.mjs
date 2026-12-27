@@ -70,7 +70,8 @@ test('both terminal routes connect, rejoin and lead back, and the store boost is
   // supports: no crossover toward the tunnel.
   go(at('cargo', 0, -2));
   assert.ok(Math.abs(push(-1, 0)[0] + 5 - .35) < .02, `hall west wall did not block: ${where()}`);
-  assert.ok(Math.abs(push(1, 0)[0] - 5 + .35) < .02, `hall east wall did not block: ${where()}`);
+  // Half of the wall that the hall shares with the lab stands in the hall.
+  assert.ok(Math.abs(push(1, 0)[0] - 4.9 + .35) < .02, `hall east wall did not block: ${where()}`);
 
   // Backtrack the maintenance route from the join: up the 12 m ramp west,
   // south through the enclosed tunnel 4 m up, then down the stairs.

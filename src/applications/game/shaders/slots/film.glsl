@@ -9,3 +9,12 @@
     h *= 1. - .9 * film;
     micro.xy *= 1. - .97 * film;
   }
+  // A window's glass: smooth and black, so that only its reflections are added to what
+  // is behind it (passes.js). Dust dulls it in patches and shows in the lamps' light.
+  if (!METAL && M == GLASS.) {
+    vec2 g = vec2(.61, .23);
+    mediump float dust = smoothstep(.42, .75, textureGrad(D, U * g, t1 * g, t2 * g).z);
+    a = vec4(vec3(.02 + .09 * dust), .97 - .35 * dust);
+    b = vec4(.5, .5, 0, 0);
+    h = micro.xy = vec2(0);
+  }

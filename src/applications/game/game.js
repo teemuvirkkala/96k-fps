@@ -73,6 +73,14 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   stage('Shaders');
   const effects = createEffects();
   const renderer = createRenderer(gl, programs, module, M, e.ptr, F, n, side, stage, createShadows, createPost, NAMES, SAMPLERS), {materials} = renderer;
+  // How many of the mesh's first vertices are the windows' glass: Rust puts them there.
+  const mesh = new Float32Array(M, e.ptr(PTR_VERTICES), MAX_VERTICES * VERTEX_STRIDE);
+  const glazed = () => {
+    let i = 0;
+    while (mesh[i * VERTEX_STRIDE + 8] % LAYER_SPAN == GLASS) i += 3;
+    return i;
+  };
+  let panes = glazed();
   // A lost context invalidates the job; the live pair stays as it was.
   c.addEventListener('webglcontextlost', () => materials.cancel('context lost'));
 
@@ -219,9 +227,10 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     if (F[WORLD_CHANGES] & WORLD_REBUILT) {
       n = e.mesh_count();
       if (shotCount != n) effects.removed = 0;
+      panes = glazed();
     }
     if (ISLAND) drawHack();
-    renderer.upload(n, effects.removed);
+    renderer.upload(n, effects.removed, panes);
     const piece = passes.load();
     materials.frame();
     if (tq) {
@@ -229,7 +238,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       gl.beginQuery(tq.TIME_ELAPSED_EXT, queries.at(-1));
     }
     const bolts = e.projectile_count();
-    passes.draw(w, h, now, n, zoom, input.light && !input.inspect,
+    passes.draw(w, h, now, n, panes, zoom, input.light && !input.inspect,
         bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, reduced.matches, input.mirror);
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     // Rust names the next piece of the island once this one is done and drawn.

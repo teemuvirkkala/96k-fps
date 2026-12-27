@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "id": "lab-bench",
+  "boxes": [
+    {
+      "at": [0, 0, 86],
+      "size": [70, 440, 4],
+      "material": "concrete"
+    },
+    {
+      "at": [0, -190, 0],
+      "size": [56, 60, 86],
+      "material": "wall",
+      "repeat": {
+        "count": 3,
+        "offset": [0, 190, 0]
+      }
+    },
+    {
+      "at": [-6, -150, 96],
+      "size": [6, 62, 40],
+      "material": "trim",
+      "bevel": 2,
+      "repeat": {
+        "count": 2,
+        "offset": [0, 210, 0]
+      }
+    },
+    {
+      "at": [-2, -150, 100],
+      "size": [2, 54, 32],
+      "material": "strip",
+      "repeat": {
+        "count": 2,
+        "offset": [0, 210, 0]
+      }
+    },
+    {
+      "at": [-6, -150, 90],
+      "size": [14, 24, 6],
+      "material": "trim",
+      "repeat": {
+        "count": 2,
+        "offset": [0, 210, 0]
+      }
+    },
+    {
+      "at": [8, -60, 90],
+      "size": [14, 50, 4],
+      "material": "trim",
+      "repeat": {
+        "count": 2,
+        "offset": [0, 210, 0]
+      }
+    },
+    {
+      "at": [8, -80, 94],
+      "size": [4, 4, 18],
+      "material": "strip",
+      "repeat": {
+        "count": 6,
+        "offset": [0, 8, 0]
+      }
+    },
+    {
+      "at": [8, 130, 94],
+      "size": [4, 4, 18],
+      "material": "strip",
+      "repeat": {
+        "count": 6,
+        "offset": [0, 8, 0]
+      }
+    }
+  ]
+}

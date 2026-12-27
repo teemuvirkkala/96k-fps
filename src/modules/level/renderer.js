@@ -89,7 +89,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
   // Shadow maps stay as drawn until something moves (ADR-0007). all: draw every one, in
   // the first frame, or in each with #shadows in the address, to measure the cost.
   // hdr is 1 while the scene is drawn in linear colour, for post.
-  let all = true, hdr;
+  let all = true, from = 0, hdr;
   shadows = shadows?.(gl, programs.shadow, new Float32Array(M, ptr(PTR_BOUNDS), MAX_VERTICES / GROUP_VERTICES * 6), GROUP_VERTICES);
   post = post?.(gl, programs.post);
   gl.enable(gl.DEPTH_TEST);
@@ -101,11 +101,11 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
     materials,
     fit,
     // Follow the changes Rust flagged in the frame, whatever action caused
-    // them. count is the mesh's vertex count now, and more how many vertices
-    // lie behind it that the level does not draw.
-    upload(count, more = 0) {
+    // them. count is the mesh's vertex count now. The level draws neither the first
+    // skip of them nor the more vertices that lie behind them.
+    upload(count, more = 0, skip = 0) {
       const changes = F[WORLD_CHANGES];
-      n = count;
+      [n, from] = [count, skip];
       // Rust currently has a fixed backing array of MAX_VERTICES. Reallocate only
       // when the mesh changes so the GPU store follows its current vertex count.
       if (changes & WORLD_REBUILT) {
@@ -138,7 +138,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
     //   after(view, hdr, both), with the level drawn: both(fn) is as above;
     //   post(), with post.frag in use for the composite: returns its K.xy.
     draw(w, h, zoom, lit, reduced, {shift: [sx, sy] = [0, 0], before, nearest, after, post: place} = {}) {
-      shadows?.(lamps, all, stale, F[DOOR_HEIGHT], n);
+      shadows?.(lamps, all, stale, F[DOOR_HEIGHT], from, n);
       all = location.hash == '#shadows';
       hdr = post?.fit(w, h) ?? 0;
       // What the level is lit by, for a camera at eye.
@@ -150,7 +150,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
         gl.uniform1f(u.H, F[DOOR_HEIGHT]);
         gl.uniform1f(u.X, hdr);
       });
-      const level = () => gl.drawArrays(gl.TRIANGLES, 0, n);
+      const level = () => gl.drawArrays(gl.TRIANGLES, from, n - from);
       rooms = own;
       rooms = before?.(own, hdr, (view, eye) => {
         light(view, eye, 0);

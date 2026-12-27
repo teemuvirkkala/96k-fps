@@ -7,9 +7,9 @@ import {LETTER, MARGIN, SAMPLES, VOID, ZOOM, cover, png, shrink, unit, write} fr
 const CUT = 'cut';
 const PAINT = {
   0: [92, 104, 118], 1: [128, 146, 162], 2: [70, 74, 82], 3: [164, 106, 66], 4: [255, 240, 200], 5: [196, 142, 58], 7: [150, 226, 240],
-  15: [130, 180, 190], 80: [144, 139, 128], 81: [96, 80, 66], 82: [230, 160, 30], 83: [206, 200, 176], 84: [206, 200, 176],
+  80: [144, 139, 128], 81: [96, 80, 66], 82: [230, 160, 30], 83: [206, 200, 176], 84: [206, 200, 176],
   9: [96, 214, 120], 11: [226, 60, 48], [CUT]: [222, 228, 234],
-}, OTHER = [170, 120, 190];
+}, OTHER = [170, 120, 190], GLASS = 15; // a window's glass, left out to show the room behind it
 export const MARKS = {start: [110, 240, 120], door: [255, 170, 60], lift: [90, 200, 255]};
 const ABOVE = 1400, ABOVE_SCALE = 100; // the longest side in pixels, and the most per metre
 const STEP = .1; // metres
@@ -60,6 +60,7 @@ export function mapPicture({vertices, count, stride}, {box, eye, turn = 0, cuts 
   const faces = [];
   let drawn = 0;
   const add = (corners, layer) => {
+    if (layer === GLASS) return;
     const [a, b, d] = corners, u = b.map((v, k) => v - a[k]), v = d.map((v, k) => v - a[k]);
     const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
     const shape = clip(corners, planes);

@@ -105,7 +105,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const listing = (await maps).texts[0];
   const mapIds = JSON.parse(readFileSync('assets/maps/catalog.json')).maps;
   assert.deepEqual(listing.split('\n').map(line => line.split(':')[0]), mapIds);
-  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/36,000$/);
+  for (const line of listing.split('\n')) assert.match(line, /^\w+: solids \d+\/320, supports \d\/8, lights \d+\/64, vertices [\d,]+\/48,000$/);
 
   // Mistakes name the row and the field, and the next call works.
   for (const [args, message] of [
@@ -201,9 +201,10 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     assert.deepEqual([...reply.matchAll(/^(\w+):$/gm)].map(([, name]) => name), chosen);
     assert.ok(Buffer.byteLength(reply) <= 10_000, `${map} ${chosen}: ${Buffer.byteLength(reply)} bytes`);
     const left = reply.match(/^\((\d+) of (\d+) left out: /m);
-    // The walker's map is the level with one more enemy.
-    assert.equal(!!left, ['level', 'walker'].includes(map) && chosen === sections, `${map} ${chosen}`);
-    if (left) assert.equal(reply.match(/^LIGHT /gm).length, left[2] - left[1]);
+    // The walker's map is the level with one more enemy. The lights of both fill a reply alone.
+    assert.equal(!!left, ['level', 'walker'].includes(map) && chosen.includes('lights'), `${map} ${chosen}`);
+    // The lamps come first, then what lies behind them in the list.
+    if (left) assert.equal(reply.match(/^LIGHT /gm).length, Math.min(left[2] - left[1], line(map).match(/lights (\d+)/)[1]));
   }
 
   // This copy has no history. test/compare-builds.test.mjs, test/kept-builds.test.mjs and

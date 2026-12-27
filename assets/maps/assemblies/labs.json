@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "id": "labs",
+  "rooms": [
+    {
+      "id": "bay",
+      "template": "bay-lab",
+      "at": [550, 1660, 0]
+    },
+    {
+      "id": "cargo",
+      "template": "lab",
+      "at": [650, 4550, 0]
+    }
+  ],
+  "connections": []
+}

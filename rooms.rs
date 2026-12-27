@@ -298,6 +298,11 @@ fn level(map: &maps::Compiled) -> Level {
     }
     // Objects before the shells: depth testing then skips hidden fragments.
     let (shells, details) = map.parts.split_at(map.structure);
+    // The windows' glass comes before all: the page draws the triangles behind it as the
+    // level, and the glass over that (src/applications/game/passes.js).
+    const _: () = assert!(structure::GLASS as usize == layout::GLASS);
+    let (glass, shells): (Vec<Part>, Vec<Part>) = shells.iter().partition(|p| p.mat[0] == structure::GLASS);
+    parts.splice(0..0, glass);
     let scatters = map.scatters.iter().map(|s| Scatter { at: s.at - map.structure + parts.len(), ..*s }).collect();
     parts.extend(details);
     parts.extend(crates);

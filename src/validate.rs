@@ -6,7 +6,8 @@
 // from src/modules/collision/limits.rs. Errors name the source field, the place and the reason.
 //
 // Checks, in order:
-// 1. Landings, secret rooms and declared routes in the graph alone.
+// 1. Landings, secret rooms, declared routes and what lies behind glass, in the
+//    graph alone. The other checks leave out the rooms behind glass.
 // 2. The spawn has room to stand. Gates: doors stay closed until a held
 //    weapon pierces their armor; pickups join the loadout once reached. Each
 //    state is searched again until nothing more opens. Every room, secret or
@@ -14,9 +15,9 @@
 //    pierce each breakable crate. Crates block the way as if they stood.
 // 3. With the gates that opened, every room reaches every other one on foot,
 //    so no connection is one-way.
-// 4. Each connection is closed in turn. What is reachable on foot must equal
-//    what the graph reaches without it: more is a leak, an implied connection
-//    through a floor or wall; less is an obstruction.
+// 4. Each connection but a window is closed in turn. What is reachable on foot
+//    must equal what the graph reaches without it: more is a leak, an implied
+//    connection through a floor or wall; less is an obstruction.
 // 5. Each branch of a declared route is walked in both directions with the
 //    other branches closed.
 // The build script uses only part of this API; tests use the rest.
@@ -730,7 +731,7 @@ impl World<'_> {
     /// reached on foot: the first connector from reached to unreached space.
     fn obstruction(&self, geo: &Geometry, reached: &[bool], expected: &[bool], blocked: &[usize], closed_doors: &[usize]) -> Option<(usize, String)> {
         let g = &self.c.graph;
-        (0..g.connectors.len()).filter(|k| !blocked.contains(k)).find_map(|k| {
+        (0..g.connectors.len()).filter(|k| !blocked.contains(k) && g.connectors[*k].walkable()).find_map(|k| {
             let (a, b) = ends(g, k);
             let from = if reached[a] && !reached[b] && expected[b] {
                 a
@@ -799,7 +800,7 @@ fn resolve_routes(c: &Compiled, e: &mut Errors) -> Vec<Vec<Branch>> {
                 let joined: Vec<usize> = (0..g.connectors.len())
                     .filter(|&k| {
                         let (x, y) = ends(g, k);
-                        (x, y) == (w[0], w[1]) || (y, x) == (w[0], w[1])
+                        g.connectors[k].walkable() && [(x, y), (y, x)].contains(&(w[0], w[1]))
                     })
                     .collect();
                 if joined.is_empty() {
@@ -860,11 +861,13 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     let room = |r: usize| format!("{m}.rooms[{r}]");
     let connection = |k: usize| format!("{m}.connections[{k}]");
     let object = |o: usize| format!("{m}.objects[{o}]");
+    // Rooms to walk in. The others lie behind glass (src/graph.rs), where nobody can be.
+    let enter = g.reachable(g.spawn, &[]);
 
     // 1. Graph checks. A doorway above its room's floor needs a landing.
     for o in &g.openings {
         let sill = o.center[2] - g.rooms[o.room].origin[2];
-        if let (Some(k), true) = (o.connector, sill > STEP) {
+        if let (Some(k), true) = (o.connector.filter(|&k| g.connectors[k].walkable()), sill > STEP) {
             let id = &g.rooms[o.room].id;
             e.at(connection(k), format!("`{id}.{}` opens {sill} cm above the floor of `{id}` with no landing or steps: a one-way drop", o.name));
         }
@@ -873,12 +876,21 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         if c.secret[r] {
             e.at(format!("{m}.{field}"), format!("the {label} `{}` cannot be secret", g.rooms[r].id));
         }
+        if !enter[r] {
+            e.at(format!("{m}.{field}"), format!("the {label} `{}` lies behind glass", g.rooms[r].id));
+        }
     }
     // Secret rooms are optional detours: nothing required lies only beyond one.
     let into_secret: Vec<usize> = (0..g.connectors.len()).filter(|&k| c.secret[ends(g, k).0] || c.secret[ends(g, k).1]).collect();
     let open_reach = g.reachable(g.spawn, &into_secret);
+    for (i, o) in c.objects.iter().enumerate() {
+        // A door's index is an opening, not a room.
+        if !matches!(o.kind, ObjectKind::Door | ObjectKind::Cargo) && !enter[o.index] {
+            e.at(object(i), format!("`{}` lies behind glass in `{}`, out of reach", o.id, g.rooms[o.index].id));
+        }
+    }
     for r in 0..g.rooms.len() {
-        if !c.secret[r] && !open_reach[r] {
+        if enter[r] && !c.secret[r] && !open_reach[r] {
             e.at(room(r), format!("room `{}` is reachable only through secret rooms", g.rooms[r].id));
         }
     }
@@ -936,14 +948,15 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
                 states.last_mut().unwrap().weapons.append(&mut gained);
             }
             let starts = nav.starts(g, &reach);
-            let mutual = reach.returns_to_spawn(&starts);
+            let inside: Vec<_> = (0..g.rooms.len()).filter(|&r| enter[r]).map(|r| starts[r]).collect();
+            let mutual = reach.returns_to_spawn(&inside);
             drop(reach);
             drop(nav);
             break (geo, rooms, starts, mutual);
         }
     };
     let closed_doors: Vec<usize> = (0..doors.len()).filter(|&k| !open[k]).map(|k| doors[k]).collect();
-    if rooms.iter().any(|r| !r) {
+    if (0..g.rooms.len()).any(|r| enter[r] && !rooms[r]) {
         let best = (0..held.len()).filter(|&w| held[w]).map(|w| c.weapons[w].piercing).max().unwrap_or(0);
         let mut gated = false;
         for &d in &closed_doors {
@@ -965,12 +978,12 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         if !rooms[g.exit] {
             e.at(format!("{m}.exit"), format!("exit `{}` is unreachable from spawn `{}`", g.rooms[g.exit].id, g.rooms[g.spawn].id));
         }
-        for r in (0..g.rooms.len()).filter(|&r| !rooms[r] && r != g.exit) {
+        for r in (0..g.rooms.len()).filter(|&r| enter[r] && !rooms[r] && r != g.exit) {
             let kind = if c.secret[r] { "secret room" } else { "room" };
             e.at(room(r), format!("{kind} `{}` is unreachable from the spawn", g.rooms[r].id));
         }
         if !gated {
-            if let Some((k, why)) = world.obstruction(&geo, &rooms, &vec![true; g.rooms.len()], &[], &closed_doors) {
+            if let Some((k, why)) = world.obstruction(&geo, &rooms, &enter, &[], &closed_doors) {
                 e.at(connection(k), why);
             }
         }
@@ -991,7 +1004,7 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     let all = g.reachable(g.spawn, &shut);
     // Searches start where the spawn's search reached each room, so a
     // pocket cut off inside a room is not mistaken for the room.
-    for r in 0..g.rooms.len() {
+    for r in (0..g.rooms.len()).filter(|&r| enter[r]) {
         if mutual { break; }
         let reached = nav.rooms(g, &nav.search(starts[r].unwrap()));
         if let Some((k, why)) = world.obstruction(&geo, &reached, &all, &shut, &closed_doors) {
@@ -1016,7 +1029,7 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
     // Report each obstructed connection once, with the first closure that shows it.
     let mut obstructed = vec![];
     for k in 0..g.connectors.len() {
-        if shut.contains(&k) {
+        if shut.contains(&k) || !g.connectors[k].walkable() {
             continue;
         }
         closed += 1;
@@ -1025,7 +1038,7 @@ pub fn check_world(c: &Compiled, world: Vec<Part>) -> Result<Validation, Vec<Dia
         let geo = world.geometry(&open, &[k]);
         let nav = world.nav(&geo);
         for part in components(g, &blocked) {
-            let Some(r) = (0..g.rooms.len()).find(|&r| part[r]) else { continue };
+            let Some(r) = (0..g.rooms.len()).find(|&r| part[r] && enter[r]) else { continue };
             let reach = nav.search(starts[r].unwrap());
             let reached = nav.rooms(g, &reach);
             if let Some(leak) = (0..g.rooms.len()).find(|&x| reached[x] && !part[x]) {

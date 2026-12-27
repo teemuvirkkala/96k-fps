@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "id": "lab-cabinets",
+  "boxes": [
+    {
+      "at": [18, -160, 0],
+      "size": [36, 96, 210],
+      "material": "wall",
+      "bevel": 2,
+      "repeat": {
+        "count": 4,
+        "offset": [0, 104, 0]
+      }
+    },
+    {
+      "at": [38, -124, 90],
+      "size": [4, 4, 30],
+      "material": "trim",
+      "repeat": {
+        "count": 4,
+        "offset": [0, 104, 0]
+      }
+    }
+  ]
+}

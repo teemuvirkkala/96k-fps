@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.72.0-alpha
+
+- The windows of the service bay and the cargo hall show real rooms: a lab each, with a lamp, a bench, screens and cabinets. They used to be a picture painted on the wall. The glass is bulletproof, so nothing breaks it and nobody gets in.
+- Maps have [windows](assets/maps/README.md#windows): a connection `{"op":"window"}` that light passes and bodies and shots do not. A room that only windows join lies behind glass, and the checks refuse anything in it that a player must reach. The material `observation` is gone.
+- A level can have 48,000 vertices in place of 36,000, and a map 48 fixtures in place of 32.
+- The game draws two more lamps. No phone has measured them yet.
+- The game grows by 269 bytes to 81,688. The core page grows by 30 bytes to 32,294, the walkable page by 16 to 7,641, and the minimal page does not change.
+
 ## 0.71.5-alpha
 
 - A moving door costs less. Only the lamps whose light gets as far as the door draw their shadow maps again, and each map takes only what lies within its lamp's reach, not the whole level. The first lift works through 37,000 vertices per frame in place of 250,000, and the airlock's inner door, which shuts just before the island loads, through 17,000 in place of 178,000. The picture stays the same to the pixel. No phone has measured it.

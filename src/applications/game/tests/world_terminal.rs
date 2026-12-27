@@ -84,10 +84,11 @@ fn no_lateral_shortcut_between_the_routes() {
     let s = level(None);
     let c = &s.core.collision;
     // From the hall west and east, 2 m short of its midpoint between the
-    // crates and the supports, and from the tunnel node east.
+    // crates and the supports, and from the tunnel node east. The hall shares its
+    // east wall with the room behind the window, so half of it stands in the hall.
     let hall = room("cargo");
     let hall = [hall[0], hall[1] - 2., hall[2]];
-    for (from, dir, wall) in [(hall, -1., -5.), (hall, 1., 5.), (room("node"), 1., -16.)] {
+    for (from, dir, wall) in [(hall, -1., -5.), (hall, 1., 4.9), (room("node"), 1., -16.)] {
         let mut p = Player { pos: from, vz: 0., airborne: false, yaw: 0., pitch: 0. };
         for _ in 0..200 {
             p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [dir * 0.225, 0.], 0.05);

@@ -58,7 +58,8 @@ pub const CONTACT_CHANGED: usize = 8;
 pub const RESTARTED: usize = 16; // the level started again, all of the above included
 pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
 pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
-pub const MAX_VERTICES: usize = 36864;
+pub const MAX_VERTICES: usize = 49152;
+pub const GLASS: usize = 15; // the material layer of windows, whose triangles come first in the mesh
 pub const PTR_BOUNDS: usize = 22; // low and high corner of each group of triangles, with doors open or shut
 pub const GROUP_VERTICES: usize = 192; // 64 triangles that follow each other, which are mostly neighbours in space
 

@@ -30,7 +30,7 @@ test('a lamp of another colour changes the picture of its room alone', async t =
   assert.ok(first.pictures.every((picture, i) => picture.equals(second.pictures[i])), 'the same pictures');
   const [node, bay] = first.text.split(/^(?=place 2: )/m);
   assert.match(node, new RegExp(`^place 1: terminal/node, feet at \\(-1800, 4300, 400\\), heading 0°, pitch 0°\nlamps: [^]*\n[\\d,]+ of 921,600 pixels differ from ${main}, by \\d+ of 255 at most, in x `));
-  assert.match(bay, new RegExp(`^place 2: start/service-bay, .*\nlamps: 0, 1, 4, 5, 6\n[^]*\n0 pixels differ from ${main}$`));
+  assert.match(bay, new RegExp(`^place 2: start/service-bay, .*\nlamps: 0, 1, 4, 5, 6, 25\n[^]*\n0 pixels differ from ${main}$`));
   // The node now and before with their difference, and the bay once.
   assert.equal(first.pictures.length, 4);
   const [now, old, apart] = first.pictures;

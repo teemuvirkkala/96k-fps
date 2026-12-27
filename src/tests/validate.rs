@@ -118,8 +118,10 @@ fn the_shipped_maps_pass_and_list_what_was_checked() {
     for src in &c.maps {
         let compiled = c.compile(src).unwrap_or_else(|e| panic!("{e:#?}"));
         let v = &compiled.validation;
-        assert!(v.states.last().unwrap().rooms.iter().all(|&r| r), "{}", src.map.id);
-        assert_eq!(v.closed, compiled.graph.connectors.len());
+        let g = &compiled.graph;
+        // All but the rooms behind glass, and all connections but the windows.
+        assert_eq!(v.states.last().unwrap().rooms, g.reachable(g.spawn, &[]), "{}", src.map.id);
+        assert_eq!(v.closed, g.connectors.iter().filter(|c| c.walkable()).count());
         assert!(compiled.listing().contains("CLOSED  "));
     }
     let freight = c.compile(c.map("freight").unwrap()).unwrap();

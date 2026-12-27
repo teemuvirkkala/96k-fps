@@ -197,7 +197,7 @@ passes of its own. The game (`src/applications/game/passes.js`) gives a function
 |---|---|---|
 | `before` | the lamps' shadows are drawn | the island's shadow and the faces of the reflections, and which programs draw the rooms in this frame |
 | `nearest` | first in the scene, in the nearest hundredth of the depth range | the gun |
-| `after` | the level is drawn | moving parts and vapor with the rooms' programs, the island, then bolts, glass and steam |
+| `after` | the level is drawn | moving parts and vapor with the rooms' programs, the island, the windows, then bolts, glass and steam |
 | `post` | before the composite | the suit's ripple, the restart and the radius of the gun's contact shade |
 
 It also moves the picture when a hit knocks the view (`shift`).
@@ -337,9 +337,10 @@ independent routes ([ADR-0048](../adr/0048-map-validation.md)).
 The underground station uses staggered plates on the vault and alternating
 reinforced plates, hatches and vents on the straight walls. Concrete lift surrounds, depth boards and hazard stripes mark the route. An exposed, meshed cut in the starting
 corridor gives way to instrument racks and observation windows on the way
-to the vault. A [shared texture](../../assets/materials/README.md) supplies the finishes for these [map fixtures](../../assets/maps/README.md). Each observation fixture draws a shallow view of a bench
-behind glass using the eye direction. The wall behind it still blocks
-movement and shots.
+to the vault. A [shared texture](../../assets/materials/README.md) supplies the finishes for these [map fixtures](../../assets/maps/README.md). Behind each window is a real room with its own lamp, a bench and
+cabinets. Its [bulletproof glass](../../assets/maps/README.md#windows) stops movement and shots.
+The glass comes first in the mesh, so that the level draws without it. `film.glsl` makes it
+smooth and dusty, and it is laid over what is behind it.
 
 Structural records ([ADR-0042](../adr/0042-structural-records.md)) carry a
 local transform, extents, materials and a collision policy. One expansion in

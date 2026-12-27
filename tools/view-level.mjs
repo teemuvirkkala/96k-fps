@@ -14,7 +14,7 @@ const number = value => value.toLocaleString('en-US');
 // The rooms and the ways between them, by the number that a lamp's list and the frame use.
 export function hostNames(listing) {
   const rooms = roomsOf(listing).map(({id}) => id), end = text => text.replace(/^\d+/, room => rooms[room]);
-  return [...rooms, ...[...listing.matchAll(/^(?:JOIN|LIFT|CORRIDOR|STAIRS|RAMP) +from=(\S+) +to=(\S+)/gm)].map(([, from, to]) => `${end(from)}>${end(to)}`)];
+  return [...rooms, ...[...listing.matchAll(/^(?:JOIN|LIFT|WINDOW|CORRIDOR|STAIRS|RAMP) +from=(\S+) +to=(\S+)/gm)].map(([, from, to]) => `${end(from)}>${end(to)}`)];
 }
 
 // Refuses what is no place, before anything is built. path: its name in an error.
