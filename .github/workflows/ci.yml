@@ -200,6 +200,9 @@ jobs:
           - check: frame-bench-crawler
             run: npm run test:frame-bench -- --crawler
             shots: dist/shots/
+          - check: frame-bench-door
+            run: npm run test:frame-bench -- --door
+            shots: dist/shots/
           - check: frame-bench-island
             run: npm run test:frame-bench -- --island --place=Island
             shots: dist/shots/

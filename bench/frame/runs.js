@@ -21,6 +21,9 @@ const OTHERS_IN_METAL = ['bool side=!METAL&&', 'if(!METAL&&dot(', 'if(!METAL&&M=
 // gameplay metres, look radians to the right and down.
 export const FORK = {name: 'Fork', feet: [0, 33.5, 0], look: [0, 0]};
 
+// In front of the level's first lift, close enough to work it.
+export const LIFT = {name: 'Lift', feet: [0, 10.8, 0], look: [0, 0]};
+
 const NO_FXAA = [[['post.frag'], /c=fxaa\(.*?,size\);/, 'c=a.rgb;']];
 
 // The places of ISLAND_RUNS: under the canopy, and on the beach with the mountain ahead.
@@ -53,7 +56,7 @@ const TEXTURE_STREAKS = [[['room.frag'], /vec2 i=floor\(p\),s=smoothstep\(0\.,1\
 // skip: draw nothing with programs that hold this shader. offscreen: leave out
 // only what they draw for a later pass, not onto the screen. hash: a switch of the
 // game's own address. samples: multisampling. pixels: share of the pixels drawn.
-// walk: hold the key that walks ahead. light: the flashlight. mirror: the Reflections setting.
+// walk: hold the key that walks ahead. door: keep the door ahead on the move. light: the flashlight. mirror: the Reflections setting.
 // at: where to stand, if not at the start of the level.
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
@@ -102,6 +105,9 @@ export const CRAWLER_RUNS = [DOORWAY, FIGHT].flatMap((at) => [
   {name: 'Half of the pixels', at, pixels: .5},
   {name: 'Twice the pixels', at, pixels: 2},
 ]);
+
+// The first lift, on a page of its own: bench/?door. A plus is what its motion costs.
+export const DOOR_RUNS = [{name: 'Door moving', at: LIFT, door: true}, {name: 'Door moving, half of the pixels', at: LIFT, door: true, pixels: .5}];
 
 // The island outside, on a page of its own: bench/?island.
 export const ISLAND_RUNS = [
