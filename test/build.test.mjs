@@ -5,23 +5,16 @@ import {runInNewContext} from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {EXIT, drive, frameOf, layout, rayOf, sealIn, starter} from './frame.mjs';
 import {exportNames} from '../tools/wasm.mjs';
-import {asPage, names, readable} from './page.mjs';
+import {asPage, names, openPage, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing].
 const NORMAL = [3, 0], CHARGED = [100, 2], SNIPER = [10, 1], HEAVY = [200, 3];
 
 const BUDGET = 96 * 1024;
-const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-
-// Unpacks the page the same way its boot script does.
-const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-const raw = inflateRawSync(html.subarray(html.length - n));
-const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
-const js = raw.subarray(3, 3 + jsLength).toString();
-const wasm = raw.subarray(3 + jsLength);
+// Unpacked the same way as by its boot script.
+const {html, js, wasm} = openPage();
 const module = new WebAssembly.Module(readable(wasm));
 // load() has no level yet, for tests of generation; newGame() has one.
 const load = () => drive(new WebAssembly.Instance(module).exports);

@@ -4,7 +4,7 @@
 |---|---|---|
 | [ADR-0001](0001-phones-are-a-target.md) | Phones are a target, not only desktop | Accepted; frame rate and resolution cap amended by ADR-0095 |
 | [ADR-0002](0002-c-and-webgl2.md) | C compiled by clang, rendered with WebGL2 | Accepted, proposed language change in ADR-0011 |
-| [ADR-0003](0003-self-reading-page.md) | The page reads its own bytes to unpack the payload | Accepted |
+| [ADR-0003](0003-self-reading-page.md) | The page reads its own bytes to unpack the payload | Accepted; the game's unpacker amended by ADR-0117 |
 | [ADR-0004](0004-deterministic-generation.md) | Generation never uses JavaScript maths | Accepted |
 | [ADR-0005](0005-metallic-roughness-shading.md) | Metallic-roughness shading and texture channels | Accepted, fill light superseded by ADR-0008 |
 | [ADR-0006](0006-shadow-maps.md) | Real-time shadow maps for downward lights | Accepted, partly superseded by ADR-0007 |
@@ -46,7 +46,7 @@
 | [ADR-0042](0042-structural-records.md) | Generate geometry and collision from structural records | Accepted |
 | [ADR-0043](0043-map-sources.md) | Author maps as versioned JSON compiled on the host | Accepted; validated on foot by ADR-0048 |
 | [ADR-0044](0044-progressive-maps.md) | Start at 256² and refine to the selected maps in a worker | Accepted; worker amended by ADR-0056, 2048² added by ADR-0066 |
-| [ADR-0045](0045-system-size.md) | Estimate packed bytes by system | Accepted |
+| [ADR-0045](0045-system-size.md) | Estimate packed bytes by system | Accepted; amended for the game's page by ADR-0117 |
 | [ADR-0046](0046-structural-operators.md) | Compose maps from structural operators and presets | Accepted |
 | [ADR-0047](0047-decoration-themes.md) | Compose lights and details from themes and derive light coverage | Accepted |
 | [ADR-0048](0048-map-validation.md) | Validate maps on foot at build time | Accepted |
@@ -63,7 +63,7 @@
 | [ADR-0059](0059-weapon-screen.md) | Shade the weapon's display as a lit screen and carve detail in the shader | Accepted; real-phone cost is open |
 | [ADR-0060](0060-room-lit-weapon.md) | Light the weapon from the room's panels | Superseded in part by ADR-0063 |
 | [ADR-0061](0061-live-bounce-light.md) | Bake bounce light per panel and follow live power | Accepted |
-| [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted for the prototype; shipping it is a proposal |
+| [ADR-0062](0062-context-mixing-prototype.md) | Keep deflate until 90% of the budget, then switch to a context-mixing unpacker | Accepted; the switch made by ADR-0117 |
 | [ADR-0063](0063-weapon-in-the-room-pass.md) | Draw the weapon in the room's pass with the room's lighting | Accepted; real-phone cost is open |
 | [ADR-0064](0064-one-light-table.md) | Light every room from one table of authored lights | Accepted; slots, limit per room and size of the shadow maps replaced by ADR-0106 |
 | [ADR-0065](0065-glsl-minifier.md) | Minify shaders with our own parser, without touching the arithmetic | Accepted; not checked on a real phone |
@@ -118,6 +118,7 @@
 | [ADR-0114](0114-modules-by-concern.md) | Split the level module by concern and give each page a folder | Accepted; amends ADR-0111 |
 | [ADR-0115](0115-one-patch-for-checks-and-previews.md) | Give one list of changes to every check and preview | Accepted |
 | [ADR-0116](0116-meshes-in-maps.md) | Draw meshes in maps and let boxes block for them | Accepted; no mesh in the page, not checked on a real phone |
+| [ADR-0117](0117-ship-the-packer.md) | Ship the game with the context-mixing unpacker | Accepted; not timed on a phone |
 
 ## Rules
 

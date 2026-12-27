@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, statSync} from 'node:fs';
 import {deflateRawSync} from 'node:zlib';
+import {MODELS, pack, readSettings} from '../tools/cm/pack.mjs';
 import {NEEDS} from '../tools/modules.mjs';
-import {attribute, functionLabel} from '../tools/system-size.mjs';
+import {attribute, functionLabel, share} from '../tools/system-size.mjs';
 
 test('production system estimates reconcile with the page and spec', () => {
   const report = JSON.parse(readFileSync(new URL('../target/system-size.json', import.meta.url)));
@@ -36,6 +37,14 @@ test('one compressed stream charges both owners and checks the raw bytes', async
   assert(counts.get('a') > 0 && counts.get('b') > 0);
   assert.equal(counts.get('a') + counts.get('b'), packed.length);
   await assert.rejects(attribute(packed, Buffer.alloc(raw.length), owners), /Payload mismatch/);
+});
+
+test('a context-mixing stream is shared out to the last byte', () => {
+  const data = Buffer.from('a'.repeat(1000) + Array.from({length: 1000}, (_, i) => String.fromCharCode(33 + i * i % 89)).join(''));
+  const settings = readSettings()[MODELS].js, packed = pack(data, settings).length;
+  const counts = share(data, Array(2000).fill('plain').fill('varied', 1000), packed, settings);
+  assert(counts.get('plain') > 0 && counts.get('varied') > counts.get('plain'));
+  assert.equal(counts.get('plain') + counts.get('varied'), packed);
 });
 
 test('specific Wasm names take priority over broader categories', () => {

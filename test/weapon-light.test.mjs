@@ -1,15 +1,13 @@
 import {strict as assert} from 'node:assert';
 import {existsSync, readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import test from 'node:test';
 import {shaderSource} from '../tools/glsl.mjs';
+import {openPage} from './page.mjs';
 
 const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
 
 test('the packed room and weapon shaders contain the same lighting functions (ADR-0063)', () => {
-  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-  const raw = inflateRawSync(html.subarray(-/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]));
-  const js = raw.toString('utf8', 3, 3 + raw.readUIntLE(0, 3));
+  const {js} = openPage();
   // The build minifies the shaders (ADR-0065). Check the readable ones by name,
   // and that the page holds their minified versions.
   const {plain, small} = JSON.parse(read('target/shaders.json'));

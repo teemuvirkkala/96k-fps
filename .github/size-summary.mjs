@@ -38,4 +38,4 @@ for (const [name, saved, budget] of [['core', core, CORE_BUDGET], ['minimal', mi
   table(page[0].toUpperCase() + page.slice(1), page, JSON.parse(readFileSync(report, 'utf8')), base?.[page] && base, budget);
   if (saved && !base?.[page]) console.log(`The base branch has no ${page} to compare with.\n`);
 }
-console.log('The payload is JS and wasm compressed together, so it is smaller than the two apart.');
+console.log('The parts of the game add up to its page. The other pages compress JS and wasm together, so their payload is smaller than the two apart.');
