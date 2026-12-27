@@ -42,6 +42,9 @@ use structure::{Part, BEVEL, BOX, FIT, SOLID};
 /// power (`BAKE_PARTS` in src/modules/lighting/lighting.rs).
 const BAKED_LIGHTS: usize = 4;
 
+/// In place of a door's target, for a way that nothing shuts.
+const NO_DOOR: usize = 255;
+
 /// Records that `scatters` runs must save before they make the page smaller:
 /// the code that expands them costs as much as 120 records, and each run as
 /// much as 3. Measured for #333 with 32 to 288 copies of a panel. ADR-0092 has 40,
@@ -113,6 +116,8 @@ struct Level {
     scatters: Vec<Scatter>,
     /// The baked room's shell in `parts`.
     baked: usize,
+    /// The two rooms of each connector, and the target that shuts it or NO_DOOR.
+    ways: Vec<([usize; 2], usize)>,
     bounds: Bounds,
     table: lamps::Table,
 }
@@ -247,6 +252,19 @@ fn level(map: &maps::Compiled) -> Level {
     let table = lamps::table(&hosted(map));
     entities.extend(table.lights[..table.breakable].iter().map(|l| Spawn::new(Kind::Lamp, Some(entity::LAMP), l.at, -1)));
     let slab = entities.len() + 1;
+    let ways = (0..g.connectors.len())
+        .map(|c| {
+            let ends = [g.connectors[c].from, g.connectors[c].to];
+            let door = if Some(c) == lift {
+                slab - 1
+            } else if door.is_some_and(|d| ends.contains(&d.index)) {
+                slab
+            } else {
+                exits.iter().position(|&e| e == c).map_or(NO_DOOR, |n| slab + 1 + n)
+            };
+            (ends.map(|o| g.openings[o].room), door)
+        })
+        .collect();
     if let (Some(lift), Some(door)) = (lift, door) {
         entities.push(Spawn::new(Kind::Lift, Some(entity::DOOR), g.connectors[lift].start, -1));
         entities.push(Spawn::new(Kind::Slab, door.durability, door.at, -1));
@@ -311,7 +329,7 @@ fn level(map: &maps::Compiled) -> Level {
     let floor = g.rooms[baked].volume();
     let shell = parts[first..].iter().position(|p| p.kind == structure::VAULT && p.arg[3] == 0 && [0, 1, 2].map(|k| p.at[k] as i32) == [floor[0], floor[1], floor[2]]);
     table.number(&mut parts, lamp);
-    Level { entities, enemies, models, kinds: species, walkers, lamp, parts, scatters, baked: first + shell.expect("a baked room is a vault"), bounds: bounds(map, baked, lift), table }
+    Level { entities, enemies, models, kinds: species, walkers, lamp, parts, scatters, baked: first + shell.expect("a baked room is a vault"), ways, bounds: bounds(map, baked, lift), table }
 }
 
 /// The records and runs the page stores: each copy on its own unless runs
@@ -362,7 +380,7 @@ fn packed(parts: &[Part]) -> (Vec<PartLook>, Vec<u8>) {
 
 /// The level source of `map`.
 pub fn generate(map: &maps::Compiled) -> Generated {
-    let Level { entities, enemies, models, kinds, walkers, lamp, mut parts, scatters, baked, bounds: b, table } = level(map);
+    let Level { entities, enemies, models, kinds, walkers, lamp, mut parts, scatters, baked, ways, bounds: b, table } = level(map);
     // The lift's slab and the door's are the page's own; the map's budget
     // (src/graph.rs) leaves room for them.
     let [lock, exit] = map.island.map_or([[0; 3]; 2], |_| airlock(map).map(|l| map.graph.connectors[l].start));
@@ -430,7 +448,15 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         pub(super) const DOORS: usize = {};
         pub(super) const LIFTS: [usize; DOORS] = {lifts:?};
         pub(super) const LIFTED: bool = {};
-        {}        /// Vertices with every target intact.
+        {}        /// How many of the hosts are rooms. The others are the ways between them: the two
+        /// rooms of each, and the target that shuts it or NO_DOOR.
+        #[allow(dead_code)]
+        pub(super) const ROOMS: usize = {};
+        #[allow(dead_code)]
+        pub(super) const NO_DOOR: usize = {NO_DOOR};
+        #[allow(dead_code)]
+        pub(super) const WAYS: [([u8; 2], u8); {}] = {ways:?};
+        /// Vertices with every target intact.
         pub(super) const LEVEL_VERTICES: usize = {vertices};
         /// The baked room's shell among the records, copies included.
         pub(super) const BAKED: usize = {baked};
@@ -479,6 +505,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         lifts.len(),
         entities.len() > lift,
         lamps::source(&[&table]),
+        map.graph.rooms.len(),
+        ways.len(),
         b.room,
         b.probe_at,
         b.probe_step,

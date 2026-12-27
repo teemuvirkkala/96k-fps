@@ -123,8 +123,9 @@ build, so run `npm run build` first.
 
 To look at frame times, choose **Show FPS** in the pause menu or add `?debug` to the address.
 `#shadows` redraws every shadow map in every frame ([ADR-0007](adr/0007-shadow-maps-on-demand.md)),
-`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)) and
-`#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)).
+`#bilinear` turns off cubic magnification ([ADR-0055](adr/0055-cubic-magnification.md)),
+`#nodepth` shades hidden surfaces too ([ADR-0091](adr/0091-depth-first.md)) and `#whole` draws the
+level also where [the player cannot see it](spec/concept.md#only-what-is-in-sight).
 
 ### Where the time goes
 
@@ -148,6 +149,10 @@ The last rows, **Fork: …**, stand at the start of the terminal instead, where 
 room: `npm run maps` lists them. Their changes are against the normal runs of that place, on the line
 **Fork: normal**. To see what lamps per room cost ([ADR-0106](adr/0106-lamps-per-room.md)), compare the
 normal runs of both places with those of an older version. No phone has measured it yet.
+
+**Only the level in sight** draws the whole level instead, at the start and at the fork, so a plus is what
+[leaving out the rest](spec/concept.md#only-what-is-in-sight) saves, less the time that finding it takes.
+No phone has measured it yet.
 
 **4x multisampling** leaves FXAA on, so it shows the game with FXAA alone. **FXAA** leaves only the
 samples, and **FXAA and 4x multisampling** smooths no edges at all. The results below are from before the
@@ -315,7 +320,7 @@ npm run view -- --at 0,-12.2,0,-.33 --at 0,-13.3,0,-.33 --count
 | `--count` | How often each pixel is shaded, for the room without the gun and for the gun, with heat maps: black is 0, blue 1, green 2, yellow 3 and white 4 or more |
 | `--time` | The median frame time. Only comparable on one machine |
 | `--mirror` | Turns on the **Reflections** setting |
-| `--hash nodepth` | Opens the page with that switch, or with `bilinear` or `shadows` |
+| `--hash nodepth` | Opens the page with that switch, or with `bilinear`, `shadows` or `whole` |
 
 Claude has the same as [`view_level`](wasm-preview.md), which can also compare the picture with that of
 another revision and hold any weapon [in a pose](wasm-preview.md#poses-of-the-gun).
@@ -467,6 +472,7 @@ src/modules/movement/movement.rs    walking and falling over what collision find
 src/modules/collision/collision.rs   solids and supports: what a body stands on, slides along and is stopped by
 src/modules/animation/door.rs        a sliding door: opening, closing and reversing
 src/modules/level/ray.rs         shots against the drawn triangles, and sight against the collision
+src/modules/level/visible.rs     which triangles of the level the player can see
 src/modules/level/mesh.rs        builds a sculpted mesh, on the host and in Wasm
 src/modules/collision/limits.rs      the player's body and movement limits, shared with the map checks
 src/modules/materials/materials.rs   runs the compiled materials and generates their maps

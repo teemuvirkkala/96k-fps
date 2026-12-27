@@ -90,7 +90,7 @@ const functions = [
   [/game4door/, 'Doors'],
   [/game(7contact|8lighting|6lights|5lamps|10light_pack)|^(init|raise|build)$/, 'Init and lighting'],
   // Before the modules that hold parts of the level's state.
-  [/9Collision|game(3ray|5state)/, 'Level state'],
+  [/9Collision|game(3ray|5state|7visible)/, 'Level state'],
   // The core's own shapes, whose list of triangles the page brings.
   [/8geometry(9Triangles|Nt\w*_6Cuboid)/, 'Boxes and quads'],
   [/6shapes|9structure|7scatter|9part_pack/, 'Building shapes'],

@@ -75,6 +75,8 @@ mod store;
 mod structure;
 #[path = "../../modules/audio/synth.rs"]
 mod synth;
+#[path = "../../modules/level/visible.rs"]
+mod visible;
 mod world;
 #[cfg(any(test, feature = "preview-api"))]
 mod preview;
@@ -112,6 +114,7 @@ struct State {
     aspect: f32,
     narrow: bool,
     core: Core,
+    visible: visible::Visible,
     enemies: enemy::Enemies,
     island: island::Island,
     outside: island_view::View,
@@ -119,6 +122,7 @@ struct State {
 
 static mut STATE: State = State {
     core: Core::NEW,
+    visible: visible::Visible::NEW,
     entities: [Entity::NONE; entity::MAX],
     boost: 0,
     health: health::Health::NEW,
@@ -308,6 +312,7 @@ pub extern "C" fn ptr(i: i32) -> *mut u8 {
     // SAFETY: only form raw addresses of fields in static storage.
     unsafe {
         match i as usize {
+            PTR_SEEN => (&raw mut (*s).visible.seen).cast(),
             PTR_PARTS => (&raw mut (*s).enemies.parts).cast(),
             PTR_PART_MESH => (&raw mut (*s).enemies.mesh).cast(),
             PTR_ISLAND => (&raw mut (*s).island.ground).cast(),
@@ -884,6 +889,9 @@ impl State {
         let inside = s.place == PLACE_LEVEL;
         let hidden = [!inside, ISLAND && inside && s.core.doors[airlock::INNER].lift == 0.];
         s.core.view(now, aspect, height, inside, |i, l| (hidden[(l.at[1] > LOCK as i32) as usize], dark(&s.entities, i)));
+        // SAFETY: as in frame(); the weapon is a static of its own.
+        let zoom = unsafe { (*(&raw const WEAPON)).zoom(now) };
+        s.visible.look(&s.core, (1.01 + JOLT) / zoom);
         s.enemies.draw(part);
         for i in 0..ENEMY_PARTS {
             let row = &s.enemies.parts[i];
@@ -910,8 +918,7 @@ impl State {
         frame[PLACE] = s.place as f32;
         frame[DOOR_ACTION] = action;
         if ISLAND {
-            // SAFETY: as in frame(); the weapon is a static of its own.
-            let sight = island_view::Sight::new(frame, unsafe { (*(&raw const WEAPON)).zoom(now) });
+            let sight = island_view::Sight::new(frame, zoom);
             let door = frame[DOOR_HEIGHT] > 0.;
             s.outside.look(&s.island, &sight, s.place, door);
         }
@@ -924,6 +931,9 @@ mod lighting_level;
 #[cfg(test)]
 #[path = "tests/ray.rs"]
 mod ray_level;
+#[cfg(test)]
+#[path = "tests/visible.rs"]
+mod visible_level;
 #[cfg(test)]
 #[path = "tests/movement_level.rs"]
 mod movement_level;

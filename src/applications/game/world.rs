@@ -23,7 +23,7 @@ impl State {
     pub(super) fn rebuild(&mut self) -> usize {
         let (place, entities) = (self.place, &self.entities[..TARGETS]);
         let gone = entities.iter().enumerate().map(|(i, e)| ((e.hp == 0) as u64) << i).sum();
-        self.core.rebuild(gone, place == PLACE_LEVEL, |p| {
+        let changes = self.core.rebuild(gone, place == PLACE_LEVEL, |p| {
             let here = loaded(place, (p.at[1] as i32).min(p.point(p.size.map(i32::from))[1]));
             here.then(|| Part { mat: lock_look(place, p.at[1], p.mat), ..*p })
         }, |core| {
@@ -47,7 +47,9 @@ impl State {
                     _ => {}
                 }
             }
-        })
+        });
+        self.visible.sort(&self.core);
+        changes
     }
 }
 

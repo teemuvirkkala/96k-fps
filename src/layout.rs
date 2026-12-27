@@ -61,6 +61,7 @@ pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
 pub const MAX_VERTICES: usize = 49152;
 pub const GLASS: usize = 15; // the material layer of windows, whose triangles come first in the mesh
 pub const PTR_BOUNDS: usize = 22; // low and high corner of each group of triangles, with doors open or shut
+pub const PTR_SEEN: usize = 30; // a byte for each of those groups: whether the player can see something of it (src/modules/level/visible.rs)
 pub const GROUP_VERTICES: usize = 192; // 64 triangles that follow each other, which are mostly neighbours in space
 
 // The audio module's.

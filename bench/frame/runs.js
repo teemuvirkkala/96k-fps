@@ -61,6 +61,7 @@ const TEXTURE_STREAKS = [[['room.frag'], /vec2 i=floor\(p\),s=smoothstep\(0\.,1\
 export const RUNS = [
   {name: 'Gun', skip: 'gun.vert'},
   {name: 'Depth-first drawing (#nodepth)', hash: '#nodepth'},
+  {name: 'Only the level in sight (#whole)', hash: '#whole'},
   {name: 'Bloom, HDR, FXAA, contact shade (#ldr)', hash: '#ldr'},
   // The bright picture stays, with its format and its last pass. #ldr drops those too.
   {name: 'Bloom alone', skip: 'post.frag', offscreen: true, edits: [[['post.frag'], 'c+=.08*texture(B,U).rgb+', 'c+=']]},
@@ -93,6 +94,7 @@ export const RUNS = [
   {name: 'Half of the pixels', pixels: .5},
   {name: 'Shadow lookups', at: FORK, edits: [NO_SHADOWS]},
   {name: 'All lamps', at: FORK, edits: [NO_LAMPS]},
+  {name: 'Only the level in sight (#whole)', at: FORK, hash: '#whole'},
 ];
 
 // Not left out but added, so a plus is what they cost. Frames last whole refreshes,
