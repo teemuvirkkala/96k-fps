@@ -381,6 +381,9 @@ Offline authoring (source tables or editor)
   → playable world
 ```
 
+Keep authored JSON readable. [Format recipes as they change](../development.md#recipe-formatting).
+The build compiles the data independently of source whitespace.
+
 Use the material interpreter as a model for reusing operations. Its programs are JSON rows
 that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)), and the wall plates
 need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Keep separate formats

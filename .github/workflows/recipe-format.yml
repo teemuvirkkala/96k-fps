@@ -1,0 +1,28 @@
+name: Recipe formatting
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  recipe-format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Check changed recipes
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git diff --name-only -z --diff-filter=ACMR "$BASE_SHA...HEAD" -- ':(glob)assets/**/*.json' |
+            xargs -0 -r node_modules/.bin/prettier --check --

@@ -50,10 +50,12 @@
     "shot:weapon-light": "node tools/shot.mjs --weapon-light",
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs",
-    "shader-compare": "node tools/shader-compare.mjs"
+    "shader-compare": "node tools/shader-compare.mjs",
+    "format:recipes": "prettier --write"
   },
   "devDependencies": {
     "binaryen": "132.0.0",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "prettier": "3.10.3"
   }
 }
