@@ -10,7 +10,7 @@ import {Worker, isMainThread, parentPort, workerData} from 'node:worker_threads'
 import {cues} from '../src/applications/game/sound-cues.js';
 import {cargoError} from './cached-wasm.mjs';
 import {copySources, measure} from './asset-size.mjs';
-import {readCatalog, shippedMaterial} from './compile-materials.mjs';
+import {expandRows, readCatalog, shippedMaterial} from './compile-materials.mjs';
 import {readPng, readWav, sideBySide, spectrumPicture, wav} from './fit/files.mjs';
 import * as material from './fit/material.mjs';
 import {search} from './fit/search.mjs';
@@ -112,11 +112,11 @@ function readFile(file) {
 
 const layerOf = id => readCatalog().indexOf(id);
 
-// The rows or the cue behind an id or a file that an earlier run wrote.
+// The rows, those of fragments included, or the cue behind an id or a file that an earlier run wrote.
 function readRecipe(kind, name) {
   const {compile} = kind === 'material' ? material : sound;
   let recipe;
-  if (kind === 'material') recipe = readCatalog().includes(name) ? shippedMaterial(layerOf(name)).rows : readJson(name)?.rows;
+  if (kind === 'material') recipe = readCatalog().includes(name) ? shippedMaterial(layerOf(name)).expanded : expandRows(readJson(name)?.rows).rows;
   else recipe = Object.hasOwn(cues, name) ? cues[name] : readJson(name);
   try {
     compile(recipe);

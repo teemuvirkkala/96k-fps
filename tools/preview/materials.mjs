@@ -1,5 +1,5 @@
 // Material rows in, texels and pictures out.
-import {compileMaterial, compileRows, readCatalog} from '../compile-materials.mjs';
+import {compileMaterial, compileSource, readCatalog} from '../compile-materials.mjs';
 import {LAYERS} from '../operators.mjs';
 import {materialPicture} from '../picture.mjs';
 import {untried} from '../recipe-tree.mjs';
@@ -17,7 +17,7 @@ function chosen({material: id, layer}, tree) {
     if (!layers[layer]) throw new Error(`layer ${layer} (${LAYERS[layer]}) has no material: pass rows`);
     return {id: layers[layer], layer};
   }
-  checkId('material', id, idsOf(tree, 'materials').filter(id => id !== 'catalog'));
+  checkId('material', id, idsOf(tree, 'materials').filter(id => id !== 'catalog' && !id.includes('/')));
   const own = layers.indexOf(id);
   if (own < 0 && layer === undefined) throw new Error(`layer: missing, since no layer of assets/materials/catalog.json has ${id}`);
   if (own >= 0 && layer !== undefined && layers[layer] !== id) throw new Error(`layer: is ${layer}, but ${id} covers layer ${own}. Give one of them`);
@@ -36,8 +36,8 @@ export function previewMaterial({material, layer, rows, changes, channels = [], 
     const texels = api.previewMaterial(compiled.bytes, of.layer);
     return {...compiled, texels, picture: materialPicture(texels), channels: channels.map(name => ({name, picture: materialPicture(texels, name)}))};
   };
-  const compile = (id, tree) => compileMaterial(id, id => tree.text(KIND + id));
-  const after = show(rows ? {rows, bytes: compileRows(rows)} : compile(of.id, tried));
+  const read = tree => id => tree.text(KIND + id), compile = (id, tree) => compileMaterial(id, read(tree));
+  const after = show(rows ? compileSource(rows, read(tried)) : compile(of.id, tried));
   // The changes may give the layer another material.
   const old = before ? material ?? readCatalog(id => disk.text(KIND + id))[of.layer] : undefined, found = old && disk.has(KIND + old);
   return {layer: of.layer, ...after, isNew: before && !found, before: found ? show(compile(old, disk)) : undefined};

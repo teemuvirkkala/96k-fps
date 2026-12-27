@@ -122,7 +122,8 @@ draws nothing. It takes seconds and needs no build of the page. Without `changes
   then says what it did not check, and why.
 - A recipe with mistakes is an answer with `"valid": false`. Only a failure of the tool, or a wrong
   argument, is an error.
-- `warnings` name changes that change nothing, and documents that no catalog lists.
+- `warnings` name changes that change nothing, documents that no catalog lists and fragments of materials
+  that nothing uses. Only the header of such a fragment is checked, since its rows need arguments.
 - The sizes are those of the compiled files. What they cost in the packed page only `measure_cost`
   says.
 - `map` and `sections` add parts of a map's listing, as in `check_maps`.
