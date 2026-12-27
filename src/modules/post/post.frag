@@ -2,7 +2,9 @@
 // Bloom (ADR-0012, ADR-0104), four modes picked by K.z:
 //   0 extract: one quarter-size pixel per 4 x 4 block of the linear scene T,
 //     keeping only the light above the threshold, pixel by pixel so narrow
-//     strips survive;
+//     strips survive. It counts as 4 at most, about as bright as a lamp: a
+//     lamp's highlight on metal can be 20 times that, and would glow more
+//     than the lamp, in the square shape of the widest mips;
 //   1 blur: [1 4 6 4 1] / 16 along K.xy, edges clamped. The outer pairs are one
 //     filtered tap each, at 4 : 1 between their texels;
 //   2 to 2.5, by the grain's seed, composite: scene T plus the glow B, then
@@ -10,7 +12,7 @@
 //     that multisampling leaves: bright lamps against dark walls, and seams and
 //     highlights inside a surface. K.xy is free for a slot here;
 //   3 spread, before the composite: the blurred glow plus its mips, each
-//     twice as wide, so that a lamp lights the air around it.
+//     twice as wide and weaker, so that a lamp lights the air around it.
 precision highp float;
 // The scene is brighter than the 2 that lowp, a sampler2D's default, must hold.
 precision highp sampler2D;
@@ -47,7 +49,7 @@ void main() {
     for (int i = 0; i < 16; i++) {
       vec3 s = texelFetch(T, p * 4 + ivec2(i & 3, i >> 2), 0).rgb;
       float m = max(s.r, max(s.g, s.b));
-      c += s * max(m - 1.2, 0.) / max(m, 1e-4) / 16.;
+      c += s * max(min(m, 4.) - 1.2, 0.) / max(m, 1e-4) / 16.;
     }
   } else if (K.z < 1.5) {
     vec2 e = 1.2 * K.xy / vec2(textureSize(T, 0));
@@ -57,7 +59,7 @@ void main() {
     // Four taps a mip, half a texel out, hide the squares of its texels.
     for (int i = 4; i < 24; i++) {
       float l = float(i >> 2);
-      c += textureLod(T, U + (vec2(i & 1, i >> 1 & 1) - .5) * exp2(l) / vec2(textureSize(T, 0)), l).rgb * .25;
+      c += textureLod(T, U + (vec2(i & 1, i >> 1 & 1) - .5) * exp2(l) / vec2(textureSize(T, 0)), l).rgb * .3 / l;
     }
   } else {
     vec2 e = U * 2. - 1., size = vec2(textureSize(T, 0));

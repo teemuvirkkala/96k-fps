@@ -27,6 +27,9 @@ pub mod lamps;
 #[path = "src/validate.rs"]
 pub mod validate;
 #[allow(dead_code)]
+#[path = "src/live.rs"]
+pub mod live;
+#[allow(dead_code)]
 #[path = "src/layout.rs"]
 mod layout;
 use entity::{Enemy, Gait, Kind, Recipe, Spawn};
@@ -81,6 +84,15 @@ pub struct Generated {
     /// Vertices of its enemies' models, which size their buffer.
     #[cfg_attr(test, allow(dead_code))]
     pub enemies: usize,
+    /// The texture layers that it draws.
+    #[cfg_attr(test, allow(dead_code))]
+    pub live: live::Live,
+    /// The streams of its meshes and the operators of all of them.
+    #[cfg_attr(test, allow(dead_code))]
+    pub meshes: (Vec<Vec<i8>>, u8),
+    /// The kinds of its records, a bit for each.
+    #[cfg_attr(test, allow(dead_code))]
+    pub kinds: u32,
 }
 
 /// The parts and entities of a map, with nothing left for the runtime to
@@ -396,6 +408,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     for p in parts.iter_mut().filter(|p| p.kind == structure::MESH) {
         p.arg[0] = number(&mut meshes, &map.meshes[p.arg[0] as usize].stream) as i16;
     }
+    let live = live::Live::of(&parts, &meshes, &models);
     let (parts, runs) = stored(parts, &scatters);
     let (records, all_kinds) = (parts.len(), structure::kinds(&parts));
     let (part_looks, stream) = packed(&parts);
@@ -404,6 +417,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
     let lifts: Vec<_> = [lift, lift + 2, lift + 3].into_iter().take(if map.island.is_some() { 3 } else { 1 }).collect();
     let all: Vec<_> = meshes.iter().copied().chain(map.meshes.iter().map(|m| &m.stream[..])).collect();
     let streams = |all: &[&[i8]]| all.iter().map(|m| format!("&{m:?}")).collect::<Vec<_>>().join(", ");
+    let mesh_ops = meshes.iter().fold(0, |ops, m| ops | mesh::operators(m).unwrap());
     let core = format!(
         "/// Where the player's feet start, in gameplay metres.
         pub(super) const SPAWN: [f32; 3] = {spawn:?};
@@ -476,7 +490,7 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         streams(&meshes),
         meshes.len() + map.meshes.len(),
         streams(&all),
-        meshes.iter().fold(0, |ops, m| ops | mesh::operators(m).unwrap()),
+        mesh_ops,
         -probed[1] as f32 / 100.,
         b.lift_at,
         b.lift_half,
@@ -532,7 +546,8 @@ pub fn generate(map: &maps::Compiled) -> Generated {
         map.island.unwrap_or(0),
         lock[1],
     );
-    Generated { level: core, source, lights: table.pack(), end, enemies: model_vertices }
+    let meshes = (meshes.iter().map(|m| m.to_vec()).collect(), mesh_ops);
+    Generated { level: core, source, lights: table.pack(), end, enemies: model_vertices, live, meshes, kinds: all_kinds }
 }
 
 #[cfg(test)]

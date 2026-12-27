@@ -18,6 +18,7 @@
     "compare-builds": "node tools/compare-builds.mjs",
     "asset-size": "node tools/asset-size.mjs",
     "material-size": "node tools/material-size.mjs",
+    "live-assets": "node tools/live-assets.mjs",
     "maps": "node tools/maps.mjs",
     "island": "node tools/island.mjs",
     "music": "node tools/music.mjs",

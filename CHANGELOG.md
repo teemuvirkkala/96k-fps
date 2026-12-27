@@ -8,7 +8,19 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - Maps have [windows](assets/maps/README.md#windows): a connection `{"op":"window"}` that light passes and bodies and shots do not. A room that only windows join lies behind glass, and the checks refuse anything in it that a player must reach. The material `observation` is gone.
 - A level can have 48,000 vertices in place of 36,000, and a map 48 fixtures in place of 32.
 - The game draws two more lamps. No phone has measured them yet.
-- The game grows by 300 bytes to 81,435. The core page grows by 25 bytes, the walkable page by 16, and the minimal page does not change.
+- The game grows by 299 bytes to 81,440. The core page grows by 24 bytes to 32,127, the walkable page by 16 to 7,641, and the minimal page does not change.
+
+## 0.71.4-alpha
+
+- The glow around bright light is weaker. A lamp's highlight on the gun no longer glows more than the lamp itself, which covered the muzzle in a square haze. The glow of lamps fades sooner with distance.
+- The game grows by 6 bytes to 81,141, and the core page by 7 to 32,103.
+
+## 0.71.3-alpha
+
+- A page without code of the game leaves out the materials that its level cannot draw (#392). The core page drops the pipe, the cargo container and the station finishes, and shrinks by 473 bytes to 32,096. Its room looks as before.
+- The game draws all ten materials, so its page does not change. Its unused operators, meshes, enemies and maps were already left out.
+- `npm run live-assets` lists what each page keeps of the recipes and why ([how](docs/size.md#what-each-page-keeps)).
+- The build refuses a mistake in a material that no layer names, too.
 
 ## 0.71.2-alpha
 
