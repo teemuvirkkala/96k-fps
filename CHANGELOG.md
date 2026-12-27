@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.68.3-alpha
+
+- No strip of ground hangs in the open door to the island any more. It was the skirt that hides gaps between two patches of the hill, which reached down into the airlock.
+- The frame rate should no longer drop as the airlock shuts behind the player. The island grew by five rows per tick, and on a slow phone a tick of the heaviest rows could take longer than it lasts, so each frame had more to catch up on than the last. Now every tick takes an even share, and the needless part of the work is gone. It takes as long as before. No phone has measured it.
+- Points of the island move by less than 0.1 mm.
+- The game grows by 91 bytes to 97,414. The other pages do not change.
+
 ## 0.68.2-alpha
 
 - A fourth page, [the walkable page](docs/spec/concept.md#the-walkable-page), is one room to walk around with the movement, collision and controls of the game, and none of its rendering (#380). `npm run build:walkable` builds it, and it takes 7,606 bytes.
