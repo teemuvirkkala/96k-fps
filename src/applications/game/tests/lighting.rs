@@ -28,7 +28,7 @@ fn first_terminal_light_has_the_authored_place_and_power() {
     assert_eq!((lpos(l), radius(l)), ([0., 4.3, -33.5], 9.));
     assert!((steady(l) - 28.8).abs() < 1e-5);
     assert_eq!(l.tint(), [9. / 255., 124. / 255., 126. / 255.]);
-    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 23, 23));
+    assert_eq!((MAX_LIGHTS, shipped().fixed().len()), (BREAKABLE + 25, 25));
 }
 
 // A light shines fully in every host of its mask. Beyond them it spills at
@@ -60,9 +60,9 @@ fn lights_stay_in_the_hosts_they_reach() {
             }
         }
     }
-    // The cargo hall, host 6, and the tunnels 4 m up beside it, 23 and 24:
-    // the hall's lamps are lights 12 and 13, the tunnels' 28 and 29.
-    for (i, h) in [(13, 23), (12, 24), (28, 6), (29, 6)] {
+    // The cargo hall, host 6, and the tunnels 4 m up beside it, 29 and 30:
+    // the hall's lamps are lights 12 and 13, the tunnels' 30 and 31.
+    for (i, h) in [(13, 29), (12, 30), (30, 6), (31, 6)] {
         assert!(points(&hosts[h]).iter().all(|&p| inside(i, p) == 0.), "light {i} in host {h}");
     }
 }
@@ -316,8 +316,17 @@ fn a_level_loads_over_another() {
 fn bounce_light_matches_the_corridor() {
     let mut fill = Box::new([[[[0.; 4]; FILL_COLS]; FILL_ROWS]; FILL_LEVELS.len()]);
     bake_fill(&mut fill, shipped());
-    for c in fill.iter().flatten().flatten() {
+    // The lab behind the hall's window is bright, and so are the empty probes that
+    // take their light from it. All of them lie beyond the hall's east wall.
+    let lab = |x: usize, y: usize| {
+        let at = [x, y].map(|i| i as i32 * lights::PROBE_STEP);
+        FILL_AT[0] + at[0] > 500 && (4000..5100).contains(&(FILL_AT[1] + at[1]))
+    };
+    for (x, y, c) in fill.iter().flat_map(|l| l.iter().enumerate().flat_map(|(y, row)| row.iter().enumerate().map(move |(x, c)| (x, y, c)))) {
         assert!(c[3] > 0. && c[0] >= REST_LIGHT[0], "every probe holds light");
+        if lab(x, y) {
+            continue;
+        }
         // At most twice the corridor's brightest probes at head height.
         assert!(c[0] < 2. * 0.0156 && c[1] < 2. * 0.0687 && c[2] < 2. * 0.0619 && c[1] > 1.5 * c[0], "{c:?}");
     }

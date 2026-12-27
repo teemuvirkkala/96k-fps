@@ -51,6 +51,9 @@ pub const RAIL: u8 = 4;
 /// the side layer. Its ends are open, or closed in the bottom layer unless
 /// that is negative. With SOLID its box blocks.
 pub const PIPE: u8 = 5;
+/// The layer of a window's pane, `GLASS` in src/layout.rs. rooms.rs puts these records first, so that
+/// the game can draw them apart, over the finished level.
+pub const GLASS: i8 = 15;
 /// Sides of a pipe, as in the corridor.
 pub const PIPE_SIDES: i32 = 10;
 /// Quads that close one end of a pipe.
@@ -226,10 +229,11 @@ fn generate<S: Sink>(p: &Part, sink: &mut S) {
             // Lintel first, then the jambs and the sill, which stand on the
             // wall's base and so have no bottom face.
             p.block(sink, [a0, 0, a2 + a3], [a0 + a1, sy, sz], p.mat, p.flags);
+            // A sill shows its top, in the finish of the lintel's underside.
             let standing = [side, -1, top];
             p.block(sink, [0, 0, 0], [a0, sy, sz], standing, p.flags);
             p.block(sink, [a0 + a1, 0, 0], [sx, sy, sz], standing, p.flags);
-            p.block(sink, [a0, 0, 0], [a0 + a1, sy, a2], standing, p.flags);
+            p.block(sink, [a0, 0, 0], [a0 + a1, sy, a2], [side, -1, bottom], p.flags);
         }
         STAIRS if S::KINDS & 1 << STAIRS != 0 => {
             // Treads and risers are trim: the support is the collision.

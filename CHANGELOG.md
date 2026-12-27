@@ -2,13 +2,21 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.72.0-alpha
+## 0.73.0-alpha
 
 - The game loads as a simulation that comes up: a grid, then the level's wires, then each material as it is made, then the light, until the real picture spreads from the player outwards. It ends with "LOADING COMPLETED", and then the player can move ([how](docs/spec/concept.md#loading-screen)). Each step shows what is really there.
 - The game starts straight in the level. The menu no longer opens at the first visit on a phone.
 - The page unpacks its script and its Wasm side by side in two workers, and stays free meanwhile. In Chromium on a cloud machine this took 0.38 s in place of 0.51 s. The last steps of the loading screen add about 1.1 s before the player can move. No phone has timed either.
 - The pause menu's start-up times say when the game was playable.
-- The game grows by 2,362 bytes to 83,781, and the core page by 60 to 32,324. The other pages do not change.
+- The game grows by 2,383 bytes to 84,071, and the core page by 60 to 32,354. The other pages do not change.
+
+## 0.72.0-alpha
+
+- The windows of the service bay and the cargo hall show real rooms: a lab each, with a lamp, a bench, screens and cabinets. They used to be a picture painted on the wall. The glass is bulletproof, so nothing breaks it and nobody gets in.
+- Maps have [windows](assets/maps/README.md#windows): a connection `{"op":"window"}` that light passes and bodies and shots do not. A room that only windows join lies behind glass, and the checks refuse anything in it that a player must reach. The material `observation` is gone.
+- A level can have 48,000 vertices in place of 36,000, and a map 48 fixtures in place of 32.
+- The game draws two more lamps. No phone has measured them yet.
+- The game grows by 269 bytes to 81,688. The core page grows by 30 bytes to 32,294, the walkable page by 16 to 7,641, and the minimal page does not change.
 
 ## 0.71.5-alpha
 

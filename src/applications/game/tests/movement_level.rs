@@ -19,8 +19,10 @@ fn level_surfaces_respect_the_limits() {
     // validator (#155, #156).
     let level = |b: &&Solid| b[4] <= -TERMINAL_START + 1e-3 && b[5] > 0.;
     for b in c.solid[..c.nsolid].iter().filter(level) {
-        // A crate on another one leaves no gap to stand in.
-        let stacked = c.solid[..c.nsolid].iter().any(|a| a[5] == b[2] && (0..2).all(|k| a[k] <= b[k] && b[k + 3] <= a[k + 3]));
+        // A crate on another one leaves no gap to stand in, nor does the glass on the sill
+        // of a window, where each room has built its half.
+        let on = |x: f32, y: f32| c.solid[..c.nsolid].iter().any(|a| a[5] == b[2] && a[0] <= x && x <= a[3] && a[1] <= y && y <= a[4]);
+        let stacked = [b[0], b[3]].iter().all(|&x| on(x, b[1]) && on(x, b[4]));
         assert!((b[2] <= 0. && b[5] > STEP_HEIGHT) || b[2] >= BODY_HEIGHT || stacked, "{b:?}");
     }
     assert!(c.nsolid <= SOLIDS);

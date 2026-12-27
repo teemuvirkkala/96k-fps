@@ -43,9 +43,10 @@ test('the lamps of a real frame are those of the room, on either side of the lif
     return lampsOf(frameOf(e), new Uint32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words), sizes, layout);
   };
   const [corridor, bay] = [lamps(-11.5), lamps(-13.3)];
-  // The corridor's four, the bay's, and the passage's that fades past the bay's end.
+  // The corridor's four, the bay's, the passage's that fades past the bay's end, and
+  // behind the window the lab's, which does not reach the corridor.
   assert.deepEqual(corridor.map(({light}) => light), [0, 1, 2, 3, 4, 5]);
-  assert.deepEqual(bay.map(({light}) => light), [0, 1, 4, 5, 6]);
+  assert.deepEqual(bay.map(({light}) => light), [0, 1, 4, 5, 6, 25]);
   assert.deepEqual(bay[2].at.map((v) => +v.toFixed(2)), [0, 4.38, -17]);
   assert.ok(corridor.every(({light, power}) => light == 3 || power > 0));
 });

@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "id": "lab",
+  "size": [300, 500, 340],
+  "theme": "lab",
+  "ports": {
+    "w": {
+      "face": "-X",
+      "width": 300,
+      "height": 108,
+      "sill": 124
+    }
+  }
+}

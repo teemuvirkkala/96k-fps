@@ -157,7 +157,7 @@ export function compareGrid(old, now) {
 // --------------------------------------------------------------------- report
 
 // The layers of the mesh, which room.frag extends past the materials.
-const MESH_LAYERS = {...LAYERS, 6: 'lift door', 8: 'bay door', 9: 'lift lamp', 10: 'bay door lamp', 12: 'boost', 13: 'health pickup', 15: 'observation', 80: 'concrete', 81: 'rock', 82: 'hazard', 83: 'depth-840', 84: 'depth-836'};
+const MESH_LAYERS = {...LAYERS, 6: 'lift door', 8: 'bay door', 9: 'lift lamp', 10: 'bay door lamp', 12: 'boost', 13: 'health pickup', 15: 'glass', 80: 'concrete', 81: 'rock', 82: 'hazard', 83: 'depth-840', 84: 'depth-836'};
 
 export const number = v => v.toLocaleString('en-US', {maximumFractionDigits: 2});
 export const counted = (n, noun) => `${number(n)} ${noun}${n === 1 ? '' : 's'}`;

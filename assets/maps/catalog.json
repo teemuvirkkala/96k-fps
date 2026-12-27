@@ -20,9 +20,12 @@
     "first-bay",
     "vault-hall",
     "start-corridor",
-    "service-bay"
+    "service-bay",
+    "cargo-bay",
+    "lab",
+    "bay-lab"
   ],
-  "assemblies": ["service", "gantry", "terminal", "airlock", "start"],
+  "assemblies": ["service", "gantry", "terminal", "airlock", "start", "labs"],
   "fixtures": [
     "strip",
     "flood",
@@ -54,7 +57,10 @@
     "pipe-collar",
     "sealed-door",
     "bay-rib",
-    "slope-strip"
+    "slope-strip",
+    "lab-bench",
+    "lab-cabinets",
+    "lab-lamp"
   ],
   "fixtureTemplates": ["vent"],
   "themes": [
@@ -72,6 +78,7 @@
     "echo-vault",
     "echo-lock",
     "echo-corridor",
-    "service-bay"
+    "service-bay",
+    "lab"
   ]
 }

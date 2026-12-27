@@ -100,12 +100,16 @@ test('without the shadow and post modules the level goes straight to the canvas'
 test('a shadow map gets all that can shade its lamp, and little of the rest', (t) => {
   const {e, lamps, n} = setup(t), {VERTEX_STRIDE: S, GROUP_VERTICES: group, SHADOW_REACH} = layout, M = e.memory.buffer;
   const mesh = new Float32Array(M, e.ptr(layout.PTR_VERTICES), n * S), rows = new Float32Array(M, e.ptr(layout.PTR_LAMPS), lamps.words);
+  // Light passes the windows, whose glass comes first in the mesh.
+  let glass = 0;
+  while (mesh[glass * S + 8] % layout.LAYER_SPAN == layout.GLASS) glass++;
+  assert.ok(glass > 0);
   const maps = new Map();
   let drawn;
   const gl = new Proxy({
     framebufferTextureLayer: (_, at, texture, level, layer) => maps.set(layer, drawn = new Set()),
     drawArrays(_, first, count) {
-      assert.ok(count > 0 && first + count <= n, `${first} and ${count} of ${n}`);
+      assert.ok(count > 0 && first >= glass && first + count <= n, `${first} and ${count} of ${n}`);
       for (let v = first; v < first + count; v += 3) drawn.add(v);
     },
   }, {get: (o, k) => o[k] ?? (() => ({}))});
@@ -113,12 +117,12 @@ test('a shadow map gets all that can shade its lamp, and little of the rest', (t
   // The doors shut, then as high as they go.
   let total = 0;
   for (const lift of [0, 3.94]) {
-    draw(rows, true, [0, 0], lift, n);
+    draw(rows, true, [0, 0], lift, glass, n);
     assert.equal(maps.size, lamps.shadows);
     for (let i = 0; i < lamps.count; i++) {
       const [x, y, z, radius] = rows.subarray(i * lamps.stride), layer = rows[i * lamps.stride + 17];
       if (layer < 0) continue;
-      for (let v = 0; v < n; v += 3) {
+      for (let v = glass; v < n; v += 3) {
         const at = [0, 1, 2].map((k) => mesh.subarray((v + k) * S, (v + k) * S + 3)), up = mesh[v * S + 8] % layout.LAYER_SPAN == 6 ? lift : 0;
         const far = (axis, p, by = 0) => Math.max(0, Math.min(...at.map((c) => c[axis])) + by - p, p - by - Math.max(...at.map((c) => c[axis])));
         const near = Math.hypot(far(0, x), far(1, y, up), far(2, z)) < radius * SHADOW_REACH && Math.min(...at.map((c) => c[1])) + up < y;

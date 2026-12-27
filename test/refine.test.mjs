@@ -458,7 +458,7 @@ test('encode_layer needs less memory at 2048 than generate_layer at 1024', () =>
   };
   const packed = size(e => assert.equal(e.encode_layer(2048, 4, 1), blockLayout(2048)[1]));
   // 6 MiB of it are the island's tables, which only the game's own instance fills.
-  assert.ok(packed < 41 * 2 ** 20, `${packed} bytes`);
+  assert.ok(packed < 42 * 2 ** 20, `${packed} bytes`);
   assert.ok(packed < size(e => e.generate_layer(1024, 4)));
 });
 

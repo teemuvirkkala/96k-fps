@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "id": "cargo-bay",
+  "extends": "hall",
+  "ports": {
+    "n": {
+      "face": "+Y",
+      "width": 300,
+      "height": 300
+    },
+    "s": {
+      "face": "-Y",
+      "width": 300,
+      "height": 300
+    },
+    "e": {
+      "face": "+X",
+      "width": 300,
+      "height": 108,
+      "sill": 124
+    }
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "lab",
+  "items": [
+    {
+      "op": "light",
+      "fixture": "lab-lamp",
+      "anchor": [0, 0, 1],
+      "at": [10, 0, -20]
+    },
+    {
+      "op": "prefab",
+      "id": "lab-cabinets",
+      "anchor": [1, 0, -1],
+      "at": [0, 0, 0],
+      "turn": 2
+    },
+    {
+      "op": "prefab",
+      "id": "lab-bench",
+      "anchor": [1, 0, -1],
+      "at": [-90, 0, 0],
+      "turn": 2
+    }
+  ]
+}
