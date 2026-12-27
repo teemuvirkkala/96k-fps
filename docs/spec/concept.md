@@ -881,7 +881,7 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 of Deus Ex: Human Revolution: take nodes from the port to the core before a trace gets back to the
 port. Its nets come from a seed and can always be solved. A simulated player who acts quickly wins
 about three tries in four. Its job is to fill the time the island takes, about 10 s from the inner door
-on. It could take half of that, but spread out it leaves more of each frame to the drawing. Reading
+on. It could take 6 s, but spread out it leaves more of each frame to the drawing. Reading
 the pictures of the trees back from the GPU still waits for it. Neither waits for the other but at the
 door.
 

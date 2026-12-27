@@ -6,7 +6,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 - A moving door costs less. Only the lamps whose light gets as far as the door draw their shadow maps again, and each map takes only what lies within its lamp's reach, not the whole level. The first lift works through 37,000 vertices per frame in place of 250,000, and the airlock's inner door, which shuts just before the island loads, through 17,000 in place of 178,000. The picture stays the same to the pixel. No phone has measured it.
 - The phone's frame test times a moving door on a [page of its own](docs/development.md#where-the-time-goes), `?door`.
-- The island behind the airlock loads with fewer dropped frames. Its programs compile right after the game's first frame, on a phone behind the menu, and no longer in the airlock. The rest is spread over about 10 s from the moment the inner door shuts, twice as long as before ([how](docs/spec/concept.md#the-island)). Who solves the lock sooner waits for the outer door.
+- The island behind the airlock loads with fewer dropped frames. Its programs compile right after the game's first frame, on a phone behind the menu, and no longer in the airlock. The rest is spread over about 10 s from the moment the inner door shuts, up from about 6 s ([how](docs/spec/concept.md#the-island)). Who solves the lock sooner waits for the outer door.
 - The game grows by 279 bytes to 81,414.
 
 ## 0.71.2-alpha
