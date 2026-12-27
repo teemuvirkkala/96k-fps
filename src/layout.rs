@@ -29,6 +29,9 @@ pub const PTR_CONTACT: usize = 6;
 pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/lighting/lamps.glsl
 pub const PTR_FILL: usize = 9;
 pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
+// How far to look for what may shade a lamp's light, in radii of that light. Where the light is
+// flat, light.glsl looks up a point lower down, and it looks beside each point too.
+pub const SHADOW_REACH: f32 = 1.06;
 pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/lighting/lighting.rs)
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).
@@ -56,6 +59,8 @@ pub const RESTARTED: usize = 16; // the level started again, all of the above in
 pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it is broken
 pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
 pub const MAX_VERTICES: usize = 36864;
+pub const PTR_BOUNDS: usize = 22; // low and high corner of each group of triangles, with doors open or shut
+pub const GROUP_VERTICES: usize = 192; // 64 triangles that follow each other, which are mostly neighbours in space
 
 // The audio module's.
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second

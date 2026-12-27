@@ -591,8 +591,10 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    level is in one table ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.64.0-alpha each room has
    a list of the lamps that shine in it, worked out at load, and each lamp that casts shadows its own
    shadow map ([ADR-0106](../adr/0106-lamps-per-room.md)). So a room may hold any number of lamps, and
-   none switches on or off as the player walks. Not timed on a phone. Still to do: once objects move,
-   cache the static depth and redraw only the moving objects.
+   none switches on or off as the player walks. Not timed on a phone. A door on the move draws the maps
+   only of the lamps whose light gets as far as the door, and a map only takes the groups of triangles
+   within its lamp's radius (`SHADOW_REACH`): what lies further off cannot shade anything it lights.
+   Still to do: once objects move, cache the static depth and redraw only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls

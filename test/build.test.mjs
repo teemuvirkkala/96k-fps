@@ -514,7 +514,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
         assert.equal(first, 0);
         assert.equal(count * 7, rifle.length);
         gunDraws++;
-      } else if (first > 0 && count > 3) dissolves++;
+      } else if (first == e.mesh_count()) dissolves++; // the removed objects lie behind the mesh
     },
     drawElementsInstanced: () => islandDraws++,
     drawArraysInstanced: () => islandDraws++,
@@ -583,8 +583,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(crawlerStrides, strides);
   const y = Math.fround(4.38);
   // One shadow map per lamp that casts shadows, first those that light either side of the lift:
-  // the corridor's, the bay's and the passage's.
-  const either = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25], [0, y, -24.75]];
+  // the corridor's, the bay's and the passage's. The light of the corridor's far pair ends before the lift.
+  const either = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25], [0, y, -24.75]], moved = either.filter(([, , z]) => z < 4);
   tick(1);
   // The page starts at 256². Without a Worker the 512 request fails and keeps them.
   assert.deepEqual(arrays, [[9, 256], [9, 256]]);
@@ -620,7 +620,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   e.interact();
   tick(e.now + 100);
   assert.ok(frameOf(e)[20] > 0);
-  assert.deepEqual(uploads, either);
+  assert.deepEqual(uploads, moved);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);
