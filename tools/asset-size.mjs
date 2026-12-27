@@ -13,7 +13,8 @@ const stages = ['baseline', 'reachable', 'first', 'variant', 'repeat'];
 const caution = 'Dead-code elimination can hide unused generators. Compression and code layout can give zero or negative deltas. Never add costs as independent totals.';
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, {cwd, encoding: 'utf8'}).trim();
 
-function settings(cwd) {
+// The tools and options that a size depends on.
+export function settings(cwd) {
   const version = name => JSON.parse(readFileSync(join(cwd, 'node_modules', name, 'package.json'))).version;
   return {
     node: process.version, zlib: process.versions.zlib, rust: run(cwd, 'rustc', '-V'),
@@ -32,6 +33,9 @@ export function measure(cwd) {
   if (htmlBytes !== raw || htmlBytes !== packed) throw new Error('HTML length disagrees with size report');
   return {config, htmlBytes};
 }
+
+// The commit that a report belongs to.
+export const revision = () => run(root, 'git', 'rev-parse', 'HEAD') + (run(root, 'git', 'status', '--porcelain') ? '-dirty' : '');
 
 // Everything a build reads. Whole directories, so a new tool or recipe is never missed.
 export function copySources(cwd) {
@@ -84,8 +88,6 @@ export function format(report) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   const ids = args.filter(arg => arg !== '--json');
-  const revision = run(root, 'git', 'rev-parse', 'HEAD') +
-    (run(root, 'git', 'status', '--porcelain') ? '-dirty' : '');
-  const report = {revision, caution, fixtures: (ids.length ? ids : Object.keys(fixtures)).map(id => benchmark(id))};
+  const report = {revision: revision(), caution, fixtures: (ids.length ? ids : Object.keys(fixtures)).map(id => benchmark(id))};
   console.log(args.includes('--json') ? JSON.stringify(report, null, 2) : format(report));
 }
