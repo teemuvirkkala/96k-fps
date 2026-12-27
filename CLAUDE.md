@@ -34,6 +34,13 @@ the content; `src/applications/game/game.js` draws it with WebGL2. Read [README.
 - Every change must keep working on phones ([ADR-0001](docs/adr/0001-phones-are-a-target.md)).
   `npm run shot` checks a desktop and a Pixel 7 viewport and saves screenshots to `dist/shots/`.
 
+## Recipe formatting
+
+- Run `npm run format:recipes -- <changed-files>` before committing any new, renamed or
+  modified JSON recipes under `assets/`. Pass only the affected paths.
+- Leave unrelated recipes untouched. Preserve values and operator order when formatting.
+- Keep source recipes readable. The build compiles them, so minifying the JSON saves no page bytes.
+
 ## Where to look
 
 Start from the row that fits the task. The [layout list](docs/development.md#layout) names every
