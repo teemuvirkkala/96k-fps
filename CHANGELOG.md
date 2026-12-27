@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.71.1-alpha
+
+- A part of an enemy can keep less of the rooms' scuffs and stains: `detail` names the detail map and a strength in percent ([how](assets/enemies/README.md#surface-detail), #396). It adds no texture and no texture read.
+- No enemy uses it yet, so the game looks as before and its page does not grow.
+
 ## 0.71.0-alpha
 
 - Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. Parameters are written as in the fragments of materials. A mistake names the argument, or the variant and the template's field.

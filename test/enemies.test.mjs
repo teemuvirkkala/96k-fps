@@ -62,7 +62,10 @@ test('a second kind of enemy needs nothing but JSON', t => {
   assert.ok(Math.abs(angle(all[5]) - 20) < .5, `${angle(all[5])}°`);
   const [eye, rotor] = [all[5], all[6]], joint = [0, 1, 2].map(k => eye[9 + k] + .1 * eye[3 + k]);
   joint.forEach((v, k) => assert.ok(Math.abs(v - rotor[9 + k]) < 1e-5));
-  assert.equal(all[5][14], .75, 'and glows by it');
+  // Above the glow is twice the percent that a part lacks of the detail map (tools/detail.mjs).
+  assert.equal(all[5][14], 130.75, 'and glows by it');
+  assert.deepEqual([0, 1, 2, 3, 4, 6, 7, 8, 9].map(i => Math.floor(all[i][14] / 2)), [0, 0, 0, 0, 100, 0, 100, 65, 0]);
+  const uv = w => [...floats(w, PTR_PART_MESH, 2016 * VERTEX_STRIDE)].filter((_, i) => i % VERTEX_STRIDE === 6 || i % VERTEX_STRIDE === 7), before = uv(w);
 
   // Each fights as the crawler does: the player walks north into their hall.
   const seen = [0, 0, 0];
@@ -73,4 +76,8 @@ test('a second kind of enemy needs nothing but JSON', t => {
     [0, 4, 7].forEach((row, k) => seen[k] = Math.max(seen[k], now[row][15]));
   }
   assert.deepEqual(seen, [1, 1, 1], 'all three warn in red');
+  const late = rows(w, 0, 10);
+  assert.notDeepEqual(late[5].slice(0, 12), all[5].slice(0, 12));
+  assert.deepEqual(uv(w), before, 'the detail stays where it is on a part that moves');
+  assert.deepEqual(late.map(row => Math.floor(row[14] / 2)), all.map(row => Math.floor(row[14] / 2)), 'and as strong');
 });

@@ -10,7 +10,7 @@ uniform float H;
 uniform float G;  // 1 where lamps show their glow, 0 where they are dark
 uniform mat4 V;  // view-projection
 uniform mat4x3 K;  // a moving part's transform, identity for the level
-uniform vec2 Q;  // its lamp's glow, and from 0 for amber to 1 for red plus 2 x its room
+uniform vec2 Q;  // its lamp's glow (PART_GLOW, tools/detail.mjs), and from 0 for amber to 1 for red plus 2 x its room
 uniform float F;  // draws only the metal finish's surfaces at 1, the others at -1, all at 0
 out vec3 P, N;
 out vec2 U;
@@ -33,7 +33,7 @@ void main() {
     vec4 c = L[(k - 16) * LAMP_ROWS + 1];
     M = 4., glow = c.rgb * c.rgb * (c.w * G / 12.);
   }
-  if (l == 14.) glow = Q.x * Q.x * mix(vec3(1.5, 1.1, .6), vec3(2, .05, .01), mod(Q.y, 2.));
+  if (l == 14.) glow = PART_GLOW * PART_GLOW * mix(vec3(1.5, 1.1, .6), vec3(2, .05, .01), mod(Q.y, 2.));
   if (l == 6.) P.y += H;
   gl_Position = V * vec4(P, 1);
   // Dark steel, pipes and slabs. A triangle's corners share one m, so this

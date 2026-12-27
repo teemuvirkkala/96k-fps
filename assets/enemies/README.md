@@ -30,6 +30,7 @@ Lengths are right, ahead and up, in whole centimetres from -127 to 127.
 | `moves` | What turns it about its joint: `fixed`, `lamp`, `arm` or `spin` (the blade) |
 | `at` | Its joint, from the origin of the part it is on. A `fixed` part may leave it out |
 | `on` | An earlier part that carries it. Without this it is on the body |
+| `detail` | How much of the rooms' scuffs and stains it keeps ([below](#surface-detail)). Without this it keeps all |
 
 `shapes` are measured from the joint of their `part`:
 
@@ -51,6 +52,29 @@ angles of the `lamp` and the `arm` in degrees up, the `blade`'s turns per minute
 `glow` and how `red` it is in percent. Springs carry the parts from one pose to the next.
 
 Shots and sight use only `size` and `sensor`, never the shapes. The states themselves are code.
+
+## Surface detail
+
+Every surface of a room has fine scuffs and stains from one detail map, and so do the parts of an enemy.
+A part may keep only some of them, such as a clean lamp on a worn body:
+
+```json
+{"id": "lamp", "moves": "lamp", "at": [0, 58, 55], "detail": {"source": "room-detail", "strength": 35}}
+```
+
+- `source` is the map's name. `room-detail` is the only one, and the build refuses others.
+- `strength` is a whole percent from 0, which is clean, to 100, the same as leaving `detail` out.
+- The brushed streaks and scratches of `dark-metal` and `pipe` are not in the map, so they stay at 0. The
+  lens has no detail at any strength.
+- The marks are fixed to the part, so they turn with it.
+- It adds no texture and no texture read. Rust sends the strength with the part's glow, and
+  [tools/detail.mjs](../../tools/detail.mjs) adds the code that takes it apart only if an enemy of the level
+  asks for less than 100. The crawler does not, so the page has none of it. `measure_cost` says what a
+  first use costs.
+- `preview_enemy` checks it but draws each material in one flat colour. To see it, save the recipe and
+  use `view_level` near the enemy, with `revision` for the picture before.
+
+A walker's model follows from its sizes, so it takes no `detail`.
 
 ## Legs
 
