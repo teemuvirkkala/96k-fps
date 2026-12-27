@@ -7,6 +7,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The game loads as a simulation that comes up: a grid, then the level's wires, then each material as it is made, then the light, until the real picture spreads from the player outwards. It ends with "LOADING COMPLETED", and then the player can move ([how](docs/spec/concept.md#loading-screen)). Each step shows what is really there.
 - The game starts straight in the level. The menu no longer opens at the first visit on a phone.
 - The page unpacks its script and its Wasm side by side in two workers, and stays free meanwhile. In Chromium on a cloud machine this took 0.38 s in place of 0.51 s. The last steps of the loading screen add about 1.1 s before the player can move. No phone has timed either.
+- The frame test of a moving door also works on a device that draws only a few frames per second.
 - The pause menu's start-up times say when the game was playable.
 - The game grows by 2,383 bytes to 84,071, and the core page by 60 to 32,354. The other pages do not change.
 

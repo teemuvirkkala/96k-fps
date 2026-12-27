@@ -133,14 +133,15 @@ async function play(page, run) {
     if (run.walk) press('KeyW');
     if (run.light) press('KeyF');
     if (run.door) {
-      // It takes 0.67 s each way. At rest for longer than a slow frame, it goes back.
+      // It takes 0.67 s each way. Once a frame shows it at rest, it goes back: two presses
+      // within a slow frame would undo each other.
       const heights = log.heights = new Set();
-      let height, since;
+      let height, since, shown;
       working = setInterval(() => {
         const now = performance.now();
         heights.add(log.door());
-        if (height != log.door()) height = log.door(), since = now;
-        else if (now - since > 120) press('KeyE'), since = now;
+        if (height != log.door()) height = log.door(), since = now, shown = log.frames.at(-1);
+        else if (now - since > 120 && shown != log.frames.at(-1)) press('KeyE'), since = now, shown = log.frames.at(-1);
       }, 10);
     }
     if (run.at?.enter) {
