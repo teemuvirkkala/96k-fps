@@ -393,7 +393,8 @@ Use the material interpreter as a model for reusing operations. Its programs are
 that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)), and the wall plates
 need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Materials share rows as
 [fragments](../../assets/materials/README.md#fragments) with typed parameters, which the build expands
-before it compiles, so the runtime does not know them. Keep separate formats
+before it compiles, so the runtime does not know them. A format that stores shared rows once
+[makes the page larger](../../bench/shared-rows/README.md). Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
@@ -593,8 +594,10 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    level is in one table ([ADR-0064](../adr/0064-one-light-table.md)). Since 0.64.0-alpha each room has
    a list of the lamps that shine in it, worked out at load, and each lamp that casts shadows its own
    shadow map ([ADR-0106](../adr/0106-lamps-per-room.md)). So a room may hold any number of lamps, and
-   none switches on or off as the player walks. Not timed on a phone. Still to do: once objects move,
-   cache the static depth and redraw only the moving objects.
+   none switches on or off as the player walks. Not timed on a phone. A door on the move draws the maps
+   only of the lamps whose light gets as far as the door, and a map only takes the groups of triangles
+   within its lamp's radius (`SHADOW_REACH`): what lies further off cannot shade anything it lights.
+   Still to do: once objects move, cache the static depth and redraw only the moving objects.
 3. **Bounce light, baked at load in wasm:** an irradiance volume of probes, which also lights
    moving objects ([ADR-0008](../adr/0008-baked-bounce-light.md)). *Done in 0.3.0-alpha.* Since
    0.3.6-alpha a contact map baked from box footprints darkens it where objects and walls
@@ -873,16 +876,18 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 
 | `PLACE` | When | Rust | Page |
 |---|---|---|---|
-| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
-| sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Starts one program of the island per frame |
-| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them, and calls `island_loaded` after each. The last draws it once behind the door |
+| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight. After the first frame, which a menu covers on a phone, it starts those of the island |
+| sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Makes sure that the island's programs are ready |
+| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them every few ticks (`REST` in `island_view.rs`), and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 
 `src/applications/game/airlock.rs` holds the states and `src/applications/game/hack.rs` the lock. The lock is a small game in the manner
 of Deus Ex: Human Revolution: take nodes from the port to the core before a trace gets back to the
 port. Its nets come from a seed and can always be solved. A simulated player who acts quickly wins
-about three tries in four. Its job is to fill the time the island takes. Neither waits for the other
-but at the door.
+about three tries in four. Its job is to fill the time the island takes, about 10 s from the inner door
+on. It could take 6 s, but spread out it leaves more of each frame to the drawing. Reading
+the pictures of the trees back from the GPU still waits for it. Neither waits for the other but at the
+door.
 
 The same way can join any two places, so that the game feels like one world. For a second level
 indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.

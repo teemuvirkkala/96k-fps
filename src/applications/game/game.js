@@ -253,6 +253,9 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       starting = false;
       stage('Draw');
       submitted = 'Frame submitted at ' + Math.round(previous) + ' ms. ';
+      // The island's programs compile now, on a phone behind the menu, for they could hold up
+      // frames in the airlock. The timer lets the first frame reach the screen before them.
+      setTimeout(passes.start);
       if (!DIAGNOSTICS && target > side) materials.refine(target, target > 1024 && packed);
       materials.onchange();
     }

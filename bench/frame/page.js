@@ -2,13 +2,13 @@
 // entry of runs.js, each in a fresh frame with that one thing switched off, and
 // shows a table. The game holds no code for this: the hooks sit in WebGL and in
 // the few browser names the game reads.
-/* global SHADERS, EXPORTS, PTR_FRAME, FRAME_EYE_START, ENEMY_EVENTS, CRAWLER_CHARGES */
-import {COLUMNS, CRAWLER_RUNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
+/* global SHADERS, EXPORTS, PTR_FRAME, FRAME_EYE_START, ENEMY_EVENTS, CRAWLER_CHARGES, DOOR_HEIGHT */
+import {COLUMNS, CRAWLER_RUNS, DOOR_RUNS, ISLAND_RUNS, RUNS, editShaders, report, schedule, stand, summarise, switches, unpackPage} from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // ?quick measures too briefly to trust. It is for the automated check.
-// ?island stands outside instead, and ?crawler at the hall of the crawler.
+// ?island stands outside instead, ?crawler at the hall of the crawler and ?door at the first lift.
 const asked = new URLSearchParams(location.search), quick = asked.has('quick');
 const WARM = quick ? 100 : 1000, MEASURE = quick ? 300 : 2500, FRAMES = quick ? 4 : 30;
 const {plain, small} = SHADERS, files = new Map(Object.entries(small).map(([file, text]) => [text, file]));
@@ -77,6 +77,7 @@ const startAt = (at, log) => ({
       const read = (i, n) => new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + i * 4, n);
       log.eye = () => [...read(FRAME_EYE_START, 3)];
       log.enemy = () => read(ENEMY_EVENTS, 1)[0];
+      log.door = () => read(DOOR_HEIGHT, 1)[0];
       if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
       return count;
     };
@@ -86,7 +87,7 @@ const startAt = (at, log) => ({
 
 async function play(page, run) {
   const frame = document.createElement('iframe'), log = {frames: [], upload: false, skipped: 0, events: 0};
-  let alive = true;
+  let alive = true, working;
   try {
     await new Promise((loaded) => {
       frame.onload = loaded;
@@ -131,6 +132,17 @@ async function play(page, run) {
     const press = (code, kind = 'keydown') => doc.body.dispatchEvent(new win.KeyboardEvent(kind, {code, bubbles: true}));
     if (run.walk) press('KeyW');
     if (run.light) press('KeyF');
+    if (run.door) {
+      // It takes 0.67 s each way. At rest for longer than a slow frame, it goes back.
+      const heights = log.heights = new Set();
+      let height, since;
+      working = setInterval(() => {
+        const now = performance.now();
+        heights.add(log.door());
+        if (height != log.door()) height = log.door(), since = now;
+        else if (now - since > 120) press('KeyE'), since = now;
+      }, 10);
+    }
     if (run.at?.enter) {
       press('KeyW');
       await wait(run.at.enter);
@@ -145,6 +157,7 @@ async function play(page, run) {
     await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES && (!run.at?.enter || charged()), 30000, 'Frames');
     if (!run.at?.enter && log.events) throw Error('The crawler noticed the player');
     if (run.walk && Math.hypot(...log.eye().map((v, i) => v - from[i])) < .5) throw Error('Not a step was taken');
+    if (run.door && log.heights.size < 3) throw Error('The door stayed as it was');
     if (run.light && !log.lit) throw Error('The flashlight stayed off');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
     // WebGL takes the next larger number where the device lacks one.
@@ -160,6 +173,7 @@ async function play(page, run) {
     return {name: run.name, at: run.at, error: String(error?.message ?? error)};
   } finally {
     alive = false;
+    clearInterval(working);
     try { frame.contentDocument.querySelector('canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); } catch {}
     frame.remove();
   }
@@ -204,7 +218,7 @@ $('start').onclick = async () => {
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     await wait(300);
     const page = await unpackPage(await (await fetch('../index.html', {cache: 'no-store'})).arrayBuffer());
-    const runs = asked.has('island') ? ISLAND_RUNS : asked.has('crawler') ? CRAWLER_RUNS : RUNS;
+    const runs = asked.has('island') ? ISLAND_RUNS : asked.has('crawler') ? CRAWLER_RUNS : asked.has('door') ? DOOR_RUNS : RUNS;
     // Keep every normal run of the selected place. The phone still times both together.
     const place = quick && asked.get('place');
     const list = schedule(place ? runs.filter(run => run.at?.name === place) : runs), results = [];

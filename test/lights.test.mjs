@@ -122,7 +122,7 @@ test('a shadow map is drawn again only when something moves in its light', () =>
     assert.deepEqual(stale(), []);
   }
   go([0, 11.75], () => assert.deepEqual(stale(), []));
-  // The lift: both sides' lamps while it moves.
+  // The lift: while it moves, the lamps of both sides whose light gets as far as its slab.
   g.e.interact();
   const ride = new Set();
   let frames = 0;
@@ -132,10 +132,11 @@ test('a shadow map is drawn again only when something moves in its light', () =>
     frames += stale().length > 0;
   }
   assert.ok(frames > 3 && !stale().length, `${frames} frames`);
-  const {lists} = read(), sides = ['corridor', 'service-bay'].flatMap(id => lists[hosts.indexOf(id)].map(i => names[i]));
+  const {lists, lamps} = read(), slab = {x: 1.5, z: [-12.3, -12.1]};
+  const reaches = ({at: [x, , z], radius}) => Math.hypot(Math.max(0, Math.abs(x) - slab.x), Math.max(0, slab.z[0] - z, z - slab.z[1])) < radius * layout.SHADOW_REACH;
+  const sides = ['corridor', 'service-bay'].flatMap(id => lists[hosts.indexOf(id)].filter(i => reaches(lamps[i])).map(i => names[i]));
   assert.deepEqual([...ride].sort(), [...new Set(sides)].sort());
-  // The lab behind the window is part of what lights the bay.
-  assert.ok(ride.size < 9 && ride.has('bay') && ride.has('bay lab') && ride.has('hall A') && !ride.has('fork'));
+  assert.ok(ride.size < 8 && ride.has('bay') && ride.has('hall A') && !ride.has('bay lab') && !ride.has('hall C') && !ride.has('fork'));
 });
 
 test('a shot corridor lamp goes dark alone', () => {

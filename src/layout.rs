@@ -29,6 +29,9 @@ pub const PTR_CONTACT: usize = 6;
 pub const PTR_LAMPS: usize = 8; // the uniform buffer of src/modules/lighting/lamps.glsl
 pub const PTR_FILL: usize = 9;
 pub const PTR_STALE: usize = 21; // a bit per lamp whose shadow map is out of date, for this frame
+// How far to look for what may shade a lamp's light, in radii of that light. Where the light is
+// flat, light.glsl looks up a point lower down, and it looks beside each point too.
+pub const SHADOW_REACH: f32 = 1.06;
 pub const LAYER_SPAN: usize = 128; // a vertex's last value: its material layer plus this times the rooms it faces (src/modules/lighting/lighting.rs)
 
 // Bounce light: probes along each axis. The build places them (rooms.rs).
@@ -57,6 +60,8 @@ pub const LAMPS_CHANGED: usize = 32; // the live power of a lamp, or whether it 
 pub const ROOM_RELIT: usize = 64; // and it shines in the room the eye is in
 pub const MAX_VERTICES: usize = 49152;
 pub const GLASS: usize = 15; // the material layer of windows, whose triangles come first in the mesh
+pub const PTR_BOUNDS: usize = 22; // low and high corner of each group of triangles, with doors open or shut
+pub const GROUP_VERTICES: usize = 192; // 64 triangles that follow each other, which are mostly neighbours in space
 
 // The audio module's.
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
@@ -151,16 +156,15 @@ pub const MESH_MODELS: usize = 1; // the models of the plants
 pub const MESH_PICTURE: usize = 2; // a picture of a tree. Its rows are PTR_ISLAND_PLANTS
 pub const MESH_NONE: usize = 3; // a triangle over the screen, without rows
 // The pieces the page loads of the island, in this order, each in slices of a frame.
-pub const LOAD_START: usize = 1; // start a program
-pub const LOAD_CHECK: usize = 2; // wait for one
-pub const LOAD_GROUND: usize = 3; // a band of the heights
-pub const LOAD_COVER: usize = 4; // the shade of the trees
-pub const LOAD_PAINT: usize = 5; // a layer of the textures
-pub const LOAD_MIPS: usize = 6;
-pub const LOAD_PICTURE: usize = 7; // a picture of a tree, which the draws hold
-pub const LOAD_OUTLINES: usize = 8; // the outlines of all pictures
-pub const LOAD_SHADOW: usize = 9; // part of the first shadow map, as in every frame later
-pub const LOAD_SHOW: usize = 10; // draw it all once
+pub const LOAD_CHECK: usize = 1; // wait for a program, which compiles since the page started
+pub const LOAD_GROUND: usize = 2; // a band of the heights
+pub const LOAD_COVER: usize = 3; // the shade of the trees
+pub const LOAD_PAINT: usize = 4; // a layer of the textures
+pub const LOAD_MIPS: usize = 5;
+pub const LOAD_PICTURE: usize = 6; // a picture of a tree, which the draws hold
+pub const LOAD_OUTLINES: usize = 7; // the outlines of all pictures
+pub const LOAD_SHADOW: usize = 8; // part of the first shadow map, as in every frame later
+pub const LOAD_SHOW: usize = 9; // draw it all once
 pub const GROUND_BANDS: usize = 8;
 pub const PAINT_LAYERS: usize = 10;
 pub const PATCH_CELLS: usize = 16; // cells along a side of a patch of ground, as in island.vert
