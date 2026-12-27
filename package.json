@@ -53,7 +53,7 @@
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs",
     "shader-compare": "node tools/shader-compare.mjs",
-    "format:recipes": "prettier --write"
+    "format:recipes": "node tools/format-recipes.mjs"
   },
   "devDependencies": {
     "binaryen": "132.0.0",

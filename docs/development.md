@@ -6,7 +6,8 @@ version and the `wasm32-unknown-unknown` target pinned in `rust-toolchain.toml`.
 ## Recipe formatting
 
 Run `npm run format:recipes -- assets/materials/light-panel.json` after installing dependencies,
-substituting the recipe paths you changed. The `recipe-format` pull request check runs Prettier
+substituting the recipe paths you changed. It puts each field on a line of its own, so that rows
+read well on a phone and a diff shows the field that changed. Short lists such as colours stay on one line. The `recipe-format` pull request check runs Prettier
 on added, copied, renamed and modified JSON files under `assets/`. Leave other recipes as they are.
 
 ## Build and test
