@@ -178,6 +178,10 @@ run, so that it covers a whole charge and the hit that breaks the shield. **Craw
 picture, so a minus is what drawing it costs. `npm run test:frame-bench -- --crawler` checks that page.
 No phone has measured it yet (#345).
 
+To time a moving door, open the [same page with `?door`](https://teemuvirkkala.github.io/96k-fps/bench/?door).
+It stands in front of the first lift and keeps it going up and down, so a plus is mostly what drawing the
+shadow maps around it costs. `npm run test:frame-bench -- --door` checks that page. No phone has measured it yet.
+
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha
 and 0.52.3-alpha took 30.8 to 30.9 ms (#290). Two later tests of 0.52.7-alpha took 20.9 and 21.0 ms,

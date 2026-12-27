@@ -37,8 +37,8 @@ fn no_tick_takes_much_more_of_the_growing_than_another() {
         let from = s.island.grown;
         let done = s.island.grow();
         let (land, work) = (|j: usize| s.island.ground[j * N..][..N].iter().filter(|g| g[0] > ABYSS).count() as i32, s.island.ahead - last + PACE);
-        if from > 0 && s.island.grown <= N + 1 {
-            assert_eq!((from..s.island.grown).map(|step| land(step - 1)).sum::<i32>(), work);
+        if from >= KINDS && s.island.grown <= KINDS + N {
+            assert_eq!((from..s.island.grown).map(|step| land(step - KINDS)).sum::<i32>(), work);
         }
         if done {
             break;

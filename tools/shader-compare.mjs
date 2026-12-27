@@ -40,9 +40,10 @@ function shim({plain, small, want}) {
   const compiled = new Set(), errors = [], force = {}, names = new WeakMap();
   const proto = WebGL2RenderingContext.prototype, {shaderSource, compileShader, attachShader} = proto;
   proto.shaderSource = function (shader, source) {
-    // The page sets two macros of room.frag at run time: one with #bilinear,
-    // the other in the program for surfaces without the metal finish.
-    const off = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false']].filter(([, to]) => source.includes('#define ' + to));
+    // The page sets macros at run time: one of room.frag with #bilinear, one in the program
+    // for surfaces without the metal finish, one for daylight and the parts of the island.
+    const off = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'],
+      ...[1, 2, 3, 4, 5, 6, 7].map((n) => ['PART 0', 'PART ' + n])].filter(([, to]) => source.includes('#define ' + to));
     const swap = swaps.get(off.reduce((s, [from, to]) => s.replace(to, from), source));
     if (!swap) errors.push('unknown shader ' + source.slice(0, 80));
     else {
@@ -58,13 +59,17 @@ function shim({plain, small, want}) {
   // force['uniform2f W'] = [..] sets that uniform of the room's programs for
   // each draw and then puts the page's value back. The program of its depth
   // pass, the last with room.vert, gets those it has too (ADR-0091).
+  // Programs that start after the first draw are the island's, where no run goes.
   const programs = {}, rooms = [];
+  let drawn = false;
   proto.attachShader = function (program, shader) {
     attachShader.call(this, program, shader);
+    if (drawn) return;
     if (names.has(shader)) programs[names.get(shader)] = program;
     if (names.get(shader) == 'room.frag') rooms.push(program);
   };
   function forced(gl, draw) {
+    drawn = true;
     const now = gl.getParameter(gl.CURRENT_PROGRAM), undo = [];
     if (rooms.includes(now) || now == programs['room.vert']) for (const [k, values] of Object.entries(force)) {
       const [fn, name] = k.split(' '), at = gl.getUniformLocation(now, name);
@@ -188,8 +193,7 @@ async function open(url, data, scripts) {
   await page.goto(url);
   return {page, check: async () => {
     assert.deepEqual([...errors, ...await page.evaluate(() => compare.errors)], []);
-    // The island's shaders wait for the airlock, which no run goes through.
-    assert.deepEqual(await page.evaluate(() => [...compare.compiled].sort()), Object.keys(data.plain).filter((f) => !f.startsWith('island')).sort());
+    assert.deepEqual(await page.evaluate(() => [...compare.compiled].sort()), Object.keys(data.plain).sort());
   }};
 }
 

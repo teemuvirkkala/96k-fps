@@ -90,7 +90,7 @@ export function createRenderer(gl, programs, module, M, ptr, F, n, side, stage, 
   // the first frame, or in each with #shadows in the address, to measure the cost.
   // hdr is 1 while the scene is drawn in linear colour, for post.
   let all = true, hdr;
-  shadows = shadows?.(gl, programs.shadow);
+  shadows = shadows?.(gl, programs.shadow, new Float32Array(M, ptr(PTR_BOUNDS), MAX_VERTICES / GROUP_VERTICES * 6), GROUP_VERTICES);
   post = post?.(gl, programs.post);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.CULL_FACE);

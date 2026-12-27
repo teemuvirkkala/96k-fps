@@ -675,7 +675,7 @@ function page(maps, script = [], {memory, extensions, state = null} = {}) {
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
     URL: {createObjectURL: b => 'blob:' + (blobs.push(b) - 1), revokeObjectURL: noop},
-    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); },
+    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); }, setTimeout: noop, // the island's programs
     W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module: pageModule, instance: {exports: asPage(e)}})})},
   });
   const F = () => frameOf(live0).slice();
