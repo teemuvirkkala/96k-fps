@@ -69,7 +69,7 @@ const pages = {
   },
   interior: {
     label: 'interior page', title: ' interior', modules: ['movement', 'post', 'input'], folder: 'interior/', script: 'src/applications/interior/page.js', wasm: 'examples/interior.wasm', target: ['--example', 'interior', '--features', 'bare', '--config', 'profile.release.opt-level=3'], budget: Infinity,
-    optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', IV: 'interior.vert', PV: 'post.vert'},
+    optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', IV: 'interior.vert', PV: 'post.vert', OV: 'outside.vert', OF: 'outside.frag'},
   },
 };
 // An experiment (#385), never the game's page: `--gpu-detail upload` or `--gpu-detail height`

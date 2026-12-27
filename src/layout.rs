@@ -219,7 +219,7 @@ pub const STATE_FRACTION_MASK: usize = 1023;
 pub const STATE_FRACTION_ONE: usize = 1000;
 
 // The interior page's.
-// What it asks `ptr` for: what a pass of light found, the light that the next one reads, the sun's on finer points, both as atlases, a texture and the values for the shader.
+// What it asks `ptr` for: what a pass of light found, the light that the next one reads, the sun's on finer points, both as atlases, a texture, the values for the shader and the waves.
 pub const PTR_FOUND: usize = 23;
 pub const PTR_LIGHT: usize = 24;
 pub const PTR_SUN: usize = 25;
@@ -227,6 +227,7 @@ pub const PTR_LIT: usize = 26;
 pub const PTR_SUNLIT: usize = 27;
 pub const PTR_TEXTURE: usize = 28;
 pub const PTR_CONSTANTS: usize = 29;
+pub const PTR_SEA: usize = 30;
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -249,3 +250,26 @@ pub const MAT_ENAMEL: usize = 9;
 pub const MAT_BULB: usize = 10;
 pub const MAT_CABLE: usize = 11;
 pub const MAT_OUTSIDE: usize = 12;
+// Those of the pier outside: boards across it, timber, round piles and posts, iron and lamp glass.
+pub const MAT_DECK: usize = 13;
+pub const MAT_TIMBER: usize = 14;
+pub const MAT_PILE: usize = 15;
+pub const MAT_IRON: usize = 16;
+pub const MAT_LANTERN: usize = 17;
+// The sea, in metres: how many waves it adds up, and how high it stands when it is calm. The room's floor is at 0.
+pub const SWELLS: usize = 8;
+pub const SEA_LEVEL: f32 = -8.0;
+// The grid that the sea and the shore are drawn on: points around the window, and rows of them outwards. A u16 counts them all.
+pub const GRID_ACROSS: usize = 180;
+pub const GRID_OUT: usize = 340;
+// The pier: where it starts and the sine and cosine of its turn, its deck's height, half its width, how long its way is and half the platform at its end. Then the metres from one pair of piles to the next, and from its middle to a pile.
+pub const PIER_X: f32 = 10.0;
+pub const PIER_Z: f32 = -6.0;
+pub const PIER_SIN: f32 = 0.155;
+pub const PIER_COS: f32 = 0.98791;
+pub const PIER_DECK: f32 = -2.3;
+pub const PIER_HALF: f32 = 1.7;
+pub const PIER_LONG: f32 = 80.0;
+pub const PIER_HEAD: f32 = 4.5;
+pub const PIER_BENT: f32 = 5.0;
+pub const PIER_PILE: f32 = 1.4;

@@ -280,7 +280,7 @@ impl Atlas {
     }
 }
 
-fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
+pub(super) fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
     let ([x, y, z], [nx, ny, nz]) = (to_render(p), to_render(n));
     let v: [f32; VERTEX_STRIDE] = [x, y, z, nx, ny, nz, at[0], at[1], mat as f32];
     v
@@ -289,7 +289,7 @@ fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
 // What is too small for light of its own: metal that only mirrors, glass and rubber.
 
 /// A profile turned around `axis`: points on the axis, each with the radius there.
-fn turned(profile: &[(Vec3, f32)], axis: usize, n: usize, mat: usize, out: &mut impl Triangles) {
+pub(super) fn turned(profile: &[(Vec3, f32)], axis: usize, n: usize, mat: usize, out: &mut impl Triangles) {
     for pair in profile.windows(2) {
         let [(p, r), (q, s)] = [pair[0], pair[1]];
         let (rise, run) = (q[axis] - p[axis], s - r);

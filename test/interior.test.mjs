@@ -62,6 +62,67 @@ test('the curtains hang in front of the window, cover a part of it and touch not
   assert.ok(open > .25 && open < .6, `${open} of the window is bare`);
 });
 
+// Everything outside is on the page's far side of the pane, in metres with Z up from the room's floor.
+test('a pier on piles leads from the shore out to sea, over the highest wave', () => {
+  const room = start(), n = room.count, more = room.e.pier(), all = corners({...room, count: n + more}).slice(n);
+  assert.ok(more > 1e4 && more % 3 == 0);
+  // Its own axes: across it, and out along it.
+  const at = all.map(({p, mat}) => {
+    const x = p[0] - L.PIER_X, y = p[1] + L.PIER_Z;
+    return {mat, z: p[2], across: x * L.PIER_COS - y * L.PIER_SIN, out: x * L.PIER_SIN + y * L.PIER_COS};
+  });
+  near(L.PIER_SIN ** 2 + L.PIER_COS ** 2, 1, 'the turn', 1e-4);
+  const ends = (list, key) => [Math.min(...list.map((c) => c[key])), Math.max(...list.map((c) => c[key]))], of = (...mats) => at.filter(({mat}) => mats.includes(mat));
+  const deck = of(L.MAT_DECK), way = deck.filter(({out}) => out < L.PIER_LONG - 1);
+  near(ends(deck, 'z')[1], L.PIER_DECK, 'the deck');
+  near(ends(deck, 'out')[1], L.PIER_LONG + 2 * L.PIER_HEAD, 'its end');
+  ends(way, 'across').forEach((x, i) => near(x, [-L.PIER_HALF, L.PIER_HALF][i], 'its side'));
+  // Nothing of it but piles and their braces reaches down to where a wave can.
+  assert.ok(ends(at.filter(({mat}) => mat != L.MAT_PILE && mat != L.MAT_TIMBER), 'z')[0] > L.SEA_LEVEL + 2.5);
+  assert.ok(ends(of(L.MAT_PILE), 'z')[0] < L.SEA_LEVEL - 4);
+  // Its end is a bare platform: nothing on it is taller than the railing and the ropes' posts.
+  assert.ok(ends(at.filter(({out}) => out > L.PIER_LONG), 'z')[1] < L.PIER_DECK + 1.2);
+  assert.ok(all.every(({p, n}) => p[1] > 2.8 && Math.abs(Math.hypot(...n) - 1) < .01), 'nothing of it is in the house');
+});
+
+test('the waves are 1 to 5 metres high, of every size between, and stand still while the page is paused', () => {
+  const {e, floats} = start(), B = floats(L.PTR_SEA, 4 * L.SWELLS);
+  // How high the sea stands over a place, as outside.vert adds it up.
+  const high = ([x, z]) => { let y = 0; for (let i = 0; i < B.length; i += 4) y += B[i + 2] * Math.sin(B[i] * x + B[i + 1] * z + B[i + 3]); return y; };
+  const places = Array.from({length: 24}, (_, i) => ({at: [i % 6 * 37 - 90, -30 - 40 * (i / 6 | 0)], from: NaN, top: 0, low: 0, waves: []}));
+  let now = 0;
+  // Ten minutes. A wave is from one rise through the calm sea's height to the next.
+  while (now < 6e5) {
+    e.frame(now += 200, 1);
+    for (const place of places) {
+      const y = high(place.at);
+      if (place.from < 0 && y >= 0) {
+        place.waves.push(place.top - place.low);
+        place.top = place.low = 0;
+      }
+      place.top = Math.max(place.top, y);
+      place.low = Math.min(place.low, y);
+      place.from = y;
+    }
+  }
+  // The first of each place began before the clock did.
+  const waves = places.flatMap(({waves}) => waves.slice(1)), share = (from, to) => waves.filter((h) => h >= from && h < to).length / waves.length;
+  assert.ok(waves.length > 1500 && Math.max(...waves) <= 5, `${waves.length} waves up to ${Math.max(...waves)}`);
+  assert.ok(share(1, 5) > .99, `${share(1, 5)} of them are 1 to 5 m`);
+  for (const [from, to, least] of [[1, 2, .1], [2, 3, .25], [3, 4, .25], [4, 5, .02]]) assert.ok(share(from, to) > least, `${share(from, to)} of them are ${from} to ${to} m`);
+  // Whatever the phases, all of them together never make a higher one.
+  const half = B.filter((_, i) => i % 4 == 2);
+  assert.ok(2 * half.reduce((a, b) => a + b) <= 5.001);
+  const seconds = floats(L.PTR_FRAME, L.FRAME_EYE_START + 4).subarray(L.FRAME_EYE_START + 3), before = [...B, ...seconds];
+  near(seconds[0], 600, 'the seconds', .3);
+  e.pause(now);
+  e.frame(now += 5000, 1);
+  assert.deepEqual([...B, ...seconds], before);
+  e.resume(now);
+  e.frame(now += 100, 1);
+  assert.notDeepEqual([...B, ...seconds], before);
+});
+
 test('the player walks at an indoor pace and stops at the walls and at the table', () => {
   const {e, floats} = start(), feet = () => { const [x, y, z] = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START); return [x, -z, y - EYE]; };
   let now = 0;
@@ -191,17 +252,29 @@ async function open() {
 }
 
 test('the page traces in workers, mirrors the room and shows the frame rate and times', async () => {
-  const {calls, elements, play, stop} = await open();
+  const {calls, elements, play, page, stop} = await open();
   try {
     assert.match(elements.d.textContent, /^WASD to walk/);
     assert.equal(elements.h.textContent, 'loading');
     play(100);
     calls.length = 0;
     play(50);
-    // The mirror of the floor, that of the table, and the room, then the lens in five passes.
-    const draws = calls.filter(([name]) => name == 'drawArrays').map(([, , , n]) => n);
-    assert.deepEqual([draws.slice(0, 3).every((n) => n == draws[0] && n > 1e4), draws.slice(3)], [true, [3, 3, 3, 3, 3]]);
+    // The mirror of the floor, that of the table, the ripples in two sizes, the room but for its pane, the pier,
+    // the shore, the sea and the sky, the pane, then the lens in five passes.
+    const draws = calls.filter(([name]) => /^draw(Arrays|Elements)$/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
+    const room = sizes[0], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[5];
+    assert.ok(room > 1e4 && pier > 1e4);
+    assert.deepEqual(sizes, [room, room, 3, 3, room - 6, pier, grid, grid, 3, 6, 3, 3, 3, 3, 3]);
+    assert.deepEqual([draws[5], draws[9]].map(([, , first]) => first), [room, room - 6]);
+    // The room comes first in depth, wherever the outside is.
+    assert.deepEqual(calls.filter(([name]) => name == 'depthRange').map(([, ...range]) => range), [[0, .5], [.5, 1], [0, .5], [0, 1]]);
     assert.ok(!calls.some(([name]) => /^create/.test(name)), 'a frame makes nothing');
+    // Turned away from the window there is nothing to draw outside.
+    page.document.pointerLockElement = page.document;
+    page.onmousemove({movementX: Math.PI / .0025, movementY: 0});
+    calls.length = 0;
+    play(50);
+    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)$/.test(name)).map(([, , , n]) => n), [room, room, room - 6, 3, 3, 3, 3, 3]);
     play(1100);
     // A frame every 50 ms.
     assert.equal(elements.h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');
@@ -211,9 +284,9 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'sun', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
-  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'post.vert']);
+  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|localStorage|https?:|fetch\(/);
 });
 

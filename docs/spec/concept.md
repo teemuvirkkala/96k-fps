@@ -130,7 +130,8 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing.
 It began as the walkable page and walks the same way. The room is 4 by 5 metres and 2.6 metres tall, with
 white walls, a wooden floor, a window of 2 by 1.8 metres half a metre above the floor, red curtains that
-cover part of it, and a dining table under the only lamp. It shows how far the picture goes when the size does not count, so
+cover part of it, and a dining table under the only lamp. Through the window one sees a rocky shore, a timber
+pier and a rough sea. It shows how far the picture goes when the size does not count, so
 it has **no size limit**. It is still generated: it has no image, model or recipe.
 
 `INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`:
@@ -138,6 +139,8 @@ it has **no size limit**. It is still generated: it has no image, model or recip
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
+- `outside.rs` has the waves and the pier, `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and
+  `outside.glsl` are the shaders of the sky, the sea, the shore and the pier
 - `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
   frame rate and times as the game does
 - `interior.vert`, `interior.frag` and `lens.frag` are its shaders
@@ -152,6 +155,19 @@ to the other and let a little of the sun straight through, which makes them glow
 **Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
 a cube map of the room. The picture is finished with [the post module](#the-boundary) and a film curve in `lens.frag`.
+
+**The sea.** The game's [island](#the-island) has a level sea whose ripples only shade it, which is not enough
+here. This one is a grid that eight waves move up, down and towards their crests. The heights of the eight add
+up to 5 m, so none is higher than that from trough to crest, and the largest four fall in and out of step, so
+that waves of 1 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs`
+measures them. Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
+mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
+away. Foam lies where crests are steep, behind them, and around rocks and piles.
+
+**The view.** What is outside is drawn into the picture after the room and behind it in depth, so only the
+pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
+its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
+plain sky over a plain sea instead.
 
 ### The boundary
 

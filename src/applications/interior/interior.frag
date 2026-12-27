@@ -32,17 +32,12 @@ float noise(vec2 p) {
 }
 
 // ---------------------------------------------------------------- outside
-// Out of focus and brighter than a camera takes: a lawn, a hedge, trees and a hazy sky.
-vec3 garden(vec3 d) {
-  float turn = d.x / -d.z, high = d.y / -d.z, t = 1. - clamp(d.y, 0., 1.);
+// What comes through the window, for the pictures in the floor, the table and the metal: as bright as it is
+// for the room (sky in scene.rs), and without what is too small to see there. outside.frag draws the real view.
+vec3 outside(vec3 d) {
+  float t = 1. - clamp(d.y, 0., 1.);
   vec3 c = vec3(3.2, 4.2, 5.8) + vec3(3.9, 3.1, 1.7) * t * t * t;
-  c += vec3(2.6, 2.4, 2.) * smoothstep(.45, .8, noise(vec2(turn * 2.4 + 3., high * 6.)) * .65 + noise(vec2(turn * 6., high * 15.)) * .35);
-  float crown = .1 + .3 * noise(vec2(turn * 3.1 + 7., 1.)) + .1 * noise(vec2(turn * 11., 4.)) + .02 * noise(vec2(turn * 40., 9.));
-  float leaves = noise(vec2(turn * 13. + high * 5., high * 17.)) * .7 + noise(vec2(turn * 29. - high * 9., high * 37.)) * .3;
-  c = mix(c, mix(vec3(.12, .22, .07), vec3(1., 1.25, .45), leaves * leaves), smoothstep(.04, -.04, high - crown) * .94);
-  float hedge = -.02 + .012 * noise(vec2(turn * 30., 2.));
-  c = mix(c, vec3(.16, .3, .08) * (.6 + .8 * leaves), smoothstep(.012, -.012, high - hedge));
-  return mix(c, vec3(1., 1.35, .42) * (.8 + .4 * noise(vec2(turn / max(-high, .02) * 2., 3. / max(-high, .02)))), smoothstep(-.09, -.115, high));
+  return mix(c, vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y), smoothstep(.004, -.004, d.y));
 }
 
 // ---------------------------------------------------------------- what a surface mirrors
@@ -107,9 +102,14 @@ void main() {
   if (M.x > .5 && (P.y < M.y + .001 || M.y < 0. && P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1)) discard;
   vec3 v = normalize(E - P), g = normalize(N), n = g, base = vec3(.8), c;
   if (mat == MAT_OUTSIDE) {
-    c = garden(-v);
-    // The pane mirrors the room a little.
-    if (M.x < .5) c = c * .92 + around(reflect(-v, g), 0.) * (.06 + .9 * pow(1. - abs(dot(v, g)), 5.));
+    c = outside(-v);
+    if (M.x < .5) {
+      // The pane lets the view behind it through and mirrors the room a little. page.js blends the two.
+      float share = .05 + .9 * pow(1. - abs(dot(v, g)), 5.);
+      c = around(reflect(-v, g), 0.) * share * EXPOSURE * .13; // against a day that the eye has got used to
+      o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1. - share);
+      return;
+    }
   } else if (mat == MAT_BULB) {
     c = vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.));
   } else {

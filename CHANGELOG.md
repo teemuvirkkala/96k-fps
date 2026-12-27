@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.0-alpha
+
+- The window of [the interior page](docs/spec/concept.md#the-interior-page) shows a sharp view in place of a blurred garden: a rocky shore, a timber pier with lamps, a cloudy sky and the open sea.
+- The sea has real waves, 1 to 5 metres from trough to crest. They come in groups, break into foam and wash around the rocks and the piles.
+- The sun stands further to the right, so that it glitters on the sea behind the pier. The player starts a metre closer to the window.
+- No phone or graphics card has measured the new view yet. It costs nothing while the window is out of sight.
+- The interior page grows by 8,831 bytes to 39,077. The game and the other pages do not change.
+
 ## 0.74.0-alpha
 
 - A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
