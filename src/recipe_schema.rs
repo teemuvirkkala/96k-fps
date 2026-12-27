@@ -52,7 +52,7 @@ pub(super) fn meshes() -> Description {
         object(fields)
     };
     Description {
-        about: "Blocks whose faces are inset and extruded: a shape of an enemy. Whole centimetres right, ahead and up of the mesh's origin, X, Y and Z.",
+        about: "Blocks whose faces are inset and extruded: a shape of an enemy, a fixture or a crate. Whole centimetres right, ahead and up of the mesh's origin, X, Y and Z.",
         rules: vec![
             "Rows run in order. `box` and `hull` start a block with nothing picked, and the other rows edit the latest block.".into(),
             "`inset`, `extrude` and `material` change the faces that the last `select` picked. These stay picked, and the next row works on what is left of them. Rims and side walls cannot be picked.".into(),
@@ -252,9 +252,10 @@ fn fixture_shape() -> Schema {
         need("id", id().note("As the file's name")),
         may("boxes", list(part("box"), 1, MAX_BOXES).note("The first one of a light is its diffuser")),
         may("pipes", list(part("pipe"), 1, MAX_PIPES)),
+        may("mesh", id().note("One of `assets/meshes`, with its origin at the fixture's. The box around it stands for it in every rule and, with `solid`, blocks the body")),
         may("solid", flag().note("Whether it blocks the body")),
         may("light", part("emitter").note("Makes it a light, which needs `boxes`")),
-    ]).some_of_fields(&["boxes", "pipes"])
+    ]).some_of_fields(&["boxes", "pipes", "mesh"])
 }
 
 fn maps_shapes() -> Vec<Shape> {
@@ -314,7 +315,7 @@ fn maps_shapes() -> Vec<Shape> {
             path: "fixtures/*",
             when: None,
             holds: None,
-            about: "Boxes and round pipes in a frame of their own, which themes place",
+            about: "Boxes, round pipes and a sculpted mesh in a frame of their own, which themes place",
             schema: fixture_shape(),
             example: r#"{"version":1,"id":"strip","boxes":[{"at":[0,0,0],"size":[20,120,10],"material":"lamp"}],"light":{"rgb":[180,210,255],"intensity":60,"radius":700}}"#,
         },
@@ -417,7 +418,8 @@ fn map_objects() -> Vec<Part> {
     enemy.push(may("route", list(text(), 0, usize::MAX).note("Rooms that one with legs walks through before it returns to its own, each connected to the one before")));
     let mut cargo = object_of("cargo", in_room(base));
     cargo.extend([
-        need("size", point().note("X, Y and Z extents, more than 0")),
+        may("size", point().note("X, Y and Z extents, more than 0")),
+        may("mesh", id().note("One of `assets/meshes` in place of `size`, `bevel` and the material. The box around it blocks, and `at` is the centre of that box's base")),
         may("breakable", flag()),
         may("hp", whole(HP).or(entity::CARGO.hp).note("Hit points of breakable cargo")),
         may("armor", armor(entity::CARGO.armor)),
@@ -436,7 +438,7 @@ fn map_objects() -> Vec<Part> {
         part_of("object.boost", "A speed boost to pick up", object(object_of("boost", in_room(base))), r#"{"id":"boost","kind":"boost","room":"a","at":[0,0,0]}"#),
         part_of("object.health", "Health to pick up", object(object_of("health", in_room(base))), r#"{"id":"health","kind":"health","room":"a","at":[0,0,0]}"#),
         part_of("object.enemy", "An enemy", object(enemy), r#"{"id":"guard","kind":"enemy","enemy":"crawler","room":"b","at":[0,50,0]}"#),
-        part_of("object.cargo", "A crate. What stands on a breakable one must be breakable too and fit on its top. `hp` and `armor` need `breakable`", object(cargo),
+        part_of("object.cargo", "A crate. What stands on a breakable one must be breakable too and fit on its top. `hp` and `armor` need `breakable`", object(cargo).one_of_fields(&["size", "mesh"]).not_together(&["mesh", "bevel"]),
             r#"{"id":"crate","kind":"cargo","room":"a","at":[120,0,0],"size":[80,80,80],"breakable":true}"#),
         part_of("object.weapon", "A weapon to pick up", object(weapon), r#"{"id":"launcher","kind":"weapon","weapon":"launcher","room":"a","at":[0,0,0]}"#),
     ]
@@ -580,6 +582,7 @@ pub(super) fn maps() -> Description {
             format!("Every room is at least {BODY} cm high. The player, {BODY} cm tall with steps of {STEP_LIMIT} cm, must be able to walk to every room and back. A door or crate on the way needs a weapon in hand that pierces it."),
             format!("Objects stay inside their room. A boost or health needs {} × {} × {} cm clear of other objects and of the {KEEP} cm in front of each doorway. An enemy needs its size.", PICKUP_SPACE[0], PICKUP_SPACE[1], PICKUP_SPACE[2]),
             format!("Details of a theme stay inside the host, out of the {KEEP} cm in front of each doorway, and overlap no object or earlier detail. A solid box is within {BAND} cm of a wall or {HEADROOM} cm above the floor."),
+            format!("The meshes in a room or connection, cargo included, have at most {MESH_VERTICES} vertices."),
             format!("`repeat` and `scatter` nest up to {MAX_DEPTH} deep, `fill` and `none` stand directly in `items`, and a theme expands to at most {MAX_DETAILS} details in a host."),
             "The game's own map needs more, such as one lift and one door: assets/maps/README.md lists it.".into(),
         ],

@@ -72,6 +72,12 @@ pub const VAULT_ARC: i32 = 12;
 /// Height of the sloped lower walls and of the light strips on them.
 pub const VAULT_SLOPE: i32 = 100;
 pub const VAULT_STRIP: i32 = 12;
+/// A sculpted mesh (#272, src/modules/level/mesh.rs) that fills the box `[0, size]`:
+/// number `arg[0]` of the page's, with its origin `arg[1..4]` from the middle of the
+/// box's base. It has layers of its own, so in place of the side layer the record says
+/// how many faces it has, which only the host reads. With SOLID the box blocks and
+/// with REST it leaves a contact, never the mesh.
+pub const MESH: u8 = 7;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
@@ -100,6 +106,13 @@ impl Part {
             flags,
             target: -1,
         }
+    }
+
+    /// The record as numbers, for tests and tools: kind, turn, place, size, arguments,
+    /// layers, flags and target.
+    pub fn words(&self) -> [i16; 17] {
+        let ([x, y, z], [w, l, h], [a, b, c, d], [side, bottom, top]) = (self.at, self.size, self.arg, self.mat.map(i16::from));
+        [self.kind as i16, self.turn as i16, x, y, z, w, l, h, a, b, c, d, side, bottom, top, self.flags as i16, self.target as i16]
     }
 
     /// A local point in world centimetres.
@@ -146,7 +159,7 @@ impl Part {
 }
 
 /// Rotate a horizontal vector by quarter turns counterclockwise about +Z.
-pub fn rotate([x, y]: [i32; 2], turn: u8) -> [i32; 2] {
+pub fn rotate<T: Copy + core::ops::Neg<Output = T>>([x, y]: [T; 2], turn: u8) -> [T; 2] {
     match turn % 4 {
         0 => [x, y],
         1 => [-y, x],
@@ -171,6 +184,9 @@ pub trait Sink {
     /// The curved shell of a vaulted room over the deck `lo..hi`, along X if
     /// `across`, else along Y, or a rib `rib` deep. See VAULT.
     fn vault(&mut self, lo: [i32; 3], hi: [i32; 3], across: bool, spring: i32, flare: i32, rib: i32, mat: [i8; 3]);
+    /// Mesh number `which`, whose `faces` the host has counted, with its origin `at` a
+    /// place and after `turn` quarter turns. See MESH.
+    fn mesh(&mut self, which: usize, faces: usize, at: [i32; 3], turn: u8);
     /// A walkable surface over `lo..hi`, its height running from `z[0]` at the
     /// low edge of `axis` to `z[1]` at the high edge.
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize);
@@ -265,6 +281,11 @@ fn generate<S: Sink>(p: &Part, sink: &mut S) {
                 }
             }
         }
+        MESH if S::KINDS & 1 << MESH != 0 => {
+            let turn = if S::KINDS & TURNED != 0 { p.turn } else { 0 };
+            sink.mesh(a0 as usize, side as usize, p.place::<S>([sx / 2 + a1, sy / 2 + a2, a3]), turn);
+            p.block(sink, [0; 3], [sx, sy, sz], [-1; 3], p.flags & (SOLID | REST));
+        }
         _ => p.block(sink, [0; 3], [sx, sy, sz], p.mat, p.flags),
     }
 }
@@ -313,6 +334,10 @@ impl Sink for Count {
     fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, rib: i32, mat: [i8; 3]) {
         let faces = 2 * (2 + VAULT_ARC) + 1 + if mat[2] < 0 { 0 } else { 2 };
         self.vertices += 6 * if rib > 0 { 3 * (2 * (1 + VAULT_ARC) + 1) } else { faces } as usize;
+    }
+
+    fn mesh(&mut self, _: usize, faces: usize, _: [i32; 3], _: u8) {
+        self.vertices += 6 * faces;
     }
 
     fn support(&mut self, _: [i32; 2], _: [i32; 2], _: [i32; 2], _: usize) {

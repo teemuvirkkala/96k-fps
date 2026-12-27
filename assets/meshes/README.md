@@ -1,12 +1,13 @@
 # Meshes
 
 One JSON file per mesh, named after its `id`. Start with a block, pick some of its faces, then push
-or shrink them. An [enemy](../enemies/README.md#shapes-parts-and-poses) can use a mesh as a shape.
-Maps cannot place one yet (#272). Lengths are whole centimetres right, ahead and up of the mesh's
+or shrink them. An [enemy](../enemies/README.md#shapes-parts-and-poses) can use a mesh as a shape, and a
+[map](../maps/README.md#meshes) as a fixture or a crate. Lengths are whole centimetres right, ahead and up of the mesh's
 origin, from -127 to 127. The build checks every row and names the file, row and field that is wrong.
 
-No enemy in the game uses a mesh yet, so the page holds none of this:
-[ADR-0099](../../docs/adr/0099-sculpted-meshes.md) says why, and when that changes.
+Nothing in the game uses a mesh yet, so the page holds none of this:
+[ADR-0099](../../docs/adr/0099-sculpted-meshes.md) and [ADR-0116](../../docs/adr/0116-meshes-in-maps.md)
+say why, and when that changes.
 
 `rows` run in order:
 
@@ -40,4 +41,4 @@ No enemy in the game uses a mesh yet, so the page holds none of this:
 `preview_mesh` shows a recipe before it is saved
 ([Preview recipes with Claude](../../docs/wasm-preview.md#preview-recipes-with-claude)), and
 `preview_enemy` takes unsaved ones in the same `changes`. `src/mesh_source.rs` compiles a recipe and
-`src/mesh.rs` builds its faces, on the host and in the game.
+`src/modules/level/mesh.rs` builds its faces, on the host and in the game.

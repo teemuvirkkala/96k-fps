@@ -1,4 +1,4 @@
-{"about":"Blocks whose faces are inset and extruded: a shape of an enemy. Whole centimetres right, ahead and up of the mesh's origin, X, Y and Z.",
+{"about":"Blocks whose faces are inset and extruded: a shape of an enemy, a fixture or a crate. Whole centimetres right, ahead and up of the mesh's origin, X, Y and Z.",
 "rules":[
 "Rows run in order. `box` and `hull` start a block with nothing picked, and the other rows edit the latest block.",
 "`inset`, `extrude` and `material` change the faces that the last `select` picked. These stay picked, and the next row works on what is left of them. Rims and side walls cannot be picked.",

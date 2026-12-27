@@ -69,9 +69,15 @@ export function createPreviewWasm(instance) {
   }
 
   // records: structural records of 17 numbers each, one after the other, as
-  // build.rs writes them to <id>.parts.
-  function previewMap(records) {
-    const length = stage(new Uint8Array(Int16Array.from(records).buffer));
+  // build.rs writes them to <id>.parts. meshes: the streams that the records of
+  // meshes number. Each goes right after its record, behind its length.
+  function previewMap(records, meshes = new Map()) {
+    const bytes = [];
+    for (let at = 0; at < records.length; at += 17) {
+      const record = records.slice(at, at + 17), stream = record[0] === 7 ? meshes.get(record[8]) ?? [] : undefined;
+      bytes.push(...new Uint8Array(Int16Array.from(record).buffer), ...stream ? [stream.length & 255, stream.length >> 8, ...Uint8Array.from(stream)] : []);
+    }
+    const length = stage(new Uint8Array(bytes));
     const count = wasm.preview_map(length);
     if (count < 0) throw Object.assign(new Error(`map preview failed with status ${count}`), {status: count});
     const stride = wasm.preview_map_stride();

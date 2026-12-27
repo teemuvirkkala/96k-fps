@@ -111,6 +111,7 @@ impl Sink for Room {
     fn quad(&mut self, _: [[i32; 3]; 4], _: i8) {}
     fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, _: i8) {}
     fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: i32, _: [i8; 3]) {}
+    fn mesh(&mut self, _: usize, _: usize, _: [i32; 3], _: u8) {}
 }
 
 /// Bring the room to `at`, a time of the page's clock in milliseconds, tick by tick.

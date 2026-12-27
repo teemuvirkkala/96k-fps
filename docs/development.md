@@ -49,7 +49,7 @@ An application is one entry of `pages` in `tools/build.mjs`, which names its scr
 
 | Page | Command | Modules | Its own files | What the build reads besides |
 |---|---|---|---|---|
-| Game | `npm run build` | level, shadows, post, input, audio | `src/applications/game/`, `src/entity.rs`, `src/mesh.rs` | all of `assets/` but `core-page/` |
+| Game | `npm run build` | level, shadows, post, input, audio | `src/applications/game/`, `src/entity.rs` | all of `assets/` but `core-page/` |
 | Core page | `npm run build:core` | level, shadows, post, input | `src/applications/core/`, `assets/core-page/` | the map compiler, `assets/materials/` |
 | Walkable page | `npm run build:walkable` | movement, environment, lighting, input | `src/applications/walkable/` | nothing |
 | Minimal page | `npm run build:minimal` | none | `src/applications/minimal/` | nothing |
@@ -61,7 +61,7 @@ An application is one entry of `pages` in `tools/build.mjs`, which names its scr
 - The minimal and the walkable page are built with the Cargo feature `bare`, which only `build.rs` reads: it leaves out the
   map compiler, `rooms.rs` and all that it includes.
 - The map compiler checks every object that a map can hold, so the host also compiles the types of the
-  game's in `src/entity.rs` and `src/mesh.rs` for the core page. They are not in its Wasm.
+  game's in `src/entity.rs` for the core page. They are not in its Wasm.
 - `test/boundary.test.mjs` lists the files of the three small pages, copies them alone to a temporary folder,
   builds there, and compares the bytes with `dist/`. Then it adds uses of the game and of other modules in
   Rust, JS, GLSL and generated files, and each must stop the build. Add a file that a page needs to its list.
@@ -418,7 +418,7 @@ recipes/schemas/       the formats that host Rust checks, for the recipe server.
 assets/maps/           map recipes
 assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
-assets/meshes/         sculpted meshes that enemies can use
+assets/meshes/         sculpted meshes that enemies and maps can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
 assets/materials/      material recipes and the texture layer of each
 assets/sounds/         the numbers of every sound effect
@@ -442,6 +442,7 @@ src/modules/movement/movement.rs    walking and falling over what collision find
 src/modules/collision/collision.rs   solids and supports: what a body stands on, slides along and is stopped by
 src/modules/animation/door.rs        a sliding door: opening, closing and reversing
 src/modules/level/ray.rs         shots against the drawn triangles, and sight against the collision
+src/modules/level/mesh.rs        builds a sculpted mesh, on the host and in Wasm
 src/modules/collision/limits.rs      the player's body and movement limits, shared with the map checks
 src/modules/materials/materials.rs   runs the compiled materials and generates their maps
 src/modules/materials/encode.rs      2048² material layers as ETC2 or BC blocks
@@ -472,7 +473,6 @@ src/modules/audio/cues.js    host: checks cues and compiles them into those rows
 src/applications/game/gameplay.rs        weapon rules, damage and the player's state
 src/applications/game/health.rs          the player's health, shield and restart
 src/applications/game/enemy.rs           enemies: states, physics, model and moving parts
-src/mesh.rs            builds a sculpted mesh, on the host and in Wasm
 src/applications/game/walker.rs          enemies with legs: route, steps and inverse kinematics
 src/entity.rs          crates, lamps, doors and pickups in one table
 src/applications/game/world.rs           what the entities change when the level is built, and the pickups

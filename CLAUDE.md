@@ -42,7 +42,7 @@ source file.
 | Task | Read | Quick check |
 |---|---|---|
 | Enemies | `src/applications/game/enemy.rs`, `src/applications/game/walker.rs` (legs), `assets/enemies/` and its README | `preview_enemy`, `walk_level`, `npm run test:rust -- enemy`, `test/enemies.test.mjs` |
-| Sculpted meshes | `assets/meshes/README.md`, `src/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs` |
+| Sculpted meshes | `assets/meshes/README.md`, `src/modules/level/mesh.rs`, `src/mesh_source.rs` | `preview_mesh`, `npm run test:rust -- mesh`, `test/meshes.test.mjs`, in maps `test/mesh-fixtures.test.mjs` |
 | Weapon rules, damage, health | `src/applications/game/gameplay.rs`, `src/applications/game/health.rs`, `src/modules/level/ray.rs` | `test/replay.test.mjs`, `test/weapon.test.mjs` |
 | Weapon looks | `assets/weapons/`, `src/applications/game/shaders/gun.frag`, `src/applications/game/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` and `view_level` with `weapon` and `pose` |
 | Walking and collision | `src/modules/movement/movement.rs`, `src/modules/collision/limits.rs` | `npm run test:rust -- movement` |

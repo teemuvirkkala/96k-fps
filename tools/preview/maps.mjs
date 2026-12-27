@@ -56,18 +56,22 @@ const triple = text => text.split(',').map(Number);
 const places = (listing, kind) => [...listing.matchAll(new RegExp(`^${kind} .*`, 'gm'))].map(([line]) => {
   const field = name => new RegExp(` ${name}=\\(?([^\\s)]+)`).exec(line)?.[1];
   return {id: field('id'), at: triple(field('at')), size: triple(field('size') ?? ''), turn: +(field('turn') ?? 0),
-    flare: +(field('flare') ?? 0), bevel: +(field('bevel') ?? 0)};
+    flare: +(field('flare') ?? 0), bevel: +(field('bevel') ?? 0), record: field('record')};
 });
 
 // The structural records of a listing, 17 numbers each as in <id>.parts, and the
-// cargo, which rooms.rs makes into boxes only for the level in the page.
+// cargo, which rooms.rs makes into boxes only for the level in the page. Cargo with a mesh
+// states its record.
 // Exported for the test that compares them with the page's mesh.
 export function mapRecords(listing) {
   const parts = [...listing.matchAll(/^Part \{.*/gm)].map(([line]) => line.match(/-?\d+/g).map(Number));
-  const cargo = places(listing, 'CARGO').map(({at: [x, y, z], size: [w, l, h], bevel}) =>
+  const cargo = places(listing, 'CARGO').map(({at: [x, y, z], size: [w, l, h], bevel, record}) => record ? triple(record) :
     [0, 0, x - Math.trunc(w / 2), y - Math.trunc(l / 2), z, w, l, h, 0, 0, 0, 0, 5, -1, 5, 6 | (bevel && 16), -1]);
   return [...parts, ...cargo];
 }
+
+// The streams of the meshes in a listing, by the numbers that its records give them.
+export const meshStreams = listing => new Map([...listing.matchAll(/^MESH .* number=(\d+) .* stream=(\S+)/gm)].map(([, number, stream]) => [+number, triple(stream)]));
 
 // Where the player starts in the spawn room's frame: src/maps.rs has the rules.
 function spawnAt(map, read) {
@@ -121,7 +125,7 @@ function sceneOf(map, room, listing, tree) {
   const first = rooms[+/^SPAWN +(\d+)/m.exec(listing)[1]], start = turned(spawnAt(map, read), first.turn).map((v, k) => first.at[k] + v);
   const marks = [{kind: 'start', text: 'start', at: start}, ...places(listing, 'LIFT').map(({at}) => ({kind: 'lift', text: 'lift', at})),
     ...places(listing, 'DOOR').map(({id, at}) => ({kind: 'door', text: id, at}))].map(mark => ({...mark, at: metres(mark.at)}));
-  return {rooms, shown, marks, mesh: load().previewMap(records.flat()), cuts: wallTops(records, new Set(rooms.map(({at}) => at[2])))};
+  return {rooms, shown, marks, mesh: load().previewMap(records.flat(), meshStreams(listing)), cuts: wallTops(records, new Set(rooms.map(({at}) => at[2])))};
 }
 
 // The pictures of some scenes of one map, all from the same place in its frame, or in

@@ -67,9 +67,9 @@ fn level(out: &std::path::Path) {
     for file in [
         "graph",
         "maps",
-        "mesh",
         "mesh_source",
         "music_source",
+        "modules/level/mesh",
         "modules/environment/scatter",
         "modules/environment/structure",
         "entity",
@@ -236,17 +236,7 @@ fn level(out: &std::path::Path) {
         }
         // Every lowered part, copies included. A test compares these with what
         // the development wasm (feature `map-walk`) makes of the runs below.
-        let records: Vec<i16> = map
-            .parts
-            .iter()
-            .flat_map(|p| {
-                let mut w = vec![p.kind as i16, p.turn as i16];
-                w.extend(p.at.iter().chain(&p.size).chain(&p.arg));
-                w.extend(p.mat.iter().map(|&m| m as i16));
-                w.extend([p.flags as i16, p.target as i16]);
-                w
-            })
-            .collect();
+        let records: Vec<i16> = map.parts.iter().flat_map(|p| p.words()).collect();
         std::fs::write(out.join(format!("{name}.parts")), bytes(records)).unwrap();
         let (parts, runs) = rooms::maps::pack(&map.parts, &map.scatters);
         std::fs::write(out.join(format!("{name}.records")), format!("(&{parts:?}, &{runs:?})")).unwrap();

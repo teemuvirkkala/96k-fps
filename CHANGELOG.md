@@ -2,12 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.68.3-alpha
+## 0.69.1-alpha
 
 - The recipe server checks changes to any recipes before a file changes ([ADR-0115](docs/adr/0115-one-patch-for-checks-and-previews.md), #365). `check_recipes` takes materials, meshes, enemies, weapons, maps, plants and sounds in one call and runs the build's compilers on them and on what uses them. It returns every mistake with a code, the path of the field and the change behind it, or the compiled sizes and what is used of the limits.
 - Every preview takes the same `changes`, with paths that start with the kind, and `before` for a picture of the files on disk from the same place. `preview_material` takes a material by its name. `baseHashes` refuses changes written for a file that is another one by now. The older arguments still work.
 - `measure_cost` can remove a whole recipe.
 - The page does not change.
+
+## 0.69.0-alpha
+
+- Maps can place the meshes of `assets/meshes`, as a fixture or as a crate (#272). The mesh is drawn and shots meet its triangles, while the box around it blocks the body and leaves the contact shadow ([ADR-0116](docs/adr/0116-meshes-in-maps.md)). A crate with a mesh breaks as a box of its size does. A room or connection takes at most 2,400 vertices of meshes.
+- `preview_map` shows them, and the listing of a map names the meshes in use.
+- No level uses one yet, so the page does not change. The first would cost about 890 bytes and the next ones about 30 each.
 
 ## 0.68.2-alpha
 

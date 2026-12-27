@@ -77,7 +77,8 @@ fn checks_map_records() {
     // A wall with a doorway: a jamb on each side and a lintel over it.
     let wall = [1, 3, -200, 40, -20, 400, 20, 340, 100, 200, 0, 300, 1, 2, -1, 4, -1];
     let part = Part { turn: 3, arg: [100, 200, 0, 300], ..Part::new(structure::WALL, [-200, 40, -20], [400, 20, 340], [1, 2, -1], structure::SOLID) };
-    assert_eq!(records(&bytes(&[wall])).collect::<Vec<_>>(), [part]);
+    assert_eq!(record(&mut Record(&bytes(&[wall]))), Ok((part, &[][..])));
+    assert_eq!(part.words(), wall);
     assert_eq!(check_map(&bytes(&[wall, wall])), Ok(2 * (24 + 24 + 30)));
     // A box of 24 vertices drawn `copies` more times.
     let tower = |copies| [0, 0, 0, 0, 0, 10, 10, 10, copies, 0, 0, 10, 1, -1, -1, 0, -1];
@@ -85,8 +86,14 @@ fn checks_map_records() {
     assert_eq!(check_map(&bytes(&[tower(most - 1)])), Ok(24 * most as usize));
     assert_eq!(check_map(&bytes(&[tower(most)])), Err(-8));
     let mut unknown = wall;
-    unknown[0] = 7;
+    unknown[0] = 8;
     assert_eq!(check_map(&bytes(&[wall, unknown])), Err(-3));
     assert_eq!(check_map(&[]), Err(-1));
     assert_eq!(check_map(&bytes(&[wall])[1..]), Err(-1));
+    // The stream of a mesh follows its record, whatever its number, and the host has counted its faces.
+    let stream = [mesh::HULL, 2, 0, 9, 0, 9, 0, 0, 9, 0, 9, 9];
+    let sculpted = |faces: i16, length: u8| [bytes(&[[7, 1, 0, 0, 0, 10, 10, 9, 99, -5, -5, 0, faces, -1, -1, 2, -1]]), vec![length, 0], stream.map(|b| b as u8).to_vec()].concat();
+    let make = |faces, length| check_map(&[sculpted(faces, length), bytes(&[wall])].concat());
+    assert_eq!([make(6, 12), make(7, 12), make(6, 11), make(6, 255)], [Ok(36 + 78), Err(-5), Err(-5), Err(-1)]);
+    assert_eq!((check_map(&sculpted(6, 13)), check_map(&sculpted(6, 12)[..34])), (Err(-1), Err(-1)));
 }
