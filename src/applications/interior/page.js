@@ -12,7 +12,7 @@ import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, and outside.js 11 to 15.
+// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, and outside.js 11 to 16.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256;

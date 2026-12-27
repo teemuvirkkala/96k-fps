@@ -173,6 +173,8 @@ half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves bu
 taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
 say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
 shadows but casts none.
+The surfaces of stone, gravel and lichen are drawn once into a texture that repeats, with how the surface leans as well as its
+colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
 
 **The view.** What is outside is drawn into the picture after the room and behind it in depth, so only the
 pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of

@@ -3,16 +3,16 @@
 import {start} from '../../core/render.js';
 /* global OV, OF */
 
-// Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, and
-// the shore from above. page.js has the others.
-const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15};
-// Texels along a side of the ripples.
-const SIDE = 256;
+// Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, 
+// the shore from above, and the surface of stone. page.js has the others.
+const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16};
+// Texels along a side of the ripples, and of the stone.
+const SIDE = 256, GRAIN = 1024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
 const BLADES = [[14, 7, 5], [9, 3, 1]];
 
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
-const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0],
+const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0],
   pierShade: [3, 1], rockShade: [4, 2], groundTop: [2, 3], rockTop: [4, 3]};
 export const outsidePrograms = (gl) => Object.values(PROGRAMS).map(([part, pass]) =>
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))));
@@ -41,8 +41,10 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     return t;
   };
   const buffer = (target, data) => {
-    gl.bindBuffer(target, gl.createBuffer());
+    const b = gl.createBuffer();
+    gl.bindBuffer(target, b);
     gl.bufferData(target, data, gl.STATIC_DRAW);
+    return b;
   };
   // Attribute i of what is bound: `size` floats from the float `from`, each `stride` floats after the last.
   const point = (i, size, stride, from, each = 0) => {
@@ -74,12 +76,8 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     }
     return [from, corners.length - from];
   });
-  const [shapes, stones, tufts, triangles] = [shore.shapes, shore.stones, shore.tufts].map((data) => {
-    buffer(gl.ARRAY_BUFFER, data);
-    return gl.getParameter(gl.ARRAY_BUFFER_BINDING);
-  }).concat(gl.createBuffer());
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(corners), gl.STATIC_DRAW);
+  const [shapes, stones, tufts] = [shore.shapes, shore.stones, shore.tufts].map((data) => buffer(gl.ARRAY_BUFFER, data));
+  const triangles = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(corners));
   const LISTS = STONE_DETAILS * STONE_SHAPES;
   let before = 0;
   const heaps = Array.from({length: LISTS}, (_, i) => {
@@ -122,7 +120,9 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
   };
 
   // The sun, the pier and the rocks stand still, so what shades them is found once.
+  // The picture t is unbound meanwhile, as a shader that could read it may not draw to it.
   const once = (w, h, attachment, t, ...draws) => {
+    gl.bindTexture(D, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
     gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, D, t, 0);
     if (attachment == gl.DEPTH_ATTACHMENT) gl.drawBuffers([gl.NONE]);
@@ -135,6 +135,7 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     gl.viewport(0, 0, w, h);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const [{program}, draw] of draws) gl.useProgram(program), draw();
+    gl.bindTexture(D, t);
   };
   const drawPier = () => gl.drawArrays(gl.TRIANGLES, first, count), drawRocks = () => drawLists(heaps);
   gl.enable(gl.DEPTH_TEST);
@@ -146,19 +147,35 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     once(w, h, gl.DEPTH_ATTACHMENT, t, draw);
   }
   once(2048, 768, gl.COLOR_ATTACHMENT0, texture(UNITS.H, D, gl.LINEAR_MIPMAP_LINEAR, 9, gl.R16F, 2048, 768), [at.groundTop, drawGrid], [at.rockTop, drawRocks]);
-  gl.activeTexture(gl.TEXTURE0 + UNITS.H);
   gl.generateMipmap(D);
   gl.enable(gl.CULL_FACE);
 
-  // Ripples in two sizes, a layer each.
-  const waves = texture(UNITS.R, A, gl.LINEAR_MIPMAP_LINEAR, Math.log2(SIDE) + 1, gl.RGBA16F, SIDE, SIDE, 2);
-  if (sharp) gl.texParameterf(A, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-  const layers = [0, 1].map((layer) => {
-    const f = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, waves, 0, layer);
-    return f;
-  });
+  // A texture of layers, and a framebuffer to draw each.
+  const layered = (unit, format, side, n) => {
+    const t = texture(unit, A, gl.LINEAR_MIPMAP_LINEAR, Math.log2(side) + 1, format, side, side, n);
+    if (sharp) gl.texParameterf(A, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    return Array.from({length: n}, (_, layer) => {
+      const f = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, t, 0, layer);
+      return f;
+    });
+  };
+  const drawLayers = (unit, {program, K}, side, layers) => {
+    gl.disable(gl.DEPTH_TEST);
+    gl.useProgram(program);
+    gl.viewport(0, 0, side, side);
+    layers.forEach((f, layer) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.uniform1f(K, layer);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    });
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.generateMipmap(A);
+  };
+  // The surface of stone, that of gravel and lichen, once. Ripples in two sizes, with every frame.
+  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 3));
+  const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2);
 
   // Whether some of the pane may be in the picture: not if all of it is past one of its edges.
   const shows = (view) => {
@@ -174,17 +191,9 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     // Returns whether there is anything to draw.
     begin(view, eye) {
       if (!shows(view)) return false;
-      gl.disable(gl.DEPTH_TEST);
       gl.useProgram(at.ripples.program);
       gl.uniform4fv(at.ripples.E, eye);
-      gl.viewport(0, 0, SIDE, SIDE);
-      layers.forEach((f, layer) => {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-        gl.uniform1f(at.ripples.K, layer);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      });
-      gl.activeTexture(gl.TEXTURE0 + UNITS.R);
-      gl.generateMipmap(A);
+      drawLayers(UNITS.R, at.ripples, SIDE, waves);
       return true;
     },
     // Into the room's picture, the nearest first.

@@ -9,7 +9,8 @@ precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2D W;             // boards, as in interior.frag
 uniform sampler2DArray R;        // ripples: slope to the right and to the house, height, and slope squared
-uniform float K;                 // the layer of ripples to draw
+uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel and lichen (surface() below)
+uniform float K;                 // the layer of ripples or of the surface to draw
 #include outside.glsl
 in vec3 P, N;
 in vec2 U;
@@ -176,12 +177,101 @@ float solid(vec3 p, int octaves) {
   }
   return c;
 }
-// How n leans where the noise around p is uneven: `big` for its lumps and `small` for its grain.
-vec3 uneven(vec3 n, vec3 p, float grain, float fine, float big, float small) {
-  vec3 g = p * 5., f = p * 27., t = (vec3(solid(g + vec3(.14, 0, 0), 4), solid(g + vec3(0, .14, 0), 4), solid(g + vec3(0, 0, .14), 4)) - grain) * big;
-  if (small > .02) t += (vec3(solid(f + vec3(.3, 0, 0), 2), solid(f + vec3(0, .3, 0), 2), solid(f + vec3(0, 0, .3), 2)) - fine) * small;
-  return normalize(n - t + n * dot(t, n));
+// Metres that a surface covers before it repeats.
+const float STONE = 1.9, GRAVEL = 1.3, LICHEN = .9;
+// Noise that repeats after `wide` cells, and the sum of `octaves` of it, each twice as fine.
+float tiled(vec2 p, float wide) {
+  vec2 i = floor(p), f = p - i;
+  f *= f * (3. - 2. * f);
+  vec4 c = mod(vec4(i, i + 1.), wide) + wide * 1.37;
+  return mix(mix(hash(c.xy), hash(c.zy), f.x), mix(hash(c.xw), hash(c.zw), f.x), f.y);
 }
+float rough(vec2 u, float wide, int octaves, float keep) {
+  float c = 0., a = 1., sum = 0.;
+  for (int i = 0; i < octaves; i++) c += a * tiled(u * wide, wide), sum += a, a *= keep, wide *= 2.;
+  return c / sum;
+}
+// Cells around u that repeat: how far the nearest one's middle is, how much further the next, and two numbers of its own.
+vec4 cells(vec2 u, float wide) {
+  vec2 p = u * wide, at = floor(p);
+  vec4 best = vec4(9, 9, 0, 0);
+  for (int i = 0; i < 9; i++) {
+    vec2 c = at + vec2(i % 3, i / 3) - 1., own = mod(c, wide) + wide * 2.1, off = vec2(hash(own), hash(own.yx + 5.3));
+    float d = distance(p, c + off);
+    if (d < best.x) best = vec4(d, best.x, off);
+    else best.y = min(best.y, d);
+  }
+  return vec4(best.x, best.y - best.x, best.zw);
+}
+// Where stone broke, it did along small planes: each cell is one, tilted its own way.
+float chips(vec2 u, float wide) {
+  vec4 c = cells(u, wide);
+  float turn = c.z * 6.283;
+  vec2 to = vec2(cos(turn), sin(turn));
+  return .5 + .35 * (c.w - .5) + .22 * c.x * (tiled(u * wide * 2. + to, wide * 2.) - .5) - .18 * smoothstep(.12, 0., c.y);
+}
+// How high a surface is at u, in metres, and what its colour depends on.
+vec2 relief(vec2 u, float layer) {
+  if (layer < .5) {
+    // Bent first, so that neither chips nor cracks are straight.
+    vec2 q = u + .035 * (vec2(rough(u, 5., 4, .5), rough(u + .37, 5., 4, .5)) - .5);
+    float lumps = rough(q, 4., 8, .56), ridge = 1. - abs(2. * rough(q + .61, 6., 6, .5) - 1.);
+    vec4 split = cells(q + .012 * (rough(u, 24., 3, .5) - .5), 3.), fine = cells(q, 11.);
+    float crack = smoothstep(.035, 0., split.y) * smoothstep(.42, .6, tiled(u * 5. + .5, 5.)) + .5 * smoothstep(.05, 0., fine.y) * smoothstep(.55, .7, tiled(u * 9., 9.));
+    vec4 hole = cells(u, 46.);
+    float pit = smoothstep(.3 * hole.w, .05, hole.x) * step(.45, hole.z) * smoothstep(.4, .65, rough(u + .2, 6., 3, .5));
+    float high = .05 * lumps + .016 * ridge + .014 * chips(q, 9.) + .007 * chips(q + .3, 23.) - .012 * crack - .005 * pit;
+    return vec2(high, clamp(crack + .8 * pit, 0., 1.));
+  }
+  if (layer < 1.5) {
+    // Pebbles, with smaller ones where there is room.
+    float high = 0., tone = .3 * rough(u, 32., 4, .6);
+    for (int i = 0; i < 3; i++) {
+      float wide = i > 1 ? 48. : i > 0 ? 25. : 12.;
+      vec4 c = cells(u + .006 * (rough(u, 20., 3, .5) - .5) + .13 * float(i), wide);
+      float round_ = sqrt(smoothstep(0., .42, c.y)) * (.35 + .5 * c.z) * step(.22 * float(2 - i), c.w) / wide * .75;
+      if (round_ > high) high = round_, tone = .25 + .75 * c.w;
+    }
+    return vec2(high + .003 * rough(u, 40., 4, .6), tone);
+  }
+  // Lichen grows outwards from where it began, with a torn edge: 1 in its middle, below 0 beyond it.
+  float torn = rough(u, 18., 6, .75) - .5, all = -1.;
+  for (int i = 0; i < 2; i++) {
+    float wide = i > 0 ? 13. : 5.;
+    vec4 c = cells(u + .02 * torn + .41 * float(i), wide);
+    all = max(all, 1. - (c.x + .9 * torn) / (.1 + .32 * c.z * c.z));
+  }
+  return vec2(all, rough(u + .3, 48., 4, .7));
+}
+// One texel of a surface: how it falls to the right and up, how high it is, and its colour's number.
+vec4 texel(vec2 u, float layer) {
+  vec2 here = relief(u, layer);
+  if (layer > 1.5) return vec4(.5 + .5 * clamp(here.x, -1., 1.), here.y, cells(u, 19.).z, 1);
+  const float e = 1. / 1024.;
+  float wide = layer < .5 ? STONE : GRAVEL;
+  vec2 fall = vec2(relief(u + vec2(e, 0), layer).x, relief(u + vec2(0, e), layer).x) - here.x;
+  // The mineral grains of stone: dark mica, pale feldspar.
+  float tone = here.y;
+  if (layer < .5) {
+    vec4 c = cells(u, 170.);
+    tone = .5 + .22 * (rough(u + .7, 7., 7, .72) - .5) * 2. + .2 * (c.w - .5) * step(.5, c.z) - .28 * step(.9, c.z) - .42 * here.y;
+  }
+  return vec4(.5 + .5 * clamp(fall / (e * wide) / 1.6, -1., 1.), clamp(layer < .5 ? (here.x - .01) / .065 : here.x / .05, 0., 1.), clamp(tone, 0., 1.));
+}
+// The same surface from three sides at p, by which way n looks: how the ground there leans, how high it is, and the number of its colour.
+void wrap(vec3 p, vec3 n, float layer, float wide, out vec3 lean, out vec2 what) {
+  vec3 w = pow(abs(n), vec3(6));
+  w /= w.x + w.y + w.z;
+  vec4 x = texture(C, vec3(p.zy / wide, layer)), y = texture(C, vec3(p.xz / wide + .37, layer)), z = texture(C, vec3(p.xy / wide + .71, layer));
+  // Whichever stands higher wins where two of them meet, as a smear would show.
+  w *= .15 + vec3(x.z, y.z, z.z);
+  w = max(w - .55 * max(w.x, max(w.y, w.z)), 0.);
+  w /= w.x + w.y + w.z;
+  vec2 a = x.xy * 2. - 1., b = y.xy * 2. - 1., c = z.xy * 2. - 1.;
+  lean = 1.6 * (w.x * vec3(0, a.y, a.x) + w.y * vec3(b.x, 0, b.y) + w.z * vec3(c, 0));
+  what = w.x * x.zw + w.y * y.zw + w.z * z.zw;
+}
+vec3 leant(vec3 n, vec3 lean, float by) { return normalize(n - by * (lean - n * dot(lean, n))); }
 // Sun and sky on something dull.
 vec3 dull(vec3 base, vec3 n, float lit, float sees) {
   // What is hidden from the sky still gets some light from the stone around it, in its own colour.
@@ -198,33 +288,46 @@ vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float li
 }
 vec3 stone(vec3 v, float far) {
   // Every rock is of its own piece.
-  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N);
-  float grain = solid(p * 5., 4), fine = solid(p * 27., 2), over = P.y - (SEA_LEVEL), sees = open(P, n), lit = sunny(P + n * .015, 1.8);
+  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N), lean, patch_;
+  vec2 what, spot;
+  wrap(p, n, 0., STONE, lean, what);
+  wrap(p + 3., n, 2., LICHEN, patch_, spot);
+  float over = P.y - (SEA_LEVEL), sees = open(P, n), lit = sunny(P + n * .015, 1.8), broad = solid(p * 1.3, 2);
+  // Hollows are darker than what stands out, and stained.
+  float hollow = smoothstep(.15, .6, what.x);
   vec3 kind = L.x < .6 ? mix(vec3(.25, .245, .24), vec3(.33, .315, .29), L.y) : L.x < .85 ? vec3(.19, .19, .195) : vec3(.35, .29, .23);
-  vec3 base = kind * (.55 + .62 * grain + .28 * fine) * (.45 + .55 * L.z);
-  // Lichen on what looks up, too high for the spray: pale rings, and a yellow one.
-  float up = smoothstep(.1, .6, n.y) * smoothstep(3.4, 4.6, over + grain), spots = solid(p * 2.6 + 9., 4), rings = solid(p * 9. + 4., 3);
-  base = mix(base, vec3(.42, .43, .37), .6 * up * smoothstep(.5, .56, spots) * smoothstep(.36, .5, rings));
-  base = mix(base, vec3(.42, .29, .05), .65 * up * smoothstep(.55, .6, solid(p * 3.7 + 21., 4)) * smoothstep(.4, .5, rings));
-  float wet = smoothstep(3.5, 2.1, over + 1.3 * grain);
-  base = mix(base, mix(base * .32, vec3(.03, .043, .013), smoothstep(.47, .6, solid(p * 2.1, 3)) * smoothstep(2.6, 1., over)), wet);
-  n = uneven(n, p, grain, fine, 1.5 * smoothstep(70., 25., far), .7 * smoothstep(22., 7., far));
+  vec3 base = kind * (.4 + 1.15 * what.y) * (.62 + .38 * hollow) * (.75 + .5 * broad) * (.45 + .55 * L.z);
+  base = mix(base, base * vec3(1.15, .97, .78), .8 * smoothstep(.4, .56, solid(p * 2.3 + 11., 2)));
+  // Lichen on what looks up, too high for the spray: pale crusts, and a yellow one.
+  float up = smoothstep(0., .55, n.y) * smoothstep(3.5, 4.5, over + broad), grown = solid(p * 1.7 + 9., 2);
+  float edge = max(fwidth(spot.x), .06), pale = smoothstep(-edge, edge, spot.x - .56 - .42 * smoothstep(.56, .36, grown)) * up * (.45 + .55 * spot.y);
+  base = mix(base, mix(vec3(.22, .225, .185), vec3(.42, .42, .35), spot.y) * (.45 + .55 * hollow) * (.7 + .6 * what.y), .7 * pale);
+  wrap(p + 7.7, n, 2., LICHEN * .8, patch_, spot);
+  float yellow = smoothstep(-edge, edge, spot.x - .52 - .45 * smoothstep(.55, .42, solid(p * 1.9 + 21., 2))) * up * (.4 + .6 * spot.y);
+  base = mix(base, mix(vec3(.24, .14, .025), vec3(.45, .31, .06), spot.y), .8 * yellow);
+  // Wet below a ragged line, with a crust of salt where the spray dries. Weed near the water.
+  float line = over + 1.1 * broad + .5 * what.x, wet = smoothstep(3.25, 2.85, line);
+  base = mix(base, vec3(.5, .5, .48), .28 * smoothstep(.5, .75, what.y + .3 * broad) * smoothstep(2.9, 3.3, line) * smoothstep(4.3, 3.5, line));
+  base = mix(base, mix(base * .34, vec3(.03, .045, .013) * (.4 + 1.2 * what.y), smoothstep(.36, .46, solid(p * 2.1, 2) + .15 * what.x) * smoothstep(2.6, 1.2, over)), wet);
+  n = leant(n, lean, mix(1., .7, wet) * (1. - .2 * max(pale, yellow)));
   lit *= smoothstep(-.02, .12, dot(normalize(N), SUN));
-  return washed(dull(base, n, lit, sees * (.5 + .5 * L.z)), n, v, over, grain, wet, lit, sees);
+  return washed(dull(base, n, lit, sees * (.5 + .5 * L.z) * (.55 + .45 * hollow)), n, v, over, what.x, wet, lit, sees);
 }
 vec3 land(vec3 v, float far) {
-  vec3 n = normalize(N);
+  vec3 n = normalize(N), lean;
+  vec2 what;
+  wrap(P, n, 1., GRAVEL, lean, what);
   float rocky = smoothstep(.3, .7, ground(U).y + .3 * (cloudy(U * 2.3, 3) - .45)), over = P.y - (SEA_LEVEL);
-  float grain = solid(P * 5., 4), fine = solid(P * 27., 2), sees = open(P, n), lit = sunny(P, 2.5);
+  float sees = open(P, n), lit = sunny(P, 2.5), hollow = smoothstep(0., .5, what.x);
   // Gravel between the rocks. Under the grass dead blades and soil, and where no tufts are drawn the grass itself.
-  vec3 gravel = vec3(.21, .195, .175) * (.45 + .7 * grain + .5 * fine);
+  vec3 gravel = mix(vec3(.12, .115, .11), vec3(.36, .33, .29), what.y) * (.35 + .65 * hollow);
   float bald = smoothstep(50., 62., abs(P.x)), blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U * 5.)));
-  vec3 soil = mix(mix(vec3(.075, .062, .03), vec3(.07, .1, .028), blades) * (.5 + 1.1 * fine), mix(vec3(.045, .07, .018), vec3(.17, .165, .06), blades), bald);
-  float wet = rocky * smoothstep(3.5, 2.1, over + 1.3 * grain);
+  vec3 soil = mix(mix(vec3(.075, .062, .03), vec3(.07, .1, .028), blades) * (.55 + .9 * what.y), mix(vec3(.045, .07, .018), vec3(.17, .165, .06), blades), bald);
+  float wet = rocky * smoothstep(3.25, 2.85, over + .6 * what.x + 1.1 * noise(U * 1.3));
   vec3 base = mix(soil, gravel, rocky) * (1. - .6 * wet);
-  n = uneven(n, P, grain, fine, 2. * smoothstep(60., 20., far), .9 * smoothstep(22., 7., far));
+  n = leant(n, lean, mix(.5, 1., rocky));
   // Blades stand between it and the sun.
-  return washed(dull(base, n, lit * mix(.35, 1., max(rocky, bald)), sees * mix(.45, 1., max(rocky, bald))), n, v, over, grain, wet, lit, sees);
+  return washed(dull(base, n, lit * mix(.35, 1., max(rocky, bald)), sees * mix(.45, 1., max(rocky, bald)) * mix(1., .4 + .6 * hollow, rocky)), n, v, over, what.x, wet, lit, sees);
 }
 vec3 grass(vec3 v) {
   float t = L.x, lit = L.w, sees = U.y * mix(.18, 1., t * (2. - t));
@@ -294,6 +397,10 @@ vec3 pier(vec3 v, float far) {
 void main() {
   if (PASS > 0) {
     if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
+    return;
+  }
+  if (PART == 7) {
+    o = texel(U, K);
     return;
   }
   if (PART == 5) {

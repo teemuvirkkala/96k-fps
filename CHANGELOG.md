@@ -7,10 +7,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The window of [the interior page](docs/spec/concept.md#the-interior-page) shows a sharp view in place of a blurred garden: grass, a rocky shore, a timber pier with lamps, a cloudy sky and the open sea.
 - The sea has real waves, 1 to 5 metres from trough to crest. They come in groups, break into foam and wash around the rocks and the piles.
 - The shore is of separate rocks, from pebbles to boulders, that lie in each other's gaps. Blades of grass grow between them and sway in the wind. Rocks shade each other and the grass, and the gaps between them are dark.
+- The stone has grain, pits, cracks and stains, with crusts of lichen above the spray and a dark, wet foot below it.
 - A touch screen draws half of the grass. `#grass=0.2` in the address draws a fifth of it.
 - The sun stands further to the right, so that it glitters on the sea behind the pier. The player starts a metre closer to the window.
 - No phone or graphics card has measured the new view yet. It costs nothing while the window is out of sight.
-- The interior page grows by 15,609 bytes to 45,855. The game and the other pages do not change.
+- The interior page grows by 16,944 bytes to 47,190. The game and the other pages do not change.
 
 ## 0.74.0-alpha
 
