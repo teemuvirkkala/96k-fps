@@ -20,6 +20,8 @@ pub(super) const BLOCKS: usize = ACROSS * ACROSS;
 pub(super) const ROCK: usize = KINDS - 1;
 /// Deeper ground than this under the sea has no slopes, light or plants.
 pub(super) const CLEAR: f32 = 12.;
+/// The sea's floor around the island.
+const ABYSS: f32 = ISLAND_SEA - 60.;
 /// The deepest water one can stand in.
 const WADE: f32 = 0.9;
 /// The mountain's top and the middle of the island.
@@ -31,8 +33,11 @@ const GAP: f32 = 1.5;
 const SPREAD: i32 = 30;
 /// Metres around the eye in which `sow` leaves none out.
 pub(super) const SOWN: f32 = (SPREAD / 2 - 1) as f32 * GAP;
-/// Steps of `grow` per tick. A step is a row of the grid or a block of plants.
-const PACE: usize = 5;
+/// Points that `grow` works on per tick, on average. A phone that needs longer for them
+/// than a tick lasts would fall further behind with every frame.
+const PACE: i32 = 900;
+/// What a block of plants takes, in such points, unless it is of the sea.
+const SOWING: i32 = 100;
 
 pub(super) struct Island {
     /// Per vertex: height, its slope east and north, and the sun it gets past the
@@ -51,8 +56,10 @@ pub(super) struct Island {
     pub(super) models: Models,
     pub(super) nplants: usize,
     pub(super) seed: u32,
-    /// Steps of `grow` done.
+    /// Steps of `grow` done. A step is a row of the grid or a block of plants.
     grown: usize,
+    /// Points it worked on beyond its pace.
+    ahead: i32,
 }
 
 /// Value noise from 0 to 1 with cells of 1 m.
@@ -81,7 +88,7 @@ fn shape(x: f32, y: f32, seed: u32) -> f32 {
     // Land falls from 1 in the middle to 0 at an uneven coast.
     let out = sqr(x * x + (y - CENTRE) * (y - CENTRE));
     if out > 1300. {
-        return ISLAND_SEA - 60.;
+        return ABYSS;
     }
     let land = 1. - out / 1100. - 0.6 * (fractal(x, y, 640., seed, false) - 0.5);
     let near = sqr(x * x + y * y);
@@ -100,8 +107,11 @@ fn shape(x: f32, y: f32, seed: u32) -> f32 {
     let wild = ISLAND_SEA + lerp(hills, ISLAND_PEAK, up) + crests;
     // The ground in front of the door lies at its sill, but a few steps on it is as
     // uneven as anywhere in the forest.
-    let bumps = 7. * (fractal(x, y, 32., seed + 28, false) - 0.4) * sat(near / 16. - 0.6);
-    let mut h = lerp(bumps, wild, smooth(sat(near / 90. - 0.1)));
+    let mut h = wild;
+    if near < 99. {
+        let bumps = 7. * (fractal(x, y, 32., seed + 28, false) - 0.4) * sat(near / 16. - 0.6);
+        h = lerp(bumps, wild, smooth(sat(near / 90. - 0.1)));
+    }
     // The hill over the facility, which is about 90 m long and 35 m wide. It falls
     // faster to the door, whose wall is low.
     let (dx, dy) = (mx(ab(x + 8.) - 18., 0.), mx(ab(y + 48.) - 40.5, 0.) * if y > -48. { 1.35 } else { 1. });
@@ -135,12 +145,12 @@ fn place(i: usize, j: usize) -> [f32; 2] {
 impl Island {
     pub(super) const NEW: Island = Island {
         ground: [[0.; 4]; N * N], cover: [[0; 2]; N * N], plants: [[0.; 4]; PLANTS], blocks: [0; 2 * BLOCKS + 1],
-        models: Models::NEW, nplants: 0, seed: 0, grown: 0,
+        models: Models::NEW, nplants: 0, seed: 0, grown: 0, ahead: 0,
     };
 
     /// Forget the island. `grow` makes the one of `seed`.
     pub(super) fn plan(&mut self, seed: u32) {
-        (self.seed, self.grown) = (seed, 0);
+        (self.seed, self.grown, self.ahead) = (seed, 0, 0);
     }
 
     /// Grow it for a tick and return whether it is complete: first the models of
@@ -149,15 +159,19 @@ impl Island {
     /// restart of the level.
     #[inline(never)]
     pub(super) fn grow(&mut self) -> bool {
-        for _ in 0..PACE {
+        self.ahead -= PACE;
+        while self.ahead < 0 {
             let step = self.grown;
-            match step {
-                0 => self.models.grow(),
+            self.ahead += match step {
+                0 => {
+                    self.models.grow();
+                    PACE
+                }
                 _ if step <= N => self.heights(step - 1),
                 _ if step <= 2 * N => self.light(step - 1 - N),
                 _ if step <= 2 * N + 2 * BLOCKS => self.plant(step - 1 - 2 * N),
                 _ => return true,
-            }
+            };
             self.grown += 1;
         }
         false
@@ -169,19 +183,25 @@ impl Island {
         while !self.grow() {}
     }
 
-    fn heights(&mut self, j: usize) {
+    /// The heights of row `j`. As the other steps, returns how many points it worked on.
+    fn heights(&mut self, j: usize) -> i32 {
+        let mut work = 0;
         for i in 0..N {
             let [x, y] = place(i, j);
-            self.ground[j * N + i] = [shape(x, y, self.seed), 0., 0., 1.];
+            let h = shape(x, y, self.seed);
+            self.ground[j * N + i] = [h, 0., 0., 1.];
             self.cover[j * N + i] = [255; 2];
+            work += (h > ABYSS) as i32;
         }
+        work
     }
 
     /// The slopes and the sun of row `j`.
-    fn light(&mut self, j: usize) {
+    fn light(&mut self, j: usize) -> i32 {
         let s = self;
+        let mut work = 0;
         if j == 0 || j == N - 1 {
-            return;
+            return work;
         }
         for i in 1..N - 1 {
             let k = j * N + i;
@@ -190,6 +210,7 @@ impl Island {
             if own < ISLAND_SEA - CLEAR {
                 continue;
             }
+            work += 1;
             let slope = [h(k + 1) - h(k - 1), h(k + N) - h(k - N)].map(|d| d / (2. * ISLAND_STEP));
             // Look towards the sun: how far the ground rises over the line to it.
             let [x, y] = place(i, j);
@@ -198,13 +219,18 @@ impl Island {
                 let over = own + 0.5 + SUN_Y * t - s.sample(x + SUN_X * t, y - SUN_Z * t).0;
                 light = mn(light, 0.5 + 10. * over / t);
                 t *= 1.2;
+                // Nothing makes it lighter again.
+                if light <= 0. {
+                    break;
+                }
             }
             s.ground[k][1..].copy_from_slice(&[slope[0], slope[1], sat(light)]);
         }
+        work
     }
 
     /// The tall plants of block `b`, or the low ones of the block BLOCKS before it.
-    fn plant(&mut self, b: usize) {
+    fn plant(&mut self, b: usize) -> i32 {
         let seed = self.seed;
         let s = self;
         let low = b >= BLOCKS;
@@ -216,7 +242,8 @@ impl Island {
         s.blocks[b] = s.nplants as u16;
         // A block of the sea.
         let mid = s.ground[(front + ISLAND_BLOCK / 2) * N + left + ISLAND_BLOCK / 2][0];
-        if mid > ISLAND_SEA - 2. * CLEAR {
+        let land = mid > ISLAND_SEA - 2. * CLEAR;
+        if land {
             // A thicket of young trees and palms hides the door on every island. Their
             // crowns are as low as its wall, and the gaps wide enough to walk through.
             for n in 0..14 {
@@ -276,6 +303,7 @@ impl Island {
             }
         }
         s.blocks[b + 1] = s.nplants as u16;
+        if land { SOWING } else { 1 }
     }
 
     fn put(&mut self, x: f32, y: f32, kind: usize, size: f32) {

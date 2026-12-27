@@ -221,12 +221,14 @@ export function createIsland(gl, M, ptr, F) {
   };
   // The meshes, and the target of the pictures.
   const prepare = () => {
-    // A patch of ground. The exit opens in one cell of two patches: the first cell of
-    // the list for one of them and the last for the other, so both can leave it out.
-    const across = PATCH_CELLS + 3, first = [], patch = [], last = [];
+    // A patch of ground. The exit opens in one cell of two patches. That cell starts the
+    // list for one of them and ends it for the other, so both can leave it out, and with
+    // it their skirts between the two. The cell behind it is over the airlock's ceiling,
+    // but its skirt is not.
+    const across = PATCH_CELLS + 3, first = [], patch = [], last = [], gone = (behind, x) => behind ? behind == 1 && !x : x < 2;
     for (let y = 0; y < across - 1; y++) for (let x = 0; x < across - 1; x++) {
-      const k = y * across + x, door = y == (ISLAND_ROW - 1) % PATCH_CELLS + 1;
-      (door && x == 1 ? first : door && x == PATCH_CELLS ? last : patch).push(k, k + 1, k + across + 1, k, k + across + 1, k + across);
+      const k = y * across + x, behind = (ISLAND_ROW - 1) % PATCH_CELLS + 1 - y;
+      (gone(behind, x) ? first : gone(behind, PATCH_CELLS + 1 - x) ? last : patch).push(k, k + 1, k + across + 1, k, k + across + 1, k + across);
     }
     const [plantCount, corners, indices] = V.subarray(VIEW_COUNTS);
     stream = buffer(AB);

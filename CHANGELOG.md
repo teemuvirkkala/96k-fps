@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.2-alpha
+
+- No strip of ground hangs in the open door to the island any more. It was the skirt that hides gaps between two patches of the hill, which reached down into the airlock.
+- The frame rate should no longer drop as the airlock shuts behind the player. The island grew by five rows per tick, and on a slow phone a tick of the heaviest rows could take longer than it lasts, so each frame had more to catch up on than the last. Now every tick takes an even share, and the needless part of the work is gone. It takes as long as before. No phone has measured it.
+- Points of the island move by less than 0.1 mm.
+- The game grows by 81 bytes to 97,367. The other pages do not change.
+
 ## 0.69.1-alpha
 
 - The recipe server checks changes to any recipes before a file changes ([ADR-0115](docs/adr/0115-one-patch-for-checks-and-previews.md), #365). `check_recipes` takes materials, meshes, enemies, weapons, maps, plants and sounds in one call and runs the build's compilers on them and on what uses them. It returns every mistake with a code, the path of the field and the change behind it, or the compiled sizes and what is used of the limits.

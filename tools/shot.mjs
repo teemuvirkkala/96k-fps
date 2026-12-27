@@ -285,6 +285,9 @@ if (process.argv.includes('--island')) {
     await shot('island-*-open');
     await stand([0, exit + 2.5, 0], 0, -.05);
     await shot('island-*-sill');
+    // Back in from beside it: nothing of the hill hangs into the airlock.
+    await stand([1, exit + 2.5, 0], Math.PI + .2, .1);
+    await shot('island-*-doorway');
     await stand([0, exit + 20.5], Math.PI, .7);
     await shot('island-*-huasai');
     await stand([0, exit + 20.5], Math.PI, .05);

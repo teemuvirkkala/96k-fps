@@ -27,6 +27,30 @@ fn a_seed_gives_one_island() {
     assert!(bits(&s.island) == first);
 }
 
+#[test]
+fn no_tick_takes_much_more_of_the_growing_than_another() {
+    let mut s = State::fresh();
+    s.island.plan(7);
+    let (mut ticks, mut last) = (0, 0);
+    loop {
+        // What the steps say of their work must be right too, at least of the heights.
+        let from = s.island.grown;
+        let done = s.island.grow();
+        let (land, work) = (|j: usize| s.island.ground[j * N..][..N].iter().filter(|g| g[0] > ABYSS).count() as i32, s.island.ahead - last + PACE);
+        if from > 0 && s.island.grown <= N + 1 {
+            assert_eq!((from..s.island.grown).map(|step| land(step - 1)).sum::<i32>(), work);
+        }
+        if done {
+            break;
+        }
+        assert!(work <= PACE + N as i32, "{work} points in tick {ticks}");
+        last = s.island.ahead;
+        ticks += 1;
+    }
+    // Not a burst and then nothing to do, either.
+    assert!(ticks > 400, "{ticks}");
+}
+
 // The cells one can reach on foot from the exit, on a grid of 5 m. Every step
 // goes through the rule the player walks by, both ways.
 fn reached(i: &Island) -> Vec<[f32; 3]> {

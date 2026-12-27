@@ -29,7 +29,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = '2bc1397cf89aa4adb07daf2bf33523166615b4ca11568e85bc346bed7a24cd9a';
+const GOLDEN = 'e35df73d0bcaa270a921cec5cd1c15d07fe06ae728b4a983cb7170f1703762a3';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -190,9 +190,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '5bda39e043e2378b8e63f016cc287ffc48a9169095e3e4ecf31ba097cb9a4afe',
+  256: '7f823d42c1d72cd3b631d7b6bc84a38fe8363eb961d1891d946be9fe9d26935d',
   512: GOLDEN,
-  1024: 'fc1e99f205aa242418d6d671dcce3a4afc10a4f390745ce4cbce9ce3107fe7c5',
+  1024: 'ffa310819a327a91db35072a1ec4a2da243108d96bf77a0a3761557b6797e5e3',
 };
 
 // The first plant of each block of the island, as src/applications/game/island.rs lists them: block by
