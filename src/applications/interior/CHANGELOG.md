@@ -4,6 +4,16 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.6.0-alpha
+
+- The window shows a [realistic sky](README.md#the-sky). Its blue, the pale horizon and the glow around the sun come from how air, haze and ozone scatter light.
+- The clouds have volume: heaps with flat, shaded undersides and bright rims against the sun, under thin threads of ice. They drift and slowly change.
+- The sea mirrors the clouds, and their shadows drift over it. Its glitter no longer turns to an even glare towards the horizon.
+- The light in the room comes from the same sky. The view outside is brighter, and white in it looks white.
+- The page draws the first clouds while it loads, which can make it start later on a slow graphics card.
+- No phone or graphics card has measured the sky yet. On a cloud machine without one, a frame at the window takes about a sixth longer.
+- The page grows by 4,580 bytes to 69,204.
+
 ## 0.5.0-alpha
 
 - A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.

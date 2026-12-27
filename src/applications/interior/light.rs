@@ -3,9 +3,10 @@
 //! more in each and the noise falls. A point's result depends only on the pass and on what the
 //! pass before found, so any number of workers gives the same picture. When a curtain moves, the
 //! passes go on with the drape as it is then, and what the old ones found counts less and less.
+use super::air::{self, Air};
 use super::charts::*;
 use super::drape::{Drape, Spot};
-use super::layout::{LIGHT_FOUND, MAT_CURTAIN};
+use super::layout::{AIR_ROWS, AIR_SIDE, LIGHT_FOUND, MAT_CURTAIN};
 use super::math::*;
 use super::scene::*;
 use super::star::stain;
@@ -31,6 +32,8 @@ pub(super) struct Light {
     pub(super) sun: [u8; POINTS * FINE * FINE],
     /// How the curtains hang.
     pub(super) drape: Drape,
+    /// The clear sky.
+    pub(super) air: Air,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -235,7 +238,7 @@ fn cloth(c: usize) -> Option<(usize, bool)> {
 }
 
 impl Light {
-    pub(super) const NEW: Light = Light { light: [[0.; 3]; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW };
+    pub(super) const NEW: Light = Light { light: [[0.; 3]; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW, air: [[[0.; 4]; AIR_SIDE]; AIR_ROWS] };
 
     /// The light that a surface sends towards whoever looks at it, over PI.
     fn sent(&self, atlas: &Atlas, c: usize, p: Vec3) -> Vec3 {
@@ -268,7 +271,7 @@ impl Light {
     /// The light along a ray that met `hit`.
     fn seen(&self, atlas: &Atlas, o: Vec3, d: Vec3, (t, hit): (f32, Hit)) -> Vec3 {
         match hit {
-            Hit::Outside => sky(d),
+            Hit::Outside => sky(air::clear(&self.air, d), d),
             Hit::Chart(c) => self.sent(atlas, c, along(o, d, t)).map(|x| x / PI),
             Hit::Bulb => [0.; 3], // `gather` asks for the lamp by itself
         }

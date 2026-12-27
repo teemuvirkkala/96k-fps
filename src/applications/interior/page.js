@@ -14,8 +14,8 @@ import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF, EF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, and outside.js 11 to 16.
-const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19};
+// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, outside.js 11 to 16, and clouds.js 20 to 24.
+const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20};
 // The unit of the light that a pass found, and how much of the way to it the light on show goes in
 // a second.
 const NEXT = 18, HASTE = 5;
@@ -120,7 +120,8 @@ WebAssembly.compile(W).then(async (module) => {
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
   const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS),
-    pane: vertices.slice(inside * VERTEX_STRIDE, (inside + PANE) * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
+    pane: vertices.slice(inside * VERTEX_STRIDE, (inside + PANE) * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush,
+    air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
@@ -241,13 +242,15 @@ WebAssembly.compile(W).then(async (module) => {
 
   const view = F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN), moment = F.subarray(FRAME_EYE_START), eye = moment.subarray(0, 3);
   const mirrored = new Float32Array(16), above = new Float32Array(3), still = matchMedia('(prefers-reduced-motion: reduce)');
-  let size = '', last = 0;
+  let size = '', last = 0, clear = false;
   const loop = (now) => {
     requestAnimationFrame(loop);
     const passed = Math.min((now - last) / 1000, .25);
     last = now;
     // Behind the menu the picture stands still, but shows what an option does.
-    if (walk.paused && !menu.changed || !ready) return;
+    // The clouds are drawn before anything is on show, while the workers find the first light.
+    clear ||= outside.prepare();
+    if (walk.paused && !menu.changed || !ready || !clear) return;
     menu.changed = false;
     const [w, h] = fitCanvas(c, menu.full ? Infinity : 2), hw = w + 1 >> 1, hh = h + 1 >> 1, mirror = menu.mirror;
     stats.begin(now);
@@ -290,7 +293,7 @@ WebAssembly.compile(W).then(async (module) => {
     gl.frontFace(gl.CCW);
     bindMirrors(mirror);
     if (mirror) for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
-    const open = outside.begin(view, moment);
+    const open = outside.begin(view, moment, passed);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(room);
     gl.bindFramebuffer(gl.FRAMEBUFFER, post.scene);
