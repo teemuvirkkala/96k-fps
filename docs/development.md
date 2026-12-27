@@ -398,6 +398,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 | `npm run bench:cm-pack` | The page's packer with deflate and other numbers of models, and tunes it ([how](../tools/cm/README.md)) |
 | `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
 | `npm run bench:geometry` | The game with shapes that weapons and enemies share ([results](../bench/geometry/README.md)) |
+| `npm run bench:shared-rows` | The game with rows that materials share, stored once ([results](../bench/shared-rows/README.md)) |
 
 ## Try it on an Android phone
 
