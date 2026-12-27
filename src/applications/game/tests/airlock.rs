@@ -58,7 +58,8 @@ fn the_level_goes_and_the_island_comes_behind_shut_doors() {
         assert!(s.core.player.pos[1] > SILL && s.core.player.pos[1] < EXIT[1] && s.core.player.pos[2] == 0., "{:?}", s.core.player.pos);
     }
     println!("grown in {n} ticks");
-    assert!((n as f32) < 6. * clock::TICKS as f32);
+    // The page loads for another 3 to 4 s.
+    assert!((6. ..7.5).contains(&(n as f32 / clock::TICKS as f32)));
     assert_eq!(s.place, PLACE_GROWN);
     // The door waits for the lock and for the page, in either order.
     for order in [[true, false], [false, true]] {
@@ -86,7 +87,7 @@ fn a_restart_brings_the_level_back_and_keeps_the_island() {
     let mut s = game();
     let level: Vec<_> = s.core.mesh.verts[..s.core.mesh.nv].iter().flatten().map(|v| v.to_bits()).collect();
     enter(&mut s);
-    ticks(&mut s, 700, false);
+    ticks(&mut s, 1000, false);
     s.outside.loaded(LOAD_SHOW);
     s.hack.solved = true;
     ticks(&mut s, 1, false);

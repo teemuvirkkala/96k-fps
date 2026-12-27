@@ -25,8 +25,11 @@ const PATCH_INDICES: usize = (PATCH_CELLS + 2) * (PATCH_CELLS + 2) * 6;
 /// Those of one side: the cell the exit opens in, and the skirt beside it and beside the
 /// cell behind it, which hang from the hill into the airlock.
 const EXIT_INDICES: usize = 3 * 6;
-/// Slices of each LOAD_* in turn: one program, band, layer or picture per frame.
-const SLICES: [u8; LOAD_SHOW] = [11, 11, GROUND_BANDS as u8, 1, PAINT_LAYERS as u8, 2, 4 * (FLOOR as u8 + 1), 1, 1, 1];
+/// Ticks from one slice to the next, so that a slow one is not followed by another in the next
+/// frame. With `PACE` in island.rs all of it takes about 10 s.
+const REST: u8 = 8;
+/// Slices of each LOAD_* in turn: one program, band, layer or picture.
+const SLICES: [u8; LOAD_SHOW] = [11, GROUND_BANDS as u8, 1, PAINT_LAYERS as u8, 2, 4 * (FLOOR as u8 + 1), 1, 1, 1];
 /// Metres that the sun's shadow map reaches from its middle, and how far the player
 /// goes before the next one is due.
 const SHADE: f32 = 48.;
@@ -56,6 +59,8 @@ pub(super) struct View {
     /// The last LOAD_* that is done, and slices of the one after it.
     done: usize,
     slice: usize,
+    /// Ticks until the next slice is due.
+    rest: u8,
     /// The block the next shadow map has come to, or 0 while none is being made.
     block: usize,
 }
@@ -114,7 +119,7 @@ fn middle(b: usize) -> [f32; 2] {
 impl View {
     pub(super) const NEW: View = View {
         head: [[0.; 4]; VIEW_DRAWS / 4], draws: [[[0.; 4]; VIEW_DRAW / 4]; DRAWS], rows: [[0.; 4]; ROWS], ndraws: 0, nrows: 0, patches: 0,
-        found: [[0.; 4]; ROWS], nfound: 0, done: 0, slice: 0, block: 0,
+        found: [[0.; 4]; ROWS], nfound: 0, done: 0, slice: 0, rest: 0, block: 0,
     };
 
     /// A new game's page has loaded nothing.
@@ -128,12 +133,18 @@ impl View {
         self.done == LOAD_SHOW
     }
 
+    /// One tick.
+    pub(super) fn tick(&mut self) {
+        self.rest = self.rest.saturating_sub(1);
+    }
+
     /// The page has done a slice of `piece`, and with it all of the pieces before.
     pub(super) fn loaded(&mut self, piece: usize) {
         if piece <= self.done || piece > LOAD_SHOW {
             return;
         }
         self.slice += 1;
+        self.rest = REST;
         // The first shadow map takes as many slices as it has blocks. It is in layer 1.
         let ends = self.slice >= SLICES[piece - 1] as usize && (piece != LOAD_SHADOW || self.head[SUN][3] > 0.);
         if ends || piece > self.done + 1 {
@@ -147,9 +158,9 @@ impl View {
         let s = self;
         (s.ndraws, s.nrows) = (0, 0);
         let next = s.done + 1;
-        // Nothing loads before the level is gone, and only the programs before the
-        // island has grown.
-        let piece = if place == PLACE_LEVEL || place == PLACE_SEALED && next > LOAD_CHECK || s.shown() { 0 } else { next };
+        // Nothing loads before the level is gone, and before the island has grown the page
+        // only makes sure of the programs.
+        let piece = if s.rest > 0 || place == PLACE_LEVEL || place == PLACE_SEALED && next > LOAD_CHECK || s.shown() { 0 } else { next };
         s.head[VIEW_COUNTS / 4] = [land.nplants, land.models.nc, land.models.ni, 0].map(|n| n as f32);
         if piece == LOAD_PICTURE {
             s.portrait(land);

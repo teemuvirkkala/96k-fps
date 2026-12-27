@@ -197,17 +197,19 @@ impl Models {
         self.join(n, across, true);
     }
 
-    /// Grow every species.
+    /// Grow species `i`, or the rock after the last one. The first starts anew.
     #[inline(never)]
-    pub fn grow(&mut self) {
-        (self.nc, self.ni) = (0, 0);
-        for (i, s) in SPECIES.iter().enumerate() {
-            let (start, foot) = (self.ni, self.nc);
+    pub fn grow(&mut self, i: usize) {
+        if i == 0 {
+            (self.nc, self.ni) = (0, 0);
+        }
+        let (start, foot) = (self.ni, self.nc);
+        if let Some(s) = SPECIES.get(i) {
             let (pulse, bare) = self.plant(s, i as u32);
             self.list(i, start, foot, s.height, pulse, s.crown, bare);
+            return;
         }
         // A rock 1 m high: a ball with a rough skin.
-        let (start, foot) = (self.ni, self.nc);
         self.bough = [0., 1., STONE];
         for k in 0..9 * 13 {
             let (up, turn) = ((k / 13) as f32 / 8. * PI - PI / 2., (k % 13) as f32 / 12. * 2. * PI);
@@ -221,7 +223,7 @@ impl Models {
             self.corner([p[0] * r * 1.15, p[1] * r * 0.9, 0.3 + p[2] * r * 0.75], turn * 0.3, up * 0.5, 0.75 + 0.25 * p[2], [0.; 3]);
         }
         self.join(9, 13, true);
-        self.list(SPECIES.len(), start, foot, 1., 0., 1., self.ni);
+        self.list(i, start, foot, 1., 0., 1., self.ni);
     }
 
     /// Grow one plant alone, as the one in place `seed` of the recipes, for the previews.

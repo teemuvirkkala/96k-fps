@@ -13,8 +13,8 @@ import {checkPrograms} from '../../core/render.js';
 const PAINT = 512, PICTURE = 256, SHADE = 2048;
 export function createIsland(gl, M, ptr, F) {
   const V = new Float32Array(M, ptr(PTR_ISLAND_VIEW)), D = gl.TEXTURE_2D, AR = gl.TEXTURE_2D_ARRAY, FB = gl.FRAMEBUFFER, RB = gl.RENDERBUFFER, AB = gl.ARRAY_BUFFER, EB = gl.ELEMENT_ARRAY_BUFFER;
-  // The programs that draw rooms and the gun in daylight, then the PARTs.
-  const all = [], starts = outdoorPrograms(gl);
+  // The programs that draw rooms and the gun in daylight, then the PARTs, once started.
+  const all = [];
   let at, open, painted, pictures, depth, tilt, shadows, meshes, plants, stream;
   const set = (what, on) => on ? gl.enable(what) : gl.disable(what);
   const texture = (unit, kind, wrap, small) => {
@@ -140,12 +140,8 @@ export function createIsland(gl, M, ptr, F) {
   // What the page does for each piece that Rust names, a slice per call. Returns
   // whether it still has to wait.
   const load = {
-    [LOAD_START]: (i) => {
-      all.push(starts[i]());
-      gl.flush();
-    },
     // Asking about a program that still compiles would wait for it.
-    [LOAD_CHECK]: (i) => gl.getExtension('KHR_parallel_shader_compile') && !gl.getProgramParameter(all[i], 0x91B1) || checkPrograms(gl, [all[i]]),
+    [LOAD_CHECK]: (i) => !all[i] || gl.getExtension('KHR_parallel_shader_compile') && !gl.getProgramParameter(all[i], 0x91B1) || checkPrograms(gl, [all[i]]),
     // Heights to the bit for the mesh, which feet stand on, and blended for the rest.
     [LOAD_GROUND]: (i) => {
       if (!i) {
@@ -255,6 +251,10 @@ export function createIsland(gl, M, ptr, F) {
 
   return {
     all,
+    start() {
+      all.push(...outdoorPrograms(gl).map((start) => start()));
+      gl.flush();
+    },
     // Do the slice that Rust names, and return its piece, or nothing if there is none
     // or it still has to wait.
     load() {

@@ -41,6 +41,14 @@ fn rows(s: &State, part: usize) -> Vec<[f32; 4]> {
     draws(s).iter().filter(|d| d[0] as usize == part).flat_map(of).collect()
 }
 
+/// The page has done a slice of `piece`, and the next one is due.
+fn load(s: &mut State, piece: usize) {
+    s.outside.loaded(piece);
+    for _ in 0..REST {
+        s.outside.tick();
+    }
+}
+
 fn look(s: &mut State, sight: &Sight) {
     s.outside.look(&s.island, sight, PLACE_OPEN, true);
 }
@@ -67,12 +75,13 @@ fn nothing_shows_from_inside_but_once_to_warm_the_programs() {
         (s.outside.head[0][VIEW_LOAD] as usize, rows(s, NEAR).len() + rows(s, GROUND).len(), s.outside.ndraws)
     };
     assert_eq!(list(&mut s, PLACE_LEVEL, false), (0, 0, 0));
-    assert_eq!(list(&mut s, PLACE_SEALED, false), (LOAD_START, 0, 0));
-    s.outside.loaded(LOAD_CHECK);
+    assert_eq!(list(&mut s, PLACE_SEALED, false), (LOAD_CHECK, 0, 0));
+    s.outside.slice = 10;
+    load(&mut s, LOAD_CHECK);
     // The ground is not complete before the island has grown.
     assert_eq!(list(&mut s, PLACE_SEALED, false), (0, 0, 0));
     assert_eq!(list(&mut s, PLACE_GROWN, false), (LOAD_GROUND, 0, 0));
-    s.outside.loaded(LOAD_SHADOW);
+    load(&mut s, LOAD_SHADOW);
     let (piece, plants, _) = list(&mut s, PLACE_GROWN, false);
     assert!(piece == LOAD_SHOW && plants > 20, "{plants} behind the door");
     let programs: Vec<_> = (GROUND..=AFAR).filter(|&p| draws(&s).iter().any(|d| d[0] as usize == p)).collect();
@@ -108,11 +117,19 @@ fn the_page_loads_one_slice_after_another() {
         }
         done.push(next);
         s.outside.loaded(next[0]);
+        // Until the next one is due there is nothing to load or draw.
+        if !s.outside.shown() {
+            for _ in 0..REST {
+                s.outside.look(&s.island, &from, PLACE_GROWN, false);
+                assert_eq!((s.outside.head[0][VIEW_LOAD], s.outside.ndraws), (0., 0));
+                s.outside.tick();
+            }
+        }
         assert!(done.len() < 200);
     }
     let slices = |piece: usize| done.iter().filter(|d| d[0] == piece).map(|d| d[1]).collect::<Vec<_>>();
     assert!(done.is_sorted());
-    for (piece, n) in [(LOAD_START, 11), (LOAD_CHECK, 11), (LOAD_GROUND, GROUND_BANDS), (LOAD_COVER, 1), (LOAD_PAINT, PAINT_LAYERS), (LOAD_MIPS, 2),
+    for (piece, n) in [(LOAD_CHECK, 11), (LOAD_GROUND, GROUND_BANDS), (LOAD_COVER, 1), (LOAD_PAINT, PAINT_LAYERS), (LOAD_MIPS, 2),
         (LOAD_PICTURE, 4 * (FLOOR + 1)), (LOAD_OUTLINES, 1), (LOAD_SHOW, 1)] {
         assert_eq!(slices(piece), (0..n).collect::<Vec<_>>(), "piece {piece}");
     }
@@ -120,7 +137,7 @@ fn the_page_loads_one_slice_after_another() {
     // What is late, early or no piece at all changes nothing.
     s.outside.reset();
     s.outside.loaded(LOAD_COVER);
-    for piece in [0, LOAD_START, LOAD_COVER, LOAD_SHOW + 1, usize::MAX] {
+    for piece in [0, LOAD_CHECK, LOAD_COVER, LOAD_SHOW + 1, usize::MAX] {
         s.outside.loaded(piece);
         assert_eq!((s.outside.done, s.outside.slice), (LOAD_COVER, 0));
     }

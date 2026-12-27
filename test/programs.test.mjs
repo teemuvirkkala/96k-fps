@@ -44,7 +44,7 @@ test('every program starts before the first one is waited for', (t) => {
   sources.length = 0;
   lit(gl, false, true).forEach((start, i) => assert.equal(start(), from + i + 1));
   assert.deepEqual(['METAL true', 'METAL false', 'gun', 'SKY true', 'REFLECT true'].map((s) => sources.filter((text) => text.includes(s)).length), [1, 1, 1, 0, 3]);
-  // The island's come one at a time: the rooms and the gun again in daylight,
+  // The island's, which src/applications/game/island.js starts after these: the rooms and the gun again in daylight,
   // then its own eight with a vertex and a fragment shader each.
   const before = made;
   sources.length = 0;

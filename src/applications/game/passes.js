@@ -36,6 +36,10 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
   });
 
   return {
+    // Compile the island's programs (game.js).
+    start() {
+      if (ISLAND) island.start();
+    },
     // Load what Rust names next of the island. Returns which LOAD_* that was a part of,
     // once it is done, for game.js to tell Rust.
     load() {

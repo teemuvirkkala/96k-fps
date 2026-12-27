@@ -872,16 +872,18 @@ while the player is shut in between them. `PLACE` in the frame says how far it i
 
 | `PLACE` | When | Rust | Page |
 |---|---|---|---|
-| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight |
-| sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Starts one program of the island per frame |
-| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them, and calls `island_loaded` after each. The last draws it once behind the door |
+| level | Until the inner door has shut behind the player | The whole level | Its programs, without daylight. After the first frame, which a menu covers on a phone, it starts those of the island |
+| sealed | From then on | Keeps the airlock alone, makes an even share of the island per tick (`PACE` in `island.rs`) | Makes sure that the island's programs are ready |
+| grown | The last row is done | Waits for the lock and the page | Uploads the island in parts, as Rust names them every few ticks (`REST` in `island_view.rs`), and calls `island_loaded` after each. The last draws it once behind the door |
 | open | The lock is solved and the page is ready | Opens the outer door | Draws both, with the programs that know daylight |
 
 `src/applications/game/airlock.rs` holds the states and `src/applications/game/hack.rs` the lock. The lock is a small game in the manner
 of Deus Ex: Human Revolution: take nodes from the port to the core before a trace gets back to the
 port. Its nets come from a seed and can always be solved. A simulated player who acts quickly wins
-about three tries in four. Its job is to fill the time the island takes. Neither waits for the other
-but at the door.
+about three tries in four. Its job is to fill the time the island takes, about 10 s from the inner door
+on. It could take half of that, but spread out it leaves more of each frame to the drawing. Reading
+the pictures of the trees back from the GPU still waits for it. Neither waits for the other but at the
+door.
 
 The same way can join any two places, so that the game feels like one world. For a second level
 indoors, `rebuild` and the light bake must first run in steps, as the island's `grow` does.
