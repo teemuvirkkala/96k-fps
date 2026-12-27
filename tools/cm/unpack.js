@@ -1,4 +1,4 @@
-// The context-mixing model and the unpacker that a page would ship.
+// The context-mixing model and the unpacker that the page ships.
 // The packer runs the same model, so the two cannot drift apart.
 //
 // Every engine must predict the same bits. Use only + - * / and typed array

@@ -1,4 +1,5 @@
-// Context-mixing packer experiment (ADR-0062). Never changes dist/index.html.
+// Tunes the page's packer (tools/cm/README.md) and compares it with deflate and other
+// numbers of models. Never changes dist/index.html.
 //   node tools/cm-pack.mjs             pack the built page into dist/cm/
 //   node tools/cm-pack.mjs --tune 40   search for better settings first, in seconds
 import {execFile} from 'node:child_process';
@@ -7,7 +8,8 @@ import {cpus} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
 import {benchPage} from './cm/bench-page.mjs';
-import {buildPage, estimate, readPage, readSettings, settingsPath, unpacker} from './cm/pack.mjs';
+import {buildPage, estimate, readPage, readSettings, settingsPath, unpacker, withBoot} from './cm/pack.mjs';
+import {deflatePage} from './deflate-page.mjs';
 
 const self = fileURLToPath(import.meta.url), dist = new URL('../dist/', import.meta.url);
 const html = readFileSync(new URL('index.html', dist));
@@ -68,15 +70,18 @@ if (args[0] === '--tune') {
 }
 
 mkdirSync(new URL('cm/', dist), {recursive: true});
+const deflated = deflatePage(parts.js, parts.wasm);
+deflated.page = withBoot(parts.head, deflated);
+console.log(`deflate${String(deflated.page.length).padStart(38)}`);
 console.log('models  unpacker+HTML      js    wasm    page  change');
 const variants = [];
 for (const [count, settings] of Object.entries(readSettings())) {
-  const {page, js, wasm, overhead} = buildPage(html, settings);
+  const {page, js, wasm, overhead} = buildPage(parts, settings);
   writeFileSync(new URL(`cm/game-${count}.html`, dist), page);
   variants.push({count: +count, settings, js, wasm, size: page.length});
-  console.log(count.padEnd(8) + [overhead, js.length, wasm.length, page.length, page.length - html.length]
+  console.log(count.padEnd(8) + [overhead, js.length, wasm.length, page.length, page.length - deflated.page.length]
     .map((n, i) => String(n).padStart([13, 8, 8, 8, 8][i])).join(''));
 }
-const bench = benchPage({variants, parts, current: html.length, payload: html.subarray(Buffer.byteLength(parts.head)), unpacker: unpacker()});
+const bench = benchPage({variants, parts, current: deflated.page.length, payload: deflated.payload, unpacker: unpacker()});
 writeFileSync(new URL('cm/bench.html', dist), bench);
 console.log(`wrote dist/cm/ (${variants.length} packed games, bench.html); dist/index.html stays at ${html.length} bytes`);

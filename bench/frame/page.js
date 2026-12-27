@@ -204,7 +204,10 @@ $('start').onclick = async () => {
     try { lock = await navigator.wakeLock.request('screen'); } catch {}
     await wait(300);
     const page = await unpackPage(await (await fetch('../index.html', {cache: 'no-store'})).arrayBuffer());
-    const list = schedule(asked.has('island') ? ISLAND_RUNS : asked.has('crawler') ? CRAWLER_RUNS : RUNS), results = [];
+    const runs = asked.has('island') ? ISLAND_RUNS : asked.has('crawler') ? CRAWLER_RUNS : RUNS;
+    // Keep every normal run of the selected place. The phone still times both together.
+    const place = quick && asked.get('place');
+    const list = schedule(place ? runs.filter(run => run.at?.name === place) : runs), results = [];
     let hidden = false;
     const left = () => hidden ||= document.hidden;
     document.addEventListener('visibilitychange', left);

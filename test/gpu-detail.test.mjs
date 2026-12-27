@@ -5,10 +5,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import {fillShader} from '../tools/glsl.mjs';
 import {hook} from '../tools/gpu-detail/hooks.mjs';
 import {readLayout} from '../tools/layout.mjs';
+import {openPage} from './page.mjs';
 
 const root = new URL('..', import.meta.url).pathname, read = (path) => readFileSync(root + path);
 const {PTR_DETAIL} = readLayout(read('src/layout.rs').toString());
@@ -73,8 +73,7 @@ test('the shaders draw every point', () => {
 });
 
 test("the game's page has nothing of the experiment", () => {
-  const html = read('dist/index.html'), length = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-  const page = inflateRawSync(html.subarray(html.length - length)).toString('latin1');
+  const {js, wasm} = openPage(), page = js + wasm.toString('latin1');
   for (const word of ['usampler2D', 'RED_INTEGER', 'R32UI', 'GPU_DETAIL', 'detail_make', 'detail_heights']) assert.ok(!page.includes(word), word);
   assert.deepEqual(Object.keys(JSON.parse(read('target/exports.json'))).filter((name) => name.startsWith('detail')), []);
   assert.deepEqual(Object.keys(JSON.parse(read('target/shaders.json')).small).filter((name) => name.startsWith('detail')), []);
