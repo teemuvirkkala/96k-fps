@@ -2,21 +2,19 @@
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {mapPicture} from '../map-picture.mjs';
-import {budget, section} from '../maps.mjs';
+import {FOLDERS, budget, section} from '../maps.mjs';
 import {untried} from '../recipe-tree.mjs';
 import {load} from './crate.mjs';
 import {idsOf, needsChanges} from './documents.mjs';
 import {compileDraft, compiled} from './drafts.mjs';
 
-// The folder of each list in assets/maps/catalog.json.
-const MAP_FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 const isEnemy = id => /^enemies\/[a-z][a-z0-9_-]{0,31}$/.test(id);
 
 // Refuses a document in `source` that the catalog of the maps does not list. An enemy
 // just counts.
 function refuseStray(source, {disk, tried}) {
   const known = [...idsOf(disk, 'maps'), ...disk.paths('enemies')], catalog = tried.read('maps/catalog');
-  for (const [list, folder] of Object.entries(MAP_FOLDERS)) {
+  for (const [list, folder] of Object.entries(FOLDERS)) {
     const names = catalog[list];
     if (Array.isArray(names)) known.push(...names.filter(name => /^[\w-]+$/.test(name)).map(name => folder + name).filter(id => !known.includes(id)));
   }

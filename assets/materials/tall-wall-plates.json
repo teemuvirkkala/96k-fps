@@ -2,27 +2,139 @@
   "version": 1,
   "id": "tall-wall-plates",
   "rows": [
-    { "use": "plate-base", "args": { "columns": 2 } },
+    {
+      "use": "plate-base",
+      "args": {
+        "columns": 2
+      }
+    },
 
-    { "id": "rib-lines", "op": "stripe", "kx": 16, "ky": 0 },
-    { "id": "all-ribs", "op": "sb", "in": "rib-lines", "scale": 4, "bias": -2 },
-    { "id": "left-plate", "op": "rect", "x": 64, "y": 128, "width": 86, "height": 214, "bevel": 2 },
-    { "id": "ribs", "op": "mul", "a": "all-ribs", "b": "left-plate" },
-    { "id": "rib-height", "op": "sb", "in": "ribs", "scale": 0.875, "bias": 0 },
-    { "id": "ribbed-height", "op": "add", "a": "plate-height", "b": "rib-height" },
+    {
+      "id": "rib-lines",
+      "op": "stripe",
+      "kx": 16,
+      "ky": 0
+    },
+    {
+      "id": "all-ribs",
+      "op": "sb",
+      "in": "rib-lines",
+      "scale": 4,
+      "bias": -2
+    },
+    {
+      "id": "left-plate",
+      "op": "rect",
+      "x": 64,
+      "y": 128,
+      "width": 86,
+      "height": 214,
+      "bevel": 2
+    },
+    {
+      "id": "ribs",
+      "op": "mul",
+      "a": "all-ribs",
+      "b": "left-plate"
+    },
+    {
+      "id": "rib-height",
+      "op": "sb",
+      "in": "ribs",
+      "scale": 0.875,
+      "bias": 0
+    },
+    {
+      "id": "ribbed-height",
+      "op": "add",
+      "a": "plate-height",
+      "b": "rib-height"
+    },
 
-    { "id": "pocket", "op": "rect", "x": 220, "y": 128, "width": 18, "height": 50, "bevel": 1 },
-    { "id": "handle", "op": "rect", "x": 220, "y": 128, "width": 8, "height": 42, "bevel": 1 },
-    { "id": "above-pocket", "op": "sb", "in": "pocket", "scale": -1, "bias": 1 },
-    { "id": "hatch-height", "op": "add", "a": "ribbed-height", "b": "above-pocket" },
-    { "id": "handle-height", "op": "add", "a": "hatch-height", "b": "handle" },
-    { "id": "height", "op": "add", "a": "handle-height", "b": "handle" },
-    { "id": "pocket-shade", "op": "sb", "in": "pocket", "scale": -0.75, "bias": 1 },
-    { "id": "handle-light", "op": "sb", "in": "handle", "scale": 0.875, "bias": 0 },
-    { "id": "rib-light", "op": "sb", "in": "rib-height", "scale": 0.25, "bias": 0 },
-    { "id": "hatch-shade", "op": "add", "a": "pocket-shade", "b": "handle-light" },
-    { "id": "plate-shade", "op": "add", "a": "hatch-shade", "b": "rib-light" },
-    { "op": "shade", "in": "plate-shade" },
-    { "op": "normal", "in": "height", "strength": 10 }
+    {
+      "id": "pocket",
+      "op": "rect",
+      "x": 220,
+      "y": 128,
+      "width": 18,
+      "height": 50,
+      "bevel": 1
+    },
+    {
+      "id": "handle",
+      "op": "rect",
+      "x": 220,
+      "y": 128,
+      "width": 8,
+      "height": 42,
+      "bevel": 1
+    },
+    {
+      "id": "above-pocket",
+      "op": "sb",
+      "in": "pocket",
+      "scale": -1,
+      "bias": 1
+    },
+    {
+      "id": "hatch-height",
+      "op": "add",
+      "a": "ribbed-height",
+      "b": "above-pocket"
+    },
+    {
+      "id": "handle-height",
+      "op": "add",
+      "a": "hatch-height",
+      "b": "handle"
+    },
+    {
+      "id": "height",
+      "op": "add",
+      "a": "handle-height",
+      "b": "handle"
+    },
+    {
+      "id": "pocket-shade",
+      "op": "sb",
+      "in": "pocket",
+      "scale": -0.75,
+      "bias": 1
+    },
+    {
+      "id": "handle-light",
+      "op": "sb",
+      "in": "handle",
+      "scale": 0.875,
+      "bias": 0
+    },
+    {
+      "id": "rib-light",
+      "op": "sb",
+      "in": "rib-height",
+      "scale": 0.25,
+      "bias": 0
+    },
+    {
+      "id": "hatch-shade",
+      "op": "add",
+      "a": "pocket-shade",
+      "b": "handle-light"
+    },
+    {
+      "id": "plate-shade",
+      "op": "add",
+      "a": "hatch-shade",
+      "b": "rib-light"
+    },
+    {
+      "op": "shade",
+      "in": "plate-shade"
+    },
+    {
+      "op": "normal",
+      "in": "height",
+      "strength": 10
+    }
   ]
 }

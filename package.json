@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.70.1-alpha",
+  "version": "0.71.0-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -54,7 +54,7 @@
     "diagnostics": "node tools/diagnostics.mjs",
     "filtering": "node tools/filtering.mjs",
     "shader-compare": "node tools/shader-compare.mjs",
-    "format:recipes": "prettier --write"
+    "format:recipes": "node tools/format-recipes.mjs"
   },
   "devDependencies": {
     "binaryen": "132.0.0",

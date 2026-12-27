@@ -50,7 +50,7 @@ fn edited_assets<T>(edits: &[(&str, &str, &str)], f: impl FnOnce(&Path) -> Resul
     let top = std::env::temp_dir().join(format!("maps-{}-{n}", std::process::id()));
     let dir = top.join("maps");
     let _ = std::fs::remove_dir_all(&top);
-    for sub in ["", "rooms", "assemblies", "fixtures", "themes", "../enemies", "../meshes"] {
+    for sub in ["", "rooms", "assemblies", "fixtures", "fixture-templates", "themes", "../enemies", "../meshes"] {
         std::fs::create_dir_all(dir.join(sub)).unwrap();
         for f in std::fs::read_dir(assets().join(sub)).unwrap() {
             let f = f.unwrap();
@@ -362,10 +362,10 @@ fn a_template_edit_changes_every_map_that_uses_it() {
 
 #[test]
 fn diagnose_versions_ids_and_fields() {
-    rejects(&[("catalog.json", "\"version\":1", "\"version\":2")], "maps/catalog.json: version: unsupported version 2; this build reads version 1");
+    rejects(&[("catalog.json", "\"version\": 1", "\"version\": 2")], "maps/catalog.json: version: unsupported version 2; this build reads version 1");
     rejects(&[("rooms/hall.json", "\"version\":1", "\"version\":0")], "maps/rooms/hall.json: version: unsupported version 0");
-    rejects(&[("catalog.json", "\"default\":\"freight\"", "\"default\":\"vault\"")], "maps/catalog.json: default: `vault` is not listed in maps");
-    rejects(&[("catalog.json", "\"maps\":[\"freight\",", "\"maps\":[\"freight\",\"freight\",")], "maps/catalog.json: maps[1]: duplicate ID `freight`");
+    rejects(&[("catalog.json", "\"default\": \"freight\"", "\"default\": \"vault\"")], "maps/catalog.json: default: `vault` is not listed in maps");
+    rejects(&[("catalog.json", "\"maps\": [\"freight\",", "\"maps\": [\"freight\",\"freight\",")], "maps/catalog.json: maps[1]: duplicate ID `freight`");
     rejects(&[("catalog.json", "\"depot\",", "\"depot\",\"missing\",")], "maps/missing.json: cannot read");
     rejects(&[("rooms/hall.json", "\"id\":\"hall\"", "\"id\":\"halls\"")], "maps/rooms/hall.json: id: `halls` does not match the file name `hall`");
     rejects(&[("freight.json", "\"spawn\"", "\"spawns\":\"x\",\"spawn\"")], "maps/freight.json: spawns: unknown field");
@@ -466,7 +466,7 @@ fn a_map_extends_another_with_objects_and_a_start() {
     assert_eq!(walker.start, [150, 3200, 0]);
     let from = "\"extends\":\"level\"";
     rejects(&[("walker.json", from, "\"extends\":\"leval\"")], "maps/walker.json: extends: the catalog lists no map `leval` before this one");
-    rejects(&[("catalog.json", "\"level\",\"breach\",\"walker\"", "\"walker\",\"level\",\"breach\"")], "maps/walker.json: extends: the catalog lists no map `level` before this one");
+    rejects(&[("catalog.json", "\"level\", \"breach\", \"walker\"", "\"walker\",\"level\",\"breach\"")], "maps/walker.json: extends: the catalog lists no map `level` before this one");
     rejects(&[("walker.json", from, "\"extends\":\"level\",\"rooms\":[]")], "maps/walker.json: rooms: unknown field in a map that extends another");
     rejects(&[("walker.json", "\"id\":\"strider\"", "\"id\":\"bay-door\"")], "maps/walker.json: objects[0].id: duplicate object ID `bay-door`");
     // Moving the level moves both.
@@ -896,7 +896,7 @@ pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
     let mut e = Errors::default();
     c.meshes.push(mesh_source::sculpture("wedge.json", &parse(WEDGE_MESH).unwrap(), "wedge", &mut e).unwrap());
     for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS), ("rack", RACK), ("crate-panel", CRATE_PANEL), ("wedge", WEDGE)] {
-        c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &c.meshes, &mut e).unwrap());
+        c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &[], &c.meshes, &mut e).unwrap());
     }
     let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
     let t = theme("test.json", &v, "test", &c.fixtures, &mut e).and_then(|t| resolve_theme(&t, &[], &[], &c.fixtures, &mut e));
@@ -1335,6 +1335,100 @@ fn a_fixture_box_repeats_hides_faces_and_has_its_own_collision() {
     panel("\"hide\":[\"back\"]", "boxes[0].hide[0]: unknown face `back`: sides, bottom, top");
     panel("\"repeat\":{\"count\":1,\"offset\":[0,0,1]}", "boxes[0].repeat.count: 1 is outside 2..=100");
     panel("\"repeat\":{\"count\":2}", "boxes[0].repeat.offset: missing");
+}
+
+/// The vents as they were written before they shared a template (#393).
+const VENTS: [(&str, &str); 2] = [("vent-3", r#"{"at":[6,0,145],"size":[12,78,7],"material":"pipe","tile":true,"repeat":{"count":3,"offset":[0,0,17]}}"#),
+    ("vent-5", r#"{"at":[6,0,143],"size":[12,78,4],"material":"pipe","tile":true,"repeat":{"count":5,"offset":[0,0,10]}}"#)];
+const VENT_FRAME: &str = r#"{"at":[2,0,135],"size":[4,84,62],"material":"trim","tile":true},
+    {"at":[9,0,132],"size":[18,96,8],"material":"trim","tile":true,"repeat":{"count":2,"offset":[0,0,60]}},
+    {"at":[8,-42,138],"size":[16,8,56],"material":"trim","tile":true,"repeat":{"count":2,"offset":[0,84,0]}}"#;
+
+/// A fixture `it`, made with these templates.
+fn made(templates: &[(&str, &str)], fields: &str) -> Result<Fixture, Vec<String>> {
+    let mut e = Errors::default();
+    let read = |fields: &str, id: &str| parse(&format!(r#"{{"version":1,"id":"{id}",{fields}}}"#)).unwrap();
+    let sources: Vec<_> = templates.iter().filter_map(|(id, fields)| fixture_template(&format!("{id}.json"), &read(fields, id), id, &mut e)).collect();
+    let ids: Vec<_> = templates.iter().map(|t| t.0.to_string()).collect();
+    let all = resolve_fixture_templates(&sources, &ids, &mut e);
+    let found = fixture("it.json", &read(fields, "it"), "it", &all, &[], &mut e);
+    if e.0.is_empty() { Ok(found.unwrap()) } else { Err(e.0.iter().map(|d| d.to_string()).collect()) }
+}
+
+#[test]
+fn a_fixture_template_makes_the_vents_as_they_were_written_out() {
+    for turn in 0..4 {
+        for (id, slats) in VENTS {
+            let (mut c, src) = dressed(&format!(r#"[{{"op":"prefab","id":"{id}","anchor":[-1,0,-1],"at":[60,0,0],"turn":{turn}}}]"#));
+            let src = only(src, "cargo");
+            let old = Fixture { id: id.into(), ..made(&[], &format!(r#""boxes":[{VENT_FRAME},{slats}]"#)).unwrap() };
+            assert_eq!(*c.fixture(id).unwrap(), old);
+            let new = c.compile(&src).unwrap_or_else(|e| panic!("{e:#?}"));
+            *c.fixtures.iter_mut().find(|f| f.id == id).unwrap() = old;
+            assert_eq!(new.placements[0].fixture, id);
+            assert_eq!(new, c.compile(&src).unwrap(), "{id}, turn {turn}");
+        }
+    }
+}
+
+#[test]
+fn fixture_templates_inherit_and_keep_solid_and_light() {
+    let base = ("base", r#""parameters":{"less":"integer","high":"integer"},"boxes":[{"at":[0,0,0],"size":[20,{"span":"$less"},"$high"],"material":"lamp","solid":false}],"solid":true,
+        "light":{"rgb":["$high",0,0],"intensity":60,"radius":700}"#);
+    let pipes = ("pipes", r#""extends":"base","parameters":{"r":"integer","glow":"integer"},"pipes":[{"at":[0,0,9],"radius":"$r","length":40,"material":"pipe"}],"light":{"rgb":"key","intensity":"$glow","radius":300}"#);
+    let same = |templates: &[(&str, &str)], variant: &str, plain: &str| assert_eq!(made(templates, variant).unwrap(), made(&[], plain).unwrap());
+    let lamp = r#""boxes":[{"at":[0,0,0],"size":[20,{"span":-40},12],"material":"lamp","solid":false}]"#;
+    same(&[base], r#""template":"base","args":{"less":-40,"high":12}"#, &format!(r#"{lamp},"solid":true,"light":{{"rgb":[12,0,0],"intensity":60,"radius":700}}"#));
+    // The nearest of each field wins, whole. `glow` belongs to a light that the last one replaces.
+    let own = r#""light":{"rgb":[1,2,3],"intensity":5,"radius":900}"#;
+    let pipe = r#""pipes":[{"at":[0,0,9],"radius":4,"length":40,"material":"pipe"}]"#;
+    let args = r#""args":{"less":-40,"high":12,"r":4,"glow":80}"#;
+    same(&[pipes, base], &format!(r#""template":"pipes",{args}"#), &format!(r#"{lamp},{pipe},"solid":true,"light":{{"rgb":"key","intensity":80,"radius":300}}"#));
+    same(&[base, pipes], &format!(r#""template":"pipes",{args},"solid":false,{own}"#), &format!(r#"{lamp},{pipe},"solid":false,{own}"#));
+    same(&[("plain", &format!(r#""parameters":{{}},{lamp}"#))], r#""template":"plain""#, lamp);
+}
+
+#[test]
+fn diagnose_fixture_templates() {
+    let vent = |from: &str, to: &str, expected: &str| rejects(&[("fixtures/vent-3.json", from, to)], &format!("maps/fixtures/vent-3.json: {expected}"));
+    vent("\"template\": \"vent\"", "\"template\": \"vint\"", "template: unknown fixture template `vint`: vent");
+    vent("\"z\": 145", "\"y\": 145", "args.y: unknown parameter `y`: z, thickness, count, spacing");
+    vent("\"z\": 145", "\"y\": 145", "args.z: missing field");
+    vent("\"z\": 145", "\"z\": 14.5", "args.z: expected an integer");
+    vent("\"z\": 145", "\"z\": \"2*70\"", "args.z: expected an integer, found a string");
+    vent("\"z\": 145", "\"z\": 99999", "args.z: 99999 is outside");
+    vent("\"thickness\": 7", "\"thickness\": 0", "template → maps/fixture-templates/vent.json: boxes[3].size: [12, 78, 0]: positive");
+    for count in [1, 101, -3] {
+        vent("\"count\": 3", &format!("\"count\": {count}"), &format!("args.count: {count} is outside 2..=100"));
+    }
+    vent("\"args\"", "\"boxes\": [], \"args\"", "boxes: unknown field");
+    rejects(&[("fixtures/panel.json", "\"boxes\"", "\"args\":{},\"boxes\"")], "maps/fixtures/panel.json: args: unknown field");
+    rejects(&[("fixtures/panel.json", "[10,80,60]", "[10,80,\"$z\"]")], "maps/fixtures/panel.json: boxes[0].size[2]: expected centimetres");
+    // A mistake of the template names the variant that leads to it.
+    let template = |from: &str, to: &str, expected: &str| rejects(&[("fixture-templates/vent.json", from, to)], expected);
+    let through = |field: &str| format!("maps/fixtures/vent-5.json: template → maps/fixture-templates/vent.json: {field}");
+    template("\"trim\"", "\"tin\"", &through("boxes[0].material: unknown material `tin`"));
+    template("\"trim\"", "\"$z\"", &through("boxes[0].material: expected a string, found an integer"));
+    for wrong in ["y", "z + 1", ""] {
+        template("\"$z\"", &format!("\"${wrong}\""), &format!("maps/fixture-templates/vent.json: boxes[3].at[2]: unknown parameter `${wrong}`: z, thickness, count, spacing"));
+    }
+    template("\"z\": \"integer\"", "\"z\": \"number\"", "maps/fixture-templates/vent.json: parameters.z: unknown type `number`: integer");
+    template("\"z\": \"integer\"", "\"Z\": \"integer\"", "maps/fixture-templates/vent.json: parameters.Z: `Z` is not an ID");
+    template("\"parameters\"", "\"params\"", "maps/fixture-templates/vent.json: parameters: missing field");
+    template("\"boxes\"", "\"extends\": \"gone\", \"boxes\"", "maps/fixture-templates/vent.json: extends: unknown fixture template `gone`");
+    template("\"boxes\"", "\"extends\": \"vent\", \"boxes\"", "maps/fixture-templates/vent.json: extends: inheritance cycle vent → vent");
+    rejects(&[("catalog.json", "\"fixtureTemplates\": [\"vent\"]", "\"fixtureTemplates\": [\"vent\", \"gone\"]")], "maps/fixture-templates/gone.json: cannot read");
+
+    // Each mistake once, in the file that makes it, and nothing about what it breaks.
+    let boxes = |high: &str| format!(r#""parameters":{{}},"boxes":[{{"at":[0,0,0],"size":[20,20,{high}],"material":"trim"}}]"#);
+    let (a, b) = (r#""parameters":{},"extends":"b""#, r#""parameters":{},"extends":"a""#);
+    assert_eq!(made(&[("a", a), ("b", b)], r#""template":"a""#).unwrap_err(), ["a.json: extends: inheritance cycle a → b → a", "b.json: extends: inheritance cycle b → a → b"]);
+    assert_eq!(made(&[("a", a), ("b", &boxes("0"))], r#""template":"a""#).unwrap_err(), ["it.json: template → b.json: boxes[0].size: [20, 20, 0]: positive, with even X and Y extents"]);
+    assert_eq!(made(&[("b", &boxes("9"))], r#""template":"b","light":{"rgb":[1,2,3],"radius":700}"#).unwrap_err(), ["it.json: light.intensity: missing field"]);
+    assert_eq!(made(&[("b", &boxes("9"))], r#""template":"b","args":{"z":1}"#).unwrap_err(), ["it.json: args.z: unknown parameter `z`: there are none"]);
+    // An argument too many hides no other mistake.
+    assert_eq!(made(&[("b", r#""parameters":{},"boxes":null"#)], r#""template":"b","args":{"z":1}"#).unwrap_err()[..2], ["it.json: args.z: unknown parameter `z`: there are none", "it.json: template → b.json: boxes: expected an array, found null"]);
+    assert_eq!(made(&[("b", r#""parameters":{},"solid":true"#)], r#""template":"b""#).unwrap_err(), ["it.json: template → b.json: boxes: missing field"]);
 }
 
 #[test]
@@ -1794,7 +1888,7 @@ fn diagnose_themes_and_fixtures() {
         let found = edited(&[(file, op, &format!("{op}\"theme\":\"cargo\","))]);
         assert!(found.iter().any(|e| e.starts_with(at) && e.ends_with("[2].theme: themes apply to rooms, corridors, stairs and ramps")), "{found:#?}");
     }
-    rejects(&[("catalog.json", "\"themes\":[\"maintenance\",", "\"themes\":[\"maintenance\",\"tunnel\",")], "maps/themes/tunnel.json: cannot read");
+    rejects(&[("catalog.json", "\"themes\": [", "\"themes\": [\"tunnel\",")], "maps/themes/tunnel.json: cannot read");
     rejects(&[("themes/maintenance.json", "\"version\":1", "\"version\":2")], "maps/themes/maintenance.json: version: unsupported version 2");
     check(&[theme("\"id\":\"panel\"", "\"id\":\"crate\"")], "maps/themes/cargo.json: items[3].item.id: unknown fixture `crate`");
     check(&[theme("\"fixture\":\"flood\"", "\"fixture\":\"panel\"")], "items[0].item.fixture: fixture `panel` has no light: place it with `prefab`");

@@ -1,7 +1,7 @@
 # Shared shapes for weapons and enemies
 
 What the page would save if weapons and enemies shared the code for their shapes (#394). The answer: too
-little. [ADR-0118](../../docs/adr/0118-two-mesh-builders.md) has the decision.
+little. [ADR-0119](../../docs/adr/0119-two-mesh-builders.md) has the decision.
 
 ```sh
 npm run bench:geometry                                 # every build, in about a minute and a half

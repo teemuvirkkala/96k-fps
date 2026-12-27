@@ -51,7 +51,7 @@ function kindOf(schema) {
   if (Array.isArray(type)) return listed(type.map(one => kindOf({...schema, type: one})), 'or');
   if (type === 'null') return 'null';
   if (type === 'boolean') return 'true | false';
-  if (type === 'string') return schema.pattern ? 'an ID' : 'text';
+  if (type === 'string') return schema.pattern ? schema.pattern.startsWith('^\\$[') ? '`$` and an ID' : 'an ID' : 'text';
   if (type === 'array') return prefixItems ? `[${prefixItems.map(item => kindOf(item) + (item.description ? ` (${item.description})` : '')).join(', ')}]` :
     `list of ${lengthOf(schema)}, each ${kindOf(items)}${items.description ? ` (${items.description})` : ''}${schema.uniqueItems ? ', none twice' : ''}`;
   if (type === 'object') return typeof schema.additionalProperties === 'object' ? `object with IDs as its fields, each ${kindOf(schema.additionalProperties)}` : 'object';

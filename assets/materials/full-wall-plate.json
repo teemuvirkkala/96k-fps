@@ -2,21 +2,99 @@
   "version": 1,
   "id": "full-wall-plate",
   "rows": [
-    { "use": "plate-base", "args": { "columns": 1 } },
+    {
+      "use": "plate-base",
+      "args": {
+        "columns": 1
+      }
+    },
 
-    { "id": "falling-line", "op": "stripe", "kx": 1, "ky": 1 },
-    { "id": "falling", "op": "sb", "in": "falling-line", "scale": -8, "bias": 0.5625 },
-    { "id": "rising-line", "op": "stripe", "kx": 1, "ky": -1 },
-    { "id": "rising", "op": "sb", "in": "rising-line", "scale": -8, "bias": 0.5625 },
-    { "id": "cross", "op": "add", "a": "falling", "b": "rising" },
-    { "id": "wide-braces", "op": "sb", "in": "cross", "scale": 8, "bias": 0 },
-    { "id": "braces", "op": "mul", "a": "wide-braces", "b": "centre" },
-    { "id": "brace-height", "op": "sb", "in": "braces", "scale": 0.875, "bias": 0 },
-    { "id": "height", "op": "add", "a": "plate-height", "b": "brace-height" },
-    { "id": "beside-braces", "op": "sb", "in": "braces", "scale": -1, "bias": 1 },
-    { "id": "field", "op": "mul", "a": "centre", "b": "beside-braces" },
-    { "id": "field-shade", "op": "sb", "in": "field", "scale": -0.25, "bias": 1 },
-    { "op": "shade", "in": "field-shade" },
-    { "op": "normal", "in": "height", "strength": 10 }
+    {
+      "id": "falling-line",
+      "op": "stripe",
+      "kx": 1,
+      "ky": 1
+    },
+    {
+      "id": "falling",
+      "op": "sb",
+      "in": "falling-line",
+      "scale": -8,
+      "bias": 0.5625
+    },
+    {
+      "id": "rising-line",
+      "op": "stripe",
+      "kx": 1,
+      "ky": -1
+    },
+    {
+      "id": "rising",
+      "op": "sb",
+      "in": "rising-line",
+      "scale": -8,
+      "bias": 0.5625
+    },
+    {
+      "id": "cross",
+      "op": "add",
+      "a": "falling",
+      "b": "rising"
+    },
+    {
+      "id": "wide-braces",
+      "op": "sb",
+      "in": "cross",
+      "scale": 8,
+      "bias": 0
+    },
+    {
+      "id": "braces",
+      "op": "mul",
+      "a": "wide-braces",
+      "b": "centre"
+    },
+    {
+      "id": "brace-height",
+      "op": "sb",
+      "in": "braces",
+      "scale": 0.875,
+      "bias": 0
+    },
+    {
+      "id": "height",
+      "op": "add",
+      "a": "plate-height",
+      "b": "brace-height"
+    },
+    {
+      "id": "beside-braces",
+      "op": "sb",
+      "in": "braces",
+      "scale": -1,
+      "bias": 1
+    },
+    {
+      "id": "field",
+      "op": "mul",
+      "a": "centre",
+      "b": "beside-braces"
+    },
+    {
+      "id": "field-shade",
+      "op": "sb",
+      "in": "field",
+      "scale": -0.25,
+      "bias": 1
+    },
+    {
+      "op": "shade",
+      "in": "field-shade"
+    },
+    {
+      "op": "normal",
+      "in": "height",
+      "strength": 10
+    }
   ]
 }

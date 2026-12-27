@@ -99,7 +99,7 @@
 | [ADR-0095](0095-frame-rate-target.md) | Aim for 60 fps on a phone | Accepted; not met yet |
 | [ADR-0096](0096-phone-costs.md) | Keep depth first, and hold the metal finish where it is | Accepted |
 | [ADR-0097](0097-enemy-shapes-as-rows.md) | Describe an enemy's shapes, poses and driving in its recipe | Accepted; not checked on a real phone |
-| [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder rejected by ADR-0118 |
+| [ADR-0098](0098-one-mesh-builder.md) | Build weapons and enemies with one mesh builder | Named weapon rows accepted; the shared builder rejected by ADR-0119 |
 | [ADR-0099](0099-sculpted-meshes.md) | Sculpt meshes from face edits, and ship none yet | Format accepted; no mesh in the page, not checked on a real phone. ADR-0116 brings meshes to maps |
 | [ADR-0100](0100-wall-relief-from-rows.md) | Build the wall relief from ordinary rows | Accepted; not checked on a real phone |
 | [ADR-0101](0101-struck-sounds.md) | Make struck sounds from decaying tones at 32 kHz | Accepted; not timed on a phone |
@@ -119,7 +119,8 @@
 | [ADR-0115](0115-one-patch-for-checks-and-previews.md) | Give one list of changes to every check and preview | Accepted |
 | [ADR-0116](0116-meshes-in-maps.md) | Draw meshes in maps and let boxes block for them | Accepted; no mesh in the page, not checked on a real phone |
 | [ADR-0117](0117-ship-the-packer.md) | Ship the game with the context-mixing unpacker | Accepted; not timed on a phone |
-| [ADR-0118](0118-two-mesh-builders.md) | Keep a mesh builder each for weapons and enemies | Accepted |
+| [ADR-0118](0118-fixture-templates.md) | Share fixtures through templates with whole-number parameters | Accepted |
+| [ADR-0119](0119-two-mesh-builders.md) | Keep a mesh builder each for weapons and enemies | Accepted |
 
 ## Rules
 
