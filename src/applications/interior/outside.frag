@@ -1,18 +1,19 @@
 #version 300 es
-// See outside.vert for the PARTs. Light is in units of a sheet of paper in the sun, about: the
+// See outside.vert for each PART and PASS. Light is in units of a sheet of paper in the sun, about: the
 // eye takes the bright day outside and the dim room each by itself, as no single photograph can.
 #define PART 0
+#define PASS 0
 precision highp float;
 precision highp sampler2D;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2D W;             // boards, as in interior.frag
 uniform sampler2DArray R;        // ripples: slope to the right and to the house, height, and slope squared
-uniform sampler2DShadow Z;       // the pier as the sun sees it
 uniform float K;                 // the layer of ripples to draw
 #include outside.glsl
 in vec3 P, N;
 in vec2 U;
+in vec4 L;
 flat in int mat;
 out vec4 o;
 const float PI = 3.14159265;
@@ -49,14 +50,15 @@ vec3 haze(vec3 c, vec3 v, float far) {
   return mix(c, sky(normalize(vec3(v.x, .015, v.z))) * vec3(.92, .95, .97), 1. - exp(-far * .00022));
 }
 
-// How much of the sun gets past the pier. `soft`: how wide the edge is, in texels.
+// How much of the sun gets past the pier and the rocks. `soft`: how wide the edge is, in texels.
 float sunny(vec3 p, float soft) {
-  vec3 s = sunward(p);
-  if (min(s.x, s.y) < .01 || max(s.x, s.y) > .99) return 1.;
+  vec3 z = on_pier(p), s = on_shore(p);
   float lit = 0.;
   for (int i = 0; i < 8; i++) {
     float turn = float(i) * 2.4, r = soft * sqrt((float(i) + .5) / 8.);
-    lit += texture(Z, vec3(s.xy + r * vec2(cos(turn) / 2048., sin(turn) / 2048.), s.z - .0009));
+    vec2 off = r * vec2(cos(turn), sin(turn));
+    // Outside of either picture nothing is in the way.
+    lit += texture(Z, vec3(z.xy + off / 2048., z.z - .0009)) * texture(S, vec3(s.xy + off / vec2(textureSize(S, 0)), s.z - .0007));
   }
   return lit / 8.;
 }
@@ -93,6 +95,11 @@ float met(vec3 p, vec3 d, float soft) {
   }
   return hit;
 }
+// The height of rock or ground at a place.
+float surface(vec2 p) {
+  vec2 at = above(p);
+  return mix(ground(p).x, textureLod(H, at, 1.).x + SEA_LEVEL, within(at));
+}
 vec3 sea(vec3 v, float far) {
   vec2 q = bent(U), dx = dFdx(q), dy = dFdy(q), slope = vec2(0);
   float crest = 0., after = 0., lost = .0035, rise = 0.;
@@ -125,7 +132,7 @@ vec3 sea(vec3 v, float far) {
   vec3 seen = mix(sky(d), vec3(.72, .77, .82), .3 * smoothstep(.0, .5, d.y));
   seen = mix(seen, vec3(.05, .045, .04), hidden);
   // What comes back up out of the water, and what the sun sends through a thin crest.
-  float deep = P.z < -38. || far > 170. ? 9. : max(P.y - shore(P.xz).x, 0.);
+  float deep = P.z < -38. || far > 170. ? 9. : max(P.y - surface(P.xz), 0.);
   vec3 through = exp(-deep * vec3(.62, .2, .16) * 1.4);
   vec3 body = vec3(.009, .04, .049) * (1. - .7 * hidden) * 1.2 + through * vec3(.1, .11, .08);
   float behind = pow(max(dot(normalize(vec3(SUN.x, 0, SUN.z)), normalize(vec3(-v.x, 0, -v.z))), 0.), 3.);
@@ -169,40 +176,68 @@ float solid(vec3 p, int octaves) {
   }
   return c;
 }
-vec3 land(vec3 v) {
-  const vec2 e = vec2(.03, 0);
-  vec2 here = shore(U);
-  vec3 n = normalize(vec3(here.x - shore(U + e).x, e.x, here.x - shore(U + e.yx).x));
-  // Nothing grows on a steep side.
-  float rocky = smoothstep(.35, .65, max(here.y, smoothstep(.9, .7, n.y)) + .3 * (cloudy(U * 2.3, 3) - .45));
-  vec3 g = P * 5., f = P * 27.;
-  float grain = solid(g, 4), fine = solid(f, 2), over = P.y - (SEA_LEVEL);
-  vec3 rock = mix(vec3(.13, .12, .11), vec3(.4, .38, .35), grain * .8 + .3 * fine);
-  rock = mix(rock, vec3(.34, .3, .12), smoothstep(.5, .7, cloudy(U * 1.1 + 5., 4)) * smoothstep(3.6, 4.8, over) * .6);
-  // Spray keeps the lower rocks wet, and weed grows on them.
-  float wet = smoothstep(3.6, 2.2, over + 1.2 * grain);
-  rock = mix(rock, mix(vec3(.03, .032, .028), vec3(.035, .05, .015), smoothstep(.45, .6, cloudy(U * 2.7, 3))), wet * .85);
-  float blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U * 5.)));
-  vec3 grass = mix(vec3(.055, .085, .022), vec3(.24, .23, .085), .55 * blades + .5 * cloudy(U * .7, 3) * grain * 1.8);
-  vec3 base = mix(grass, rock, rocky);
-  // Closer than the grid's points: the grain of the rock, and tufts.
-  vec3 tilt = vec3(solid(g + vec3(.14, 0, 0), 4), solid(g + vec3(0, .14, 0), 4), solid(g + vec3(0, 0, .14), 4)) - grain;
-  tilt = tilt * mix(1.2, 3.4, rocky) + (vec3(solid(f + vec3(.3, 0, 0), 2), solid(f + vec3(0, .3, 0), 2), solid(f + vec3(0, 0, .3), 2)) - fine) * mix(1.4, .6, rocky);
-  n = normalize(n - tilt + n * dot(tilt, n));
-  // Gaps between boulders get less of the sky.
-  float open = mix(1., smoothstep(-.5, .55, here.x - .5 * (shore(U + vec2(.7, .3)).x + shore(U - vec2(.7, .3)).x) + .25), rocky);
-  float lit = sunny(P, 5.) * smoothstep(-.02, .1, dot(n, SUN));
-  vec3 c = base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (.35 + .65 * open));
-  // Grass lets light from behind through.
-  c += (1. - rocky) * grass * vec3(1., 1.1, .4) * SUNLIGHT * lit * .07;
-  vec3 h = normalize(SUN + v);
-  // White water runs off them after each wave.
+// How n leans where the noise around p is uneven: `big` for its lumps and `small` for its grain.
+vec3 uneven(vec3 n, vec3 p, float grain, float fine, float big, float small) {
+  vec3 g = p * 5., f = p * 27., t = (vec3(solid(g + vec3(.14, 0, 0), 4), solid(g + vec3(0, .14, 0), 4), solid(g + vec3(0, 0, .14), 4)) - grain) * big;
+  if (small > .02) t += (vec3(solid(f + vec3(.3, 0, 0), 2), solid(f + vec3(0, .3, 0), 2), solid(f + vec3(0, 0, .3), 2)) - fine) * small;
+  return normalize(n - t + n * dot(t, n));
+}
+// Sun and sky on something dull.
+vec3 dull(vec3 base, vec3 n, float lit, float sees) {
+  // What is hidden from the sky still gets some light from the stone around it, in its own colour.
+  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y));
+}
+// White water that runs off after each wave, and the shine of what it leaves wet.
+vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
   float high = 0.;
-  for (int i = 0; i < SWELLS; i++) high += B[i].z * (.5 + .5 * sin(dot(B[i].xy, bent(U)) + B[i].w + 1.1));
-  float run = smoothstep(1.1, -.6, over - high + .8 * grain) * smoothstep(.62, .4, abs(cloudy(vec2(U * 3.3) + vec2(0, over * .8 + E.w * .5), 4) - .47) * 5.);
-  c = mix(c, .8 / PI * (SUNLIGHT * lit * .5 + SKYLIGHT * 1.2), run * .85);
-  c += (1. - run) * rocky * wet * (SUNLIGHT * lit * pow(max(dot(n, h), 0.), 90.) * .7 + sky(reflect(-v, n)) * (.03 + .5 * pow(1. - max(dot(n, v), 0.), 5.)) * open);
-  return c;
+  for (int i = 0; i < SWELLS; i++) high += B[i].z * (.5 + .5 * sin(dot(B[i].xy, bent(P.xz)) + B[i].w + 1.1));
+  float run = smoothstep(1.1, -.6, over - high + .8 * grain) * smoothstep(.62, .4, abs(cloudy(P.xz * 3.3 + vec2(0, over * .8 + E.w * .5), 4) - .47) * 5.);
+  c = mix(c, .8 / PI * (SUNLIGHT * lit * .5 + SKYLIGHT * 1.2 * (.3 + .7 * sees)), run * .85);
+  vec3 h = normalize(SUN + v);
+  return c + (1. - run) * wet * (SUNLIGHT * lit * pow(max(dot(n, h), 0.), 90.) * .7 + sky(reflect(-v, n)) * (.03 + .5 * pow(1. - max(dot(n, v), 0.), 5.)) * sees);
+}
+vec3 stone(vec3 v, float far) {
+  // Every rock is of its own piece.
+  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N);
+  float grain = solid(p * 5., 4), fine = solid(p * 27., 2), over = P.y - (SEA_LEVEL), sees = open(P, n), lit = sunny(P + n * .015, 1.8);
+  vec3 kind = L.x < .6 ? mix(vec3(.25, .245, .24), vec3(.33, .315, .29), L.y) : L.x < .85 ? vec3(.19, .19, .195) : vec3(.35, .29, .23);
+  vec3 base = kind * (.55 + .62 * grain + .28 * fine) * (.45 + .55 * L.z);
+  // Lichen on what looks up, too high for the spray: pale rings, and a yellow one.
+  float up = smoothstep(.1, .6, n.y) * smoothstep(3.4, 4.6, over + grain), spots = solid(p * 2.6 + 9., 4), rings = solid(p * 9. + 4., 3);
+  base = mix(base, vec3(.42, .43, .37), .6 * up * smoothstep(.5, .56, spots) * smoothstep(.36, .5, rings));
+  base = mix(base, vec3(.42, .29, .05), .65 * up * smoothstep(.55, .6, solid(p * 3.7 + 21., 4)) * smoothstep(.4, .5, rings));
+  float wet = smoothstep(3.5, 2.1, over + 1.3 * grain);
+  base = mix(base, mix(base * .32, vec3(.03, .043, .013), smoothstep(.47, .6, solid(p * 2.1, 3)) * smoothstep(2.6, 1., over)), wet);
+  n = uneven(n, p, grain, fine, 1.5 * smoothstep(70., 25., far), .7 * smoothstep(22., 7., far));
+  lit *= smoothstep(-.02, .12, dot(normalize(N), SUN));
+  return washed(dull(base, n, lit, sees * (.5 + .5 * L.z)), n, v, over, grain, wet, lit, sees);
+}
+vec3 land(vec3 v, float far) {
+  vec3 n = normalize(N);
+  float rocky = smoothstep(.3, .7, ground(U).y + .3 * (cloudy(U * 2.3, 3) - .45)), over = P.y - (SEA_LEVEL);
+  float grain = solid(P * 5., 4), fine = solid(P * 27., 2), sees = open(P, n), lit = sunny(P, 2.5);
+  // Gravel between the rocks. Under the grass dead blades and soil, and where no tufts are drawn the grass itself.
+  vec3 gravel = vec3(.21, .195, .175) * (.45 + .7 * grain + .5 * fine);
+  float bald = smoothstep(50., 62., abs(P.x)), blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U * 5.)));
+  vec3 soil = mix(mix(vec3(.075, .062, .03), vec3(.07, .1, .028), blades) * (.5 + 1.1 * fine), mix(vec3(.045, .07, .018), vec3(.17, .165, .06), blades), bald);
+  float wet = rocky * smoothstep(3.5, 2.1, over + 1.3 * grain);
+  vec3 base = mix(soil, gravel, rocky) * (1. - .6 * wet);
+  n = uneven(n, P, grain, fine, 2. * smoothstep(60., 20., far), .9 * smoothstep(22., 7., far));
+  // Blades stand between it and the sun.
+  return washed(dull(base, n, lit * mix(.35, 1., max(rocky, bald)), sees * mix(.45, 1., max(rocky, bald))), n, v, over, grain, wet, lit, sees);
+}
+vec3 grass(vec3 v) {
+  float t = L.x, lit = L.w, sees = U.y * mix(.18, 1., t * (2. - t));
+  vec3 n = normalize(N);
+  if (dot(n, v) < 0.) n = -n;
+  vec3 green = mix(vec3(.035, .075, .014), vec3(.1, .15, .03), L.y), straw = mix(vec3(.2, .15, .06), vec3(.4, .34, .18), L.y);
+  // Blades dry out from their tips.
+  vec3 base = mix(green, straw, smoothstep(.35, .75, L.z + .35 * t * t)) * (.75 + .5 * t);
+  // A blade is thin: with the sun behind it, it glows, greener and warmer.
+  float front = max(dot(n, SUN), 0.), through = max(-dot(n, SUN), 0.);
+  vec3 c = base / PI * (SUNLIGHT * lit * mix(.25, 1., t) * (front + through * vec3(1.05, 1.15, .45)) + SKYLIGHT * (.6 + .4 * abs(n.y)) * sees);
+  vec3 h = normalize(SUN + v);
+  return c + (SUNLIGHT * lit * .05 * pow(max(dot(n, h), 0.), 24.) + .05 * sky(reflect(-v, n)) * pow(1. - max(dot(n, v), 0.), 3.)) * sees * step(L.z, .6);
 }
 
 // ---------------------------------------------------------------- the pier
@@ -257,7 +292,10 @@ vec3 pier(vec3 v, float far) {
 }
 
 void main() {
-  if (PART == 4) return;
+  if (PASS > 0) {
+    if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
+    return;
+  }
   if (PART == 5) {
     // Waves that fit the layer a whole number of times, sharp like the wind's. The sum of the squares lets
     // the mipmaps say how rough the sea is where they average it (after Olano and Baker).
@@ -277,7 +315,7 @@ void main() {
   float far = length(to);
   if (PART == 0) c = clouds(normalize(P));
   else {
-    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v) : pier(v, far);
+    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : grass(v);
     c = haze(c, -v, far);
   }
   // Squeezed as in interior.frag.

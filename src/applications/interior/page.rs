@@ -31,6 +31,7 @@ mod movement;
 mod outside;
 mod paint;
 mod scene;
+mod shore;
 
 use charts::{Atlas, CLOTH, DOMES, FINE, POINTS, SIDE};
 use clock::{Clock, DT};
@@ -41,6 +42,7 @@ use light::{Light, FOUND};
 use math::Vec3;
 use movement::Player;
 use scene::*;
+use shore::Shore;
 
 const VERTICES: usize = 90_000;
 
@@ -56,6 +58,7 @@ struct Room {
     frame: [f32; FRAME_EYE_START + FRAME_EYE_LEN],
     count: usize,
     sea: [[f32; 4]; SWELLS],
+    shore: Shore,
     vertices: [Vertex; VERTICES],
     atlas: Atlas,
     light: Light,
@@ -80,6 +83,7 @@ static mut ROOM_STATE: Room = Room {
     frame: [0.; FRAME_EYE_START + FRAME_EYE_LEN],
     count: 0,
     sea: [[0.; 4]; SWELLS],
+    shore: Shore::NEW,
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
     atlas: Atlas::NEW,
     light: Light::NEW,
@@ -163,6 +167,12 @@ pub extern "C" fn pier() -> usize {
     mesh.1 - s.count
 }
 
+/// Lay out the shore: its ground, rocks and grass, for PTR_GROUND to PTR_LISTS. Only once.
+#[unsafe(no_mangle)]
+pub extern "C" fn shore() {
+    room().shore.build();
+}
+
 /// Where the page reads the lists of src/layout.rs.
 #[unsafe(no_mangle)]
 pub extern "C" fn ptr(i: usize) -> *const f32 {
@@ -176,6 +186,11 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_LIT => s.lit.as_ptr().cast(),
         PTR_SUNLIT => s.sunlit.as_ptr().cast(),
         PTR_SEA => s.sea.as_ptr().cast(),
+        PTR_GROUND => s.shore.ground.as_ptr().cast(),
+        PTR_SHAPES => s.shore.shapes.as_ptr().cast(),
+        PTR_STONES => s.shore.stones.as_ptr().cast(),
+        PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
+        PTR_LISTS => s.shore.counts.as_ptr(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         _ => s.constants.as_ptr().cast(),
     }

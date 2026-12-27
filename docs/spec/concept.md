@@ -130,7 +130,7 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing.
 It began as the walkable page and walks the same way. The room is 4 by 5 metres and 2.6 metres tall, with
 white walls, a wooden floor, a window of 2 by 1.8 metres half a metre above the floor, red curtains that
-cover part of it, and a dining table under the only lamp. Through the window one sees a rocky shore, a timber
+cover part of it, and a dining table under the only lamp. Through the window one sees grass, a rocky shore, a timber
 pier and a rough sea. It shows how far the picture goes when the size does not count, so
 it has **no size limit**. It is still generated: it has no image, model or recipe.
 
@@ -139,8 +139,8 @@ it has **no size limit**. It is still generated: it has no image, model or recip
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
-- `outside.rs` has the waves and the pier, `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and
-  `outside.glsl` are the shaders of the sky, the sea, the shore and the pier
+- `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
+- `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
   frame rate and times as the game does
 - `interior.vert`, `interior.frag` and `lens.frag` are its shaders
@@ -163,6 +163,16 @@ that waves of 1 to 5 m come in groups. Rust moves them by the page's clock, and 
 measures them. Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
 mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
 away. Foam lies where crests are steep, behind them, and around rocks and piles.
+
+**The shore.** Rust makes a few shapes of rock, each a ball broken along planes, worn and cracked. It drops them on the
+slope, the largest first, and each comes to rest between those that lie there already. How many points a
+rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room.
+Grass grows where no rock lies. A tuft is one instance, and the vertex shader makes up its blades and bends them with the
+wind. The tufts of each list are in no order, so any first part of it is the same lawn, only thinner: a touch screen draws
+half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves but the grass, two pictures are
+taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
+say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
+shadows but casts none.
 
 **The view.** What is outside is drawn into the picture after the room and behind it in depth, so only the
 pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of

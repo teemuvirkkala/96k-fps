@@ -30,30 +30,44 @@ vec2 along(vec2 p) {
   p -= vec2(PIER_X, PIER_Z);
   return vec2(p.x * PIER_COS + p.y * PIER_SIN, p.x * PIER_SIN - p.y * PIER_COS);
 }
-// The shore of a wide bay: grass on a level bank, then rocks down into the sea. x: its height, y: how rocky.
-vec2 shore(vec2 p) {
-  float off = -p.y - (5. + min(.0035 * p.x * p.x, 20.) + 2.4 * noise(vec2(p.x * .13 + 4., 2.)));
-  float fall = smoothstep(0., 13., off), rocky = smoothstep(-.4, .7, off + 1.8 * noise(p * .9) - .9);
-  float high = mix(PIER_DECK - .28 + .3 * noise(p * .35), SEA_LEVEL - 4.5, fall);
-  // Boulders: tilted planes, each broken off where the next is higher. Large ones, then small ones between them.
-  vec2 bend = p + .3 * vec2(noise(p * 1.9), noise(p * 1.9 + 8.));
-  float rock = -.4;
-  for (int k = 0; k < 2; k++) {
-    float size = k > 0 ? .9 : 2.2;
-    vec2 at = bend / size + float(k) * 3.7, cell = floor(at);
-    for (int i = 0; i < 9; i++) {
-      vec2 c = cell + vec2(i % 3, i / 3) - 1., own = vec2(hash(c * 1.7 + 3.), hash(c.yx + 11.)), d = at - c - own;
-      float edge = max(abs(d.x * .8 + d.y * .6) * (1. + own.x), max(abs(d.y * .8 - d.x * .6), abs(d.x * .96 - d.y * .28)) * (1.6 - .6 * own.y));
-      rock = max(rock, size * (.5 + .35 * own.y + dot(d, own - .5) * .9 - .2 * edge - 2.4 * max(edge - .36, 0.)));
-    }
-  }
-  return vec2(high + rocky * (rock * (.4 + .55 * smoothstep(0., .3, fall)) - .1), rocky);
+// The ground (shore.rs): height, how rocky it is, and how it falls to the right and to the house.
+uniform sampler2D G;
+vec4 ground(vec2 p) {
+  return texture(G, (vec2(p.x, -p.y) / GROUND_STEP + vec2(.5 * float(GROUND_ACROSS), 0) + .5) / vec2(GROUND_ACROSS, GROUND_OUT));
 }
 
-// A place in the picture of the pier that the sun sees (outside.js takes it once), and how
-// deep in it, all from 0 to 1.
-vec3 sunward(vec3 p) {
-  p -= vec3(PIER_X + .5 * PIER_LONG * PIER_SIN, PIER_DECK, PIER_Z - .5 * PIER_LONG * PIER_COS);
+// Three pictures that outside.js takes once, as nothing on land moves. In the first two the sun sees the pier
+// and the shore: where p is in each, and how deep, all from 0 to 1.
+uniform highp sampler2DShadow Z, S;
+vec3 sunward(vec3 p, vec3 middle, vec3 wide) {
+  p -= middle;
   vec3 x = normalize(vec3(-SUN.z, 0, SUN.x)), y = cross(SUN, x);
-  return vec3(dot(p, x) / 40., dot(p, y) / 72., -dot(p, SUN) / 160.) + .5;
+  return vec3(dot(p, x), dot(p, y), -dot(p, SUN)) / wide + .5;
+}
+vec3 on_pier(vec3 p) { return sunward(p, vec3(PIER_X + .5 * PIER_LONG * PIER_SIN, PIER_DECK, PIER_Z - .5 * PIER_LONG * PIER_COS), vec3(40, 72, 160)); }
+vec3 on_shore(vec3 p) { return sunward(p, vec3(0, -5., -13.), vec3(72, 24, 72)); }
+// The third looks straight down on rocks and ground, and holds how high they are over the sea. Its mipmaps hold
+// what is around a place.
+uniform highp sampler2D H;
+vec2 above(vec2 p) { return vec2(p.x / 64. + .5, (-p.y - 1.) / 24.); }
+// 1 inside that picture, and 0 at its edge.
+float within(vec2 at) {
+  vec2 d = min(at, 1. - at);
+  return smoothstep(0., .04, min(d.x, d.y));
+}
+// How much of the sky a place sees between the rocks around it.
+float open(vec3 p, vec3 n) {
+  vec2 at = above(p.xz);
+  float known = within(at), hidden = 0.;
+  if (known <= 0.) return .8;
+  p += n * .06;
+  for (int i = 0; i < 12; i++) {
+    // Six ways, near and far.
+    float turn = float(i) * 1.047 + .4, r = i < 6 ? .22 : .8;
+    float up = (textureLod(H, above(p.xz + r * vec2(cos(turn), sin(turn))), i < 6 ? 1. : 3.).x + SEA_LEVEL - p.y) / r;
+    hidden += max(up, 0.) * inversesqrt(1. + up * up) / 12.;
+  }
+  // Under a rock that leans over it, hardly any.
+  hidden = mix(hidden, 1., .75 * smoothstep(.08, .5, textureLod(H, at, 0.).x + SEA_LEVEL - p.y));
+  return mix(.8, (1. - hidden) * (1. - .4 * hidden), known);
 }

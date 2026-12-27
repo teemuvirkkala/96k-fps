@@ -219,7 +219,7 @@ pub const STATE_FRACTION_MASK: usize = 1023;
 pub const STATE_FRACTION_ONE: usize = 1000;
 
 // The interior page's.
-// What it asks `ptr` for: what a pass of light found, the light that the next one reads, the sun's on finer points, both as atlases, a texture, the values for the shader and the waves.
+// What it asks `ptr` for: what a pass of light found, the light that the next one reads, the sun's on finer points, both as atlases, a texture, the values for the shader, the waves, and what the shore has (shore.rs).
 pub const PTR_FOUND: usize = 23;
 pub const PTR_LIGHT: usize = 24;
 pub const PTR_SUN: usize = 25;
@@ -228,6 +228,11 @@ pub const PTR_SUNLIT: usize = 27;
 pub const PTR_TEXTURE: usize = 28;
 pub const PTR_CONSTANTS: usize = 29;
 pub const PTR_SEA: usize = 30;
+pub const PTR_GROUND: usize = 31;
+pub const PTR_SHAPES: usize = 32;
+pub const PTR_STONES: usize = 33;
+pub const PTR_TUFTS: usize = 34;
+pub const PTR_LISTS: usize = 35;
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -262,6 +267,14 @@ pub const SEA_LEVEL: f32 = -8.0;
 // The grid that the sea and the shore are drawn on: points around the window, and rows of them outwards. A u16 counts them all.
 pub const GRID_ACROSS: usize = 180;
 pub const GRID_OUT: usize = 340;
+// The ground as Rust makes it: points to the right and outwards, and the metres between them.
+pub const GROUND_ACROSS: usize = 640;
+pub const GROUND_OUT: usize = 160;
+pub const GROUND_STEP: f32 = 0.25;
+// The rocks' shapes, cells along a side of the cube that each is made of, and how many details they are drawn in, each with half the cells of the one before.
+pub const STONE_SHAPES: usize = 8;
+pub const STONE_CELLS: usize = 24;
+pub const STONE_DETAILS: usize = 4;
 // The pier: where it starts and the sine and cosine of its turn, its deck's height, half its width, how long its way is and half the platform at its end. Then the metres from one pair of piles to the next, and from its middle to a pile.
 pub const PIER_X: f32 = 10.0;
 pub const PIER_Z: f32 = -6.0;
