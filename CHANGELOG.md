@@ -2,12 +2,24 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.71.3-alpha
+## 0.71.5-alpha
 
 - A moving door costs less. Only the lamps whose light gets as far as the door draw their shadow maps again, and each map takes only what lies within its lamp's reach, not the whole level. The first lift works through 37,000 vertices per frame in place of 250,000, and the airlock's inner door, which shuts just before the island loads, through 17,000 in place of 178,000. The picture stays the same to the pixel. No phone has measured it.
 - The phone's frame test times a moving door on a [page of its own](docs/development.md#where-the-time-goes), `?door`.
 - The island behind the airlock loads with fewer dropped frames. Its programs compile right after the game's first frame, on a phone behind the menu, and no longer in the airlock. The rest is spread over about 10 s from the moment the inner door shuts, up from about 6 s ([how](docs/spec/concept.md#the-island)). Who solves the lock sooner waits for the outer door.
-- The game grows by 279 bytes to 81,414.
+- The game grows by 278 bytes to 81,419, and the core page by 161 to 32,264.
+
+## 0.71.4-alpha
+
+- The glow around bright light is weaker. A lamp's highlight on the gun no longer glows more than the lamp itself, which covered the muzzle in a square haze. The glow of lamps fades sooner with distance.
+- The game grows by 6 bytes to 81,141, and the core page by 7 to 32,103.
+
+## 0.71.3-alpha
+
+- A page without code of the game leaves out the materials that its level cannot draw (#392). The core page drops the pipe, the cargo container and the station finishes, and shrinks by 473 bytes to 32,096. Its room looks as before.
+- The game draws all ten materials, so its page does not change. Its unused operators, meshes, enemies and maps were already left out.
+- `npm run live-assets` lists what each page keeps of the recipes and why ([how](docs/size.md#what-each-page-keeps)).
+- The build refuses a mistake in a material that no layer names, too.
 
 ## 0.71.2-alpha
 

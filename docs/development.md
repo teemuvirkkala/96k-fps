@@ -509,6 +509,7 @@ src/recipe_schema.rs   tests only: describes the formats of maps, enemies and me
 src/graph.rs           host: joins rooms through openings and connectors
 src/validate.rs        host: walks each map on foot
 src/lamps.rs           host: every lamp, the rooms it reaches and its bounds, packed per level, and the lamps per room
+src/live.rs            host: which texture layers a page can draw, and why
 src/build_cache.rs     host: reuses compiled maps when no input changed
 src/applications/game/preview.rs         development only: exports for the recipe previews
 src/applications/game/bench.rs           benchmarks only: runs material layers one at a time
