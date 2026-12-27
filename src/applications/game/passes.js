@@ -18,6 +18,7 @@ export const NAMES = 'TWJZ', SAMPLERS = {23: 'cube'};
 export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, effects, gun) {
   const {fit} = renderer, uR = gl.getUniformLocation(O, 'R');
   const [pw, pv, pg, pr] = [...'WVGR'].map((name) => gl.getUniformLocation(plasma, name));
+  const seen = new Uint8Array(M, ptr(PTR_SEEN), MAX_VERTICES / GROUP_VERTICES);
   const island = ISLAND && createIsland(gl, M, ptr, F);
   // The programs of the rooms and the gun in daylight, once the island is loaded.
   let outdoors, reflect;
@@ -55,6 +56,7 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
       let fitted;
       renderer.draw(w, h, zoom, lit, reduced, {
         shift: effects.jolt(now, reduced),
+        seen,
         before(rooms, hdr, shoot) {
           if (ISLAND) island.shade();
           if (daylight) island.light();

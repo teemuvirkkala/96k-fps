@@ -77,30 +77,43 @@ function createWorkers(module) {
   };
 }
 
-// Finds the light of the room in e, whose init() and hang() have run. The page hears of
+// How wide and high a texture is, the boards' or else the tile's, for boards `long` texels long.
+export const textureSize = (tile, long) => tile ? [long / 2, long / 2] : [long, 2 * long];
+
+// The jobs that paint both textures, and what tells the page of the rows that one has painted.
+const strips = (long) => [1, 0].flatMap((tile) => {
+  const [w, h] = textureSize(tile, long);
+  return Array.from({length: h / PAINT_ROWS}, (_, i) => [[PAINT, tile, w, i * PAINT_ROWS, (i + 1) * PAINT_ROWS], [[PTR_TEXTURE, 0, 4 * w * PAINT_ROWS]]]);
+});
+const hanger = (painted) => ([found], [[, tile, , first]]) => painted(tile, new Uint8Array(found), first);
+
+// Paints the textures alone, for boards `long` texels long, as light() does.
+export async function paint(module, long, painted) {
+  const workers = createWorkers(module);
+  await workers.run(strips(long), hanger(painted));
+  workers.stop();
+}
+
+// Finds the light of the room in e, whose init() and hang() have run, and paints the textures for
+// boards `long` texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
-//   sunny()                      the sun's light, at ptr(PTR_SUNLIT)
+//   sunny()                      the sun's light, at ptr(PTR_SUNLIT). Both textures are done by then
 //   lit(light, from, pass, calm, last)  a pass, as rows of half floats: the light and where it comes from.
 //                                calm: how many passes the curtains have been still for
 //   failed(error)
 // Returns moved(), for the page to call when the curtains did. The light then goes on from
 // what it was. The workers stop once the light is found, and start again for that.
-export function light(module, e, {painted, sunny, lit, failed}) {
+export function light(module, e, long, {painted, sunny, lit, failed}) {
   const M = e.memory.buffer, n = e.points(), rows = e.rows();
   const parts = Array.from({length: PARTS}, (_, i) => [e.row(i * n / PARTS | 0), e.row((i + 1) * n / PARTS | 0)]);
   const SUNNY = LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND, LIT = 8 * LIGHT_SIDE * LIGHT_SIDE;
-  const row = (tile) => 4 * (tile ? TILE_SIDE : WOOD_LONG), STRIP = 64;
-  const strips = (tile, high) => Array.from({length: high / STRIP}, (_, i) =>
-    [[PAINT, tile, i * STRIP, (i + 1) * STRIP], [[PTR_TEXTURE, 0, STRIP * row(tile)]]]);
   const suns = parts.map(([from, to]) => [[SUN, from, to], [[PTR_SUN, from * SUNNY, to * SUNNY]]]);
   // What workers that start later must know: the sun, the light and all that was found.
   let pass = 0, calm = 0, stirred = true, running = true, sun, light, known;
 
   async function dawn(workers) {
-    await workers.run([...suns, ...strips(1, TILE_SIDE), ...strips(0, WOOD_WIDE)], ([found], [[what, tile, first], [[, from]]]) => {
-      if (what == SUN) new Uint8Array(M).set(new Uint8Array(found), e.ptr(PTR_SUN) + from);
-      else painted(tile, new Uint8Array(found), first);
-    });
+    const keep = ([found], [, [[, from]]]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(PTR_SUN) + from), hang = hanger(painted);
+    await workers.run([...suns, ...strips(long)], (found, job) => (job[0][0] == SUN ? keep : hang)(found, job));
     e.dawn();
     sun = M.slice(e.ptr(PTR_SUN), e.ptr(PTR_SUN) + n * SUNNY);
     sunny();

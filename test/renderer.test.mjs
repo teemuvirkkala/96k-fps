@@ -83,6 +83,21 @@ test('a page may draw the rooms with programs of its own for a frame', (t) => {
   assert.deepEqual(draw({before() {}}), [...level(n), ...post]);
 });
 
+test('of the level only the groups in sight are drawn, and never the glass', (t) => {
+  const {draw, renderer, n} = setup(t), size = layout.GROUP_VERTICES, seen = new Uint8Array(layout.MAX_VERTICES / size), last = Math.ceil(n / size) - 1;
+  // The level starts inside the first group. Neighbours take one draw, and the last group ends with the mesh.
+  renderer.upload(n, 0, 12);
+  for (const i of [0, 3, 4, last]) seen[i] = 1;
+  const runs = [[12, size - 12], [3 * size, 2 * size], [last * size, n - last * size]];
+  const passes = ['depth 0.01,1 false', 'metal 0.01,1 true', 'rest 0.01,1 true'];
+  assert.deepEqual(draw({seen}), [...passes.flatMap((pass) => runs.map((run) => [pass, ...run].join(' '))), ...post]);
+  const whole = passes.map((pass) => `${pass} 12 ${n - 12}`);
+  // Another camera sees something else.
+  assert.deepEqual(draw({seen, before: (rooms, hdr, shoot) => void shoot(new Float32Array(16), [1, 2, 3])}).slice(0, 2), [`metal 0,1 true 12 ${n - 12}`, `rest 0,1 true 12 ${n - 12}`]);
+  location.hash = '#whole';
+  assert.deepEqual(draw({seen}), [...whole, ...post]);
+});
+
 test('without float targets nothing asks for the composite', (t) => {
   const {draw, n} = setup(t, '#ldr');
   assert.deepEqual(draw({before: (rooms, hdr) => assert.equal(hdr, 0), post: () => assert.fail('no composite')}), level(n));

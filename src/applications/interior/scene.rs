@@ -15,7 +15,7 @@ pub(super) const WINDOW: [Vec3; 2] = [[-1., 2.5, 0.5], [1., 2.8, 2.3]];
 pub(super) const PANE: f32 = 2.65;
 
 /// Where the player's feet start and which way they look, and how fast they walk: indoors.
-pub(super) const SPAWN: Vec3 = [-1.3, -2.05, 0.];
+pub(super) const SPAWN: Vec3 = [-1.2, -0.95, 0.];
 pub(super) const SPAWN_YAW: f32 = 0.34;
 pub(super) const SPAWN_PITCH: f32 = -0.1;
 pub(super) const PACE: f32 = 2.2;
@@ -151,15 +151,15 @@ pub(super) const GLOW: Vec3 = [0.40, 0.275, 0.150];
 // ---------------------------------------------------------------- outside
 
 /// Towards the sun, and its light behind the glass on what faces it.
-pub(super) const SUN_AT: Vec3 = [-0.1836, 0.8637, 0.4695];
+pub(super) const SUN_AT: Vec3 = [0.328, 0.8197, 0.4695];
 pub(super) const SUN: Vec3 = [25., 22.6, 19.];
 /// How wide it is: the radius of its disc a metre away, with some haze around it.
 pub(super) const SUN_R: f32 = 0.006;
 
-/// The light from a direction outside: a hazy sky, and a garden below it.
+/// The light from a direction outside: a hazy sky, and the sea below it.
 pub(super) fn sky(d: Vec3) -> Vec3 {
     if d[2] < 0. {
-        return [0.95, 1.2, 0.5];
+        return [1.1, 1.35, 1.4];
     }
     let t = 1. - d[2];
     let t = t * t * t;

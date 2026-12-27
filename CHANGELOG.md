@@ -4,18 +4,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.75.0-alpha
 
-- The curtains of [the interior page](docs/spec/concept.md#the-interior-page) are cloth that moves. Close to one, hold the mouse button and drag it open or shut, or drag it with a finger. The rings slide along the rod, the folds bunch and stretch, and the cloth sways when you let go or brush past it.
-- The sun on the floor and the table follows the curtains at once, and the rest of the room's light within seconds.
-- On a touch screen the lowest part always walks and looks, also in front of a closed curtain.
-- No phone or graphics card has measured the moving curtains yet. On a cloud machine they take about 1.6 ms of a frame while they move, and nothing at rest.
-- The game and the other pages do not change.
+- The game draws only the parts of the level that the player can see: those in the view, in rooms that open doors and windows show ([how](docs/spec/concept.md#only-what-is-in-sight)). The picture stays the same, but for a few pixels where light from behind a door or wall came through hairline cracks at its edge. On average this leaves about an eighth of the level's vertices with the doors shut.
+- `#whole` in the address draws the whole level again, and the [frame test](docs/development.md#where-the-time-goes) has two rows for it. No phone has measured the difference yet.
+- The game grows by 936 bytes to 85,007 and the core page, which does not use this, by 69 for the draws it shares. The minimal page grows by 2, and the others stay as they are.
 
 ## 0.74.0-alpha
 
-- A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
-- Its light is traced while the room is already on show, so the picture clears over the first seconds. The sun shines through the curtains and tints the floor.
-- It shows the frame rate and the frame times as the game does, and has no size limit. No phone or graphics card has measured it yet.
-- The game and the other pages do not change.
+- The game and its page do not change. This version published [the interior page](src/applications/interior/README.md) beside it, a demo that now has versions and [a changelog](src/applications/interior/CHANGELOG.md) of its own.
 
 ## 0.73.0-alpha
 

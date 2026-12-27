@@ -9,7 +9,7 @@ import {install} from './capture.mjs';
 import {lampSizes, readLamps} from './lamps.mjs';
 
 // What the page reads from its address (docs/development.md).
-const HASHES = ['nodepth', 'bilinear', 'shadows'];
+const HASHES = ['nodepth', 'bilinear', 'shadows', 'whole'];
 export const USAGE = `Usage: npm run view -- --at x,z,yaw,pitch[,feet] [--at ...] [--count] [--time] [--mirror] [--hash ${HASHES.join('|')}]
   --at     camera in render metres and radians, feet being their height; repeat it to compare places
   --count  shadings per pixel of the room and the gun, with heat maps

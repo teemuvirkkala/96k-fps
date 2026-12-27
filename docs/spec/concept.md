@@ -127,43 +127,11 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 
 ### The interior page
 
-A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing.
-It began as the walkable page and walks the same way. The room is 4 by 5 metres and 2.6 metres tall, with
-white walls, a wooden floor, a window of 2 by 1.8 metres half a metre above the floor, red curtains that
-cover part of it, and a dining table under the only lamp. It shows how far the picture goes when the size does not count, so
-it has **no size limit**. It is still generated: it has no image, model or recipe.
-
-`INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`:
-
-- `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
-- `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
-- `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
-- `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
-- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a
-  curtain, `rays.js` runs the workers and `stats.js` shows the frame rate and times as the game does
-- `interior.vert`, `interior.frag`, `fade.frag` and `lens.frag` are its shaders
-
-**Curtains.** Each is cloth: a grid of points under gravity whose distances hold, hung from rings that slide on
-the rod with friction. Within 2 metres the player can take hold of a curtain and drag it open or shut: with the mouse
-button held, or with a finger. While the mouse is locked the hand is in the middle of the picture, so looking around
-drags the cloth. The lowest part of a touch screen never takes a curtain, so that walking and looking
-always work in front of closed ones. Rust decides what is in reach, moves the hand no farther than an arm, and lets
-go when the player walks off. The rings give way to the hand, push each other and are pulled along by taut
-cloth. Cloth that is taut slips through the hand. The player's body pushes the cloth too. A curtain at rest costs nothing.
-
-**Light.** Only the curtains move, so Rust traces the light ahead and a frame looks it up. Workers
-with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
-room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
-before it, so the result does not depend on how many workers share it. The sun, seen through the window without
-the curtains, has an atlas of its own with finer points, for sharp edges. What the curtains cover of it the shader works out
-from their edges in every frame, so the sun on the floor follows them at once. The rest of the light follows within
-seconds: the passes go on with the curtains as they hang then, older passes count less, and the light on show
-glides to what the last one found (`fade.frag`). The workers stop once the light is found, and start again when a curtain moves. The curtains scatter some of the light that falls on one side
-to the other and let a little of the sun straight through, which makes them glow and tints the floor.
-
-**Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.
-The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
-a cube map of the room. The picture is finished with [the post module](#the-boundary) and a film curve in `lens.frag`.
+A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing. It
+began as the walkable page. It shows how far the picture goes when the size does not count, so it has no
+size limit. `INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`.
+It is a demo of its own, with [its own documentation](../../src/applications/interior/README.md),
+version and [changelog](../../src/applications/interior/CHANGELOG.md).
 
 ### The boundary
 
@@ -667,6 +635,32 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    - The lamps are left out of the map: their highlights are already worked out per pixel.
    - Only the player's own room is mirrored, as an empty box: enemies are missing, and what stands in
      the middle of a room shows up on its walls. Nothing is mirrored in the closed airlock or on the island.
+
+### Only what is in sight
+
+Since 0.75.0-alpha the game leaves out the parts of the level that the player cannot see, so the work per
+frame follows the view and not the size of the level. The picture stays the same, but for a few pixels at
+the edges of doors and walls, where a room behind them used to shine through hairline cracks.
+[`visible.rs`](../../src/modules/level/visible.rs) finds them for each frame:
+
+- The mesh is in groups of 64 triangles, each with a box around it, which shots and shadow maps use too.
+  A group is drawn if its box is in the view, the scope's zoom and a hit's jolt included.
+- It must also face a room that the player looks into. The eye sees its own room through the whole
+  screen. Each way out is a window into the next room, cut to the window that this room is seen through.
+  A shut door has none, and the glass of a window always has one.
+- The build writes which two rooms each way joins and which door shuts it (`WAYS`). Their boxes, and the
+  rooms that each triangle faces, are those of the [lamps](#lighting).
+- An eye in a doorway is in both rooms. One outside, on the island, gets everything in the view.
+- Rust gives JavaScript a byte for each group. Groups that follow each other take one draw.
+
+With the doors shut this leaves about an eighth of the level's vertices, on average over all rooms and
+directions, and 38% at most. With them broken it is 18%, and 52% at most. `npm run test:rust -- visible -- --nocapture`
+prints it for each room. Sorting the parts by room saved only a tenth more and changed the order
+of the whole mesh, so they stay as they are.
+
+The reflections still draw the whole level, from places of their own, and so do the other pages. Shadow maps
+have [their own check](#lighting). No phone has measured what this saves: the
+[frame test](../development.md#where-the-time-goes) has a row for it.
 
 ### Look
 

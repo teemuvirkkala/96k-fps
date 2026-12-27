@@ -13,7 +13,7 @@ uniform vec3 E;     // eye
 // and the table's w are the metres of cloth to a texel of light, along and up.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
-uniform vec2 M;     // 1 for a mirror's or the cube's picture, and the height that its room ends at
+uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q;  // light, where from, sun, boards, tile, the room under the floor and under the table
 uniform samplerCube C;
 in vec3 P;
@@ -54,17 +54,12 @@ float covered(vec3 p) {
 }
 
 // ---------------------------------------------------------------- outside
-// Out of focus and brighter than a camera takes: a lawn, a hedge, trees and a hazy sky.
-vec3 garden(vec3 d) {
-  float turn = d.x / -d.z, high = d.y / -d.z, t = 1. - clamp(d.y, 0., 1.);
+// What comes through the window, for the pictures in the floor, the table and the metal: as bright as it is
+// for the room (sky in scene.rs), and without what is too small to see there. outside.frag draws the real view.
+vec3 outside(vec3 d) {
+  float t = 1. - clamp(d.y, 0., 1.);
   vec3 c = vec3(3.2, 4.2, 5.8) + vec3(3.9, 3.1, 1.7) * t * t * t;
-  c += vec3(2.6, 2.4, 2.) * smoothstep(.45, .8, noise(vec2(turn * 2.4 + 3., high * 6.)) * .65 + noise(vec2(turn * 6., high * 15.)) * .35);
-  float crown = .1 + .3 * noise(vec2(turn * 3.1 + 7., 1.)) + .1 * noise(vec2(turn * 11., 4.)) + .02 * noise(vec2(turn * 40., 9.));
-  float leaves = noise(vec2(turn * 13. + high * 5., high * 17.)) * .7 + noise(vec2(turn * 29. - high * 9., high * 37.)) * .3;
-  c = mix(c, mix(vec3(.12, .22, .07), vec3(1., 1.25, .45), leaves * leaves), smoothstep(.04, -.04, high - crown) * .94);
-  float hedge = -.02 + .012 * noise(vec2(turn * 30., 2.));
-  c = mix(c, vec3(.16, .3, .08) * (.6 + .8 * leaves), smoothstep(.012, -.012, high - hedge));
-  return mix(c, vec3(1., 1.35, .42) * (.8 + .4 * noise(vec2(turn / max(-high, .02) * 2., 3. / max(-high, .02)))), smoothstep(-.09, -.115, high));
+  return mix(c, vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y), smoothstep(.004, -.004, d.y));
 }
 
 // ---------------------------------------------------------------- what a surface mirrors
@@ -118,9 +113,10 @@ vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) {
   dx *= scale;
   dy *= scale;
   vec4 c = textureGrad(W, at, dx, dy);
-  vec2 texel = 1. / vec2(WOOD_LONG, WOOD_WIDE);
+  // Whatever the size of the texture, the slope is that over a texel of WOOD_LONG.
+  vec2 whole = vec2(textureSize(W, 0)), texel = 1. / whole;
   slope = vec2(textureGrad(W, at + vec2(texel.x, 0), dx, dy).a, textureGrad(W, at + vec2(0, texel.y), dx, dy).a) - c.a;
-  slope *= way * vec2(.05, .16);
+  slope *= way * vec2(.05, .16) * whole / vec2(WOOD_LONG, 2 * WOOD_LONG);
   return vec4(c.rgb * c.rgb, c.a);
 }
 
@@ -134,9 +130,14 @@ void main() {
   if (back) at += U.x > 1. ? K[7].zw : K[7].xy;
   vec3 v = normalize(E - P), g = normalize(back ? -N : N), n = g, base = vec3(.8), c;
   if (mat == MAT_OUTSIDE) {
-    c = garden(-v);
-    // The pane mirrors the room a little.
-    if (M.x < .5) c = c * .92 + around(reflect(-v, g), 0.) * (.06 + .9 * pow(1. - abs(dot(v, g)), 5.));
+    c = outside(-v);
+    if (M.x < .5) {
+      // The pane lets the view behind it through and mirrors the room a little. page.js blends the two.
+      float share = .05 + .9 * pow(1. - abs(dot(v, g)), 5.);
+      c = around(reflect(-v, g), 0.) * share * EXPOSURE * .13; // against a day that the eye has got used to
+      o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1. - share);
+      return;
+    }
   } else if (mat == MAT_BULB) {
     c = vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.));
   } else {
@@ -222,8 +223,8 @@ void main() {
     float a4 = min(t.x * t.x, exp2(-9.28 * nv)) * t.x + t.y;
     vec3 share = (f0 * (-1.04 * a4 + t.z) + 1.04 * a4 + t.w) * mirrors;
     vec3 shine;
-    if (M.x < .5 && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
-    else if (M.x < .5 && mat == MAT_TABLE && g.y > .999 && P.y > K[5].y - .001) shine = level(Q, v, n, alpha, K[5].y);
+    if (M.x == 0. && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
+    else if (M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].y - .001) shine = level(Q, v, n, alpha, K[5].y);
     else {
       shine = around(reflect(-v, n), rough);
       // Where less light arrives than in the middle of the room, less is mirrored too.

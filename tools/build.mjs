@@ -41,7 +41,6 @@ import {OPTIMIZE, STRIP, exportNames, renameExports, shortNames} from './wasm.mj
 const root = new URL('..', import.meta.url).pathname;
 const at = (p) => root + p;
 const debug = process.argv.includes('--debug');
-const {version} = JSON.parse(readFileSync(at('package.json'), 'utf8'));
 const diagnostics = process.argv.includes('--diagnostics');
 // The pages. `modules` are those of src/modules/ that one takes in, `folder` is where in
 // dist/ and target/ it has its files, `wasm` its Wasm module and `label` its row in the size
@@ -69,7 +68,7 @@ const pages = {
   },
   interior: {
     label: 'interior page', title: ' interior', modules: ['movement', 'post', 'input'], folder: 'interior/', script: 'src/applications/interior/page.js', wasm: 'examples/interior.wasm', target: ['--example', 'interior', '--features', 'bare', '--config', 'profile.release.opt-level=3'], budget: Infinity,
-    optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', EF: 'fade.frag', IV: 'interior.vert', PV: 'post.vert'},
+    changelog: 'src/applications/interior/CHANGELOG.md', optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', EF: 'fade.frag', IV: 'interior.vert', PV: 'post.vert', OV: 'outside.vert', OF: 'outside.frag'},
   },
 };
 // An experiment (#385), never the game's page: `--gpu-detail upload` or `--gpu-detail height`
@@ -95,6 +94,12 @@ if (chosen.length > 1) {
   process.exit(1);
 }
 const core = chosen[0] == 'core', game = !chosen.length, page = pages[chosen[0] ?? 'game'];
+// The game's version, or that of a page with a changelog of its own: the newest one there.
+const version = page.changelog ? /^## (\d+\.\d+\.\d+\S*)$/m.exec(readFileSync(at(page.changelog), 'utf8'))?.[1] : JSON.parse(readFileSync(at('package.json'), 'utf8')).version;
+if (!version) {
+  console.error(`${page.changelog} has no version`);
+  process.exit(1);
+}
 // With the modules that those need.
 const modules = withNeeds(page.modules);
 if (detail && (!game || diagnostics || process.argv.includes('--systems'))) {

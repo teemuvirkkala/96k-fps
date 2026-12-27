@@ -198,6 +198,18 @@ impl Atlas {
     /// The triangles of everything there is to see. The curtains' are flat, from 0 to 1 along
     /// and up, and their rings are in one place: interior.vert puts both where the drape has them.
     pub(super) fn draw(&self, drape: &Drape, out: &mut impl Triangles) {
+        // The curtains first, as page.js draws them on their own: one sheet each, seen from both
+        // sides. Its corners say where in the front's chart they are.
+        for which in 0..2 {
+            let (wide, high) = (DRAPE_WIDE - 1, DRAPE_HIGH - 1);
+            for (i, j) in (0..wide * high).map(|i| (i % wide, i / wide)) {
+                out.quad(&[[0, 0], [1, 0], [1, 1], [0, 1]].map(|[a, b]| {
+                    let at = [(i + a) as f32 / wide as f32, (j + b) as f32 / high as f32];
+                    let place = self.charts[CLOTH + 2 * which].place(at, self.rows);
+                    vertex([at[0], -(which as f32), at[1]], [0., -1., 0.], place, MAT_CURTAIN)
+                }));
+            }
+        }
         for (c, chart) in self.charts[..VEIL].iter().enumerate().filter(|(c, _)| !(CLOTH..DOMES).contains(c)) {
             if c == FAR_WALL {
                 // Around the window's opening.
@@ -239,22 +251,10 @@ impl Atlas {
         for i in 0..2 * (FOLDS + 1) {
             ring([0., y, ROD - 0.007], [(i / 2) as f32, (i % 2) as f32], out);
         }
-        // The view through the glass.
+        // The view through the glass, which comes last.
         let [lo, hi] = WINDOW;
         let corner = |x: f32, z: f32| vertex([x, PANE, z], [0., -1., 0.], [0.; 2], MAT_OUTSIDE);
         out.quad(&[corner(lo[0], lo[2]), corner(hi[0], lo[2]), corner(hi[0], hi[2]), corner(lo[0], hi[2])]);
-        // The curtains last, as page.js draws them on their own: one sheet each, seen from both
-        // sides. Its corners say where in the front's chart they are.
-        for which in 0..2 {
-            let (wide, high) = (DRAPE_WIDE - 1, DRAPE_HIGH - 1);
-            for (i, j) in (0..wide * high).map(|i| (i % wide, i / wide)) {
-                out.quad(&[[0, 0], [1, 0], [1, 1], [0, 1]].map(|[a, b]| {
-                    let at = [(i + a) as f32 / wide as f32, (j + b) as f32 / high as f32];
-                    let place = self.charts[CLOTH + 2 * which].place(at, self.rows);
-                    vertex([at[0], -(which as f32), at[1]], [0., -1., 0.], place, MAT_CURTAIN)
-                }));
-            }
-        }
     }
 
     /// The part of a chart between two values of u and of v.
@@ -297,7 +297,7 @@ impl Atlas {
     }
 }
 
-fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
+pub(super) fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
     let ([x, y, z], [nx, ny, nz]) = (to_render(p), to_render(n));
     let v: [f32; VERTEX_STRIDE] = [x, y, z, nx, ny, nz, at[0], at[1], mat as f32];
     v
@@ -306,7 +306,7 @@ fn vertex(p: Vec3, n: Vec3, at: [f32; 2], mat: usize) -> Vertex {
 // What is too small for light of its own: metal that only mirrors, glass and rubber.
 
 /// A profile turned around `axis`: points on the axis, each with the radius there.
-fn turned(profile: &[(Vec3, f32)], axis: usize, n: usize, mat: usize, out: &mut impl Triangles) {
+pub(super) fn turned(profile: &[(Vec3, f32)], axis: usize, n: usize, mat: usize, out: &mut impl Triangles) {
     for pair in profile.windows(2) {
         let [(p, r), (q, s)] = [pair[0], pair[1]];
         let (rise, run) = (q[axis] - p[axis], s - r);

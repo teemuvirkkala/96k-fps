@@ -16,9 +16,8 @@ export function createHand(c, e, sign) {
   const locked = () => !!document.pointerLockElement;
   const place = (ev) => locked() ? [0, 0] : [2 * ev.clientX / innerWidth - 1, 1 - 2 * ev.clientY / innerHeight];
   const release = () => {
-    if (holder == null) return;
-    holder = null;
-    e.letGo(performance.now());
+    if (holder != null) e.letGo(performance.now());
+    show(false);
   };
   c.onpointerdown = (ev) => {
     const mine = ev.pointerType == 'mouse' ? !ev.button : ev.clientY < LOW * innerHeight;
@@ -39,19 +38,21 @@ export function createHand(c, e, sign) {
     if (ev.pointerId == holder) release();
     else onpointerup(ev);
   };
-  // Esc frees the mouse, and with it the curtain.
-  document.onpointerlockchange = release;
-  return {
-    release,
-    // Once a frame. `holds`: whether Rust still has the curtain in the hand.
-    show(holds) {
-      if (!holds) holder = null;
-      const middle = locked(), at = middle ? [0, 0] : mouse, near = holds || !!at && !!e.near(...at);
-      const look = [near && 'n', middle && 'r', holds && 'h'].filter(Boolean).join(' ');
-      if (said == look) return;
-      said = look;
-      sign.className = look;
-      c.style.cursor = holds ? 'grabbing' : near ? 'grab' : '';
-    },
+  // Esc frees the mouse, and with it the curtain. The menu hears of it too.
+  const change = document.onpointerlockchange;
+  document.onpointerlockchange = (ev) => {
+    release();
+    change?.(ev);
   };
+  // Once a frame, and when the page stops. `holds`: whether Rust still has the curtain in the hand.
+  function show(holds) {
+    if (!holds) holder = null;
+    const middle = locked(), at = middle ? [0, 0] : mouse, near = holds || !!at && !!e.near(...at);
+    const look = [near && 'n', middle && 'r', holds && 'h'].filter(Boolean).join(' ');
+    if (said == look) return;
+    said = look;
+    sign.className = look;
+    c.style.cursor = holds ? 'grabbing' : near ? 'grab' : '';
+  }
+  return {release, show};
 }

@@ -30,8 +30,10 @@ mod light;
 mod math;
 #[path = "../../modules/movement/movement.rs"]
 mod movement;
+mod outside;
 mod paint;
 mod scene;
+mod shore;
 
 use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
@@ -43,8 +45,9 @@ use light::{Light, FOUND};
 use math::{cs, mn, sn, Vec3};
 use movement::Player;
 use scene::*;
+use shore::Shore;
 
-const VERTICES: usize = 90_000;
+const VERTICES: usize = 110_000;
 /// How far the cloth moves before the light has to follow, and at least when it comes to rest.
 const MOVED: f32 = 0.006;
 const SETTLED: f32 = 0.002;
@@ -59,11 +62,13 @@ struct Room {
     stick: [f32; 2],
     // The feet one tick ago. Frames draw between them and the present.
     before: Vec3,
-    // The view-projection, the eye and the time.
+    // The view-projection, the eye, and the seconds that the sea has moved.
     frame: [f32; FRAME_EYE_START + FRAME_EYE_LEN],
     // Across over up, for the pointer.
     aspect: f32,
     count: usize,
+    sea: [[f32; 4]; SWELLS],
+    shore: Shore,
     vertices: [Vertex; VERTICES],
     curtains: [Curtain; 2],
     hand: Hand,
@@ -83,10 +88,10 @@ struct Room {
     found: [[f32; FOUND]; POINTS],
     known: [[f32; FOUND]; POINTS],
     from: [Vec3; POINTS],
-    // The atlases as the shader reads them, and a texture.
+    // The atlases as the shader reads them, and some rows of a texture.
     lit: [[[u16; 4]; SIDE * SIDE]; 2],
     sunlit: [u8; SIDE * SIDE * FINE * FINE],
-    texture: [[u8; 4]; paint::WOOD[0] * paint::WOOD[1]],
+    texture: [[u8; 4]; WOOD_MOST * PAINT_ROWS],
     constants: [[f32; 4]; LIGHT_CONSTANTS],
 }
 
@@ -100,6 +105,8 @@ static mut ROOM_STATE: Room = Room {
     frame: [0.; FRAME_EYE_START + FRAME_EYE_LEN],
     aspect: 0.,
     count: 0,
+    sea: [[0.; 4]; SWELLS],
+    shore: Shore::NEW,
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
     curtains: [Curtain::NEW, Curtain::NEW],
     hand: Hand::NEW,
@@ -116,7 +123,7 @@ static mut ROOM_STATE: Room = Room {
     from: [[0.; 3]; POINTS],
     lit: [[[0; 4]; SIDE * SIDE]; 2],
     sunlit: [0; SIDE * SIDE * FINE * FINE],
-    texture: [[0; 4]; paint::WOOD[0] * paint::WOOD[1]],
+    texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -204,8 +211,8 @@ fn chart_of(atlas: &Atlas, point: usize) -> (usize, usize) {
 
 // ---------------------------------------------------------------- walking
 
-/// Lay out the room, with the player at their start. Returns the vertex count. The drape
-/// needs `hang` or another instance's.
+/// Lay out the room, with the player at their start. Returns its vertex count. The curtains come
+/// first and the window's pane is the last six. The drape needs `hang` or another instance's.
 #[unsafe(no_mangle)]
 pub extern "C" fn init() -> usize {
     let s = room();
@@ -258,6 +265,21 @@ pub extern "C" fn hang() {
     }
 }
 
+/// Lay out the pier behind the room's vertices. Returns its vertex count.
+#[unsafe(no_mangle)]
+pub extern "C" fn pier() -> usize {
+    let s = room();
+    let mut mesh = Mesh(&mut s.vertices, s.count);
+    outside::pier(&mut mesh);
+    mesh.1 - s.count
+}
+
+/// Lay out the shore: its ground, rocks and grass, for PTR_GROUND to PTR_LISTS. Only once.
+#[unsafe(no_mangle)]
+pub extern "C" fn shore() {
+    room().shore.build();
+}
+
 /// Where the page reads the lists of src/layout.rs.
 #[unsafe(no_mangle)]
 pub extern "C" fn ptr(i: usize) -> *const f32 {
@@ -270,6 +292,12 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_SUN => s.light.sun.as_ptr().cast(),
         PTR_LIT => s.lit.as_ptr().cast(),
         PTR_SUNLIT => s.sunlit.as_ptr().cast(),
+        PTR_SEA => s.sea.as_ptr().cast(),
+        PTR_GROUND => s.shore.ground.as_ptr().cast(),
+        PTR_SHAPES => s.shore.shapes.as_ptr().cast(),
+        PTR_STONES => s.shore.stones.as_ptr().cast(),
+        PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
+        PTR_LISTS => s.shore.counts.as_ptr(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),
         PTR_DRAPE => (&raw const s.light.drape).cast(),
@@ -314,6 +342,10 @@ pub extern "C" fn near(x: f32, y: f32) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
     let s = advance_to(at);
+    // As they hang now, not in the last frame, whose time depends on the frame rate.
+    for (which, curtain) in s.curtains.iter().enumerate().filter(|&(which, _)| s.moved[which]) {
+        s.light.drape.take(which, curtain, s.clock.part());
+    }
     let Some((which, p, far)) = s.aimed([x, y]) else { return false };
     s.hand.take(which, &s.curtains[which], p);
     s.curtains[which].wake();
@@ -363,6 +395,10 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     let eye = to_render([feet[0], feet[1], feet[2] + EYE_HEIGHT]);
     s.frame[..FRAME_VIEW_LEN].copy_from_slice(&camera::camera(s.player.yaw, s.player.pitch, eye, aspect, FAR));
     s.frame[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
+    // The sea stands still while the page is paused, as the player does.
+    let seconds = s.clock.ms() / 1000.;
+    s.frame[FRAME_EYE_START + 3] = seconds as f32;
+    outside::sea(seconds, &mut s.sea);
     news
 }
 
@@ -463,11 +499,11 @@ pub extern "C" fn dawn() {
     }
 }
 
-/// Paint rows of the boards, or of the tile, at the start of ptr(PTR_TEXTURE).
+/// Paint rows of the boards, or of the tile, `wide` texels each, at the start of ptr(PTR_TEXTURE):
+/// PAINT_ROWS of WOOD_MOST at most.
 #[unsafe(no_mangle)]
-pub extern "C" fn paint(tile: usize, from: usize, to: usize) {
+pub extern "C" fn paint(tile: usize, wide: usize, from: usize, to: usize) {
     let s = room();
-    let wide = [paint::WOOD[0], paint::TILE][tile];
     for (y, row) in (from..to).zip(s.texture.chunks_exact_mut(wide)) {
         if tile == 0 { paint::boards(y, row) } else { paint::tile(y, row) }
     }
