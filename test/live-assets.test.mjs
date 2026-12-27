@@ -33,7 +33,7 @@ test('the listing says what stays and why', () => {
   assert.deepEqual(named(game, 'material operator').sort(),
     Object.keys(OPERATORS).filter(op => layers.some(id => compileMaterial(id).expanded.some(row => row.op === op))).sort());
   assert.deepEqual(core.filter(({kind}) => ['weapon', 'sound', 'plant', 'music', 'enemy'].includes(kind)), []);
-  assert.deepEqual([pages.walkable, pages.minimal], [[], []]);
+  assert.deepEqual([pages.walkable, pages.minimal, pages.interior], [[], [], []]);
   for (const row of [...game, ...core]) assert.equal(row.kept, row.why.length > 0, row.id);
   assert.match(format(pages), /^\| material \| 8 tall-wall-plates \| yes \| the level's box \(material 1\);/m);
   assert.match(format(pages), /^\| material \| 3 pipe \| no \| nothing uses it \|$/m);

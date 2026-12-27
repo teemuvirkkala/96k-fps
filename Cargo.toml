@@ -24,7 +24,7 @@ map-walk = []
 # (#264). Never in the page.
 level-data = []
 # Only for build.rs, which then leaves out the map compiler and all that it reads: for
-# the pages without a level (#361, #380). No other code may ask for it.
+# the pages without a level (#361, #380 and the interior). No other code may ask for it.
 bare = []
 
 # The path is written out, so that the pages below build where the game's files are not.
@@ -51,6 +51,13 @@ crate-type = ["cdylib"]
 [[example]]
 name = "walkable"
 path = "src/applications/walkable/page.rs"
+crate-type = ["cdylib"]
+
+# The interior page: a furnished room whose light the module traces. `INTERIOR=1` builds
+# it, with the feature `bare` and optimised for speed.
+[[example]]
+name = "interior"
+path = "src/applications/interior/page.rs"
 crate-type = ["cdylib"]
 
 [profile.release]

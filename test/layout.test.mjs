@@ -15,6 +15,7 @@ test('shared layout declarations cover the frame, pointers, and vertex stride', 
     PTR_LAMPS: 8, PTR_FILL: 9, PTR_BLOCKS: 10, PTR_PARTS: 11, PTR_PART_MESH: 12,
     PTR_ISLAND: 13, PTR_ISLAND_COVER: 14, PTR_ISLAND_PLANTS: 15, PTR_HACK: 16,
     PTR_ISLAND_VIEW: 17, PTR_MODELS: 18, PTR_MODEL_INDICES: 19, PTR_MODEL_TABLE: 20, PTR_STALE: 21, PTR_BOUNDS: 22,
+    PTR_FOUND: 23, PTR_LIGHT: 24, PTR_SUN: 25, PTR_LIT: 26, PTR_SUNLIT: 27, PTR_TEXTURE: 28, PTR_CONSTANTS: 29,
   });
   assert.equal(new Set(pointers.map(([, value]) => value)).size, pointers.length);
   assert.equal(layout.FRAME_LEN, 50);
@@ -98,6 +99,10 @@ test('a page reads the values of its own layers and no others', () => {
   assert.throws(() => readLayout(core, ['core', 'level']), /Missing.*MAX_VERTICES/);
   assert.throws(() => readLayout(core + level, ['core']), /Unknown layout definition: FRAME_LEN/);
   assert.throws(() => readLayout(core + level), /Missing.*CUE_RATE/);
+  // The game's build has all but the interior page's.
+  const [game, interior] = source.split("// The interior page's.\n");
+  assert.ok(!('PTR_LIT' in readLayout(game)) && 'PTR_LIT' in readLayout(source));
+  assert.throws(() => readLayout(game + interior), /Unknown layout definition: PTR_FOUND/);
 });
 
 test('layout parser takes only literals of the expected type', () => {

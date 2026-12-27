@@ -26,7 +26,7 @@ const run = promisify(execFile);
 // ------------------------------------------------- two revisions, checked out
 
 // A git hook sets the first three. The others would build another map.
-const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, MAPS_DIR, RECIPES_DIR, BREACH, WALKER, CORE, MINIMAL, WALKABLE, ...ENV} = process.env;
+const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, MAPS_DIR, RECIPES_DIR, BREACH, WALKER, CORE, MINIMAL, WALKABLE, INTERIOR, ...ENV} = process.env;
 export {ENV};
 
 const git = async (args, env) =>

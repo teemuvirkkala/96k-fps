@@ -1,0 +1,227 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {inflateRawSync} from 'node:zlib';
+import {readLayout} from '../tools/layout.mjs';
+
+// The interior page, dist/interior/index.html (`npm run build:interior`): one furnished room whose
+// light its module traces. `npm run test:page` builds it first, and test/boundary.test.mjs
+// builds it from its own files alone. Here the room is measured, walked and lit.
+const read = (path) => readFileSync(new URL('../' + path, import.meta.url));
+const json = (path) => JSON.parse(read(path));
+const html = read('dist/interior/index.html'), names = json('target/interior/exports.json');
+const mark = '<plaintext style=display:none>', payload = html.subarray(html.indexOf(mark) + mark.length);
+const raw = inflateRawSync(payload), length = raw.readUIntLE(0, 3);
+const js = raw.toString('utf8', 3, 3 + length), wasm = raw.subarray(3 + length);
+const L = readLayout(read('src/layout.rs').toString());
+const FORWARD = 4, BACK = 8, RADIUS = .35, EYE = 1.65, STEP = L.LIGHT_FOUND;
+const near = (a, b, what, by = .002) => assert.ok(Math.abs(a - b) <= by, `${what ?? 'at'} ${a}, not ${b}`);
+
+const module = new WebAssembly.Module(wasm);
+function start() {
+  const page = new WebAssembly.Instance(module).exports;
+  const e = Object.fromEntries(Object.entries(names).map(([name, short]) => [name, page[short]])), count = e.init();
+  const floats = (at, n) => new Float32Array(e.memory.buffer, e.ptr(at), n);
+  return {e, count, floats, bytes: (at, n) => new Uint8Array(e.memory.buffer, e.ptr(at), n)};
+}
+
+// Every corner of a triangle, in metres with Z up: where, which way it looks, where in the atlas, and its material.
+function corners({count, floats}) {
+  const v = floats(L.PTR_VERTICES, count * L.VERTEX_STRIDE);
+  return Array.from({length: count}, (_, i) => {
+    const [x, y, z, nx, ny, nz, s, t, mat] = v.subarray(i * L.VERTEX_STRIDE);
+    return {p: [x, -z, y], n: [nx, -nz, ny], at: [s, t], mat};
+  });
+}
+const span = (all) => [0, 1, 2].map((i) => all.reduce(([lo, hi], {p}) => [Math.min(lo, p[i]), Math.max(hi, p[i])], [Infinity, -Infinity]));
+const spans = (all, expected, what, by) => span(all).forEach((ends, i) => ends.forEach((end, k) => near(end, expected[i][k], what, by)));
+
+test('the room is 4 by 5 metres and 2.6 tall, with a window of 2 by 1.8 half a metre up', () => {
+  const all = corners(start()), of = (...mats) => all.filter(({mat}) => mats.includes(mat));
+  spans(of(L.MAT_FLOOR), [[-2, 2], [-2.5, 2.5], [0, 0]], 'the floor');
+  spans(of(L.MAT_CEILING), [[-2, 2], [-2.5, 2.5], [2.6, 2.6]], 'the ceiling');
+  spans(of(L.MAT_OUTSIDE), [[-1, 1], [2.65, 2.65], [.5, 2.3]], 'the window');
+  // The opening goes through the wall, and the wall is whole around it.
+  spans(of(L.MAT_WALL).filter(({p}) => p[1] > 2.51), [[-1, 1], [2.8, 2.8], [.5, 2.3]], 'the opening');
+  const table = of(L.MAT_TABLE, L.MAT_TABLE_UP, L.MAT_TABLE_ACROSS);
+  spans(table, [[-.45, .45], [-.9, .9], [0, .75]], 'the table');
+  // The one lamp hangs from the ceiling over the middle of the table.
+  const bulb = span(of(L.MAT_BULB)), cable = span(of(L.MAT_CABLE));
+  near((bulb[0][0] + bulb[0][1]) / 2, 0);
+  near((bulb[1][0] + bulb[1][1]) / 2, 0);
+  assert.ok(bulb[2][0] > 1.4 && cable[2][1] > 2.55 && cable[2][0] > bulb[2][1]);
+});
+
+test('the curtains hang in front of the window, cover a part of it and touch nothing', () => {
+  const cloth = corners(start()).filter(({mat}) => mat == L.MAT_CURTAIN), [x, y, z] = span(cloth);
+  assert.ok(x[0] < -1 && x[1] > 1 && y[0] > 2.2 && y[1] < 2.45 && z[0] > 0 && z[0] < .5 && z[1] > 2.3 && z[1] < 2.6, JSON.stringify([x, y, z]));
+  const inner = [Math.max(...cloth.map(({p}) => p[0]).filter((x) => x < 0)), Math.min(...cloth.map(({p}) => p[0]).filter((x) => x > 0))];
+  const open = (inner[1] - inner[0]) / 2;
+  assert.ok(open > .25 && open < .6, `${open} of the window is bare`);
+});
+
+test('the player walks at an indoor pace and stops at the walls and at the table', () => {
+  const {e, floats} = start(), feet = () => { const [x, y, z] = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START); return [x, -z, y - EYE]; };
+  let now = 0;
+  const walk = (keys, seconds) => {
+    e.walk(keys, 0, 0, now);
+    for (const end = now + 1000 * seconds; now < end;) e.frame(now += 50, 1);
+    e.walk(0, 0, 0, now);
+    e.frame(now += 50, 1);
+    return feet();
+  };
+  e.frame(0, 1);
+  const from = walk(0, .5);
+  near(from[2], 0, 'the floor', 1e-5);
+  assert.ok(Math.abs(from[0]) < 2 - RADIUS && Math.abs(from[1]) < 2.5 - RADIUS && Math.abs(from[0]) > .45 + RADIUS);
+  // Turn to look along +Y, past the table to the curtains.
+  e.look(-.34, 0, now);
+  const beside = walk(FORWARD, 1);
+  near(Math.hypot(beside[0] - from[0], beside[1] - from[1]), 2.2, 'a second', .02);
+  near(walk(FORWARD, 3)[1], 2.44 - RADIUS, 'the curtains');
+  near(walk(BACK, 4)[1], -2.5 + RADIUS, 'the wall behind');
+  // From beside the table straight at it.
+  walk(FORWARD, 1);
+  e.look(Math.PI / 2, 0, now);
+  near(walk(FORWARD, 2)[0], -.45 - RADIUS, 'the table');
+  near(walk(BACK, 2)[0], -2 + RADIUS, 'the wall');
+});
+
+// The sun and two passes, as rays.js does them, with the points shared out as `share` says.
+function lit(share) {
+  const room = start(), {e, floats, bytes} = room, n = e.points(), cuts = share.map((part) => e.row(part * n | 0));
+  assert.deepEqual([cuts[0], cuts.at(-1)], [0, n]);
+  const parts = cuts.slice(1).map((to, i) => [cuts[i], to]).reverse();
+  for (const [from, to] of parts) e.sun(from, to);
+  e.dawn();
+  for (let pass = 1; pass <= 2; pass++) {
+    for (const [from, to] of parts) e.trace(pass, from, to);
+    e.settle(pass);
+  }
+  const rows = e.rows(), fine = L.LIGHT_SIDE * L.LIGHT_FINE;
+  const light = floats(L.PTR_LIT, 4 * L.LIGHT_SIDE * rows), sun = bytes(L.PTR_SUNLIT, 2 * fine * rows * L.LIGHT_FINE);
+  // What an atlas has where the shader looks it up, for a corner of the mesh.
+  const at = (list, wide, stride) => ([s, t]) => {
+    const k = wide / L.LIGHT_SIDE, i = Math.floor(s * wide) + wide * Math.floor(t * rows * k);
+    return [...list.subarray(i * stride, (i + 1) * stride)];
+  };
+  return {...room, n, light, sun, rows, lightAt: at(light, L.LIGHT_SIDE, 4), sunAt: at(sun, fine, 2)};
+}
+
+let whole;
+test('the light does not depend on how the workers share it', () => {
+  whole = lit([0, 1]);
+  const shared = lit([0, .13, .4, .77, 1]), {n} = whole;
+  assert.ok(n > 1e5 && n <= L.LIGHT_SIDE * whole.rows && whole.rows <= L.LIGHT_SIDE);
+  for (const [at, size] of [[L.PTR_FOUND, 4 * STEP * n], [L.PTR_LIGHT, 12 * n], [L.PTR_SUNLIT, whole.sun.length]])
+    assert.ok(Buffer.compare(whole.bytes(at, size), shared.bytes(at, size)) == 0, `list ${at}`);
+});
+
+test('the sun comes through the window and, red, through the curtains', () => {
+  const {light, sun, lightAt, sunAt} = whole;
+  assert.ok(light.every(Number.isFinite) && light.every((x, i) => i % 4 == 3 || x >= 0));
+  // Sunlit points of the floor: bare ones between the curtains, and ones behind the cloth.
+  const all = corners(whole), floor = all.filter(({mat}) => mat == L.MAT_FLOOR);
+  const corner = (x, y) => floor.find(({p}) => p[0] == x && p[1] == y).at, a = corner(-2, -2.5), b = corner(2, -2.5), c = corner(-2, 2.5);
+  const seen = {bare: 0, cloth: 0, dark: 0, far: 0}, N = 160;
+  for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+    const at = [0, 1].map((k) => a[k] + (b[k] - a[k]) * i / N + (c[k] - a[k]) * j / N), [bare, cloth] = sunAt(at);
+    if (bare > 200) seen.bare++;
+    else if (cloth > 200) seen.cloth++;
+    else if (!bare && !cloth) seen.dark++;
+    // The sun is high: it never gets to the back of the room.
+    if (bare && 5 * j / N < 1) seen.far++;
+  }
+  const share = Object.fromEntries(Object.entries(seen).map(([name, n]) => [name, n / (N + 1) ** 2]));
+  assert.ok(share.bare > .02 && share.bare < .3 && share.cloth > .02 && share.dark > .4 && !share.far, JSON.stringify(share));
+  assert.ok(sun.some((x) => x > 0 && x < 255), 'soft edges');
+  // Both curtains glow red.
+  const glow = [0, 0, 0], cloth = all.filter(({mat, n}) => mat == L.MAT_CURTAIN && n[1] < 0);
+  for (const {at} of cloth) lightAt(at).slice(0, 3).forEach((x, i) => { glow[i] += x / cloth.length; });
+  assert.ok(glow[0] > .02 && glow[0] > 8 * glow[1] && glow[0] > 8 * glow[2], `${glow}`);
+  // All of the room gets some light, also away from the window and the lamp.
+  for (const x of [-1.5, 1.5]) assert.ok(lightAt([0, 1].map((k) => a[k] + (b[k] - a[k]) * (x + 2) / 4 + (c[k] - a[k]) * .1)).slice(0, 3).every((v) => v > .01));
+});
+
+test('the boards and the tile are the same in strips and do not repeat a row', () => {
+  const {e, bytes} = start(), size = 4 * L.WOOD_LONG * 8, strip = (...rows) => (e.paint(...rows), Buffer.from(bytes(L.PTR_TEXTURE, size)));
+  const boards = strip(0, 640, 648);
+  assert.deepEqual(strip(0, 644, 648).subarray(0, size / 2), boards.subarray(size / 2));
+  assert.notDeepEqual(boards.subarray(0, 4 * L.WOOD_LONG), boards.subarray(4 * L.WOOD_LONG, 8 * L.WOOD_LONG));
+  // Wood is brown.
+  const mean = [0, 1, 2].map((k) => boards.reduce((sum, x, i) => sum + (i % 4 == k ? x : 0), 0));
+  assert.ok(mean[0] > mean[1] && mean[1] > mean[2]);
+  assert.ok(new Set(strip(1, 0, 8).subarray(0, 4 * L.TILE_SIDE)).size > 8);
+});
+
+// Runs the page's own script in a browser of stand-ins: a canvas, a WebGL that notes every call,
+// and workers that run where they are made and answer a moment later.
+async function open() {
+  const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}}, workers = [];
+  let now = 0;
+  const gl = new Proxy({getProgramParameter: () => true, getShaderParameter: () => true, getUniformLocation: (_, name) => name, checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
+    getInternalformatParameter: () => [4], getError: () => 0, getExtension: (name) => /timer/.test(name) ? null : {}},
+  {get: (o, k) => /^[A-Z]/.test(k) ? /^TEXTURE\d/.test(k) ? +k.slice(7) : k : (...args) => (calls.push([k, ...args]), o[k] ? o[k](...args) : {})});
+  const canvas = {clientWidth: 800, clientHeight: 400, setPointerCapture() {}, getContext: () => gl};
+  const document = {querySelector: () => canvas, getElementById: (id) => elements[id], hidden: false};
+  const sources = new Map();
+  class Worker {
+    constructor(url) {
+      const self = {postMessage: (data) => setTimeout(() => this.onmessage({data}))};
+      runInNewContext(sources.get(url), {self, WebAssembly, Uint8Array});
+      this.postMessage = (data) => setTimeout(() => this.stopped || self.onmessage({data}));
+      workers.push(this);
+    }
+    terminate() { this.stopped = true; }
+  }
+  const page = {document, W: wasm, WebAssembly, Float32Array, Uint8Array, Worker, setTimeout, innerWidth: 800, devicePixelRatio: 1,
+    Blob: class { constructor(parts) { this.text = parts.join(''); } }, matchMedia: () => ({matches: false}), location: {hash: ''},
+    URL: {createObjectURL: (blob) => (sources.set('blob:' + sources.size, blob.text), 'blob:' + (sources.size - 1)), revokeObjectURL() {}},
+    navigator: {maxTouchPoints: 0, hardwareConcurrency: 2}, performance: {now: () => now}, requestAnimationFrame: (loop) => frames.push(loop)};
+  page.window = page;
+  runInNewContext(js, page);
+  const play = (ms) => { for (const end = now + ms; now < end;) now += 50, frames.splice(0).forEach((loop) => loop(now)); };
+  const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'FLOAT').length / 2;
+  // Until the first picture, which comes after the fourth pass.
+  for (const end = Date.now() + 60000; passes() < 4 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
+  assert.ok(passes() >= 4, elements.h.textContent);
+  return {calls, elements, play, page, stop: () => workers.forEach((worker) => worker.terminate())};
+}
+
+test('the page traces in workers, mirrors the room and shows the frame rate and times', async () => {
+  const {calls, elements, play, stop} = await open();
+  try {
+    assert.match(elements.d.textContent, /^WASD to walk/);
+    assert.equal(elements.h.textContent, 'loading');
+    play(100);
+    calls.length = 0;
+    play(50);
+    // The mirror of the floor, that of the table, and the room, then the lens in five passes.
+    const draws = calls.filter(([name]) => name == 'drawArrays').map(([, , , n]) => n);
+    assert.deepEqual([draws.slice(0, 3).every((n) => n == draws[0] && n > 1e4), draws.slice(3)], [true, [3, 3, 3, 3, 3]]);
+    assert.ok(!calls.some(([name]) => /^create/.test(name)), 'a frame makes nothing');
+    play(1100);
+    // A frame every 50 ms.
+    assert.equal(elements.h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');
+  } finally {
+    stop();
+  }
+});
+
+test('the module has no imports, and nothing of the game or a level is in the page', () => {
+  assert.deepEqual(Object.keys(names).sort(), ['dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'sun', 'trace', 'walk']);
+  assert.deepEqual(WebAssembly.Module.imports(module), []);
+  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'post.vert']);
+  assert.doesNotMatch(js, /AudioContext|localStorage|https?:|fetch\(/);
+});
+
+test('the interior page has no size limit of its own, and is built apart from the others', () => {
+  const build = (env) => spawnSync(process.execPath, ['tools/build.mjs'], {cwd: new URL('..', import.meta.url), env: {...process.env, INTERIOR: '1', ...env}, encoding: 'utf8'});
+  const again = build({});
+  assert.equal(again.status, 0, again.stderr);
+  assert.match(again.stdout, /no limit on the size/);
+  assert.match(build({WALKABLE: '1'}).stderr, /WALKABLE=1 and INTERIOR=1 are different pages: choose one/);
+  assert.deepEqual(read('dist/interior/index.html'), html);
+});

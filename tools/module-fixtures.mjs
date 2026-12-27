@@ -168,7 +168,7 @@ pub extern "C" fn synth(id: usize) -> *const f32 {
 
 /// Where the page reads`],
   ['build.rs', '&["lighting module"]', '&["lighting module", "audio module"]'],
-  ['build.rs', '        layout(if walkable', '        std::fs::copy("cues.rs", out.join("cues.rs")).unwrap();\n        layout(if walkable'],
+  ['build.rs', '        layout(owners,', '        std::fs::copy("cues.rs", out.join("cues.rs")).unwrap();\n        layout(owners,'],
   [SCRIPT, 'import {createWalk,', "import {createVoices} from '../../modules/audio/voices.js';\nimport {createWalk,"],
   [SCRIPT, '  h.textContent = walkOnly(c, walk);\n', `  h.textContent = walkOnly(c, walk);
   const voices = createVoices(e);
@@ -212,7 +212,7 @@ pub extern "C" fn encode_layer(size: i32, layer: i32, etc: bool) -> i32 {
 }
 `],
   ['build.rs', '&["lighting module"]', '&["lighting module", "materials module"]'],
-  ['build.rs', '        layout(if walkable', '        std::fs::copy("materials.bin", out.join("materials.bin")).unwrap();\n        layout(if walkable'],
+  ['build.rs', '        layout(owners,', '        std::fs::copy("materials.bin", out.join("materials.bin")).unwrap();\n        layout(owners,'],
   [SCRIPT, 'import {createWalk,', "import {compression, createMaterials, savedSide, workerProducer} from '../../modules/materials/refine.js';\nimport {createWalk,"],
   [SCRIPT, '.then(({instance:', '.then(({module, instance:'],
   [SCRIPT, '  const uV =', `  const packed = compression(gl, navigator.deviceMemory), target = savedSide(() => localStorage.maps, packed);

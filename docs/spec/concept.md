@@ -125,11 +125,39 @@ start from it. `MINIMAL=1` builds it from `src/applications/minimal/` into `dist
 - `page.js` starts it and draws its only pass, when it opens and when the screen changes its shape
 - `flat.vert` and `flat.frag` are its shaders
 
+### The interior page
+
+A furnished room drawn as true to life as a phone can draw it, for looking at rather than for playing.
+It began as the walkable page and walks the same way. The room is 4 by 5 metres and 2.6 metres tall, with
+white walls, a wooden floor, a window of 2 by 1.8 metres half a metre above the floor, red curtains that
+cover part of it, and a dining table under the only lamp. It shows how far the picture goes when the size does not count, so
+it has **no size limit**. It is still generated: it has no image, model or recipe.
+
+`INTERIOR=1` builds it from `src/applications/interior/` into `dist/interior/`, published at `interior/`:
+
+- `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
+- `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
+- `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
+- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
+  frame rate and times as the game does
+- `interior.vert`, `interior.frag` and `lens.frag` are its shaders
+
+**Light.** Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
+with an instance of the module each trace rays from every point of the atlas, pass after pass, while the
+room is already on show, so the picture gets cleaner over the first seconds. A pass reads only the light of the pass
+before it, so the result does not depend on how many workers share it. The sun, seen through the window, has
+an atlas of its own with finer points, for sharp edges. The curtains scatter some of the light that falls on one side
+to the other and let a little of the sun straight through, which makes them glow and tints the floor.
+
+**Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.
+The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
+a cube map of the room. The picture is finished with [the post module](#the-boundary) and a film curve in `lens.frag`.
+
 ### The boundary
 
 There are three layers, and each may use only those before it: the core in `src/core/`, optional
-modules in `src/modules/`, and applications in `src/applications/`: the game and the core, walkable and
-minimal pages.
+modules in `src/modules/`, and applications in `src/applications/`: the game and the core, walkable,
+minimal and interior pages.
 **The core names neither a module nor the game** ([ADR-0109](../adr/0109-core-boundary.md),
 [ADR-0111](../adr/0111-optional-modules.md)). A module names no other module that it does not need, and
 no two need each other ([ADR-0114](../adr/0114-modules-by-concern.md)).
@@ -150,7 +178,7 @@ no two need each other ([ADR-0114](../adr/0114-modules-by-concern.md)).
 | `materials/` | the material generator and encoder, and larger maps from a worker | – | the game, the core page |
 | `lighting/` | lamps, their coverage, baked light and contact map, and [basic light](../../src/modules/lighting/basic.glsl) without a level | environment | all but the minimal page |
 | `shadows/` | shadow maps of the lamps | lighting | the game, the core page |
-| `post/` | multisampling, bloom, tone mapping, FXAA and grain | lighting | the game, the core page |
+| `post/` | multisampling, bloom, tone mapping, FXAA and grain | lighting | the game, the core and the interior page |
 | `animation/` | a door that lifts. The application says when | collision, movement | the game, the core page |
 | [`level/`](#the-level-module) | a level's state, mesh, rays, room shaders and renderer | collision, movement, environment, materials, lighting, animation | the game, the core page |
 | [`audio/`](#the-audio-module) | sound effects from cues | – | the game |
@@ -160,7 +188,7 @@ in `tools/build.mjs` and gets what they need with them.
 
 `test/boundary.test.mjs` compiles the core without the rest, and each module with the core and what it
 needs alone, so a file there that uses another module or the game does not pass. It refuses modules that
-need each other. It also builds the minimal, the walkable and the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
+need each other. It also builds the minimal, the walkable, the interior and the core page from [their own files alone](../development.md#what-each-page-needs), to the same bytes as
 in the repository.
 
 ### The level module

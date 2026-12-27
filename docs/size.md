@@ -61,8 +61,8 @@ fail the command.
 
 The build decides this while it compiles. Nothing is looked up while a page runs. After
 `npm run build:pages`, `npm run live-assets` prints every recipe and operator with whether it stays in
-the game or the core page, and what keeps it there. `-- --json` gives the same as data. The walkable and
-the minimal page take in no recipe.
+the game or the core page, and what keeps it there. `-- --json` gives the same as data. The walkable,
+the interior and the minimal page take in no recipe.
 
 | What | Stays if |
 |---|---|
@@ -180,6 +180,11 @@ stay under 10 KiB. It has a table in the CI summary, and no report of its system
 movement and collision of the game. Its limit, `WALKABLE_BUDGET`, is its first measured size plus 512
 bytes: 7,606 bytes in #380. The goal is to stay under 20 KiB. It has a table in the CI summary, and no
 report of its systems.
+
+## The interior page
+
+[The interior page](spec/concept.md#the-interior-page) has no limit: it trades size for its picture, and its
+Rust is compiled for speed. It still has a table in the CI summary, so that growth is seen.
 
 ## The optional modules
 

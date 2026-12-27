@@ -45,6 +45,13 @@ const OWNERS = {
       'JOLT', 'SUN_X', 'SUN_Y', 'SUN_Z', 'WIND_X', 'WIND_Z', 'GUN_TURN', 'GUN_TILT', 'GUN_DEPTH', 'GUN_FOCAL',
       'GUN_RIGHT', 'GUN_RIGHT_NARROW', 'GUN_DOWN', 'GUN_SCOPE_DROP', 'GUN_LIFT', 'GUN_LIFT_MAX'],
   },
+  interior: {
+    usize: ['PTR_FOUND', 'PTR_LIGHT', 'PTR_SUN', 'PTR_LIT', 'PTR_SUNLIT', 'PTR_TEXTURE', 'PTR_CONSTANTS', 'LIGHT_FOUND',
+      'LIGHT_SIDE', 'LIGHT_FINE', 'LIGHT_CONSTANTS', 'WOOD_LONG', 'WOOD_WIDE', 'WOOD_LANES', 'TILE_SIDE', 'MAT_WALL',
+      'MAT_CEILING', 'MAT_FLOOR', 'MAT_TABLE', 'MAT_TABLE_UP', 'MAT_TABLE_ACROSS', 'MAT_TRIM', 'MAT_CURTAIN',
+      'MAT_BRASS', 'MAT_ENAMEL', 'MAT_BULB', 'MAT_CABLE', 'MAT_OUTSIDE'],
+    f32: [],
+  },
 };
 const names = (type, owners = Object.keys(OWNERS)) => owners.flatMap((owner) => OWNERS[owner]?.[type] ?? []);
 const FLOATS = new Set(names('f32'));
@@ -53,7 +60,8 @@ const FLOATS = new Set(names('f32'));
 // a list of simple decimal usize and f32 declarations that cargo can compile
 // directly.
 // owners: whose values `source` must hold, and no others, as build.rs writes them for a page.
-export function readLayout(source, owners) {
+// Without them it is all of src/layout.rs or what the game has of it: all but the interior page's.
+export function readLayout(source, owners = Object.keys(OWNERS).filter((owner) => owner != 'interior' || source.includes("// The interior page's."))) {
   const types = {usize: names('usize', owners), f32: names('f32', owners)}, required = Object.values(types).flat();
   const found = Object.create(null);
   for (const [index, raw] of source.split(/\r?\n/).entries()) {

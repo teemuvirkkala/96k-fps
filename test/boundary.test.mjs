@@ -16,7 +16,7 @@ import {NEEDS, withNeeds} from '../tools/modules.mjs';
 const root = new URL('..', import.meta.url).pathname;
 const folder = path => Object.fromEntries(readdirSync(root + path, {recursive: true}).filter(file => /\.\w+$/.test(file)).sort()
     .map(file => [file, readFileSync(root + path + file, 'utf8')]));
-const core = folder('src/core/'), minimal = folder('src/applications/minimal/'), walkable = folder('src/applications/walkable/');
+const core = folder('src/core/'), minimal = folder('src/applications/minimal/'), walkable = folder('src/applications/walkable/'), interior = folder('src/applications/interior/');
 const modules = Object.fromEntries(Object.keys(NEEDS).map(name => [name, folder(`src/modules/${name}/`)]));
 // The shared values of each owner, apart in src/layout.rs, and the constants of a page's
 // level that the build hands to the environment module.
@@ -32,9 +32,10 @@ const THINGS = /\b(guns?|weapons?|bolts?|islands?|reflections|suits?|daylight|pl
 const GENERATED = {'src/core/': ['/layout.rs'], 'src/modules/environment/': ['/level.rs'], 'src/modules/materials/': ['/materials.bin'], 'src/modules/audio/': ['/cues.rs']};
 
 // files: path in the folder `home` -> text. Returns what they pull in from elsewhere.
-// All but the core itself may use files of the core and of the modules in `needs`.
+// All but the core itself may use files of the core and of the modules in `needs`, and an
+// application its own shared values.
 function reachesOut(files, home = 'src/core/', needs = []) {
-  const mistakes = [], generated = GENERATED[home] ?? [], own = [/^src\/modules\/(\w+)/.exec(home)?.[1], ...needs];
+  const mistakes = [], generated = GENERATED[home] ?? [], own = [/^src\/modules\/(\w+)/.exec(home)?.[1], home.replace(/^src\/applications\/(\w+)\/$/, '$1 page'), ...needs];
   for (const [file, text] of Object.entries(files)) {
     const code = text.replace(/\/\*[^]*?\*\/|(^|\s)\/\/.*/g, '$1'), fail = what => mistakes.push(`${home}${file} ${what}`);
     const inside = path => {
@@ -45,7 +46,7 @@ function reachesOut(files, home = 'src/core/', needs = []) {
     if (!file.startsWith('tests/') && THINGS.test(text)) fail(`speaks of the ${THINGS.exec(text)[1]}`);
     if (!home.startsWith('src/applications/') && /\bapplications\//.test(text)) fail('names an application');
     if (!file.endsWith('.rs')) for (const [owner, constants] of Object.entries(owned)) if (!own.includes(owner))
-      for (const name of values(constants)) if (new RegExp(`\\b${name}\\b`).test(code)) fail(`reads ${name} of ${owner == 'game' ? 'the game' : 'module ' + owner}`);
+      for (const name of values(constants)) if (new RegExp(`\\b${name}\\b`).test(code)) fail(`reads ${name} of ${owner == 'game' ? 'the game' : owner.endsWith(' page') ? 'the ' + owner : 'module ' + owner}`);
     if (file.endsWith('.rs')) {
       for (const [, path] of code.matchAll(/(?:#\[path\s*=\s*|\binclude(?:_str|_bytes)?!\s*\(\s*)"([^"]*)"/g)) if (!inside(path)) fail(`includes ${path}`);
       for (const [, path] of code.matchAll(/env!\("OUT_DIR"\),\s*"([^"]*)"/g)) if (!generated.includes(path)) fail(`includes ${path} of the build`);
@@ -208,6 +209,23 @@ test('the walkable page uses the core and the modules it names, and nothing of a
   ]);
 });
 
+test('the interior page uses the core and the modules it names, and its shared values are its own', () => {
+  const check = files => reachesOut(files, 'src/applications/interior/', withNeeds(INTERIOR_MODULES));
+  assert.deepEqual(Object.keys(interior), ['charts.rs', 'interior.frag', 'interior.vert', 'lens.frag', 'light.rs', 'page.js', 'page.rs', 'paint.rs', 'rays.js', 'scene.rs', 'stats.js']);
+  assert.deepEqual(check(interior), []);
+  assert.deepEqual(check({
+    'page.js': "import '../../modules/post/post.js';\nimport '../../modules/shadows/shadows.js';\nimport '../walkable/page.js';\nf(PTR_LIT, MAX_VERTICES);",
+    'page.rs': '#[path = "../../modules/movement/clock.rs"]\nmod clock;\n#[path = "../../modules/level/ray.rs"]\nmod ray;',
+  }), [
+    'src/applications/interior/page.js reads MAX_VERTICES of module level',
+    'src/applications/interior/page.js imports ../../modules/shadows/shadows.js',
+    'src/applications/interior/page.js imports ../walkable/page.js',
+    'src/applications/interior/page.rs includes ../../modules/level/ray.rs',
+  ]);
+  // No other page and no module reads them.
+  assert.deepEqual(reachesOut({'page.js': 'f(PTR_LIT);'}, 'src/applications/walkable/'), ['src/applications/walkable/page.js reads PTR_LIT of the interior page']);
+});
+
 test('the core page\'s Rust is src/core/, the level module with what it needs and one file, and nothing asks which page it is', () => {
   const page = readFileSync(root + 'src/applications/core/page.rs', 'utf8').replace(/\/\/.*/g, '');
   const files = [...page.matchAll(/^mod (\w+);/gm)].map(([, name]) => name);
@@ -267,18 +285,21 @@ test('the compiler finds a file of the core or a module that uses what it may no
 });
 
 // The files that each page without the game is made of (docs/development.md#what-each-page-needs).
-// Both take the tools, the core and its shared values.
+// All take the tools, the core and its shared values.
 const TOOLS = ['.cargo', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', 'package.json', 'build.rs',
   ...['build', 'budget', 'deflate-page', 'detail', 'glsl', 'glsl-min', 'layout', 'modules', 'wasm'].map(name => `tools/${name}.mjs`)];
 // The map compiler knows every object that a map can hold, so the types of the game's come
 // along (entity.rs). They run in the build only.
 const MAPS = ['rooms.rs', 'recipes/src', 'tools/compile-materials.mjs', 'tools/operators.mjs',
   ...['build_cache', 'entity', 'graph', 'lamps', 'live', 'maps', 'mesh_source', 'music_source', 'validate'].map(name => `src/${name}.rs`)];
-const CORE_MODULES = ['level', 'shadows', 'post', 'input'], WALKABLE_MODULES = ['movement', 'environment', 'lighting', 'input'];
+const CORE_MODULES = ['level', 'shadows', 'post', 'input'], WALKABLE_MODULES = ['movement', 'environment', 'lighting', 'input'],
+    INTERIOR_MODULES = ['movement', 'post', 'input'];
 const valuesFor = names => shared + names.filter(name => name in owned).map(name => `// The ${name} module's.\n${owned[name]}`).join('');
 const PAGES = {
   walkable: {values: valuesFor(withNeeds(WALKABLE_MODULES)),
     files: [...TOOLS, 'src/core', ...withNeeds(WALKABLE_MODULES).map(name => 'src/modules/' + name), 'src/applications/walkable']},
+  interior: {values: `${valuesFor(withNeeds(INTERIOR_MODULES))}// The interior page's.\n${owned['interior page']}`,
+    files: [...TOOLS, 'src/core', ...withNeeds(INTERIOR_MODULES).map(name => 'src/modules/' + name), 'src/applications/interior']},
   minimal: {values: shared, files: [...TOOLS, 'src/core', 'src/applications/minimal']},
   core: {values: valuesFor(withNeeds(CORE_MODULES)),
     files: [...TOOLS, ...MAPS, 'src/core', ...withNeeds(CORE_MODULES).map(name => 'src/modules/' + name), 'src/applications/core/page.rs', 'src/applications/core/page.js', 'assets/core-page', 'assets/materials']},
@@ -292,7 +313,7 @@ function alone(t, page) {
   for (const path of files) cpSync(root + path, join(dir, path), {recursive: true});
   writeFileSync(join(dir, 'src/layout.rs'), values);
   symlinkSync(root + 'node_modules', join(dir, 'node_modules'));
-  const env = {...process.env, CORE: '', MINIMAL: '', WALKABLE: '', [page.toUpperCase()]: '1'};
+  const env = {...process.env, CORE: '', MINIMAL: '', WALKABLE: '', INTERIOR: '', [page.toUpperCase()]: '1'};
   const release = join(dir, 'target', page, 'wasm32-unknown-unknown/release/build');
   return {
     dir,
@@ -339,6 +360,16 @@ test('each page without the game builds from its own files alone, to the same by
       assert.deepEqual(page.out(), ['layout.rs']);
       assert.match(await adding(page, 'src/applications/walkable/page.rs', '\n#[path = "../../modules/animation/door.rs"]\nmod door;\n'), /couldn't read .*animation\/door\.rs/);
       assert.match(await adding(page, 'src/applications/walkable/page.js', "\nimport '../../modules/post/post.js';\n"), /Could not resolve "\.\.\/\.\.\/modules\/post\/post\.js"/);
+    }),
+    t.test('the interior page has six modules and no assets', async t => {
+      const page = alone(t, 'interior');
+      assert.deepEqual(readdirSync(join(page.dir, 'src/modules')).sort(), ['collision', 'environment', 'input', 'lighting', 'movement', 'post']);
+      assert.deepEqual(readdirSync(join(page.dir, 'src/applications')), ['interior']);
+      assert.ok(!existsSync(join(page.dir, 'assets')));
+      assert.equal(await page.build(), '');
+      assert.ok(readFileSync(join(page.dir, 'dist/interior/index.html')).equals(built('interior')));
+      assert.deepEqual(page.out(), ['layout.rs']);
+      assert.match(await adding(page, 'src/applications/interior/page.js', "\nimport '../walkable/page.js';\n"), /Could not resolve "\.\.\/walkable\/page\.js"/);
     }),
     t.test('the core page has its modules, without the game and audio', async t => {
       const page = alone(t, 'core');

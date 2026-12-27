@@ -18,9 +18,10 @@ npm run build      # writes dist/index.html and prints its size
 npm run build:core # writes dist/core/index.html, the core page
 npm run build:minimal # writes dist/minimal/index.html, the minimal page
 npm run build:walkable # writes dist/walkable/index.html, the walkable page
-npm test           # builds all four, then runs every test
+npm run build:interior # writes dist/interior/index.html, the interior page
+npm test           # builds all five, then runs every test
 npm run test:rust  # only the Rust unit tests
-npm run test:page  # builds all four, then runs the other tests; CI runs both parts at once
+npm run test:page  # builds all five, then runs the other tests; CI runs both parts at once
 npm run serve      # serves dist/ on port 8000
 ```
 
@@ -34,7 +35,8 @@ npm run serve      # serves dist/ on port 8000
 - `CORE=1 npm run build` is `npm run build:core`: [one room without the game](spec/concept.md#the-core-page).
   It writes to `dist/core/` and `target/core/`, so the build of the game stays as it is.
   `MINIMAL=1` is the same for `npm run build:minimal` and [the minimal page](spec/concept.md#the-minimal-page),
-  and `WALKABLE=1` for `npm run build:walkable` and [the walkable page](spec/concept.md#the-walkable-page).
+  `WALKABLE=1` for `npm run build:walkable` and [the walkable page](spec/concept.md#the-walkable-page),
+  and `INTERIOR=1` for `npm run build:interior` and [the interior page](spec/concept.md#the-interior-page).
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
@@ -43,7 +45,7 @@ npm run serve      # serves dist/ on port 8000
   [`npm run compare-builds`](#compare-with-a-revision) names everything generated that a change
   touched.
 
-CI runs the tests and the first six browser checks below on every pull request. `main` is
+CI runs the tests and the first seven browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
 CI shares the output of `npm run build:pages` across the browser checks and Node test shards.
 After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
@@ -62,17 +64,18 @@ An application is one entry of `pages` in `tools/build.mjs`, which names its scr
 | Game | `npm run build` | level, shadows, post, input, audio | `src/applications/game/`, `src/entity.rs` | all of `assets/` but `core-page/` |
 | Core page | `npm run build:core` | level, shadows, post, input | `src/applications/core/`, `assets/core-page/` | the map compiler, `assets/materials/` |
 | Walkable page | `npm run build:walkable` | movement, environment, lighting, input | `src/applications/walkable/` | nothing |
+| Interior page | `npm run build:interior` | movement, post, input | `src/applications/interior/` | nothing |
 | Minimal page | `npm run build:minimal` | none | `src/applications/minimal/` | nothing |
 
 - A page also gets [what its modules need](spec/concept.md#the-boundary), from `NEEDS` in `tools/modules.mjs`: the
   walkable page has collision with movement. A module that is not in that list does not exist for the page.
-- `src/layout.rs` has a section for the core, each module and the game. A page gets the core's and those of
-  its modules. Rust that uses a value of another layer does not compile, and the test below finds it in JS and GLSL.
-- The minimal and the walkable page are built with the Cargo feature `bare`, which only `build.rs` reads: it leaves out the
+- `src/layout.rs` has a section for the core, each module, the interior page and the game. A page gets the core's, those of
+  its modules and its own. Rust that uses a value of another layer does not compile, and the test below finds it in JS and GLSL.
+- The minimal, the walkable and the interior page are built with the Cargo feature `bare`, which only `build.rs` reads: it leaves out the
   map compiler, `rooms.rs` and all that it includes.
 - The map compiler checks every object that a map can hold, so the host also compiles the types of the
   game's in `src/entity.rs` for the core page. They are not in its Wasm.
-- `test/boundary.test.mjs` lists the files of the three small pages, copies them alone to a temporary folder,
+- `test/boundary.test.mjs` lists the files of the four pages without the game, copies them alone to a temporary folder,
   builds there, and compares the bytes with `dist/`. Then it adds uses of the game and of other modules in
   Rust, JS, GLSL and generated files, and each must stop the build. Add a file that a page needs to its list.
 
@@ -96,6 +99,7 @@ build, so run `npm run build` first.
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run shot:minimal` | Opens the minimal page on both, upright and turned. Fails unless each face of the solid is where the camera sees it, and on any request besides the page. Needs `npm run build:minimal` |
 | `npm run shot:walkable` | Opens the walkable page on both, walks into a wall and turns around. Needs `npm run build:walkable` |
+| `npm run shot:interior` | Opens the interior page on both, waits until its light has settled, walks into a wall and turns around. Add `-- --only desktop` or `-- --only phone` for one. Needs `npm run build:interior` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/materials/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
@@ -445,6 +449,7 @@ src/applications/game/lib.rs             Wasm exports, and the game's state arou
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
 src/applications/minimal/           the minimal page: its scene, exports, script and shaders
 src/applications/walkable/          the walkable page: its room, exports, script and shaders
+src/applications/interior/          the interior page: its room, the light it traces, exports, scripts and shaders
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library

@@ -75,6 +75,7 @@ jobs:
             target/wasm32-unknown-unknown/release/build/game-*/out/level.lights
             target/core/wasm32-unknown-unknown/release/build/game-*/out/level.lights
             target/walkable/wasm32-unknown-unknown/release/build/game-*/out/
+            target/interior/wasm32-unknown-unknown/release/build/game-*/out/
       - uses: actions/upload-artifact@v4
         with:
           name: page
@@ -83,6 +84,7 @@ jobs:
             dist/core/index.html
             dist/minimal/index.html
             dist/walkable/index.html
+            dist/interior/index.html
       - if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@v3
         with:
@@ -105,7 +107,7 @@ jobs:
           name: test-inputs
       - name: Collect size reports
         if: github.event_name == 'push'
-        run: cp --parents dist/{,core/,minimal/,walkable/}size.json "$RUNNER_TEMP/"
+        run: cp --parents dist/{,core/,minimal/,walkable/,interior/}size.json "$RUNNER_TEMP/"
       - name: Save size reports for future PRs
         if: github.event_name == 'push'
         uses: actions/cache/save@v4
@@ -132,6 +134,10 @@ jobs:
           MINIMAL=1 node tools/build.mjs
           WALKABLE=1 node tools/build.mjs
           cp --parents dist/{,core/,minimal/,walkable/}size.json "$RUNNER_TEMP/"
+          # A base from before the interior page builds the game here, whose report has no such page.
+          if INTERIOR=1 node tools/build.mjs && [[ -e dist/interior/size.json ]]; then
+            cp --parents dist/interior/size.json "$RUNNER_TEMP/"
+          fi
       - name: Size table
         if: ${{ !cancelled() }}
         env:
@@ -139,7 +145,7 @@ jobs:
         run: |
           args=()
           if [[ "$COMPARE" == true ]]; then
-            args=("$RUNNER_TEMP"/dist/{,core/,minimal/,walkable/}size.json)
+            args=("$RUNNER_TEMP"/dist/{,core/,minimal/,walkable/,interior/}size.json)
           fi
           node .github/size-summary.mjs "${args[@]}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -189,6 +195,10 @@ jobs:
           # The walkable page on both: walks to a wall and turns (#380).
           - check: walkable
             run: npm run shot:walkable
+            shots: dist/shots/
+          # The interior page on both, once its light has settled: walks to a wall and turns.
+          - check: interior
+            run: npm run shot:interior
             shots: dist/shots/
           # The texture worker's cases that need a browser (ADR-0056).
           - check: worker

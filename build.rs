@@ -51,10 +51,20 @@ fn main() {
     let out = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
     #[cfg(feature = "bare")]
     {
-        // Of what the walkable page takes, lighting alone has shared values.
-        println!("cargo:rerun-if-env-changed=WALKABLE");
-        let walkable = std::env::var("WALKABLE").as_deref() == Ok("1");
-        layout(if walkable { &["lighting module"] } else { &[] }, &out, |text| text);
+        // Of what the walkable and the interior page take, lighting alone has shared values,
+        // and the interior has some of its own.
+        let chosen = |page: &str| {
+            println!("cargo:rerun-if-env-changed={page}");
+            std::env::var(page).as_deref() == Ok("1")
+        };
+        let owners: &[&str] = if chosen("INTERIOR") {
+            &["lighting module", "interior page"]
+        } else if chosen("WALKABLE") {
+            &["lighting module"]
+        } else {
+            &[]
+        };
+        layout(owners, &out, |text| text);
     }
     #[cfg(not(feature = "bare"))]
     level(&out);

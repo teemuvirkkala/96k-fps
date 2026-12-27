@@ -36,7 +36,7 @@ async function build(name) {
     // A page may be over its limit here.
     const limits = join(dir, 'tools/budget.mjs');
     writeFileSync(limits, readFileSync(limits, 'utf8').replace(/(_BUDGET = )[^;]+/g, '$1BUDGET'));
-    const env = {...process.env, CORE: '', MINIMAL: '', WALKABLE: '', [page.toUpperCase()]: '1'};
+    const env = {...process.env, CORE: '', MINIMAL: '', WALKABLE: '', INTERIOR: '', [page.toUpperCase()]: '1'};
     await promisify(execFile)(process.execPath, ['tools/build.mjs'], {cwd: dir, env}).catch((error) => { throw Error(`${name}: ${error.stderr}`); });
     return {bytes: readFileSync(join(dir, `dist/${page}/index.html`)).length, room: page == 'walkable' && await triangles(dir)};
   } finally {

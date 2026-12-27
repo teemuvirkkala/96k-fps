@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.74.0-alpha
+
+- A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
+- Its light is traced while the room is already on show, so the picture clears over the first seconds. The sun shines through the curtains and tints the floor.
+- It shows the frame rate and the frame times as the game does, and has no size limit. No phone or graphics card has measured it yet.
+- The game and the other pages do not change.
+
 ## 0.73.0-alpha
 
 - The game loads as a simulation that comes up: a grid, then the level's wires, then each material as it is made, then the light, until the real picture spreads from the player outwards. It ends with "LOADING COMPLETED", and then the player can move ([how](docs/spec/concept.md#loading-screen)). Each step shows what is really there.
