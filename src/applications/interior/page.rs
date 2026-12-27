@@ -34,6 +34,7 @@ mod outside;
 mod paint;
 mod scene;
 mod shore;
+mod sight;
 mod star;
 
 use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
@@ -47,6 +48,7 @@ use math::{cs, mn, sn, Vec3};
 use movement::Player;
 use scene::*;
 use shore::Shore;
+use sight::Sight;
 
 const VERTICES: usize = 110_000;
 /// How far the cloth moves before the light has to follow, and at least when it comes to rest.
@@ -70,6 +72,7 @@ struct Room {
     count: usize,
     sea: [[f32; 4]; SWELLS],
     shore: Shore,
+    sight: Sight,
     vertices: [Vertex; VERTICES],
     curtains: [Curtain; 2],
     hand: Hand,
@@ -109,6 +112,7 @@ static mut ROOM_STATE: Room = Room {
     count: 0,
     sea: [[0.; 4]; SWELLS],
     shore: Shore::NEW,
+    sight: Sight::NEW,
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
     curtains: [Curtain::NEW, Curtain::NEW],
     hand: Hand::NEW,
@@ -281,7 +285,17 @@ pub extern "C" fn pier() -> usize {
 /// Lay out the shore: its ground, rocks and grass, for PTR_GROUND to PTR_LISTS. Only once.
 #[unsafe(no_mangle)]
 pub extern "C" fn shore() {
-    room().shore.build();
+    let s = room();
+    s.shore.build();
+    s.sight.build(&s.shore);
+}
+
+/// Find what of the outside the last frame's view shows through the window, with `lush` of the grass. Returns 0 for
+/// nothing, 1 for the same as the last time, or 3: the page must read PTR_SHOWN and PTR_COUNTS again.
+#[unsafe(no_mangle)]
+pub extern "C" fn sight(lush: f32) -> usize {
+    let s = room();
+    s.sight.look(&s.shore, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], lush)
 }
 
 /// Where the page reads the lists of src/layout.rs.
@@ -302,6 +316,8 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_STONES => s.shore.stones.as_ptr().cast(),
         PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
         PTR_LISTS => s.shore.counts.as_ptr(),
+        PTR_SHOWN => s.sight.shown.as_ptr().cast(),
+        PTR_COUNTS => s.sight.counts.as_ptr(),
         PTR_CAST => s.cast.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),

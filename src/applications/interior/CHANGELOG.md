@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.6.0-alpha
+
+- The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.
+- The sea is drawn before the ground, so that the sea floor below it is no longer shaded.
+- The pier casts its shadow on the sea, as it always should have. Until now its shadow map was drawn from the grass by mistake.
+- No phone has measured any of this yet.
+- The page grows by 2,874 bytes to 67,498.
+
 ## 0.5.0-alpha
 
 - A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.

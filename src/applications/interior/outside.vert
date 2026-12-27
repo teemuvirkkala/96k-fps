@@ -21,8 +21,8 @@ out vec4 L;  // a rock: a number of its own and how open it is. Grass: along the
 flat out int mat;
 // Rows of the grid go around the window, each a little further out than the last.
 vec2 ring(float first, float grow) {
-  float turn = (float(gl_VertexID % GRID_ACROSS) / float(GRID_ACROSS - 1) - .5) * 3.3;
-  return vec2(sin(turn), -cos(turn)) * first * pow(grow, float(gl_VertexID / GRID_ACROSS)) - vec2(0, 2.6);
+  float turn = (float(gl_VertexID % GRID_ACROSS) / float(GRID_ACROSS - 1) - .5) * GRID_TURN;
+  return vec2(sin(turn), -cos(turn)) * first * pow(grow, float(gl_VertexID / GRID_ACROSS)) - vec2(0, GRID_BACK);
 }
 // One blade of a tuft: a strip that bends over by its weight and with the wind from the sea.
 void blade() {
@@ -51,18 +51,18 @@ void main() {
   mat = int(m + .5);
   U = p.xz;
   if (PART == 1) {
-    U = ring(8., 1.0208);
+    U = ring(SEA_FIRST, SEA_GROW);
     P = vec3(U.x, SEA_LEVEL, U.y);
     // A wave that the grid is too coarse for lies flat, and outside.frag still shades it.
-    float cell = distance(U, vec2(0, -2.6)) * .0208;
+    float cell = distance(U, vec2(0, -GRID_BACK)) * (SEA_GROW - 1.);
     vec2 q = bent(U);
     for (int i = 0; i < SWELLS; i++) {
       float k = length(B[i].xy), a = dot(B[i].xy, q) + B[i].w, high = B[i].z * smoothstep(2.2, 1.1, cell * k);
-      P += high * vec3(SHARP * B[i].x / k * cos(a), sin(a), SHARP * B[i].y / k * cos(a));
+      P += high * vec3(SEA_SHARP * B[i].x / k * cos(a), sin(a), SEA_SHARP * B[i].y / k * cos(a));
     }
   }
   if (PART == 2) {
-    U = ring(1.2, 1.0152);
+    U = ring(LAND_FIRST, LAND_GROW);
     vec4 g = ground(U);
     P = vec3(U.x, g.x, U.y);
     N = vec3(-g.z, 1, -g.w);

@@ -116,7 +116,7 @@ vec3 sea(vec3 v, float far) {
     after += size * high * sin(a + 1.5 * sqrt(9.81 * size)) * keep;
     rise += high * sin(a) * keep;
   }
-  slope /= max(1. - SHARP * crest, .35);
+  slope /= max(1. - SEA_SHARP * crest, .35);
   vec4 r = ripples(U);
   slope += r.xy;
   // What the mipmaps have averaged away.

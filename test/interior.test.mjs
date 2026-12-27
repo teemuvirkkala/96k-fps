@@ -323,6 +323,78 @@ test('rocks lie on the shore, clear of the house and the pier, and grass grows b
   assert.deepEqual(again.floats(L.PTR_TUFTS, 8 * blades), floats(L.PTR_TUFTS, 8 * blades));
 });
 
+// Where the player stands in the room, by where they walk from the start, and which way they look.
+const VIEWS = [
+  {name: 'from the start', aspect: 2}, {name: 'at the window', steps: [[0, 1, 3], [1, 0, .55]], look: [-.26, .1], aspect: 2.7}, {name: 'down from it', steps: [[0, 1, 3], [1, 0, .55]], look: [-.26, .8], aspect: 2.7},
+  {name: 'aside from it', steps: [[0, 1, 3], [1, 0, .55]], look: [-1.2, .2], aspect: 2.7}, {name: 'upright', steps: [[0, 1, 3]], look: [-.2, .3], aspect: .5}, {name: 'from the back', steps: [[0, -1, 3]], look: [-.3, 0], aspect: 1.8},
+];
+test('only what shows through the window is drawn outside, and nothing that shows is left out', () => {
+  const room = start(), {e, floats} = room, LISTS = L.STONE_SHAPES * L.STONE_DETAILS, sum = (list) => list.reduce((a, b) => a + b, 0);
+  e.shore();
+  const counts = floats(L.PTR_COUNTS, LISTS + 2 + 4 * L.GRID_STRIPS), lists = floats(L.PTR_LISTS, LISTS + 2), total = sum(lists), V = floats(L.PTR_FRAME, 16);
+  const own = (n, at) => Array.from({length: n}, (_, i) => floats(at, 8 * n).slice(8 * i, 8 * i + 8));
+  const all = [...own(sum(lists.subarray(0, LISTS)), L.PTR_STONES), ...own(sum(lists.subarray(LISTS)), L.PTR_TUFTS)], cells = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1);
+  // At first it is everything, which the page draws its shadows and its picture from above with.
+  assert.deepEqual([...counts.subarray(0, LISTS + 2)], [...lists]);
+  assert.ok(own(total, L.PTR_SHOWN).every((row, i) => row.join() == all[i].join()));
+  for (const grid of [0, 1]) assert.equal(sum(counts.subarray(LISTS + 2).filter((_, i) => i % 2 && (i / 2 | 0) / L.GRID_STRIPS >> 0 == grid)), cells);
+  // The corners of the window in the picture, and whether a point outside shows through it.
+  const place = ([x, y, z]) => { const [X, Y, , W] = [0, 1, 2, 3].map((i) => V[i] * x + V[4 + i] * y + V[8 + i] * z + V[12 + i]); return [X, Y, W]; };
+  const shows = (p) => {
+    const [X, Y, W] = place(p), eye = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START), k = (-2.745 - eye[2]) / (p[2] - eye[2]);
+    return W > 0 && Math.abs(X) < W && Math.abs(Y) < W && Math.abs(eye[0] + k * (p[0] - eye[0])) < 1 && Math.abs(eye[1] + k * (p[1] - eye[1]) - 1.4) < .9;
+  };
+  // As ring() in outside.vert has the grids' points.
+  const point = (col, row, first, grow) => { const turn = (col / (L.GRID_ACROSS - 1) - .5) * L.GRID_TURN, r = first * grow ** row; return [Math.sin(turn) * r, -Math.cos(turn) * r - L.GRID_BACK]; };
+  const G = floats(L.PTR_GROUND, 4 * L.GROUND_ACROSS * L.GROUND_OUT), clamp = (v, n) => Math.max(0, Math.min(n - 1, v));
+  const high = (x, z) => G[4 * (clamp(Math.round(-z / L.GROUND_STEP), L.GROUND_OUT) * L.GROUND_ACROSS + clamp(Math.round(x / L.GROUND_STEP + L.GROUND_ACROSS / 2), L.GROUND_ACROSS))];
+  let now = 0;
+  for (const {name, steps = [], look = [0, 0], aspect} of VIEWS) {
+    // Back to the start.
+    e.init();
+    const pass = (seconds) => { for (let i = 0; i < seconds * 60; i++) e.frame(now += 1000 / 60, aspect); };
+    pass(.1);
+    if (steps.length) e.look(-.34, 0, now);
+    for (const [right, ahead, seconds] of steps) e.walk(0, right, ahead, now), pass(seconds);
+    e.walk(0, 0, 0, now);
+    e.look(look[0] + (steps.length ? .34 : 0), look[1], now);
+    pass(.2);
+    assert.equal(e.sight(1), 3, name);
+    assert.equal(e.sight(1), 1, 'the same view is not worked out again');
+    const n = sum(counts.subarray(0, LISTS + 2)), shown = new Set(own(n, L.PTR_SHOWN).map((row) => row.join()));
+    const must = all.filter(([x, y, z, size], i) => shows([x, y, z]) && !(i < total - sum(lists.subarray(LISTS)) && y + 1.3 * size < L.SEA_LEVEL - 2.5));
+    assert.ok(must.every((row) => shown.has(row.join())), `${name}: a rock or a tuft is missing`);
+    // From inside the room the sill hides the shore, nearly.
+    assert.ok(steps.length < 2 ? n < .1 * total : must.length > 100 && n < .6 * total, `${name}: ${n} of ${total}, ${must.length} of them for sure`);
+    let drawn = 0;
+    for (const [grid, first, grow] of [[0, L.LAND_FIRST, L.LAND_GROW], [1, L.SEA_FIRST, L.SEA_GROW]]) for (let col = 0; col < L.GRID_ACROSS - 1; col++) {
+      const strip = col / L.GRID_STRIP | 0, wide = Math.min(L.GRID_STRIP, L.GRID_ACROSS - 1 - strip * L.GRID_STRIP), at = LISTS + 2 + 2 * (grid * L.GRID_STRIPS + strip);
+      // The rows of the strip that are drawn, from the indices that outside.js gives to them.
+      const from = (counts[at] / 6 - strip * L.GRID_STRIP * (L.GRID_OUT - 1)) / wide, to = from + counts[at + 1] / 6 / wide;
+      if (counts[at + 1]) assert.ok(Number.isInteger(from) && Number.isInteger(to) && from >= 0 && to <= L.GRID_OUT - 1);
+      drawn += to - from;
+      for (let row = 0; row < L.GRID_OUT - 1; row++) {
+        const [x, z] = point(col, row, first, grow);
+        // A wave lifts and carries the sea, and ground below the lowest one never shows.
+        const heights = grid ? [-2.5, 0, 2.5].map((y) => L.SEA_LEVEL + y) : high(x, z) > L.SEA_LEVEL - 2.3 ? [high(x, z)] : [];
+        if (heights.some((y) => shows([x, y, z]))) assert.ok(row >= from && row < to, `${name}: grid ${grid} lacks cell ${col}, ${row}`);
+      }
+    }
+    assert.ok(6 * drawn < (steps.length < 2 ? .6 : 1.2) * cells, `${name}: ${6 * drawn} of ${2 * cells}`);
+    if (name != 'at the window') continue;
+    // Less grass is a first part of each list.
+    const grown = [...counts.subarray(LISTS, LISTS + 2)];
+    for (const share of [.5, 0]) {
+      assert.equal(e.sight(share), 3);
+      grown.forEach((n, i) => assert.ok(Math.abs(counts[LISTS + i] - share * n) <= .1 * n, `${counts[LISTS + i]} of ${n}`));
+    }
+  }
+  // With the window behind the player there is nothing.
+  e.look(Math.PI, 0, now);
+  e.frame(now += 20, 1.8);
+  assert.equal(e.sight(1), 0);
+});
+
 test('the waves are 1 to 5 metres high, of every size between, and stand still while the page is paused', () => {
   const {e, floats} = start(), B = floats(L.PTR_SEA, 4 * L.SWELLS);
   // How high the sea stands over a place, as outside.vert adds it up.
@@ -557,15 +629,23 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     play(50);
     // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the
     // curtains apart, the ripples in two sizes, the room but for its panes, the pier, rocks and grass list by list,
-    // the ground, the sea and the sky, the panes, then the lens in five passes.
+    // the sea and what shows of the ground in strips, the sky, the panes, then the lens in five passes.
     const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), draws = all.filter(([name]) => !/Instanced/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
     const sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6, room = sizes[2], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[9];
+    sizes.splice(10, sizes.length - 17);
     assert.ok(room > 1e4 && pier > 1e4);
-    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, sheets, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
-    assert.deepEqual([draws[2], draws[9], draws[13]].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
-    const lists = all.slice(10, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
-    assert.ok(lists.length > 4 && lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([name, , size, , , n]) => /Instanced/.test(name) && size > 0 && n > 0));
-    assert.ok(tufts[0] > 2000 && tufts[1] > 5000);
+    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, sheets, room - PANES, pier, 3, PANES, 3, 3, 3, 3, 3]);
+    assert.deepEqual([draws[2], draws[9], draws.at(-6)].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
+    // Each strip once for the sea and once for the ground, whose far end is under water.
+    const strips = [];
+    for (const [name, , size] of calls) if (name == 'useProgram') strips.push([]);
+      else if (name == 'drawElements') strips.at(-1).push(size);
+    // From the start of the room none of the ground shows.
+    const [sea, ground = 0, ...rest] = strips.filter((list) => list.length).map((list) => list.reduce((a, b) => a + b));
+    assert.ok(!rest.length && sea < grid / 2 && ground < sea / 2, `${sea} and ${ground} of ${grid}`);
+    // The sill hides nearly all of the shore from here, and a list without anything in view takes no draw.
+    const lists = all.filter(([name]) => /Instanced/.test(name)), things = lists.reduce((sum, list) => sum + list.at(-1), 0);
+    assert.ok(lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([, , size, , , n]) => size > 0 && n > 0) && things < 200, `${things} in ${lists.length} lists`);
     // The room comes first in depth, wherever the outside is.
     assert.deepEqual(calls.filter(([name]) => name == 'depthRange').map(([, ...range]) => range), [[0, .5], [.5, 1], [0, .5], [0, 1]]);
     assert.ok(!calls.some(([name]) => /^create/.test(name)), 'a frame makes nothing');
@@ -709,7 +789,7 @@ test('the page starts with the options that it kept, and without broken ones', a
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);

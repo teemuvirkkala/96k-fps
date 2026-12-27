@@ -113,14 +113,12 @@ WebAssembly.compile(W).then(async (module) => {
   const post = createPost(gl, lens);
   const inside = n - PANES;
   e.shore();
-  const list = (at, length) => new Float32Array(M, e.ptr(at), length), lists = list(PTR_LISTS, STONE_SHAPES * STONE_DETAILS + 2);
-  const [rocks, tufts] = [lists.subarray(0, -2), lists.subarray(-2)].map((counts) => counts.reduce((a, b) => a + b));
-  const shore = {ground: list(PTR_GROUND, 4 * GROUND_ACROSS * GROUND_OUT), shapes: list(PTR_SHAPES, 7 * 6 * (STONE_CELLS + 1) ** 2 * STONE_SHAPES),
-    stones: list(PTR_STONES, 8 * rocks), tufts: list(PTR_TUFTS, 8 * tufts), lists};
+  const list = (at, length) => new Float32Array(M, e.ptr(at), length), counts = list(PTR_COUNTS, STONE_SHAPES * STONE_DETAILS + 2 + 4 * GRID_STRIPS);
+  const shore = {ground: list(PTR_GROUND, 4 * GROUND_ACROSS * GROUND_OUT), shapes: list(PTR_SHAPES, 7 * 6 * (STONE_CELLS + 1) ** 2 * STONE_SHAPES), counts,
+    shown: list(PTR_SHOWN, 8 * counts.subarray(0, -4 * GRID_STRIPS).reduce((a, b) => a + b))};
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
-  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS),
-    pane: vertices.slice(inside * VERTEX_STRIDE, (inside + PANE) * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
+  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), boards: UNITS.W, sharp, shore});
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
@@ -290,7 +288,8 @@ WebAssembly.compile(W).then(async (module) => {
     gl.frontFace(gl.CCW);
     bindMirrors(mirror);
     if (mirror) for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
-    const open = outside.begin(view, moment);
+    const open = e.sight(lush);
+    if (open) outside.begin(open & 2, moment);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(room);
     gl.bindFramebuffer(gl.FRAMEBUFFER, post.scene);

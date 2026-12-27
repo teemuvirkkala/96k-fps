@@ -47,6 +47,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
+- `sight.rs` finds what of that shows through the window
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
@@ -120,7 +121,10 @@ colour, so that a frame only looks them up. A rock takes them from three sides, 
 ### The view
 
 What is outside is drawn into the picture after the room and behind it in depth, so only the
-pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
+pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. Of the rest Rust picks what may show
+through the window whenever the view changes: each rock and tuft by a ball around it, and the grids of the ground and the sea in strips
+that lead away from the house, each as far as it shows. What the lowest wave still hides is left out too. This does not change the picture. The sea is
+drawn before the ground, which it hides most of. The view has an exposure of
 its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
 plain sky over a plain sea instead.
 

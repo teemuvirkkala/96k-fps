@@ -11,10 +11,10 @@ const H: usize = GROUND_OUT;
 const SIDE: usize = STONE_CELLS + 1;
 const SHAPE: usize = 6 * SIDE * SIDE;
 /// The most rocks and tufts.
-const STONES: usize = 4000;
-const TUFTS: usize = 24_000;
+pub(super) const STONES: usize = 4000;
+pub(super) const TUFTS: usize = 24_000;
 const PLANES: usize = 15;
-const LISTS: usize = STONE_SHAPES * STONE_DETAILS;
+pub(super) const LISTS: usize = STONE_SHAPES * STONE_DETAILS;
 /// Where the eye looks from, about: the window.
 const EYE: Vec3 = [0., 2.2, 1.65];
 
@@ -25,6 +25,8 @@ pub(super) struct Shore {
     pile: [f32; W * H],
     /// Place, direction, and how open it is: 0 in a crack.
     pub(super) shapes: [[f32; 7]; SHAPE * STONE_SHAPES],
+    /// How far from its middle the point of any shape is at most.
+    pub(super) rim: f32,
     /// Where a rock's middle is and its size, then its turn as a quaternion.
     pub(super) stones: [[f32; 8]; STONES],
     /// A tuft's foot and a number of its own, how the ground falls there, how tall it is and how dry.
@@ -146,6 +148,7 @@ impl Shore {
         ground: [[0.; 4]; W * H],
         pile: [0.; W * H],
         shapes: [[0.; 7]; SHAPE * STONE_SHAPES],
+        rim: 0.,
         stones: [[0.; 8]; STONES],
         tufts: [[0.; 8]; TUFTS],
         counts: [0.; LISTS + 2],
@@ -166,8 +169,21 @@ impl Shore {
         self.grow();
     }
 
+    /// The ground's height at a place as the page's texture of it has it: between the points of the grid.
+    pub(super) fn high(&self, x: f32, y: f32) -> f32 {
+        let split = |v: f32, n: usize| {
+            let v = mn(mx(v, 0.), (n - 1) as f32);
+            let i = (v as usize).min(n - 2);
+            (i, v - i as f32)
+        };
+        let ((i, a), (j, b)) = (split(x / GROUND_STEP + 0.5 * W as f32, W), split(y / GROUND_STEP, H));
+        let row = |j: usize| lerp(self.ground[j * W + i][0], self.ground[j * W + i + 1][0], a);
+        lerp(row(j), row(j + 1), b)
+    }
+
     fn shape(&mut self) {
         let broken: [_; STONE_SHAPES] = core::array::from_fn(planes);
+        self.rim = 0.;
         for (at, point) in self.shapes.iter_mut().enumerate() {
             let (which, at) = (at / SHAPE, at % SHAPE);
             let planes = &broken[which];
@@ -185,6 +201,7 @@ impl Shore {
                 [0, 1, 2].map(|i| a[i] - b[i])
             };
             let (p, [nx, ny, nz]) = (place(d), unit(cross(along(u), along(v))));
+            self.rim = mx(self.rim, sqr(dot(p, p)));
             *point = [p[0], p[1], p[2], nx, ny, nz, rock(which, planes, d)[1]];
         }
     }
