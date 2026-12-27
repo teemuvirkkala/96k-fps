@@ -12,7 +12,7 @@ use super::lights::{self, Host, Light, MANY_LIGHTS, NO_LEVEL};
 use super::mesh;
 use super::entity::{self, Durability, Gait, Joint, Leg, Pose, Recipe, Shape, MAX_LEGS, MAX_PARTS, MOTIONS, STATES};
 use super::scatter::{self, Run, Stream};
-use super::structure::{Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, RAIL, REST, SOLID};
+use super::structure::{self, Count, Part, BEVEL, BEVEL2, BOX, FIT, LIGHT, PIPE, RAIL, REST, SOLID};
 use super::validate::{self, RouteDef, Validation};
 use super::recipes::fields::{array, header, int_of, one_of, str_of, valid_id, Errors, Numbers, Obj};
 use super::recipes::json::{parse, Json};
@@ -45,6 +45,9 @@ pub const MAX_ITEMS: usize = 20;
 /// host's size are counted before anything is placed.
 pub const MAX_DETAILS: usize = 48;
 pub const MAX_REPEAT: i32 = 32;
+/// Vertices of all meshes in a room or connector, cargo included: about ten crates. As for
+/// an enemy, measure a phone before raising it.
+pub const MESH_VERTICES: usize = 2400;
 /// Copies of one fixture box, such as the rungs of a cable tray.
 pub const MAX_COPIES: i32 = 100;
 /// Nesting of repeat and scatter.
@@ -156,7 +159,8 @@ pub enum ObjectDef {
     Enemy { enemy: String, room: String, at: [i32; 3], route: Vec<String> },
     /// A cargo box standing on `at` with its [X, Y, Z] size. Without a
     /// durability it is static. `bevel` chamfers its vertical edges.
-    Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability>, bevel: bool },
+    /// With a `mesh` of assets/meshes that is drawn, and `size` is not read.
+    Cargo { room: String, at: [i32; 3], size: [i32; 3], breakable: Option<Durability>, bevel: bool, mesh: Option<String> },
     /// A weapon mode pickup, by its ID in assets/weapons.
     Weapon { weapon: String, room: String, at: [i32; 3] },
 }
@@ -180,6 +184,8 @@ pub struct FixtureBox {
     pub bevel: u8,
     /// A pipe along Y.
     pub round: bool,
+    /// The box around this one of `Catalog::meshes`, which is drawn in its place.
+    pub mesh: Option<usize>,
     /// Whether it blocks the body, if not as the fixture says.
     pub solid: Option<bool>,
     /// Leaves a contact shadow in a baked room.
@@ -226,8 +232,8 @@ pub struct Emitter {
     pub breakable: bool,
 }
 
-/// A reusable detail: a few boxes and then pipes, whether they block, and an
-/// optional light.
+/// A reusable detail: a few boxes, then pipes and then a mesh, whether they block, and
+/// an optional light.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fixture {
     pub id: String,
@@ -239,9 +245,10 @@ pub struct Fixture {
 impl Fixture {
     /// The field that box `i` comes from, for diagnostics.
     fn field(&self, i: usize) -> String {
-        let square = self.boxes.iter().filter(|b| !b.round).count();
+        let square = self.boxes.iter().filter(|b| !b.round && b.mesh.is_none()).count();
         match i.checked_sub(square) {
             None => format!("boxes[{i}]"),
+            Some(_) if self.boxes[i].mesh.is_some() => "mesh".into(),
             Some(k) => format!("pipes[{k}]"),
         }
     }
@@ -1042,7 +1049,7 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     };
     for id in &fixture_ids {
         if let Some((file, v)) = read(dir, label, &format!("fixtures/{id}.json"), &mut e) {
-            if let Some(f) = fixture(&file, &v, id, &mut e) {
+            if let Some(f) = fixture(&file, &v, id, &catalog.meshes, &mut e) {
                 catalog.fixtures.push(f);
             }
         }
@@ -1161,12 +1168,13 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
     Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform?, shell: shell? }, decor))
 }
 
-fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
+fn fixture(file: &str, v: &Json, id: &str, meshes: &[Sculpture], e: &mut Errors) -> Option<Fixture> {
     let mut o = header(file, v, Some(id), e)?;
     let mut boxes = vec![];
     let mut ok = true;
     let pipes = o.get("pipes");
-    if let Some(v) = if pipes.is_some() { o.get("boxes") } else { o.need("boxes", e) } {
+    let sculpted = o.get("mesh").map(|_| one_of(&mut o, "mesh", "mesh", meshes.iter().map(|m| m.id.as_str()), e));
+    if let Some(v) = if pipes.is_some() || sculpted.is_some() { o.get("boxes") } else { o.need("boxes", e) } {
         let items = array(file, "boxes", v, e);
         if items.is_empty() || items.len() > MAX_BOXES {
             e.at(file, "boxes", format!("list 1–{MAX_BOXES} boxes"));
@@ -1209,7 +1217,7 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             b.finish(e);
             match (at, size, mat, bevel, solid, rest, tile, copies) {
                 (Some(at), Some(size), Some(mat), Some(bevel), Some(solid), Some(rest), Some(tile), Some((copies, step))) => {
-                    boxes.push(FixtureBox { at, size, mat, bevel, round: false, solid, rest, tile, copies, step })
+                    boxes.push(FixtureBox { at, size, mat, bevel, round: false, mesh: None, solid, rest, tile, copies, step })
                 }
                 _ => ok = false,
             }
@@ -1245,10 +1253,18 @@ fn fixture(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fixture> {
             match (at, radius, length, mat, caps, copies) {
                 (Some([x, y, z]), Some(r), Some(length), Some([side, ..]), Some(caps), Some((copies, step))) => {
                     let cap = if caps { side } else { -1 };
-                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true, solid: None, rest: false, tile: false, copies, step });
+                    boxes.push(FixtureBox { at: [x, y, z - r], size: [Extent::Cm(2 * r), length, Extent::Cm(2 * r)], mat: [side, cap, cap], bevel: 0, round: true, mesh: None, solid: None, rest: false, tile: false, copies, step });
                 }
                 _ => ok = false,
             }
+        }
+    }
+    match sculpted {
+        None => {}
+        Some(None) => ok = false,
+        Some(Some(m)) => {
+            let (at, size) = meshes[m].solid();
+            boxes.push(FixtureBox { at, size: size.map(Extent::Cm), mat: [-1; 3], bevel: 0, round: false, mesh: Some(m), solid: None, rest: false, tile: false, copies: 0, step: [0; 3] });
         }
     }
     let solid = o.flag("solid", e);
@@ -1852,7 +1868,16 @@ fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
                 Some("cargo") => {
                     let room = p.string("room", e);
                     let at = p.triple("at", e);
-                    let size = p.triple("size", e);
+                    // A mesh has a size and edges of its own.
+                    let mesh = p.get("mesh").map(|_| p.id("mesh", e));
+                    if mesh.is_some() {
+                        for key in ["size", "bevel"] {
+                            if p.get(key).is_some() {
+                                e.at(file, &p.field("mesh"), format!("give `mesh` or `{key}`, not both"));
+                            }
+                        }
+                    }
+                    let size = if mesh.is_some() { Some([0; 3]) } else { p.triple("size", e) };
                     let breakable = p.flag("breakable", e);
                     let hp = p.int_or("hp", HP, entity::CARGO.hp as i32, e);
                     let armor = p.int_or("armor", ARMOR, entity::CARGO.armor as i32, e);
@@ -1868,10 +1893,10 @@ fn objects(o: &mut Obj, e: &mut Errors) -> Vec<(String, ObjectDef, String)> {
                     if bevel == Some(1) {
                         e.at(file, &p.field("bevel"), "0 or 2 cm");
                     }
-                    match (room, at, size, breakable, hp, armor, bevel) {
-                        (Some(room), Some(at), Some(size), Some(breakable), Some(hp), Some(armor), Some(bevel)) => {
+                    match (room, at, size, breakable, hp, armor, bevel, mesh.map_or(Some(None), |m| m.map(Some))) {
+                        (Some(room), Some(at), Some(size), Some(breakable), Some(hp), Some(armor), Some(bevel), Some(mesh)) => {
                             let breakable = breakable.then_some(Durability { hp: hp as u16, armor: armor as u8 });
-                            Some(ObjectDef::Cargo { room, at, size, breakable, bevel: bevel > 0 })
+                            Some(ObjectDef::Cargo { room, at, size, breakable, bevel: bevel > 0, mesh })
                         }
                         _ => None,
                     }
@@ -2237,8 +2262,8 @@ fn expand(instance: &str, asm: &Assembly, at: [i32; 3], turn: u8, via: &str, out
             ObjectDef::Enemy { enemy, room, at, route } => {
                 ObjectDef::Enemy { enemy: enemy.clone(), room: name(room), at: *at, route: route.iter().map(|r| name(r)).collect() }
             }
-            ObjectDef::Cargo { room, at, size, breakable, bevel } => {
-                ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable, bevel: *bevel }
+            ObjectDef::Cargo { room, at, size, breakable, bevel, mesh } => {
+                ObjectDef::Cargo { room: name(room), at: *at, size: *size, breakable: *breakable, bevel: *bevel, mesh: mesh.clone() }
             }
             ObjectDef::Weapon { weapon, room, at } => ObjectDef::Weapon { weapon: weapon.clone(), room: name(room), at: *at },
         };
@@ -2283,6 +2308,8 @@ pub struct Object {
     pub look: Option<Look>,
     /// Whether cargo has 2 cm chamfers on its vertical edges.
     pub bevel: bool,
+    /// Which of `Compiled::meshes` is drawn as cargo in place of a box.
+    pub mesh: Option<usize>,
 }
 
 impl Object {
@@ -2341,6 +2368,8 @@ pub struct Compiled {
     /// The graph's parts without the lamps of rooms that bring their own
     /// lights, then every placed detail.
     pub parts: Vec<Part>,
+    /// All of `assets/meshes`, which the MESH records of `parts` number.
+    pub meshes: Vec<Sculpture>,
     /// The scatters that `pack` can store as runs, in order.
     pub scatters: Vec<Scatter>,
     pub budget: Budget,
@@ -2738,7 +2767,7 @@ impl Catalog {
                         Some(o) => {
                             let op = &graph.openings[o];
                             let size = if op.face.normal()[0] != 0 { [WALL, op.width, op.height] } else { [op.width, WALL, op.height] };
-                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, gait: None, route: vec![], look: None, bevel: false }
+                            Object { id: id.clone(), kind: ObjectKind::Door, index: o, at: op.center, size, durability: Some(*durability), on: None, weapon: None, enemy: None, gait: None, route: vec![], look: None, bevel: false, mesh: None }
                         }
                     }
                 }
@@ -2747,8 +2776,17 @@ impl Catalog {
                         e.at(&field("room"), "", format!("unknown room `{room}`"));
                         continue;
                     };
-                    let (mut enemy, mut gait, mut look) = (None, None, None);
+                    let (mut enemy, mut gait, mut look, mut mesh) = (None, None, None, None);
                     let (kind, size, durability, weapon) = match def {
+                        ObjectDef::Cargo { mesh: Some(id), breakable, .. } => {
+                            let Some(m) = self.meshes.iter().position(|m| m.id == *id) else {
+                                let known: Vec<_> = self.meshes.iter().map(|m| m.id.as_str()).collect();
+                                e.at(&field("mesh"), "", format!("unknown mesh `{id}` (assets/meshes: {})", known.join(", ")));
+                                continue;
+                            };
+                            mesh = Some(m);
+                            (ObjectKind::Cargo, self.meshes[m].solid().1, *breakable, None)
+                        }
                         ObjectDef::Cargo { size, breakable, .. } => (ObjectKind::Cargo, *size, *breakable, None),
                         ObjectDef::Weapon { weapon, .. } => match weapon_of(weapon) {
                             Some(w) => (ObjectKind::Weapon, [0; 3], None, Some(w)),
@@ -2795,7 +2833,7 @@ impl Catalog {
                             }
                         }
                     }
-                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, gait, route, look, bevel }
+                    Object { id: id.clone(), kind, index: r, at: world, size, durability, on: None, weapon, enemy, gait, route, look, bevel, mesh }
                 }
             };
             objects.push(object);
@@ -2931,6 +2969,9 @@ impl Catalog {
         let mut scatters: Vec<Scatter> = vec![];
         let mut lit = vec![false; rooms];
         let mut themed = vec![];
+        // Vertices of the meshes in each host, cargo included.
+        let cargo = |h: usize| objects.iter().filter(|o| o.index == h).filter_map(|o| o.mesh).map(|m| 6 * self.meshes[m].faces).sum::<usize>();
+        let mut meshed: Vec<usize> = (0..hosts.len()).map(|h| if h < rooms { cargo(h) } else { 0 }).collect();
         for (h, theme, at, seed) in jobs {
             let frame = self.frame(&graph, &objects, h);
             let mut rng = Stream::new(seed);
@@ -2983,6 +3024,11 @@ impl Catalog {
                         flags |= REST;
                     }
                     let size = [b[3] - b[0], b[4] - b[1], b[5] - b[2]];
+                    if let Some(m) = fb.mesh {
+                        meshed[h] += 6 * self.meshes[m].faces;
+                        details.push(self.meshes[m].part(m, [b[0] + size[0] / 2, b[1] + size[1] / 2, b[2]], p.turn, flags & SOLID));
+                        continue;
+                    }
                     let mut part = match (fb.round, p.across) {
                         (false, _) => Part::new(BOX, [b[0], b[1], b[2]], size, fb.mat, flags | fb.bevel),
                         (_, false) => Part::new(PIPE, [b[0], b[1], b[2]], size, fb.mat, flags & SOLID),
@@ -3016,6 +3062,10 @@ impl Catalog {
         }
         if !e.0.is_empty() {
             return Err(e.0);
+        }
+        for (h, &n) in meshed.iter().enumerate().filter(|(_, n)| **n > MESH_VERTICES) {
+            let name = if h < rooms { format!("room `{}`", graph.rooms[h].id) } else { self.frame(&graph, &objects, h).name };
+            e.at(&src.file, "", format!("the meshes in {name} have {n} vertices, more than {MESH_VERTICES}: use fewer of them, or boxes"));
         }
         // Rooms without a themed light keep the default lamp; a platform
         // has none.
@@ -3072,6 +3122,7 @@ impl Catalog {
             placements,
             skipped,
             parts,
+            meshes: self.meshes.clone(),
             scatters,
             budget,
             secret: vec![],
@@ -3533,6 +3584,11 @@ impl Compiled {
         out
     }
 
+    /// The record of cargo with a mesh. It turns with its room.
+    pub fn sculpted(&self, o: &Object, flags: u8) -> Option<Part> {
+        o.mesh.map(|m| self.meshes[m].part(m, o.at, self.graph.rooms[o.index].turn, flags))
+    }
+
     pub fn listing(&self) -> String {
         let mut s = self.graph.listing();
         let seeds: Vec<_> = self.seeds.iter().map(|n| n.to_string()).collect();
@@ -3545,10 +3601,20 @@ impl Compiled {
                 Some(w) => writeln!(s, "{kind:<7} id={}  {index}={}  at={}  mode={}", o.id, o.index, v(o.at), self.weapons[w].id),
                 None => {
                     let durability = o.durability.map_or(String::new(), |d| format!("  hp={}  armor={}", d.hp, d.armor));
-                    writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}{durability}{}", o.id, o.index, v(o.at), v(o.size), if o.bevel { "  bevel=2" } else { "" })
+                    writeln!(s, "{kind:<7} id={}  {index}={}  at={}  size={}{durability}{}", o.id, o.index, v(o.at), v(o.size), self.sculpted(o, SOLID).map_or(if o.bevel { "  bevel=2".into() } else { String::new() }, |p| {
+                        let words: Vec<_> = p.words().iter().map(|n| n.to_string()).collect();
+                        format!("  mesh={}  record={}", self.meshes[o.mesh.unwrap()].id, words.join(","))
+                    }))
                 }
             }
             .unwrap();
+        }
+        // The meshes in use by their numbers in the records, for a preview to build.
+        for (i, m) in self.meshes.iter().enumerate() {
+            if self.parts.iter().any(|p| p.kind == structure::MESH && p.arg[0] as usize == i) || self.objects.iter().any(|o| o.mesh == Some(i)) {
+                let stream: Vec<_> = m.stream.iter().map(|n| n.to_string()).collect();
+                writeln!(s, "MESH    id={}  number={i}  vertices={}  stream={}", m.id, 6 * m.faces, stream.join(",")).unwrap();
+            }
         }
         s.push_str(&self.validation.listing(self));
         s.push_str(&self.decor_listing());

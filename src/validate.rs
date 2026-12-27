@@ -156,6 +156,9 @@ impl Sink for Collect<'_> {
     // Its upright boxes arrive as blocks.
     fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: i32, _: [i8; 3]) {}
 
+    // So does the box around it.
+    fn mesh(&mut self, _: usize, _: usize, _: [i32; 3], _: u8) {}
+
     fn support(&mut self, lo: [i32; 2], hi: [i32; 2], z: [i32; 2], axis: usize) {
         self.g.supports.push(Support { lo, hi, z, axis });
     }

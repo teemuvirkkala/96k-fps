@@ -538,11 +538,9 @@ impl State {
         self.enemies.mesh.copy_from_slice(&self.core.mesh.verts[..self.core.mesh.nv]);
     }
 
-    /// Build the rows of a model. `meshes` are the streams (src/mesh.rs) that MESH
+    /// Build the rows of a model. `meshes` are the streams (src/modules/level/mesh.rs) that MESH
     /// rows name.
     pub(super) fn shapes(&mut self, rows: &[Shape], meshes: &[&[i8]]) {
-        // The page has no code for operators that no mesh in it uses.
-        const OPS: u8 = if cfg!(any(test, feature = "preview-api")) { !0 } else { MESH_OPS };
         for row in rows {
             let [op, mat, lengths @ ..] = *row;
             let v = lengths.map(i32::from);
@@ -557,11 +555,12 @@ impl State {
                     let (x0, x1) = if side > 0 { (x0, x1) } else { (-x1, -x0) };
                     match op % TWIN {
                         // A hull's row is a stream of one block.
+                        // The page has no code for it if none of its meshes needs any.
                         o @ (HULL | MESH) if OPS != 0 => {
                             let mut hull = *row;
                             hull[0] = mesh::HULL;
-                            let (stream, at) = if o == HULL { (&hull[..], [0; 3]) } else { (meshes[mat as usize], [v[0], v[1], v[2]]) };
-                            mesh::build::<OPS>(stream, |c, mat| self.sculpted(c, at, mat, side));
+                            let (stream, at) = if o == HULL { (&hull[..], [0; 3]) } else { (meshes[mat as usize], [side * v[0], v[1], v[2]]) };
+                            self.core.sculpt(stream, at, 0, side);
                         }
                         HULL => self.hull(v, mat, side),
                         DRUM => structure::Sink::pipe(&mut self.core, [x0, y0, z0], [x1, y1, z1], true, mat, 2),
@@ -599,25 +598,6 @@ impl State {
                 [side * x, y, z]
             }), mat);
         }
-    }
-
-    /// A face of a mesh with its origin `at` a place in centimetres, mirrored as
-    /// `hull` does it.
-    #[inline(never)]
-    fn sculpted(&mut self, c: &mesh::Corners, at: [i32; 3], mat: i8, side: i32) {
-        let mut out = *c;
-        for i in 0..4 {
-            let from = c[if side > 0 { i } else { i ^ 3 }];
-            let to = &mut out[i];
-            for k in 0..3 {
-                to[k] = from[k] + at[k] as f32;
-            }
-            if side < 0 {
-                // Zero stays positive.
-                to[0] = 0. - to[0];
-            }
-        }
-        self.core.mesh.face(out, mat);
     }
 
     /// One tick of the enemies, after the player's.

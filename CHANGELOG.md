@@ -2,6 +2,12 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.0-alpha
+
+- Maps can place the meshes of `assets/meshes`, as a fixture or as a crate (#272). The mesh is drawn and shots meet its triangles, while the box around it blocks the body and leaves the contact shadow ([ADR-0116](docs/adr/0116-meshes-in-maps.md)). A crate with a mesh breaks as a box of its size does. A room or connection takes at most 2,400 vertices of meshes.
+- `preview_map` shows them, and the listing of a map names the meshes in use.
+- No level uses one yet, so the page does not change. The first would cost about 890 bytes and the next ones about 30 each.
+
 ## 0.68.2-alpha
 
 - A fourth page, [the walkable page](docs/spec/concept.md#the-walkable-page), is one room to walk around with the movement, collision and controls of the game, and none of its rendering (#380). `npm run build:walkable` builds it, and it takes 7,606 bytes.

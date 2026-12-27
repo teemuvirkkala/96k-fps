@@ -109,6 +109,7 @@ const boxes = [
     fn quad(&mut self, _: [[i32; 3]; 4], _: i8) {}
     fn pipe(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i8, _: i8) {}
     fn vault(&mut self, _: [i32; 3], _: [i32; 3], _: bool, _: i32, _: i32, _: i32, _: [i8; 3]) {}
+    fn mesh(&mut self, _: usize, _: usize, _: [i32; 3], _: u8) {}
 `),
   [rust, '    for p in &PARTS {\n        structure::expand(p, s);\n    }\n', `    for (at, size, mat, flags) in &PARTS {
         let [a, b] = [at, size].map(|p| p.map(i32::from));

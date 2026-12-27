@@ -587,7 +587,7 @@ test('a map\'s picture holds the vertices of the page\'s own mesh', () => {
   assert.equal(mesh.count + 3 * extra.length, count);
 
   // Refused records leave the next call working.
-  for (const [records, status] of [[[], -1], [Array(16).fill(0), -1], [[7, ...Array(16).fill(0)], -3],
+  for (const [records, status] of [[[], -1], [Array(16).fill(0), -1], [[8, ...Array(16).fill(0)], -3], [[7, ...Array(16).fill(0)], -5],
     [[0, 0, 0, 0, 0, 9, 9, 9, 9999, 0, 0, 9, 1, 1, 1, 0, -1], -8]]) assert.throws(() => preview.previewMap(records), {status});
   assert.equal(preview.previewMap(mapRecords(listing).flat()).count, mesh.count);
 

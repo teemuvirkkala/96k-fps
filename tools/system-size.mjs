@@ -79,7 +79,7 @@ const functions = [
   [/game11weapon_mesh|^weapon_generate$/, 'Weapon meshes'],
   [/game5music|^music(_len)?$/, 'Music'],
   [/game5synth|^synth$|^cue_/, 'Synth and cues'],
-  // mesh.rs builds the enemies' sculpted models.
+  // mesh.rs builds sculpted models. Maps can place them too, but enemies had them first.
   [/game(5enemy|6walker|4mesh)|^mesh_count$/, 'Enemies'],
   [/game(8gameplay|6health|5trace|7nearest|6launch|3fly|10draw_bolts)|5State(4hurt|6report)/, 'Gameplay'],
   [/^(weapon_|projectile_|aim_)|^(shoot|advance|ray_ptr|hurt|interact|boost_time|broken_lights|light_at)$/, 'Gameplay'],

@@ -866,6 +866,17 @@ const PARTS: &str = r#"{"version":1,"id":"parts","solid":true,
             {"at":[30,0,60],"size":[20,40,20],"material":"trim","bevel":4}],
         "pipes":[{"at":[30,0,140],"radius":10,"length":"span","material":"pipe"},{"at":[30,4,180],"radius":6,"length":{"span":-20},"material":"trim","caps":true}]}"#;
 
+/// The example of #272: a mesh that blocks with the box around it.
+const CRATE_PANEL: &str = r#"{"version":1,"id":"crate-panel","mesh":"crate","solid":true}"#;
+
+/// A mesh that lies to one side of its origin and has odd extents, and the box that
+/// blocks for it. Only that box rests on the floor.
+const WEDGE_MESH: &str = r#"{"version":1,"id":"wedge","rows":[
+        {"op":"hull","material":"pipe","bottom":[-3,30,-12,55,2],"top":[4,21,0,41,43]},
+        {"op":"select","faces":"front"},{"op":"extrude","by":6}]}"#;
+const WEDGE: &str = r#"{"version":1,"id":"wedge","mesh":"wedge",
+        "boxes":[{"at":[14,20,0],"size":[34,60,40],"material":"none","solid":true,"rest":true}]}"#;
+
 /// The terminal assembly as a map of its own, at its own origin.
 fn terminal(c: &Catalog) -> MapSource {
     let text = std::fs::read_to_string(assets().join("assemblies/terminal.json")).unwrap();
@@ -883,8 +894,9 @@ fn terminal(c: &Catalog) -> MapSource {
 pub(crate) fn dressed(items: &str) -> (Catalog, MapSource) {
     let mut c = catalog();
     let mut e = Errors::default();
-    for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS), ("rack", RACK)] {
-        c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &mut e).unwrap());
+    c.meshes.push(mesh_source::sculpture("wedge.json", &parse(WEDGE_MESH).unwrap(), "wedge", &mut e).unwrap());
+    for (id, text) in [("run", RUN), ("pipe-pair", PAIR), ("parts", PARTS), ("rack", RACK), ("crate-panel", CRATE_PANEL), ("wedge", WEDGE)] {
+        c.fixtures.push(fixture(&format!("{id}.json"), &parse(text).unwrap(), id, &c.meshes, &mut e).unwrap());
     }
     let v = parse(&format!("{{\"version\":1,\"id\":\"test\",\"items\":{items}}}")).unwrap();
     let t = theme("test.json", &v, "test", &c.fixtures, &mut e).and_then(|t| resolve_theme(&t, &[], &[], &c.fixtures, &mut e));
@@ -1208,7 +1220,7 @@ fn cargo_stays_under_a_vaults_arch() {
         let c = catalog();
         let mut src = c.map("freight").unwrap().clone();
         src.map.rooms[1].template = "vault-hall".into();
-        src.add_object("tower", ObjectDef::Cargo { room: "cargo".into(), at: [x, 0, 0], size: [100, 100, height], breakable: None, bevel: false });
+        src.add_object("tower", ObjectDef::Cargo { room: "cargo".into(), at: [x, 0, 0], size: [100, 100, height], breakable: None, bevel: false, mesh: None });
         c.resolve(&src).map(|_| ()).map_err(|e| e[0].message.clone())
     };
     assert_eq!([place(450, 485), place(-450, 485), place(0, 618)], [Ok(()), Ok(()), Ok(())]);
@@ -1323,6 +1335,86 @@ fn a_fixture_box_repeats_hides_faces_and_has_its_own_collision() {
     panel("\"hide\":[\"back\"]", "boxes[0].hide[0]: unknown face `back`: sides, bottom, top");
     panel("\"repeat\":{\"count\":1,\"offset\":[0,0,1]}", "boxes[0].repeat.count: 1 is outside 2..=100");
     panel("\"repeat\":{\"count\":2}", "boxes[0].repeat.offset: missing");
+}
+
+#[test]
+fn a_fixture_places_a_mesh_as_one_record_with_a_box_around_it() {
+    let place = |item: &str| {
+        let (c, src) = dressed(&format!(r#"[{{"op":"prefab",{item}}}]"#));
+        c.compile(&only(src, "cargo"))
+    };
+    let details = |m: &Compiled| m.parts[m.graph.parts().len()..].iter().filter(|p| p.mat != [5, -1, 5]).copied().collect::<Vec<_>>();
+    let (plain, m) = (place(r#""id":"panel","anchor":[1,0,-1],"at":[-10,0,230]"#).unwrap(), place(r#""id":"crate-panel","at":[200,0,230]"#).unwrap());
+    let part = details(&m);
+    let n = Count::of(&part);
+    assert_eq!((part.len(), n.vertices, n.solids), (1, 228, 1));
+    assert_eq!((part[0].kind, part[0].size, part[0].flags), (structure::MESH, [120; 3], SOLID));
+    let p = &m.placements[0];
+    assert_eq!((p.boxes.clone(), p.solid), (vec![[140, 1440, 230, 260, 1560, 350]], true));
+    // The budget line has it: a panel is a box of 36 vertices or fewer.
+    assert_eq!(m.budget.vertices, plain.budget.vertices - Count::of(&details(&plain)).vertices + 228);
+    assert!(m.listing().contains(&format!("number={}  vertices=228  stream=0,5,", part[0].arg[0])), "{}", m.listing());
+    assert!(!plain.listing().contains("MESH    "));
+    // The box is rounded outward, to even widths. `none` boxes can block in its place.
+    let m = place(r#""id":"wedge","anchor":[-1,0,-1],"at":[20,0,0]"#).unwrap();
+    let part = details(&m);
+    let n = Count::of(&part);
+    assert_eq!((part.len(), n.vertices, n.solids), (2, 60, 1), "the box is not drawn, and the mesh does not block");
+    assert_eq!((part[0].kind, part[1].kind, part[1].size, part[1].flags), (BOX, structure::MESH, [34, 74, 43], 0));
+    assert_eq!(m.placements[0].boxes[1], [-483, 1488, 2, -449, 1562, 45]);
+
+    // Every placement rule is the box's, with the file and the item.
+    for (item, why) in [
+        (r#""id":"crate-panel","anchor":[0,0,-1],"at":[0,0,0]"#, "`crate-panel` at [0, 0, 0] is solid in the walking space: keep it within 60 cm of a wall or 200 cm above the floor"),
+        (r#""id":"crate-panel","anchor":[0,-1,-1],"at":[0,70,0]"#, "`crate-panel` at [0, -530, 0] blocks the doorway `s`"),
+        (r#""id":"wedge","anchor":[-1,0,-1],"at":[2,0,0]"#, "`wedge` at [-498, 0, 0] leaves the clear volume"),
+    ] {
+        let errors = place(item).unwrap_err();
+        assert!(errors.len() == 1 && errors[0].path == "test.json: items[0]" && errors[0].message.starts_with(&format!("{why} in room `cargo`")), "{errors:?}");
+    }
+}
+
+#[test]
+fn diagnose_meshes_in_maps() {
+    let fixture = |fields: &str| edited(&[("fixtures/panel.json", "\"boxes\":", &format!("{fields},\"boxes\":"))]);
+    let known = "(assets/meshes: ";
+    let wrong = fixture(r#""mesh":"crat""#);
+    assert!(wrong[0].starts_with("maps/fixtures/panel.json: mesh: unknown mesh `crat`"), "{wrong:?}");
+    // A map without meshes is as it was, and nothing else needs `boxes` less.
+    rejects(&[("fixtures/panel.json", "\"boxes\"", "\"boxen\"")], "maps/fixtures/panel.json: boxes: missing");
+    let cargo = |to: &str| depot("\"size\":[140,140,140]", to);
+    let refused = |to: &str, expected: &str| {
+        let errors = cargo(to).unwrap_err();
+        assert!(errors.iter().any(|e| e.starts_with(expected)), "{errors:?}");
+    };
+    refused("\"mesh\":\"crat\"", &format!("maps/depot.json: objects[1].mesh: unknown mesh `crat` {known}"));
+    refused("\"mesh\":\"crate\",\"size\":[140,140,140]", "maps/depot.json: objects[1].mesh: give `mesh` or `size`, not both");
+    refused("\"mesh\":\"crate\",\"bevel\":2", "maps/depot.json: objects[1].mesh: give `mesh` or `bevel`, not both");
+    refused("\"breakable\":true", "maps/depot.json: objects[1].size: missing");
+    // Cargo in a doorway, and on another object, is refused as a box of its size.
+    let at = |at: &str| depot("\"at\":[300,0,0],\"size\":[140,140,140]", &format!("\"at\":{at},\"mesh\":\"crate\"")).map(|_| ());
+    assert_eq!(at("[300,0,0]"), Ok(()));
+    for place in ["[0,-560,0]", "[560,0,0]"] {
+        let boxed = depot("\"at\":[300,0,0],\"size\":[140,140,140]", &format!("\"at\":{place},\"size\":[120,120,120]")).map(|_| ());
+        assert!(boxed.is_err());
+        assert_eq!(at(place), boxed, "{place}");
+    }
+}
+
+/// A room and what is in it may have so many vertices of meshes, whatever places them.
+#[test]
+fn a_room_holds_only_so_many_vertices_of_meshes() {
+    let hall = |copies: i32, cargo: usize| {
+        let (c, src) = dressed(&format!(r#"[{{"op":"repeat","count":{copies},"offset":[0,130,0],"item":{{"op":"prefab","id":"crate-panel","at":[-200,-360,230]}}}}]"#));
+        let mut src = only(src, "cargo");
+        for i in 0..cargo {
+            src.add_object(&format!("box-{i}"), ObjectDef::Cargo { room: "cargo".into(), at: [300, -350 + 130 * i as i32, 0], size: [0; 3], breakable: None, bevel: false, mesh: Some("crate".into()) });
+        }
+        c.resolve(&src).map(|_| ()).map_err(|e| e.iter().map(|d| d.message.clone()).collect::<Vec<_>>())
+    };
+    assert!(10 * 228 <= MESH_VERTICES && 11 * 228 > MESH_VERTICES);
+    assert_eq!(hall(6, 4), Ok(()));
+    assert_eq!(hall(6, 5), Err(vec!["the meshes in room `cargo` have 2508 vertices, more than 2400: use fewer of them, or boxes".to_string()]));
 }
 
 #[test]
