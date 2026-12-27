@@ -30,7 +30,7 @@ const SAME = ['rooms.rs', 'level.rs', 'rules.rs', 'anchors.json', 'weapons.json'
 // repeats rounds in f32.
 const NEAR = 6e-5, CELL = .01;
 
-const run = (cwd, command, args) => promisify(execFile)(command, args, {cwd, maxBuffer: 1 << 28, encoding: 'buffer', env: {...process.env, CORE: '', MINIMAL: '', WALKABLE: ''}});
+const run = (cwd, command, args) => promisify(execFile)(command, args, {cwd, maxBuffer: 1 << 28, encoding: 'buffer', env: {...process.env, CORE: '', MINIMAL: '', WALKABLE: '', INTERIOR: ''}});
 
 // ------------------------------------------------------------ the same meshes
 

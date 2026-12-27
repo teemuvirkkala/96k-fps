@@ -52,7 +52,7 @@ export function listing(base = root) {
     if (!existsSync(path)) throw new Error(`${path} does not exist: run npm run build:pages first`);
     return json(path);
   };
-  return {game: [...levelRows(live(''), base), ...gameRows(base)], core: levelRows(live('core'), base), walkable: [], minimal: []};
+  return {game: [...levelRows(live(''), base), ...gameRows(base)], core: levelRows(live('core'), base), walkable: [], minimal: [], interior: []};
 }
 
 export function format(pages) {

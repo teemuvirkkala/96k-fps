@@ -2,7 +2,8 @@
 // walks a few steps, and saves screenshots to dist/shots/. Fails on page errors.
 // --only desktop or --only phone opens one of the two.
 // --core opens dist/core/index.html on both instead (npm run build:core), --walkable
-// dist/walkable/index.html (npm run build:walkable), and --minimal dist/minimal/index.html
+// dist/walkable/index.html (npm run build:walkable), --interior dist/interior/index.html (npm run
+// build:interior) once its light has settled, and --minimal dist/minimal/index.html
 // (npm run build:minimal), whose pixels it checks.
 // Needs Playwright (preinstalled in Claude Code cloud sessions, or npm i -g playwright).
 import {createRequire} from 'node:module';
@@ -594,18 +595,19 @@ if (process.argv.includes('--minimal')) {
   process.exit(failed ? 1 : 0);
 }
 
-// --core and --walkable: the core page (#339) or the walkable page (#380) on both
-// viewports, as core-<viewport>-<state>.png. The player walks through the page's own
+// --core, --walkable and --interior: the core page (#339), the walkable page (#380) or the
+// interior page on both viewports, as core-<viewport>-<state>.png. The player walks through the page's own
 // controls until the wall ahead stops them.
-const room = ['core', 'walkable'].find((name) => process.argv.includes('--' + name));
+const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
   const {PTR_FRAME, FRAME_EYE_START} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
-  ].map(async ([name, options]) => {
-    const page = await browser.newPage(options);
+  ].filter(([name]) => !only || only == name).map(async ([name, options]) => {
+    // A frame of the interior at a phone's full resolution takes software WebGL many seconds.
+    const page = await browser.newPage(room == 'interior' ? {...options, deviceScaleFactor: 1} : options);
     page.setDefaultTimeout(180000);
     const fail = (...why) => { failed = true; console.error(name, ...why); };
     page.on('pageerror', (e) => fail('page error:', e.message));
@@ -615,23 +617,36 @@ if (room) {
       localStorage.maps = '256';
       const start = WebAssembly.instantiate;
       WebAssembly.instantiate = async (...args) => {
-        const made = await start(...args), e = made.instance.exports;
+        const made = await start(...args), e = (made.instance ?? made).exports;
         if (!e[frame]) throw Error('No export frame');
         globalThis.eye = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME) + 4 * FRAME_EYE_START, 3)];
         return made;
       };
+      // The interior page stops its workers when the light is found.
+      const stop = Worker.prototype.terminate;
+      Worker.prototype.terminate = function() { globalThis.settled = true, stop.call(this); };
     }, {...names, PTR_FRAME, FRAME_EYE_START});
     await page.goto(`${base}${room}/index.html`);
+    if (room == 'interior') {
+      // Software WebGL would draw frames all the time, which leaves little for the light.
+      await page.evaluate(() => draw(1));
+      await page.waitForFunction(() => globalThis.settled || /error|needs/i.test(document.getElementById('h').textContent), null, {polling: 500});
+      // Its line of frame times comes after a second of frames.
+      await page.evaluate(async () => { for (const end = Date.now() + 20000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
+      if (!/^\d+ fps, [\d.]+ ms, worst [\d.]+ ms/.test(await page.textContent('#h'))) fail('frame times:', await page.textContent('#h'));
+    }
     await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
-    const status = await page.textContent('#h');
+    const status = await page.textContent(room == 'interior' ? '#d' : '#h');
     if (!/walk/.test(status)) fail('status:', status);
     await page.evaluate(() => draw(2));
     const shot = (state) => page.screenshot({path: `${out}${room}-${name}-${state}.png`});
     await shot('start');
-    // Rust plays at most 250 ms a frame, so eight frames of walking cross the room.
-    const [from, near, far] = await page.evaluate(async (touch) => {
+    // Rust plays at most 250 ms a frame, so eight frames of walking cross the room. In the
+    // interior the player starts turned towards the table: `aside` looks past it.
+    const [from, near, far] = await page.evaluate(async ([touch, aside]) => {
       const send = (type, id, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
           {pointerType: 'touch', pointerId: id, clientX: x * innerWidth, clientY: y * innerHeight}));
+      if (aside) send('pointerdown', 3, .8, .5), send('pointermove', 3, .8 + aside / .006 / innerWidth, .5), send('pointerup', 3, .8, .5);
       const from = eye();
       if (touch) send('pointerdown', 1, .2, .7), send('pointermove', 1, .2, .1);
       else dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyW'}));
@@ -642,11 +657,11 @@ if (room) {
         }
         return eye();
       };
-      const near = await pace(16), far = await pace(4);
+      const near = await pace(aside ? 10 : 16), far = await pace(4);
       if (touch) send('pointerup', 1, .2, .1);
       else dispatchEvent(new KeyboardEvent('keyup', {code: 'KeyW'}));
       return [from, near, far];
-    }, !!options.hasTouch);
+    }, [!!options.hasTouch, room == 'interior' ? -.34 : 0]);
     const gone = (a, b) => Math.hypot(b[0] - a[0], b[2] - a[2]);
     console.log(name, status, '| walked', gone(from, near).toFixed(2), 'm to the wall, then', gone(near, far).toFixed(2), 'm');
     if (gone(from, near) < 1) fail('the player did not move');

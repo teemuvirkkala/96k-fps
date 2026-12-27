@@ -217,3 +217,35 @@ pub const STATE_ENERGY: usize = 22;
 pub const STATE_SLOT: usize = 29;
 pub const STATE_FRACTION_MASK: usize = 1023;
 pub const STATE_FRACTION_ONE: usize = 1000;
+
+// The interior page's.
+// What it asks `ptr` for: what a pass of light found, the light that the next one reads, the sun's on finer points, both as atlases, a texture and the values for the shader.
+pub const PTR_FOUND: usize = 23;
+pub const PTR_LIGHT: usize = 24;
+pub const PTR_SUN: usize = 25;
+pub const PTR_LIT: usize = 26;
+pub const PTR_SUNLIT: usize = 27;
+pub const PTR_TEXTURE: usize = 28;
+pub const PTR_CONSTANTS: usize = 29;
+pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
+pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
+pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
+pub const LIGHT_CONSTANTS: usize = 6; // rows of four floats, in the order that page.rs writes them
+pub const WOOD_LONG: usize = 1024; // texels along the grain, over 2 m
+pub const WOOD_WIDE: usize = 2048; // and over all boards
+pub const WOOD_LANES: usize = 8; // the boards beside each other
+pub const TILE_SIDE: usize = 512;
+// Its materials, as each vertex has them. The table's wood is there with its grain in three directions.
+pub const MAT_WALL: usize = 0;
+pub const MAT_CEILING: usize = 1;
+pub const MAT_FLOOR: usize = 2;
+pub const MAT_TABLE: usize = 3;
+pub const MAT_TABLE_UP: usize = 4;
+pub const MAT_TABLE_ACROSS: usize = 5;
+pub const MAT_TRIM: usize = 6;
+pub const MAT_CURTAIN: usize = 7;
+pub const MAT_BRASS: usize = 8;
+pub const MAT_ENAMEL: usize = 9;
+pub const MAT_BULB: usize = 10;
+pub const MAT_CABLE: usize = 11;
+pub const MAT_OUTSIDE: usize = 12;

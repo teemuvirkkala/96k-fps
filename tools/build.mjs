@@ -17,7 +17,9 @@
 // same steps from src/applications/core/page.rs and src/applications/core/page.js (#339). MINIMAL=1 builds the
 // minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361), and
 // WALKABLE=1 the walkable page, dist/walkable/index.html, from src/applications/walkable/ (#380).
-// These three are too small to pay for the unpacker: one deflate stream holds their JS and wasm.
+// INTERIOR=1 builds the interior page, dist/interior/index.html, from src/applications/interior/. It has no
+// limit on its size, and is compiled for speed.
+// These four are too small to pay for the unpacker: one deflate stream holds their JS and wasm.
 // Each builds without the files of the game and of the modules it does not take
 // (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
 // never changes what a build of the game reads or writes.
@@ -65,6 +67,10 @@ const pages = {
     label: 'walkable page', title: ' walkable', modules: ['movement', 'environment', 'lighting', 'input'], folder: 'walkable/', script: 'src/applications/walkable/page.js', wasm: 'examples/walkable.wasm', target: ['--example', 'walkable', '--features', 'bare'], budget: WALKABLE_BUDGET,
     shaders: {WF: 'walkable.frag', WV: 'walkable.vert'},
   },
+  interior: {
+    label: 'interior page', title: ' interior', modules: ['movement', 'post', 'input'], folder: 'interior/', script: 'src/applications/interior/page.js', wasm: 'examples/interior.wasm', target: ['--example', 'interior', '--features', 'bare', '--config', 'profile.release.opt-level=3'], budget: Infinity,
+    optimize: ['-O3'], hint: true, shaders: {IF: 'interior.frag', LF: 'lens.frag', IV: 'interior.vert', PV: 'post.vert'},
+  },
 };
 // An experiment (#385), never the game's page: `--gpu-detail upload` or `--gpu-detail height`
 // builds the game with its detail tile drawn on the GPU (src/applications/game/gpu-detail.js) in
@@ -83,7 +89,7 @@ if (detailArg > 0) {
     shaders: {...pages.game.shaders, EF: 'detail.frag', ...detail == 'height' && {HF: 'detail-height.frag', DV: 'detail.vert'}},
   });
 }
-const chosen = ['core', 'minimal', 'walkable'].filter(name => process.env[name.toUpperCase()] == '1');
+const chosen = ['core', 'minimal', 'walkable', 'interior'].filter(name => process.env[name.toUpperCase()] == '1');
 if (chosen.length > 1) {
   console.error(`${chosen.map(name => name.toUpperCase() + '=1').join(' and ')} are different pages: choose one`);
   process.exit(1);
@@ -140,7 +146,7 @@ for (const [file, data] of Object.entries(weaponFiles)) {
   if (!readFileSync(out_dir + '/' + file).equals(Buffer.from(data)))
     throw new Error('Stale weapon output ' + file);
 }
-const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...modules, ...game ? ['game'] : []]);
+const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'), ['core', ...modules, ...game ? ['game'] : [], ...chosen[0] == 'interior' ? ['interior'] : []]);
 // Reads the constants that build.rs wrote to a file of OUT_DIR.
 const constantsIn = (text) => (name) => JSON.parse(new RegExp(`const ${name}: [^=]+ = ([^;]+);`).exec(text)[1]);
 // What the shaders and the JS of the level module take from the level that the build made,
@@ -217,7 +223,7 @@ const taken = [...modules.includes('level') ? [levelConstants()] : [], ...game ?
 const [shaderConstants, defines] = ['shaderConstants', 'defines'].map((kind) => Object.assign({}, ...taken.map((from) => from[kind])));
 if (diagnostics) writeFileSync(at(output + 'layout.json'), JSON.stringify(layout));
 execFileSync(at('node_modules/.bin/wasm-opt'), [
-  ...OPTIMIZE, ...STRIP,
+  ...page.optimize ?? OPTIMIZE, ...STRIP,
   at(compiled), '-o', at(output + 'game.wasm'),
 ], {stdio: 'inherit'});
 const readableWasm = readFileSync(at(output + 'game.wasm'));
@@ -298,7 +304,7 @@ program   0%</pre>`.replace(/\}\n/g, '}');
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
   `<title>96k-fps${page.title} ${version}</title>`+'<style>body{margin:0;background:#000}canvas{position:fixed;width:100%;height:100%;touch-action:none}' +
   '#h,#d{position:fixed;padding:8px;color:#8f8;font:12px monospace}#h{left:env(safe-area-inset-left)}#d{right:0}</style>' +
-  `<canvas></canvas><div id=h>${game && !diagnostics ? '' : 'loading'}</div>${game && !diagnostics ? loading : ''}${game ? '<a id=d href="" download=96k-fps.html></a>' : ''}` +
+  `<canvas></canvas><div id=h>${game && !diagnostics ? '' : 'loading'}</div>${game && !diagnostics ? loading : ''}${game ? '<a id=d href="" download=96k-fps.html></a>' : page.hint ? '<div id=d style=bottom:0></div>' : ''}` +
   `<script>${boot}</script><plaintext style=display:none>`;
 const html = Buffer.concat([Buffer.from(head), payload]);
 writeFileSync(at(output + 'index.html'), html);
@@ -326,8 +332,8 @@ const rows = [
   [page.label, html.length, html.length],
 ];
 console.log('part'.padEnd(22) + 'raw'.padStart(8) + 'packed'.padStart(9));
-for (const [name, r, p] of rows) console.log(name.padEnd(22) + String(r).padStart(8) + String(p).padStart(9) + (!game && name == page.label ? `   budget ${limit}` : ''));
-console.log(`version ${version}, budget used: ${(100 * html.length / limit).toFixed(1)}% of ${limit} bytes`);
+for (const [name, r, p] of rows) console.log(name.padEnd(22) + String(r).padStart(8) + String(p).padStart(9) + (!game && name == page.label && limit < Infinity ? `   budget ${limit}` : ''));
+console.log(`version ${version}, ` + (limit < Infinity ? `budget used: ${(100 * html.length / limit).toFixed(1)}% of ${limit} bytes` : 'no limit on the size'));
 const sizeReport = JSON.stringify(Object.fromEntries(rows.map(([n, r, p]) => [n, {raw: r, packed: p}])), null, 2) + '\n';
 writeFileSync(at(output + 'size.json'), sizeReport);
 if (reportPath) {
