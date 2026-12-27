@@ -12,15 +12,16 @@ recipes and shows the pictures before it edits a source file.
 | `list_recipes` | The kinds of recipe, or the documents of one kind with their paths, shapes and the names in them, a page at a time |
 | `get_recipe` | One whole recipe, as text and as data, with the hash of its file |
 | `describe_recipe` | [How a kind is written](#find-a-recipe-and-its-format): files, fields, limits, defaults and rules, with a small example of each operation. `name` asks for one of them |
+| `check_recipes` | Whether [changes](#check-changes) to any recipes are right, together with what uses them: every mistake with its place, or the compiled sizes and what is used of the limits |
 | `list_operators` | The material operators with their inputs, parameters and limits |
-| `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It takes [rows](../assets/materials/README.md), or shows the layer's file and lists its rows |
-| `preview_weapon` | A shaded picture, the vertex count and the byte count, with [changes](#small-changes) if given. Several weapons or sides, or `before` for the files on disk next to the changes, make one sheet. `highlight` shows where rows are |
+| `preview_material` | A lit picture of one tile, single channels on request, and the byte count. It shows the file of a material or a layer and lists its rows, with [changes](#small-changes) if given |
+| `preview_weapon` | A shaded picture, the vertex count and the byte count, with [changes](#small-changes) if given. Several weapons or sides, or both sides of `before`, make one sheet. `highlight` shows where rows are |
 | `list_parts` | The rows of a weapon by assembly, with path, operator, materials, centre and size. It can keep one assembly, one material or the rows that reach into a box |
-| `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with a changed or new recipe if given, and new [meshes](../assets/meshes/README.md) for it |
-| `preview_mesh` | A picture of a mesh recipe from an angle, the front or above, with its vertices and compiled bytes |
-| `preview_plant` | Pictures of [plants](../assets/plants/README.md) of the island from the side, as the player sees them, of the crown, the foot or from above, at any height and in any wind, with [changes](#small-changes) if given, and `before` for the file on disk next to them. The size of the models too |
+| `preview_enemy` | A picture of an [enemy](../assets/enemies/README.md) at rest in one state, with the outlines of its body and sensor boxes, the vertex count and the compiled size, with [changes](#small-changes) if given, to its [meshes](../assets/meshes/README.md) too |
+| `preview_mesh` | A picture of a mesh recipe from an angle, the front or above, with its vertices and compiled bytes, and with [changes](#small-changes) if given |
+| `preview_plant` | Pictures of [plants](../assets/plants/README.md) of the island from the side, as the player sees them, of the crown, the foot or from above, at any height and in any wind, with [changes](#small-changes) if given. The size of the models too |
 | `preview_map` | A picture of a map or one of its rooms, from above with names and marks or from inside, and the vertex count, with [changes](#small-changes) if given |
-| `check_maps` | What each map uses of the limits, or the compiler's errors, with [changes](#small-changes) if given, to enemy recipes too. For one map, its rooms, lights, routes and skipped details on request |
+| `check_maps` | The maps' part of `check_recipes` as text: what each map uses of the limits, or the compiler's errors. For one map, its rooms, lights, routes and skipped details on request |
 | `compare_builds` | What differs, by name, between everything that the working tree and a git revision [generate](development.md#compare-with-a-revision), or only `parts` of it |
 | `view_level` | The real picture of the level [from any place](development.md#from-any-place), with its lamps, and with `revision` the picture of that one too, how many pixels differ, by how much and where. `count` adds how often each pixel is shaded, and `weapon` and `pose` choose the gun and [how it is held](#poses-of-the-gun) |
 | `walk_level` | What happens on a walk through the level, with the times: rooms, lamps, doors, shots, the suit and enemies, and where the player ends up |
@@ -44,9 +45,8 @@ that of the files as they are now.
 - A path starts with the kind and leaves out `.json`: `meshes/crate`, `maps/rooms/cell`. Only a path
   that `list_recipes` gives can be read. A symbolic link is not in the list.
 - A long list comes in pages. `after` takes the last path of the page before, which the reply gives.
-- `get_recipe` never shortens a document. The `document` in its data goes unchanged into `source` of a
-  preview. `maps/rooms/cell` is `{"rooms/cell": document}` there, and `preview_material` takes a
-  material's `rows` with a `layer`.
+- `get_recipe` never shortens a document. Its path and hash go unchanged into
+  [`changes` and `baseHashes`](#small-changes).
 - `describe_recipe` with a kind alone has the units, the rules and, if they are few, all fields. With
   `name` it has one file shape, part or operation, such as `stairs`, and what that refers to.
 
@@ -70,24 +70,67 @@ To change a format:
 
 ### Small changes
 
-`preview_weapon`, `list_parts`, `preview_plant`, `preview_map`, `check_maps` and `measure_cost` take `changes`: a list of `add`,
-`remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902), applied in order
-to the files on disk, or to whole documents in `source`. This shows the gun with and without the
+`check_recipes`, every preview, `list_parts`, `check_maps` and `measure_cost` take the same `changes`:
+a list of `add`, `remove` and `replace` as in [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902),
+applied in order to a copy of the files on disk
+([ADR-0115](adr/0115-one-patch-for-checks-and-previews.md)). This shows the gun with and without the
 ribs on its display:
 
 ```json
 {"weapon": "splitrail", "before": true,
- "changes": [{"op": "remove", "path": "/assemblies/assemblies/display/6"}]}
+ "changes": [{"op": "remove", "path": "/weapons/assemblies/assemblies/display/6"}]}
 ```
 
-- A path starts with the document. Here that is `assemblies.json`, and the second `assemblies` is a
-  field in it. `/assemblies/start/objects/0` is in a map's `assemblies/start.json`.
-- `measure_cost` takes changes to several kinds of recipe at once, so its paths start with the folder
-  in `assets/`: `/weapons/assemblies/assemblies/display/6`.
+- A path starts with the document, as `list_recipes` gives it, and goes on with the field. Here that
+  is `weapons/assemblies` and its field `assemblies`. `/maps/assemblies/start/objects/0` is in
+  `assets/maps/assemblies/start.json`.
+- `add` puts a value before a place in a list, or at its end with `-`. It also adds a whole document,
+  where the kind has its files. `remove` takes one away too.
+- A list may change several kinds. A preview uses what concerns it, such as the meshes of an enemy.
+- Changes apply together or not at all. A path that does not exist is an error that names it, and no
+  file changes.
+- `baseHashes`, such as `{"meshes/crate": "<hash>"}`, refuses the changes if a file is no longer the
+  one that `get_recipe` gave.
+- `before` also shows the files on disk, from the same place, in the same pose and at the same scale,
+  and the reply gives each count from both. What the files do not have is called new, with no picture
+  before it.
 - `list_parts` gives the paths of a weapon's rows, and `highlight` takes them, or a whole assembly's.
+  They leave `/weapons` out, so put that in front for `check_recipes`.
 - Removing a row moves the ones after it up, for the changes that follow and for `highlight`. With
   `before`, each side finds a highlighted path in its own files. The reply lists the rows it found.
-- A path that does not exist is an error that names it, and no file changes.
+
+Older forms still work, but not together with the ones above:
+
+- The tools of one kind, but not `check_recipes` and `measure_cost`, take paths without it:
+  `/assemblies/assemblies/display/6`. If all fit both forms, `/plants/plants/2` is the third plant,
+  and `/plants/plants/plants/2` too.
+- `source` has whole documents by such a short name, or the one recipe of `preview_mesh` and
+  `preview_enemy`. `meshes` of `preview_enemy` and `rows` of `preview_material` are the same for
+  those.
+
+### Check changes
+
+`check_recipes` runs the compilers that the build runs, on the same copy that the previews draw, and
+draws nothing. It takes seconds and needs no build of the page. Without `changes` it checks the files.
+
+- It checks what changed and what uses it: the maps with an enemy, whose shapes may use a mesh, or the
+  weapon that plays a cue. Its reply says which compilers ran.
+- Each mistake in `errors` has a `code`, the `path` of the field, the compiler's `message` and, if
+  known, the `index` of the change behind it, what was `expected`, what is there (`actual`) and `via`,
+  the places that lead to it. The path is written as in `changes`.
+- A mistake in one kind does not hide those in another, unless that one needs what is wrong. The reply
+  then says what it did not check, and why.
+- A recipe with mistakes is an answer with `"valid": false`. Only a failure of the tool, or a wrong
+  argument, is an error.
+- `warnings` name changes that change nothing, and documents that no catalog lists.
+- The sizes are those of the compiled files. What they cost in the packed page only `measure_cost`
+  says.
+- `map` and `sections` add parts of a map's listing, as in `check_maps`.
+
+`tools/check/` has a file for each compiler and `diagnose.mjs`, which turns messages into codes and
+paths. `tools/recipe-tree.mjs` makes the copy.
+
+### How the tools work
 
 In pictures of weapons:
 
@@ -99,7 +142,7 @@ In pictures of weapons:
   within it. The rows in a `mirror` are listed one by one. `mirrored` marks a row that is on both
   sides, with the place of the side it is written for.
 - `compile()` in `tools/wrc1.mjs` gives the vertices of each expanded row, and `tools/weapon-parts.mjs`
-  the recipe's row behind them. `tools/changes.mjs` applies the changes.
+  the recipe's row behind them.
 
 In pictures of enemies:
 
@@ -241,12 +284,14 @@ Other tools can import the parts: `tools/preview/` runs recipes, with a file for
 point of its own in `tools/` ([ADR-0112](adr/0112-authoring-modules.md)):
 
 ```js
+import {checks} from './mcp/checks.mjs';
 import {materialRecipes, materials} from './mcp/materials.mjs';
 import {meshRecipes, meshes} from './mcp/meshes.mjs';
 import {discovery} from './mcp/recipes.mjs';
 import {serve} from './mcp/server.mjs';
 
-serve(import.meta.url, [discovery([materialRecipes, meshRecipes]), materials, meshes]);
+const kinds = [materialRecipes, meshRecipes];
+serve(import.meta.url, [discovery(kinds), checks(kinds), materials, meshes], kinds);
 ```
 
 - The entry point does nothing else, since the Worker of each call runs it again.
@@ -256,8 +301,12 @@ serve(import.meta.url, [discovery([materialRecipes, meshRecipes]), materials, me
   describes. `cargo` says whether it may start Cargo, and `guide` how the instructions name it.
 - `discovery()` makes the tools that [find recipes](#find-a-recipe-and-its-format) for the kinds it gets, and
   no other kind shows. A preview's text points to `describe_recipe`, so give it the kind of each preview.
-- These and `list_operators` need only the imported files, the recipes and, for kinds in Rust, `recipes/schemas/`. A picture also needs this crate, its recipes and
-  what `build.rs` runs.
+- `checks()` makes `check_recipes` for the kinds it gets, with the `compiler` that each names. They run in
+  that order, so a kind comes behind those that it needs. `serve()` gives the kinds to every tool, so
+  that `changes` may name them.
+- `discovery()`, `list_operators` and the check of materials need only the imported files, the
+  recipes and, for kinds in Rust, `recipes/schemas/`. A picture also needs this crate, its recipes
+  and what `build.rs` runs.
 - A build of the page uses none of this.
 
 ## The Wasm API

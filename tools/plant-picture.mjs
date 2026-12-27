@@ -74,7 +74,8 @@ const SHEET = 1536, GAP = 4, SHAPE = 1.15; // its longest side, the line between
 
 // cells: {name, view, model, size in metres, from, roots, wind}. model: as
 // previewPlant() of tools/preview-wasm.mjs returns it. across: cells in a row.
-// Those of one view share a scale if their plants are of about the same size. Returns the PNG.
+// Those of one view share a scale if their plants are of about the same size, or have
+// the same `scale`, the size to go by. One without a model stays empty. Returns the PNG.
 export async function plantSheet(cells, across, layout) {
   let playwright;
   try {
@@ -84,27 +85,27 @@ export async function plantSheet(cells, across, layout) {
   }
   const down = Math.ceil(cells.length / across);
   const width = Math.floor(Math.min(720, (SHEET - GAP * (across - 1)) / across, (SHEET - GAP * (down - 1)) / down / SHAPE)), height = Math.round(width * SHAPE);
-  const ready = cells.map((cell) => ({...cell, points: grown(cell.model, cell.size)}));
+  const ready = cells.map((cell) => ({...cell, scale: cell.scale ?? cell.size, points: cell.model && grown(cell.model, cell.size)})), drawn = ready.filter(({model}) => model);
   // A fern would not show at a tree's scale, so those under a quarter of its height get their own.
   const cameras = new Map();
-  for (const [view, group] of Object.entries(Object.groupBy(ready, ({view}) => view)))
+  for (const [view, group] of Object.entries(Object.groupBy(drawn, ({view}) => view)))
     for (let left = group; left.length;) {
-      const tallest = Math.max(...left.map(({size}) => size)), like = left.filter(({size}) => size >= tallest / 4);
+      const tallest = Math.max(...left.map(({scale}) => scale)), like = left.filter(({scale}) => scale >= tallest / 4);
       const shared = camera(view, like, width / height, layout);
       for (const cell of like) cameras.set(cell, shared);
       left = left.filter((cell) => !like.includes(cell));
     }
   const bytes = (array) => Buffer.from(array.buffer, array.byteOffset, array.byteLength).toString('base64');
-  const winds = [...new Set(cells.map(({wind}) => wind))];
+  const winds = [...new Set(drawn.map(({wind}) => wind))];
   const shaders = winds.map((wind) => ['vert', 'frag'].map((kind) =>
     fillShader('island.' + kind, {...layout, WIND_X: layout.WIND_X * wind, WIND_Z: layout.WIND_Z * wind}, {EXIT_X: '0.', EXIT_Z: '0.', PICTURES: '1', OUTLINE_ROWS: '24'})));
-  const models = [...new Set(cells.map(({model}) => model))];
+  const models = [...new Set(drawn.map(({model}) => model))];
   const browser = await playwright.chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   try {
     const page = await browser.newPage();
     const data = await page.evaluate(draw, {across, down, width, height, gap: GAP, foot: FOOT, shaders, side: layout.ISLAND_SIDE, kind: layout.PLANT_KIND,
       models: models.map((m) => ({corners: bytes(m.corners), triangles: bytes(m.triangles), row: [m.height, m.ball, m.pulse, m.crown]})),
-      cells: ready.map((cell) => ({name: cell.name, size: cell.size, shader: winds.indexOf(cell.wind), model: models.indexOf(cell.model), ...cameras.get(cell),
+      cells: ready.map((cell) => !cell.model ? {name: cell.name, marks: []} : ({name: cell.name, size: cell.size, shader: winds.indexOf(cell.wind), model: models.indexOf(cell.model), ...cameras.get(cell),
         marks: cell.view === 'side' ? marks(cameras.get(cell)) : []}))});
     return Buffer.from(data.split(',')[1], 'base64');
   } finally {
@@ -208,6 +209,13 @@ function draw({across, down, width, height, gap, foot, shaders, side, kind, mode
   const show = ({object, count}) => { gl.bindVertexArray(object); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0); };
 
   cells.forEach((cell, i) => {
+    const left = i % across * (width + gap), top = Math.floor(i / across) * (height + gap);
+    pen.font = '14px monospace';
+    pen.lineWidth = 3;
+    pen.strokeStyle = '#000';
+    pen.fillStyle = '#fff';
+    const write = (text, x, y) => { pen.strokeText(text, x, y); pen.fillText(text, x, y); };
+    if (cell.model === undefined) return write(cell.name, left + 8, top + 18);
     const plant = plants[cell.model], middle = [0, cell.size / 2, 0, 0], view = [0, 1, 2, 3].flatMap((k) => cell.rows.map((row) => row[k]));
     const use = ({p, at}) => {
       gl.useProgram(p);
@@ -240,14 +248,8 @@ function draw({across, down, width, height, gap, foot, shaders, side, kind, mode
     gl.bindVertexArray(empty);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (gl.getError()) throw Error('WebGL failed on ' + cell.name);
-    const left = i % across * (width + gap), top = Math.floor(i / across) * (height + gap);
     pen.imageSmoothingQuality = 'high';
     pen.drawImage(canvas, left, top, width, height);
-    pen.font = '14px monospace';
-    pen.lineWidth = 3;
-    pen.strokeStyle = '#000';
-    pen.fillStyle = '#fff';
-    const write = (text, x, y) => { pen.strokeText(text, x, y); pen.fillText(text, x, y); };
     write(cell.name, left + 8, top + 18);
     for (const {text, at} of cell.marks) {
       const y = top + (1 - at) * height;

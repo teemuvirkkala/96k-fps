@@ -7,8 +7,8 @@
 //   cargo     whether run() may start Cargo
 //   guide     {when, say, last}: the line of the instructions that names the tool. Tools
 //             with the same `when` share a line, and `last` puts one behind the others
-//   run(args) returns the parts of the reply, from tool.mjs, or {content, structuredContent}
-//             with the same as data too, or throws what is wrong
+//   run(args, kinds) returns the parts of the reply, from tool.mjs, or {content, structuredContent}
+//             with the same as data too, or throws what is wrong. kinds: as the entry point gives them
 //
 // Each call runs in a Worker of its own, which starts the same entry point. That reads
 // every source and module afresh, keeps the server answering during a build, and
@@ -140,8 +140,10 @@ async function receive(methods, line) {
 }
 
 // Serves the modules' tools. entry: import.meta.url of the caller, which must do nothing
-// else, since every call runs it again.
-export async function serve(entry, modules) {
+// else, since every call runs it again. kinds: the descriptors of all recipes that its
+// tools may change, as for discovery() in recipes.mjs, so that all take the same
+// changes. Without them, a preview takes those of its own kind.
+export async function serve(entry, modules, kinds) {
   const tools = compose(modules);
   if (isMainThread) {
     const methods = methodsOf(entry, tools);
@@ -151,7 +153,7 @@ export async function serve(entry, modules) {
     return;
   }
   try {
-    const reply = await tools.get(workerData.name).run(workerData.args);
+    const reply = await tools.get(workerData.name).run(workerData.args, kinds);
     parentPort.postMessage(Array.isArray(reply) ? {content: reply} : reply);
   } catch (error) {
     parentPort.postMessage(failed(error.message));

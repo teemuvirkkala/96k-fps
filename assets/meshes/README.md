@@ -40,5 +40,5 @@ say why, and when that changes.
 
 `preview_mesh` shows a recipe before it is saved
 ([Preview recipes with Claude](../../docs/wasm-preview.md#preview-recipes-with-claude)), and
-`preview_enemy` takes unsaved ones in `meshes`. `src/mesh_source.rs` compiles a recipe and
+`preview_enemy` takes unsaved ones in the same `changes`. `src/mesh_source.rs` compiles a recipe and
 `src/modules/level/mesh.rs` builds its faces, on the host and in the game.

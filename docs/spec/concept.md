@@ -560,7 +560,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 4. **Editor.** A browser app with a node graph, live preview and export. It uses the same wasm.
    *Replaced for now: Claude tries recipes and shows pictures of them through a local server
    ([ADR-0084](../adr/0084-recipe-previews-over-mcp.md)), which also gives them the format of each recipe
-   ([ADR-0113](../adr/0113-recipe-formats-as-data.md)).*
+   ([ADR-0113](../adr/0113-recipe-formats-as-data.md)) and checks a change to several at once
+   ([ADR-0115](../adr/0115-one-patch-for-checks-and-previews.md)).*
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
    of every part in CI. *Material operators and structural record kinds that nothing uses are
    compiled out.*
@@ -920,4 +921,6 @@ generation time, and audio that can only start after a tap.
 - Generate materials on the GPU? *Not yet: a fragment shader reproduces the deck's bytes
   exactly only with integer-corrected arithmetic. On SwiftShader that is slower than Rust.
   The lighting means still need Rust, and phones are unmeasured
-  ([ADR-0058](../adr/0058-gpu-material-prototype.md)).*
+  ([ADR-0058](../adr/0058-gpu-material-prototype.md)). The detail tile gives
+  the same bytes too, but Rust makes it in a few milliseconds and shaders for it make the page larger
+  ([results](../../bench/gpu-detail/README.md)).*

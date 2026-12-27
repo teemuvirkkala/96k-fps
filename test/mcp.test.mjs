@@ -13,6 +13,7 @@ import {MITE} from './mite.mjs';
 import {mistakes} from './json-schema.mjs';
 import {connect} from './mcp-client.mjs';
 import {read} from './png.mjs';
+import {applyChanges, splitPath} from '../tools/changes.mjs';
 import {compileRows, shippedMaterial} from '../tools/compile-materials.mjs';
 import {describeMaterials} from '../tools/describe-materials.mjs';
 import {SECTIONS, compileMaps} from '../tools/maps.mjs';
@@ -69,7 +70,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   assert.equal((await ask('initialize', {protocolVersion: '1999-01-01'})).result.protocolVersion, '2025-11-25');
   write('{"jsonrpc":"2.0","method":"notifications/initialized"}');
   const {result: {tools}} = await ask('tools/list');
-  assert.deepEqual(tools.map(tool => tool.name), ['list_recipes', 'get_recipe', 'describe_recipe', 'list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'walk_level', 'measure_cost']);
+  assert.deepEqual(tools.map(tool => tool.name), ['list_recipes', 'get_recipe', 'describe_recipe', 'check_recipes', 'list_operators', 'preview_material', 'preview_weapon', 'list_parts', 'preview_enemy', 'preview_mesh', 'preview_plant', 'preview_map', 'check_maps', 'compare_builds', 'view_level', 'walk_level', 'measure_cost']);
   // A client may show only the names and these instructions until a tool is looked up.
   for (const {name} of tools) assert.match(hello.instructions, new RegExp(`\\b${name}\\b`));
   for (const name of ['view_level', 'walk_level', 'measure_cost']) assert.ok(JSON.stringify(tools.find(tool => tool.name === name)).length <= 1500, name);
@@ -111,10 +112,10 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{layer: 0, rows: [{...PLATE, columns: 0}, NORMAL]}, 'rows[0] brick: columns is 0, must be a whole number 1 to 128'],
     [{layer: 0, rows: [PLATE, {op: 'shade', in: 'plat'}, NORMAL]}, 'rows[1] shade: in is "plat", which no row makes'],
     [{layer: 0, rows: []}, /^rows: must be a list of rows/],
-    [{layer: 0, program: EXAMPLE}, 'program: unknown argument, must be one of layer, rows, channels'],
+    [{layer: 0, program: EXAMPLE}, 'program: unknown argument, must be one of material, layer, changes, baseHashes, before, rows, channels'],
     [{layer: 10}, 'layer: is 10, must be 0 to 9'],
     [{layer: '0'}, 'layer: must be an integer'],
-    [{}, 'layer: missing'],
+    [{}, 'layer: missing, or give material'],
     [{layer: 0, chanels: []}, /^chanels: unknown argument/],
     [{layer: 0, channels: ['colour']}, /^channels\[0\]: is "colour", must be one of albedo, /],
   ]) {
@@ -157,7 +158,7 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     call('list_parts', {weapon: 'splitrail', material: 9}), call('list_parts', {weapon: 'splitrail'}),
     call('preview_weapon', {weapon: 'splitrail', views: ['back', 'top'], highlight: ['/assemblies/assemblies/display/0']})]);
   assert.ok(reddened.pictures[0].equals(red.pictures[0]));
-  assert.equal(both.texts[0], weapons[0].texts[0] + '\ncells: splitrail angle before, splitrail angle after');
+  assert.equal(both.texts[0], weapons[0].texts[0].replace(/[\d,]+(?= vertices| bytes)/g, '$& → $& (0)') + '\ncells: splitrail angle before, splitrail angle after');
   assert.match(parts.texts[0], /^1 of \d+ rows of splitrail\n\/assemblies\/assemblies\/display\/0  block  9  at -1\.302, 0\.61, 0  size 0\.1, 0\.38, 0\.78$/);
   assert.ok(Buffer.byteLength(whole.texts[0]) <= 10_000);
   assert.match(whole.texts[0], /^\(\d+ of \d+ left out: ask for assembly rails alone, a material or a box\)$/m);
@@ -282,8 +283,58 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
     [{map: 'level', source: {'assemblies/start': nowhere}}, lost.error],
   ]) assert.equal((await call('preview_map', args)).error, message);
   assert.deepEqual([build(), wasm()], shippedMaps, 'a tried map reaches no build');
-  assert.deepEqual(readdirSync(join(cwd, 'target')).filter(name => name.startsWith('map-source')), [], 'no tried source is kept');
+  assert.deepEqual(readdirSync(join(cwd, 'target')).filter(name => /^(map|recipe)-source/.test(name)), [], 'no tried source is kept');
   assert.deepEqual(snapshot(cwd), before, 'no tool writes outside target/');
+
+  // One list of changes to every kind gives in each preview what the same edit in the files
+  // gives, and the files as they are before it.
+  const east = start.objects.findIndex(({id}) => id === 'service-crate-east');
+  const edits = [['meshes/crate/rows/3/by', -20], ['enemies/crawler/poses/repair/glow', 5], ['materials/deck/rows/0/columns', 4], ['weapons/finishes/finishes/0/color', [1, 0, 0]],
+    ['maps/assemblies/start/objects/' + east + '/at/1', start.objects[east].at[1] + 100], ['plants/plants/plants/2/hang', .9], ['sounds/cues/cues/0/gain', .5]].map(([path, value]) => ({op: 'replace', path: '/' + path, value}));
+  const known = readdirSync(join(cwd, 'assets'), {recursive: true}).filter(file => file.endsWith('.json')).map(file => file.slice(0, -5)), documentAt = id => JSON.parse(readFileSync(join(cwd, `assets/${id}.json`)));
+  const same = edits.map(change => {
+    const {id, keys} = splitPath(change.path, known);
+    return {...change, value: keys.reduce((at, key) => at[key], documentAt(id))};
+  });
+  const shows = [['preview_mesh', {mesh: 'crate'}], ['preview_enemy', {enemy: 'crawler'}], ['preview_material', {material: 'deck', channels: ['roughness']}], ['preview_weapon', {weapon: 'longrail'}],
+    ['preview_plant', {plant: 'huasai', view: 'crown'}], ['preview_map', {map: 'level', room: 'start/service-bay', view: 'inside'}], ['list_parts', {weapon: 'longrail', material: 9}]];
+  const run = more => Promise.all(shows.map(([tool, args]) => call(tool, {...args, ...tool !== 'list_parts' && more, ...tool === 'list_parts' && more.changes && {changes: more.changes}})));
+  // The calls run at once, and none sees the changes of another. Where nothing changes, those that need no map compiler are enough.
+  const quick = ['preview_mesh', 'preview_material', 'preview_weapon', 'preview_plant'];
+  const [clean, tried, pairs, idle, checked] = await Promise.all([run({}), run({changes: edits}), run({changes: edits, before: true}), Promise.all(shows.map(([tool, args]) => quick.includes(tool) && call(tool, {...args, changes: same, before: true}))), call('check_recipes', {changes: edits})]);
+  assert.deepEqual([checked.data.errors, checked.data.changed.length, checked.data.warnings?.filter(({code}) => code !== 'not_checked')], [undefined, edits.length, []]);
+  const written = Object.entries(applyChanges(edits, {known, read: documentAt})), kept = written.map(([id]) => [id, readFileSync(join(cwd, `assets/${id}.json`))]);
+  const save = files => files.forEach(([id, contents]) => writeFileSync(join(cwd, `assets/${id}.json`), contents));
+  save(written.map(([id, document]) => [id, JSON.stringify(document)]));
+  const [saved, all] = await Promise.all([run({}), call('check_recipes', {})]);
+  save(kept);
+  assert.deepEqual([all.data.valid, all.data.changed, all.data.limits, all.data.maps], [true, [], checked.data.limits, checked.data.maps]);
+  // Weapons have both in one picture, side by side, and the others one after another.
+  const halves = picture => {
+    const {width, height, pixel} = read(picture), part = from => Array.from({length: 60 * 60}, (_, i) => pixel(from + Math.floor(i % 60 / 60 * (width / 2 - 8)), 40 + Math.floor(Math.floor(i / 60) / 60 * (height - 50))).join());
+    return [part(0), part(width / 2)].map(String);
+  };
+  shows.forEach(([tool], i) => {
+    if (tool === 'preview_plant' && /Playwright/.test(clean[i].error)) return;
+    assert.equal(tried[i].error, undefined, tool);
+    assert.deepEqual(tried[i], saved[i], tool);
+    if (tool === 'list_parts') return;
+    assert.ok(!tried[i].pictures[0].equals(clean[i].pictures[0]), tool);
+    // The browser's pictures are written in another way, so those are only compared whole.
+    if (tool === 'preview_plant') assert.ok(!pairs[i].pictures[0].equals(idle[i].pictures[0]), tool);
+    else if (tool === 'preview_weapon') {
+      const [[old, now], [twice, again]] = [pairs[i], idle[i]].map(({pictures}) => halves(pictures[0]));
+      assert.ok(old !== now && old === twice && twice === again, tool);
+    } else {
+      assert.ok(pairs[i].pictures.every((picture, k) => picture.equals([clean[i], tried[i]][k % 2].pictures[k >> 1])), tool);
+      assert.deepEqual(pairs[i].texts.slice(-2).map(text => text.replace(/^\S+ /, '')), ['before:', 'after:'], tool);
+      if (idle[i]) assert.ok(idle[i].pictures[0].equals(idle[i].pictures[1]), tool);
+    }
+    // Every count of what is as before says so.
+    if (!idle[i]) return;
+    assert.match(idle[i].texts[0], /→ [\d,]+ \(0\)/, tool);
+    assert.doesNotMatch(idle[i].texts[0], /\([+-]\d/, tool);
+  });
 
   // Files are read on every call: a broken map and a new colour on disk count at
   // once, and neither stops a preview that does not need them.
@@ -411,6 +462,65 @@ test('a mesh recipe has a picture, alone and on an enemy', async t => {
   const lidded = await call('preview_enemy', {enemy: 'mite', source: mite, meshes: {lid: crate(r => { r.id = 'lid'; r.rows.length = 1; })}});
   assert.match(lidded.texts?.[0] ?? lidded.error, /^396 vertices in 3 parts/);
   assert.match((await call('preview_enemy', {enemy: 'mite', source: mite})).error, /shapes\[4\]\.mesh: unknown mesh `lid`: cover, crate/);
+});
+
+test('check_recipes finds the mistakes of every kind and of what uses it, and changes nothing', async t => {
+  const {call} = connect(t, '.'), before = snapshot('assets');
+  const check = async (changes, more) => (await call('check_recipes', {...changes && {changes: changes.map(([op, path, value]) => ({op, path, ...value !== undefined && {value}}))}, ...more})).data;
+  const found = ({valid, errors}) => (assert.equal(valid, false), errors.map(({code, index, path}) => [code, index, path]));
+
+  const disk = await check();
+  assert.deepEqual([disk.valid, disk.changed, disk.checked, disk.warnings], [true, [], ['materials', 'sounds', 'weapons', 'plants', 'maps'], []]);
+  assert.deepEqual(disk.maps.map(({id}) => id), JSON.parse(readFileSync('assets/maps/catalog.json')).maps);
+  assert.ok(disk.limits.every(({used, limit}) => used <= limit) && disk.sizes.every(({bytes}) => bytes > 0));
+
+  // A mistake of each kind in one call: none hides another.
+  const wrong = await check([['replace', '/materials/deck/rows/0/columns', 0], ['replace', '/sounds/cues/cues/2/gain', 9], ['replace', '/weapons/launcher/damage', 0], ['replace', '/weapons/finishes/finishes/0/roughness', 2],
+    ['replace', '/weapons/longrail/zoom', -1], ['replace', '/plants/plants/plants/2/hang', 99], ['replace', '/meshes/crate/rows/3/by', 900], ['replace', '/enemies/crawler/shapes/0/top', [0, 0, 0]],
+    ['replace', '/maps/assemblies/start/objects/0/room', 'nowhere']]);
+  assert.deepEqual(found(wrong).sort(([, a], [, b]) => a - b), [['invalid_value', 0, '/materials/deck/rows/0/columns'], ['invalid_value', 1, '/sounds/cues/cues/2/gain'], ['invalid_value', 2, '/weapons/launcher/damage'],
+    ['invalid_value', 3, '/weapons/finishes/finishes/0/roughness'], ['invalid_value', 4, '/weapons/longrail/zoom'], ['invalid_value', 5, '/plants/plants/plants/2/hang'], ...found(wrong).filter(([, index]) => index > 5).sort(([, a], [, b]) => a - b)]);
+  assert.deepEqual(new Set(found(wrong).map(([, index]) => index).filter(index => index > 5)), new Set([6, 7, 8]));
+  assert.ok(wrong.errors.every(({message}) => message));
+  const plant = wrong.errors.find(({index}) => index === 5);
+  assert.deepEqual([plant.actual, typeof plant.expected], [99, 'string']);
+
+  // What uses a document counts: a mesh on an enemy on a map, a cue of a weapon, a weapon on a map.
+  const crated = ['add', '/enemies/crawler/shapes/-', {op: 'mesh', part: JSON.parse(readFileSync('assets/enemies/crawler.json')).parts[0].id, mesh: 'crate', at: [0, 0, 1]}];
+  const [mesh, enemy, cue, weapon, catalog, short] = await Promise.all([check([crated, ['remove', '/meshes/crate']]), check([['remove', '/enemies/crawler']]), check([['remove', '/sounds/cues/cues/0']]), check([['remove', '/weapons/launcher']]),
+    check([['remove', '/weapons/catalog/modes/2'], ['remove', '/weapons/catalog/equipped/1']]), check([['replace', '/finishes/finishes/0/roughness', .5]])]);
+  assert.equal(found(mesh).length, 1);
+  assert.deepEqual([found(mesh)[0].slice(0, 2), /^\/enemies\/crawler\/shapes\/\d+\/mesh$/.test(found(mesh)[0][2])], [['unknown_reference', 0], true]);
+  assert.ok(found(enemy).length && found(enemy).every(([code, , path]) => code === 'unknown_reference' && path.startsWith('/maps/')), JSON.stringify(enemy));
+  assert.deepEqual(found(cue), [['unknown_reference', undefined, '/weapons/splitrail/cue']]);
+  assert.deepEqual(found(weapon), [['unknown_reference', undefined, '/weapons/catalog/modes/2']]);
+  assert.ok(found(catalog).length && found(catalog).every(([code, , path]) => code === 'unknown_reference' && path.startsWith('/maps/')), JSON.stringify(catalog));
+  assert.deepEqual(found(short), [['unknown_document', 0, '/finishes/finishes/0/roughness']]);
+
+  // A bad change is a mistake of the recipes, and a bad argument one of the call.
+  const [gone, late, stale, valid, listed, ...refused] = await Promise.all([check([['replace', '/plants/plants/plants/999/hang', 1]]), check([['replace', '/meshes/crate/rows/3/by', -20], ['remove', '/meshes/none']]),
+    check([['replace', '/meshes/crate/rows/3/by', -20]], {baseHashes: {'meshes/crate': '0'.repeat(64)}}),
+    check([['replace', '/meshes/crate/rows/3/by', -20], ['replace', '/meshes/crate/version', 1], ['add', '/maps/rooms/spare', JSON.parse(readFileSync('assets/maps/rooms/cell.json'))]]),
+    check(undefined, {map: 'level', sections: ['rooms']}), call('check_recipes', {map: 'levle'}), call('check_recipes', {sections: ['rooms']}), call('check_recipes', {change: []})]);
+  assert.deepEqual([gone, late, stale].map(found), [[['missing_target', 0, '/plants/plants/plants/999/hang']], [['unknown_document', 1, '/meshes/none']], [['stale_document', undefined, '/meshes/crate']]]);
+  assert.deepEqual([valid.valid, valid.changed, valid.warnings.map(({code, index, path}) => [code, index, path])],
+    [true, ['/maps/rooms/spare', '/meshes/crate'], [['no_change', 1, '/meshes/crate/version'], ['not_listed', undefined, '/maps/rooms/spare']]]);
+  assert.deepEqual([listed.maps.map(({id}) => id), listed.maps[0].sections.map(({name}) => name)], [['level'], ['rooms']]);
+  assert.deepEqual(refused.map(({error}) => error.split(':')[0]), ['map', 'sections', 'change']);
+
+  // The mistake leads to the fix, and the same changes then go to the preview.
+  const {hash, document} = (await call('get_recipe', {path: 'meshes/crate'})).data, baseHashes = {'meshes/crate': hash}, path = '/meshes/crate/rows/3/by';
+  const first = await check([['replace', path, 900]], {baseHashes});
+  assert.equal(first.errors[0].path, path);
+  const changes = [{op: 'replace', path, value: document.rows[3].by * 2}];
+  assert.equal((await call('check_recipes', {changes, baseHashes})).data.valid, true);
+  const shown = await call('preview_mesh', {mesh: 'crate', changes, baseHashes, before: true});
+  assert.deepEqual([shown.pictures.length, shown.pictures[0].equals(shown.pictures[1])], [2, false]);
+  assert.match((await call('preview_mesh', {mesh: 'crate', changes, baseHashes: {'meshes/crate': '0'.repeat(64)}})).error, /^baseHashes: assets\/meshes\/crate\.json has changed since you read it/);
+  // One that the files do not have has nothing before it.
+  const lid = await call('preview_mesh', {mesh: 'lid', before: true, changes: [{op: 'add', path: '/meshes/lid', value: {...document, id: 'lid', rows: document.rows.slice(0, 1)}}]});
+  assert.deepEqual([lid.pictures.length, lid.texts[1]], [1, 'lid is new: the files have none to show before the changes']);
+  assert.deepEqual(snapshot('assets'), before);
 });
 
 test('an agent finds, reads and tries recipes with the server alone', async t => {

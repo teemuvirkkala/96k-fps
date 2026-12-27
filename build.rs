@@ -22,10 +22,10 @@ fn layout(owners: &[&str], out: &std::path::Path, edit: impl Fn(String) -> Strin
     std::fs::write(out.join("layout.rs"), edit(text.collect())).unwrap();
 }
 
-/// Check the recipes in `assets/<kind>` and write what they compile to (ADR-0108).
+/// Check the recipes in `assets/<kind>` of `root` and write what they compile to (ADR-0108).
 #[cfg(not(feature = "bare"))]
-fn recipes(kind: &str, out: &std::path::Path) {
-    let dir = std::path::Path::new("assets").join(kind);
+fn recipes(root: &std::path::Path, kind: &str, out: &std::path::Path) {
+    let dir = root.join("assets").join(kind);
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut documents: Vec<_> = std::fs::read_dir(&dir)
         .unwrap()
@@ -118,15 +118,19 @@ fn level(out: &std::path::Path) {
         println!("cargo:rerun-if-changed={input}");
     }
     println!("cargo:rerun-if-changed=recipes/src");
+    // RECIPES_DIR names a folder with a copy of assets/, src/ and tools/, to compile every
+    // recipe from there: check_recipes and the previews try changes in one (#365).
+    println!("cargo:rerun-if-env-changed=RECIPES_DIR");
+    let root = std::env::var_os("RECIPES_DIR").map(std::path::PathBuf::from).unwrap_or_default();
     if !core {
-        recipes("plants", out);
+        recipes(&root, "plants", out);
     }
     for (tool, what) in [("tools/compile-materials.mjs", "material"), ("tools/compile-weapons.mjs", "weapon"), ("tools/compile-cues.mjs", "sound")] {
         if core && what != "material" {
             continue;
         }
         let status = std::process::Command::new("node")
-            .arg(tool)
+            .arg(root.join(tool))
             .arg(out)
             .status()
             .expect("Node is required to compile the materials, weapons and sounds");
@@ -144,7 +148,7 @@ fn level(out: &std::path::Path) {
     };
     let home = if core { "assets/core-page/maps" } else { "assets/maps" };
     if !core {
-        let styles = rooms::maps::styles(home.as_ref(), home).unwrap_or_else(|errors| {
+        let styles = rooms::maps::styles(&root.join(home), home).unwrap_or_else(|errors| {
             let lines: Vec<_> = errors.iter().map(|e| e.to_string()).collect();
             panic!("music sources:\n{}", lines.join("\n"))
         });
@@ -160,7 +164,18 @@ fn level(out: &std::path::Path) {
     let draft = std::env::var_os("MAPS_DIR").map(std::path::PathBuf::from);
     let dir = draft.clone().unwrap_or_else(|| home.into());
     println!("cargo:rerun-if-changed={}", dir.display());
-    let mut catalog = rooms::maps::load(&dir, home).unwrap_or_else(|e| fail(e));
+    // A draft gets every mistake as data too: the path and the message, each before a 0.
+    let note = |errors: &[rooms::graph::Diagnostic]| {
+        if let Some(draft) = &draft {
+            let text: String = errors.iter().map(|e| format!("{}\0{}\0", e.path, e.message)).collect();
+            std::fs::write(draft.join("mistakes"), text).unwrap();
+        }
+    };
+    let refuse = |errors: Vec<rooms::graph::Diagnostic>| -> ! {
+        note(&errors);
+        fail(errors)
+    };
+    let mut catalog = rooms::maps::load(&dir, home).unwrap_or_else(|e| refuse(e));
     // For a preview, before the maps can refuse them (#277).
     if let Some(draft) = &draft {
         for s in &catalog.enemies {
@@ -181,7 +196,7 @@ fn level(out: &std::path::Path) {
     println!("cargo:rerun-if-env-changed=BREACH");
     println!("cargo:rerun-if-env-changed=WALKER");
     let chosen = [("BREACH", "breach"), ("WALKER", "walker"), ("CORE", "core")].into_iter().find(|(name, _)| std::env::var(name).as_deref() == Ok("1")).map_or("level", |(_, map)| map);
-    let mut level = None;
+    let (mut level, mut refused) = (None, vec![]);
     for source in &catalog.maps {
         let started = std::time::Instant::now();
         let name = &source.map.id;
@@ -195,7 +210,15 @@ fn level(out: &std::path::Path) {
             if bench { eprintln!("map {name}: cache hit, {} ms", started.elapsed().as_millis()); }
             continue;
         }
-        let map = catalog.compile(source).unwrap_or_else(|e| fail(e));
+        let map = match catalog.compile(source) {
+            Ok(map) => map,
+            // The maps after this one may have mistakes of their own.
+            Err(e) if draft.is_some() => {
+                refused.push(e);
+                continue;
+            }
+            Err(e) => fail(e),
+        };
         if name == chosen {
             level = Some(map.clone());
         }
@@ -220,13 +243,19 @@ fn level(out: &std::path::Path) {
         if draft.is_none() { cache.save(name, &key, out); }
         if bench { eprintln!("map {name}: compiled, {} ms", started.elapsed().as_millis()); }
     }
+    if !refused.is_empty() {
+        note(&refused.concat());
+        fail(refused.swap_remove(0));
+    }
     let includes: Vec<_> = catalog.maps.iter().map(|m| format!("include!({:?})", out.join(format!("{}.records", m.map.id)))).collect();
     std::fs::write(
         out.join("map_parts.rs"),
         format!("pub const MAPS: [(&[Part], &[Run]); {}] = [{}];\n", includes.len(), includes.join(", ")),
     )
     .unwrap();
-    let level = level.unwrap_or_else(|| panic!("{home}/catalog.json lists no `{chosen}` map"));
+    let level = level.unwrap_or_else(|| {
+        refuse(vec![rooms::graph::Diagnostic { path: format!("{home}/catalog.json: maps"), message: format!("lists no `{chosen}` map") }])
+    });
     let rooms::Generated { level: mut constants, source, lights, end, enemies } = rooms::generate(&level);
     // Each level's lights, packed (#227). The page has one level so far.
     let stream = out.join("level.lights");

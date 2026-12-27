@@ -57,7 +57,7 @@ before the file changes ([previews](../../docs/wasm-preview.md)):
 
 ```json
 {"plant": "huasai", "views": ["side", "crown"], "before": true,
- "changes": [{"op": "replace", "path": "/plants/plants/2/low", "value": -0.8}]}
+ "changes": [{"op": "replace", "path": "/plants/plants/plants/2/low", "value": -0.8}]}
 ```
 
 Then look at a forest of them with `npm run shot -- --island`.

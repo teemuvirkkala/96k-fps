@@ -26,7 +26,7 @@ const run = promisify(execFile);
 // ------------------------------------------------- two revisions, checked out
 
 // A git hook sets the first three. The others would build another map.
-const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, MAPS_DIR, BREACH, WALKER, CORE, MINIMAL, WALKABLE, ...ENV} = process.env;
+const {GIT_DIR, GIT_INDEX_FILE, GIT_WORK_TREE, MAPS_DIR, RECIPES_DIR, BREACH, WALKER, CORE, MINIMAL, WALKABLE, ...ENV} = process.env;
 
 const git = async (args, env) =>
   (await run('git', args, {cwd: ROOT, env: {...ENV, ...env}, maxBuffer: 1 << 26})).stdout.trim();
@@ -401,11 +401,15 @@ async function alone(folder, work) {
   }
 }
 
-// The working tree of snapshot() with these files in it, {path: text}, as a git tree.
+// The working tree of snapshot() with these files in it, {path: text, or null for none}, as a git tree.
 async function changedTree(folder, {env}, files) {
   const own = {...env, GIT_INDEX_FILE: join(folder, 'changed-index')}, draft = join(folder, 'document');
   cpSync(env.GIT_INDEX_FILE, own.GIT_INDEX_FILE);
   for (const [path, text] of Object.entries(files)) {
+    if (text === null) {
+      await git(['update-index', '--force-remove', path], own);
+      continue;
+    }
     writeFileSync(draft, text);
     const blob = await git(['hash-object', '-w', '--no-filters', draft], own);
     await git(['update-index', '--add', '--cacheinfo', `100644,${blob},${path}`], own);

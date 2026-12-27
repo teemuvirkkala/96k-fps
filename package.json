@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.69.1-alpha",
+  "version": "0.69.2-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -35,6 +35,7 @@
     "bench:materials": "node tools/material-bench.mjs",
     "bench:simd": "node tools/simd-bench.mjs",
     "bench:gpu-deck": "node tools/gpu-deck.mjs",
+    "bench:gpu-detail": "node tools/gpu-detail.mjs",
     "bench:cm-pack": "node tools/cm-pack.mjs",
     "bench:worker": "node tools/worker-bench.mjs",
     "test:worker": "node tools/worker-faults.mjs",
