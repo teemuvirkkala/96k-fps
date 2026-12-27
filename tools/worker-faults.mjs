@@ -144,7 +144,8 @@ const results = [];
 for (const c of CASES) {
   const context = await browser.newContext({viewport: {width: 1280, height: 720}});
   const page = await context.newPage();
-  page.setDefaultTimeout(120000);
+  // CI draws in software, where the 2048² textures alone took up to 108 s.
+  page.setDefaultTimeout(240000);
   const requests = [], workerUrls = [], errors = [];
   page.on('request', r => requests.push(r.url()));
   page.on('worker', w => workerUrls.push(w.url()));
