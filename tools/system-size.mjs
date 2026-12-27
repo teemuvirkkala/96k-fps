@@ -90,7 +90,7 @@ const functions = [
   // Before the modules that hold parts of the level's state.
   [/9Collision|game(3ray|5state)/, 'Level state'],
   // The core's own shapes, whose list of triangles the page brings.
-  [/8geometry9Triangles/, 'Boxes and quads'],
+  [/8geometry(9Triangles|Nt\w*_6Cuboid)/, 'Boxes and quads'],
   [/6shapes|9structure|7scatter|9part_pack/, 'Building shapes'],
   [/game(5world|5level|5store|6entity)/, 'World construction'],
   [/^frame$|game10advance_to|5State(5start|4step|4view)/, 'Start, tick and frame'],
