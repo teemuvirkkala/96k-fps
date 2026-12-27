@@ -49,12 +49,46 @@ fail the command.
   ([ADR-0025](adr/0025-asset-size.md)).
 - `npm run material-size` measures [a material, or an operator that several of them
   use](#materials-and-their-operators).
+- `npm run live-assets` lists [what each page keeps of the recipes](#what-each-page-keeps).
 - The same report says whose each part is, and adds them up: the **core**, each optional module, a sum
   named **module** for what may become one (weapon meshes, enemies, music, plants and the island) and the
   **game**. A **mixed** part does work of a module and of the game. It counts as the game's until it is
   split. A shader counts as one part, so what the game adds to the level's shaders counts as the level's.
 - Every Wasm function needs a rule in `tools/system-size.mjs`. The report, and with it `npm test`,
   stops at a function that no rule knows. Add a rule for a new module or export.
+
+## What each page keeps
+
+The build decides this while it compiles. Nothing is looked up while a page runs. After
+`npm run build:pages`, `npm run live-assets` prints every recipe and operator with whether it stays in
+the game or the core page, and what keeps it there. `-- --json` gives the same as data. The walkable and
+the minimal page take in no recipe.
+
+| What | Stays if |
+|---|---|
+| Map, with its rooms, fixtures and themes | the build chose it (`level`, or `BREACH=1`, `WALKER=1` and `CORE=1`) |
+| Enemy, mesh | the map has one |
+| Kind of record, operator of meshes | a kept record or mesh uses it |
+| Material | the page can draw its texture layer, see below |
+| Operator of materials | a kept material uses it |
+| Weapon | it is in the loadout |
+| Music | it has an area |
+| Sound, plant | always: the page chooses them by number while it runs |
+
+The code that plays sounds, grows plants and builds weapons stays whole, whatever the recipes use.
+
+**Materials.** `src/live.rs` expands the level's records as the page does and notes the material of each
+face. The shader draws some materials with another layer: a straight wall also shows the two tall plates,
+a lamp the light panel. The baked light reads the deck and the walls. A layer that none of these reach
+gets an empty program, so the others keep their numbers in Rust, JavaScript and GLSL. Its texture is
+still allocated.
+
+**What is not certain stays.** The game's code names layers itself, for pickups and the airlock's lamps, so
+the game keeps every material. So do the tools that load other maps or materials. Only the core page
+leaves some out.
+
+**What is left out is still checked.** The build compiles every map of the catalog, and every material,
+enemy, mesh, plant, sound and weapon.
 
 ## Materials and their operators
 
