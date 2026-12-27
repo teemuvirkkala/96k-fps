@@ -284,9 +284,12 @@ export const PAIRS = [
 ];
 
 // The files that a build changes, by path. `read` gives the text of one as it is.
-export function edited(name, read) {
+export const edited = (name, read) => applyEdits(name, BUILDS[name].edits, read);
+
+// The same for any list of [file, old text, new text]. name: whose, for the error.
+export function applyEdits(name, edits, read) {
   const files = {};
-  for (const [file, from, to] of BUILDS[name].edits) {
+  for (const [file, from, to] of edits) {
     const parts = (files[file] ??= read(file)).split(from);
     if (parts.length != 2) throw Error(`${name}: expected ${JSON.stringify(String(from).slice(0, 90))} once in ${file}, found it ${parts.length - 1} times`);
     files[file] = parts.join(to);

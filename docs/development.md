@@ -397,6 +397,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 | `npm run bench:gpu-detail` | Drawing the detail tile on the GPU with Rust: bytes, page size, time and the start of the page ([results](../bench/gpu-detail/README.md)) |
 | `npm run bench:cm-pack` | The page's packer with deflate and other numbers of models, and tunes it ([how](../tools/cm/README.md)) |
 | `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
+| `npm run bench:geometry` | The game with flat weapon rows, and with shapes that weapons and enemies share ([results](../bench/geometry/README.md)) |
 
 ## Try it on an Android phone
 

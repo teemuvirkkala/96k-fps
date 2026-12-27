@@ -11,7 +11,7 @@ import {round} from './two-builds.mjs';
 const NEAR = .01; // Centimetres: rounding moves a vertex less than this.
 const LOOK = 1e-3; // The same for a normal or a texture coordinate.
 
-function trianglesOf({triangles: v}) {
+export function trianglesOf({triangles: v}) {
   return Array.from({length: v.length / 27}, (_, i) => {
     const corners = [0, 9, 18].map(k => v.subarray(27 * i + k, 27 * i + k + 9));
     // Each lamp's face has a layer of its own from 16 on, in the lamps' order.
