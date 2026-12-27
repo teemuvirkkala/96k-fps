@@ -234,10 +234,17 @@ pub const PTR_SHAPES: usize = 33;
 pub const PTR_STONES: usize = 34;
 pub const PTR_TUFTS: usize = 35;
 pub const PTR_LISTS: usize = 36;
+pub const PTR_KNOWN: usize = 37; // what all passes of light found, LIGHT_FOUND floats for a point
+pub const PTR_DRAPE: usize = 38; // how the curtains hang: src/applications/interior/drape.rs
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
-pub const LIGHT_CONSTANTS: usize = 6; // rows of four floats, in the order that page.rs writes them
+pub const LIGHT_CONSTANTS: usize = 8; // rows of four floats, in the order that page.rs writes them
+pub const DRAPE_WIDE: usize = 129; // points along a curtain, two rows of four floats for each
+pub const DRAPE_HIGH: usize = 25; // and from its hem to its head
+pub const DRAPE_FOLD: usize = 16; // points from one ring to the next
+pub const DRAPE_EDGES: usize = 51600; // floats before the curtains' edges: four for each row
+pub const DRAPE_FLOATS: usize = 90100; // all of it
 // Its textures come in several sizes, each named by the boards' texels along the grain, over 2 m. The boards
 // have twice as many across all of them, and the tile is half as wide and as high.
 pub const WOOD_LONG: usize = 1024; // the size that the page starts with
@@ -264,6 +271,7 @@ pub const MAT_TIMBER: usize = 14;
 pub const MAT_PILE: usize = 15;
 pub const MAT_IRON: usize = 16;
 pub const MAT_LANTERN: usize = 17;
+pub const MAT_RING: usize = 18; // brass that a curtain carries along
 // The sea, in metres: how many waves it adds up, and how high it stands when it is calm. The room's floor is at 0.
 pub const SWELLS: usize = 8;
 pub const SEA_LEVEL: f32 = -8.0;

@@ -7,14 +7,20 @@ precision highp sampler2D;
 precision highp samplerCube;
 uniform mat4 V;
 uniform vec3 E;     // eye
-uniform vec4 K[LIGHT_CONSTANTS];  // to the sun; its light; what cloth passes on and lets through; the room's corner; the table's
+// To the sun, and how wide it is a metre away; its light, and the curtains' plane; what cloth passes on, and their
+// hem; what it lets through, and their head; the room's corner; the table's; their plane
+// in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
+// and the table's w are the metres of cloth to a texel of light, along and up.
+uniform vec4 K[LIGHT_CONSTANTS];
+uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q;  // light, where from, sun, boards, tile, the room under the floor and under the table
 uniform samplerCube C;
 in vec3 P;
-centroid in vec2 U;
+centroid in vec2 U;  // on the right curtain 2 more
 centroid in vec3 N;
 flat in int mat;
+centroid in float G;
 out vec4 o;
 const float PI = 3.14159265;
 // The camera's exposure and white balance.
@@ -29,6 +35,22 @@ float noise(vec2 p) {
   vec2 i = floor(p), f = p - i;
   f *= f * (3. - 2. * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+}
+
+// ---------------------------------------------------------------- the curtains
+// Where the sun's ray to p goes through the curtains' plane, and how far from p that is.
+vec3 veil(vec3 p) {
+  float k = (-K[1].w - p.z) / K[0].z;
+  return vec3(p.xy + K[0].xy * k, k);
+}
+// How much of the sun the curtains keep from p. The farther away an edge is, the softer.
+float covered(vec3 p) {
+  vec3 q = veil(p);
+  if (q.z <= 0. || q.y > K[3].w) return 0.;
+  float v = clamp((q.y - K[2].w) / (K[3].w - K[2].w), 0., 1.) * float(DRAPE_HIGH - 1), r = K[0].w * q.z + .001;
+  int j = min(int(v), DRAPE_HIGH - 2);
+  vec4 e = smoothstep(-r, r, (q.x - mix(B[j], B[j + 1], v - float(j))) * vec4(1, -1, 1, -1));
+  return (e.x * e.y + e.z * e.w) * smoothstep(-r, r, q.y - K[2].w);
 }
 
 // ---------------------------------------------------------------- outside
@@ -101,7 +123,12 @@ vec4 boards(vec2 p, vec2 size, float from, out vec2 slope, out float own) {
 void main() {
   // The cube is seen from under the lamp, which would be in the way.
   if (M.x > .5 && (P.y < M.y + .001 || M.y < 0. && P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1)) discard;
-  vec3 v = normalize(E - P), g = normalize(N), n = g, base = vec3(.8), c;
+  // A curtain is one sheet with a front, into the room, and a back.
+  bool back = mat == MAT_CURTAIN && !gl_FrontFacing;
+  vec2 at = U;
+  if (U.x > 1.) at -= 2.;
+  if (back) at += U.x > 1. ? K[7].zw : K[7].xy;
+  vec3 v = normalize(E - P), g = normalize(back ? -N : N), n = g, base = vec3(.8), c;
   if (mat == MAT_OUTSIDE) {
     c = outside(-v);
     if (M.x < .5) {
@@ -115,8 +142,11 @@ void main() {
     c = vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.));
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
-    vec3 light = texture(L, U).rgb, from = texture(D, U).rgb, sheen = vec3(0);
-    vec2 sun = texture(S, U).rg, slope;
+    vec3 light = texture(L, at).rgb, from = texture(D, at).rgb, sheen = vec3(0);
+    // What the sun gives without the curtains, and through them.
+    vec2 sun = texture(S, at).rr, slope;
+    float veiled = sun.x > 0. ? covered(P) : 0.;
+    sun *= vec2(1. - veiled, veiled);
     vec3 way = abs(g);
     if (mat == MAT_FLOOR) {
       const vec2 size = vec2(1.6, .14);
@@ -144,10 +174,13 @@ void main() {
       n = normalize(g - (a * slope.x + b * slope.y) * .55);
       rough = .27 + .2 * (1. - wood.a);
     } else if (mat == MAT_CURTAIN) {
-      vec4 weave = texture(T, P.xy / .055 + U * 40.);
+      // The weave goes with the cloth: U in metres of it.
+      vec2 cloth = at * vec2(textureSize(L, 0)) * vec2(K[4].w, K[5].w);
+      vec4 weave = texture(T, cloth / .055);
+      float lit = G * texture(S, K[6].xy + veil(P).yx * K[6].zw).r;
       // Thin places between thick threads let more of the sun through.
       // The side towards the window has the sun on it.
-      light = light * (.45 + 1.1 * weave.a) + K[1].rgb * sun.r * (g.z > 0. ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
+      light = light * (.45 + 1.1 * weave.a) + K[1].rgb * lit * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
       base = vec3(1);
       sun = vec2(0);
       rough = 1.;

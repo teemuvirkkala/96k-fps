@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.4.0-alpha
+
+- The curtains are cloth that moves. Close to one, hold the mouse button and drag it open or shut, or drag it with a finger ([how](README.md#controls)). The rings slide along the rod, the folds bunch and stretch, and the cloth sways when you let go or brush past it.
+- The sun on the floor and the table follows the curtains at once, and the rest of the room's light within seconds.
+- On a touch screen the lowest part always walks and looks, also in front of a closed curtain.
+- No phone or graphics card has measured the moving curtains yet. On a cloud machine they take about 1.5 ms of a frame while they move, and nothing at rest.
+- The page grows by 9,827 bytes to 58,269.
+
 ## 0.3.0-alpha
 
 - The window shows a sharp view in place of a blurred garden: grass, a rocky shore, a timber pier with lamps, a cloudy sky and the open sea.

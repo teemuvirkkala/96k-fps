@@ -597,11 +597,12 @@ if (process.argv.includes('--minimal')) {
 
 // --core, --walkable and --interior: the core page (#339), the walkable page (#380) or the
 // interior page on both viewports, as core-<viewport>-<state>.png. The player walks through the page's own
-// controls until the wall ahead stops them.
+// controls until the wall ahead stops them. In the interior they then draw both curtains, by mouse on
+// the desktop and by touch on the phone, and look at the room again.
 const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
-  const {PTR_FRAME, FRAME_EYE_START} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
@@ -613,19 +614,26 @@ if (room) {
     page.on('pageerror', (e) => fail('page error:', e.message));
     page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
     await page.addInitScript(holdFrames);
-    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START}) => {
+    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH}) => {
       localStorage.maps = '256';
       const start = WebAssembly.instantiate;
       WebAssembly.instantiate = async (...args) => {
         const made = await start(...args), e = (made.instance ?? made).exports;
         if (!e[frame]) throw Error('No export frame');
         globalThis.eye = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME) + 4 * FRAME_EYE_START, 3)];
+        // Where the curtains' inner edges are along the rod, 1.4 m above the floor, and where a place there is on the screen.
+        const at = (curtain, i) => new Float32Array(e[memory].buffer, e[ptr](PTR_DRAPE) + 32 * (((curtain + .58) * DRAPE_HIGH | 0) * DRAPE_WIDE + i), 3);
+        globalThis.edges = () => [at(0, DRAPE_WIDE - 1)[0], at(1, 0)[0]];
+        globalThis.screen = (x, y = 1.4, z = -2.38) => {
+          const v = new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME), 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => v[i] * x + v[4 + i] * y + v[8 + i] * z + v[12 + i]);
+          return [(X / W + 1) / 2 * innerWidth, (1 - Y / W) / 2 * innerHeight];
+        };
         return made;
       };
       // The interior page stops its workers when the light is found.
       const stop = Worker.prototype.terminate;
       Worker.prototype.terminate = function() { globalThis.settled = true, stop.call(this); };
-    }, {...names, PTR_FRAME, FRAME_EYE_START});
+    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH});
     await page.goto(`${base}${room}/index.html`);
     if (room == 'interior') {
       // Software WebGL would draw frames all the time, which leaves little for the light.
@@ -666,6 +674,47 @@ if (room) {
     console.log(name, status, '| walked', gone(from, near).toFixed(2), 'm to the wall, then', gone(near, far).toFixed(2), 'm');
     if (gone(from, near) < 1) fail('the player did not move');
     if (gone(near, far) > .05) fail('the wall did not stop the player');
+    if (room == 'interior') {
+      // Back from the window and across until both curtains are in reach, then drag each edge to the middle.
+      const [open, shut, near] = await page.evaluate(async (pointerType) => {
+        const go = async (code, n) => {
+          dispatchEvent(new KeyboardEvent('keydown', {code}));
+          for (; n; n--) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+          dispatchEvent(new KeyboardEvent('keyup', {code}));
+          await draw(1);
+        };
+        await go('KeyS', 2);
+        await go('KeyD', 2);
+        const open = edges(), near = [], sign = document.getElementById('g');
+        for (const curtain of [0, 1]) {
+          const side = curtain ? 1 : -1;
+          const send = (type, x) => {
+            const [clientX, clientY] = screen(x);
+            document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 4, clientX, clientY}));
+          };
+          const from = edges()[curtain] + .05 * side;
+          send('pointermove', from);
+          await draw(1);
+          near.push(sign.className);
+          send('pointerdown', from);
+          for (let i = 1; i <= 8; i++) {
+            send('pointermove', from * (1 - i / 8) + .03 * side);
+            await new Promise((r) => setTimeout(r, 120));
+            await draw(1);
+          }
+          near.push(sign.className);
+          send('pointerup', 0);
+          for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+        }
+        return [open, edges(), near];
+      }, options.hasTouch ? 'touch' : 'mouse');
+      const text = (all) => all.map((x) => x.toFixed(2)).join(' to ');
+      console.log(name, 'curtains open from', text(open), 'm, then from', text(shut), 'm | in reach', near.join(', '));
+      if (shut[1] - shut[0] > .15 || open[1] - open[0] < .6) fail('the curtains did not close');
+      // A finger is nowhere until it touches, so only a mouse is told before.
+      if (!near.every((sign, i) => i % 2 ? sign.split(' ').includes('h') : options.hasTouch || sign == 'n')) fail('the sign of a curtain in reach:', near);
+      await shot('curtains');
+    }
     // Turn around by touch, which both pages take.
     await page.evaluate(async () => {
       const send = (type, x) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
