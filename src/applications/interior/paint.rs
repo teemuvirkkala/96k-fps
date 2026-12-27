@@ -1,13 +1,13 @@
 //! The textures: oak boards for the floor and the table, and a tile with the plaster's relief and
 //! the curtains' weave. interior.frag tints them and lays them out.
-use super::layout::{TILE_SIDE, WOOD_LANES, WOOD_LONG, WOOD_WIDE};
+use super::layout::{WOOD_LANES, WOOD_LONG};
 use super::math::*;
 use super::scene::fract;
 
 /// Boards side by side, each BOARD metres of the shader's wide and 2 metres long.
 pub(super) const LANES: usize = WOOD_LANES;
-pub(super) const WOOD: [usize; 2] = [WOOD_LONG, WOOD_WIDE];
-pub(super) const TILE: usize = TILE_SIDE;
+/// The size at which the plaster's slopes are as steep as the shader takes them.
+const TILE: f32 = WOOD_LONG as f32 / 2.;
 
 /// Smooth noise from 0 to 1 that repeats every `px` by `py` cells.
 fn noise(x: f32, y: f32, px: i32, py: i32, seed: u32) -> f32 {
@@ -26,11 +26,11 @@ fn step(a: f32, b: f32, x: f32) -> f32 {
 }
 
 /// Oak cut along the trunk: the square root of its colour, and how high the surface is. x goes along
-/// the grain, y over the boards.
-fn oak(x: usize, y: usize) -> [f32; 4] {
-    let high = WOOD[1] / LANES;
+/// the grain, `long` texels in all, and y over the boards.
+fn oak(x: usize, y: usize, long: usize) -> [f32; 4] {
+    let high = 2 * long / LANES;
     let lane = y / high;
-    let (s, t) = (x as f32 * (2. / WOOD[0] as f32), (y % high) as f32 * (0.14 / high as f32));
+    let (s, t) = (x as f32 * (2. / long as f32), (y % high) as f32 * (0.14 / high as f32));
     let seed = 100 + 10 * lane as u32;
     let own = |k: i32| rnd(k, lane as i32, 7);
     // How far this place was from the middle of the trunk, which was neither straight nor round.
@@ -58,16 +58,16 @@ fn plaster(x: f32, y: f32) -> f32 {
     0.5 * n(7, 30) + 0.34 * bumps * bumps + 0.16 * n(170, 32) + 0.5 * n(24, 33)
 }
 
-/// A plain weave: how thick the cloth is, and how bright its threads are.
-fn weave(x: usize, y: usize) -> [f32; 2] {
-    const THREAD: usize = 8;
-    let threads = (TILE / THREAD) as i32;
-    let (i, j) = ((x / THREAD) as i32, (y / THREAD) as i32);
-    let mid = |k: usize| ((k % THREAD) as f32 + 0.5) / THREAD as f32 * 2. - 1.;
+/// A plain weave, `side` texels of it: how thick the cloth is, and how bright its threads are.
+fn weave(x: usize, y: usize, side: usize) -> [f32; 2] {
+    const THREADS: usize = 64;
+    let thread = side / THREADS;
+    let (i, j) = ((x / thread) as i32, (y / thread) as i32);
+    let mid = |k: usize| ((k % thread) as f32 + 0.5) / thread as f32 * 2. - 1.;
     let (a, b) = (mid(x), mid(y));
     let over = (i + j) & 1 == 0;
     // Each thread is thicker in some places than in others.
-    let slub = |along: usize, k: i32, seed: u32| noise(along as f32 / 40.96, k as f32 + 0.5, 12, threads, seed);
+    let slub = |along: usize, k: i32, seed: u32| noise(along as f32 * (12.5 / side as f32), k as f32 + 0.5, 12, THREADS as i32, seed);
     let (up, across) = (slub(y, i, 41), slub(x, j, 42));
     let round = |a: f32| sqr(mx(0., 1. - a * a));
     let bulge = |b: f32| 0.55 + 0.45 * (1. - b * b);
@@ -80,21 +80,32 @@ fn byte(x: f32) -> u8 {
     (sat(x) * 255. + 0.5) as u8
 }
 
-/// Row `y` of the boards.
+/// Row `y` of the boards, as long as `row`. The fibres are too fine for a texture smaller than
+/// WOOD_LONG, whose texels are means of its.
 pub(super) fn boards(y: usize, row: &mut [[u8; 4]]) {
+    let n = (WOOD_LONG / row.len()).max(1);
+    let long = n * row.len();
     for (x, texel) in row.iter_mut().enumerate() {
-        *texel = oak(x, y).map(byte);
+        let mut sum = [0.; 4];
+        for i in 0..n * n {
+            let part = oak(n * x + i % n, n * y + i / n, long);
+            for (s, p) in sum.iter_mut().zip(part) {
+                *s += p;
+            }
+        }
+        *texel = sum.map(|s| byte(s / (n * n) as f32));
     }
 }
 
-/// Row `y` of the tile: the slopes of the plaster around 128, then the weave.
+/// Row `y` of the tile, as long as `row`: the slopes of the plaster around 128, then the weave.
 pub(super) fn tile(y: usize, row: &mut [[u8; 4]]) {
-    let n = TILE as f32;
+    let side = row.len();
+    let n = side as f32;
     for (x, texel) in row.iter_mut().enumerate() {
         let (u, v) = (x as f32 / n, y as f32 / n);
         let here = plaster(u, v);
-        let [dx, dy] = [plaster(u + 1. / n, v) - here, plaster(u, v + 1. / n) - here].map(|d| byte(0.5 + d * 3.));
-        let [thick, bright] = weave(x, y).map(byte);
+        let [dx, dy] = [plaster(u + 1. / n, v) - here, plaster(u, v + 1. / n) - here].map(|d| byte(0.5 + d * 3. * (n / TILE)));
+        let [thick, bright] = weave(x, y, side).map(byte);
         *texel = [dx, dy, thick, bright];
     }
 }

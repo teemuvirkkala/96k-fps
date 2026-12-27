@@ -39,4 +39,5 @@ npm run serve    # http://localhost:8000
 - [Concept and plan](docs/spec/concept.md), [decisions](docs/adr/README.md) and [changelog](CHANGELOG.md)
 - Authoring [maps](assets/maps/README.md), [weapons](assets/weapons/README.md) and
   [materials](assets/materials/README.md)
+- [Interior demo](src/applications/interior/README.md)
 - [Page size](docs/size.md) and [licence (MIT)](LICENSE)

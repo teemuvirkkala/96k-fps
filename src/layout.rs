@@ -231,10 +231,12 @@ pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
 pub const LIGHT_CONSTANTS: usize = 6; // rows of four floats, in the order that page.rs writes them
-pub const WOOD_LONG: usize = 1024; // texels along the grain, over 2 m
-pub const WOOD_WIDE: usize = 2048; // and over all boards
+// Its textures come in several sizes, each named by the boards' texels along the grain, over 2 m. The boards
+// have twice as many across all of them, and the tile is half as wide and as high.
+pub const WOOD_LONG: usize = 1024; // the size that the page starts with
+pub const WOOD_MOST: usize = 2048; // and the largest
 pub const WOOD_LANES: usize = 8; // the boards beside each other
-pub const TILE_SIDE: usize = 512;
+pub const PAINT_ROWS: usize = 64; // the rows of a texture that a worker paints at a time
 // Its materials, as each vertex has them. The table's wood is there with its grain in three directions.
 pub const MAT_WALL: usize = 0;
 pub const MAT_CEILING: usize = 1;

@@ -6,7 +6,8 @@
 import {checkPrograms, fitCanvas, openGl, start, uploadMesh} from '../../core/render.js';
 import {createWalk, walkOnly} from '../../modules/input/walk.js';
 import {createPost} from '../../modules/post/post.js';
-import {light} from './rays.js';
+import {createMenu} from './menu.js';
+import {light, paint, textureSize} from './rays.js';
 import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF */
 // Each key's bit of e.walk: right, left, forward and back.
@@ -53,20 +54,14 @@ WebAssembly.compile(W).then(async (module) => {
   uploadMesh(gl, new Float32Array(M, e.ptr(PTR_VERTICES), n * VERTEX_STRIDE));
   gl.enable(gl.CULL_FACE);
 
-  // The light and where it comes from, the sun's, the boards and the tile.
-  const rows = e.rows(), fine = LIGHT_SIDE * LIGHT_FINE, wide = {0: [WOOD_LONG, WOOD_WIDE], 1: [TILE_SIDE, TILE_SIDE]};
+  // The light and where it comes from, and the sun's.
+  const rows = e.rows(), fine = LIGHT_SIDE * LIGHT_FINE;
   for (const unit of [UNITS.L, UNITS.D]) {
     texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
     gl.texStorage2D(D, 1, gl.RGBA16F, LIGHT_SIDE, rows);
   }
   texture(UNITS.S, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
   gl.texStorage2D(D, 1, gl.RG8, fine, rows * LIGHT_FINE);
-  for (const tile of [0, 1]) {
-    const [w, h] = wide[tile];
-    texture(UNITS.W + tile, D, tile ? gl.REPEAT : gl.MIRRORED_REPEAT, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texStorage2D(D, Math.log2(Math.max(w, h)) + 1, gl.RGBA8, w, h);
-    if (sharp) gl.texParameterf(D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
-  }
   // The room from its middle, twice: each is drawn with the other in its metal.
   const cubes = [0, 1].map(() => {
     const t = texture(UNITS.C, CM, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
@@ -86,8 +81,9 @@ WebAssembly.compile(W).then(async (module) => {
   gl.useProgram(lens);
   const post = createPost(gl, lens);
 
-  // The room as `view` shows it to `eye`. mode: 0 for the picture, else a mirror's, which shows
-  // what is above `floor`. A program may not read what it draws into, so a mirror's has none.
+  // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
+  // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
+  // cube. A program may not read what it draws into, so a mirror's has none.
   const draw = (view, eye, mode, floor) => {
     gl.uniformMatrix4fv(uV, false, view);
     gl.uniform3fv(uE, eye);
@@ -98,6 +94,32 @@ WebAssembly.compile(W).then(async (module) => {
   const bind = (unit, target, t) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.bindTexture(target, t);
+  };
+  // The boards and the tile. New ones are painted beside those on show, which they then replace.
+  let shown = [], fresh;
+  const hang = (long) => {
+    fresh = [0, 1].map((tile) => {
+      const [w, h] = textureSize(tile, long), t = texture(UNITS.W + tile, D, tile ? gl.REPEAT : gl.MIRRORED_REPEAT, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texStorage2D(D, Math.log2(Math.max(w, h)) + 1, gl.RGBA8, w, h);
+      if (sharp) gl.texParameterf(D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+      if (shown[tile]) bind(UNITS.W + tile, D, shown[tile]);
+      return {t, w};
+    });
+  };
+  const painted = (tile, texels, first) => {
+    const {t, w} = fresh[tile];
+    bind(UNITS.W + tile, D, t);
+    gl.texSubImage2D(D, 0, 0, first, w, texels.length / 4 / w, gl.RGBA, gl.UNSIGNED_BYTE, texels);
+    if (shown[tile]) bind(UNITS.W + tile, D, shown[tile]);
+  };
+  const show = () => {
+    fresh.forEach(({t}, tile) => {
+      bind(UNITS.W + tile, D, t);
+      gl.generateMipmap(D);
+      if (shown[tile]) gl.deleteTexture(shown[tile]);
+      shown[tile] = t;
+    });
+    menu.painted();
   };
   const nothing = texture(UNITS.R, D, gl.CLAMP_TO_EDGE, gl.NEAREST);
   gl.texStorage2D(D, 1, gl.RGBA8, 1, 1);
@@ -126,12 +148,18 @@ WebAssembly.compile(W).then(async (module) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.texSubImage2D(D, 0, 0, 0, w, h, format, type, view);
   };
-  light(module, e, {
-    painted(tile, texels, first) {
-      const [w] = wide[tile];
-      gl.activeTexture(gl.TEXTURE0 + UNITS.W + tile);
-      gl.texSubImage2D(D, 0, 0, first, w, texels.length / 4 / w, gl.RGBA, gl.UNSIGNED_BYTE, texels);
-    },
+  const failed = (error) => { h.textContent = error; };
+  const stats = createStats(gl, h), hint = document.getElementById('d');
+  const menu = createMenu(gl, () => walk, (long) => {
+    hang(long);
+    paint(module, long, painted).then(show).catch(failed);
+  });
+  const walk = createWalk(c, e, KEYS, () => menu.open, () => {}, () => stats.rest());
+  hint.textContent = walkOnly(c, walk) + ', top-left corner for options';
+  window.onkeydown = menu.press;
+  hang(menu.long);
+  light(module, e, menu.long, {
+    painted,
     lit(pass, last) {
       const size = LIGHT_SIDE * rows * 4;
       for (const i of [0, 1]) upload(i, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_LIT) + i * 16 * LIGHT_SIDE * LIGHT_SIDE, size), LIGHT_SIDE, rows);
@@ -139,7 +167,7 @@ WebAssembly.compile(W).then(async (module) => {
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         upload(UNITS.S, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(M, e.ptr(PTR_SUNLIT), 2 * fine * rows * LIGHT_FINE), fine, rows * LIGHT_FINE);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-        for (const unit of [UNITS.W, UNITS.T]) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
+        show();
       }
       // What the metal mirrors changes with the light, but less and less.
       if (last || !(pass & pass - 1)) look();
@@ -147,21 +175,20 @@ WebAssembly.compile(W).then(async (module) => {
       // The first passes are too dark and too noisy to show.
       ready ||= pass > 3;
     },
-  }).catch((error) => { h.textContent = error; });
+  }).catch(failed);
 
-  const stats = createStats(gl, h), hint = document.getElementById('d');
-  const walk = createWalk(c, e, KEYS, () => false, () => {}, () => stats.rest());
-  hint.textContent = walkOnly(c, walk);
   const view = F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN), eye = F.subarray(FRAME_EYE_START);
   const mirrored = new Float32Array(16), above = new Float32Array(3), still = matchMedia('(prefers-reduced-motion: reduce)');
   let size = '';
   const loop = (now) => {
     requestAnimationFrame(loop);
-    if (walk.paused || !ready) return;
-    const [w, h] = fitCanvas(c), hw = w + 1 >> 1, hh = h + 1 >> 1;
+    // Behind the menu the picture stands still, but shows what an option does.
+    if (walk.paused && !menu.changed || !ready) return;
+    menu.changed = false;
+    const [w, h] = fitCanvas(c, menu.full ? Infinity : 2), hw = w + 1 >> 1, hh = h + 1 >> 1, mirror = menu.mirror;
     stats.begin(now);
     e.frame(now, w / h);
-    if (size != w + 'x' + h) {
+    if (mirror && size != w + 'x' + h) {
       size = w + 'x' + h;
       gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, hw, hh);
@@ -180,7 +207,7 @@ WebAssembly.compile(W).then(async (module) => {
     bindMirrors(false);
     gl.viewport(0, 0, hw, hh);
     gl.frontFace(gl.CW);
-    mirrors.forEach(({f}, i) => {
+    if (mirror) mirrors.forEach(({f}, i) => {
       const y = i ? constants[4 * LIGHT_CONSTANTS - 2] : 0;
       mirrored.set(view);
       for (let k = 0; k < 4; k++) mirrored[4 + k] = -view[4 + k], mirrored[12 + k] = view[12 + k] + 2 * y * view[4 + k];
@@ -190,11 +217,11 @@ WebAssembly.compile(W).then(async (module) => {
       gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
     });
     gl.frontFace(gl.CCW);
-    bindMirrors(true);
-    for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
+    bindMirrors(mirror);
+    if (mirror) for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
     gl.bindFramebuffer(gl.FRAMEBUFFER, post.scene);
     gl.viewport(0, 0, w, h);
-    draw(view, eye, 0, -1);
+    draw(view, eye, mirror ? 0 : -1, -1);
     gl.disable(gl.DEPTH_TEST);
     post.draw(w, h, still.matches);
     stats.end();

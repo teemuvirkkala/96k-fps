@@ -181,11 +181,6 @@ movement and collision of the game. Its limit, `WALKABLE_BUDGET`, is its first m
 bytes: 7,606 bytes in #380. The goal is to stay under 20 KiB. It has a table in the CI summary, and no
 report of its systems.
 
-## The interior page
-
-[The interior page](spec/concept.md#the-interior-page) has no limit: it trades size for its picture, and its
-Rust is compiled for speed. It still has a table in the CI summary, so that growth is seen.
-
 ## The optional modules
 
 `npm run module-size` builds a page with and without each module, with the same scene, toolchain and
