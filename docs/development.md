@@ -44,6 +44,9 @@ npm run serve      # serves dist/ on port 8000
 
 CI runs the tests and the first six browser checks below on every pull request. `main` is
 published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
+CI shares the output of `npm run build:pages` across the browser checks and Node test shards.
+After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
+The size comparison reuses reports from the exact base commit or builds that commit on a cache miss.
 
 The version is in `package.json` and shown in the page title. Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
@@ -163,7 +166,9 @@ It goes through the airlock before the first frame. Then it stands under the can
 with the mountain ahead, and leaves out one part of the island at a time. Two rows add something
 instead: **Walking added** holds the key that walks ahead, and **Twice the pixels** shows how much time
 is left once the normal frame has reached 16.6 ms. `npm run test:frame-bench -- --island` checks that
-page. [What a phone took](#the-island).
+page. CI adds `--place=Island` and `--place=Mountain` in separate jobs, then runs
+`npm run test:frame-bench -- --combine` with both HTML results in `dist/shots/` to check the whole table.
+[What a phone took](#the-island).
 
 To time the crawler, open the [same page with `?crawler`](https://teemuvirkkala.github.io/96k-fps/bench/?crawler).
 It takes about a minute. The rows **Doorway: …** stand in the doorway of the cargo hall, where the
