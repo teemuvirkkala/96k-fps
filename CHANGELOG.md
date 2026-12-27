@@ -4,7 +4,7 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
 ## 0.71.0-alpha
 
-- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. A mistake names the argument, or the variant and the template's field.
+- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. Parameters are written as in the fragments of materials. A mistake names the argument, or the variant and the template's field.
 - The maps and the level do not change.
 
 ## 0.70.1-alpha

@@ -1,6 +1,12 @@
 {
   "version": 1,
   "id": "vent",
+  "parameters": {
+    "z": "integer",
+    "thickness": "integer",
+    "count": "integer",
+    "spacing": "integer"
+  },
   "boxes": [
     { "at": [2, 0, 135], "size": [4, 84, 62], "material": "trim", "tile": true },
     {
@@ -18,11 +24,11 @@
       "repeat": { "count": 2, "offset": [0, 84, 0] }
     },
     {
-      "at": [6, 0, { "param": "z" }],
-      "size": [12, 78, { "param": "thickness" }],
+      "at": [6, 0, "$z"],
+      "size": [12, 78, "$thickness"],
       "material": "pipe",
       "tile": true,
-      "repeat": { "count": { "param": "count" }, "offset": [0, 0, { "param": "spacing" }] }
+      "repeat": { "count": "$count", "offset": [0, 0, "$spacing"] }
     }
   ]
 }

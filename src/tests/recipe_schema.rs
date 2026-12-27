@@ -149,7 +149,7 @@ impl Format {
                 ("multipleOf", _) => n.is_none_or(|n| { let q = n / limit.number().unwrap(); (q - q.round()).abs() < 1e-6 }),
                 ("const", _) => v == limit,
                 ("enum", Json::Array(all)) => all.contains(v),
-                ("pattern", _) => matches!(v, Json::Str(s) if valid_id(s)),
+                ("pattern", Json::Str(p)) => matches!(v, Json::Str(s) if if p.starts_with(r"^\$") { s.strip_prefix('$').is_some_and(valid_id) } else { valid_id(s) }),
                 ("oneOf", Json::Array(all)) => all.iter().filter(|s| self.wrong(s, v).is_none()).count() == 1,
                 ("anyOf", Json::Array(all)) => all.iter().any(|s| self.wrong(s, v).is_none()),
                 ("not", _) => self.wrong(limit, v).is_some(),
@@ -397,7 +397,7 @@ fn placed_in(kind: &str, part: &str, example: &Json) -> (Tree, String, String) {
                 put("maps/fixtures/rib", "", r#"{"version":1,"id":"rib","pipes":[null]}"#);
             }
         }
-        ("maps", "template.pipe") => put("maps/fixture-templates/vent", "", r#"{"version":1,"id":"vent","pipes":[null]}"#),
+        ("maps", "template.pipe") => put("maps/fixture-templates/vent", "", r#"{"version":1,"id":"vent","parameters":{"z":"integer"},"pipes":[null]}"#),
         ("maps", "tint") => put("maps/fixtures/strip", "light", r#"{"intensity":60,"radius":700}"#),
         _ => {}
     }

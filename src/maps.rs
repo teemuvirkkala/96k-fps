@@ -1182,26 +1182,31 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
 /// The fields that a fixture template can give its variants.
 const FIXTURE_FIELDS: [&str; 5] = ["boxes", "pipes", "mesh", "solid", "light"];
 
-/// A fixture template (#393), whose whole numbers may be parameters: `{"param":"z"}`.
+/// A fixture template (#393): `"$z"` in it stands for the whole number that a variant
+/// gives for the parameter `z`, as in a fragment of a material.
 #[derive(Clone, Debug)]
 struct FixtureTemplate {
     id: String,
     file: String,
     extends: Option<String>,
+    parameters: Vec<String>,
     /// Each field with the file that wrote it.
     fields: Vec<(&'static str, String, Json)>,
-    /// What `fields` use, each once.
-    params: Vec<String>,
 }
 
-/// `v` with every `{"param":…}` in it replaced by what `with` makes of its name and path.
-fn with_params(v: &Json, path: &str, with: &mut dyn FnMut(&Json, &str) -> Json) -> Json {
+/// `v` with every `"$name"` in it replaced by what `with` makes of the name and its path.
+fn with_params(v: &Json, path: &str, with: &mut dyn FnMut(&str, &str) -> Json) -> Json {
     match v {
-        Json::Object(all) if all.iter().any(|(k, _)| k == "param") => with(v, path),
+        Json::Str(s) if s.starts_with('$') => with(&s[1..], path),
         Json::Object(all) => Json::Object(all.iter().map(|(k, v)| (k.clone(), with_params(v, &format!("{path}.{k}"), with))).collect()),
         Json::Array(all) => Json::Array(all.iter().enumerate().map(|(i, v)| with_params(v, &format!("{path}[{i}]"), with)).collect()),
         _ => v.clone(),
     }
+}
+
+/// The parameters in a list, for a message.
+fn known(parameters: &[String]) -> String {
+    if parameters.is_empty() { "there are none".into() } else { parameters.join(", ") }
 }
 
 /// Read a template as written. What its fields hold is checked in each variant.
@@ -1209,38 +1214,47 @@ fn fixture_template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<Fi
     let mut o = header(file, v, Some(id), e)?;
     let before = e.0.len();
     let extends = o.id_opt("extends", e);
+    let mut parameters = vec![];
+    if let Some(types) = o.need("parameters", e).and_then(|v| Obj::new(file, "parameters".into(), v, e)) {
+        for (name, v) in types.fields {
+            let path = types.field(name);
+            if !valid_id(name) {
+                e.at(file, &path, format!("`{name}` is not an ID"));
+            }
+            // Fragments have more types, but a fixture has only whole numbers to set.
+            if let Some(other) = str_of(v, file, &path, e).filter(|t| t != "integer") {
+                e.at(file, &path, format!("unknown type `{other}`: integer"));
+            }
+            parameters.push(name.clone());
+        }
+    }
     let fields: Vec<_> = FIXTURE_FIELDS.into_iter().filter_map(|key| Some((key, file.to_string(), o.get(key)?.clone()))).collect();
     o.finish(e);
     for (key, _, v) in &fields {
-        with_params(v, key, &mut |v, path| {
-            if let Some(mut p) = Obj::new(file, path.into(), v, e) {
-                p.id("param", e);
-                p.finish(e);
+        with_params(v, key, &mut |name, path| {
+            if !parameters.iter().any(|p| p == name) {
+                e.at(file, path, format!("unknown parameter `${name}`: {}", known(&parameters)));
             }
             Json::Null
         });
     }
-    (e.0.len() == before).then(|| FixtureTemplate { id: id.into(), file: file.into(), extends: extends.flatten(), fields, params: vec![] })
+    (e.0.len() == before).then(|| FixtureTemplate { id: id.into(), file: file.into(), extends: extends.flatten(), parameters, fields })
 }
 
-/// A template with the fields it inherits, the nearest of each, and its parameters.
+/// A template with what it inherits: the nearest of each field, and every parameter.
 fn resolve_fixture_template(src: &FixtureTemplate, all: &[FixtureTemplate], ids: &[String], e: &mut Errors) -> Option<FixtureTemplate> {
-    let mut out = FixtureTemplate { fields: vec![], ..src.clone() };
+    let mut out = src.clone();
     for t in lineage(src, all, ids, "fixture template", |t| (&t.id, &t.file, t.extends.as_ref()), e)? {
         for field in &t.fields {
             if out.fields.iter().all(|f| f.0 != field.0) {
                 out.fields.push(field.clone());
             }
         }
-    }
-    for (key, _, v) in &out.fields {
-        with_params(v, key, &mut |v, _| {
-            let name = param(v);
-            if !out.params.contains(&name) {
-                out.params.push(name);
+        for name in &t.parameters {
+            if !out.parameters.contains(name) {
+                out.parameters.push(name.clone());
             }
-            Json::Null
-        });
+        }
     }
     Some(out)
 }
@@ -1248,17 +1262,6 @@ fn resolve_fixture_template(src: &FixtureTemplate, all: &[FixtureTemplate], ids:
 /// Every template that the catalog lists, with None for one with mistakes.
 fn resolve_fixture_templates(all: &[FixtureTemplate], ids: &[String], e: &mut Errors) -> Vec<(String, Option<FixtureTemplate>)> {
     ids.iter().map(|id| (id.clone(), all.iter().find(|t| t.id == *id).and_then(|t| resolve_fixture_template(t, all, ids, e)))).collect()
-}
-
-/// The name in a `{"param":…}` that `fixture_template` has checked.
-fn param(v: &Json) -> String {
-    match v {
-        Json::Object(all) => match &all[0].1 {
-            Json::Str(name) => name.clone(),
-            v => unreachable!("{v:?}"),
-        },
-        _ => unreachable!("{v:?}"),
-    }
 }
 
 /// A fixture as written, or a variant of a template. `templates` has None for one with
@@ -1281,28 +1284,26 @@ fn variant(mut o: Obj, id: &str, templates: &[(String, Option<FixtureTemplate>)]
     let (t, args) = (templates[template?].1.as_ref()?, args?);
     let mut values = BTreeMap::new();
     for (name, v) in args.fields {
-        if !t.params.contains(name) {
-            e.at(file, &args.field(name), format!("unknown parameter `{name}`: {}", if t.params.is_empty() { "the template has none".into() } else { t.params.join(", ") }));
+        if !t.parameters.contains(name) {
+            e.at(file, &args.field(name), format!("unknown parameter `{name}`: {}", known(&t.parameters)));
         } else if let Some(n) = int_of(v, SIGNED, file, &args.field(name), e) {
             values.insert(name.clone(), n);
         }
     }
-    for name in t.params.iter().filter(|name| args.fields.iter().all(|(k, _)| k != *name)) {
+    for name in t.parameters.iter().filter(|name| args.fields.iter().all(|(k, _)| k != *name)) {
         e.at(file, &args.field(name), "missing field");
     }
-    // An argument too many hides no mistake of the template, which may be the reason for it.
-    if values.len() < t.params.len() {
+    // An argument too many hides no other mistake.
+    if values.len() < t.parameters.len() {
         return None;
     }
     // The parameter behind each value that comes from one, by the value's path.
     let mut names = BTreeMap::new();
     for (key, source, v) in &t.fields {
         if fields.iter().all(|f| f.0 != *key) {
-            let v = with_params(v, key, &mut |v, path| {
-                let name = param(v);
-                let n = values[&name];
-                names.insert(path.to_string(), name);
-                Json::Int(n.into())
+            let v = with_params(v, key, &mut |name, path| {
+                names.insert(path.to_string(), name.to_string());
+                Json::Int(values[name].into())
             });
             fields.push((key, format!("{file}: template → {source}"), v));
         }

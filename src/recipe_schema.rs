@@ -257,7 +257,7 @@ enum Whole {
 impl Whole {
     /// A whole number, or a parameter in its place.
     fn whole(self, range: (i32, i32)) -> Schema {
-        if self == Whole::Open { either(&[whole(range), part("param")]) } else { whole(range) }
+        if self == Whole::Open { either(&[whole(range), part("parameter")]) } else { whole(range) }
     }
 
     /// The part of this name for these numbers.
@@ -281,6 +281,7 @@ fn fixture_fields(n: Whole) -> Vec<Property> {
 fn fixture_template_shape() -> Schema {
     let mut all = fixture_fields(Whole::Open);
     all.insert(1, may("extends", id().note("Another fixture template. The nearest value of each field wins, as a unit")));
+    all.insert(2, need("parameters", map_of(names(["integer"])).note("Those that its own fields use, with their type. {} for none. A variant gives these and the ones of each template it extends")));
     document(all).some_of_fields(&["boxes", "pipes", "mesh", "extends"])
 }
 
@@ -294,8 +295,8 @@ fn fixture_parts(n: Whole) -> Vec<Part> {
     let mut bevel: Vec<_> = BEVELS.iter().map(only).collect();
     let mut rgb = part("colour");
     if open {
-        extent.push(part("param"));
-        bevel.push(part("param"));
+        extent.push(part("parameter"));
+        bevel.push(part("parameter"));
         rgb = either(&[list(n.whole(BYTE), 3, 3), names(["key", "accent"])]).note("[red, green, blue], or a colour of the theme by its name");
     }
     vec![
@@ -311,7 +312,7 @@ fn fixture_parts(n: Whole) -> Vec<Part> {
             may("tile", flag().note("Its texture tiles in world space instead of fitting each face")),
             may("hide", list(names(FACES), 0, usize::MAX).note("Faces nobody sees, left out")),
             may("repeat", copies()),
-        ]), named(r#"{"at":[10,0,0],"size":[20,30,200],"material":"trim"}"#, r#"{"at":[10,0,{"param":"z"}],"size":[20,30,40],"material":"trim"}"#)),
+        ]), named(r#"{"at":[10,0,0],"size":[20,30,200],"material":"trim"}"#, r#"{"at":[10,0,"$z"],"size":[20,30,40],"material":"trim"}"#)),
         part_of(named("pipe", "template.pipe"), named("A round pipe along Y", "A round pipe of a fixture template, along Y"), object(vec![
             need("at", n.part("point").note("Its centre")),
             need("radius", n.whole(PIPE_RADIUS)),
@@ -319,7 +320,7 @@ fn fixture_parts(n: Whole) -> Vec<Part> {
             need("material", names(round).note("The same all round")),
             may("caps", flag().note("Closes its ends")),
             may("repeat", copies()),
-        ]), named(r#"{"at":[15,0,150],"radius":5,"length":200,"material":"pipe"}"#, r#"{"at":[15,0,{"param":"z"}],"radius":5,"length":200,"material":"pipe"}"#)),
+        ]), named(r#"{"at":[15,0,150],"radius":5,"length":200,"material":"pipe"}"#, r#"{"at":[15,0,"$z"],"radius":5,"length":200,"material":"pipe"}"#)),
         part_of(named("emitter", "template.emitter"), named("The light of a fixture", "The light of a fixture template"), object(vec![
             may("rgb", rgb),
             may("tint", part("tint").note("In place of `rgb`")),
@@ -394,7 +395,7 @@ fn maps_shapes() -> Vec<Shape> {
             schema: document(vec![
                 need("id", id().note("As the file's name")),
                 need("template", id().note("One of `fixture-templates`")),
-                may("args", map_of(whole(SIGNED)).note("A whole number for each parameter that the template uses, and no other")),
+                may("args", map_of(whole(SIGNED)).note("A whole number for each parameter of the template, and no other")),
                 may("solid", flag_without_default("In place of the template's")),
                 may("light", part("emitter").note("In place of the template's")),
             ]),
@@ -407,7 +408,7 @@ fn maps_shapes() -> Vec<Shape> {
             holds: None,
             about: "What several fixtures share. Its whole numbers may be parameters, which each variant sets",
             schema: fixture_template_shape(),
-            example: r#"{"version":1,"id":"vent","boxes":[{"at":[2,0,135],"size":[4,84,62],"material":"trim"},{"at":[6,0,{"param":"z"}],"size":[12,78,7],"material":"pipe","repeat":{"count":3,"offset":[0,0,17]}}]}"#,
+            example: r#"{"version":1,"id":"vent","parameters":{"z":"integer"},"boxes":[{"at":[2,0,135],"size":[4,84,62],"material":"trim"},{"at":[6,0,"$z"],"size":[12,78,7],"material":"pipe","repeat":{"count":3,"offset":[0,0,17]}}]}"#,
         },
         Shape {
             name: "fixture",
@@ -639,7 +640,8 @@ pub(super) fn maps() -> Description {
     parts.push(part_of("template.point", "[X, Y, Z] in centimetres", list(Whole::Open.whole(SIGNED), 3, 3), ""));
     parts.extend(fixture_parts(Whole::Open));
     parts.extend([
-        part_of("param", "A number that each variant of the template gives in `args`. No other calculation is possible", object(vec![need("param", id().note("Its name there"))]), ""),
+        part_of("parameter", "A `$` and the name of a parameter of the template. It stands for the whole number that each variant gives in `args`. No other calculation is possible",
+            text().with("pattern", quote("^\\$[a-z][a-z0-9_-]{0,31}$")), ""),
         part_of("colour", "[red, green, blue], or a colour of the theme by its name", either(&[wholes(BYTE, 3), names(["key", "accent"])]), "[180,210,255]"),
         part_of("tint", "Linear [red, green, blue]", list(number(0., 1.).every(f64::from(TINT_STEP) / 1e5), 3, 3), "[0.5,0.25,1]"),
     ]);

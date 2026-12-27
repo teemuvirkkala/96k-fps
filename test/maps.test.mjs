@@ -10,7 +10,7 @@ import {lampSizes} from '../tools/lamps.mjs';
 test('the page carries map records but no map JSON or source names', () => {
   const page = readFileSync('dist/index.html', 'utf8');
   const wasm = readFileSync('dist/game.wasm').toString('latin1');
-  for (const text of ['stepHeight', '"template"', 'catalog.json', 'service/a', 'service-sign', '"fixture"', '"param"', 'maintenance'])
+  for (const text of ['stepHeight', '"template"', 'catalog.json', 'service/a', 'service-sign', '"fixture"', '"parameters"', 'maintenance'])
     assert.ok(!page.includes(text) && !wasm.includes(text), text);
 });
 

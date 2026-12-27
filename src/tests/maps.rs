@@ -1373,9 +1373,9 @@ fn a_fixture_template_makes_the_vents_as_they_were_written_out() {
 
 #[test]
 fn fixture_templates_inherit_and_keep_solid_and_light() {
-    let base = ("base", r#""boxes":[{"at":[0,0,0],"size":[20,{"span":{"param":"less"}},{"param":"high"}],"material":"lamp","solid":false}],"solid":true,
-        "light":{"rgb":[{"param":"high"},0,0],"intensity":60,"radius":700}"#);
-    let pipes = ("pipes", r#""extends":"base","pipes":[{"at":[0,0,9],"radius":{"param":"r"},"length":40,"material":"pipe"}],"light":{"rgb":"key","intensity":{"param":"glow"},"radius":300}"#);
+    let base = ("base", r#""parameters":{"less":"integer","high":"integer"},"boxes":[{"at":[0,0,0],"size":[20,{"span":"$less"},"$high"],"material":"lamp","solid":false}],"solid":true,
+        "light":{"rgb":["$high",0,0],"intensity":60,"radius":700}"#);
+    let pipes = ("pipes", r#""extends":"base","parameters":{"r":"integer","glow":"integer"},"pipes":[{"at":[0,0,9],"radius":"$r","length":40,"material":"pipe"}],"light":{"rgb":"key","intensity":"$glow","radius":300}"#);
     let same = |templates: &[(&str, &str)], variant: &str, plain: &str| assert_eq!(made(templates, variant).unwrap(), made(&[], plain).unwrap());
     let lamp = r#""boxes":[{"at":[0,0,0],"size":[20,{"span":-40},12],"material":"lamp","solid":false}]"#;
     same(&[base], r#""template":"base","args":{"less":-40,"high":12}"#, &format!(r#"{lamp},"solid":true,"light":{{"rgb":[12,0,0],"intensity":60,"radius":700}}"#));
@@ -1385,7 +1385,7 @@ fn fixture_templates_inherit_and_keep_solid_and_light() {
     let args = r#""args":{"less":-40,"high":12,"r":4,"glow":80}"#;
     same(&[pipes, base], &format!(r#""template":"pipes",{args}"#), &format!(r#"{lamp},{pipe},"solid":true,"light":{{"rgb":"key","intensity":80,"radius":300}}"#));
     same(&[base, pipes], &format!(r#""template":"pipes",{args},"solid":false,{own}"#), &format!(r#"{lamp},{pipe},"solid":false,{own}"#));
-    same(&[("plain", lamp)], r#""template":"plain""#, lamp);
+    same(&[("plain", &format!(r#""parameters":{{}},{lamp}"#))], r#""template":"plain""#, lamp);
 }
 
 #[test]
@@ -1403,28 +1403,32 @@ fn diagnose_fixture_templates() {
     }
     vent("\"args\"", "\"boxes\": [], \"args\"", "boxes: unknown field");
     rejects(&[("fixtures/panel.json", "\"boxes\"", "\"args\":{},\"boxes\"")], "maps/fixtures/panel.json: args: unknown field");
-    rejects(&[("fixtures/panel.json", "[10,80,60]", "[10,80,{\"param\":\"z\"}]")], "maps/fixtures/panel.json: boxes[0].size[2].param: unknown field");
+    rejects(&[("fixtures/panel.json", "[10,80,60]", "[10,80,\"$z\"]")], "maps/fixtures/panel.json: boxes[0].size[2]: expected centimetres");
     // A mistake of the template names the variant that leads to it.
     let template = |from: &str, to: &str, expected: &str| rejects(&[("fixture-templates/vent.json", from, to)], expected);
     let through = |field: &str| format!("maps/fixtures/vent-5.json: template → maps/fixture-templates/vent.json: {field}");
     template("\"trim\"", "\"tin\"", &through("boxes[0].material: unknown material `tin`"));
-    template("\"trim\"", "{ \"param\": \"z\" }", &through("boxes[0].material: expected a string, found an integer"));
-    template("{ \"param\": \"z\" }", "{ \"param\": \"z\", \"plus\": 1 }", "maps/fixture-templates/vent.json: boxes[3].at[2].plus: unknown field");
-    template("{ \"param\": \"z\" }", "{ \"param\": \"z + 1\" }", "maps/fixture-templates/vent.json: boxes[3].at[2].param: `z + 1` is not an ID");
+    template("\"trim\"", "\"$z\"", &through("boxes[0].material: expected a string, found an integer"));
+    for wrong in ["y", "z + 1", ""] {
+        template("\"$z\"", &format!("\"${wrong}\""), &format!("maps/fixture-templates/vent.json: boxes[3].at[2]: unknown parameter `${wrong}`: z, thickness, count, spacing"));
+    }
+    template("\"z\": \"integer\"", "\"z\": \"number\"", "maps/fixture-templates/vent.json: parameters.z: unknown type `number`: integer");
+    template("\"z\": \"integer\"", "\"Z\": \"integer\"", "maps/fixture-templates/vent.json: parameters.Z: `Z` is not an ID");
+    template("\"parameters\"", "\"params\"", "maps/fixture-templates/vent.json: parameters: missing field");
     template("\"boxes\"", "\"extends\": \"gone\", \"boxes\"", "maps/fixture-templates/vent.json: extends: unknown fixture template `gone`");
     template("\"boxes\"", "\"extends\": \"vent\", \"boxes\"", "maps/fixture-templates/vent.json: extends: inheritance cycle vent → vent");
     rejects(&[("catalog.json", "\"fixtureTemplates\": [\"vent\"]", "\"fixtureTemplates\": [\"vent\", \"gone\"]")], "maps/fixture-templates/gone.json: cannot read");
 
     // Each mistake once, in the file that makes it, and nothing about what it breaks.
-    let boxes = |high: &str| format!(r#""boxes":[{{"at":[0,0,0],"size":[20,20,{high}],"material":"trim"}}]"#);
-    let (a, b) = (r#""extends":"b""#, r#""extends":"a""#);
+    let boxes = |high: &str| format!(r#""parameters":{{}},"boxes":[{{"at":[0,0,0],"size":[20,20,{high}],"material":"trim"}}]"#);
+    let (a, b) = (r#""parameters":{},"extends":"b""#, r#""parameters":{},"extends":"a""#);
     assert_eq!(made(&[("a", a), ("b", b)], r#""template":"a""#).unwrap_err(), ["a.json: extends: inheritance cycle a → b → a", "b.json: extends: inheritance cycle b → a → b"]);
     assert_eq!(made(&[("a", a), ("b", &boxes("0"))], r#""template":"a""#).unwrap_err(), ["it.json: template → b.json: boxes[0].size: [20, 20, 0]: positive, with even X and Y extents"]);
     assert_eq!(made(&[("b", &boxes("9"))], r#""template":"b","light":{"rgb":[1,2,3],"radius":700}"#).unwrap_err(), ["it.json: light.intensity: missing field"]);
-    assert_eq!(made(&[("b", &boxes("9"))], r#""template":"b","args":{"z":1}"#).unwrap_err(), ["it.json: args.z: unknown parameter `z`: the template has none"]);
-    // An argument that nothing uses does not hide why.
-    assert_eq!(made(&[("b", r#""boxes":null"#)], r#""template":"b","args":{"z":1}"#).unwrap_err()[..2], ["it.json: args.z: unknown parameter `z`: the template has none", "it.json: template → b.json: boxes: expected an array, found null"]);
-    assert_eq!(made(&[("b", r#""solid":true"#)], r#""template":"b""#).unwrap_err(), ["it.json: template → b.json: boxes: missing field"]);
+    assert_eq!(made(&[("b", &boxes("9"))], r#""template":"b","args":{"z":1}"#).unwrap_err(), ["it.json: args.z: unknown parameter `z`: there are none"]);
+    // An argument too many hides no other mistake.
+    assert_eq!(made(&[("b", r#""parameters":{},"boxes":null"#)], r#""template":"b","args":{"z":1}"#).unwrap_err()[..2], ["it.json: args.z: unknown parameter `z`: there are none", "it.json: template → b.json: boxes: expected an array, found null"]);
+    assert_eq!(made(&[("b", r#""parameters":{},"solid":true"#)], r#""template":"b""#).unwrap_err(), ["it.json: template → b.json: boxes: missing field"]);
 }
 
 #[test]
