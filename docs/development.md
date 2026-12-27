@@ -36,7 +36,7 @@ npm run serve      # serves dist/ on port 8000
   It writes to `dist/core/` and `target/core/`, so the build of the game stays as it is.
   `MINIMAL=1` is the same for `npm run build:minimal` and [the minimal page](spec/concept.md#the-minimal-page),
   `WALKABLE=1` for `npm run build:walkable` and [the walkable page](spec/concept.md#the-walkable-page),
-  and `INTERIOR=1` for `npm run build:interior` and [the interior page](spec/concept.md#the-interior-page).
+  and `INTERIOR=1` for `npm run build:interior` and [the interior page](../src/applications/interior/README.md).
 - `npm run island -- 1 2 3` draws the islands of these seeds from above into `dist/islands.png` and
   lists their land, peaks and plants. Alone it draws the map's own.
 - `npm run music -- shore --seed 1 2 3` writes the music with these seeds to WAV files in
@@ -51,7 +51,8 @@ CI shares the output of `npm run build:pages` across the browser checks and Node
 After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
 The size comparison reuses reports from the exact base commit or builds that commit on a cache miss.
 
-The version is in `package.json` and shown in the page title. Versions follow
+The version is in `package.json` and shown in the page title. The interior page has
+[its own](../src/applications/interior/README.md#versions). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
 
 ### What each page needs
@@ -99,7 +100,7 @@ build, so run `npm run build` first.
 | `npm run shot:core` | Opens the core page on both, walks into a wall and turns around. Needs `npm run build:core` |
 | `npm run shot:minimal` | Opens the minimal page on both, upright and turned. Fails unless each face of the solid is where the camera sees it, and on any request besides the page. Needs `npm run build:minimal` |
 | `npm run shot:walkable` | Opens the walkable page on both, walks into a wall and turns around. Needs `npm run build:walkable` |
-| `npm run shot:interior` | Opens the interior page on both, waits until its light has settled, walks into a wall and turns around. Add `-- --only desktop` or `-- --only phone` for one. Needs `npm run build:interior` |
+| `npm run shot:interior` | Opens the interior page on both ([what it checks](../src/applications/interior/README.md#build-and-test)). Needs `npm run build:interior` |
 | `npm run test:worker` | Loads larger textures from the worker, crashes it and loses the WebGL context. Add `-- --all` for every fault after changing `src/modules/materials/refine.js` |
 | `npm run shot:weapon-light` | The weapon in light, in a crate's shadow, at a wall and with a red display |
 | `npm run shot -- --weapons` | Every weapon mode, aimed and inspected |
@@ -454,7 +455,7 @@ src/applications/game/lib.rs             Wasm exports, and the game's state arou
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
 src/applications/minimal/           the minimal page: its scene, exports, script and shaders
 src/applications/walkable/          the walkable page: its room, exports, script and shaders
-src/applications/interior/          the interior page: its room, the light it traces, exports, scripts and shaders
+src/applications/interior/          the interior page: its room, the light it traces, exports, scripts and shaders, with a README and a changelog
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library
