@@ -150,13 +150,15 @@ test('the page loads and draws the island as Rust lists it, a piece per frame', 
   const globals = {PICTURES: FLOOR + 1, DIAGNOSTICS: false, location: {hash: ''}, IV: '', IF: '', GV: '', GF: '', VS: '', FS: ''};
   Object.assign(globalThis, globals);
   t.after(() => Object.keys(globals).forEach((name) => delete globalThis[name]));
-  let calls = [], ready = false;
+  let calls = [], ready = false, patch;
   const note = (name) => (...args) => { calls.push([name, ...args]); };
   const gl = new Proxy({
     TEXTURE0: 0, drawElementsInstanced: note('elements'), drawArraysInstanced: note('arrays'),
     getExtension: (name) => name == 'KHR_parallel_shader_compile' ? {} : null,
     getProgramParameter: (_, what) => what != 0x91B1 || ready,
     readPixels: (...args) => args.at(-1).fill(255),
+    // The ground's is the first list of indices.
+    bufferData: (kind, data) => { if (kind == 'ELEMENT_ARRAY_BUFFER') patch ??= [...data]; },
   }, {get: (o, k) => k in o ? o[k] : /^[A-Z]/.test(k) ? k : () => ({})});
   const island = createIsland(gl, e.memory.buffer, e.ptr, F), view = new Float32Array(16);
   // One frame as in src/applications/game/game.js. The draw calls must be those of the list.
@@ -194,6 +196,26 @@ test('the page loads and draws the island as Rust lists it, a piece per frame', 
   solve(e);
   outside(e, [120, 190, 0]);
   assert.ok(frame().list.length > 10);
+  // Back at the door: of the ground, only the hill over it. Its corners are as in island.vert.
+  outside(e, [1, EXIT + 2.5, 0]);
+  const heights = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_ISLAND)), {ISLAND_SIDE: side, ISLAND_ROW: exit, ISLAND_STEP: step, PATCH_CELLS: cells} = layout;
+  const corner = ([left, front, size], i) => {
+    const at = [i % (cells + 3), Math.floor(i / (cells + 3))].map((v) => v - 1), on = at.map((v) => Math.min(Math.max(v, 0), cells));
+    const [x, y] = [left + on[0] * size, front + on[1] * size].map((v) => Math.min(v, side - 1)), row = y - exit;
+    return [(x - side / 2) * step, row * step + (row < 0 ? step - layout.ISLAND_SEAM : 0), heights[(y * side + x) * 4] - (at.every((v, k) => v == on[k]) ? 0 : size * 3)];
+  };
+  const inside = [], over = [], fine = 100;
+  for (const d of frame().list.filter((d) => d.part == PATCH)) for (const row of d.rows) for (let i = d.start; i < d.start + d.count; i += 3) {
+    const t = patch.slice(i, i + 3).map((k) => corner(row, k));
+    // Triangles that reach over the airlock, which is 5 m wide, 7 m long and 4 m high.
+    if (!(Math.min(...t.map((p) => p[0])) < 2.5 && Math.max(...t.map((p) => p[0])) > -2.5 && Math.min(...t.map((p) => p[1])) < 0 && Math.max(...t.map((p) => p[1])) > -7)) continue;
+    for (let a = 0; a <= fine; a++) for (let b = 0; a + b <= fine; b++) {
+      const [x, y, z] = [0, 1, 2].map((k) => (t[0][k] * a + t[1][k] * b + t[2][k] * (fine - a - b)) / fine);
+      if (Math.abs(x) < 1.5 && y < -.01 && y > -7) (z > 0 && z < 4 ? inside : over).push([x, y, z]);
+    }
+  }
+  assert.deepEqual(inside.slice(0, 3), [], 'the ground hangs into the airlock');
+  assert.ok([-1, 1].every((s) => over.some(([x, y, z]) => x * s > 1 && y < -3 && z > 4)), 'the hill still covers it');
 });
 
 test('src/applications/game/island.js knows no place, distance, view or rule of growth', () => {

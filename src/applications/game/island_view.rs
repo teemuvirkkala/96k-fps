@@ -19,9 +19,12 @@ const SKY: usize = 3;
 const AFAR: usize = 4;
 const SHADOWS: usize = 5;
 const PORTRAIT: usize = 6;
-/// Indices of a patch of ground with its skirt. The first cell and the last are those
-/// the exit opens in, seen from the patches on its two sides (island.js).
+/// Indices of a patch of ground with its skirt. The first ones and the last are of what
+/// would show in the exit, seen from the patches on its two sides (island.js).
 const PATCH_INDICES: usize = (PATCH_CELLS + 2) * (PATCH_CELLS + 2) * 6;
+/// Those of one side: the cell the exit opens in, and the skirt beside it and beside the
+/// cell behind it, which hang from the hill into the airlock.
+const EXIT_INDICES: usize = 3 * 6;
 /// Slices of each LOAD_* in turn: one program, band, layer or picture per frame.
 const SLICES: [u8; LOAD_SHOW] = [11, 11, GROUND_BANDS as u8, 1, PAINT_LAYERS as u8, 2, 4 * (FLOOR as u8 + 1), 1, 1, 1];
 /// Metres that the sun's shadow map reaches from its middle, and how far the player
@@ -316,8 +319,8 @@ impl View {
         });
         s.emit(land, NEAR);
 
-        // The two patches at the exit leave out the cell it opens in: the last one of the
-        // patch to the west, and the first of that to the east.
+        // The two patches at the exit leave out what would show in it: the end of the
+        // patch to the west, and the start of that to the east.
         let first = s.nrows;
         s.patches = first;
         s.row([0.; 4]);
@@ -325,7 +328,7 @@ impl View {
         s.cut(land, sight, 0, 0, ISLAND_SIDE);
         for k in 0..2 {
             if s.rows[first + k][2] > 0. {
-                s.push([GROUND, MESH_PATCH, 6 * k, PATCH_INDICES - 6], [first + k, 1, 1, 0], [0.; 4]);
+                s.push([GROUND, MESH_PATCH, EXIT_INDICES * k, PATCH_INDICES - EXIT_INDICES], [first + k, 1, 1, 0], [0.; 4]);
             }
         }
         s.push([GROUND, MESH_PATCH, 0, PATCH_INDICES], [first + 2, s.nrows - first - 2, 1, 0], [0.; 4]);
