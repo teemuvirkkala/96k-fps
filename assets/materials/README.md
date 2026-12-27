@@ -80,7 +80,8 @@ A row with `use` puts them in a material:
 - **The rows count as if they were written in the material**, in the same place. So the limits cover both
   together: rows, live values, warped octaves and blurs. An export that nothing reads takes no register.
 - **They save no bytes.** The build puts the rows in before it compiles, and the page holds each
-  material in full.
+  material in full. Storing shared rows once makes the page larger
+  ([measured](../../bench/shared-rows/README.md)).
 
 A mistake names both places: `tall-wall-plates.json: rows[0] → …/fragments/plate-base.json: rows[2] sb: …`.
 
