@@ -1,6 +1,6 @@
 // Shadow maps: one depth layer per lamp that casts shadows, sampled with hardware comparison
 // from unit 2. light.glsl looks them up between its lines `#module shadows` and `#end`.
-import {start} from '../../core/render.js';
+import {drawGroups, start} from '../../core/render.js';
 /* global SV, DF, LAMP_COUNT, LAMP_STRIDE, SHADOW_COUNT */
 
 export const shadowProgram = (gl) => start(gl, SV, DF);
@@ -34,17 +34,13 @@ export function createShadows(gl, program, bounds, group) {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform3fv(uQ, lamps, row, 3);
       // Nothing further off than the light goes can shade what it shines on, and nothing
-      // above the lamp. Groups that follow each other take one draw.
-      const near = (b) => {
+      // above the lamp.
+      drawGroups(gl, first, n, group, (i) => {
+        const b = i * 6;
         let sum = 0;
         for (let k = 0; k < 3; k++) sum += Math.max(bounds[b + k] - lamps[row + k], 0, lamps[row + k] - bounds[b + k + 3]) ** 2;
         return bounds[b + 1] < lamps[row + 1] && sum < (lamps[row + 3] * SHADOW_REACH) ** 2;
-      };
-      for (let v = 0, from; v < n; v += group) {
-        for (from = v; v < n && near(v / group * 6);) v += group;
-        const start = Math.max(from, first), end = Math.min(v, n);
-        if (end > start) gl.drawArrays(gl.TRIANGLES, start, end - start);
-      }
+      });
     }
   };
 }
