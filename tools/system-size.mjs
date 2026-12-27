@@ -16,7 +16,7 @@ import {OPTIMIZE} from './wasm.mjs';
 // it is split. Only the core page (CORE=1), which has nothing of the game, counts it as the
 // level's.
 const systems = [
-  ['Loader', 3, 5, {'HTML and boot': 'core', 'JS glue': 'core', 'Wasm metadata': 'core'}],
+  ['Loader', 3, 5, {'HTML and boot': 'core', 'Loading screen': 'game', 'JS glue': 'core', 'Wasm metadata': 'core'}],
   ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Shadow maps': 'shadows', 'Bloom and resolve': 'post',
     'Game passes': 'game', 'Reflections': 'game', 'Level state': 'level', 'Collision': 'collision', 'Movement': 'movement', 'Doors': 'animation',
     'Movement controls': 'input', 'Start, tick and frame': 'mixed', 'Init and lighting': 'lighting', 'Island': 'module', 'Airlock lock': 'game'}],
@@ -31,14 +31,14 @@ const systems = [
 
 const modules = {
   'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'shadows.js': 'Shadow maps', 'post.js': 'Bloom and resolve', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
-  'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'page.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD',
+  'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'page.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD', 'load.js': 'Loading screen',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
   '<define:FILL_SIZE>': 'Renderer',
 };
 // target/shaders.js has one shader a line, in the order of shaderNames in build.mjs.
 const shaderLabel = (file) => /^island/.test(file) ? 'Island shaders' : /^(gun|bolt)/.test(file) ? 'Gun and bolts' :
-  {depth: 'Depth shader', room: 'Room shaders', shadow: 'Shadow shader', post: 'Post shaders'}[file.split('.')[0]];
+  /^load/.test(file) ? 'Loading screen' : {depth: 'Depth shader', room: 'Room shaders', shadow: 'Shadow shader', post: 'Post shaders'}[file.split('.')[0]];
 
 function jsLabels(options, jsBytes, shaders) {
   const {outputFiles} = buildSync({...options, sourcemap: 'external', outfile: 'bundle.js'});
@@ -88,7 +88,7 @@ const functions = [
   [/game9collision/, 'Collision'],
   [/game(8movement|5clock)|^(look|walk|pause|resume)$/, 'Movement'],
   [/game4door/, 'Doors'],
-  [/game(7contact|8lighting|6lights|5lamps|10light_pack)|^init$/, 'Init and lighting'],
+  [/game(7contact|8lighting|6lights|5lamps|10light_pack)|^(init|raise|build)$/, 'Init and lighting'],
   // Before the modules that hold parts of the level's state.
   [/9Collision|game(3ray|5state)/, 'Level state'],
   // The core's own shapes, whose list of triangles the page brings.

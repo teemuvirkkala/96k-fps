@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.72.0-alpha
+
+- The game loads as a simulation that comes up: a grid, then the level's wires, then each material as it is made, then the light, until the real picture spreads from the player outwards. It ends with "LOADING COMPLETED", and then the player can move ([how](docs/spec/concept.md#loading-screen)). Each step shows what is really there.
+- The game starts straight in the level. The menu no longer opens at the first visit on a phone.
+- The page unpacks its script and its Wasm side by side in two workers, and stays free meanwhile. In Chromium on a cloud machine this took 0.38 s in place of 0.51 s. The last steps of the loading screen add about 1.1 s before the player can move. No phone has timed either.
+- The pause menu's start-up times say when the game was playable.
+- The game grows by 2,418 bytes to 83,553, and the core page by 61 to 32,630. The other pages do not change.
+
 ## 0.71.2-alpha
 
 - The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.

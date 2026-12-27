@@ -61,6 +61,7 @@ pub const MAX_VERTICES: usize = 36864;
 pub const CUE_RATE: usize = 32000; // samples of a sound effect per second
 
 // The game's.
+pub const BUILD_STEPS: usize = 50; // of `build` after `raise` (lib.rs): the ten materials, the detail tile and the light
 pub const DOOR_ACTION: usize = 21;
 pub const HIT_X: usize = 22;
 pub const HIT_Y: usize = 23;

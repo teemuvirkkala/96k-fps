@@ -4,13 +4,14 @@ import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
 import {compression, savedSide} from '../../modules/materials/refine.js';
 import {startPrograms} from './programs.js';
-import {createPost} from '../../modules/post/post.js';
+import {createPost, resolveScene} from '../../modules/post/post.js';
 import {createRenderer} from '../../modules/level/renderer.js';
 import {createShadows} from '../../modules/shadows/shadows.js';
 import {NAMES, SAMPLERS, createPasses} from './passes.js';
 import {createOverlay} from './overlay.js';
 import {checkPrograms, fitCanvas, openGl} from '../../core/render.js';
 import {createHud} from './hud.js';
+import {createLoader} from './load.js';
 import {createHack} from './hack.js';
 import {createInput} from './input.js';
 import {createEffects} from './effects.js';
@@ -49,13 +50,16 @@ c.addEventListener('webglcontextrestored', () => {
 
 stage('WebGL');
 const programs = startPrograms(gl);
-WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
+WebAssembly.instantiate(W).then(async ({module, instance: {exports: e}}) => {
   stage('Wasm');
   // The game always starts at 256²; a larger selection follows in the
   // background after the first frame (ADR-0044). Diagnostics use the build default.
   const packed = compression(gl, navigator.deviceMemory);
   const target = savedSide(() => localStorage.maps, packed);
-  let side = 256, n = e.init(DIAGNOSTICS ? 0 : side, ISLAND ? new URLSearchParams(location.search).get('seed') : 0);
+  const seed = ISLAND ? new URLSearchParams(location.search).get('seed') : 0;
+  // The loading screen, until the player can move.
+  let loader = DIAGNOSTICS ? null : createLoader(gl, c, e, resolveScene);
+  let side = 256, n = DIAGNOSTICS ? e.init(0, seed) : await loader.make(side, seed);
   if (!n) throw hud.textContent = 'Texture allocation failed';
   stage('Generation');
   const boost = document.createElement('div');
@@ -89,7 +93,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const input = createInput(c, e, bytes, accent, hot, () => {
     last = frames = worst = gpu = gpuFrames = 0;
-  }, DIAGNOSTICS ? side : target, showStats, packed);
+  }, DIAGNOSTICS ? side : target, showStats, packed, !!loader);
   // HUD, once a second: frames, average and worst frame time, and the GPU's
   // time per frame where the browser offers a timer query (most desktops).
   // The idle frame loop reuses its buffers, so garbage collection cannot stall it:
@@ -102,7 +106,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
   let starting = true;
   const loop = (now) => {
     if (!DIAGNOSTICS) requestAnimationFrame(loop);
-    if (input.paused || c.hidden) return;
+    if (input.paused && !loader || c.hidden) return;
     if (starting) stage('Wait');
     const dt = last ? (now - last) / 1000 : 0;
     if (!last) second = now;
@@ -204,7 +208,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     const recoil = recoilAt(now - input.firedAt, input.kickPower, reduced.matches, input.kick);
     // At READY the charge stops changing, but the arcs and sparks still move.
     const animateOrb = !cooling && charge && !input.inspect && !reduced.matches;
-    if (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h) {
+    if (!loader && (fired || input.dirty || recoil || animateOrb || equip < 1 || scope || overlay.width != w || overlay.height != h)) {
       drawGun(w, h, input, recoil, reduced.matches);
       // Draw once more after a switch ends or the scope comes down.
       input.dirty = recoil || scope || equip < 1;
@@ -230,7 +234,7 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
     }
     const bolts = e.projectile_count();
     passes.draw(w, h, now, n, zoom, input.light && !input.inspect,
-        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, reduced.matches, input.mirror);
+        bolts ? new Float32Array(M, e.projectile_ptr(), bolts * 6) : none, reduced.matches, input.mirror, loader?.over);
     if (tq) gl.endQuery(tq.TIME_ELAPSED_EXT);
     // Rust names the next piece of the island once this one is done and drawn.
     if (piece) {
@@ -244,7 +248,13 @@ WebAssembly.instantiate(W).then(({module, instance: {exports: e}}) => {
       starting = false;
       stage('Draw');
       submitted = 'Frame submitted at ' + Math.round(previous) + ' ms. ';
-      if (!DIAGNOSTICS && target > side) materials.refine(target, target > 1024 && packed);
+      materials.onchange();
+    }
+    if (loader?.done(now)) {
+      loader = null;
+      input.play();
+      submitted += 'Playable at ' + Math.round(performance.now()) + ' ms. ';
+      if (target > side) materials.refine(target, target > 1024 && packed);
       materials.onchange();
     }
   };

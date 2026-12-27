@@ -56,6 +56,7 @@ pub(super) fn radius(l: &Light) -> f32 {
 // bake, and the surfaces' own emission a fifth, so the probes can follow
 // live power by summing the parts (combine).
 pub(super) const BAKE_PARTS: usize = 5;
+pub(super) const BAKE_STEPS: usize = 3 * GZ; // of `Lighting::bake`
 
 // Add a panel's light as in room.frag, without shadows.
 fn direct(light: &Light, h: &Vec3, n: &Vec3, out: &mut Vec3) {
@@ -151,101 +152,111 @@ impl Lighting {
     }
 
     /// The bounce light of a new game, from materials of these mean colours.
+    #[allow(dead_code)] // the game bakes one step at a time
     pub(super) fn bake<const M: usize>(&mut self, mean: &[[f32; 6]; M]) {
-        for b in 0..3 {
-            self.prev.copy_from_slice(&self.parts);
-            self.gather(b != 0, mean);
+        for i in 0..BAKE_STEPS {
+            self.bake_step(i, mean);
         }
-        self.combine([1.; BAKE_PARTS - 1]);
-        bake_fill(&mut self.fill, &self.level);
     }
 
-    fn gather<const M: usize>(&mut self, bounce: bool, mean: &[[f32; 6]; M]) {
-        for iz in 0..GZ {
-            for iy in 0..GY {
-                for ix in 0..GX {
-                    // Keep probes half a metre inside to avoid over-weighting a nearby light strip.
-                    let mut p = [
-                        ORG[0] + ix as f32 * STP[0],
-                        ORG[1] + iy as f32 * STP[1],
-                        ORG[2] + iz as f32 * STP[2],
-                    ];
-                    for _ in 0..2 {
-                        for P in &self.pl[..self.npl] {
-                            let e = (p[0] - P[0]) * P[2] + (p[1] - P[1]) * P[3];
-                            if e < 0.5 {
-                                p[0] += P[2] * (0.5 - e);
-                                p[1] += P[3] * (0.5 - e);
-                            }
+    /// Step `i` of `bake`, for a page that draws between them: one slice of the probes, for
+    /// the lamps' own light first and then for each of two bounces.
+    pub(super) fn bake_step<const M: usize>(&mut self, i: usize, mean: &[[f32; 6]; M]) {
+        let iz = i % GZ;
+        if iz == 0 {
+            self.prev.copy_from_slice(&self.parts);
+        }
+        self.gather(i >= GZ, iz, mean);
+        if i == BAKE_STEPS - 1 {
+            self.combine([1.; BAKE_PARTS - 1]);
+            bake_fill(&mut self.fill, &self.level);
+        }
+    }
+
+    fn gather<const M: usize>(&mut self, bounce: bool, iz: usize, mean: &[[f32; 6]; M]) {
+        for iy in 0..GY {
+            for ix in 0..GX {
+                // Keep probes half a metre inside to avoid over-weighting a nearby light strip.
+                let mut p = [
+                    ORG[0] + ix as f32 * STP[0],
+                    ORG[1] + iy as f32 * STP[1],
+                    ORG[2] + iz as f32 * STP[2],
+                ];
+                for _ in 0..2 {
+                    for P in &self.pl[..self.npl] {
+                        let e = (p[0] - P[0]) * P[2] + (p[1] - P[1]) * P[3];
+                        if e < 0.5 {
+                            p[0] += P[2] * (0.5 - e);
+                            p[1] += P[3] * (0.5 - e);
                         }
                     }
-                    p[2] = mx(BAKED_ROOM[1] + 0.5, mn(BAKED_ROOM[3] - 0.5, p[2]));
-                    let mut acc = [[[0.; 4]; 3]; BAKE_PARTS];
-                    for r in 0..RAYS {
-                        // Fibonacci sphere
-                        let y = 1. - (2. * r as f32 + 1.) / RAYS as f32;
-                        let s = sqr(1. - y * y);
-                        let ph = r as f32 * 2.39996;
-                        let d = [cs(ph) * s, y, sn(ph) * s];
-                        let mut t = if d[2] == 0. {
-                            99.
-                        } else {
-                            (BAKED_ROOM[if d[2] > 0. { 3 } else { 1 }] - p[2]) / d[2]
-                        };
-                        let mut n = [0., 0., if d[2] > 0. { -1. } else { 1. }];
-                        let mut m = 1;
-                        for P in &self.pl[..self.npl] {
-                            let dn = d[0] * P[2] + d[1] * P[3];
-                            if dn > -1e-6 {
-                                continue;
-                            }
-                            let tj = ((p[0] - P[0]) * P[2] + (p[1] - P[1]) * P[3]) / -dn;
-                            // Break ties between coplanar strips by checking which contains the hit.
-                            let s =
-                                (p[0] + d[0] * tj - P[0]) * P[3] - (p[1] + d[1] * tj - P[1]) * P[2];
-                            if tj < t - 1e-4 || (tj < t + 1e-4 && s >= 0. && s <= P[5]) {
-                                t = tj;
-                                n = [P[2], P[3], 0.];
-                                m = P[4] as usize;
-                            }
+                }
+                p[2] = mx(BAKED_ROOM[1] + 0.5, mn(BAKED_ROOM[3] - 0.5, p[2]));
+                let mut acc = [[[0.; 4]; 3]; BAKE_PARTS];
+                for r in 0..RAYS {
+                    // Fibonacci sphere
+                    let y = 1. - (2. * r as f32 + 1.) / RAYS as f32;
+                    let s = sqr(1. - y * y);
+                    let ph = r as f32 * 2.39996;
+                    let d = [cs(ph) * s, y, sn(ph) * s];
+                    let mut t = if d[2] == 0. {
+                        99.
+                    } else {
+                        (BAKED_ROOM[if d[2] > 0. { 3 } else { 1 }] - p[2]) / d[2]
+                    };
+                    let mut n = [0., 0., if d[2] > 0. { -1. } else { 1. }];
+                    let mut m = 1;
+                    for P in &self.pl[..self.npl] {
+                        let dn = d[0] * P[2] + d[1] * P[3];
+                        if dn > -1e-6 {
+                            continue;
                         }
-                        let mut h = [0.; 3];
-                        for k in 0..3 {
-                            h[k] = p[k] + d[k] * t;
-                        }
-                        // The ray's hit is shared; each part adds its own light.
-                        for (i, acc) in acc.iter_mut().enumerate() {
-                            let mut e = [0.; 3];
-                            if i < BAKE_PARTS - 1 {
-                                direct(&self.level.lights[i], &h, &n, &mut e);
-                            }
-                            if bounce {
-                                cube(&self.prev[i], &h, &n, &mut e);
-                            }
-                            for j in 0..3 {
-                                let L = mean[m][j] * e[j] + if i == BAKE_PARTS - 1 { mean[m][3 + j] } else { 0. };
-                                acc[j][0] += L;
-                                for a in 0..3 {
-                                    acc[j][a + 1] += L * d[a];
-                                }
-                            }
+                        let tj = ((p[0] - P[0]) * P[2] + (p[1] - P[1]) * P[3]) / -dn;
+                        // Break ties between coplanar strips by checking which contains the hit.
+                        let s =
+                            (p[0] + d[0] * tj - P[0]) * P[3] - (p[1] + d[1] * tj - P[1]) * P[2];
+                        if tj < t - 1e-4 || (tj < t + 1e-4 && s >= 0. && s <= P[5]) {
+                            t = tj;
+                            n = [P[2], P[3], 0.];
+                            m = P[4] as usize;
                         }
                     }
-                    // Limit each part's gradient so irradiance cannot go negative;
-                    // any sum of the parts with non-negative weights stays so.
+                    let mut h = [0.; 3];
+                    for k in 0..3 {
+                        h[k] = p[k] + d[k] * t;
+                    }
+                    // The ray's hit is shared; each part adds its own light.
                     for (i, acc) in acc.iter_mut().enumerate() {
+                        let mut e = [0.; 3];
+                        if i < BAKE_PARTS - 1 {
+                            direct(&self.level.lights[i], &h, &n, &mut e);
+                        }
+                        if bounce {
+                            cube(&self.prev[i], &h, &n, &mut e);
+                        }
                         for j in 0..3 {
-                            let a = &mut acc[j];
-                            let mut b = 0.;
-                            for k in 1..4 {
-                                a[k] *= 2.;
-                                b += a[k] * a[k];
+                            let L = mean[m][j] * e[j] + if i == BAKE_PARTS - 1 { mean[m][3 + j] } else { 0. };
+                            acc[j][0] += L;
+                            for a in 0..3 {
+                                acc[j][a + 1] += L * d[a];
                             }
-                            b = mn(1., a[0] / mx(sqr(b), 1e-9));
-                            for k in 0..4 {
-                                self.parts[i][iz][iy][j * GX + ix][k] =
-                                    a[k] * (if k != 0 { b } else { 1. }) / RAYS as f32;
-                            }
+                        }
+                    }
+                }
+                // Limit each part's gradient so irradiance cannot go negative;
+                // any sum of the parts with non-negative weights stays so.
+                for (i, acc) in acc.iter_mut().enumerate() {
+                    for j in 0..3 {
+                        let a = &mut acc[j];
+                        let mut b = 0.;
+                        for k in 1..4 {
+                            a[k] *= 2.;
+                            b += a[k] * a[k];
+                        }
+                        b = mn(1., a[0] / mx(sqr(b), 1e-9));
+                        for k in 0..4 {
+                            self.parts[i][iz][iy][j * GX + ix][k] =
+                                a[k] * (if k != 0 { b } else { 1. }) / RAYS as f32;
                         }
                     }
                 }

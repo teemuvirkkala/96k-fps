@@ -521,6 +521,7 @@ src/applications/game/attachments.js     host: builds the parts of the attachmen
 src/applications/game/weapons.js         the weapon table: motion, warps and parts of each mode
 src/applications/game/game.js            start-up, frame loop and calls into Wasm
 src/applications/core/page.js            the same for the core page
+src/applications/game/load.js            the loading screen, from the first wires until the player can move, with shaders/load*
 src/applications/game/input.js           menus, touch layout and weapon controls around src/modules/input/walk.js
 src/applications/game/gpu-detail.js      benchmarks only: draws the detail tile on the GPU, with shaders/detail*
 src/applications/game/passes.js          what the game draws around the level: gun, moving parts, bolts, glass, steam, island
@@ -533,7 +534,7 @@ src/applications/game/bolt.js            looks of a shot: bolt size, recoil and 
 src/applications/game/overlay.js         weapon drawing in the room's pass and the 2D overlay
 src/applications/game/hud.js             page size, download link and error display
 src/applications/game/audio.js           when the charge, the lift, the breathing and the music play
-src/applications/game/shaders/           shaders of the gun, bolts and island
+src/applications/game/shaders/           shaders of the gun, bolts, island and loading screen
 src/applications/game/shaders/slots/     what the game adds to the level's shaders, a file for each #slot in them
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node

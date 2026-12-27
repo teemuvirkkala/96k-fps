@@ -240,17 +240,43 @@ pub extern "C" fn texture_size() -> usize {
     unsafe { (*(&raw const STATE)).core.materials.ts }
 }
 
-// `size` is that of Core::load. `seed` will grow another island than the map's, unless it is 0.
-// Returns the vertex count or zero on allocation failure.
+// The whole start of a game at once: `raise`, then every step of `build`.
 #[unsafe(no_mangle)]
 pub extern "C" fn init(size: i32, seed: u32) -> i32 {
+    let count = raise(size, seed);
+    if count > 0 {
+        for i in 0..BUILD_STEPS {
+            build(i);
+        }
+    }
+    count
+}
+
+// Step `i` of what a game needs after `raise`, in their order. The page draws between them
+// (load.js). Returns the material layer that the step made, or -1.
+#[unsafe(no_mangle)]
+pub extern "C" fn build(i: usize) -> i32 {
+    const { assert!(BUILD_STEPS == materials::NMAT + 1 + lighting::BAKE_STEPS) };
+    // SAFETY: single-threaded, non-reentrant wasm instance.
+    let Core { materials, lighting, .. } = unsafe { &mut (*(&raw mut STATE)).core };
+    if i <= materials::NMAT {
+        return materials.step(i);
+    }
+    lighting.bake_step(i - materials::NMAT - 1, &materials.mean);
+    -1
+}
+
+// The level without its materials and its baked light. `size` is that of Core::load. `seed`
+// will grow another island than the map's, unless it is 0.
+// Returns the vertex count or zero on allocation failure.
+#[unsafe(no_mangle)]
+pub extern "C" fn raise(size: i32, seed: u32) -> i32 {
     // SAFETY: single-threaded, non-reentrant wasm instance.
     let s = unsafe { &mut *(&raw mut STATE) };
-    if !s.core.load(size) {
+    if !s.core.open(size) {
         return 0;
     }
     s.start();
-    s.core.lighting.bake(&s.core.materials.mean);
     if ISLAND {
         s.island.plan(if seed == 0 { ISLAND_SEED } else { seed });
         s.outside.reset();

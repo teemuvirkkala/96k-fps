@@ -8,6 +8,7 @@ game. The core, walkable and minimal pages use deflate.
 | File | Holds |
 |---|---|
 | `unpack.js` | The model and the unpacker. The page ships it and the packer runs the same model |
+| `boot.js` | Unpacks the page's two streams side by side, in a worker each, and counts on the loading screen |
 | `pack.mjs` | The packer, the game's boot script, and `readPage`, which takes a built page apart |
 | `read.js` | How Node and the phone's frame test run a page's own unpacker |
 | `settings.json` | The settings of each number of models. `MODELS` in `pack.mjs` says which the page uses |

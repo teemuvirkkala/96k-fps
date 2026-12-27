@@ -72,15 +72,15 @@ function hook(win, run, log) {
 const startAt = (at, log) => ({
   async instantiate(bytes) {
     const {module, instance} = await WebAssembly.instantiate(bytes), e = instance.exports;
-    const init = (side) => {
-      const count = e[EXPORTS.init](side);
+    const raise = (side, seed) => {
+      const count = e[EXPORTS.raise](side, seed);
       const read = (i, n) => new Float32Array(e[EXPORTS.memory].buffer, e[EXPORTS.ptr](PTR_FRAME) + i * 4, n);
       log.eye = () => [...read(FRAME_EYE_START, 3)];
       log.enemy = () => read(ENEMY_EVENTS, 1)[0];
       if (count) stand(Object.fromEntries(Object.entries(EXPORTS).map(([name, short]) => [name, e[short]])), at);
       return count;
     };
-    return {module, instance: {exports: {...e, [EXPORTS.init]: init}}};
+    return {module, instance: {exports: {...e, [EXPORTS.raise]: raise}}};
   },
 });
 
@@ -120,8 +120,8 @@ async function play(page, run) {
         await wait(50);
       }
     };
-    // Larger textures load in the background after the first frame.
-    await until(() => (run.at?.outside ? /Island loaded/ : /Frame submitted/).test(note()) && !/loading/.test(note()), 60000, 'Start');
+    // Larger textures load in the background once the loading screen is gone.
+    await until(() => (run.at?.outside ? /Island loaded/ : /Playable/).test(note()) && !/loading/.test(note()), 60000, 'Start');
     if (run.bare) {
       const style = doc.createElement('style');
       style.textContent = 'body *{visibility:hidden!important}body>canvas:first-of-type{visibility:visible!important}';

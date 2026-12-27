@@ -170,7 +170,7 @@ try {
       await page.addInitScript(`(${holdClock})(${JSON.stringify(String(breakDetail))}, ${JSON.stringify(fault ?? null)})`);
       await page.goto(base + address[v]);
       await page.waitForFunction(() => waiting(), null, {polling: 50}); // by a timer: the page's frames stand still
-      if (name == 'phone') await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent == 'Resume').click());
+      await page.evaluate(() => load());
       const detail = await page.evaluate(() => readDetail()), fellBack = await page.evaluate(() => fellBack);
       const pictures = {};
       if (!fault || fault == 'flat') {

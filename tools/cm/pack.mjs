@@ -64,23 +64,35 @@ export function readPage(html) {
   return {head: html.subarray(0, html.length - stub).toString(), js: Buffer.from(js), wasm: Buffer.from(wasm.buffer)};
 }
 
-// The unpacker as a minified function expression's source.
-export function unpacker() {
-  const code = readFileSync(new URL('unpack.js', import.meta.url), 'utf8').replaceAll('export ', '');
+// The unpacker as a minified function expression's source, after an edit if one is given.
+export function unpacker(edit = (source) => source) {
+  const code = edit(readFileSync(new URL('unpack.js', import.meta.url), 'utf8').replaceAll('export ', ''));
   // The assignment keeps esbuild from dropping an unused expression.
   const {code: min} = transformSync(`globalThis.u=(()=>{${code};return unpack})()`, {minify: true, target: 'es2022'});
   return min.trim().replace(/^globalThis\.u=/, '').replace(/;$/, '');
 }
-const literal = settings => settings.map(x => JSON.stringify(x)).join();
+
+// The same as a worker, which says about every kilobyte how far it has read.
+export function unpackWorker() {
+  const code = unpacker(source => {
+    const parts = source.split('b[i++]');
+    if (parts.length != 2) throw Error('The unpacker no longer reads its bytes in one place');
+    return parts.join('b[(i & 1023 || postMessage(i), i++)]');
+  });
+  return transformSync(`onmessage=e=>postMessage((${code})(...e.data))`, {minify: true, target: 'es2022'}).code.trim();
+}
 
 // The boot script and what follows the HTML in the game's page: the unpacker, deflated for
-// the browser to inflate, then the script and the wasm as two streams. The unpacker runs
-// with the streams in b.
+// the browser to inflate, then the script and the wasm as two streams. boot.js runs with the
+// streams in b and unpacks them side by side.
 export function packPage(js, wasm, settings = readSettings()[MODELS]) {
   const a = pack(js, settings.js), w = pack(wasm, settings.wasm);
-  const run = transformSync(`let u=${unpacker()};Function('W',new TextDecoder().decode(u(b,0,${js.length},${literal(settings.js)})))(u(b,${a.length},${wasm.length},${literal(settings.wasm)}))`,
-    {minify: true, target: 'es2022'}).code.trim();
-  const stub = deflateRawSync(run, {level: 9}), data = a.length + w.length;
+  const data = a.length + w.length;
+  const run = transformSync(readFileSync(new URL('boot.js', import.meta.url), 'utf8'), {minify: true, target: 'es2022', define: {
+    UNPACK: JSON.stringify(unpackWorker()), PACKED: String(data),
+    JOBS: JSON.stringify([[0, js.length, ...settings.js], [a.length, wasm.length, ...settings.wasm]]),
+  }}).code.trim();
+  const stub = deflateRawSync(run, {level: 9});
   const boot = `fetch('').then(r=>r.arrayBuffer()).then(b=>(Z=b.byteLength,new Response(new Blob([b.slice(-${stub.length + data},-${data})]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text().then(s=>Function('b',s)(new Uint8Array(b.slice(-${data})))))).catch(e=>h.textContent=e)`;
   return {boot, payload: Buffer.concat([stub, a, w]), js: a, wasm: w, stub: {raw: run.length, packed: stub.length}};
 }

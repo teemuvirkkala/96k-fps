@@ -6,7 +6,7 @@ import {weapons} from './weapons.js';
 // The EVENT_* kinds sent to Rust and its ANSWER_* are in src/layout.rs.
 /* global EVENT_PRESS, EVENT_SECONDARY, EVENT_CANCEL, EVENT_RESET, EVENT_RELOAD, EVENT_SCOPE, EVENT_INSPECT, EVENT_AIM */
 /* global ANSWER_CHARGING, ANSWER_CANCELLED, ANSWER_INSUFFICIENT */
-export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}, large) {
+export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, side = 512, showStats = () => {}, large, loading = false) {
   const audio = createAudio(e);
   const TAP_MS = 250;
   const add = (tag, parent = document.body) => {
@@ -61,13 +61,11 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     .nohud :is(.pad,.arms,#fire,.status,#d,.door,.cancel,.stick,.boost){visibility:hidden}
     .nohud .bar{opacity:0}
   `;
-  let tap = false, seen = false;
+  let tap = false;
   try {
     const saved = JSON.parse(localStorage.trigger);
     if (saved.length == 2 && typeof saved[1] == "boolean") tap = saved[1];
     else if (saved.length == 1 && typeof saved[0] == "boolean") tap = saved[0];
-    else throw Error();
-    seen = true;
   } catch {}
   const bar = add('div'), pad = add('div'), status = add('div');
   bar.className = 'bar';
@@ -157,7 +155,7 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     try { await screen.orientation.lock('landscape'); } catch {}
   }
   rotate.onclick = landscape;
-  const input = createWalk(c, e, {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3}, () => menu.open || !rotate.hidden, letGo, resetStats);
+  const input = createWalk(c, e, {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3}, () => menu.open || !rotate.hidden || loading, letGo, resetStats);
   Object.assign(input, {
     startup: add('p', menu),
     audio, cells: 10, shield: 8, count: 30, capacity: 30, cooling: 0, slot: 0,
@@ -181,6 +179,11 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
       return charge;
     },
   });
+  // The loading screen is gone.
+  input.play = () => {
+    loading = false;
+    input.sync();
+  };
   // Rust started the level again, with the first weapon and every switch off.
   input.restart = () => {
     abort();
@@ -486,6 +489,5 @@ export function createInput(c, e, bytes, accent, hot, resetStats = () => {}, sid
     surface.onpointerup = ev => finish(ev,true);
     surface.onpointercancel = surface.onlostpointercapture = ev => finish(ev,false);
   }
-  if (!seen && navigator.maxTouchPoints) showMenu();
   return input;
 }
