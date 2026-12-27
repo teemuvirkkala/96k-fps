@@ -698,3 +698,27 @@ fn themed_maps_stay_walkable_and_bake_the_same_probes() {
         }
     }
 }
+
+// The window of the service bay: glass on the plane that the bay shares with the lab.
+#[test]
+fn a_window_stops_shots_and_bodies_and_never_breaks() {
+    let mut s = State::fresh();
+    s.rebuild();
+    let (d, i) = hit(&s, [0., 16.6, 1.8], [1., 0., 0.]);
+    assert!(near(d, 3.99), "{d}");
+    // The glass comes first in the mesh, two panes of one box each, and is no target.
+    let glass = |v: usize| s.core.mesh.verts[v][8] as usize % layout::LAYER_SPAN == layout::GLASS;
+    let panes = (0..s.core.mesh.nv).take_while(|&v| glass(v)).count();
+    assert!(i * 3 < panes && panes % 3 == 0);
+    assert!((panes..s.core.mesh.nv).all(|v| !glass(v)));
+    // Nor does a body that jumps get through.
+    let c = &s.core.collision;
+    for z in [0., 1.3] {
+        let mut p = player([3., 16.6, z]);
+        p.airborne = z > 0.;
+        for _ in 0..40 {
+            p.walk(&c.solid[..c.nsolid], &c.support[..c.nsupport], [0.2, 0.], 0.01);
+        }
+        assert!(p.pos[0] < 4., "{:?}", p.pos);
+    }
+}

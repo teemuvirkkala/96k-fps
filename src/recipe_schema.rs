@@ -485,13 +485,14 @@ fn operators() -> Vec<Part> {
     let theme = || may("theme", theme_id("Of its own, in place of the map's"));
     let deck = |default: i32| may("thickness", whole(DECK).or(default).note("Of the deck, which hangs below the floor"));
     vec![
-        part_of("connection", "Joins two openings that face each other and line up. Both directions are walkable", tuple(&[
+        part_of("connection", "Joins two openings that face each other and line up. Both directions are walkable, except through a window", tuple(&[
             text().note("`room.port`, or `instance/room.port` in an assembly"), text().note("As the first"), part("operator"),
         ]), r#"["a.n","b.s",{"op":"corridor","width":200}]"#),
-        part_of("operator", "What lies between two openings", either_part(&["operator.join", "operator.door", "operator.corridor", "operator.bridge", "operator.catwalk", "operator.stairs", "operator.ramp"]), ""),
+        part_of("operator", "What lies between two openings", either_part(&["operator.join", "operator.door", "operator.window", "operator.corridor", "operator.bridge", "operator.catwalk", "operator.stairs", "operator.ramp"]), ""),
         part_of("operator.join", "The rooms touch and share one doorway, of one height, `wall` and `lintel`", object(vec![op("join")]), r#"{"op":"join"}"#),
         part_of("operator.door", "A lift in a doorway that the rooms share. It is alone on its face, stands on the floor and takes no `door` object",
             object(vec![op("door"), need("kind", only(quote("lift")).note("A door that breaks is an object"))]), r#"{"op":"door","kind":"lift"}"#),
+        part_of("operator.window", "A pane of bulletproof glass in an opening that the rooms share. Light passes. A room that only windows join is for looking into: it holds no pickups, weapons or enemies", object(vec![op("window")]), r#"{"op":"window"}"#),
         part_of("operator.corridor", "Closed and level. Its length is the gap", object(vec![op("corridor"), width(), theme()]), r#"{"op":"corridor","width":200}"#),
         part_of("operator.bridge", "An open deck. It takes no theme", object(vec![op("bridge"), width(), railings(), deck(WALL)]), r#"{"op":"bridge","width":200,"railings":true}"#),
         part_of("operator.catwalk", "A narrow bridge with railings", object(vec![op("catwalk"), need("width", whole((1, CATWALK_WIDTH)).note("As both openings")), deck(CATWALK_DECK)]), r#"{"op":"catwalk","width":200}"#),
@@ -585,10 +586,10 @@ fn whole_of(all: &[i32]) -> Schema {
 pub(super) fn maps() -> Description {
     let mut parts = vec![
         part_of("point", "[X, Y, Z] in centimetres", wholes(SIGNED, 3), ""),
-        part_of("port", "A doorway", object(vec![
+        part_of("port", "A doorway or a window", object(vec![
             need("face", names(["+X", "+Y", "-X", "-Y"]).note("+Y is north. Port faces turn with the room")),
             need("width", whole(LENGTH)),
-            need("height", whole((BODY, MAX_COORD))),
+            need("height", whole((LENGTH.0, MAX_COORD)).note("At least 180, but any for a window with its `sill` over 30")),
             may("offset", whole(SIGNED).or(0).note("Of its centre along the face, to its counterclockwise side")),
             may("sill", whole(HEIGHT).or(0).note("Above the room's floor")),
             may("wall", layers(&graph::WALLS).or(quote(graph::WALLS[0].0)).note("Around the connected doorway: panels, dark steel or concrete")),

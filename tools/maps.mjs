@@ -34,7 +34,7 @@ export const FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/'
 
 // The records of a listing that belong to each section.
 export const SECTIONS = {
-  rooms: ['ROOM', 'SEALED', 'JOIN', 'LIFT', 'CORRIDOR', 'STAIRS', 'RAMP', 'BRIDGE'],
+  rooms: ['ROOM', 'SEALED', 'JOIN', 'LIFT', 'WINDOW', 'CORRIDOR', 'STAIRS', 'RAMP', 'BRIDGE'],
   lights: ['LIGHT', 'LAMPS', 'WARNING', 'LIGHTS'],
   routes: ['SPAWN', 'STATE', 'ROUTE', 'CLOSED'],
   skipped: ['SKIPPED'],

@@ -22,7 +22,7 @@ const newGame = starter(module);
 
 // SHA-256 of the generated textures, vertices, bounce light and contact map. Content changes on purpose
 // change it: update the value with the one this test prints.
-const GOLDEN = 'e35df73d0bcaa270a921cec5cd1c15d07fe06ae728b4a983cb7170f1703762a3';
+const GOLDEN = '73b345559d17bb9488a698887d9293ea14710dc9bbc3983b21f1f94ff1fc3d06';
 
 test('the page fits in 96 KiB', () => {
   assert.ok(html.length <= BUDGET, `${html.length} bytes`);
@@ -183,9 +183,9 @@ test('1024 maps are opt-in and a new game reuses their memory', () => {
 // The same hash at the other texture sizes. #167 recorded them from the
 // interpreter that dispatched per texel; update them with GOLDEN.
 const SIZE_GOLDEN = {
-  256: '7f823d42c1d72cd3b631d7b6bc84a38fe8363eb961d1891d946be9fe9d26935d',
+  256: 'e9abe9ce324d4efb043cc3b4f88422cea9de6e2f0a8cefa6bb1ca90662558780',
   512: GOLDEN,
-  1024: 'ffa310819a327a91db35072a1ec4a2da243108d96bf77a0a3761557b6797e5e3',
+  1024: '293af3e1fd9e353bfcc38834a87050bd18966815990be125ebcdaea62dd18657',
 };
 
 // The first plant of each block of the island, as src/applications/game/island.rs lists them: block by
@@ -514,7 +514,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
         assert.equal(first, 0);
         assert.equal(count * 7, rifle.length);
         gunDraws++;
-      } else if (first > 0 && count > 3) dissolves++;
+      // The level starts behind the few vertices of the windows' glass.
+      } else if (first > 1000 && count > 3) dissolves++;
     },
     drawElementsInstanced: () => islandDraws++,
     drawArraysInstanced: () => islandDraws++,
@@ -524,7 +525,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     },
     bufferData(_, data) {
       if (vertexArray == 'crawler') return assert.equal(model, undefined), model = data;
-      if (data.byteOffset === e.ptr(8)) return assert.equal(data.length, 31 * 32 + 30 * 4), lampUploads++;
+      if (data.byteOffset === e.ptr(8)) return assert.equal(data.length, 33 * 32 + 34 * 4), lampUploads++;
       if (data.byteOffset !== e.weapon_ptr()) return meshUploads++;
       checkRifle(data, gunUploads++);
       rifle = data;
@@ -602,7 +603,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.ok(finish, 'missing weapon material shader');
   assert.doesNotMatch(finish, /\b(?:noise|hash|rand)\w*\(|floor\(P\*/i, 'weapon grain');
   const every = uploads.splice(0);
-  assert.equal(every.length, 17);
+  assert.equal(every.length, 19);
   assert.deepEqual(every.slice(0, 7), either);
   assert.equal(lampUploads, 1);
   assert.equal(meshUploads, 0);
@@ -620,7 +621,8 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   e.interact();
   tick(e.now + 100);
   assert.ok(frameOf(e)[20] > 0);
-  assert.deepEqual(uploads, either);
+  // And the lamp of the lab behind the bay's window.
+  assert.deepEqual(uploads, [...either, [5.6, 3.2, -16.6].map(Math.fround)]);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);

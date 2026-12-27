@@ -6,7 +6,7 @@
 // The build script uses only part of this API; tests and #153 use the rest.
 #![allow(dead_code)]
 pub use super::recipes::fields::Diagnostic;
-use super::structure::{Count, Part, BOX, FIT, LIGHT, RAIL, RAMP, REST, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
+use super::structure::{Count, Part, BOX, FIT, GLASS, LIGHT, RAIL, RAMP, REST, SOLID, STAIRS, VAULT, VAULT_SLOPE, VAULT_STRIP, WALK, WALL as WALL_KIND};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
@@ -18,6 +18,8 @@ mod limits {
 /// Wall, floor and ceiling thickness kept between unrelated volumes, such as
 /// an overpass deck (380–400 cm) above a 300 cm lower passage.
 pub const WALL: i32 = 20;
+/// Thickness of a window's glass.
+const PANE: i32 = 2;
 pub const MAX_TEMPLATES: usize = 32;
 pub const MAX_ROOMS: usize = 32;
 pub const MAX_PORTS: usize = 8;
@@ -202,6 +204,8 @@ pub enum Op {
     /// A join closed by a lift: a door that the player raises and lowers, in
     /// its own frame. Anyone can raise it, so it never blocks a route.
     Lift,
+    /// A join closed by a fixed pane of bulletproof glass. Light passes, and nobody walks through.
+    Window,
     /// Level enclosed corridor. Its length is inferred from the gap.
     Corridor { width: i32 },
     Stairs { width: i32, steps: i32, step_height: i32, step_depth: i32, railings: bool },
@@ -216,7 +220,7 @@ pub enum Op {
 impl Op {
     fn width(&self) -> Option<i32> {
         match *self {
-            Op::Join | Op::Lift => None,
+            Op::Join | Op::Lift | Op::Window => None,
             Op::Corridor { width } | Op::Stairs { width, .. } | Op::Ramp { width, .. } | Op::Bridge { width, .. } => {
                 Some(width)
             }
@@ -225,7 +229,7 @@ impl Op {
 }
 
 /// `[from, to, operator]`, with endpoints written `room.port`. Both
-/// directions are walkable.
+/// directions are walkable, except through a window.
 #[derive(Clone, Debug)]
 pub struct Edge {
     pub from: String,
@@ -273,6 +277,7 @@ pub enum Kind {
     Ramp,
     Bridge,
     Lift,
+    Window,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -374,7 +379,12 @@ pub struct Connector {
 impl Connector {
     /// Whether its rooms share a doorway in one plane.
     pub fn joined(&self) -> bool {
-        matches!(self.kind, Kind::Join | Kind::Lift)
+        matches!(self.kind, Kind::Join | Kind::Lift | Kind::Window)
+    }
+
+    /// Whether a body can pass: anywhere but through glass.
+    pub fn walkable(&self) -> bool {
+        self.kind != Kind::Window
     }
 
     pub fn end(&self) -> [i32; 3] {
@@ -414,7 +424,7 @@ pub struct Budget {
 impl Budget {
     /// The runtime's collision capacity in src/applications/game/lib.rs, the lights a mask holds
     /// and the vertices left free in its buffer by the connected level.
-    pub const CAPACITY: Budget = Budget { solids: 320, supports: 8, lights: super::lights::MAX_LIGHTS, vertices: 36000 };
+    pub const CAPACITY: Budget = Budget { solids: 320, supports: 8, lights: super::lights::MAX_LIGHTS, vertices: 48000 };
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -535,7 +545,8 @@ fn check_port(p: &PortDef, size: [i32; 3], path: &str, report: &mut Report) {
     if p.width < reach || p.width % 2 != 0 || p.offset.abs() + p.width / 2 > face / 2 {
         report.error(format!("{path}.width"), format!("opening {} wide at offset {} does not fit a {face} cm face", p.width, p.offset));
     }
-    if p.height < body {
+    // Lower ones are for windows, which start above a step. compile_within() refuses the rest.
+    if p.height < body && p.sill <= STEP {
         report.error(format!("{path}.height"), format!("opening clearance {} cm is below the {body} cm body height", p.height));
     } else if p.sill < 0 || p.sill + p.height > size[2] {
         report.error(format!("{path}.height"), format!("opening {}..{} does not fit a {} cm room", p.sill, p.sill + p.height, size[2]));
@@ -764,13 +775,18 @@ pub fn compile_within(
         if let Some(w) = e.op.width().filter(|&w| w != oa.width) {
             bad(format!("connector width {w} does not match the {} cm openings", oa.width));
         }
+        if e.op != Op::Window && clearance < BODY {
+            bad(format!("opening clearance {clearance} cm is below the {BODY} cm body height: only a window can be lower"));
+        }
         let step_limit = STEP;
         match e.op {
-            Op::Join | Op::Lift => {
+            Op::Join | Op::Lift | Op::Window => {
                 if run != 0 || rise != 0 {
                     bad(format!("a join needs coincident openings, found a {run} cm gap and {rise} cm rise"));
                 } else if oa.height != ob.height {
                     bad(format!("a shared doorway needs one height, found {} and {}", oa.height, ob.height));
+                } else if e.op == Op::Window && [oa, ob].iter().any(|o| rooms[o.room].platform.is_some()) {
+                    bad("a window needs two rooms with walls, and a platform has none".into());
                 } else if e.op == Op::Lift {
                     c.kind = Kind::Lift;
                     for (name, o) in [(&e.from, oa), (&e.to, ob)] {
@@ -783,6 +799,9 @@ pub fn compile_within(
                         bad(format!("`{}` and `{}` are both on platforms; a lift needs a room with walls", e.from, e.to));
                     }
                 } else {
+                    if e.op == Op::Window {
+                        c.kind = Kind::Window;
+                    }
                     // Both rooms draw the wall in the same place. One no wider
                     // than the doorway has none beside it.
                     let name = |w| WALLS.iter().find(|x| x.1 == w).unwrap().0;
@@ -898,7 +917,8 @@ pub fn compile_within(
         }
     }
 
-    // Travel runs both ways, so every room must be reachable from the spawn.
+    // Travel runs both ways, so every room must be reachable from the spawn,
+    // or be seen from one that is, through a window.
     let graph = Graph {
         id: map.id.clone(),
         templates: templates.iter().map(|t| t.id.clone()).collect(),
@@ -911,7 +931,7 @@ pub fn compile_within(
     };
     let reach = graph.reachable(spawn, &[]);
     for (i, r) in graph.rooms.iter().enumerate() {
-        if !reach[i] {
+        if !reach[i] && !graph.shown(i, &reach) {
             report.error(format!("{m}.rooms[{i}]"), format!("room `{}` is unreachable from the spawn", r.id));
         }
     }
@@ -935,14 +955,22 @@ pub fn compile_within(
 }
 
 impl Graph {
-    /// Rooms reachable from `from` while the listed connectors are blocked.
+    /// Whether room `r` is only for looking into: windows are its only connections, and
+    /// one leads to a room in `reach`.
+    fn shown(&self, r: usize, reach: &[bool]) -> bool {
+        let ends = |c: &Connector| [c.from, c.to].map(|o| self.openings[o].room);
+        let mut own = self.connectors.iter().filter(|c| ends(c).contains(&r)).peekable();
+        own.peek().is_some() && own.clone().all(|c| !c.walkable()) && own.any(|c| ends(c).iter().any(|&x| reach[x]))
+    }
+
+    /// Rooms that can be walked to from `from` while the listed connectors are blocked.
     pub fn reachable(&self, from: usize, blocked: &[usize]) -> Vec<bool> {
         let mut seen = vec![false; self.rooms.len()];
         let mut stack = vec![from];
         seen[from] = true;
         while let Some(r) = stack.pop() {
             for (i, c) in self.connectors.iter().enumerate() {
-                if blocked.contains(&i) {
+                if blocked.contains(&i) || !c.walkable() {
                     continue;
                 }
                 let (a, b) = (self.openings[c.from].room, self.openings[c.to].room);
@@ -957,9 +985,10 @@ impl Graph {
         seen
     }
 
-    /// Independent loops: connections minus rooms plus one connected graph.
+    /// Independent loops on foot: connections minus rooms plus one connected graph.
     pub fn loops(&self) -> usize {
-        self.connectors.len() + 1 - self.rooms.len()
+        let rooms = self.reachable(self.spawn, &[]).into_iter().filter(|&r| r).count();
+        self.connectors.iter().filter(|c| c.walkable()).count() + 1 - rooms
     }
 
     /// What the lowered parts generate, counted by their own expansion.
@@ -1064,7 +1093,10 @@ impl Graph {
             return;
         }
         let joined = open.iter().any(|o| joins(o));
-        let out_by = if joined { WALL / 2 } else { WALL };
+        // Two rooms build the wall that they share. For a doorway each builds all of it, and
+        // for a window its own half, since two large faces in one place would flicker.
+        let halved = joined && open.iter().filter(|o| joins(o)).all(|o| self.connectors[o.connector.unwrap()].kind == Kind::Window);
+        let (out_by, thick) = if halved { (0, WALL / 2) } else if joined { (WALL / 2, WALL) } else { (WALL, WALL) };
         let [cx, cy, _] = r.origin;
         let centre = [cx + n[0] * (x1 - x0) / 2, cy + n[1] * (y1 - y0) / 2];
         let start = [centre[0] - t[0] * back + n[0] * out_by, centre[1] - t[1] * back + n[1] * out_by];
@@ -1084,14 +1116,14 @@ impl Graph {
         let mut from = 0;
         for (k, (cut, [layer, lintel])) in cuts.iter().enumerate() {
             let to = cuts.get(k + 1).map_or(length, |(next, _)| (cut[0] + cut[1] + next[0]) / 2);
-            let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, WALL, z1 - z0 + 2 * WALL], [*layer, 2, -1], SOLID);
+            let mut p = Part::new(WALL_KIND, [start[0] + t[0] * from, start[1] + t[1] * from, z0 - WALL], [to - from, thick, z1 - z0 + 2 * WALL], [*layer, 2, -1], SOLID);
             p.turn = turn;
             p.arg = [(cut[0] - from) as i16, cut[1] as i16, cut[2] as i16, cut[3] as i16];
             if lintel != layer {
                 // Of its own material: cut the wall to the top and put it there.
                 let (low, high) = (cut[2] + cut[3], z1 - z0 + 2 * WALL);
                 p.arg[3] = (high - cut[2]) as i16;
-                let mut l = Part::new(BOX, [start[0] + t[0] * cut[0], start[1] + t[1] * cut[0], z0 - WALL + low], [cut[1], WALL, high - low], [*lintel, 2, -1], SOLID);
+                let mut l = Part::new(BOX, [start[0] + t[0] * cut[0], start[1] + t[1] * cut[0], z0 - WALL + low], [cut[1], thick, high - low], [*lintel, 2, -1], SOLID);
                 l.turn = turn;
                 out.push(l);
             }
@@ -1163,6 +1195,10 @@ impl Graph {
             p
         };
         let none = [0; 4];
+        if c.kind == Kind::Window {
+            // In the middle of the wall. Its edges touch the wall, and nobody sees them from below or above.
+            return out.push(part(BOX, [-PANE / 2, 0, 0], [PANE, w, c.clearance], [GLASS, -1, -1], SOLID, none));
+        }
         out.push(match c.kind {
             Kind::Stairs => part(STAIRS, [0; 3], [run, w, rise], [2, -1, 0], WALK, [c.steps as i16, 0, 0, 0]),
             Kind::Ramp => part(RAMP, [0; 3], [run, w, rise], [2, 2, 0], WALK, none),
@@ -1323,6 +1359,7 @@ impl Graph {
             match c.kind {
                 Kind::Join => writeln!(s, "JOIN    from={}  to={}  at={}", port(c.from), port(c.to), v(c.start)),
                 Kind::Lift => writeln!(s, "LIFT    from={}  to={}  at={}", port(c.from), port(c.to), v(c.start)),
+                Kind::Window => writeln!(s, "WINDOW  from={}  to={}  at={}  size=({},{})", port(c.from), port(c.to), v(c.start), c.width, c.clearance),
                 Kind::Corridor => writeln!(s, "CORRIDOR {head}  run={}  clearance={}", c.run, c.clearance),
                 Kind::Stairs => writeln!(
                     s,

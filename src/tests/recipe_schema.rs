@@ -378,12 +378,18 @@ fn placed_in(kind: &str, part: &str, example: &Json) -> (Tree, String, String) {
         ("maps", "instance") => put("maps/pair", "", &format!(r#"{{"version":1,"id":"pair","spawn":"seg-0/a","exit":"seg-1/b","rooms":[],"connections":[],"assemblies":[null]}}"#)),
         ("maps", "route") => put("maps/pair", "", r#"{"version":1,"id":"pair","spawn":"a","exit":"b","rooms":[{"id":"a","template":"cross","at":[0,0,0]},{"id":"b","template":"cross","at":[0,600,0]},{"id":"c","template":"cross","at":[600,0,0]},{"id":"d","template":"cross","at":[600,600,0]}],"connections":[["a.n","b.s",{"op":"corridor","width":200}],["a.e","c.w",{"op":"corridor","width":200}],["c.n","d.s",{"op":"corridor","width":200}],["d.w","b.e",{"op":"corridor","width":200}]],"routes":[null]}"#),
         ("maps", _) if family == "object" => put("maps/pair", "objects", "[null]"),
-        ("maps", _) if family == "operator" => put("maps/pair", "rooms[1].at", match name {
-            "join" | "door" => "[0,400,0]",
-            "stairs" => "[0,700,200]",
-            "ramp" => "[0,800,100]",
-            _ => "[0,600,0]",
-        }),
+        ("maps", _) if family == "operator" => {
+            put("maps/pair", "rooms[1].at", match name {
+                "join" | "door" | "window" => "[0,400,0]",
+                "stairs" => "[0,700,200]",
+                "ramp" => "[0,800,100]",
+                _ => "[0,600,0]",
+            });
+            // Nobody gets behind glass.
+            if name == "window" {
+                put("maps/pair", "exit", r#""a""#);
+            }
+        }
         ("maps", "item.none") => {
             put("maps/themes/plain", "items[0].name", r#""lamp""#);
             put("maps/themes/plain", "items[1]", r#"{"op":"prefab","id":"rib","anchor":[-1,0,-1],"at":[0,0,0]}"#);
@@ -451,7 +457,7 @@ fn about(d: &Diagnostic, file: &str, path: &str, tree: &Tree) -> bool {
 
 /// Fields that the checker asks for only to say why it refuses them, by the part or
 /// the `op` that they do not go with.
-const REFUSED: [(&str, &str); 10] = [("fixture", "template"), ("join", "theme"), ("door", "theme"), ("bridge", "theme"), ("catwalk", "theme"), ("enemy", "legs"), ("map", "extends"),
+const REFUSED: [(&str, &str); 11] = [("fixture", "template"), ("join", "theme"), ("door", "theme"), ("window", "theme"), ("bridge", "theme"), ("catwalk", "theme"), ("enemy", "legs"), ("map", "extends"),
     ("item.fill", "anchor"), ("filled.light", "anchor"), ("filled.prefab", "anchor")];
 
 /// Try every change that a schema tells apart on an example, and hold the checker to

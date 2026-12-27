@@ -39,6 +39,20 @@ fn build(edits: &[(&str, &str, &str)]) -> Result<Vec<Compiled>, Vec<String>> {
     })
 }
 
+/// JSON without the spaces and line ends between its tokens.
+fn compact(json: &str) -> String {
+    let (mut quoted, mut escaped) = (false, false);
+    json.chars()
+        .filter(|&c| {
+            if !escaped && c == '"' {
+                quoted = !quoted;
+            }
+            escaped = quoted && !escaped && c == '\\';
+            quoted || !c.is_ascii_whitespace()
+        })
+        .collect()
+}
+
 /// Load the edited sources without compiling them.
 fn loaded(edits: &[(&str, &str, &str)]) -> Result<Catalog, Vec<String>> {
     edited_assets(edits, |dir| load(dir, "maps"))
@@ -61,7 +75,11 @@ fn edited_assets<T>(edits: &[(&str, &str, &str)], f: impl FnOnce(&Path) -> Resul
     }
     for (file, from, to) in edits {
         let path = dir.join(file);
-        let text = std::fs::read_to_string(&path).unwrap();
+        let mut text = std::fs::read_to_string(&path).unwrap();
+        // An edit is written without spaces, however the recipe is formatted.
+        if !text.contains(from) {
+            text = compact(&text);
+        }
         assert!(text.contains(from), "`{from}` not in {file}");
         std::fs::write(&path, text.replacen(from, to, 1)).unwrap();
     }
@@ -626,8 +644,8 @@ fn host(c: &Compiled, name: &str) -> usize {
 fn themes_place_details_and_lights_from_data() {
     let c = catalog();
     let ids = |v: Vec<&str>| v.join(" ");
-    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray cut-face chevrons depth-840 depth-836 observation instruments vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip");
-    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-upper echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay");
+    assert_eq!(ids(c.fixtures.iter().map(|f| f.id.as_str()).collect()), "strip flood pipe support panel service-sign rib beam wall-strip lamp pipe-run door-lamp spot buttress buttress-open hung-lamp cable-tray cut-face chevrons depth-840 depth-836 observation instruments vent-5 vent-3 rack-pipes pipe-bracket pipe-collar sealed-door bay-rib slope-strip lab-bench lab-cabinets lab-lamp");
+    assert_eq!(ids(c.themes.iter().map(|t| t.id.as_str()).collect()), "maintenance cargo duct service-lamp echo-base echo-cargo echo-hall echo-service echo-upper echo-slope echo-junction echo-vault echo-lock echo-corridor service-bay lab");
     let depot = compiled("depot");
     let (cargo, tunnel) = (host(&depot, "cargo"), host(&depot, "service/a.n>service/b.s"));
     assert_eq!(depot.themed, [(cargo, "cargo".into(), 11), (tunnel, "maintenance".into(), room_seed(7, "service/a.n>service/b.s"))]);
@@ -710,7 +728,9 @@ fn the_terminal_is_dressed_throughout() {
     assert_eq!(themes[2..5], ["passage-a", "passage-b", "first-bay"].map(|h| format!("start/{h}=service-lamp")));
     let inside = |h: &str| h.split('>').map(|h| format!("terminal/{h}")).collect::<Vec<_>>().join(">");
     assert_eq!(themes[13], "airlock/lock=echo-lock<echo-base");
-    assert_eq!([&themes[5..13], &themes[14..]].concat(), [
+    // The rooms behind the windows come after the airlock.
+    assert_eq!(themes[14..16], ["labs/bay=lab", "labs/cargo=lab"]);
+    assert_eq!([&themes[5..13], &themes[16..]].concat(), [
         ("fork", junction), ("cargo", "echo-hall<echo-cargo<echo-base"), ("join", junction), ("vault", "echo-vault<echo-cargo<echo-base"),
         ("a", service), ("node", service), ("store", service), ("b", "echo-upper<echo-service<echo-base"),
         ("fork.n>cargo.s", cargo), ("cargo.n>join.s", cargo), ("fork.w>a.e", slope), ("a.n>node.s", service), ("node.n>b.s", service), ("b.e>join.w", slope),
@@ -720,7 +740,7 @@ fn the_terminal_is_dressed_throughout() {
     assert_eq!((count("b", "depth-836"), count("vault", "instruments")), (1, 1));
     // Lamp faces occupy 16..80. A finish must never index the light buffer.
     assert!(MATERIALS.iter().flat_map(|(_, m)| m).all(|&m| !(16..16 + lights::MAX_LIGHTS as i8).contains(&m)));
-    assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 6, 3, 12, 2]);
+    assert_eq!(["flood", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count("cargo", f)), [2, 5, 3, 11, 2], "the window takes the place of a rib");
     for h in ["fork.w>a.e", "b.e>join.w"] {
         assert_eq!(["slope-strip", "rib", "beam", "wall-strip", "pipe-run"].map(|f| count(h, f)), [1, 6, 2, 8, 0], "{h}");
     }
@@ -894,7 +914,7 @@ const WEDGE: &str = r#"{"version":1,"id":"wedge","mesh":"wedge",
 
 /// The terminal assembly as a map of its own, at its own origin.
 fn terminal(c: &Catalog) -> MapSource {
-    let text = std::fs::read_to_string(assets().join("assemblies/terminal.json")).unwrap();
+    let text = compact(&std::fs::read_to_string(assets().join("assemblies/terminal.json")).unwrap());
     let head = r#""id":"terminal","spawn":"fork","exit":"vault","seed":156,
             "routes":[{"id":"terminal","branches":[["fork","cargo","join"],["fork","a","node","b","join"]]}],"#;
     let v = parse(&text.replacen("\"id\":\"terminal\",", head, 1)).unwrap();
@@ -1571,7 +1591,7 @@ fn a_lintel_can_differ_from_the_wall_beside_it() {
 #[test]
 fn diagnose_pipes_and_bevels() {
     let panel = |to: &str, expected: &str| rejects(&[("fixtures/panel.json", "\"material\":\"wall\"}]", to)], &format!("maps/fixtures/panel.json: {expected}"));
-    panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe, alarm, observation, concrete, rock, hazard, depth-840, depth-836, none");
+    panel("\"material\":\"steel\"}]", "boxes[0].material: unknown material `steel`: trim, lamp, wall, strip, pipe, alarm, concrete, rock, hazard, depth-840, depth-836, none");
     panel("\"material\":\"wall\",\"bevel\":3}]", "boxes[0].bevel: 3: 0, 2 or 4 cm");
     panel("\"material\":\"wall\",\"bevel\":6}]", "boxes[0].bevel: 6 is outside 0..=4");
     let pipe = |to: &str, expected: &str| panel(&format!("\"material\":\"wall\"}}],\"pipes\":[{to}]"), expected);
@@ -1736,7 +1756,8 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     let c = compiled("level");
     let names = |i: std::ops::Range<usize>| i.map(|h| c.host_name(h)).collect::<Vec<_>>();
     assert_eq!(names(0..6), ["start/corridor", "start/service-bay", "start/passage-a", "start/passage-b", "start/first-bay", "terminal/fork"]);
-    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (15, 1));
+    // Two rooms lie behind the windows, which close no loop.
+    assert_eq!((c.graph.rooms.len(), c.graph.loops()), (17, 1));
     assert_eq!((c.start, c.baked), ([0, -1000, 0], Some(0)));
     // Four joins cut each wall once, in steel; the service bay keeps
     // panels beside its doorway and puts steel over it.
@@ -1748,10 +1769,10 @@ fn the_level_joins_the_first_rooms_to_the_terminal() {
     assert!(c.parts.iter().any(|p| (p.at, p.size, p.turn) == ([170, 2350, -20], [250, 20, 500], 1)));
     // Only the lamps up to the first bay break, and those rooms take no
     // probes; the doorway into the fork does.
-    assert_eq!(c.breakable, [&[true; 8][..], &[false; 23]].concat());
+    assert_eq!(c.breakable, [&[true; 8][..], &[false; 25]].concat());
     assert!(c.hosts[..5].iter().all(|h| h.level == lights::NO_LEVEL));
-    // Nor does the platform outside, in the sky's light.
-    let inside = |h: usize| if c.graph.rooms[h].platform.is_some() { lights::NO_LEVEL..=lights::NO_LEVEL } else { 0..=1 };
+    // Nor do the platform outside, in the sky's light, and the room behind the service bay's window.
+    let inside = |h: usize| if c.graph.rooms[h].platform.is_some() || c.graph.rooms[h].id == "labs/bay" { lights::NO_LEVEL..=lights::NO_LEVEL } else { 0..=1 };
     assert!((5..c.graph.rooms.len()).all(|h| inside(h).contains(&c.hosts[h].level)));
     assert_eq!(c.levels, [0, 400]);
     let listing = c.listing();
@@ -1778,6 +1799,7 @@ fn moving_the_service_bay_moves_its_mesh_collision_lamp_and_lift() {
             ("assemblies/start.json", "\"at\":[0,10,0]", "\"at\":[0,35,0],\"size\":[1000,2470,620]"),
             ("assemblies/start.json", "\"at\":[0,1660,0]", "\"at\":[0,1710,0]"),
             ("assemblies/start.json", "\"at\":[0,2225,0]", "\"at\":[0,2250,0],\"size\":[300,200,460]"),
+            ("assemblies/labs.json", "\"at\":[550,1660,0]", "\"at\":[550,1710,0]"),
         ],
         |p| {
             let mut c = load(p, "maps")?;
@@ -2015,4 +2037,28 @@ fn a_seed_moves_only_its_own_host() {
     let m = c.compile(&other).unwrap();
     let moved: Vec<_> = base.placements.iter().zip(&m.placements).filter(|(a, b)| a != b).map(|(a, _)| a.host).collect();
     assert!(!moved.is_empty() && moved.iter().all(|&h| h == 1), "{moved:?}");
+}
+
+#[test]
+fn rooms_behind_glass_hold_nothing_to_reach() {
+    let c = compiled("level");
+    let booth = host(&c, "labs/bay");
+    assert!(!c.graph.reachable(c.graph.spawn, &[])[booth]);
+    // The validator closes every connection but the two windows.
+    assert_eq!(c.validation.closed, c.graph.connectors.len() - 2);
+    let level = |from: &'static str, to: &'static str, expected: &str| {
+        let found = edited_assets(&[("level.json", from, to)], |p| {
+            let mut c = load(p, "maps")?;
+            c.weapons = weapons();
+            c.compile(c.map("level").unwrap()).map(drop)
+        })
+        .err()
+        .unwrap_or_default();
+        assert!(found.iter().any(|e| e.contains(expected)), "expected `{expected}` in {found:#?}");
+    };
+    let door = "{\"id\":\"bay-door\",";
+    level(door, "{\"id\":\"pack\",\"kind\":\"health\",\"room\":\"labs/bay\",\"at\":[-60,180,0]},{\"id\":\"bay-door\",", "`pack` lies behind glass in `labs/bay`, out of reach");
+    level("\"exit\":\"airlock/porch\"", "\"exit\":\"labs/bay\"", "the exit `labs/bay` lies behind glass");
+    level("\"port\":\"start/passage-b.n\"", "\"port\":\"labs/bay.w\"", "`labs/bay.w` is a window: a door needs a doorway");
+    level("[\"terminal/cargo.e\",\"labs/cargo.w\",{\"op\":\"window\"}]", "[\"terminal/cargo.e\",\"labs/cargo.w\",{\"op\":\"join\"}]", "only a window can be lower");
 }

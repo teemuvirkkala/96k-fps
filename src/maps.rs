@@ -36,7 +36,7 @@ pub const MAX_MAPS: usize = 16;
 pub const MAX_ASSEMBLIES: usize = 16;
 pub const MAX_OBJECTS: usize = 32;
 pub const MAX_ROUTES: usize = 8;
-pub const MAX_FIXTURES: usize = 32;
+pub const MAX_FIXTURES: usize = 48;
 pub const MAX_THEMES: usize = 16;
 pub const MAX_BOXES: usize = 8;
 pub const MAX_PIPES: usize = 8;
@@ -57,6 +57,8 @@ pub const SCATTER_TRIES: usize = 8;
 /// Depth kept clear in front of every doorway, and at both ends of a
 /// themed corridor.
 pub const KEEP: i32 = 100;
+/// Depth kept clear on each side of a window, for the view.
+pub const VIEW: i32 = 20;
 /// A solid detail stands within this distance of a wall, or entirely above
 /// HEADROOM, so the middle of every room and corridor stays walkable.
 pub const BAND: i32 = 60;
@@ -256,14 +258,13 @@ impl Fixture {
 
 /// Render layers by name: [side, bottom, top].
 /// `alarm` always glows red, and `none` is not drawn.
-pub const MATERIALS: [(&str, [i8; 3]); 13] = [
+pub const MATERIALS: [(&str, [i8; 3]); 12] = [
     ("trim", [2, 2, 2]),
     ("lamp", [2, 4, 2]),
     ("wall", [1, 1, 1]),
     ("strip", [7, 7, 7]),
     ("pipe", [3, 3, 3]),
     ("alarm", [11, 11, 11]),
-    ("observation", [15, 2, 2]),
     ("concrete", [80, 2, 2]),
     ("rock", [81, 2, 2]),
     ("hazard", [82, 2, 2]),
@@ -2119,6 +2120,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
     };
     let op = match name.as_str() {
         "join" => Some(Op::Join),
+        "window" => Some(Op::Window),
         "door" => {
             let kind = o.string("kind", e);
             if let Some(k) = kind.as_deref().filter(|k| *k != "lift") {
@@ -2169,7 +2171,7 @@ fn operator(file: &str, path: &str, v: &Json, e: &mut Errors) -> Option<(Op, Opt
             }
         }
         other => {
-            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, door, corridor, bridge, catwalk, stairs or ramp"));
+            e.at(file, &o.field("op"), format!("unknown operator `{other}`: join, door, window, corridor, bridge, catwalk, stairs or ramp"));
             None
         }
     };
@@ -2505,12 +2507,18 @@ impl Object {
     }
 }
 
-/// The space kept free in front of opening `o` in a room of `volume`.
-fn doorway(volume: &[i32; 6], o: &graph::Opening) -> [i32; 6] {
+/// How far the space in front of opening `o` stays free: enough to walk through a doorway,
+/// and to see through a window.
+fn kept(graph: &Graph, o: &graph::Opening) -> i32 {
+    if o.connector.is_some_and(|c| !graph.connectors[c].walkable()) { VIEW } else { KEEP }
+}
+
+/// The space `depth` cm deep in front of opening `o` in a room of `volume`.
+fn doorway(volume: &[i32; 6], o: &graph::Opening, depth: i32) -> [i32; 6] {
     let (n, c, w) = (o.face.normal(), o.center, o.width / 2);
     let span = |k: usize| match n[k] {
-        1 => [volume[k + 3] - KEEP, volume[k + 3]],
-        -1 => [volume[k], volume[k] + KEEP],
+        1 => [volume[k + 3] - depth, volume[k + 3]],
+        -1 => [volume[k], volume[k] + depth],
         _ => [c[k] - w, c[k] + w],
     };
     let ([x0, x1], [y0, y1]) = (span(0), span(1));
@@ -2940,6 +2948,10 @@ impl Catalog {
                             e.at(&field("port"), "", format!("`{port}` already has a lift"));
                             continue;
                         }
+                        Some(o) if graph.openings[o].connector.is_some_and(|c| !graph.connectors[c].walkable()) => {
+                            e.at(&field("port"), "", format!("`{port}` is a window: a door needs a doorway"));
+                            continue;
+                        }
                         Some(o) if graph.openings[o].connector.is_none() => {
                             e.at(&field("port"), "", format!("`{port}` is sealed: a door needs a connected opening"));
                             continue;
@@ -3022,7 +3034,7 @@ impl Catalog {
         // Pickups and enemies leave every doorway, crate and each other free.
         for (i, o) in objects.iter().enumerate().filter(|(_, o)| o.clear()) {
             let r = &graph.rooms[o.index];
-            let doorway = r.openings.iter().map(|&k| &graph.openings[k]).find(|k| k.connector.is_some() && overlaps(&doorway(&r.volume(), k), &o.space()));
+            let doorway = r.openings.iter().map(|&k| &graph.openings[k]).find(|k| k.connector.is_some() && overlaps(&doorway(&r.volume(), k, kept(&graph, k)), &o.space()));
             let object = objects.iter().enumerate().find(|(j, p)| *j != i && (p.kind == ObjectKind::Cargo || p.clear()) && overlaps(&p.space(), &o.space()));
             let what = doorway.map(|k| format!("blocks the doorway `{}`", k.name)).or_else(|| object.map(|(_, p)| format!("overlaps object `{}`", p.id)));
             if let Some(what) = what {
@@ -3328,7 +3340,8 @@ impl Catalog {
                 if o.connector.is_none() {
                     continue;
                 }
-                keep.push(Keep { space: doorway(&v, o), why: format!("blocks the doorway `{}`", o.name), doorway: true });
+                let (depth, what) = (kept(graph, o), if graph.connectors[o.connector.unwrap()].walkable() { "doorway" } else { "window" });
+                keep.push(Keep { space: doorway(&v, o, depth), why: format!("blocks the {what} `{}`", o.name), doorway: true });
             }
             for o in objects.iter().filter(|o| o.kind != ObjectKind::Door && o.index == h) {
                 keep.push(Keep { space: o.space(), why: format!("overlaps object `{}`", o.id), doorway: false });
@@ -3705,7 +3718,7 @@ fn tour(graph: &Graph, start: usize, post: [i32; 3], names: &[String]) -> Result
             Some(name) => graph.rooms.iter().position(|r| r.id == *name).ok_or_else(|| (i, format!("unknown room `{name}`")))?,
             None => start,
         };
-        let ends = graph.connectors.iter().map(|c| [c.from, c.to]).flat_map(|[a, b]| [[a, b], [b, a]]);
+        let ends = graph.connectors.iter().filter(|c| c.walkable()).map(|c| [c.from, c.to]).flat_map(|[a, b]| [[a, b], [b, a]]);
         let Some(ends) = ends.into_iter().find(|e| e.map(|o| graph.openings[o].room) == [from, to]) else {
             let [a, b] = [from, to].map(|r| &graph.rooms[r].id);
             return Err((i.min(names.len() - 1), format!("no connection leads from `{a}` to `{b}`")));

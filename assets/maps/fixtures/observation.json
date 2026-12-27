@@ -1,8 +1,24 @@
 {
-  "version":1,"id":"observation",
-  "boxes":[
-    {"at":[3,0,124],"size":[6,300,108],"material":"observation"},
-    {"at":[6,0,118],"size":[12,312,6],"material":"trim","repeat":{"count":2,"offset":[0,0,114]}},
-    {"at":[5,-153,124],"size":[10,6,108],"material":"trim","repeat":{"count":2,"offset":[0,306,0]}}
+  "version": 1,
+  "id": "observation",
+  "boxes": [
+    {
+      "at": [8, 0, 116],
+      "size": [16, 316, 7],
+      "material": "trim",
+      "repeat": {
+        "count": 2,
+        "offset": [0, 0, 117]
+      }
+    },
+    {
+      "at": [8, -154, 123],
+      "size": [16, 6, 110],
+      "material": "trim",
+      "repeat": {
+        "count": 2,
+        "offset": [0, 308, 0]
+      }
+    }
   ]
 }

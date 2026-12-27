@@ -18,9 +18,9 @@ export function createShadows(gl, program) {
   gl.texParameteri(T, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(T, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   const buffer = gl.createFramebuffer();
-  // Draws the map of each lamp with a bit in stale, or of all: n vertices, with doors
-  // lifted by lift. lamps is the uniform buffer of lamps.glsl.
-  return (lamps, all, stale, lift, n) => {
+  // Draws the map of each lamp with a bit in stale, or of all: the vertices from
+  // first up to n, with doors lifted by lift. lamps is the uniform buffer of lamps.glsl.
+  return (lamps, all, stale, lift, first, n) => {
     for (let i = 0; i < LAMP_COUNT; i++) {
       // The layer of its map, or -1 without shadows.
       const row = i * LAMP_STRIDE, layer = lamps[row + 17];
@@ -32,7 +32,7 @@ export function createShadows(gl, program) {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, texture, 0, layer);
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniform3fv(uQ, lamps, row, 3);
-      gl.drawArrays(gl.TRIANGLES, 0, n);
+      gl.drawArrays(gl.TRIANGLES, first, n - first);
     }
   };
 }

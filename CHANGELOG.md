@@ -2,6 +2,14 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.72.0-alpha
+
+- The windows of the service bay and the cargo hall show real rooms: a lab each, with a lamp, a bench, screens and cabinets. They used to be a picture painted on the wall. The glass is bulletproof, so nothing breaks it and nobody gets in.
+- Maps have [windows](assets/maps/README.md#windows): a connection `{"op":"window"}` that light passes and bodies and shots do not. A room that only windows join lies behind glass, and the checks refuse anything in it that a player must reach. The material `observation` is gone.
+- A level can have 48,000 vertices in place of 36,000, and a map 48 fixtures in place of 32.
+- The game draws two more lamps. No phone has measured them yet.
+- The game grows by 300 bytes to 81,435. The core page grows by 25 bytes, the walkable page by 16, and the minimal page does not change.
+
 ## 0.71.2-alpha
 
 - The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.

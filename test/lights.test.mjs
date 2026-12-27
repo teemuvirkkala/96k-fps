@@ -16,14 +16,14 @@ const {js: source, wasm} = openPage();
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'fork', 'fork west', 'fork north', 'fork south', 'cargo north', 'cargo south',
   'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
-  'airlock', 'corridor 1', 'corridor 2', 'stairs', 'strip a', 'strip b', 'ramp'];
+  'airlock', 'bay lab', 'cargo lab', 'corridor 1', 'corridor 2', 'stairs', 'strip a', 'strip b', 'ramp'];
 // The failing tube, and the lamp behind the airlock's shut inner door.
 const FLICKERS = 3, HIDDEN = 24;
 // The rooms by their number among the lists: `npm run maps` prints them in this order.
-const hosts = ['corridor', 'service-bay', 'passage-a', 'passage-b', 'first-bay', 'fork', 'cargo', 'join', 'vault', 'a', 'node', 'store', 'b', 'lock', 'porch'];
+const hosts = ['corridor', 'service-bay', 'passage-a', 'passage-b', 'first-bay', 'fork', 'cargo', 'join', 'vault', 'a', 'node', 'store', 'b', 'lock', 'porch', 'bay lab', 'cargo lab'];
 // Live power of each lamp at full: 12 times the intensity its theme gives it.
 const full = name => 12 * (/^(fork|join) west/.test(name) ? .5 : /^(fork|join) /.test(name) ? .3 : /^corridor /.test(name) ? .9 :
-  {'hall A': 4, 'hall B': 2, 'hall C': 3.5, bay: 1.8, 'passage 1': 3, 'passage 2': 3, fork: 2.4, join: 2.4, 'cargo north': 4, 'cargo south': 2, vault: 2, 'vault back': 4, stores: 3}[name] ?? 1.7);
+  {'bay lab': 4, 'cargo lab': 4, 'hall A': 4, 'hall B': 2, 'hall C': 3.5, bay: 1.8, 'passage 1': 3, 'passage 2': 3, fork: 2.4, join: 2.4, 'cargo north': 4, 'cargo south': 2, vault: 2, 'vault back': 4, stores: 3}[name] ?? 1.7);
 const sizes = lampSizes();
 const setOf = bits => names.filter((_, i) => bits[i >> 5] >>> i & 1);
 
@@ -79,7 +79,8 @@ test('no lamp changes on a walk through every doorway both ways', () => {
   const fades = {
     corridor: ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1'],
     fork: ['fork', 'fork west', 'fork north', 'fork south', 'stores', 'corridor 1'],
-    cargo: ['cargo north', 'cargo south', 'corridor 1', 'corridor 2'],
+    'service-bay': ['bay', 'bay lab'],
+    cargo: ['cargo north', 'cargo south', 'cargo lab', 'corridor 1', 'corridor 2'],
     join: ['join', 'join west', 'join north', 'join south', 'corridor 2'],
     vault: ['vault', 'vault back', 'join', 'join north'],
     a: ['a', 'strip a'], node: ['node', 'store', 'strip a', 'strip b'], store: ['node', 'store'], b: ['b', 'strip b'],
@@ -133,7 +134,8 @@ test('a shadow map is drawn again only when something moves in its light', () =>
   assert.ok(frames > 3 && !stale().length, `${frames} frames`);
   const {lists} = read(), sides = ['corridor', 'service-bay'].flatMap(id => lists[hosts.indexOf(id)].map(i => names[i]));
   assert.deepEqual([...ride].sort(), [...new Set(sides)].sort());
-  assert.ok(ride.size < 8 && ride.has('bay') && ride.has('hall A') && !ride.has('fork'));
+  // The lab behind the window is part of what lights the bay.
+  assert.ok(ride.size < 9 && ride.has('bay') && ride.has('bay lab') && ride.has('hall A') && !ride.has('fork'));
 });
 
 test('a shot corridor lamp goes dark alone', () => {
@@ -168,7 +170,7 @@ test('diffusers carry their lamp in the mesh, and the terminal probes hold light
     for (const k of [0, 1, 2]) assert.ok(Math.abs(mesh[i + k] - e.light_at(light, k)) < 1, `diffuser of ${names[light]}`);
   }
   assert.deepEqual([...found].sort((a, b) => a - b), names.map((_, i) => i));
-  const [w, h, d] = JSON.parse(/\[(20,30,2)\]/.exec(source)[0]);
+  const [w, h, d] = JSON.parse(/\[(22,30,2)\]/.exec(source)[0]);
   const fill = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FILL), w * h * d * 4);
   for (let i = 0; i < fill.length; i += 4) assert.ok(fill[i] > 0 && fill[i + 1] > 0 && fill[i + 2] > 0);
 });

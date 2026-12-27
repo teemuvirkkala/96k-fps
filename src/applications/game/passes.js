@@ -43,9 +43,9 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
       if (piece == LOAD_SHOW) outdoors = {rooms: fit(island.all.slice(0, 2)), gun: gun.fit(island.all[2])};
       return piece;
     },
-    // n is the mesh's vertex count, lit whether the flashlight is on, and projectiles
+    // n is the mesh's vertex count, panes how many of the first are the windows' glass, lit whether the flashlight is on, and projectiles
     // Rust's rows of six floats, one per bolt in flight. mirror is the Reflections setting.
-    draw(w, h, now, n, zoom, lit, projectiles, reduced, mirror) {
+    draw(w, h, now, n, panes, zoom, lit, projectiles, reduced, mirror) {
       const sealed = F[PLACE] != PLACE_LEVEL, daylight = sealed && outdoors, {age, at, glass} = effects;
       let fitted;
       renderer.draw(w, h, zoom, lit, reduced, {
@@ -86,6 +86,17 @@ export function createPasses(gl, {bolt: plasma, post: O}, renderer, M, ptr, F, e
             }
           });
           if (daylight) island.draw(view, hdr);
+          // The windows' glass, in the light of the rooms (film.glsl). It tints what is
+          // behind it. Alpha stays, as below.
+          if (panes) {
+            gl.enable(gl.BLEND);
+            gl.blendColor(.72, .86, .88, 1);
+            gl.blendFuncSeparate(gl.ONE, gl.CONSTANT_COLOR, gl.ZERO, gl.ONE);
+            gl.depthMask(false);
+            both(() => gl.drawArrays(gl.TRIANGLES, 0, panes));
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
+          }
           if (!projectiles.length && age >= 1 && !glass.length) return;
           gl.useProgram(plasma);
           gl.uniformMatrix4fv(pv, false, view);

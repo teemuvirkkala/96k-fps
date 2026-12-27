@@ -42,7 +42,11 @@ fn the_table_holds_cargo_lamps_the_lift_the_door_and_pickups() {
         Spawn::new(Kind::Boost, None, [-2200, 4550, 400], -1),
         Spawn::new(Kind::Health, None, [-2000, 5950, 400], -1),
     ]);
-    assert_eq!([shipped.parts[0], shipped.parts[1]].map(|p| (p.target, p.mat[0])), [(17, 6), (18, 8)]);
+    // The windows' glass is first, and is no entity: shots stop at it and nothing breaks.
+    let glass = (-1, structure::GLASS);
+    assert_eq!([0, 1, 2, 3].map(|i| shipped.parts[i]).map(|p| (p.target, p.mat[0])), [glass, glass, (17, 6), (18, 8)]);
+    assert!(shipped.parts[..2].iter().all(|p| p.flags & structure::SOLID != 0));
+    assert!(shipped.parts[2..].iter().all(|p| p.mat[0] != structure::GLASS));
     // crate-a as in #232, crate-b with two crates on it and one on those,
     // and a second boost.
     let (a, b) = (find(&map, "terminal-crate-a"), find(&map, "terminal-crate-b"));
@@ -317,7 +321,8 @@ fn a_record_packs_to_the_bytes_of_the_issue() {
     assert_eq!(stream[..11], [0, 120, 216, 7, 0, 240, 1, 16, 168, 2, 17]);
     // The second look and its arguments, and a step of 1,380 cm in Y.
     assert_eq!(stream[11..], [3, 0, 208, 8, 0, 240, 1, 16, 168, 2, 0, 0, 0, 9]);
-    assert_eq!(level(&map("level")).parts[0], first);
+    // The glass of the two windows comes before it.
+    assert_eq!(level(&map("level")).parts[2], first);
 }
 
 #[test]

@@ -116,13 +116,15 @@ detour: the exit, every other room and every route must work without it.
 
 ### Connections
 
-`[from, to, operator]` with endpoints `room.port`. Both directions are walkable. Openings must
-face each other, line up and be as wide as the connection. Clearance is the smaller opening height.
+`[from, to, operator]` with endpoints `room.port`. Both directions are walkable, except
+through a window. Openings must face each other, line up and be as wide as the connection. Clearance
+is the smaller opening height.
 
 | Operator | Fields |
 |---|---|
 | `{"op":"join"}` | none: the rooms share one doorway |
 | `{"op":"door","kind":"lift"}` | none: a lift in a doorway the rooms share |
+| `{"op":"window"}` | none: [bulletproof glass](#windows) in an opening the rooms share |
 | `{"op":"corridor"}` | `width`, optional `theme`. The length is the gap |
 | `{"op":"bridge"}` | `width`, optional `railings` and `thickness` (5–100, default 20). Railings sit outside the clear width |
 | `{"op":"catwalk"}` | `width` up to 200, optional `thickness` (default 10). A bridge with railings |
@@ -132,6 +134,20 @@ face each other, line up and be as wide as the connection. Clearance is the smal
 A lift brings its own frame and bulkhead, as large as the larger room. So it is alone on its
 face, stands on the floor and takes no `door` object. One of its rooms may be a platform: the
 bulkhead then faces open air. The checks on foot treat it as open.
+
+#### Windows
+
+A window closes an opening with a fixed pane, 2 cm thick. Light and shadows pass, and shots and
+bodies stop at it. Its ports can be lower than a doorway if their `sill` is more than 30, and
+fixtures keep 20 cm clear in front of it:
+
+```json
+"ports":{"e":{"face":"+X","width":300,"height":108,"sill":124}}
+```
+
+A room that only windows join lies behind glass. It may hold fixtures, lamps and cargo, but no
+pickup, weapon or enemy, and it cannot be the spawn or the exit or be part of a route. A platform
+cannot have a window. Only the game draws the pane as glass, so the maps of other pages have none.
 
 ### Assemblies
 
@@ -193,7 +209,7 @@ A fixture is up to 8 boxes, 8 round pipes and one [mesh](#meshes) in its own fra
 | Box field | Meaning |
 |---|---|
 | `at`, `size` | Centre of its base, and its extents: even X and Y, or [`"span"`](#filling-walls-and-ceilings) |
-| `material` | `trim` (dark steel), `wall`, `pipe`, `lamp` (glowing underside), `strip` (glowing all round), `alarm` (always red), `observation` (fitted lab window on X-facing sides), `concrete`, `rock`, `hazard`, `depth-840`, `depth-836` or `none` (not drawn) |
+| `material` | `trim` (dark steel), `wall`, `pipe`, `lamp` (glowing underside), `strip` (glowing all round), `alarm` (always red), `concrete`, `rock`, `hazard`, `depth-840`, `depth-836` or `none` (not drawn) |
 | `bevel` | Cuts the vertical edges by 2 or 4 cm (default 0) |
 | `solid` | Whether it blocks the body (default: the fixture's `solid`, which defaults to false) |
 | `rest` | Leaves a contact shadow, in a [baked](#the-baked-room) room only (default false) |

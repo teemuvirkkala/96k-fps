@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "id": "lab-lamp",
+  "boxes": [
+    {
+      "at": [0, 0, 0],
+      "size": [30, 120, 10],
+      "material": "lamp"
+    },
+    {
+      "at": [0, 0, 10],
+      "size": [46, 136, 10],
+      "material": "trim"
+    }
+  ],
+  "light": {
+    "tint": [0.42, 0.6, 0.66],
+    "intensity": 400,
+    "radius": 430,
+    "shadows": true
+  }
+}
