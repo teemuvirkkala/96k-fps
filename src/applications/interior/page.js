@@ -1,18 +1,19 @@
 // The interior page (INTERIOR=1): a furnished room to walk around, drawn as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
-// floor and in the table, draws it, and finishes the picture. The loader passes the wasm
-// bytes as `W`.
+// floor and in the table, draws it, puts the sea and the pier behind the window (outside.js), and
+// finishes the picture. The loader passes the wasm bytes as `W`.
 import {checkPrograms, fitCanvas, openGl, start, uploadMesh} from '../../core/render.js';
 import {createWalk, walkOnly} from '../../modules/input/walk.js';
 import {createPost} from '../../modules/post/post.js';
 import {createMenu} from './menu.js';
+import {createOutside, outsidePrograms} from './outside.js';
 import {light, paint, textureSize} from './rays.js';
 import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8.
+// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, and outside.js 11 to 16.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256;
@@ -22,7 +23,7 @@ const gl = openGl(c, {antialias: false, alpha: false, powerPreference: 'high-per
 if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw 'This page needs float render targets';
 const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
 
-const room = start(gl, IV, IF), lens = start(gl, PV, LF);
+const room = start(gl, IV, IF), lens = start(gl, PV, LF), outdoors = outsidePrograms(gl);
 
 const D = gl.TEXTURE_2D, CM = gl.TEXTURE_CUBE_MAP;
 function texture(unit, target, wrap, min, mag = gl.LINEAR) {
@@ -49,9 +50,10 @@ function faceView(i) {
 
 WebAssembly.compile(W).then(async (module) => {
   const {exports: e} = await WebAssembly.instantiate(module);
-  const n = e.init(), M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + 3);
-  checkPrograms(gl, [room, lens]);
-  uploadMesh(gl, new Float32Array(M, e.ptr(PTR_VERTICES), n * VERTEX_STRIDE));
+  const n = e.init(), beyond = e.pier(), M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + FRAME_EYE_LEN);
+  const vertices = new Float32Array(M, e.ptr(PTR_VERTICES), (n + beyond) * VERTEX_STRIDE);
+  checkPrograms(gl, [room, lens, outdoors]);
+  uploadMesh(gl, vertices);
   gl.enable(gl.CULL_FACE);
 
   // The light and where it comes from, and the sun's.
@@ -80,16 +82,27 @@ WebAssembly.compile(W).then(async (module) => {
   gl.uniform4fv(uK, constants);
   gl.useProgram(lens);
   const post = createPost(gl, lens);
+  // The pane is the last of the room.
+  const PANE = 6, inside = n - PANE;
+  e.shore();
+  const list = (at, length) => new Float32Array(M, e.ptr(at), length), lists = list(PTR_LISTS, STONE_SHAPES * STONE_DETAILS + 2);
+  const [rocks, tufts] = [lists.subarray(0, -2), lists.subarray(-2)].map((counts) => counts.reduce((a, b) => a + b));
+  const shore = {ground: list(PTR_GROUND, 4 * GROUND_ACROSS * GROUND_OUT), shapes: list(PTR_SHAPES, 7 * 6 * (STONE_CELLS + 1) ** 2 * STONE_SHAPES),
+    stones: list(PTR_STONES, 8 * rocks), tufts: list(PTR_TUFTS, 8 * tufts), lists};
+  // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
+  const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
+  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS),
+    pane: vertices.slice(inside * VERTEX_STRIDE, n * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
   // cube. A program may not read what it draws into, so a mirror's has none.
-  const draw = (view, eye, mode, floor) => {
+  const draw = (view, eye, mode, floor, count = n) => {
     gl.uniformMatrix4fv(uV, false, view);
     gl.uniform3fv(uE, eye);
     gl.uniform2f(uM, mode, floor);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArrays(gl.TRIANGLES, 0, n);
+    gl.drawArrays(gl.TRIANGLES, 0, count);
   };
   const bind = (unit, target, t) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -177,7 +190,7 @@ WebAssembly.compile(W).then(async (module) => {
     },
   }).catch(failed);
 
-  const view = F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN), eye = F.subarray(FRAME_EYE_START);
+  const view = F.subarray(FRAME_VIEW_START, FRAME_VIEW_START + FRAME_VIEW_LEN), moment = F.subarray(FRAME_EYE_START), eye = moment.subarray(0, 3);
   const mirrored = new Float32Array(16), above = new Float32Array(3), still = matchMedia('(prefers-reduced-motion: reduce)');
   let size = '';
   const loop = (now) => {
@@ -219,9 +232,26 @@ WebAssembly.compile(W).then(async (module) => {
     gl.frontFace(gl.CCW);
     bindMirrors(mirror);
     if (mirror) for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
+    const open = outside.begin(view, moment);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(room);
     gl.bindFramebuffer(gl.FRAMEBUFFER, post.scene);
     gl.viewport(0, 0, w, h);
-    draw(view, eye, mirror ? 0 : -1, -1);
+    // The room keeps the near half of the depth, and what is outside the far one.
+    gl.depthRange(0, .5);
+    draw(view, eye, mirror ? 0 : -1, -1, inside);
+    if (open) {
+      gl.depthRange(.5, 1);
+      outside.draw(view, moment);
+      // The glass dims it a little and adds what it mirrors.
+      gl.depthRange(0, .5);
+      gl.useProgram(room);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
+      gl.drawArrays(gl.TRIANGLES, inside, PANE);
+      gl.disable(gl.BLEND);
+    }
+    gl.depthRange(0, 1);
     gl.disable(gl.DEPTH_TEST);
     post.draw(w, h, still.matches);
     stats.end();

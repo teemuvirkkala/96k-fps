@@ -455,7 +455,7 @@ src/applications/game/lib.rs             Wasm exports, and the game's state arou
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module
 src/applications/minimal/           the minimal page: its scene, exports, script and shaders
 src/applications/walkable/          the walkable page: its room, exports, script and shaders
-src/applications/interior/          the interior page: its room, the light it traces, exports, scripts and shaders, with a README and a changelog
+src/applications/interior/          the interior page: its room, the light it traces, the view outside, exports, scripts and shaders, with a README and a changelog
 src/layout.rs          memory layout and constants shared by Rust, JS, GLSL and tests
 src/core/              what every page needs: names nothing outside it (ADR-0109)
 src/core/math.rs       maths without the standard library
