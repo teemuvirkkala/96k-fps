@@ -141,8 +141,24 @@ npm run serve          # then open http://localhost:8000/interior/
 - `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, lights it and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, turns around and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
+- `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place.
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
 - [Development](../../../docs/development.md) has the rest, which it shares with the game.
+
+### Where the time goes
+
+A slow frame is the graphics card's, and software rendering does not predict what is slow on a phone. To measure one, open the
+[test page](https://teemuvirkkala.github.io/96k-fps/interior/bench/) on it, tap **Start**, and copy the table. It runs the published page for
+some seconds with one thing switched off at a time, right behind the window and where the player starts, so a minus is what that thing costs.
+
+- **Rocks**, **Grass** and **All of the outside** are not drawn. What is behind them then shows and is shaded, so they cost a little more than the row says.
+- The rows on **shading** draw one flat colour in place of what the shader works out. What is left is the cost of the triangles.
+- **Leaving out what is not in view** and **Drawing the sea before the ground** undo what the page does to save time, so a plus is what they save.
+- **2 of the 4 samples** fails on a device that has no 2 samples.
+
+The light is found once, in the first run, and nothing works on it while frames are timed. So the test does not show what the first
+seconds of the page cost. `npm run build:interior` writes the page to `dist/interior/bench/`, and the interior itself holds no code for it. To add a run,
+extend `INTERIOR_RUNS` in `bench/frame/interior-runs.js`. The arithmetic is that of [the game's test](../../../docs/development.md#where-the-time-goes).
 
 ## Versions
 

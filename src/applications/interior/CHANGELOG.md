@@ -9,6 +9,7 @@ The game has [its own changelog](../../../CHANGELOG.md).
 - The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.
 - The sea is drawn before the ground, so that the sea floor below it is no longer shaded.
 - The pier casts its shadow on the sea, as it always should have. Until now its shadow map was drawn from the grass by mistake.
+- [A test page](README.md#where-the-time-goes) times the page on a phone with one thing switched off at a time.
 - No phone has measured any of this yet.
 - The page grows by 2,874 bytes to 67,498.
 

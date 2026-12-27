@@ -1,7 +1,8 @@
 // The phone test page, dist/bench/index.html (bench/frame/): the build writes it
 // next to the game. Run directly, this opens the built page in headless Chromium
 // as a phone and checks every run: node tools/frame-bench.mjs. --island, --crawler
-// and --door check the pages of those names. Needs Playwright.
+// and --door check the pages of those names, and --interior the interior's, dist/interior/bench/index.html
+// (tools/interior-bench.mjs). Needs Playwright.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {buildSync} from 'esbuild';
@@ -10,24 +11,26 @@ const at = (path) => new URL('../' + path, import.meta.url).pathname;
 
 // shaders holds the texts in the game ({small}) and the readable ones ({plain}),
 // exports the short name of each Wasm export, layout the values of src/layout.rs.
-export function writeFrameBench(shaders, exports, layout) {
+// The rest is what another page than the game has of its own: its script in bench/frame/ and what the test says.
+export function writeFrameBench(shaders, exports, layout, {script: entry = 'page.js', output = 'dist/bench', title = '96k-fps frame test', runs = 'the game', minutes = 'two'} = {}) {
   const {outputFiles: [script]} = buildSync({
-    entryPoints: [at('bench/frame/page.js')], bundle: true, write: false, minify: true, format: 'iife', target: 'es2022',
+    entryPoints: [at('bench/frame/' + entry)], bundle: true, write: false, minify: true, format: 'iife', target: 'es2022',
     define: {
       SHADERS: JSON.stringify(shaders), EXPORTS: JSON.stringify(exports),
       ...Object.fromEntries(Object.entries(layout).map(([name, value]) => [name, JSON.stringify(value)])),
     },
   });
-  mkdirSync(at('dist/bench'), {recursive: true});
-  writeFileSync(at('dist/bench/index.html'), readFileSync(at('bench/frame/page.html'), 'utf8')
+  mkdirSync(at(output), {recursive: true});
+  writeFileSync(at(output + '/index.html'), readFileSync(at('bench/frame/page.html'), 'utf8')
+      .replaceAll('TITLE', title).replace('PAGE', runs).replace('MINUTES', minutes)
       .replace('SCRIPT', () => script.text.trim().replaceAll('</script', '<\\/script')));
 }
 
 if (import.meta.url == `file://${process.argv[1]}`) {
   const combine = process.argv.includes('--combine');
   const place = process.argv.find(arg => arg.startsWith('--place='))?.slice(8);
-  if (place && !['Island', 'Mountain'].includes(place)) throw Error('Unknown island viewpoint');
-  if (place && !process.argv.includes('--island')) throw Error('--place requires --island');
+  const interior = process.argv.includes('--interior'), places = interior ? ['Window', 'Room'] : process.argv.includes('--island') ? ['Island', 'Mountain'] : [];
+  if (place && !places.includes(place)) throw Error('--place takes Island or Mountain with --island, and Window or Room with --interior');
   const {server} = await import('./serve.mjs');
   const {chromium} = createRequire(import.meta.url)('playwright');
   await new Promise((resolve) => server.listen(0, resolve));
@@ -44,7 +47,7 @@ if (import.meta.url == `file://${process.argv[1]}`) {
       page.on('pageerror', (e) => { failed = true; console.error('page error:', e.message); });
       page.on('console', (m) => m.type() == 'log' && console.log(m.text()));
       await page.addInitScript(() => localStorage.maps = 256);
-      await page.goto(`http://localhost:${server.address().port}/bench/index.html?quick${part ? '&' + part : ''}${place ? '&place=' + encodeURIComponent(place) : ''}`);
+      await page.goto(`http://localhost:${server.address().port}${interior ? '/interior' : ''}/bench/index.html?quick${part ? '&' + part : ''}${place ? '&place=' + encodeURIComponent(place) : ''}`);
       await page.locator('#start').tap();
       // The page gives up on a run that hangs, so this only has to outlast all of
       // them: the island's take over 5 minutes on GitHub's machines.
@@ -73,7 +76,7 @@ if (import.meta.url == `file://${process.argv[1]}`) {
           throw Error('Incomplete island results');
       }, {other: readFileSync(at('dist/shots/Mountain.html'), 'utf8'), places: ISLAND_RUNS.map(run => run.at.name)});
     }
-    await phone.screenshot({path: at('dist/shots/' + (place || 'frame-bench') + '.png')});
+    await phone.screenshot({path: at('dist/shots/' + (place || (interior ? 'interior-bench' : 'frame-bench')) + '.png')});
     const [width, height] = await phone.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.scrollHeight]);
     if (width > 766 || height > 360) { failed = true; console.error(`The results take ${width} x ${height} on a phone of 766 x 360`); }
     const covered = await phone.evaluate(() => {
