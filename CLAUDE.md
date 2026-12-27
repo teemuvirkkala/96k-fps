@@ -47,11 +47,12 @@ source file.
 | Weapon looks | `assets/weapons/`, `src/applications/game/shaders/gun.frag`, `src/applications/game/overlay.js` | `list_parts`, `preview_weapon`, then `compare_builds` and `view_level` with `weapon` and `pose` |
 | Walking and collision | `src/modules/movement/movement.rs`, `src/modules/collision/limits.rs` | `npm run test:rust -- movement` |
 | Doors, crates, lamps, pickups | `src/entity.rs`, `src/applications/game/world.rs`, `src/modules/animation/door.rs` | `walk_level`, `test/entities.test.mjs` |
-| Level and map content | `assets/maps/` and its README | `preview_map`, `check_maps` or `npm run maps`, then `compare_builds` and `view_level` |
+| Level and map content | `assets/maps/` and its README | `preview_map`, `check_recipes` or `npm run maps`, then `compare_builds` and `view_level` |
 | The island outside | `src/applications/game/island.rs`, `src/applications/game/island_view.rs` (what to draw and load), `src/applications/game/island.js`, `src/applications/game/shaders/island.*` | `npm run island -- 1 2 3`, `npm run test:rust -- island`, then `npm run shot -- --island` |
 | Plants of the island | `assets/plants/` and its README, `recipes/src/plants.rs` (checks), `src/applications/game/plant.rs` | `preview_plant`, `npm run test:rust -- plant`, `test/plants.test.mjs`, then `npm run shot -- --island` |
 | The airlock, its lock and loading a place | `src/applications/game/airlock.rs`, `src/applications/game/hack.rs`, `src/applications/game/hack.js`, `LOAD_*` in `src/applications/game/island_view.rs` and `src/applications/game/island.js` ([ADR-0102](docs/adr/0102-places-behind-airlocks.md)) | `npm run test:rust -- airlock hack`, `test/island.test.mjs`, then `npm run shot -- --island` |
 | The format of a recipe | `describe_recipe`, and [where each format is described](docs/wasm-preview.md#find-a-recipe-and-its-format) ([ADR-0113](docs/adr/0113-recipe-formats-as-data.md)) | `test/recipe-format.test.mjs`, `npm run schemas` and `npm run test:rust -- recipe` for a kind that Rust checks |
+| What `check_recipes` says and how changes are tried | `tools/check/`, `tools/recipe-tree.mjs`, `tools/changes.mjs`, `tools/mcp/checks.mjs` ([ADR-0115](docs/adr/0115-one-patch-for-checks-and-previews.md)) | `test/changes.test.mjs`, `test/mcp.test.mjs` |
 | Recipe checker (host) | `recipes/src/` ([ADR-0108](docs/adr/0108-one-recipe-checker.md)), `tools/recipes.mjs` | `npm run test:rust -- recipes`, `test/plants.test.mjs` |
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/environment/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/collision/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
@@ -74,6 +75,14 @@ The names with underscores are tools of the `recipes` MCP server. To find a reci
 use `list_recipes {kind}`, `get_recipe {path}` and `describe_recipe {kind, name}` before you read a
 compiler. A path is `<kind>/<id>` as in `assets/`, without `.json`, such as `maps/rooms/cell`. A
 change to what a compiler takes changes its description and example in the same commit.
+
+Before you edit a recipe, give the same `changes` to `check_recipes`, then to the preview of its kind
+([how](docs/wasm-preview.md#small-changes), [ADR-0115](docs/adr/0115-one-patch-for-checks-and-previews.md)):
+
+```json
+{"changes": [{"op": "replace", "path": "/meshes/crate/rows/3/by", "value": -20}], "baseHashes": {"meshes/crate": "<hash from get_recipe>"}}
+{"mesh": "crate", "changes": [{"op": "replace", "path": "/meshes/crate/rows/3/by", "value": -20}], "before": true}
+```
 
 `measure_cost` says what a change to any recipe costs in the page. Run one page test with
 `node --test --test-reporter=dot test/<name>.test.mjs`, after `npm run build`. Quick checks are

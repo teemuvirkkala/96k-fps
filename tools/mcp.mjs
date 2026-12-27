@@ -8,11 +8,14 @@ import {mapRecipes, maps} from './mcp/game/maps.mjs';
 import {plantRecipes, plants} from './mcp/game/plants.mjs';
 import {soundRecipes} from './mcp/game/sounds.mjs';
 import {weaponRecipes, weapons} from './mcp/game/weapons.mjs';
+import {checks} from './mcp/checks.mjs';
 import {materialRecipes, materials} from './mcp/materials.mjs';
 import {meshRecipes, meshes} from './mcp/meshes.mjs';
 import {discovery} from './mcp/recipes.mjs';
 import {serve} from './mcp/server.mjs';
 
+const kinds = [materialRecipes, weaponRecipes, enemyRecipes, meshRecipes, plantRecipes, mapRecipes, soundRecipes];
+// The compilers in the order in which one needs another.
+const check = checks([materialRecipes, soundRecipes, weaponRecipes, plantRecipes, meshRecipes, enemyRecipes, mapRecipes]);
 // The order of the tools in the list.
-const recipes = discovery([materialRecipes, weaponRecipes, enemyRecipes, meshRecipes, plantRecipes, mapRecipes, soundRecipes]);
-await serve(import.meta.url, [recipes, materials, weapons, enemies, meshes, plants, maps, builds]);
+await serve(import.meta.url, [discovery(kinds), check, materials, weapons, enemies, meshes, plants, maps, builds], kinds);

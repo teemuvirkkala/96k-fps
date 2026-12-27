@@ -94,11 +94,12 @@ export function compileRows(rows) {
   return Uint8Array.from([...program, 0]);
 }
 
+// base: the folder that has assets/, or a function that gives the text of a material's file by its id.
 function readDocument(base, id) {
   const file = `${FOLDER}/${id}.json`;
   let document;
   try {
-    document = JSON.parse(readFileSync(join(base, file), 'utf8'));
+    document = JSON.parse(typeof base === 'function' ? base(id) : readFileSync(join(base, file), 'utf8'));
   } catch (error) {
     throw new Error(`${file}: ${error.code === 'ENOENT' ? 'does not exist' : error.message}`);
   }
@@ -135,12 +136,14 @@ function compileFile({file, rows}) {
   }
 }
 
-// The rows and bytes of a layer's file.
-export function shippedMaterial(layer, base = root) {
-  const id = readCatalog(base)[layer];
+// The rows and bytes of a material's file.
+export function compileMaterial(id, base = root) {
   const material = readMaterial(base, id);
   return {id, rows: material.rows, bytes: compileFile(material)};
 }
+
+// Those of a layer's file.
+export const shippedMaterial = (layer, base = root) => compileMaterial(readCatalog(base)[layer], base);
 
 // Every program in layer order, which is how material_program() in src/applications/game/lib.rs finds them.
 export function compileMaterials(base = root) {

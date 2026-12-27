@@ -6,6 +6,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {BUDGET} from './budget.mjs';
 import {applyChanges} from './changes.mjs';
+import {recipeText} from './recipe-documents.mjs';
 import {keptBuilds} from './two-builds.mjs';
 
 const ASSETS = resolve(fileURLToPath(import.meta.url), '../../assets');
@@ -18,10 +19,11 @@ export async function measureCost({changes}) {
     // Those of the core page are not in the game's.
     .filter(id => !id.startsWith('core-page/')).sort();
   const folders = new Set(known.map(id => dirname(id))), read = id => JSON.parse(readFileSync(join(ASSETS, id + '.json'), 'utf8'));
-  const documents = applyChanges(changes, {known, read, isNew: id => folders.has(dirname(id)) && /\/[a-z][\w-]*$/.test(id)});
+  const documents = applyChanges(changes, {known, read, isNew: id => folders.has(dirname(id)) && /\/[a-z][\w-]*$/.test(id), removable: true, named: id => '/' + id});
   // One that ends up as it was would only be written in another way.
-  const files = Object.entries(documents).map(([id, document]) => [id, JSON.stringify(document)])
-    .filter(([id, text]) => !known.includes(id) || text !== JSON.stringify(read(id))).map(([id, text]) => [`assets/${id}.json`, text]);
+  const files = Object.entries(documents)
+    .filter(([id, document]) => document === null ? known.includes(id) : !known.includes(id) || JSON.stringify(document) !== JSON.stringify(read(id)))
+    .map(([id, document]) => [`assets/${id}.json`, document && recipeText(document)]);
   const [old, now] = await keptBuilds('page', [{}, files.length ? {files: Object.fromEntries(files)} : {}], 'measure_cost');
   return {before: old.html.length, after: now.html.length, same: old.html.equals(now.html), left: BUDGET - now.html.length};
 }

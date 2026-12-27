@@ -68,7 +68,7 @@ export const builds = {
     guide: {when: 'To see what a change to recipes costs in the page\'s bytes, before an edit', say: 'measure_cost'},
     properties: {
       changes: {type: 'array', description: 'Changes to measure together, in order, as in JSON Patch: [{"op":"replace","path":"/weapons/longrail/zoom","value":3},{"op":"remove","path":"/plants/plants/plants/3"}]. ' +
-        'A path starts with the document, by its path in assets/ without .json. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document',
+        'A path starts with the document, by its path in assets/ without .json. "add" puts a value before that place in a list, or at its end with "-". It also adds a whole document, and "remove" takes one away',
         items: CHANGE},
     },
     required: ['changes'],

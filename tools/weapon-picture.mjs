@@ -56,7 +56,7 @@ export function weaponPicture(weapon, view) {
 
 const SHEET = 1536, GAP = 4; // the longest side of a sheet and the line between cells
 
-// One picture of several: {weapon, view, name} each, as many in a row as gives the
+// One picture of several: {weapon, view, name} each, or no weapon to leave a cell empty, as many in a row as gives the
 // largest cells. group: how many belong together, and share the rows they need.
 // pair: how many next to each other have one scale and one place.
 export function weaponSheet(cells, group, pair = 1) {
@@ -68,15 +68,16 @@ export function weaponSheet(cells, group, pair = 1) {
   for (let i = 0; i < rgb.length; i++) rgb[i] = VOID[i % 3];
   for (let first = 0; first < cells.length; first += pair) {
     const drawn = cells.slice(first, first + pair).map(({weapon, view}) => {
+      if (!weapon) return;
       const {mesh, look} = weaponLooks(weapon);
       return {flat: flatten(mesh, view), look};
     });
-    const box = drawn.map(({flat}) => flat.box).reduce((a, b) => a.map((v, k) => k < 2 ? Math.min(v, b[k]) : Math.max(v, b[k])));
+    const box = drawn.filter(Boolean).map(({flat}) => flat.box).reduce((a, b) => a.map((v, k) => k < 2 ? Math.min(v, b[k]) : Math.max(v, b[k])));
     const inner = [width - GAP, height - GAP], room = [inner[0] - 2 * MARGIN, inner[1] - top - MARGIN];
     const scale = Math.min(room[0] / (box[2] - box[0]), room[1] / (box[3] - box[1]));
     const corner = [MARGIN + (room[0] - (box[2] - box[0]) * scale) / 2, top + (room[1] - (box[3] - box[1]) * scale) / 2];
-    drawn.forEach(({flat, look}, i) => {
-      const cell = draw(flat, look, {box, scale, corner, width: inner[0], height: inner[1]});
+    drawn.forEach((one, i) => {
+      const cell = one ? draw(one.flat, one.look, {box, scale, corner, width: inner[0], height: inner[1]}) : new Uint8Array(inner[0] * inner[1] * 3);
       write(cell, inner[0], 2 * ZOOM, 2 * ZOOM, cells[first + i].name, [255, 255, 255]);
       const x = (first + i) % columns * width, y = Math.floor((first + i) / columns) * height;
       for (let row = 0; row < inner[1]; row++) rgb.set(cell.subarray(row * inner[0] * 3, (row + 1) * inner[0] * 3), ((y + row) * W + x) * 3);

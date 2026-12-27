@@ -24,30 +24,61 @@ export function documentPaths(kind) {
   return folder ? filesIn(join(ASSETS, kind), kind).sort() : [];
 }
 
-// The document at a path of documentPaths(), with the file's text and the hash of its bytes.
-export function readRecipeAt(path) {
+// The text of the file at a path of documentPaths(), and the hash of its bytes.
+export function readRecipeFile(path) {
   const file = openSync(join(ASSETS, path + '.json'), constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
-    const bytes = readFileSync(file), text = bytes.toString('utf8');
-    return {text, hash: createHash('sha256').update(bytes).digest('hex'), document: JSON.parse(text)};
-  } catch (error) {
-    throw new Error(`assets/${path}.json: ${error.message}`, {cause: error});
+    const bytes = readFileSync(file);
+    return {text: bytes.toString('utf8'), hash: createHash('sha256').update(bytes).digest('hex')};
   } finally {
     closeSync(file);
   }
 }
 
+// The document in the text of a file at this path.
+export function parseRecipe(path, text) {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(`assets/${path}.json: ${error.message}`, {cause: error});
+  }
+}
+
+// Both together.
+export function readRecipeAt(path) {
+  const file = readRecipeFile(path);
+  return {...file, document: parseRecipe(path, file.text)};
+}
+
+// JSON text as the compilers in Rust read it. It takes no exponents, and whole numbers of up
+// to 64 bits: a larger one goes as a fraction, so that a mistake still has a field.
+export function recipeText(document) {
+  return JSON.stringify(document, (_, v) => typeof v === 'number' && Number.isFinite(v) ? JSON.rawJSON(plain(v)) : v);
+}
+
+function plain(n) {
+  if (Number.isInteger(n)) return Number.isSafeInteger(n) ? String(n) : BigInt(n) + '.0';
+  const [digits, exponent] = String(n).split('e-');
+  return exponent ? `${n < 0 ? '-' : ''}0.${'0'.repeat(exponent - 1)}${digits.replace(/[-.]/g, '')}` : digits;
+}
+
+// The kinds of recipe that have a folder.
+export const recipeFolders = () => readdirSync(ASSETS, {withFileTypes: true}).filter(entry => entry.isDirectory() && NAME.test(entry.name)).map(({name}) => name).sort();
+
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-// The name of the shape in a description that a document has: the first with its path.
-export function shapeOf({shapes}, path, document) {
-  const [, ...inside] = path.split('/');
-  const fits = pattern => {
-    const names = pattern.split('/');
-    return names.length === inside.length && names.every((name, i) => name === '*' || name === inside[i]);
-  };
-  return Object.keys(shapes).find(name => fits(shapes[name].path) && (!shapes[name].when || isObject(document) && Object.hasOwn(document, shapes[name].when)));
+// Whether a path is where files of a shape are.
+function fits({path: pattern}, path) {
+  const names = pattern.split('/'), [, ...inside] = path.split('/');
+  return names.length === inside.length && names.every((name, i) => name === '*' ? NAME.test(inside[i]) : name === inside[i]);
 }
+
+// The name of the shape in a description that a document has: the first with its path.
+export const shapeOf = ({shapes}, path, document) => Object.keys(shapes).find(name => fits(shapes[name], path) &&
+  (!shapes[name].when || isObject(document) && Object.hasOwn(document, shapes[name].when)));
+
+// Whether a kind has files at this path, so that a new one may go there.
+export const isPlace = ({shapes}, path) => Object.values(shapes).some(shape => fits(shape, path));
 
 // The names in a document that holds several things, such as all plants.
 export function entriesOf({holds} = {}, document) {

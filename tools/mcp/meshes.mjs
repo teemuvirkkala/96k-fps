@@ -1,9 +1,14 @@
 // The tool for sculpted meshes (assets/meshes).
 import {fromRust} from './recipes.mjs';
-import {VIEW} from './schemas.mjs';
-import {TRY, image, number, text} from './tool.mjs';
+import {tryRecipes} from '../recipe-tree.mjs';
+import {BASE_HASHES, BEFORE, VIEW, changes} from './schemas.mjs';
+import {TRY, compared, step, text} from './tool.mjs';
 
-export const meshRecipes = fromRust('meshes');
+// The map compiler checks the meshes, the enemies made of them and the maps that place
+// those. It reads the weapons too, and through them the sounds.
+export const MAP_COMPILER = {name: 'maps', reads: ['meshes', 'enemies', 'maps', 'weapons', 'sounds'], cargo: true, run: async args => (await import('../check/maps.mjs')).checkMaps(args)};
+
+export const meshRecipes = {...fromRust('meshes'), compiler: MAP_COMPILER};
 
 export const meshes = {
   preview_mesh: {
@@ -14,13 +19,16 @@ export const meshes = {
     properties: {
       mesh: {type: 'string', description: 'The mesh\'s id, such as "crate"'},
       view: VIEW,
-      source: {type: 'object', description: 'A changed recipe to try, whole, as get_recipe gives it. A new one needs an "id" like mesh'},
+      changes: changes('meshes', [{op: 'replace', path: '/meshes/crate/rows/3/by', value: -10}]),
+      baseHashes: BASE_HASHES,
+      before: BEFORE,
+      source: {type: 'object', description: 'In place of changes: a changed recipe to try, whole, as get_recipe gives it. A new one needs an "id" like mesh'},
     },
     required: ['mesh'],
-    async run(args) {
+    async run({source, ...args}, kinds = [meshRecipes]) {
       const {previewMesh} = await import('../preview/meshes.mjs');
-      const {mesh, bytes, picture} = previewMesh(args);
-      return [text(`${number(mesh.count)} vertices, ${number(bytes)} bytes`), image(picture)];
+      const {mesh, bytes, before, ...shown} = previewMesh({source, ...args}, await tryRecipes(args, {home: 'meshes', kinds}));
+      return [text(`${step(before?.mesh.count, mesh.count)} vertices, ${step(before?.bytes, bytes)} bytes`), ...compared(args.mesh, {...shown, before})];
     },
   },
 };
