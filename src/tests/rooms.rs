@@ -161,7 +161,8 @@ fn walkers_come_last_and_share_their_kind() {
 #[test]
 fn the_page_holds_each_mesh_in_use_once_and_its_operators() {
     let mut map = map("level");
-    assert!(generate(&map).source.contains("MESHES: [&[i8]; 0] = [];") && generate(&map).source.contains("MESH_OPS: u8 = 0;"), "no level uses one yet");
+    let empty = generate(&map).level;
+    assert!(empty.contains("LEVEL_MESHES: usize = 0;") && empty.contains("MESHES: [&[i8]; LEVEL_MESHES] = [];") && empty.contains("MESH_OPS: u8 = 0;"), "the level uses none yet");
     let first = map.objects.iter().position(|o| o.look.is_some()).unwrap();
     let block = |layer: i8, more: &[i8]| [&[mesh::HULL, layer, 0, 1, 0, 1, 0, 0, 1, 0, 1, 1], more].concat();
     let (plain, edited) = (block(2, &[]), block(3, &[mesh::SELECT, 1, mesh::EXTRUDE, 5]));
@@ -176,9 +177,38 @@ fn the_page_holds_each_mesh_in_use_once_and_its_operators() {
         map.objects.push(object);
     }
     let g = generate(&map);
-    assert!(g.source.contains(&format!("MESHES: [&[i8]; 2] = [&{plain:?}, &{edited:?}];")), "{}", g.source);
-    assert!(g.source.contains("MESH_OPS: u8 = 11;"), "HULL, SELECT and EXTRUDE");
+    let own = |meshes: &[&[i8]]| {
+        let streams: Vec<_> = meshes.iter().map(|m| format!("&{m:?}")).collect();
+        format!("LEVEL_MESHES: usize = {};\n#[cfg(not(any(test, feature = \"map-walk\")))]\npub(super) const MESHES: [&[i8]; LEVEL_MESHES] = [{}];", meshes.len(), streams.join(", "))
+    };
+    let lines = |source: &str| source.lines().map(str::trim).collect::<Vec<_>>().join("\n");
+    assert!(lines(&g.level).contains(&own(&[&plain, &edited])), "{}", g.level);
+    assert!(g.level.contains("MESH_OPS: u8 = 11;"), "HULL, SELECT and EXTRUDE");
     assert!(g.source.contains("shapes: &[[11, 0, 0, 0, 0, 6, ") && g.source.contains("shapes: &[[11, 1, 0, 0, 0, 10, "));
+}
+
+#[test]
+fn a_crate_with_a_mesh_is_the_same_target_with_another_record() {
+    let mut map = map("level");
+    let shipped = level(&map);
+    let which = map.meshes.iter().position(|m| m.id == "crate").unwrap();
+    let ids = ["start-hall-crate", "start-service-crate"];
+    for id in ids {
+        let o = find(&map, id);
+        map.objects[o].mesh = Some(which);
+        map.objects[o].size = map.meshes[which].solid().1;
+    }
+    let t = level(&map);
+    assert_eq!(t.entities, shipped.entities);
+    let changed: Vec<_> = t.parts.iter().zip(&shipped.parts).filter(|(a, b)| a != b).map(|(a, b)| (a.kind, a.target == b.target, a.at, a.flags)).collect();
+    // One in the baked room, whose footprint darkens its floor, and one elsewhere.
+    assert_eq!(changed, [(structure::MESH, true, [-325, 1875, 0], SOLID), (structure::MESH, true, [200, 580, 0], SOLID | structure::REST)]);
+    assert_eq!(t.parts.len(), shipped.parts.len());
+    let vertices = |parts: &[Part]| structure::Count::of(parts).vertices;
+    assert_eq!(vertices(&t.parts), vertices(&shipped.parts) + 2 * (228 - 66));
+    // The page stores the mesh once, as its number 0, with all its operators.
+    let g = generate(&map);
+    assert!(g.level.contains("LEVEL_MESHES: usize = 1;") && g.level.contains("MESH_OPS: u8 = 15;"));
 }
 
 #[test]

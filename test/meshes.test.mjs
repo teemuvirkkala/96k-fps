@@ -1,4 +1,4 @@
-// Issue #271: meshes from select, inset and extrude, built by src/mesh.rs.
+// Issue #271: meshes from select, inset and extrude, built by src/modules/level/mesh.rs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';

@@ -311,10 +311,10 @@ returns.
 | `preview_enemy_output() -> *const f32` | The vertices, as `PTR_PART_MESH` has them |
 | `preview_enemy_stride() -> usize` | Their stride in floats |
 | `preview_plant(length, seed) -> i32` | Grow the plant of 21 staged floats (`words` of `readPlants` in `tools/recipes.mjs`) as the one in place `seed` of the recipes, and return 0 or a negative status. The model is where `ptr(PTR_MODELS)` and the two after it say |
-| `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/mesh.rs`) and return its vertex count, or a negative status |
+| `preview_mesh(length) -> i32` | Build the staged stream of a mesh (`src/modules/level/mesh.rs`) and return its vertex count, or a negative status |
 | `preview_mesh_output() -> *const f32` | The page's vertex buffer |
 | `preview_mesh_stride() -> usize` | Vertex stride, as for a map |
-| `preview_map(length) -> i32` | Expand the staged structural records, 17 little-endian `i16` each as in `<id>.parts`, and return the vertex count, or a negative status |
+| `preview_map(length) -> i32` | Expand the staged structural records, 17 little-endian `i16` each as in `<id>.parts`, and return the vertex count, or a negative status. After the record of a mesh (kind 7) come the length of its stream, a `u16`, and the stream |
 | `preview_map_output() -> *const f32` | The page's vertex buffer |
 | `preview_map_stride() -> usize` | Vertex stride, 9 floats: position, normal, UV and material layer |
 
@@ -335,15 +335,15 @@ malformed stream or slot, and `-6` too many omitted ranges. Enemy calls return a
 positive number of parts or `-1` for a record of the wrong length, `-4` unknown state,
 `-5` malformed record, and `-6` too many shapes. Mesh calls, and enemies with a mesh, return `-5` for a
 malformed stream and `-8` for too many faces. Map calls return a
-positive vertex count or `-1` invalid length, `-3` unknown kind of record, and
-`-8` more vertices than the page has room for. Rust checks
+positive vertex count or `-1` invalid length, `-3` unknown kind of record, `-5` a malformed mesh or one whose faces
+the record does not count, and `-8` more vertices than the page has room for. Rust checks
 lengths, opcodes, operand bounds, stream structure, generator capacity, and
 omitted range bounds. A rejected request does not poison later calls; the
 staging and output scratch can be reused.
 
 The JS module `tools/preview-wasm.mjs` exposes `createPreviewWasm(instance)` with
 `previewMaterial(bytes, slot)`, `previewWeapon(bytes, slot, omitted)`, `previewEnemy(bytes, state)`, `previewMesh(stream)`,
-`previewPlant(words, place, layout)` and `previewMap(records)`.
+`previewPlant(words, place, layout)` and `previewMap(records, meshes)`, where `meshes` maps the numbers in records of meshes to their streams.
 Its errors carry the `status`, and for materials the `instruction` and `operand`.
 `createPreviewApi(instance)` in `tools/preview-api.mjs` adds `previewCompiledWeapon(source, slot)`. The compiled helper resolves references,
 quantizes, validates graph/vertex limits and compiles WRC1 through the

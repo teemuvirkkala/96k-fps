@@ -41,6 +41,8 @@ mod materials;
 mod map;
 #[path = "../../core/math.rs"]
 mod math;
+#[path = "../../modules/level/mesh.rs"]
+mod mesh;
 #[path = "../../modules/movement/movement.rs"]
 mod movement;
 #[path = "../../modules/environment/part_pack.rs"]

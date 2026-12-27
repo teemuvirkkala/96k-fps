@@ -40,7 +40,7 @@ export const fixtures = {
     repeat: [['assets/maps/fixtures/pipe-bracket.json', '"material":"trim"', '"material":"pipe"']],
   },
   'sculpted-cover': {
-    generator: 'The face operators of src/mesh.rs. The first mesh to use them brings them into the page.',
+    generator: 'The face operators of src/modules/level/mesh.rs. The first mesh to use them brings them into the page.',
     baseline: [],
     reachable: [[crawler, shell, placed], [cover, hatch, `{"op":"material","material":"dark-metal"}]}`]],
     first: [[cover, '{"op":"material","material":"dark-metal"}]}', hatch]],

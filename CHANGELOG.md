@@ -2,12 +2,18 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.68.3-alpha
+## 0.69.1-alpha
 
 - No strip of ground hangs in the open door to the island any more. It was the skirt that hides gaps between two patches of the hill, which reached down into the airlock.
 - The frame rate should no longer drop as the airlock shuts behind the player. The island grew by five rows per tick, and on a slow phone a tick of the heaviest rows could take longer than it lasts, so each frame had more to catch up on than the last. Now every tick takes an even share, and the needless part of the work is gone. It takes as long as before. No phone has measured it.
 - Points of the island move by less than 0.1 mm.
-- The game grows by 91 bytes to 97,414. The other pages do not change.
+- The game grows by 91 bytes to 97,411. The other pages do not change.
+
+## 0.69.0-alpha
+
+- Maps can place the meshes of `assets/meshes`, as a fixture or as a crate (#272). The mesh is drawn and shots meet its triangles, while the box around it blocks the body and leaves the contact shadow ([ADR-0116](docs/adr/0116-meshes-in-maps.md)). A crate with a mesh breaks as a box of its size does. A room or connection takes at most 2,400 vertices of meshes.
+- `preview_map` shows them, and the listing of a map names the meshes in use.
+- No level uses one yet, so the page does not change. The first would cost about 890 bytes and the next ones about 30 each.
 
 ## 0.68.2-alpha
 

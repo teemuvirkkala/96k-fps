@@ -55,18 +55,22 @@ const triple = text => text.split(',').map(Number);
 const places = (listing, kind) => [...listing.matchAll(new RegExp(`^${kind} .*`, 'gm'))].map(([line]) => {
   const field = name => new RegExp(` ${name}=\\(?([^\\s)]+)`).exec(line)?.[1];
   return {id: field('id'), at: triple(field('at')), size: triple(field('size') ?? ''), turn: +(field('turn') ?? 0),
-    flare: +(field('flare') ?? 0), bevel: +(field('bevel') ?? 0)};
+    flare: +(field('flare') ?? 0), bevel: +(field('bevel') ?? 0), record: field('record')};
 });
 
 // The structural records of a listing, 17 numbers each as in <id>.parts, and the
-// cargo, which rooms.rs makes into boxes only for the level in the page.
+// cargo, which rooms.rs makes into boxes only for the level in the page. Cargo with a mesh
+// states its record.
 // Exported for the test that compares them with the page's mesh.
 export function mapRecords(listing) {
   const parts = [...listing.matchAll(/^Part \{.*/gm)].map(([line]) => line.match(/-?\d+/g).map(Number));
-  const cargo = places(listing, 'CARGO').map(({at: [x, y, z], size: [w, l, h], bevel}) =>
+  const cargo = places(listing, 'CARGO').map(({at: [x, y, z], size: [w, l, h], bevel, record}) => record ? triple(record) :
     [0, 0, x - Math.trunc(w / 2), y - Math.trunc(l / 2), z, w, l, h, 0, 0, 0, 0, 5, -1, 5, 6 | (bevel && 16), -1]);
   return [...parts, ...cargo];
 }
+
+// The streams of the meshes in a listing, by the numbers that its records give them.
+export const meshStreams = listing => new Map([...listing.matchAll(/^MESH .* number=(\d+) .* stream=(\S+)/gm)].map(([, number, stream]) => [+number, triple(stream)]));
 
 // Where the player starts in the spawn room's frame: src/maps.rs has the rules.
 function spawnAt(map, read) {
@@ -120,7 +124,7 @@ export function previewMap({map, room, view = 'above', turn, source, changes}) {
   const documents = mapDocuments({source, changes}), listing = compileListings(map, documents).get(map), rooms = roomsOf(listing);
   const shown = rooms.find(({id}) => id === room);
   if (room !== undefined && !shown) throw new Error(`room: unknown ${JSON.stringify(room)}, must be one of ${rooms.map(({id}) => id).join(', ')}`);
-  const records = mapRecords(listing), mesh = load().previewMap(records.flat());
+  const records = mapRecords(listing), mesh = load().previewMap(records.flat(), meshStreams(listing));
   let box, eye;
   if (shown) {
     // The room with its walls, and a vault's sides where they lean out.

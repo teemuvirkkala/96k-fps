@@ -166,7 +166,7 @@ fn a_blocked_tunnel_fails_its_route_although_the_graph_connects() {
 fn a_low_beam_reports_the_obstructed_interval_and_clearance() {
     let mut src = source("freight");
     // A beam 150 cm over bend A's floor, across the head of the stairs.
-    src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100], breakable: None, bevel: false });
+    src.add_object("beam", ObjectDef::Cargo { room: "a".into(), at: [0, 0, 150], size: [600, 300, 100], breakable: None, bevel: false, mesh: None });
     let found = rejects(&src, &[], &["`fork` → `a` (fork.w → a.e) is blocked: clearance 150 cm, needs 180 cm, from (-1470,0,390) to (-1800,0,400)"]);
     assert!(found.iter().any(|f| f.starts_with("assets/maps/freight.json: routes[0].branches[1]")), "{found:#?}");
 }
@@ -267,6 +267,7 @@ fn breakable_cargo_needs_a_weapon_that_pierces_it() {
         size: [120; 3],
         breakable: Some(Durability { hp: 60, armor }),
         bevel: false,
+        mesh: None,
     };
     // The launcher pierces 3, High Power 2.
     for (armor, launcher, best) in [(2, false, None), (3, true, None), (3, false, Some(2)), (4, true, Some(3))] {
@@ -315,7 +316,7 @@ fn secrets_are_optional_and_required_rooms_are_not_behind_them() {
 fn spawns_landings_and_routes_are_checked() {
     // A crate on the spawn.
     let mut src = source("freight");
-    src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None, bevel: false });
+    src.add_object("crate", ObjectDef::Cargo { room: "fork".into(), at: [0, 0, 0], size: [140, 140, 140], breakable: None, bevel: false, mesh: None });
     rejects(&src, &[], &["assets/maps/freight.json: spawn: the spawn in `fork` at (0,0,0) is obstructed: clearance 0 cm, needs 180 cm"]);
     // Branches must be independent and connected.
     let mut src = source("freight");
