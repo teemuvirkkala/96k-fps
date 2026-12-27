@@ -213,7 +213,8 @@ export function install({mode, side, scale, exportMaps, sampling, layout, overhe
         gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, shown);
         const scene = readScene();
         let pixels = 0, sum = 0, n = 0, spill = 0;
-        const tone = [[], []], curve = (c) => 255 * Math.min(1, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14)) ** (1 / 2.2);
+        // Clamped as in tone.glsl: an edge can be a little below 0, whose root is NaN and spoils the sort.
+        const tone = [[], []], curve = (c) => 255 * Math.min(1, Math.max(0, c * (2.51 * c + .03) / (c * (2.43 * c + .59) + .14))) ** (1 / 2.2);
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
           const i = (y * w + x) * 4, weapon = scene[i + 3] > .036, top = h - 1 - y;
           // The lens darkens the corners before the tone curve (post.frag).
