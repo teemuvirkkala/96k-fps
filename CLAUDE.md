@@ -19,6 +19,11 @@ the content; `src/applications/game/game.js` draws it with WebGL2. Read [README.
   in `test/build.test.mjs` in the same commit.
 - Versions follow semver (`MAJOR.MINOR.PATCH`, pre-releases like `0.1.0-alpha`). Bump
   `package.json` and add a `CHANGELOG.md` entry in the PR that changes behaviour or content.
+- The interior page is a demo of its own: its documentation, version and changelog are
+  [README.md](src/applications/interior/README.md) and
+  [CHANGELOG.md](src/applications/interior/CHANGELOG.md) in `src/applications/interior/`. The newest
+  heading of that changelog is its version. A PR that changes only this page adds an entry there and
+  leaves `package.json` and the game's `CHANGELOG.md` alone.
 - Branches: `type/short-description`, lowercase with hyphens. Types: `feature`, `bugfix`,
   `hotfix`, `release`, `docs`, `refactor`, `test`, `chore` (for example `feature/touch-controls`,
   `release/v0.2.0`).
@@ -71,7 +76,7 @@ source file.
 | Drawing | `src/modules/level/renderer.js` (the level), `src/applications/game/passes.js` (what the game adds), `src/modules/shadows/`, `src/modules/post/`, `src/modules/level/room.*`, `src/applications/game/shaders/` (`slots/` is what the game adds to the level's) | `view_level` with `revision`, `npm run shot`, and `npm run test:precision` after a change to `mediump` |
 | The core page (`CORE=1`) | [The concept](docs/spec/concept.md#the-core-page), [what each page needs](docs/development.md#what-each-page-needs), `assets/core-page/`, `src/applications/core/page.rs` (its crate root), `src/applications/core/page.js`, `src/modules/input/walk.js`, `src/modules/level/state.rs`, `src/modules/level/renderer.js` | `npm run build:core`, `test/core.test.mjs`, `npm run shot:core` |
 | The walkable page (`WALKABLE=1`) | [The concept](docs/spec/concept.md#the-walkable-page), `src/applications/walkable/`, `src/modules/lighting/basic.glsl` | `npm run build:walkable`, `test/walkable.test.mjs`, `npm run shot:walkable` |
-| The interior page (`INTERIOR=1`), its traced light and its look | [The concept](docs/spec/concept.md#the-interior-page), `src/applications/interior/` | `npm run build:interior`, `test/interior.test.mjs`, `npm run shot:interior` |
+| The interior page (`INTERIOR=1`), its traced light and its look | [Its README](src/applications/interior/README.md), `src/applications/interior/` | `npm run build:interior`, `test/interior.test.mjs`, `npm run shot:interior` |
 | The modules and what each needs | [The boundary](docs/spec/concept.md#the-boundary), `tools/modules.mjs` | `test/boundary.test.mjs`, `npm run module-size` |
 | The minimal page (`MINIMAL=1`) and what the core holds | [The concept](docs/spec/concept.md#the-minimal-page), `src/applications/minimal/`, `src/core/` | `npm run build:minimal`, `test/minimal.test.mjs`, `npm run shot:minimal` |
 | The loading screen and the start | [The concept](docs/spec/concept.md#loading-screen), `src/applications/game/load.js`, `src/applications/game/shaders/load.*`, `tools/cm/boot.js`, `loading` in `tools/build.mjs`, `raise` and `build` in `src/applications/game/lib.rs` | `test/cm-pack.test.mjs`, `test/input.test.mjs`, `test/refine.test.mjs`, then `npm run shot` |

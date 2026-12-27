@@ -301,6 +301,12 @@ test('the module has no imports, and nothing of the game or a level is in the pa
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);
 });
 
+test('the page has a version of its own, the newest in its changelog', () => {
+  const newest = /^## (.+)$/m.exec(read('src/applications/interior/CHANGELOG.md'))[1];
+  assert.match(newest, /^\d+\.\d+\.\d+(-[a-z]+)?$/);
+  assert.equal(/<title>(.*?)<\/title>/.exec(html.toString('latin1'))[1], `96k-fps interior ${newest}`);
+});
+
 test('the interior page has no size limit of its own, and is built apart from the others', () => {
   const build = (env) => spawnSync(process.execPath, ['tools/build.mjs'], {cwd: new URL('..', import.meta.url), env: {...process.env, INTERIOR: '1', ...env}, encoding: 'utf8'});
   const again = build({});
