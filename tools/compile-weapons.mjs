@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {warp} from '../src/applications/game/weapons.js';
 import {catalog, resolveModes} from '../src/applications/game/weapon-catalog.js';
 import {tracks} from '../src/applications/game/weapon-data.js';
-import {compile, MAX_VERTICES} from './wrc1.mjs';
+import {compile, MAX_VERTICES} from './pack-weapons.mjs';
 
 // Display samples use base space. A mounted muzzle already uses warped space.
 export function anchors(weapons) {

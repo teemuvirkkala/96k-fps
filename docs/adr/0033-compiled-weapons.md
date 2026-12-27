@@ -54,7 +54,7 @@ charge time and cost. High Power requires a positive charge time and energy cost
    all seven outputs before embedding only the selected presentation rows,
    recoil samples and precomputed anchors in JS. Rust includes the stream once,
    along with rules, cue data, omitted ranges and the scratch size.
-3. [WRC1](../../src/applications/game/wrc1.rs) uses signed fixed-point coordinates at 0.00001
+3. [WRC1](../../src/applications/game/weapon_rows.rs) uses signed fixed-point coordinates at 0.00001
    model units, bounded child blocks, up to 32 transforms, repeat counts up to
    32, depth up to eight and at most 100,000 expanded vertices. A low flag bit
    stores multiples of 0.001 divided by 100. Opcodes 16 to 51 set the material

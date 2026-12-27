@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.71.1-alpha
+
+- The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.
+- The game shrinks by 129 bytes to 81,135. The other pages do not change.
+
 ## 0.71.0-alpha
 
 - Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. Parameters are written as in the fragments of materials. A mistake names the argument, or the variant and the template's field.

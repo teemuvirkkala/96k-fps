@@ -75,7 +75,7 @@ reuses Longrail's mounts, warps and scope. Empty `additions` clears the mounts.
   See [the field notes](../../src/applications/game/weapons.js), the
   [named recoil tracks](../../src/applications/game/weapon-data.js) and the [cues](../sounds/README.md).
 - The host resolves references and validates the selected geometry before
-  compiling WRC1, Rust rules and presentation tables. Save the original JSON
+  compiling the packed rows, Rust rules and presentation tables. Save the original JSON
   to retain editable operations. The production page excludes source files,
   the filesystem reader and assembly builders.
 

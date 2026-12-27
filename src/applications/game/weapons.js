@@ -9,7 +9,7 @@
 //   `axis`; with axis == along it stretches the span and shifts what lies past
 //   it. Kind 1 scales `axis` about zero by mix(1, amount, ramp).
 // parts: [helper, material, ...arguments] for plate, block, tube or bevel in
-//   src/applications/game/wrc1.rs, in the weapon's own (warped) coordinates. A model unit is
+//   src/applications/game/weapon_rows.rs, in the weapon's own (warped) coordinates. A model unit is
 //   about 10 cm: the overlay draws the gun 4.7 units from the eye with the
 //   world camera's focal length, and a rifle sits about 47 cm from the eye.
 // secondary: what the secondary trigger does, 'High Power' (charge, with a
