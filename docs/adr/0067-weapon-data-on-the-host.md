@@ -23,7 +23,7 @@ the host compiler had just validated the same bytes.
 2. **Print choices, not tables.** The generated code is the same chain of tests the
    shader had. A constant array indexed per pixel can be slow on phone GPUs.
 3. **Take the screens from the mesh.** The two material 9 blocks give both centres.
-4. **Trust the embedded recipe.** `CHECK` in [wrc1.rs](../../src/applications/game/wrc1.rs) is off in
+4. **Trust the embedded recipe.** `CHECK` in [wrc1.rs](../../src/applications/game/weapon_rows.rs) is off in
    the page, which draws only the bytes its own build validated. Tests, the
    `preview-api` feature and the generator benchmark take other bytes and keep it on.
 

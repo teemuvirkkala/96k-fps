@@ -1,9 +1,9 @@
 // What it would save if weapons and enemies shared the code for their shapes (#394): builds the
-// game with flat weapon rows and with shared geometry, in copies, and compares pages, meshes
+// game with shared geometry, in copies, and compares pages, meshes
 // and times with the game as it is. The changes are in tools/geometry-fixtures.mjs and the
 // results in bench/geometry/README.md.
 //   node tools/geometry-size.mjs [<build> ...]
-// Without names it makes every build, in about a minute and a half, and writes target/geometry-size.json.
+// Without names it makes every build, in about a minute, and writes target/geometry-size.json.
 // `main` always comes along.
 import {execFile} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';

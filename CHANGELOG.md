@@ -2,10 +2,15 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.71.2-alpha
+## 0.71.3-alpha
 
 - The glow around bright light is weaker. A lamp's highlight on the gun no longer glows more than the lamp itself, which covered the muzzle in a square haze. The glow of lamps fades sooner with distance.
-- The game grows by 6 bytes to 81,270, and the core page by 6 to 32,575.
+- The game grows by 6 bytes to 81,141, and the core page by 6 to 32,575.
+
+## 0.71.2-alpha
+
+- The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.
+- The game shrinks by 129 bytes to 81,135. The other pages do not change.
 
 ## 0.71.1-alpha
 

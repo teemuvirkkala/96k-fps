@@ -17,7 +17,7 @@ const CHECK: bool = true;
 fn root(x: f32) -> f32 {
     sqrtf(x)
 }
-include!("../../../../src/applications/game/wrc1.rs");
+include!("../../../../src/applications/game/weapon_rows.rs");
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn weapon_validate(ptr: *const u8, len: usize) -> i32 {
@@ -25,7 +25,7 @@ pub unsafe extern "C" fn weapon_validate(ptr: *const u8, len: usize) -> i32 {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn weapon_generate(ptr: *const u8, len: usize, config: u32) -> i32 {
-    match generate(slice::from_raw_parts(ptr, len), config as usize) {
+    match generate(slice::from_raw_parts(ptr, len), config as usize, OMIT) {
         0 => -1,
         n => n as i32,
     }

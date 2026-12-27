@@ -4,13 +4,12 @@ What the page would save if weapons and enemies shared the code for their shapes
 little. [ADR-0119](../../docs/adr/0119-two-mesh-builders.md) has the decision.
 
 ```sh
-npm run bench:geometry                                 # every build, in about a minute and a half
-npm run bench:geometry -- 'flat rows' 'shared walls'   # some of them, and the game as it is
+npm run bench:geometry                                 # every build, in about a minute
+npm run bench:geometry -- 'shared walls'               # some of them, and the game as it is
 ```
 
 It builds the game in temporary copies with the changes in
 [tools/geometry-fixtures.mjs](../../tools/geometry-fixtures.mjs), so nothing in the checkout changes.
-`rows.mjs` and `rows.rs` are the flat rows: the packer and its reader.
 `test/geometry-size.test.mjs` checks that the changes still fit the sources.
 
 ## Common shapes
@@ -72,8 +71,8 @@ weapon and of all enemies. The times are the median of 3 in Node.
 - **Previews:** a build that shares code also builds the previews' generator, which must draw what its game
   draws.
 
-## Before flat rows could ship
+## What came of it
 
-They are a prototype. The packer lacks the checks of `tools/wrc1.mjs`, the reader those that refuse broken bytes
-in a preview, and `list_parts` needs the vertices of each row in the new order. Flat rows for the enemies
-have no code left for a sculpted mesh.
+`flat rows` shipped with [ADR-0120](../../docs/adr/0120-flat-weapon-rows.md), so the game now starts from them,
+and the benchmark no longer has the first three builds. The table is as it was measured: check out `5dd1c00` to
+run them again. On the flat rows, sharing the box still costs 149 to 485 bytes.

@@ -475,7 +475,7 @@ three carried attachments. The [build compiler](../adr/0033-compiled-weapons.md)
 resolves assemblies, repeated parts, trigger rules, recoil, cues and anchors.
 Muzzles on mounted parts use warped coordinates. Every mode retains the receiver.
 
-At load time [Rust](../../src/applications/game/wrc1.rs) expands WRC1 into one reusable vertex
+At load time [Rust](../../src/applications/game/weapon_rows.rs) expands the packed rows into one reusable vertex
 buffer. The [overlay](../../src/applications/game/overlay.js) uploads each mode before scratch
 reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust
@@ -605,7 +605,7 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
    direct highlight of each panel has its rectangular shape ([ADR-0005](../adr/0005-metallic-roughness-shading.md)).
    Since 0.60.0-alpha the glow spreads through mips
-   ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.71.2-alpha wider mips add less, and a highlight
+   ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.71.3-alpha wider mips add less, and a highlight
    glows no more than a lamp. Since 0.61.0-alpha very bright light spills into the
    other colours, as on film, and the lens darkens the corners and adds grain (`tone.glsl`, `post.frag`).
    Since 0.62.0-alpha FXAA in `post.frag` smooths what 4x multisampling cannot: the steps between a

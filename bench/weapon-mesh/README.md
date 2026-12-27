@@ -1,6 +1,6 @@
 # Variant C: compact numeric Rust weapon recipes
 
-The isolated harness for #134 now shares the production WRC1 encoder and Rust
+The isolated harness for #134 now shares the production packer of the weapons' rows and Rust
 decoder. Its external stream ABI below is specific to the harness. See
 [ADR-0033](../../docs/adr/0033-compiled-weapons.md) for the playable page.
 
@@ -85,23 +85,14 @@ saves:
 
 ## Stream format
 
-The `WRC1` header contains a version, recursion limit and payload length. The
-payload is a bounded instruction stream. Numeric values are signed zig-zag
-varints at 1/100,000-unit precision. The instruction set includes:
+The first lines of [weapon_rows.rs](../../src/applications/game/weapon_rows.rs) describe the rows of the
+stream. Numeric values are signed zig-zag varints at 1/100,000-unit precision. The recorded files
+here are older: they hold WRC1, the nested format of
+[ADR-0033](../../docs/adr/0033-compiled-weapons.md) that
+[ADR-0120](../../docs/adr/0120-flat-weapon-rows.md) replaced.
 
-| Opcode | Operation |
-| --- | --- |
-| `MATERIAL` | material and motion-group state |
-| `PLATE`, `BLOCK`, `TUBE`, `CABLE` | mesh primitives |
-| `TRANSFORM` | ordered per-weapon base warp |
-| `MIRROR` | bounded reflected child stream |
-| `REPEAT` | bounded translated child stream |
-| `PART` | owned mounted-part child stream |
-
-The host compiler validates opcode references, dimensions, materials, motion
-groups, transforms, recursion/repeat bounds and the expanded 7-float vertex
-count before the stream is written. The Rust decoder repeats the structural
-validation before it emits anything. A failed generation leaves the previous
+The host checks materials, dimensions, warps and the expanded vertex count before it writes the
+stream. The Rust decoder checks every row again before it emits anything. A failed generation leaves the previous
 scratch buffer intact.
 
 The exported ABI is deliberately small:

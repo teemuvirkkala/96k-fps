@@ -84,7 +84,7 @@ export function launcher({length, radius, breech, bands, spacing}) {
   };
 }
 
-// Resolve local mounts on the host. WRC1 packs runs of translated rows.
+// Resolve local mounts on the host. tools/pack-weapons.mjs folds translated rows.
 // Round arithmetic noise at the model boundary to retain the authored decimals.
 export function mounted(additions) {
   const parts = [];
