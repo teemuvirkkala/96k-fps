@@ -153,12 +153,11 @@ async function play(page, run) {
     await wait(run.mirror ? 4 * WARM : WARM);
     log.frames.length = 0;
     const start = performance.now();
-    // On a slow device the crawler's charge comes later than the time to measure.
-    const charged = () => log.events & CRAWLER_CHARGES;
-    await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES && (!run.at?.enter || charged()), 30000, 'Frames');
+    // On a slow device the crawler's charge comes later than the time to measure, and so may the door's third height.
+    const charged = () => log.events & CRAWLER_CHARGES, moved = () => log.heights.size > 2;
+    await until(() => performance.now() - start > MEASURE && log.frames.length > FRAMES && (!run.at?.enter || charged()) && (!run.door || moved()), 30000, 'Frames');
     if (!run.at?.enter && log.events) throw Error('The crawler noticed the player');
     if (run.walk && Math.hypot(...log.eye().map((v, i) => v - from[i])) < .5) throw Error('Not a step was taken');
-    if (run.door && log.heights.size < 3) throw Error('The door stayed as it was');
     if (run.light && !log.lit) throw Error('The flashlight stayed off');
     if (run.skip && !log.skipped) throw Error('Nothing was left out');
     // WebGL takes the next larger number where the device lacks one.
