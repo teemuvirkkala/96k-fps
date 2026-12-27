@@ -8,7 +8,19 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The game starts straight in the level. The menu no longer opens at the first visit on a phone.
 - The page unpacks its script and its Wasm side by side in two workers, and stays free meanwhile. In Chromium on a cloud machine this took 0.38 s in place of 0.51 s. The last steps of the loading screen add about 1.1 s before the player can move. No phone has timed either.
 - The pause menu's start-up times say when the game was playable.
-- The game grows by 2,418 bytes to 83,553, and the core page by 61 to 32,630. The other pages do not change.
+- The game grows by 2,417 bytes to 83,558, and the core page by 56 to 32,159. The other pages do not change.
+
+## 0.71.4-alpha
+
+- The glow around bright light is weaker. A lamp's highlight on the gun no longer glows more than the lamp itself, which covered the muzzle in a square haze. The glow of lamps fades sooner with distance.
+- The game grows by 6 bytes to 81,141, and the core page by 7 to 32,103.
+
+## 0.71.3-alpha
+
+- A page without code of the game leaves out the materials that its level cannot draw (#392). The core page drops the pipe, the cargo container and the station finishes, and shrinks by 473 bytes to 32,096. Its room looks as before.
+- The game draws all ten materials, so its page does not change. Its unused operators, meshes, enemies and maps were already left out.
+- `npm run live-assets` lists what each page keeps of the recipes and why ([how](docs/size.md#what-each-page-keeps)).
+- The build refuses a mistake in a material that no layer names, too.
 
 ## 0.71.2-alpha
 

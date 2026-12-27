@@ -64,6 +64,7 @@ source file.
 | Map compiler (host) | `src/maps.rs`, `src/graph.rs`, `src/validate.rs`, `rooms.rs` | `npm run test:rust -- rooms` |
 | Building the level: mesh, collision, contact | `src/modules/level/level.rs`, `src/modules/environment/shapes.rs`, `src/core/geometry.rs` (boxes), `src/modules/collision/collision.rs` | `npm run test:rust -- structures contact`, then `compare_builds` |
 | Materials | `assets/materials/`, `src/modules/materials/materials.rs` | `preview_material`, `test/materials.test.mjs` |
+| What a page keeps of the recipes | [What each page keeps](docs/size.md#what-each-page-keeps), `src/live.rs`, `tools/live-assets.mjs` | `npm run test:rust -- live`, `npm run live-assets`, `test/live-assets.test.mjs` |
 | Recipe search | `tools/fit.mjs`, `tools/fit/`, `docs/recipe-fitting.md` | `test/fit.test.mjs` |
 | Lighting | `src/modules/lighting/lighting.rs`, `src/modules/lighting/lights.rs`, `src/lamps.rs`, `src/modules/lighting/light.glsl`, `src/modules/lighting/lamps.glsl`, daylight and reflections in `src/applications/game/shaders/slots/` | `view_level`, `npm run test:rust -- lamps`, `test/lights.test.mjs`, then `npm run shot -- --lamps --quick` |
 | Frame rate | The [target](docs/adr/0095-frame-rate-target.md) and [where the time goes](docs/development.md#where-the-time-goes): the GPU. Do not profile the CPU | the phone's [frame test](https://teemuvirkkala.github.io/96k-fps/bench/) |

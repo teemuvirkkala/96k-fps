@@ -575,7 +575,8 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
    of every part in CI. *Done for the game's page: see
    [ADR-0117](../adr/0117-ship-the-packer.md). Material operators and
-   structural record kinds that nothing uses are compiled out.*
+   structural record kinds that nothing uses are compiled out, and
+   [so are materials](../size.md#what-each-page-keeps) that a page cannot draw.*
 6. **Game.** Choose the genre only after steps 2–5 show the real budget.
 
 ### Lighting
@@ -605,7 +606,8 @@ Moving objects and detailed models are planned, so lighting is split by how it c
    *Bloom done in 0.3.11-alpha ([ADR-0012](../adr/0012-bloom.md)).* Since 0.3.12-alpha the
    direct highlight of each panel has its rectangular shape ([ADR-0005](../adr/0005-metallic-roughness-shading.md)).
    Since 0.60.0-alpha the glow spreads through mips
-   ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.61.0-alpha very bright light spills into the
+   ([ADR-0104](../adr/0104-wide-bloom.md)). Since 0.71.4-alpha wider mips add less, and a highlight
+   glows no more than a lamp. Since 0.61.0-alpha very bright light spills into the
    other colours, as on film, and the lens darkens the corners and adds grain (`tone.glsl`, `post.frag`).
    Since 0.62.0-alpha FXAA in `post.frag` smooths what 4x multisampling cannot: the steps between a
    bright lamp and a dark wall, and seams and highlights inside a surface, which flicker as the player
