@@ -917,4 +917,6 @@ generation time, and audio that can only start after a tap.
 - Generate materials on the GPU? *Not yet: a fragment shader reproduces the deck's bytes
   exactly only with integer-corrected arithmetic. On SwiftShader that is slower than Rust.
   The lighting means still need Rust, and phones are unmeasured
-  ([ADR-0058](../adr/0058-gpu-material-prototype.md)).*
+  ([ADR-0058](../adr/0058-gpu-material-prototype.md)). The detail tile gives
+  the same bytes too, but Rust makes it in a few milliseconds and shaders for it make the page larger
+  ([results](../../bench/gpu-detail/README.md)).*

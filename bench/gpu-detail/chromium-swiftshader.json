@@ -1,0 +1,1996 @@
+{
+ "commit": "0775279",
+ "rustc": "rustc 1.97.0 (2d8144b78 2026-07-07)",
+ "node": "v22.24.0",
+ "os": "Linux 6.18.44-fc-v5705 x64",
+ "cpu": "4 x Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "command": "node tools/gpu-detail.mjs --runs 5 --reloads 5 --json /tmp/claude-0/s/491804452752/scratchpad/gpu-detail.json",
+ "size": {
+  "baseline": 97323,
+  "upload": {
+   "html": 97880,
+   "delta": 557,
+   "headroom": 424,
+   "components": {
+    "HTML + boot script": {
+     "raw": 817,
+     "packed": 817
+    },
+    "JS + shaders": {
+     "raw": 92411,
+     "packed": 36882
+    },
+    "wasm": {
+     "raw": 115350,
+     "packed": 59349
+    },
+    "payload (JS + wasm)": {
+     "raw": 207764,
+     "packed": 97063
+    },
+    "index.html": {
+     "raw": 97880,
+     "packed": 97880
+    }
+   }
+  },
+  "upload-alone": {
+   "html": 97639,
+   "delta": 316,
+   "headroom": 665,
+   "components": {
+    "HTML + boot script": {
+     "raw": 817,
+     "packed": 817
+    },
+    "JS + shaders": {
+     "raw": 92194,
+     "packed": 36802
+    },
+    "wasm": {
+     "raw": 114936,
+     "packed": 59191
+    },
+    "payload (JS + wasm)": {
+     "raw": 207133,
+     "packed": 96822
+    },
+    "index.html": {
+     "raw": 97639,
+     "packed": 97639
+    }
+   }
+  },
+  "height": {
+   "html": 98341,
+   "delta": 1018,
+   "headroom": -37,
+   "components": {
+    "HTML + boot script": {
+     "raw": 817,
+     "packed": 817
+    },
+    "JS + shaders": {
+     "raw": 93955,
+     "packed": 37357
+    },
+    "wasm": {
+     "raw": 115304,
+     "packed": 59343
+    },
+    "payload (JS + wasm)": {
+     "raw": 209262,
+     "packed": 97524
+    },
+    "index.html": {
+     "raw": 98341,
+     "packed": 98341
+    }
+   }
+  },
+  "height-alone": {
+   "html": 97914,
+   "delta": 591,
+   "headroom": 390,
+   "components": {
+    "HTML + boot script": {
+     "raw": 817,
+     "packed": 817
+    },
+    "JS + shaders": {
+     "raw": 93749,
+     "packed": 37276
+    },
+    "wasm": {
+     "raw": 114587,
+     "packed": 59012
+    },
+    "payload (JS + wasm)": {
+     "raw": 208339,
+     "packed": 97097
+    },
+    "index.html": {
+     "raw": 97914,
+     "packed": 97914
+    }
+   }
+  }
+ },
+ "parity": {
+  "upload": {
+   "changed": [
+    "viewport",
+    "program"
+   ],
+   "error": 0,
+   "stable": true,
+   "times": 5,
+   "tile": {
+    "texels": 0,
+    "edge": 0,
+    "max": 0,
+    "bytes": 0,
+    "channels": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "places": []
+   },
+   "mips": 0
+  },
+  "height": {
+   "changed": [
+    "viewport",
+    "program"
+   ],
+   "error": 0,
+   "stable": true,
+   "times": 5,
+   "tile": {
+    "texels": 0,
+    "edge": 0,
+    "max": 0,
+    "bytes": 0,
+    "channels": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "places": []
+   },
+   "mips": 0
+  },
+  "height-native": {
+   "changed": [
+    "viewport",
+    "program"
+   ],
+   "error": 0,
+   "stable": true,
+   "times": 5,
+   "tile": {
+    "texels": 0,
+    "edge": 0,
+    "max": 0,
+    "bytes": 0,
+    "channels": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "places": []
+   },
+   "mips": 0
+  }
+ },
+ "browser": "headless Chromium 159.0.8154.112",
+ "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+ "vendor": "Google Inc. (Google)",
+ "extensions": [
+  "EXT_clip_control",
+  "EXT_color_buffer_float",
+  "EXT_color_buffer_half_float",
+  "EXT_conservative_depth",
+  "EXT_depth_clamp",
+  "EXT_float_blend",
+  "EXT_polygon_offset_clamp",
+  "EXT_texture_compression_bptc",
+  "EXT_texture_compression_rgtc",
+  "EXT_texture_filter_anisotropic",
+  "EXT_texture_mirror_clamp_to_edge",
+  "NV_shader_noperspective_interpolation",
+  "OES_draw_buffers_indexed",
+  "OES_sample_variables",
+  "OES_shader_multisample_interpolation",
+  "OES_texture_float_linear",
+  "OVR_multiview2",
+  "WEBGL_clip_cull_distance",
+  "WEBGL_compressed_texture_astc",
+  "WEBGL_compressed_texture_etc",
+  "WEBGL_compressed_texture_etc1",
+  "WEBGL_compressed_texture_s3tc",
+  "WEBGL_compressed_texture_s3tc_srgb",
+  "WEBGL_debug_renderer_info",
+  "WEBGL_debug_shaders",
+  "WEBGL_lose_context",
+  "WEBGL_multi_draw",
+  "WEBGL_polygon_mode",
+  "WEBGL_shader_pixel_local_storage",
+  "WEBGL_stencil_texturing"
+ ],
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.8154.112 Safari/537.36",
+ "pages": {
+  "desktop": [
+   {
+    "page": "rust",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "rust",
+    "fault": "flat",
+    "fell back": false,
+    "tile is Rust's": false,
+    "start": false,
+    "floor": false,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fault": "compile",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fault": "framebuffer",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "compile",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "framebuffer",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "format",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   }
+  ],
+  "phone": [
+   {
+    "page": "rust",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "rust",
+    "fault": "flat",
+    "fell back": false,
+    "tile is Rust's": false,
+    "start": false,
+    "floor": false,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fell back": false,
+    "tile is Rust's": true,
+    "start": true,
+    "floor": true,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fault": "compile",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "upload",
+    "fault": "framebuffer",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "compile",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "framebuffer",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   },
+   {
+    "page": "height",
+    "fault": "format",
+    "fell back": true,
+    "tile is Rust's": true,
+    "error": 0
+   }
+  ]
+ },
+ "time": {
+  "rust": {
+   "cold": {
+    "Rust": {
+     "median": 3,
+     "min": 2.5,
+     "max": 3.6999999997206032,
+     "n": 5
+    },
+    "upload": {
+     "median": 0.2999999998137355,
+     "min": 0.19999999972060323,
+     "max": 0.3000000002793968,
+     "n": 5
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 5
+    },
+    "submitted": {
+     "median": 3.3999999999068677,
+     "min": 2.900000000372529,
+     "max": 4.2999999998137355,
+     "n": 5
+    },
+    "done": {
+     "median": 4.800000000279397,
+     "min": 4.399999999906868,
+     "max": 5.699999999720603,
+     "n": 5
+    },
+    "GPU time": null
+   },
+   "warm": {
+    "Rust": {
+     "median": 0.8999999999068677,
+     "min": 0.6000000000931323,
+     "max": 1.3000000002793968,
+     "n": 25
+    },
+    "upload": {
+     "median": 0.20000000018626451,
+     "min": 0.09999999962747097,
+     "max": 0.3000000002793968,
+     "n": 25
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0.10000000009313226,
+     "n": 25
+    },
+    "submitted": {
+     "median": 1.3000000002793968,
+     "min": 1,
+     "max": 1.8000000002793968,
+     "n": 25
+    },
+    "done": {
+     "median": 2.5,
+     "min": 2,
+     "max": 4.399999999906868,
+     "n": 25
+    },
+    "GPU time": null
+   },
+   "repeat": {
+    "Rust": {
+     "median": 0.6999999997206032,
+     "min": 0.599999999627471,
+     "max": 1.2000000001862645,
+     "n": 15
+    },
+    "upload": {
+     "median": 0,
+     "min": 0,
+     "max": 0.10000000009313226,
+     "n": 15
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 15
+    },
+    "submitted": {
+     "median": 0.7999999998137355,
+     "min": 0.6000000000931323,
+     "max": 1.3999999999068677,
+     "n": 15
+    },
+    "done": {
+     "median": 2,
+     "min": 1.5,
+     "max": 2.6000000000931323,
+     "n": 15
+    },
+    "GPU time": null
+   }
+  },
+  "upload": {
+   "cold": {
+    "compile and link": {
+     "median": 2.599999999627471,
+     "min": 2.3000000002793968,
+     "max": 3.2000000001862645,
+     "n": 5
+    },
+    "Rust": {
+     "median": 2.1000000000931323,
+     "min": 1.7000000001862645,
+     "max": 2.3000000002793968,
+     "n": 5
+    },
+    "upload": {
+     "median": 0.2999999998137355,
+     "min": 0.2999999998137355,
+     "max": 0.39999999990686774,
+     "n": 5
+    },
+    "framebuffer checks": {
+     "median": 0.6000000000931323,
+     "min": 0.5,
+     "max": 1.1000000000931323,
+     "n": 5
+    },
+    "draws": {
+     "median": 0.09999999962747097,
+     "min": 0,
+     "max": 0.10000000009313226,
+     "n": 5
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 5
+    },
+    "submitted": {
+     "median": 6.7000000001862645,
+     "min": 5.899999999906868,
+     "max": 7.399999999906868,
+     "n": 5
+    },
+    "done": {
+     "median": 49.5,
+     "min": 42.5,
+     "max": 56.10000000009313,
+     "n": 5
+    },
+    "GPU time": null
+   },
+   "warm": {
+    "compile and link": {
+     "median": 0.8999999999068677,
+     "min": 0.5,
+     "max": 1.3999999999068677,
+     "n": 25
+    },
+    "Rust": {
+     "median": 0.3000000002793968,
+     "min": 0.19999999972060323,
+     "max": 0.40000000037252903,
+     "n": 25
+    },
+    "upload": {
+     "median": 0.20000000018626451,
+     "min": 0.10000000009313226,
+     "max": 0.39999999990686774,
+     "n": 25
+    },
+    "framebuffer checks": {
+     "median": 0.5,
+     "min": 0.2999999998137355,
+     "max": 0.7000000001862645,
+     "n": 25
+    },
+    "draws": {
+     "median": 0,
+     "min": 0,
+     "max": 0.20000000018626451,
+     "n": 25
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 25
+    },
+    "submitted": {
+     "median": 2.2999999998137355,
+     "min": 1.7999999998137355,
+     "max": 3.2000000001862645,
+     "n": 25
+    },
+    "done": {
+     "median": 40,
+     "min": 33.60000000009313,
+     "max": 49.1999999997206,
+     "n": 25
+    },
+    "GPU time": null
+   },
+   "repeat": {
+    "compile and link": {
+     "median": 1.1000000000931323,
+     "min": 0.7999999998137355,
+     "max": 1.5,
+     "n": 15
+    },
+    "Rust": {
+     "median": 0.20000000018626451,
+     "min": 0.09999999962747097,
+     "max": 2,
+     "n": 15
+    },
+    "upload": {
+     "median": 0.10000000009313226,
+     "min": 0,
+     "max": 0.20000000018626451,
+     "n": 15
+    },
+    "framebuffer checks": {
+     "median": 0.6000000000931323,
+     "min": 0.3000000002793968,
+     "max": 1.3999999999068677,
+     "n": 15
+    },
+    "draws": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 15
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 15
+    },
+    "submitted": {
+     "median": 2.1999999997206032,
+     "min": 1.7999999998137355,
+     "max": 4.5,
+     "n": 15
+    },
+    "done": {
+     "median": 35.60000000009313,
+     "min": 30.600000000093132,
+     "max": 49.6999999997206,
+     "n": 15
+    },
+    "GPU time": null
+   }
+  },
+  "height": {
+   "cold": {
+    "compile and link": {
+     "median": 5.600000000093132,
+     "min": 5,
+     "max": 6.5,
+     "n": 5
+    },
+    "framebuffer checks": {
+     "median": 13,
+     "min": 11.100000000093132,
+     "max": 19.50000000046566,
+     "n": 5
+    },
+    "draws": {
+     "median": 0,
+     "min": 0,
+     "max": 0.19999999972060323,
+     "n": 5
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 5
+    },
+    "submitted": {
+     "median": 19.799999999813735,
+     "min": 17.200000000186265,
+     "max": 25.700000000186265,
+     "n": 5
+    },
+    "done": {
+     "median": 95.60000000009313,
+     "min": 93.20000000018626,
+     "max": 109.40000000037253,
+     "n": 5
+    },
+    "GPU time": null
+   },
+   "warm": {
+    "compile and link": {
+     "median": 1.5,
+     "min": 0.900000000372529,
+     "max": 2.2000000001862645,
+     "n": 25
+    },
+    "framebuffer checks": {
+     "median": 13.100000000093132,
+     "min": 10.499999999534339,
+     "max": 21.200000000186265,
+     "n": 25
+    },
+    "draws": {
+     "median": 0,
+     "min": 0,
+     "max": 0.19999999972060323,
+     "n": 25
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 25
+    },
+    "submitted": {
+     "median": 14.899999999906868,
+     "min": 12.100000000093132,
+     "max": 23.699999999720603,
+     "n": 25
+    },
+    "done": {
+     "median": 89.6999999997206,
+     "min": 81.1999999997206,
+     "max": 123.40000000037253,
+     "n": 25
+    },
+    "GPU time": null
+   },
+   "repeat": {
+    "compile and link": {
+     "median": 1.5,
+     "min": 1.1000000000931323,
+     "max": 2,
+     "n": 15
+    },
+    "framebuffer checks": {
+     "median": 14.299999999813735,
+     "min": 11.899999999906868,
+     "max": 19.200000000186265,
+     "n": 15
+    },
+    "draws": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 15
+    },
+    "mipmaps": {
+     "median": 0,
+     "min": 0,
+     "max": 0,
+     "n": 15
+    },
+    "submitted": {
+     "median": 16.299999999813735,
+     "min": 13.5,
+     "max": 21,
+     "n": 15
+    },
+    "done": {
+     "median": 89.39999999990687,
+     "min": 73.90000000037253,
+     "max": 124.79999999981374,
+     "n": 15
+    },
+    "GPU time": null
+   }
+  }
+ },
+ "start": {
+  "256": {
+   "rust": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 30,
+      "max": 34,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 18,
+      "min": 13,
+      "max": 19,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 42,
+      "min": 37,
+      "max": 51,
+      "n": 5
+     },
+     "Generation": {
+      "median": 610,
+      "min": 466,
+      "max": 634,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 13,
+      "min": 12,
+      "max": 16,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 77,
+      "min": 74,
+      "max": 84,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 38,
+      "min": 33,
+      "max": 44,
+      "n": 5
+     },
+     "Ready": {
+      "median": 800,
+      "min": 641,
+      "max": 836,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2646.5999999996275,
+      "min": 2347.100000000093,
+      "max": 2933.7999999998137,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 20,
+      "max": 27,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 2,
+      "min": 1,
+      "max": 5,
+      "n": 5
+     },
+     "Generation": {
+      "median": 348,
+      "min": 292,
+      "max": 374,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 3,
+      "max": 4,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 7,
+      "max": 9,
+      "n": 5
+     },
+     "Setup": {
+      "median": 72,
+      "min": 66,
+      "max": 72,
+      "n": 5
+     },
+     "Wait": {
+      "median": 0,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 38,
+      "min": 36,
+      "max": 42,
+      "n": 5
+     },
+     "Ready": {
+      "median": 467,
+      "min": 400,
+      "max": 496,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2208.9000000003725,
+      "min": 2177.100000000093,
+      "max": 2272.399999999907,
+      "n": 5
+     }
+    }
+   },
+   "upload": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 27,
+      "max": 37,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 17,
+      "min": 14,
+      "max": 20,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 42,
+      "min": 37,
+      "max": 49,
+      "n": 5
+     },
+     "Generation": {
+      "median": 594,
+      "min": 469,
+      "max": 740,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 13,
+      "min": 10,
+      "max": 15,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 87,
+      "min": 81,
+      "max": 89,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 6,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 45,
+      "min": 41,
+      "max": 50,
+      "n": 5
+     },
+     "Ready": {
+      "median": 785,
+      "min": 660,
+      "max": 947,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2560.399999999907,
+      "min": 2474.7000000001863,
+      "max": 2685.1999999997206,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 21,
+      "max": 28,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 4,
+      "max": 8,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 5,
+      "min": 2,
+      "max": 6,
+      "n": 5
+     },
+     "Generation": {
+      "median": 344,
+      "min": 282,
+      "max": 381,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 2,
+      "max": 5,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 11,
+      "n": 5
+     },
+     "Setup": {
+      "median": 67,
+      "min": 56,
+      "max": 101,
+      "n": 5
+     },
+     "Wait": {
+      "median": 1,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 49,
+      "min": 45,
+      "max": 50,
+      "n": 5
+     },
+     "Ready": {
+      "median": 465,
+      "min": 388,
+      "max": 503,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2287.5,
+      "min": 2261,
+      "max": 2775.399999999907,
+      "n": 5
+     }
+    }
+   },
+   "height": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 31,
+      "max": 37,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 18,
+      "min": 15,
+      "max": 19,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 54,
+      "min": 45,
+      "max": 61,
+      "n": 5
+     },
+     "Generation": {
+      "median": 623,
+      "min": 529,
+      "max": 647,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 15,
+      "min": 13,
+      "max": 18,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 10,
+      "min": 10,
+      "max": 12,
+      "n": 5
+     },
+     "Setup": {
+      "median": 88,
+      "min": 80,
+      "max": 112,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 8,
+      "n": 5
+     },
+     "Draw": {
+      "median": 43,
+      "min": 38,
+      "max": 43,
+      "n": 5
+     },
+     "Ready": {
+      "median": 841,
+      "min": 753,
+      "max": 896,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2621.5,
+      "min": 2547.2000000001863,
+      "max": 2802,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 21,
+      "min": 19,
+      "max": 28,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 5,
+      "max": 8,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 5,
+      "min": 2,
+      "max": 6,
+      "n": 5
+     },
+     "Generation": {
+      "median": 344,
+      "min": 278,
+      "max": 356,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 2,
+      "max": 5,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 80,
+      "min": 72,
+      "max": 92,
+      "n": 5
+     },
+     "Wait": {
+      "median": 1,
+      "min": 0,
+      "max": 1,
+      "n": 5
+     },
+     "Draw": {
+      "median": 44,
+      "min": 43,
+      "max": 55,
+      "n": 5
+     },
+     "Ready": {
+      "median": 478,
+      "min": 403,
+      "max": 485,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2254.899999999907,
+      "min": 2052.2999999998137,
+      "max": 2500.5,
+      "n": 5
+     }
+    }
+   }
+  },
+  "512": {
+   "rust": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 29,
+      "max": 35,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 16,
+      "min": 14,
+      "max": 17,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 43,
+      "min": 42,
+      "max": 48,
+      "n": 5
+     },
+     "Generation": {
+      "median": 630,
+      "min": 558,
+      "max": 841,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 13,
+      "min": 13,
+      "max": 15,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 11,
+      "min": 9,
+      "max": 11,
+      "n": 5
+     },
+     "Setup": {
+      "median": 84,
+      "min": 72,
+      "max": 91,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 38,
+      "min": 34,
+      "max": 50,
+      "n": 5
+     },
+     "Ready": {
+      "median": 838,
+      "min": 743,
+      "max": 1030,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2643.899999999907,
+      "min": 2442.399999999907,
+      "max": 3108,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 20,
+      "max": 23,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 4,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 2,
+      "min": 1,
+      "max": 4,
+      "n": 5
+     },
+     "Generation": {
+      "median": 367,
+      "min": 333,
+      "max": 377,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 2,
+      "max": 4,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 66,
+      "min": 65,
+      "max": 71,
+      "n": 5
+     },
+     "Wait": {
+      "median": 0,
+      "min": 0,
+      "max": 1,
+      "n": 5
+     },
+     "Draw": {
+      "median": 40,
+      "min": 31,
+      "max": 42,
+      "n": 5
+     },
+     "Ready": {
+      "median": 473,
+      "min": 448,
+      "max": 482,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2338.3000000002794,
+      "min": 2217.6999999997206,
+      "max": 2462.5,
+      "n": 5
+     }
+    }
+   },
+   "upload": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 30,
+      "max": 34,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 15,
+      "min": 14,
+      "max": 16,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 46,
+      "min": 43,
+      "max": 50,
+      "n": 5
+     },
+     "Generation": {
+      "median": 616,
+      "min": 472,
+      "max": 777,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 13,
+      "min": 12,
+      "max": 14,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 11,
+      "n": 5
+     },
+     "Setup": {
+      "median": 88,
+      "min": 79,
+      "max": 96,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 44,
+      "min": 41,
+      "max": 59,
+      "n": 5
+     },
+     "Ready": {
+      "median": 815,
+      "min": 680,
+      "max": 990,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2772.4000000003725,
+      "min": 2470.5,
+      "max": 2837.600000000093,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 22,
+      "max": 28,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 7,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 5,
+      "min": 1,
+      "max": 6,
+      "n": 5
+     },
+     "Generation": {
+      "median": 361,
+      "min": 313,
+      "max": 534,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 2,
+      "max": 4,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 8,
+      "max": 9,
+      "n": 5
+     },
+     "Setup": {
+      "median": 67,
+      "min": 55,
+      "max": 99,
+      "n": 5
+     },
+     "Wait": {
+      "median": 1,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 50,
+      "min": 49,
+      "max": 56,
+      "n": 5
+     },
+     "Ready": {
+      "median": 468,
+      "min": 425,
+      "max": 678,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2409.7000000001863,
+      "min": 2168.399999999907,
+      "max": 2748.100000000093,
+      "n": 5
+     }
+    }
+   },
+   "height": {
+    "cold": {
+     "Boot": {
+      "median": 32,
+      "min": 30,
+      "max": 33,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 17,
+      "min": 15,
+      "max": 18,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 45,
+      "min": 39,
+      "max": 51,
+      "n": 5
+     },
+     "Generation": {
+      "median": 606,
+      "min": 473,
+      "max": 891,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 13,
+      "min": 10,
+      "max": 20,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 87,
+      "min": 65,
+      "max": 94,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 6,
+      "max": 6,
+      "n": 5
+     },
+     "Draw": {
+      "median": 41,
+      "min": 37,
+      "max": 49,
+      "n": 5
+     },
+     "Ready": {
+      "median": 785,
+      "min": 685,
+      "max": 1103,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2576,
+      "min": 2351.4000000003725,
+      "max": 2815.7000000001863,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 23,
+      "min": 19,
+      "max": 29,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 2,
+      "min": 1,
+      "max": 6,
+      "n": 5
+     },
+     "Generation": {
+      "median": 365,
+      "min": 340,
+      "max": 507,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 3,
+      "max": 3,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 79,
+      "min": 76,
+      "max": 110,
+      "n": 5
+     },
+     "Wait": {
+      "median": 0,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 47,
+      "min": 44,
+      "max": 52,
+      "n": 5
+     },
+     "Ready": {
+      "median": 486,
+      "min": 462,
+      "max": 669,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2402.7000000001863,
+      "min": 2214.2999999998137,
+      "max": 2698.5,
+      "n": 5
+     }
+    }
+   }
+  },
+  "1024": {
+   "rust": {
+    "cold": {
+     "Boot": {
+      "median": 32,
+      "min": 30,
+      "max": 36,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 15,
+      "min": 15,
+      "max": 18,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 44,
+      "min": 41,
+      "max": 52,
+      "n": 5
+     },
+     "Generation": {
+      "median": 611,
+      "min": 500,
+      "max": 616,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 14,
+      "min": 12,
+      "max": 18,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 9,
+      "max": 12,
+      "n": 5
+     },
+     "Setup": {
+      "median": 84,
+      "min": 81,
+      "max": 108,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 38,
+      "min": 37,
+      "max": 39,
+      "n": 5
+     },
+     "Ready": {
+      "median": 809,
+      "min": 703,
+      "max": 830,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2544.1999999997206,
+      "min": 2411.7999999998137,
+      "max": 2738.1999999997206,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 18,
+      "max": 28,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 4,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 4,
+      "min": 2,
+      "max": 5,
+      "n": 5
+     },
+     "Generation": {
+      "median": 367,
+      "min": 288,
+      "max": 448,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 4,
+      "min": 3,
+      "max": 5,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 69,
+      "min": 64,
+      "max": 100,
+      "n": 5
+     },
+     "Wait": {
+      "median": 1,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 39,
+      "min": 35,
+      "max": 40,
+      "n": 5
+     },
+     "Ready": {
+      "median": 478,
+      "min": 434,
+      "max": 593,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2470.2999999998137,
+      "min": 2180.399999999907,
+      "max": 2705.9000000003725,
+      "n": 5
+     }
+    }
+   },
+   "upload": {
+    "cold": {
+     "Boot": {
+      "median": 33,
+      "min": 32,
+      "max": 42,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 16,
+      "min": 15,
+      "max": 21,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 46,
+      "min": 44,
+      "max": 59,
+      "n": 5
+     },
+     "Generation": {
+      "median": 612,
+      "min": 500,
+      "max": 755,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 14,
+      "min": 12,
+      "max": 16,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 9,
+      "min": 8,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 91,
+      "min": 88,
+      "max": 102,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 6,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 48,
+      "min": 40,
+      "max": 49,
+      "n": 5
+     },
+     "Ready": {
+      "median": 838,
+      "min": 718,
+      "max": 962,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2729.899999999907,
+      "min": 2543.1999999997206,
+      "max": 2950.1999999997206,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 22,
+      "min": 19,
+      "max": 29,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 5,
+      "min": 4,
+      "max": 7,
+      "n": 5
+     },
+     "Generation": {
+      "median": 367,
+      "min": 333,
+      "max": 586,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 3,
+      "max": 4,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 7,
+      "max": 10,
+      "n": 5
+     },
+     "Setup": {
+      "median": 61,
+      "min": 55,
+      "max": 96,
+      "n": 5
+     },
+     "Wait": {
+      "median": 1,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 47,
+      "min": 44,
+      "max": 55,
+      "n": 5
+     },
+     "Ready": {
+      "median": 496,
+      "min": 435,
+      "max": 723,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2468.100000000093,
+      "min": 2229.5,
+      "max": 2962.600000000093,
+      "n": 5
+     }
+    }
+   },
+   "height": {
+    "cold": {
+     "Boot": {
+      "median": 31,
+      "min": 27,
+      "max": 35,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 15,
+      "min": 14,
+      "max": 18,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 56,
+      "min": 51,
+      "max": 58,
+      "n": 5
+     },
+     "Generation": {
+      "median": 626,
+      "min": 594,
+      "max": 948,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 15,
+      "min": 13,
+      "max": 17,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 10,
+      "min": 9,
+      "max": 12,
+      "n": 5
+     },
+     "Setup": {
+      "median": 82,
+      "min": 74,
+      "max": 113,
+      "n": 5
+     },
+     "Wait": {
+      "median": 6,
+      "min": 5,
+      "max": 7,
+      "n": 5
+     },
+     "Draw": {
+      "median": 43,
+      "min": 41,
+      "max": 45,
+      "n": 5
+     },
+     "Ready": {
+      "median": 830,
+      "min": 820,
+      "max": 1160,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2653.9000000003725,
+      "min": 2411.3000000002794,
+      "max": 2913.8000000002794,
+      "n": 5
+     }
+    },
+    "warm": {
+     "Boot": {
+      "median": 24,
+      "min": 20,
+      "max": 27,
+      "n": 5
+     },
+     "WebGL": {
+      "median": 7,
+      "min": 6,
+      "max": 8,
+      "n": 5
+     },
+     "Wasm": {
+      "median": 5,
+      "min": 2,
+      "max": 6,
+      "n": 5
+     },
+     "Generation": {
+      "median": 347,
+      "min": 292,
+      "max": 445,
+      "n": 5
+     },
+     "Shaders": {
+      "median": 3,
+      "min": 2,
+      "max": 3,
+      "n": 5
+     },
+     "Uploads": {
+      "median": 8,
+      "min": 7,
+      "max": 9,
+      "n": 5
+     },
+     "Setup": {
+      "median": 105,
+      "min": 70,
+      "max": 114,
+      "n": 5
+     },
+     "Wait": {
+      "median": 2,
+      "min": 0,
+      "max": 2,
+      "n": 5
+     },
+     "Draw": {
+      "median": 47,
+      "min": 34,
+      "max": 55,
+      "n": 5
+     },
+     "Ready": {
+      "median": 495,
+      "min": 451,
+      "max": 581,
+      "n": 5
+     },
+     "First frame": {
+      "median": 2377.4000000003725,
+      "min": 2224.2999999998137,
+      "max": 2475.5,
+      "n": 5
+     }
+    }
+   }
+  }
+ },
+ "failures": []
+}
