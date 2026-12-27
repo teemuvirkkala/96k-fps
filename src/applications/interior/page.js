@@ -14,7 +14,7 @@ import {createStats} from './stats.js';
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
 // Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, and outside.js 11 to 16.
-const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10};
+const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, A: 17};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256;
 const c = document.querySelector('canvas'), h = document.getElementById('h');
@@ -64,6 +64,9 @@ WebAssembly.compile(W).then(async (module) => {
   }
   texture(UNITS.S, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
   gl.texStorage2D(D, 1, gl.RG8, fine, rows * LIGHT_FINE);
+  // The sun on the table around the star.
+  texture(UNITS.A, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
+  gl.texStorage2D(D, 1, gl.RGBA16F, CAST_SIDE, CAST_SIDE);
   // The room from its middle, twice: each is drawn with the other in its metal.
   const cubes = [0, 1].map(() => {
     const t = texture(UNITS.C, CM, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
@@ -82,8 +85,8 @@ WebAssembly.compile(W).then(async (module) => {
   gl.uniform4fv(uK, constants);
   gl.useProgram(lens);
   const post = createPost(gl, lens);
-  // The pane is the last of the room.
-  const PANE = 6, inside = n - PANE;
+  // The window's panes are the last of the room, the farthest first: one that fills the opening, and two in each sash.
+  const PANE = 6, PANES = 5 * PANE, inside = n - PANES;
   e.shore();
   const list = (at, length) => new Float32Array(M, e.ptr(at), length), lists = list(PTR_LISTS, STONE_SHAPES * STONE_DETAILS + 2);
   const [rocks, tufts] = [lists.subarray(0, -2), lists.subarray(-2)].map((counts) => counts.reduce((a, b) => a + b));
@@ -92,7 +95,7 @@ WebAssembly.compile(W).then(async (module) => {
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
   const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS),
-    pane: vertices.slice(inside * VERTEX_STRIDE, n * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
+    pane: vertices.slice(inside * VERTEX_STRIDE, (inside + PANE) * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
@@ -180,6 +183,7 @@ WebAssembly.compile(W).then(async (module) => {
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         upload(UNITS.S, gl.RG, gl.UNSIGNED_BYTE, new Uint8Array(M, e.ptr(PTR_SUNLIT), 2 * fine * rows * LIGHT_FINE), fine, rows * LIGHT_FINE);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * CAST_SIDE), CAST_SIDE, CAST_SIDE);
         show();
       }
       // What the metal mirrors changes with the light, but less and less.
@@ -221,7 +225,7 @@ WebAssembly.compile(W).then(async (module) => {
     gl.viewport(0, 0, hw, hh);
     gl.frontFace(gl.CW);
     if (mirror) mirrors.forEach(({f}, i) => {
-      const y = i ? constants[4 * LIGHT_CONSTANTS - 2] : 0;
+      const y = i ? constants[22] : 0;
       mirrored.set(view);
       for (let k = 0; k < 4; k++) mirrored[4 + k] = -view[4 + k], mirrored[12 + k] = view[12 + k] + 2 * y * view[4 + k];
       above.set([eye[0], 2 * y - eye[1], eye[2]]);
@@ -243,12 +247,12 @@ WebAssembly.compile(W).then(async (module) => {
     if (open) {
       gl.depthRange(.5, 1);
       outside.draw(view, moment);
-      // The glass dims it a little and adds what it mirrors.
+      // Each pane dims what is behind it a little and adds what it mirrors.
       gl.depthRange(0, .5);
       gl.useProgram(room);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
-      gl.drawArrays(gl.TRIANGLES, inside, PANE);
+      gl.drawArrays(gl.TRIANGLES, inside, PANES);
       gl.disable(gl.BLEND);
     }
     gl.depthRange(0, 1);

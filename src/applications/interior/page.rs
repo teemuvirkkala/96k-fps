@@ -32,6 +32,7 @@ mod outside;
 mod paint;
 mod scene;
 mod shore;
+mod star;
 
 use charts::{Atlas, CLOTH, DOMES, FINE, POINTS, SIDE};
 use clock::{Clock, DT};
@@ -70,6 +71,7 @@ struct Room {
     lit: [[[f32; 4]; SIDE * SIDE]; 2],
     sunlit: [[u8; 2]; SIDE * SIDE * FINE * FINE],
     texture: [[u8; 4]; WOOD_MOST * PAINT_ROWS],
+    cast: star::Cast,
     constants: [[f32; 4]; LIGHT_CONSTANTS],
 }
 
@@ -93,6 +95,7 @@ static mut ROOM_STATE: Room = Room {
     lit: [[[0.; 4]; SIDE * SIDE]; 2],
     sunlit: [[0; 2]; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
+    cast: [[0.; 4]; CAST_SIDE * CAST_SIDE],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -130,8 +133,8 @@ fn chart_of(atlas: &Atlas, point: usize) -> (usize, usize) {
 
 // ---------------------------------------------------------------- walking
 
-/// Lay out the room, with the player at their start. Returns its vertex count. The last six are the
-/// window's pane.
+/// Lay out the room, with the player at their start. Returns its vertex count. The last are the
+/// window's panes, six for each and the outermost first: page.js counts them.
 #[unsafe(no_mangle)]
 pub extern "C" fn init() -> usize {
     let s = room();
@@ -154,6 +157,7 @@ pub extern "C" fn init() -> usize {
         colour(STRAIGHT, 0.),
         point(ROOM[1], 0.),
         colour(BLOCKS[0].hi, 0.),
+        s.atlas.across_top(),
     ];
     s.count
 }
@@ -191,6 +195,7 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_STONES => s.shore.stones.as_ptr().cast(),
         PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
         PTR_LISTS => s.shore.counts.as_ptr(),
+        PTR_CAST => s.cast.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         _ => s.constants.as_ptr().cast(),
     }
@@ -264,6 +269,12 @@ pub extern "C" fn sun(from: usize, to: usize) {
         }
         at += w;
     }
+}
+
+/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST).
+#[unsafe(no_mangle)]
+pub extern "C" fn cast() {
+    star::cast(&mut room().cast);
 }
 
 /// The start of the row that `point` is in.

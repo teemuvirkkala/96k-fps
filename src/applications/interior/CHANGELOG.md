@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.4.0-alpha
+
+- A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.
+- The window is triple glazed: an insulated glass of two panes in the inner sashes, with a metal bar around its edge, and a single pane in new outer sashes. Each pane mirrors the room a little, so the lamp shows more than once, and the view is a little dimmer.
+- The table top mirrors the room as exactly as the floor does. Until now only its documentation said so.
+- No phone or graphics card has measured the star or the panes yet.
+- The page grows by 6,697 bytes to 55,139.
+
 ## 0.3.0-alpha
 
 - The window shows a sharp view in place of a blurred garden: grass, a rocky shore, a timber pier with lamps, a cloudy sky and the open sea.

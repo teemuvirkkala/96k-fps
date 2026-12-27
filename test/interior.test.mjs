@@ -16,7 +16,7 @@ const mark = '<plaintext style=display:none>', payload = html.subarray(html.inde
 const raw = inflateRawSync(payload), length = raw.readUIntLE(0, 3);
 const js = raw.toString('utf8', 3, 3 + length), wasm = raw.subarray(3 + length);
 const L = readLayout(read('src/layout.rs').toString());
-const FORWARD = 4, BACK = 8, RADIUS = .35, EYE = 1.65, STEP = L.LIGHT_FOUND;
+const PANES = 30, FORWARD = 4, BACK = 8, RADIUS = .35, EYE = 1.65, STEP = L.LIGHT_FOUND;
 const near = (a, b, what, by = .002) => assert.ok(Math.abs(a - b) <= by, `${what ?? 'at'} ${a}, not ${b}`);
 
 const module = new WebAssembly.Module(wasm);
@@ -42,7 +42,7 @@ test('the room is 4 by 5 metres and 2.6 tall, with a window of 2 by 1.8 half a m
   const all = corners(start()), of = (...mats) => all.filter(({mat}) => mats.includes(mat));
   spans(of(L.MAT_FLOOR), [[-2, 2], [-2.5, 2.5], [0, 0]], 'the floor');
   spans(of(L.MAT_CEILING), [[-2, 2], [-2.5, 2.5], [2.6, 2.6]], 'the ceiling');
-  spans(of(L.MAT_OUTSIDE), [[-1, 1], [2.65, 2.65], [.5, 2.3]], 'the window');
+  spans(of(L.MAT_OUTSIDE), [[-1, 1], [2.745, 2.745], [.5, 2.3]], 'the window');
   // The opening goes through the wall, and the wall is whole around it.
   spans(of(L.MAT_WALL).filter(({p}) => p[1] > 2.51), [[-1, 1], [2.8, 2.8], [.5, 2.3]], 'the opening');
   const table = of(L.MAT_TABLE, L.MAT_TABLE_UP, L.MAT_TABLE_ACROSS);
@@ -52,6 +52,58 @@ test('the room is 4 by 5 metres and 2.6 tall, with a window of 2 by 1.8 half a m
   near((bulb[0][0] + bulb[0][1]) / 2, 0);
   near((bulb[1][0] + bulb[1][1]) / 2, 0);
   assert.ok(bulb[2][0] > 1.4 && cable[2][1] > 2.55 && cable[2][0] > bulb[2][1]);
+});
+
+test('the window has a single pane outside and an insulated glass of two inside, in sashes of their own', () => {
+  const all = corners(start()), of = (mat) => all.filter((c) => c.mat == mat), panes = of(L.MAT_PANE);
+  // The last of the mesh, the farthest first, as page.js blends them.
+  const last = all.slice(-30).map(({p}) => p[1]);
+  assert.deepEqual(last, [...last].sort((a, b) => b - a));
+  const depths = [...new Set(last)];
+  assert.equal(depths.length, 3);
+  const [outer, middle, inner] = depths;
+  assert.ok(middle - inner > .015 && middle - inner < .025 && outer - middle > .08, `${depths}`);
+  assert.ok(all.slice(-30, -24).every(({mat}) => mat == L.MAT_OUTSIDE) && panes.length == 24);
+  // The bars keep the two apart, and show at the edges of the glass alone.
+  const bars = of(L.MAT_SPACER);
+  assert.ok(bars.every(({p}) => p[1] > inner && p[1] < middle));
+  for (const side of [-1, 1]) {
+    const [x, , z] = span(bars.filter(({p}) => p[0] * side > 0)), [wide, , tall] = span(panes.filter(({p}) => p[0] * side > 0));
+    assert.ok(x[0] >= wide[0] - .015 && x[1] <= wide[1] + .015 && z[0] >= tall[0] && z[1] <= tall[1]);
+  }
+});
+
+test('a glass star lies on the table, clear of its edge', () => {
+  const star = corners(start()).filter(({mat}) => mat == L.MAT_STAR), top = .75;
+  spans(star, [[L.STAR_X - L.STAR_LONG, L.STAR_X + L.STAR_LONG], [L.STAR_Y - L.STAR_LONG, L.STAR_Y + L.STAR_LONG], [top, top + L.STAR_RIM + L.STAR_HIGH]], 'the star');
+  assert.ok(L.STAR_X - L.STAR_LONG > -.444 && L.STAR_Y + L.STAR_LONG < .894);
+  // Its sides look outwards, or a ray would miss them.
+  for (const {p, n} of star) assert.ok((p[0] - L.STAR_X) * n[0] + (p[1] - L.STAR_Y) * n[1] + (p[2] - top) * n[2] > 0);
+});
+
+test('the star bends the sun onto the table and colours it, green towards the window', () => {
+  const {e, floats} = start(), side = L.CAST_SIDE;
+  e.cast();
+  const texels = floats(L.PTR_CAST, 4 * side * side);
+  assert.ok(texels.every((x) => Number.isFinite(x) && x >= 0));
+  // The light at a place that is x to the right of the star's middle and y towards the window.
+  const at = (x, y) => {
+    const [i, j] = [x / L.CAST_WIDE + .5, (y + L.STAR_Y - L.CAST_Y) / L.CAST_WIDE + .5].map((u) => Math.floor(u * side));
+    return [...texels.subarray(4 * (j * side + i), 4 * (j * side + i) + 4)];
+  };
+  const mean = (x, y, r = 3) => [0, 1, 2, 3].map((k) => {
+    let sum = 0;
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) sum += at(x + .002 * i, y + .002 * j)[k];
+    return sum / (2 * r + 1) ** 2;
+  });
+  // Beside it the sun is bare.
+  assert.deepEqual(at(-.1, .13), [1, 1, 1, 1]);
+  const [r, g, b] = mean(0, .09), [r2, g2, b2] = mean(-.1, 0);
+  assert.ok(g > 1.5 * r && g > 1.3 * b, `green under the point at the window: ${[r, g, b]}`);
+  assert.ok(r2 > 1.5 * b2 && g2 > 1.5 * b2, `yellow under the left one: ${[r2, g2, b2]}`);
+  // Glass takes light away. It makes a place brighter only where it brings light together.
+  const sum = (k) => texels.reduce((s, x, i) => s + (i % 4 == k ? x : 0), 0);
+  for (const k of [0, 1, 2]) assert.ok(sum(k) < sum(3) * 1.05, `${sum(k)} of ${sum(3)}`);
 });
 
 test('the curtains hang in front of the window, cover a part of it and touch nothing', () => {
@@ -301,7 +353,7 @@ async function open({saved, passed = 4} = {}) {
   page.window = page;
   runInNewContext(js, page);
   const play = (ms) => { for (const end = now + ms; now < end;) now += 50, frames.splice(0).forEach((loop) => loop(now)); };
-  const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'FLOAT').length / 2;
+  const passes = () => calls.filter(([name, , , , , w, , , type]) => name == 'texSubImage2D' && type == 'FLOAT' && w == L.LIGHT_SIDE).length / 2;
   // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
   for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.ok(passes() >= passed, elements.h.textContent);
@@ -317,13 +369,13 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     play(100);
     calls.length = 0;
     play(50);
-    // The mirror of the floor, that of the table, the ripples in two sizes, the room but for its pane, the pier,
-    // rocks and grass list by list, the ground, the sea and the sky, the pane, then the lens in five passes.
+    // The mirror of the floor, that of the table, the ripples in two sizes, the room but for its panes, the pier,
+    // rocks and grass list by list, the ground, the sea and the sky, the panes, then the lens in five passes.
     const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), draws = all.filter(([name]) => !/Instanced/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
     const room = sizes[0], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[5];
     assert.ok(room > 1e4 && pier > 1e4);
-    assert.deepEqual(sizes, [room, room, 3, 3, room - 6, pier, grid, grid, 3, 6, 3, 3, 3, 3, 3]);
-    assert.deepEqual([draws[5], draws[9]].map(([, , first]) => first), [room, room - 6]);
+    assert.deepEqual(sizes, [room, room, 3, 3, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
+    assert.deepEqual([draws[5], draws[9]].map(([, , first]) => first), [room, room - PANES]);
     const lists = all.slice(6, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
     assert.ok(lists.length > 4 && lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([name, , size, , , n]) => /Instanced/.test(name) && size > 0 && n > 0));
     assert.ok(tufts[0] > 2000 && tufts[1] > 5000);
@@ -335,7 +387,7 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     page.onmousemove({movementX: Math.PI / .0025, movementY: 0});
     calls.length = 0;
     play(50);
-    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)).map(([, , , n]) => n), [room, room, room - 6, 3, 3, 3, 3, 3]);
+    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)).map(([, , , n]) => n), [room, room, room - PANES, 3, 3, 3, 3, 3]);
     play(1100);
     // A frame every 50 ms.
     assert.equal(elements.h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');
@@ -406,7 +458,7 @@ test('the page starts with the options that it kept, and without broken ones', a
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'frame', 'init', 'look', 'memory', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);

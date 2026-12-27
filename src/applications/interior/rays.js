@@ -4,11 +4,11 @@
 // The passes after which the light is as good as it gets, and how many parts each has.
 const PASSES = 56, PARTS = 24;
 // The jobs, by their place in the list of exports below.
-const PAINT = 0, SUN = 1, TRACE = 2;
+const PAINT = 0, SUN = 1, TRACE = 2, CAST = 3;
 
 // Worker body: stringified into a Blob, so it may use nothing from this module. The first
 // message is the module, and each other one a job:
-//   [what is new for ptr, [PAINT, SUN or TRACE, its arguments], where ptr finds the result, from and to in bytes]
+//   [what is new for ptr, [PAINT, SUN, TRACE or CAST, its arguments], where ptr finds the result, from and to in bytes]
 function trace(self) {
   let e;
   self.onmessage = ({data}) => {
@@ -19,7 +19,7 @@ function trace(self) {
     }
     const [given, [job, ...args], at, from, to] = data, M = e.memory.buffer;
     for (const [at, bytes] of given) new Uint8Array(M).set(new Uint8Array(bytes), e.ptr(at));
-    [e.paint, e.sun, e.trace][job](...args);
+    [e.paint, e.sun, e.trace, e.cast][job](...args);
     const found = M.slice(e.ptr(at) + from, e.ptr(at) + to);
     self.postMessage(found, [found]);
   };
@@ -87,7 +87,7 @@ export async function paint(module, long, painted) {
 // texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
 //   lit(pass, last)              a pass. ptr(PTR_LIT) has its light, and with the first the sun's
-//                                is at ptr(PTR_SUNLIT)
+//                                is at ptr(PTR_SUNLIT), and at ptr(PTR_CAST) around the star
 export async function light(module, e, long, {painted, lit}) {
   const M = e.memory.buffer, n = e.points(), workers = createWorkers(module);
   const keep = (at) => (found, [, , from]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(at) + from);
@@ -95,7 +95,9 @@ export async function light(module, e, long, {painted, lit}) {
   const SUNNY = 2 * LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND;
   const suns = parts.map(([from, to]) => [[SUN, from, to], PTR_SUN, from * SUNNY, to * SUNNY]);
   const hang = hanger(painted);
-  await workers.run([...suns, ...strips(long)], (found, job) => (job[0][0] == SUN ? keep(PTR_SUN) : hang)(found, job));
+  // The star takes longest of these, so it starts first.
+  const star = [[CAST], PTR_CAST, 0, 16 * CAST_SIDE * CAST_SIDE];
+  await workers.run([star, ...suns, ...strips(long)], (found, job) => (job[0][0] == PAINT ? hang : keep(job[1]))(found, job));
   e.dawn();
   workers.tell(PTR_SUN, M.slice(e.ptr(PTR_SUN), e.ptr(PTR_SUN) + n * SUNNY));
   for (let pass = 1; pass <= PASSES; pass++) {

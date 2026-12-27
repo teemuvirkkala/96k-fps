@@ -1,5 +1,5 @@
 //! What the interior page has: a room of 4 by 5 metres, 2.6 metres tall, with one window
-//! behind two red curtains, and a dining table under the only lamp. In metres with Z up.
+//! behind two red curtains, and a dining table under the only lamp, with a glass star on it (star.rs). In metres with Z up.
 //! The mesh, the collision and the traced light all come from what stands here.
 use super::collision::Solid;
 use super::layout::*;
@@ -10,8 +10,9 @@ pub(super) const ROOM: [Vec3; 2] = [[-2., -2.5, 0.], [2., 2.5, 2.6]];
 /// The window's opening, 2 by 1.8 metres and half a metre from the floor, through the wall
 /// at the room's far end to the outside.
 pub(super) const WINDOW: [Vec3; 2] = [[-1., 2.5, 0.5], [1., 2.8, 2.3]];
-/// Where the glass is.
-pub(super) const PANE: f32 = 2.65;
+/// Where its three panes are: a single one in the outer sashes, then the two of the insulated glass in the inner
+/// ones, from the outside in.
+pub(super) const PANES: [f32; 3] = [2.745, 2.644, 2.624];
 
 /// Where the player's feet start and which way they look, and how fast they walk: indoors.
 pub(super) const SPAWN: Vec3 = [-1.2, -0.95, 0.];
@@ -26,6 +27,7 @@ const TABLE_UP: u8 = MAT_TABLE_UP as u8;
 const TABLE_ACROSS: u8 = MAT_TABLE_ACROSS as u8;
 const TRIM: u8 = MAT_TRIM as u8;
 const BRASS: u8 = MAT_BRASS as u8;
+const SPACER: u8 = MAT_SPACER as u8;
 
 /// How much light each material sends back on average, by its number. The shader's textures
 /// average to the same. The curtains' is what one side sends back.
@@ -62,15 +64,15 @@ const fn block(lo: Vec3, hi: Vec3, mat: u8, round: f32, grain: f32) -> Block {
     Block { lo, hi, mat, round, grain }
 }
 
-const TOP: f32 = 0.75; // of the table
+pub(super) const TOP: f32 = 0.75; // of the table
 const LEG: f32 = 0.715; // under its top
 const PAINT: f32 = 0.003;
 
 /// The table comes first, then what is at the window, then what is too thin to throw light
 /// back or cast a shadow: the rays leave that out.
 pub(super) const TABLE_BLOCKS: usize = 9;
-pub(super) const TRACED: usize = TABLE_BLOCKS + 14;
-pub(super) const BLOCKS: [Block; TRACED + 7] = [
+pub(super) const TRACED: usize = TABLE_BLOCKS + 22;
+pub(super) const BLOCKS: [Block; TRACED + 15] = [
     block([-0.45, -0.9, LEG], [0.45, 0.9, TOP], TABLE, 0.006, 0.02),
     block([-0.41, -0.86, 0.], [-0.345, -0.795, LEG], TABLE_UP, 0.005, 0.025),
     block([0.345, -0.86, 0.], [0.41, -0.795, LEG], TABLE_UP, 0.005, 0.025),
@@ -80,13 +82,13 @@ pub(super) const BLOCKS: [Block; TRACED + 7] = [
     block([0.378, -0.795, 0.625], [0.4, 0.795, LEG], TABLE, 0.002, 0.04),
     block([-0.345, -0.85, 0.625], [0.345, -0.828, LEG], TABLE_ACROSS, 0.002, 0.04),
     block([-0.345, 0.828, 0.625], [0.345, 0.85, LEG], TABLE_ACROSS, 0.002, 0.04),
-    // The window's board and frame, and its two sashes.
+    // The window's board and frame, and its two inner sashes.
     block([-1.06, 2.452, 0.465], [1.06, 2.499, 0.502], TRIM, 0.006, 0.025),
-    block([-1., 2.62, 0.5], [-0.95, 2.72, 2.3], TRIM, PAINT, 0.025),
-    block([0.95, 2.62, 0.5], [1., 2.72, 2.3], TRIM, PAINT, 0.025),
-    block([-0.95, 2.62, 0.5], [0.95, 2.72, 0.55], TRIM, PAINT, 0.025),
-    block([-0.95, 2.62, 2.25], [0.95, 2.72, 2.3], TRIM, PAINT, 0.025),
-    block([-0.02, 2.63, 0.55], [0.02, 2.71, 2.25], TRIM, PAINT, 0.025),
+    block([-1., 2.62, 0.5], [-0.95, 2.78, 2.3], TRIM, PAINT, 0.025),
+    block([0.95, 2.62, 0.5], [1., 2.78, 2.3], TRIM, PAINT, 0.025),
+    block([-0.95, 2.62, 0.5], [0.95, 2.78, 0.55], TRIM, PAINT, 0.025),
+    block([-0.95, 2.62, 2.25], [0.95, 2.78, 2.3], TRIM, PAINT, 0.025),
+    block([-0.02, 2.63, 0.55], [0.02, 2.77, 2.25], TRIM, PAINT, 0.025),
     block([-0.946, 2.6, 0.554], [-0.886, 2.67, 2.246], TRIM, PAINT, 0.025),
     block([-0.064, 2.6, 0.554], [-0.003, 2.67, 2.246], TRIM, PAINT, 0.025),
     block([-0.9, 2.602, 0.554], [-0.05, 2.67, 0.624], TRIM, PAINT, 0.025),
@@ -94,8 +96,25 @@ pub(super) const BLOCKS: [Block; TRACED + 7] = [
     block([0.003, 2.6, 0.554], [0.064, 2.67, 2.246], TRIM, PAINT, 0.025),
     block([0.886, 2.6, 0.554], [0.946, 2.67, 2.246], TRIM, PAINT, 0.025),
     block([0.05, 2.602, 0.554], [0.9, 2.67, 0.624], TRIM, PAINT, 0.025),
-    // The last of the window's.
     block([0.05, 2.602, 2.186], [0.9, 2.67, 2.246], TRIM, PAINT, 0.025),
+    // The two outer sashes, a little slimmer. The last of them is the last of the window's.
+    block([-0.946, 2.715, 0.554], [-0.894, 2.765, 2.246], TRIM, PAINT, 0.04),
+    block([-0.056, 2.715, 0.554], [-0.003, 2.765, 2.246], TRIM, PAINT, 0.04),
+    block([-0.9, 2.717, 0.554], [-0.05, 2.765, 0.616], TRIM, PAINT, 0.04),
+    block([-0.9, 2.717, 2.194], [-0.05, 2.765, 2.246], TRIM, PAINT, 0.04),
+    block([0.003, 2.715, 0.554], [0.056, 2.765, 2.246], TRIM, PAINT, 0.04),
+    block([0.894, 2.715, 0.554], [0.946, 2.765, 2.246], TRIM, PAINT, 0.04),
+    block([0.05, 2.717, 0.554], [0.9, 2.765, 0.616], TRIM, PAINT, 0.04),
+    block([0.05, 2.717, 2.194], [0.9, 2.765, 2.246], TRIM, PAINT, 0.04),
+    // The bars that keep the two panes of the insulated glass apart, in the left sash and in the right one.
+    block([-0.89, 2.626, 0.62], [-0.879, 2.642, 2.19], SPACER, 0.001, 0.12),
+    block([-0.071, 2.626, 0.62], [-0.06, 2.642, 2.19], SPACER, 0.001, 0.12),
+    block([-0.88, 2.626, 0.62], [-0.07, 2.642, 0.631], SPACER, 0.001, 0.12),
+    block([-0.88, 2.626, 2.179], [-0.07, 2.642, 2.19], SPACER, 0.001, 0.12),
+    block([0.06, 2.626, 0.62], [0.071, 2.642, 2.19], SPACER, 0.001, 0.12),
+    block([0.879, 2.626, 0.62], [0.89, 2.642, 2.19], SPACER, 0.001, 0.12),
+    block([0.07, 2.626, 0.62], [0.88, 2.642, 0.631], SPACER, 0.001, 0.12),
+    block([0.07, 2.626, 2.179], [0.88, 2.642, 2.19], SPACER, 0.001, 0.12),
     // Skirting boards, and the handle.
     block([-2., -2.5, 0.], [-1.986, 2.5, 0.08], TRIM, 0.005, 0.03),
     block([1.986, -2.5, 0.], [2., 2.5, 0.08], TRIM, 0.005, 0.03),
