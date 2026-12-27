@@ -248,6 +248,9 @@ WebAssembly.instantiate(W).then(async ({module, instance: {exports: e}}) => {
       starting = false;
       stage('Draw');
       submitted = 'Frame submitted at ' + Math.round(previous) + ' ms. ';
+      // The island's programs compile now, behind the loading screen, for they could hold up
+      // frames in the airlock. The timer lets the first frame reach the screen before them.
+      setTimeout(passes.start);
       materials.onchange();
     }
     if (loader?.done(now)) {

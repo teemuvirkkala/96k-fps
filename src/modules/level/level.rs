@@ -2,10 +2,11 @@
 //! expanded into the mesh and the collision, and the rooms and lamps of its triangles.
 use super::collision;
 use super::geometry::{Triangles, FIT};
-use super::layout::{CONTACT_CHANGED, LAYER_SPAN, MAX_VERTICES, WORLD_REBUILT};
+use super::layout::{CONTACT_CHANGED, LAYER_SPAN, MAX_VERTICES, SHADOW_REACH, WORLD_REBUILT};
 use super::lighting::{faced, host};
 use super::lights;
 use super::map::*;
+use super::math::{mn, mx};
 use super::mesh;
 use super::scatter;
 use super::shapes::{dist, render_box, Shapes};
@@ -167,12 +168,25 @@ impl Core {
     }
 
     /// The lamps that shine in a room which the triangles from vertex `from` to
-    /// `to` face, a bit for each.
+    /// `to` face, and as far as those, a bit for each. A door only moves up and down,
+    /// so the distance is that on the level.
     pub(super) fn shining(&self, (from, to): (usize, usize)) -> u64 {
-        let mut lamps = 0;
+        let light = &self.lighting.level.buffer;
+        let (mut lamps, mut low, mut high) = (0, [1e9; 2], [-1e9; 2]);
         for v in &self.mesh.verts[from..to] {
             let [a, b] = faced(v);
-            lamps |= self.lighting.level.buffer.lists[a][0] | self.lighting.level.buffer.lists[b][0];
+            lamps |= light.lists[a][0] | light.lists[b][0];
+            for k in 0..2 {
+                low[k] = mn(low[k], v[2 * k]);
+                high[k] = mx(high[k], v[2 * k]);
+            }
+        }
+        for (i, l) in light.lamps.iter().enumerate() {
+            let [x, z] = [0, 1].map(|k| mx(mx(low[k] - l.at[2 * k], l.at[2 * k] - high[k]), 0.));
+            let reach = l.at[3] * SHADOW_REACH;
+            if x * x + z * z > reach * reach {
+                lamps &= !(1 << i);
+            }
         }
         lamps
     }

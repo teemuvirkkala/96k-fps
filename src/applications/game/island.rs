@@ -35,7 +35,7 @@ const SPREAD: i32 = 30;
 pub(super) const SOWN: f32 = (SPREAD / 2 - 1) as f32 * GAP;
 /// Points that `grow` works on per tick, on average. A phone that needs longer for them
 /// than a tick lasts would fall further behind with every frame.
-const PACE: i32 = 900;
+const PACE: i32 = 680;
 /// What a block of plants takes, in such points, unless it is of the sea.
 const SOWING: i32 = 100;
 
@@ -56,7 +56,7 @@ pub(super) struct Island {
     pub(super) models: Models,
     pub(super) nplants: usize,
     pub(super) seed: u32,
-    /// Steps of `grow` done. A step is a row of the grid or a block of plants.
+    /// Steps of `grow` done. A step is a model, a row of the grid or a block of plants.
     grown: usize,
     /// Points it worked on beyond its pace.
     ahead: i32,
@@ -161,16 +161,18 @@ impl Island {
     pub(super) fn grow(&mut self) -> bool {
         self.ahead -= PACE;
         while self.ahead < 0 {
+            // A model takes a tick of its own.
             let step = self.grown;
-            self.ahead += match step {
-                0 => {
-                    self.models.grow();
-                    PACE
+            self.ahead += if step < KINDS {
+                self.models.grow(step);
+                PACE
+            } else {
+                match step - KINDS {
+                    j if j < N => self.heights(j),
+                    j if j < 2 * N => self.light(j - N),
+                    b if b < 2 * N + 2 * BLOCKS => self.plant(b - 2 * N),
+                    _ => return true,
                 }
-                _ if step <= N => self.heights(step - 1),
-                _ if step <= 2 * N => self.light(step - 1 - N),
-                _ if step <= 2 * N + 2 * BLOCKS => self.plant(step - 1 - 2 * N),
-                _ => return true,
             };
             self.grown += 1;
         }

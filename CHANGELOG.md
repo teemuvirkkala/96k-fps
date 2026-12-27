@@ -8,7 +8,14 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 - The game starts straight in the level. The menu no longer opens at the first visit on a phone.
 - The page unpacks its script and its Wasm side by side in two workers, and stays free meanwhile. In Chromium on a cloud machine this took 0.38 s in place of 0.51 s. The last steps of the loading screen add about 1.1 s before the player can move. No phone has timed either.
 - The pause menu's start-up times say when the game was playable.
-- The game grows by 2,417 bytes to 83,558, and the core page by 56 to 32,159. The other pages do not change.
+- The game grows by 2,362 bytes to 83,781, and the core page by 60 to 32,324. The other pages do not change.
+
+## 0.71.5-alpha
+
+- A moving door costs less. Only the lamps whose light gets as far as the door draw their shadow maps again, and each map takes only what lies within its lamp's reach, not the whole level. The first lift works through 37,000 vertices per frame in place of 250,000, and the airlock's inner door, which shuts just before the island loads, through 17,000 in place of 178,000. The picture stays the same to the pixel. No phone has measured it.
+- The phone's frame test times a moving door on a [page of its own](docs/development.md#where-the-time-goes), `?door`.
+- The island behind the airlock loads with fewer dropped frames. Its programs compile right after the game's first frame, on a phone behind the menu, and no longer in the airlock. The rest is spread over about 10 s from the moment the inner door shuts, up from about 6 s ([how](docs/spec/concept.md#the-island)). Who solves the lock sooner waits for the outer door.
+- The game grows by 278 bytes to 81,419, and the core page by 161 to 32,264.
 
 ## 0.71.4-alpha
 

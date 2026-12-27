@@ -534,7 +534,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
         assert.equal(first, 0);
         assert.equal(count * 7, rifle.length);
         gunDraws++;
-      } else if (first > 0 && count > 3) dissolves++;
+      } else if (first == e.mesh_count()) dissolves++; // the removed objects lie behind the mesh
     },
     drawElementsInstanced: () => islandDraws++,
     drawArraysInstanced: () => islandDraws++,
@@ -592,12 +592,12 @@ test('packed shadow pass and vertex attributes use the production ABI before and
     advance: (...args) => { browserCollisionCalls++; return e.advance(...args); },
   };
   assert.equal(e.projectile_spawn, undefined, 'the page cannot spawn a bolt');
-  const window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl, addEventListener: noop};
+  const later = [], window = {}, reduced = {matches: false}, canvas = {...element(), getContext: () => gl, addEventListener: noop};
   // Input timestamps, frame times and the test's own steps share one clock.
   runInNewContext(js, {
     performance: {now: () => e.now}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element, createElement: element, body: {append: noop}},
-    URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1, setTimeout: noop,
-    requestAnimationFrame: callback => { tick = at => callback(e.to(at)); },
+    URLSearchParams, matchMedia: () => reduced, window, navigator: {}, location, devicePixelRatio: 1,
+    requestAnimationFrame: callback => { tick = at => callback(e.to(at)); }, setTimeout: callback => later.push(callback),
     W: wasm, Z: html.length,
     WebAssembly: {instantiate: () => ({then: callback => callback({instance: {exports: asPage(page)}})})},
   });
@@ -612,9 +612,14 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   assert.deepEqual(crawlerStrides, strides);
   const y = Math.fround(4.38);
   // One shadow map per lamp that casts shadows, first those that light either side of the lift:
-  // the corridor's, the bay's and the passage's.
-  const either = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25], [0, y, -24.75]];
+  // the corridor's, the bay's and the passage's. The light of the corridor's far pair ends before the lift.
+  const either = [[-3, y, -4], [3, y, -4], [-3, y, 4], [3, y, 4], [0, y, -17], [0, y, -22.25], [0, y, -24.75]], moved = either.filter(([, , z]) => z < 4);
   tick(1);
+  // The island's programs start after the first frame, and only then.
+  const parts = () => gunShaders.filter((source) => /#define PART \d/.test(source)).length;
+  assert.equal(parts(), 0);
+  later.splice(0).forEach((callback) => callback());
+  assert.equal(parts(), 16);
   // The page starts at 256². Without a Worker the 512 request fails and keeps them.
   assert.deepEqual(arrays, [[9, 256], [9, 256], [9, 256]], 'the loading screen\'s colours, then the game\'s pair');
   // Both halves of the switch blend start on the Splitrail.
@@ -649,7 +654,7 @@ test('packed shadow pass and vertex attributes use the production ABI before and
   e.interact();
   tick(e.now + 100);
   assert.ok(frameOf(e)[20] > 0);
-  assert.deepEqual(uploads, either);
+  assert.deepEqual(uploads, moved);
   assert.equal(meshUploads, 0, 'door motion only refreshes shadows');
   assert.equal(contactUploads, 0, 'door motion does not upload contacts');
   assert.equal(fingerprint(), initial);

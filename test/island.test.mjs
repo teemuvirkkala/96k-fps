@@ -31,7 +31,7 @@ test('the player goes through the airlock and its lock out to the sea', () => {
   // The lock is there at once, and shut before the island is.
   walk(1, 0, 1);
   assert.ok(feet(f)[1] < EXIT && f[layout.DOOR_ACTION] == 2, 'the outer door offers its lock');
-  walk(5, 0, 0);
+  walk(7, 0, 0);
   assert.equal(f[layout.PLACE], layout.PLACE_GROWN);
   solve(e);
   walk(1, 0, 0);
@@ -180,15 +180,20 @@ test('the page loads and draws the island as Rust lists it, a piece per frame', 
   // Nothing in the level.
   for (let i = 0; i < 5; i++) assert.deepEqual(frame(), {piece: undefined, list: []});
   sealIn(e);
+  // Whoever comes here before the programs have started waits for them.
+  for (let i = 0; i < 5; i++) assert.deepEqual(frame(), {piece: undefined, list: []});
+  island.start();
   const pieces = [];
   let warm;
-  for (let i = 0; i < 300 && !shown; i++) {
+  const from = e.now;
+  for (let i = 0; i < 1000 && !shown; i++) {
     ready = i > 20;
     const {piece, list} = frame();
     if (piece) pieces.push(piece);
     if (piece == layout.LOAD_SHOW) [shown, warm] = [true, list];
   }
-  assert.ok(shown && pieces.length < 80, `${pieces.length} pieces`);
+  // Here the programs wait until the island has grown, which takes 0.8 s more than in the game.
+  assert.ok(shown && pieces.length < 80 && e.now - from > 3000 && e.now - from < 5500, `${pieces.length} pieces in ${e.now - from} ms`);
   assert.deepEqual(pieces, pieces.toSorted((a, b) => a - b));
   assert.deepEqual([...new Set(pieces)], Array.from({length: layout.LOAD_SHOW}, (_, i) => i + 1));
   assert.deepEqual([...new Set(warm.map((d) => d.part))].sort(), [0, 1, 2, 3, 4], 'every program draws once behind the door');

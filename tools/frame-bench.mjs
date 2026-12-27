@@ -1,7 +1,7 @@
 // The phone test page, dist/bench/index.html (bench/frame/): the build writes it
 // next to the game. Run directly, this opens the built page in headless Chromium
-// as a phone and checks every run: node tools/frame-bench.mjs. --island and --crawler
-// check the pages of those names. Needs Playwright.
+// as a phone and checks every run: node tools/frame-bench.mjs. --island, --crawler
+// and --door check the pages of those names. Needs Playwright.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {buildSync} from 'esbuild';
@@ -33,7 +33,7 @@ if (import.meta.url == `file://${process.argv[1]}`) {
   await new Promise((resolve) => server.listen(0, resolve));
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   let failed = false;
-  const part = ['island', 'crawler'].find((name) => process.argv.includes('--' + name));
+  const part = ['island', 'crawler', 'door'].find((name) => process.argv.includes('--' + name));
   try {
     let html;
     if (combine) {

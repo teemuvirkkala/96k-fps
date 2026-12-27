@@ -46,6 +46,7 @@ impl State {
         let s = self;
         let event = s.hack.tick();
         s.report(HACK_EVENTS, event);
+        s.outside.tick();
         match s.place {
             PLACE_LEVEL => {
                 let door = &s.core.collision.lift[INNER];

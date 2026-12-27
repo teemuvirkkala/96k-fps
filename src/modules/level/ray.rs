@@ -1,16 +1,13 @@
 //! Rays through the world (#233, ADR-0070). Shots test the drawn triangles,
 //! trim included, but skip groups they cannot reach. Sight tests only the
 //! collision's solids and supports (`clear` in src/modules/collision/collision.rs).
-use super::layout::{FRAME_ROW_STRIDE, FRAME_VIEW_START, MAX_VERTICES};
+use super::layout::{FRAME_ROW_STRIDE, FRAME_VIEW_START, GROUP_VERTICES as GROUP, MAX_VERTICES};
 use super::door::LIFT_HEIGHT;
 use super::lighting::layer;
 use super::math::{mn, mx, Vec3};
 use super::state::Core;
 use super::store::Mesh;
 
-/// Vertices per group: 64 triangles, in buffer order. Neighbours in the
-/// buffer are mostly neighbours in space, so nothing is sorted.
-const GROUP: usize = 3 * 64;
 pub(super) const GROUPS: usize = MAX_VERTICES.div_ceil(GROUP);
 /// Groups grow by this much, so rounding never skips a hit.
 const MARGIN: f32 = 0.01;

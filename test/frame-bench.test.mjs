@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {CRAWLER_RUNS, DOORWAY, FIGHT, FORK, ISLAND_RUNS, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
+import {CRAWLER_RUNS, DOORWAY, DOOR_RUNS, FIGHT, FORK, ISLAND_RUNS, LIFT, RUNS, compare, editShaders, report, schedule, stand, summarise, switches, unpackPage} from '../bench/frame/runs.js';
 import {layout} from './frame.mjs';
 import {lampSizes, readLamps} from '../tools/lamps.mjs';
 
@@ -101,6 +101,20 @@ test('the crawler works on in front of the doorway, and charges once a step insi
     assert.ok(seen & CRAWLER_CHARGES && seen & CRAWLER_STOPS, `${every} ms: ${seen}`);
     assert.equal(health, 100, 'the shield takes the one hit');
   }
+});
+
+test('the player at the lift can work it, and it moves for as long as the key asks', () => {
+  assert.ok(DOOR_RUNS.every(({at, door}) => at == LIFT && door));
+  const {exports: e} = new WebAssembly.Instance(new WebAssembly.Module(read('dist/game.wasm')));
+  e.init(0);
+  const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME)), heights = [];
+  stand(e, LIFT);
+  for (let now = 20; now < 3000; now += 20) {
+    if (now % 800 == 20) e.interact(now);
+    e.frame(now, 2);
+    heights.push(f[layout.DOOR_HEIGHT]);
+  }
+  assert.ok(Math.max(...heights) > 3.9 && heights.filter((h, i) => h != heights[i - 1]).length > 100);
 });
 
 test('long frames are counted and traced to an upload', () => {

@@ -677,8 +677,7 @@ async function page(maps, script = [], {memory, extensions, state = null} = {}) 
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
     URL: {createObjectURL: b => 'blob:' + (blobs.push(b) - 1), revokeObjectURL: noop},
-    setTimeout: noop, // takes the loading screen's last words away
-    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); },
+    requestAnimationFrame: callback => { tick = at => callback(live0.to(at)); }, setTimeout: noop, // the island's programs, and the end of the loading screen's last words
     W: null, WebAssembly: {instantiate: () => ({then: cb => cb({module: pageModule, instance: {exports: asPage(e)}})})},
   });
   await untilPlayable(texts, live0, at => tick(at));

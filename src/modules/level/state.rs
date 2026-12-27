@@ -119,6 +119,7 @@ impl Core {
                 PTR_BLOCKS => (*s).materials.blocks,
                 PTR_LAMPS => (&raw mut (*s).lighting.level.buffer).cast(),
                 PTR_STALE => (&raw mut (*s).lighting.stale).cast(),
+                PTR_BOUNDS => (&raw mut (*s).mesh.bounds).cast(),
                 PTR_FILL => (&raw mut (*s).lighting.fill).cast(),
                 #[cfg(feature = "diagnostics")]
                 PTR_HEIGHT => (*s).materials.height.ptr(),
