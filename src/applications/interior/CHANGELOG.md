@@ -8,7 +8,9 @@ The game has [its own changelog](../../../CHANGELOG.md).
 
 - The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly all white there.
 - The pier's reflection in the waves no longer has thin dark outlines.
-- The page grows by 24 bytes to 58,293.
+- The pier is of weathered timber: grain, cracks and knots, boards that differ from each other, nails and screws with rust below them, and a deck worn pale along its middle. Its piles go from dry wood to a dark wet foot with weed and shells.
+- The pier takes about 5.6 MB more graphics memory. No phone or graphics card has measured the new view yet: with software WebGL a frame at the glass takes about 4% longer.
+- The page grows by 1,071 bytes to 59,340.
 
 ## 0.4.0-alpha
 

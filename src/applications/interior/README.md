@@ -96,8 +96,16 @@ half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves bu
 taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
 say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
 shadows but casts none.
-The surfaces of stone, gravel and lichen are drawn once into a texture that repeats, with how the surface leans as well as its
+The surfaces of stone, gravel, lichen and the pier's timber are drawn once into a texture that repeats, with how the surface leans as well as its
 colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
+
+### The pier
+
+Its shapes are plain boxes and tubes (`outside.rs`), and `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
+timber are a fourth surface beside those of the shore. Each board, post, beam, brace and pile
+looks it up along its own grain, from a place and with a tone of its own. Nails, screws and the rust below them lie where the timbers
+meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with weed, with
+shells among it. The deck is worn pale along its middle.
 
 ### The view
 

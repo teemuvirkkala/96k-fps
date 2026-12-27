@@ -7,9 +7,8 @@ precision highp float;
 precision highp sampler2D;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
-uniform sampler2D W;             // boards, as in interior.frag
 uniform sampler2DArray R;        // ripples: slope to the right and to the house, height, and slope squared
-uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel and lichen (surface() below)
+uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel, lichen and timber (relief() below)
 uniform float K;                 // the layer of ripples or of the surface to draw
 #include outside.glsl
 in vec3 P, N;
@@ -185,19 +184,20 @@ float solid(vec3 p, int octaves) {
   return c;
 }
 // Metres that a surface covers before it repeats.
-const float STONE = 1.9, GRAVEL = 1.3, LICHEN = .9;
+const float STONE = 1.9, GRAVEL = 1.3, LICHEN = .9, TIMBER = 1.6;
 // Noise that repeats after `wide` cells, and the sum of `octaves` of it, each twice as fine.
-float tiled(vec2 p, float wide) {
+float tiled(vec2 p, vec2 wide) {
   vec2 i = floor(p), f = p - i;
   f *= f * (3. - 2. * f);
-  vec4 c = mod(vec4(i, i + 1.), wide) + wide * 1.37;
+  vec4 c = mod(vec4(i, i + 1.), wide.xyxy) + wide.xyxy * 1.37;
   return mix(mix(hash(c.xy), hash(c.zy), f.x), mix(hash(c.xw), hash(c.zw), f.x), f.y);
 }
-float rough(vec2 u, float wide, int octaves, float keep) {
+float grained(vec2 u, vec2 wide, int octaves, float keep) {
   float c = 0., a = 1., sum = 0.;
   for (int i = 0; i < octaves; i++) c += a * tiled(u * wide, wide), sum += a, a *= keep, wide *= 2.;
   return c / sum;
 }
+float rough(vec2 u, float wide, int octaves, float keep) { return grained(u, vec2(wide), octaves, keep); }
 // Cells around u that repeat: how far the nearest one's middle is, how much further the next, and two numbers of its own.
 vec4 cells(vec2 u, float wide) {
   vec2 p = u * wide, at = floor(p);
@@ -215,7 +215,7 @@ float chips(vec2 u, float wide) {
   vec4 c = cells(u, wide);
   float turn = c.z * 6.283;
   vec2 to = vec2(cos(turn), sin(turn));
-  return .5 + .35 * (c.w - .5) + .22 * c.x * (tiled(u * wide * 2. + to, wide * 2.) - .5) - .18 * smoothstep(.12, 0., c.y);
+  return .5 + .35 * (c.w - .5) + .22 * c.x * (tiled(u * wide * 2. + to, vec2(wide * 2.)) - .5) - .18 * smoothstep(.12, 0., c.y);
 }
 // How high a surface is at u, in metres, and what its colour depends on.
 vec2 relief(vec2 u, float layer) {
@@ -224,7 +224,7 @@ vec2 relief(vec2 u, float layer) {
     vec2 q = u + .035 * (vec2(rough(u, 5., 4, .5), rough(u + .37, 5., 4, .5)) - .5);
     float lumps = rough(q, 4., 8, .56), ridge = 1. - abs(2. * rough(q + .61, 6., 6, .5) - 1.);
     vec4 split = cells(q + .012 * (rough(u, 24., 3, .5) - .5), 3.), fine = cells(q, 11.);
-    float crack = smoothstep(.035, 0., split.y) * smoothstep(.42, .6, tiled(u * 5. + .5, 5.)) + .5 * smoothstep(.05, 0., fine.y) * smoothstep(.55, .7, tiled(u * 9., 9.));
+    float crack = smoothstep(.035, 0., split.y) * smoothstep(.42, .6, tiled(u * 5. + .5, vec2(5))) + .5 * smoothstep(.05, 0., fine.y) * smoothstep(.55, .7, tiled(u * 9., vec2(9)));
     vec4 hole = cells(u, 46.);
     float pit = smoothstep(.3 * hole.w, .05, hole.x) * step(.45, hole.z) * smoothstep(.4, .65, rough(u + .2, 6., 3, .5));
     float high = .05 * lumps + .016 * ridge + .014 * chips(q, 9.) + .007 * chips(q + .3, 23.) - .012 * crack - .005 * pit;
@@ -241,6 +241,21 @@ vec2 relief(vec2 u, float layer) {
     }
     return vec2(high + .003 * rough(u, 40., 4, .6), tone);
   }
+  if (layer > 2.5) {
+    // Timber, with its grain along x. Weather takes the soft wood first, so the grain stands out. It bends around knots, and splits.
+    vec4 c = cells(u, 3.);
+    float knot = step(.45, c.z) * exp(-170. * c.x * c.x);
+    vec2 q = vec2(u.x, u.y + .02 * (rough(u, 3., 2, .5) - .5) + .03 * knot);
+    float fibre = grained(q, vec2(2, 20), 5, .75), ring = abs(2. * grained(q + .4, vec2(1, 13), 3, .5) - 1.);
+    float crack = 0.;
+    for (int i = 0; i < 3; i++) {
+      // Rows of splits, each as long and as wide as the number of its row says where it lies.
+      float wide = i > 1 ? 41. : i > 0 ? 23. : 9., y = q.y * wide, row = floor(y);
+      float open = .11 * smoothstep(.5, .85, tiled(vec2(u.x * 4., row), vec2(4, wide)));
+      crack = max(crack, clamp(1.6 - 1.6 * abs(y - row - .5 + .5 * (tiled(vec2(u.x * 7., row + .5), vec2(7, wide)) - .5)) / (open + .001), 0., 1.) * smoothstep(0., .03, open));
+    }
+    return vec2(.0045 * fibre + .002 * ring + .003 * knot - .007 * crack, .5 + 1.15 * (fibre - .5) + .35 * (ring - .4) - .4 * crack - .4 * knot);
+  }
   // Lichen grows outwards from where it began, with a torn edge: 1 in its middle, below 0 beyond it.
   float torn = rough(u, 18., 6, .75) - .5, all = -1.;
   for (int i = 0; i < 2; i++) {
@@ -253,9 +268,9 @@ vec2 relief(vec2 u, float layer) {
 // One texel of a surface: how it falls to the right and up, how high it is, and its colour's number.
 vec4 texel(vec2 u, float layer) {
   vec2 here = relief(u, layer);
-  if (layer > 1.5) return vec4(.5 + .5 * clamp(here.x, -1., 1.), here.y, cells(u, 19.).z, 1);
+  if (layer > 1.5 && layer < 2.5) return vec4(.5 + .5 * clamp(here.x, -1., 1.), here.y, cells(u, 19.).z, 1);
   const float e = 1. / 1024.;
-  float wide = layer < .5 ? STONE : GRAVEL;
+  float wide = layer < .5 ? STONE : layer < 1.5 ? GRAVEL : TIMBER;
   vec2 fall = vec2(relief(u + vec2(e, 0), layer).x, relief(u + vec2(0, e), layer).x) - here.x;
   // The mineral grains of stone: dark mica, pale feldspar.
   float tone = here.y;
@@ -263,7 +278,7 @@ vec4 texel(vec2 u, float layer) {
     vec4 c = cells(u, 170.);
     tone = .5 + .22 * (rough(u + .7, 7., 7, .72) - .5) * 2. + .2 * (c.w - .5) * step(.5, c.z) - .28 * step(.9, c.z) - .42 * here.y;
   }
-  return vec4(.5 + .5 * clamp(fall / (e * wide) / 1.6, -1., 1.), clamp(layer < .5 ? (here.x - .01) / .065 : here.x / .05, 0., 1.), clamp(tone, 0., 1.));
+  return vec4(.5 + .5 * clamp(fall / (e * wide) / 1.6, -1., 1.), clamp(layer < .5 ? (here.x - .01) / .065 : layer < 1.5 ? here.x / .05 : here.x / .014 + .5, 0., 1.), clamp(tone, 0., 1.));
 }
 // The same surface from three sides at p, by which way n looks: how the ground there leans, how high it is, and the number of its colour.
 void wrap(vec3 p, vec3 n, float layer, float wide, out vec3 lean, out vec2 what) {
@@ -351,40 +366,106 @@ vec3 grass(vec3 v) {
 }
 
 // ---------------------------------------------------------------- the pier
+// Metres between the posts of its railing (outside.rs), about two.
+const float POSTED = PIER_LONG - .22, POSTS = POSTED / floor(.5 * POSTED + .5);
+// How far z is from the nearest of the pairs of piles.
+float bent_(float z) { return z - PIER_BENT * floor(z / PIER_BENT + .5); }
+// A screw's head, and the rust that runs down from it. `off`: from its middle to the right and up. `size`: of its head.
+// `fine`: metres to a pixel, of which a smaller head only fills a part.
+vec2 screw(vec2 off, float size, float fine) {
+  float head = smoothstep(size + .5 * fine, size - .5 * fine, length(off)) * min(1., 2. * size / fine);
+  float run = smoothstep(-.3, -.02, off.y) * smoothstep(size, -size, off.y), wide = size * (1.3 + 1.2 * run);
+  return vec2(head, run * smoothstep(wide + .5 * fine, .2 * wide, abs(off.x)) * min(1., 2. * wide / fine));
+}
 vec3 pier(vec3 v, float far) {
   vec3 n = normalize(N);
   // Its own metres: across, up from the deck and out to sea.
   vec2 on = along(P.xz);
   vec3 p = vec3(on.x, P.y - (PIER_DECK), on.y), m = vec3(n.x * PIER_COS + n.z * PIER_SIN, n.y, n.x * PIER_SIN - n.z * PIER_COS), way = abs(m);
   bool head = p.z > PIER_LONG;
-  float half_ = head ? PIER_HEAD : PIER_HALF;
+  float half_ = head ? PIER_HEAD : PIER_HALF, fine = far * .002;
   // Under the deck only what the water sends up arrives.
   float under = smoothstep(.0, -.5, p.y) * smoothstep(.7, -.2, abs(p.x) - half_), open = 1. - .72 * under, lit = sunny(P + n * .05, 1.6), gloss = .12;
   vec3 base;
   if (mat == MAT_DECK || mat == MAT_TIMBER || mat == MAT_PILE) {
-    // Along the grain, then across it.
-    vec2 g = mat == MAT_PILE ? vec2(p.y, atan(m.z, m.x) * .2 + p.z) : way.x > .6 ? p.zy : way.y > .6 ? p.zx : p.xy;
-    float own = .5, gap = 0.;
-    if (mat == MAT_DECK && way.y > .6) {
+    // Which way the grain runs and what lies across it on this side, a number for each piece, and the nearest screw.
+    vec3 a, b;
+    vec2 piece, off = vec2(9);
+    float gap = 0., size = .022, worn = 0.;
+    if (mat == MAT_DECK) {
       const float BOARD = .19;
       float board = floor(p.z / BOARD), f = fract(p.z / BOARD), w = fwidth(p.z) / BOARD;
-      own = mix(hash(vec2(board, 3.)), .5, smoothstep(.3, 1.2, w));
+      a = way.y > .6 ? vec3(1, 0, 0) : vec3(0, 1, 0), b = vec3(0, 0, 1);
+      piece = vec2(board, 3.);
       gap = mix(smoothstep(.45 - .5 * w, .47 + .5 * w, abs(f - .5)), .08, smoothstep(.3, 1.2, w));
-      g = vec2(p.x + 5. * own, p.z);
-      n = bump(n, .012 * own + .01 * smoothstep(.5, .35, abs(f - .5)), 1. - smoothstep(.1, .5, w));
+      // Two nails in each board over each joist, and feet along the middle.
+      float x = abs(p.x);
+      off = vec2(x - (x > .67 * PIER_HALF ? PIER_HALF - .12 : .35 * PIER_HALF), (abs(f - .5) - .26) * BOARD);
+      size = .008;
+      worn = smoothstep(1.3, .3, x + .5 * noise(p.xz * vec2(2., .6)));
+      n = bump(n, .012 * hash(piece) + .01 * smoothstep(.5, .35, abs(f - .5)), 1. - smoothstep(.1, .5, w));
+    } else if (mat == MAT_PILE) {
+      a = vec3(0, 1, 0);
+      piece = floor(vec2(p.x, p.z + .5));
+      if (p.y > -.35 && !head) {
+        // A post of the railing, screwed to its two boards.
+        b = way.x > .6 ? vec3(0, 0, 1) : vec3(1, 0, 0);
+        off = vec2(way.x > .6 ? p.z - .3 - POSTS * floor((p.z - .3) / POSTS + .5) : 9., p.y - (p.y > .43 ? .74 : .4));
+      } else b = vec3(m.z, 0, -m.x);
+    } else if (way.z < .6 && p.y > -.4) {
+      // Along the pier: joists from one pair of piles to the next, and the boards of the railing, from every other post.
+      a = vec3(0, 0, 1), b = way.x > .6 ? vec3(0, 1, 0) : vec3(1, 0, 0);
+      float z = bent_(p.z), row = floor(p.y * 3. + .29);
+      piece = vec2(floor(p.x * 2.) + 9. * row, row < 0. ? floor(p.z / PIER_BENT) : floor((p.z - .3) / (2. * POSTS) + .5 * mod(row, 2.)) + 40.);
+      if (row < 0.) {
+        gap = .8 * smoothstep(.004 + fine, .004, abs(z)) * min(1., .012 / fine);
+        if (way.x > .6) off = vec2(abs(z) - .2, p.y + .2);
+      }
+    } else if (p.y > -.66 || head) {
+      // The beams that lie on the piles.
+      a = vec3(1, 0, 0), b = way.z > .6 ? vec3(0, 1, 0) : vec3(0, 0, 1);
+      piece = vec2(floor(p.z + .5), 5.);
+      off = vec2(way.x > .6 ? bent_(p.z) : abs(p.x) - PIER_PILE, p.y + .5);
+      size = .032;
+    } else {
+      // The braces, from one pile's top to the other's foot (outside.rs), with a screw at the ends and where they cross.
+      float side = bent_(p.z) > 0. ? 1. : -1.;
+      a = normalize(vec3(side * 2. * PIER_PILE, -3.4, 0)), b = way.z > .6 ? vec3(-a.y, a.x, 0) : vec3(0, 0, 1);
+      piece = vec2(floor(p.z + .5), 7. + side);
+      vec2 q = vec2(p.x, p.y + 2.5);
+      off = q - a.xy * 2.05 * clamp(floor(dot(q, a.xy) / 2.05 + .5), -1., 1.);
+      size = .026;
     }
-    vec4 wood = texture(W, vec2(g.x * .5, g.y / 1.12));
-    float dark = dot(wood.rgb * wood.rgb, vec3(.4, .4, .2));
-    // Salt and sun turn timber grey.
-    base = mix(vec3(.17, .15, .13), vec3(.5, .47, .425), smoothstep(.05, .3, dark)) * (.72 + .5 * own) * (.85 + .3 * noise(g * vec2(.8, 7.)));
+    float own = hash(piece * .73 + 1.7), other = hash(piece.yx * .37 + 4.1);
+    // Around a pile, how far along its skin: the seam is on the side that the house never sees.
+    vec2 g = vec2(dot(p, a), mat == MAT_PILE && (p.y <= -.35 || head) ? .18 * atan(m.z, -m.x) : dot(p, b));
+    // Each piece takes its own part of the timber, so the slope of the lookup comes from before that shift.
+    vec4 wood = textureGrad(C, vec3(g / TIMBER + vec2(own, other) * 7., 3), dFdx(g) / TIMBER, dFdy(g) / TIMBER);
+    vec2 fall = wood.xy * 2. - 1.;
+    // Salt and sun turn timber grey, but not all of it alike: some is newer, and some has stained.
+    float tone = clamp(wood.w + .22 * (own - .5), 0., 1.), stain = smoothstep(.5, .75, noise(g * vec2(1.1, 3.) + 9. * own));
+    base = mix(vec3(.12, .102, .085), vec3(.52, .49, .445), tone * tone * (3. - 2. * tone)) * (.78 + .4 * own);
+    base = mix(base, base * vec3(1.08, .9, .72), smoothstep(.5, .95, other));
+    base *= 1. - .45 * stain * (1. - worn);
+    base = mix(base, vec3(.42, .39, .34) * (.6 + .6 * tone), .45 * worn);
+    vec2 iron = screw(off, size, fine);
+    base = mix(base, vec3(.17, .065, .022) * (.7 + .6 * tone), .75 * iron.y);
+    base = mix(base, vec3(.075, .05, .04), iron.x);
     base *= 1. - .9 * gap;
-    n = bump(n, wood.a * .004, 1. - smoothstep(10., 40., far));
-    // Where the waves reach, piles are wet, and shells and weed grow on them.
-    float wash = P.y - (SEA_LEVEL) + .5 * noise(vec2(p.z * 3., g.y * 9.));
-    vec3 grown = mix(vec3(.028, .034, .022), vec3(.17, .165, .145), smoothstep(.55, .75, noise(g * vec2(17., 21.))) * smoothstep(-1.5, .6, wash));
-    float wet = smoothstep(2.4, 1.3, wash);
-    base = mix(base, grown, wet);
-    gloss += .5 * wet;
+    // Where the waves reach, piles are dark and wet. Weed hangs below a ragged edge, and shells sit closer to the water.
+    float ragged = noise(vec2(g.y * 7. + 5. * own, p.y * .8)) + .5 * noise(vec2(g.y * 19., p.y * 2.3)), wash = P.y - (SEA_LEVEL) - 1.1 * ragged - .4 * wood.w;
+    float damp = smoothstep(2.9, 2.2, wash), weed = smoothstep(1.7, 1.1, wash), wet = max(damp * .7, weed);
+    vec4 shells = textureGrad(C, vec3(g / .42 + own, 1), dFdx(g) / .42, dFdy(g) / .42);
+    float shell = smoothstep(.2, .4, shells.z) * smoothstep(.55, .7, noise(g * vec2(2.6, 6.) + 20. * own)) * smoothstep(1.5, .7, wash);
+    base = mix(base, base * vec3(.27, .25, .22), damp);
+    base = mix(base, vec3(.022, .034, .009) * (.4 + 1.3 * wood.w), .9 * weed);
+    base = mix(base, mix(vec3(.07, .07, .08), vec3(.34, .325, .29), shells.w), .85 * shell);
+    fall = mix(fall * (1. - .5 * worn), shells.xy * 2. - 1., shell);
+    vec3 lean = fall.x * a + fall.y * b;
+    n = leant(n, 1.6 * vec3(lean.x * PIER_COS + lean.z * PIER_SIN, lean.y, lean.x * PIER_SIN - lean.z * PIER_COS), 1.);
+    // Cracks lie in their own shade.
+    open *= .55 + .45 * smoothstep(.1, .6, wood.z);
+    gloss += .3 * wet + .3 * iron.x;
   } else if (mat == MAT_LANTERN) {
     base = vec3(.25, .3, .32);
     gloss = 1.;

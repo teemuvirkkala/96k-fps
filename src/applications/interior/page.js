@@ -116,7 +116,7 @@ WebAssembly.compile(W).then(async (module) => {
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
   const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS),
-    pane: vertices.slice(inside * VERTEX_STRIDE, n * VERTEX_STRIDE), boards: UNITS.W, sharp, shore, lush});
+    pane: vertices.slice(inside * VERTEX_STRIDE, n * VERTEX_STRIDE), sharp, shore, lush});
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
