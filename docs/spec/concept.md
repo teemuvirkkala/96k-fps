@@ -138,8 +138,8 @@ it has **no size limit**. It is still generated: it has no image, model or recip
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
-- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers and `stats.js` shows the
-  frame rate and times as the game does
+- `page.rs` is its crate root, `page.js` draws the frame, `rays.js` runs the workers, `stats.js` shows the
+  frame rate and times as the game does, and `menu.js` has the options
 - `interior.vert`, `interior.frag` and `lens.frag` are its shaders
 
 **Light.** Nothing in the room moves, so Rust traces the light once and a frame only looks it up. Workers
@@ -152,6 +152,16 @@ to the other and let a little of the sun straight through, which makes them glow
 **Surfaces.** Shading is physically based, with a colour, a roughness and a metalness for each material.
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
 a cube map of the room. The picture is finished with [the post module](#the-boundary) and a film curve in `lens.frag`.
+
+**Options.** Tapping the top-left corner opens them, or Esc. As in the game without its HUD, nothing on show marks
+the corner. The room stands still behind them, but shows at once what an option does. The browser remembers them.
+
+- **Textures** is the number of texels along 2 metres of a board. The workers paint the new ones while the old
+  ones are still on show. It shows mostly close to the wood, and with every pixel drawn.
+- **Full resolution (slower)** draws every pixel of a sharp screen, as in the game. It is listed only where it makes
+  a difference.
+- **Reflections (slower)** draws the room twice more in each frame, for the floor and the table top. Without it they
+  mirror the cube map, as everything else does, which is less exact.
 
 ### The boundary
 

@@ -676,6 +676,22 @@ if (room) {
       await draw(2);
     });
     await shot('walked');
+    if (room == 'interior') {
+      // The top-left corner opens the options, over a picture that shows what each one does.
+      await page.mouse.click(30, 30);
+      if (!await page.evaluate(() => document.querySelector('dialog').open)) fail('the corner did not open the options');
+      for (const size of ['512', '2048']) {
+        await page.selectOption('select', size);
+        await page.waitForFunction(() => !document.querySelector('select').disabled, null, {polling: 100});
+        await page.evaluate(() => draw(1));
+        await shot('textures-' + size);
+      }
+      await page.getByLabel('Reflections').uncheck();
+      await page.evaluate(() => draw(1));
+      await shot('plain');
+      await page.getByRole('button', {name: 'Close'}).click();
+      if (await page.evaluate(() => document.querySelector('dialog').open)) fail('the options did not close');
+    }
     const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
     if (error) fail('WebGL error', error);
     await page.close();

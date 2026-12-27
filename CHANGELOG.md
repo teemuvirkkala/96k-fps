@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.75.0-alpha
+
+- [The interior page](docs/spec/concept.md#the-interior-page) has options: how fine the textures are, full resolution on a sharp screen, and reflections. Tap the top-left corner, which nothing marks, or press Esc. The picture behind them shows at once what each one does, and the browser remembers them.
+- It starts as it did, with the same picture. The game and the other pages do not change.
+
 ## 0.74.0-alpha
 
 - A new page apart from the game, [the interior page](docs/spec/concept.md#the-interior-page): a room of 4 by 5 metres to walk around, with white walls, a wooden floor, a window behind red curtains, and a dining table under the only lamp. It is published at `interior/`, and `npm run build:interior` builds it.
