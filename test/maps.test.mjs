@@ -10,7 +10,7 @@ import {lampSizes} from '../tools/lamps.mjs';
 test('the page carries map records but no map JSON or source names', () => {
   const page = readFileSync('dist/index.html', 'utf8');
   const wasm = readFileSync('dist/game.wasm').toString('latin1');
-  for (const text of ['stepHeight', '"template"', 'catalog.json', 'service/a', 'service-sign', '"fixture"', 'maintenance'])
+  for (const text of ['stepHeight', '"template"', 'catalog.json', 'service/a', 'service-sign', '"fixture"', '"parameters"', 'maintenance'])
     assert.ok(!page.includes(text) && !wasm.includes(text), text);
 });
 
@@ -69,7 +69,7 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
     const {out_dir} = r.stdout.trim().split('\n').map(line => JSON.parse(line))
       .find(m => m.reason === 'build-script-executed');
     const read = name => readFileSync(join(out_dir, name));
-    return {freight: read('freight.decor'), depot: read('depot.decor'), listing: read('depot.txt').toString(),
+    return {freight: read('freight.decor'), depot: read('depot.decor'), listing: read('depot.txt').toString(), level: read('level.txt').toString(),
       wasm: readFileSync(join(cwd, 'target/wasm32-unknown-unknown/release/game.wasm'))};
   };
   const theme = join(cwd, 'assets/maps/themes/maintenance.json');
@@ -109,6 +109,15 @@ test('direct Cargo rebuilds themed maps after a theme edit and names a blocked d
   writeFileSync(cargo, fill(''));
   assert.match(build().error ?? '', /assets\/maps\/themes\/cargo\.json: items\[4\]\.item: `rib` at .* in room `cargo`/);
   writeFileSync(cargo, hall);
+
+  // The level's vents share a template, so an edit of that alone reaches both.
+  const template = join(cwd, 'assets/maps/fixture-templates/vent.json'), shared = readFileSync(template, 'utf8');
+  const vents = build().level;
+  assert.equal(shared.match(/"size": \[12, 78,/g).length, 1);
+  writeFileSync(template, shared.replace('"size": [12, 78,', '"size": [12, 76,'));
+  const slats = build().level, moved = slats.split('\n').filter((line, i) => line !== vents.split('\n')[i]);
+  assert.deepEqual([moved.length, moved.every(line => /^Part \{.*\b76\b/.test(line))], [2, true], moved.join('\n'));
+  writeFileSync(template, shared);
 
   // A sign moved into the tunnel's end is named with its theme item.
   writeFileSync(theme, source.replace('"at":[20,0,230]', '"at":[20,-800,230]'));

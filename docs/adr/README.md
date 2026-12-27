@@ -119,6 +119,7 @@
 | [ADR-0115](0115-one-patch-for-checks-and-previews.md) | Give one list of changes to every check and preview | Accepted |
 | [ADR-0116](0116-meshes-in-maps.md) | Draw meshes in maps and let boxes block for them | Accepted; no mesh in the page, not checked on a real phone |
 | [ADR-0117](0117-ship-the-packer.md) | Ship the game with the context-mixing unpacker | Accepted; not timed on a phone |
+| [ADR-0118](0118-fixture-templates.md) | Share fixtures through templates with whole-number parameters | Accepted |
 
 ## Rules
 

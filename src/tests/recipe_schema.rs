@@ -149,7 +149,7 @@ impl Format {
                 ("multipleOf", _) => n.is_none_or(|n| { let q = n / limit.number().unwrap(); (q - q.round()).abs() < 1e-6 }),
                 ("const", _) => v == limit,
                 ("enum", Json::Array(all)) => all.contains(v),
-                ("pattern", _) => matches!(v, Json::Str(s) if valid_id(s)),
+                ("pattern", Json::Str(p)) => matches!(v, Json::Str(s) if if p.starts_with(r"^\$") { s.strip_prefix('$').is_some_and(valid_id) } else { valid_id(s) }),
                 ("oneOf", Json::Array(all)) => all.iter().filter(|s| self.wrong(s, v).is_none()).count() == 1,
                 ("anyOf", Json::Array(all)) => all.iter().any(|s| self.wrong(s, v).is_none()),
                 ("not", _) => self.wrong(limit, v).is_some(),
@@ -327,7 +327,7 @@ fn examples() -> Tree {
     // The game compiles an assembly where a map places it.
     out.insert("maps/wings".into(), json(r#"{"version":1,"id":"wings","spawn":"seg/a","exit":"seg/b","rooms":[],"connections":[],"assemblies":[{"id":"seg","assembly":"wing","at":[0,0,0]}]}"#));
     *at(out.get_mut("maps/catalog").unwrap(), &steps("maps")) = json(r#"["pair","pair-cargo","wings"]"#);
-    *at(out.get_mut("maps/catalog").unwrap(), &steps("fixtures")) = json(r#"["strip","rib"]"#);
+    *at(out.get_mut("maps/catalog").unwrap(), &steps("fixtures")) = json(r#"["strip","rib","slats"]"#);
     *at(out.get_mut("maps/catalog").unwrap(), &steps("templates")) = json(r#"["cell","cross"]"#);
     // The enemy that the example of `object.enemy` places is one of the shipped ones.
     let crawler = Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/enemies/crawler.json");
@@ -356,6 +356,7 @@ fn placed_in(kind: &str, part: &str, example: &Json) -> (Tree, String, String) {
         (_, "item") if name == "none" => ("maps/themes/bare", "items[0]"),
         (_, "item") => ("maps/themes/plain", "items[0]"),
         (_, "filled") => ("maps/themes/plain", "items[0].item"),
+        (_, "template") => ("maps/fixture-templates/vent", match name { "box" => "boxes[0]", "pipe" => "pipes[0]", _ => "light" }),
         (_, "box") => ("maps/fixtures/rib", "boxes[0]"),
         (_, "pipe") => ("maps/fixtures/rib", "pipes[0]"),
         (_, "emitter") => ("maps/fixtures/strip", "light"),
@@ -396,6 +397,7 @@ fn placed_in(kind: &str, part: &str, example: &Json) -> (Tree, String, String) {
                 put("maps/fixtures/rib", "", r#"{"version":1,"id":"rib","pipes":[null]}"#);
             }
         }
+        ("maps", "template.pipe") => put("maps/fixture-templates/vent", "", r#"{"version":1,"id":"vent","parameters":{"z":"integer"},"pipes":[null]}"#),
         ("maps", "tint") => put("maps/fixtures/strip", "light", r#"{"intensity":60,"radius":700}"#),
         _ => {}
     }
@@ -449,7 +451,7 @@ fn about(d: &Diagnostic, file: &str, path: &str, tree: &Tree) -> bool {
 
 /// Fields that the checker asks for only to say why it refuses them, by the part or
 /// the `op` that they do not go with.
-const REFUSED: [(&str, &str); 9] = [("join", "theme"), ("door", "theme"), ("bridge", "theme"), ("catwalk", "theme"), ("enemy", "legs"), ("map", "extends"),
+const REFUSED: [(&str, &str); 10] = [("fixture", "template"), ("join", "theme"), ("door", "theme"), ("bridge", "theme"), ("catwalk", "theme"), ("enemy", "legs"), ("map", "extends"),
     ("item.fill", "anchor"), ("filled.light", "anchor"), ("filled.prefab", "anchor")];
 
 /// Try every change that a schema tells apart on an example, and hold the checker to
