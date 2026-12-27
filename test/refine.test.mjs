@@ -30,7 +30,7 @@ const TEXTURE0 = 0x84C0, OUT_OF_MEMORY = 0x505;
 // their names and other calls are recorded and ignored.
 function fakeGL({oom = () => false, cost = () => {}, extensions = []} = {}) {
   const calls = [], live = new Set(), bound = {};
-  let active = TEXTURE0, error = 0, id = 0;
+  let active = TEXTURE0, error = 0, lost = false, id = 0;
   const target = {
     TEXTURE0, TEXTURE9: TEXTURE0 + 9, OUT_OF_MEMORY,
     getProgramParameter: () => true,
@@ -81,6 +81,7 @@ function fakeGL({oom = () => false, cost = () => {}, extensions = []} = {}) {
       error = 0;
       return e;
     },
+    isContextLost: () => lost,
   };
   const gl = new Proxy(target, {get(o, k) {
     if (typeof k != 'string') return undefined;
@@ -88,7 +89,7 @@ function fakeGL({oom = () => false, cost = () => {}, extensions = []} = {}) {
     return /^[A-Z0-9_]+$/.test(k) ? k : (...a) => void calls.push([k, ...a]);
   }});
   const storage = () => calls.filter(c => c[0] == 'texStorage3D' && c[2] > 1).map(c => c[4]);
-  return {gl, calls, live, bound, storage};
+  return {gl, calls, live, bound, storage, lose: () => { lost = true; }};
 }
 
 // A producer whose replies the test delivers by hand.
@@ -620,8 +621,8 @@ test('the worker producer releases its worker and URL on every path', () => {
 });
 
 // The packed page with a fake Worker that runs the real Blob source.
-function page(maps, script = [], {memory, extensions} = {}) {
-  const {gl, live, bound, storage} = fakeGL({extensions});
+function page(maps, script = [], {memory, extensions, state = null} = {}) {
+  const {gl, live, bound, storage, lose} = fakeGL({extensions});
   const live0 = newGame(256), inits = [], bits = [];
   const e = {...live0.raw,
     // The game above starts at 256², the only side the page may ask for.
@@ -661,14 +662,21 @@ function page(maps, script = [], {memory, extensions} = {}) {
     texts.push(el);
     return el;
   };
-  const canvas = {...element(), getContext: () => gl};
+  // The WebGL canvas's listeners by event, and what they do to the tab.
+  const listeners = {}, tab = {reloads: 0, history: {state, replaceState(s) { this.state = s; }}};
+  const canvas = {...element(), getContext: () => gl, addEventListener: (type, f) => (listeners[type] ??= []).push(f)};
+  const send = (type) => {
+    const ev = {kept: false, preventDefault() { this.kept = true; }};
+    listeners[type].forEach(f => f(ev));
+    return ev.kept;
+  };
   const window = {};
   const localStorage = maps === Error ? undefined : {maps};
   let tick;
   runInNewContext(js, {
     performance: {now: () => live0.now}, document: {hasFocus: () => true, querySelector: () => canvas, getElementById: element,
       createElement: element, body: {append: noop}},
-    URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {deviceMemory: memory}, location: {hash: '', search: ''},
+    URLSearchParams, matchMedia: () => ({matches: false}), window, navigator: {deviceMemory: memory}, location: {hash: '', search: '', reload: () => tab.reloads++}, history: tab.history,
     // Cloned replies arrive as this realm's buffers: the page checks them against this ArrayBuffer.
     devicePixelRatio: 1, Blob, Worker, Z: html.length, ArrayBuffer,
     get localStorage() { if (!localStorage) throw new Error('SecurityError'); return localStorage; },
@@ -689,7 +697,7 @@ function page(maps, script = [], {memory, extensions} = {}) {
   }
   const status = texts.map(t => t.textContent).find(t => /^Ready at/.test(t ?? ''));
   return {menu: texts.map(t => t.innerHTML).find(Boolean), text: () => texts.map(t => t.textContent).join(' '),
-    inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at)};
+    inits, toWorker, workers, storage, live, bound, log, swapped, status, pump, tick: at => tick(at), canvas, tab, send, lose, bits};
 }
 
 test('each saved choice starts at 256 and requests only its own side', () => {
@@ -755,4 +763,28 @@ test('play across the swap matches a run that never refines', () => {
     assert.match(p.status, new RegExp(`\\(256²\\)\\..*Frame submitted at \\d+ ms\\. Textures ${side}² at \\d+ ms`));
   }
   assert.match(control.status, /\(256²\)\..*Frame submitted at \d+ ms\. $/);
+});
+
+test('a lost context stops the game, says when, and loads the page again once', () => {
+  const p = page('256');
+  p.tick(1);
+  const frames = p.bits.length;
+  p.lose();
+  assert.ok(p.send('webglcontextlost'), 'asks the browser for the context back');
+  assert.ok(p.canvas.hidden, 'the blank canvas is hidden');
+  assert.match(p.text(), /Graphics lost at \d+ ms\. Reload to try again\. Boot \d+ ms\. .*Draw \d+ ms/);
+  p.tick(2000);
+  assert.equal(p.bits.length, frames, 'the game stands still');
+  assert.match(p.text(), /Graphics lost/, 'the frame rate does not replace the message');
+  assert.equal(p.tab.reloads, 0, 'not before the browser can draw');
+  p.send('webglcontextrestored');
+  assert.deepEqual([p.tab.reloads, p.tab.history.state], [1, 1]);
+
+  // The page loaded for that: lost at once it gives up, after a minute it tries again.
+  const again = page('256', [], {state: 1});
+  again.tick(1);
+  assert.ok(!again.send('webglcontextlost'), 'a context that is not asked for stays lost');
+  assert.match(again.text(), /Graphics lost/);
+  again.tick(60001);
+  assert.ok(again.send('webglcontextlost'));
 });

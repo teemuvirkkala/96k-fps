@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.69.3-alpha
+
+- When the browser loses the graphics device, the game says so with the times of its start, and loads itself again once the browser can draw. The picture used to stay blank, white on Windows, with the HUD still over it. A page that loses it again within a minute stays on the message. What makes a laptop lose it is not known yet.
+- The game grows by 114 bytes to 97,533. The other pages do not change.
+
 ## 0.69.2-alpha
 
 - No strip of ground hangs in the open door to the island any more. It was the skirt that hides gaps between two patches of the hill, which reached down into the airlock.
