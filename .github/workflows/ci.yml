@@ -58,6 +58,7 @@ jobs:
       - run: npm ci
       - run: npm run build:pages
       # Keep the JS metadata and unminified Wasm used by the tests, without Cargo's intermediates.
+      # level.rs embeds the paths of the lighting records used by the boundary tests.
       - uses: actions/upload-artifact@v4
         with:
           name: test-inputs
@@ -71,6 +72,8 @@ jobs:
             target/*/*.rs
             target/wasm32-unknown-unknown/release/game.wasm
             target/*/wasm32-unknown-unknown/release/examples/*.wasm
+            target/wasm32-unknown-unknown/release/build/game-*/out/level.lights
+            target/core/wasm32-unknown-unknown/release/build/game-*/out/level.lights
             target/walkable/wasm32-unknown-unknown/release/build/game-*/out/
       - uses: actions/upload-artifact@v4
         with:
