@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.71.2-alpha
+
+- The glow around bright light is weaker. A lamp's highlight on the gun no longer glows more than the lamp itself, which covered the muzzle in a square haze. The glow of lamps fades sooner with distance.
+- The game grows by 6 bytes to 81,270, and the core page by 6 to 32,575.
+
 ## 0.71.1-alpha
 
 - A part of an enemy can keep less of the rooms' scuffs and stains: `detail` names the detail map and a strength in percent ([how](assets/enemies/README.md#surface-detail), #396). It adds no texture and no texture read.
