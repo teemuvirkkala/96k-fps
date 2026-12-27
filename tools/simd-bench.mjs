@@ -28,7 +28,8 @@ import {mkdirSync, readFileSync, writeFileSync, copyFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {createHash} from 'node:crypto';
-import {deflateRawSync, inflateRawSync, constants} from 'node:zlib';
+import {deflateRawSync, constants} from 'node:zlib';
+import {MODELS, buildPage, readPage, readSettings} from './cm/pack.mjs';
 import {drive, sealIn} from './drive.mjs';
 import {readLayout} from './layout.mjs';
 import {OPTIMIZE, renameExports} from './wasm.mjs';
@@ -204,19 +205,12 @@ function inspect(watText) {
 // The payload of dist/index.html with another Wasm module, packed as
 // tools/build.mjs packs it.
 const html = readFileSync(join(root, 'dist/index.html'));
-const htmlText = html.toString('latin1');
-const payloadLength = Number(/slice\(-(\d+)\)/.exec(htmlText)[1]);
-const raw = inflateRawSync(html.subarray(html.length - payloadLength));
-const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
-const js = raw.subarray(3, 3 + jsLength);
-const head = htmlText.slice(0, html.length - payloadLength);
+const parts = readPage(html), {js} = parts;
 const z = (b) => deflateRawSync(b, {level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY}).length;
 // The page's short export names (ADR-0071), which js uses.
 const exportMap = JSON.parse(readFileSync(join(root, 'target/exports.json')));
 function pageBytes(wasm, script = js) {
-  const body = Buffer.concat([Buffer.from([script.length & 255, script.length >> 8 & 255, script.length >> 16]), script, wasm]);
-  const packed = z(body);
-  return head.replace(`slice(-${payloadLength})`, `slice(-${packed})`).length + packed;
+  return buildPage({...parts, js: script, wasm}, readSettings()[MODELS]).page.length;
 }
 
 // Content hash of test/build.test.mjs: textures, detail, vertices, probes, contact, island.

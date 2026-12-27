@@ -394,7 +394,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 | `npm run bench:simd` | Compiler levels and Wasm SIMD ([ADR-0054](adr/0054-wasm-simd-materials.md)) |
 | `npm run bench:gpu-deck` | Generating the deck on the GPU with Rust ([ADR-0058](adr/0058-gpu-material-prototype.md)) |
 | `npm run bench:gpu-detail` | Drawing the detail tile on the GPU with Rust: bytes, page size, time and the start of the page ([results](../bench/gpu-detail/README.md)) |
-| `npm run bench:cm-pack` | A context-mixing packer with deflate ([how to tune and switch](../tools/cm/README.md)) |
+| `npm run bench:cm-pack` | The page's packer with deflate and other numbers of models, and tunes it ([how](../tools/cm/README.md)) |
 | `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
 
 ## Try it on an Android phone

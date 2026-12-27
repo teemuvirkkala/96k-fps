@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
-import {readable} from './page.mjs';
+import {openPage, readable} from './page.mjs';
 import {readLayout} from '../tools/layout.mjs';
 import {drive, frameOf} from './frame.mjs';
 // Shot profiles from the recipes: [damage, piercing].
@@ -90,11 +89,7 @@ test('a reinforced bay door rejects bolts, breaks after two heavy hits and opens
 });
 
 test('the default bay door starts at 200 HP: one heavy or two charged hits break it', () => {
-  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-  const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-  const payload = inflateRawSync(html.subarray(html.length - n));
-  const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(openPage().wasm))).exports);
   for (const [shot, hits] of [[HEAVY, 1], [CHARGED, 2]]) {
     const count = e.init();
     const f = frameOf(e);

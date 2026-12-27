@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
-import {readable} from './page.mjs';
+import {openPage, readable} from './page.mjs';
 import {drive} from './frame.mjs';
 import {lampSizes, readLamps} from '../tools/lamps.mjs';
 import {readLayout} from '../tools/layout.mjs';
@@ -13,11 +12,7 @@ const layout = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.u
 const map = JSON.parse(readFileSync(new URL('../assets/maps/assemblies/terminal.json', import.meta.url)));
 const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100)]));
 const DOORWAY = 30.5, CHARGED = [100, 2];
-const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-const payload = inflateRawSync(html.subarray(html.length - n));
-const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-const source = payload.subarray(3, 3 + js).toString();
+const {js: source, wasm} = openPage();
 const names = ['hall A', 'hall B', 'hall C', 'hall D', 'bay', 'passage 1', 'passage 2', 'stores',
   'fork', 'fork west', 'fork north', 'fork south', 'cargo north', 'cargo south',
   'join', 'join west', 'join north', 'join south', 'vault', 'vault back', 'a', 'node', 'store', 'b',
@@ -33,7 +28,7 @@ const sizes = lampSizes();
 const setOf = bits => names.filter((_, i) => bits[i >> 5] >>> i & 1);
 
 function game() {
-  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(wasm))).exports);
   e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);
   const read = () => readLamps(new Uint32Array(e.memory.buffer, e.ptr(layout.PTR_LAMPS), sizes.words), sizes);

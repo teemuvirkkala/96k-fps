@@ -36,8 +36,8 @@ import {createServer} from 'node:http';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
-import {deflateRawSync, inflateRawSync, constants} from 'node:zlib';
 import {buildSync} from 'esbuild';
+import {MODELS, buildPage, readPage, readSettings} from './cm/pack.mjs';
 import {compile, emulate} from './gpu-materials/compile.mjs';
 import {OPTIMIZE, STRIP} from './wasm.mjs';
 
@@ -267,18 +267,8 @@ const minGlsl = (src) => {
   return lines.filter(l => l[0] == '#').join('\n') + '\n' + lines.filter(l => l[0] != '#').join(' ')
     .replace(/\s*([-+*\/=<>!&|,;:?(){}\[\]])\s*/g, '$1').replace(/\s+/g, ' ');
 };
-const page = readFileSync(join(root, 'dist/index.html'));
-const text = page.toString('latin1');
-const payloadLength = Number(/slice\(-(\d+)\)/.exec(text)[1]);
-const raw = inflateRawSync(page.subarray(page.length - payloadLength));
-const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
-const js = raw.subarray(3, 3 + jsLength), pageWasm = raw.subarray(3 + jsLength);
-const head = text.slice(0, page.length - payloadLength);
-const pack = (script) => {
-  const body = Buffer.concat([Buffer.from([script.length & 255, script.length >> 8 & 255, script.length >> 16]), script, pageWasm]);
-  const packed = deflateRawSync(body, {level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY}).length;
-  return head.replace(`slice(-${payloadLength})`, `slice(-${packed})`).length + packed;
-};
+const page = readFileSync(join(root, 'dist/index.html')), parts = readPage(page), {js} = parts;
+const pack = (script) => buildPage({...parts, js: script}, readSettings()[MODELS]).page.length;
 const runtime = buildSync({stdin: {contents: readFileSync(join(root, 'tools/gpu-materials/runtime.js'), 'utf8')}, minify: true, write: false, target: 'es2022'})
   .outputFiles[0].text;
 report.size.page = page.length;
