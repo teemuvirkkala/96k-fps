@@ -29,6 +29,9 @@ export function compileMaps(cwd = root, stderr = 'inherit', draft) {
   return {out_dir: draft ? folder : out_dir, maps: catalog.maps};
 }
 
+// The folder of each list in assets/maps/catalog.json.
+export const FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', fixtureTemplates: 'fixture-templates/', themes: 'themes/'};
+
 // The records of a listing that belong to each section.
 export const SECTIONS = {
   rooms: ['ROOM', 'SEALED', 'JOIN', 'LIFT', 'CORRIDOR', 'STAIRS', 'RAMP', 'BRIDGE'],

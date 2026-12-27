@@ -20,11 +20,13 @@ picture of it before it is saved.
 
 | File | Fields |
 |---|---|
-| [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `themes` |
+| [catalog.json](catalog.json) | `default`, `maps`, `templates`, optional `assemblies`, `fixtures`, `fixtureTemplates`, `themes` |
 | `rooms/<id>.json` | `id`, optional `extends`, `size`, `ports`, `platform`, `shell`, `theme`, `seed`, `probes`, `baked` |
 | `assemblies/<id>.json` | `id`, `rooms`, `connections`, optional `objects` |
 | `<id>.json` | `id`, `spawn`, `exit`, `rooms`, `connections`, optional `spawnAt`, `assemblies`, `objects`, `routes`, `theme`, `seed`, `loadout`, `island`. Or [`extends`](#extending-a-map) |
 | `fixtures/<id>.json` | `id`, any of `boxes`, `pipes` and `mesh`, optional `solid`, `light` |
+| `fixtures/<id>.json` of a template | `id`, `template`, optional `args`, `solid`, `light` |
+| `fixture-templates/<id>.json` | As a fixture, optional `extends`: [what several share](#fixture-templates) |
 | `themes/<id>.json` | `id`, `items`, optional `extends`, `key`, `accent` |
 
 Each other file must be listed in the catalog. Unknown fields are errors, and every error names
@@ -238,6 +240,35 @@ A light fixture adds `light`, and its first box carries the diffuser:
 | `radius` | Reach in centimetres (100–3000) |
 | `at` | The emitter in the fixture's frame (default its base centre) |
 | `shadows`, `breakable` | Whether it casts shadows and whether a shot can break it (default false) |
+
+#### Fixture templates
+
+A template in `fixture-templates/` holds what several fixtures share
+([ADR-0117](../../docs/adr/0117-fixture-templates.md)). `{"param":"z"}` stands in it for any whole
+number, and each variant is a file in `fixtures/` that gives the numbers. The [vent](fixture-templates/vent.json)
+writes its frame once, and its slats as one box:
+
+```json
+{"at":[6,0,{"param":"z"}],"size":[12,78,{"param":"thickness"}],"material":"pipe","tile":true,
+ "repeat":{"count":{"param":"count"},"offset":[0,0,{"param":"spacing"}]}}
+```
+
+```json
+{"version":1,"id":"vent-3","template":"vent","args":{"z":145,"thickness":7,"count":3,"spacing":17}}
+```
+
+- `args` gives a whole number for every parameter that the template uses, and no other. There are no
+  defaults and no calculations.
+- `extends` inherits from another fixture template. The nearest value of each field wins, as a unit, and
+  a variant's own `solid` and `light` are the nearest.
+- The catalog lists templates in `fixtureTemplates`, 32 at most, and themes place variants as any fixture.
+- A template is checked with the numbers of each variant, so one that no fixture uses is not checked in
+  full. A mistake names the argument, or the variant and the template:
+
+```text
+assets/maps/fixtures/vent-3.json: args.count: 1 is outside 2..=100
+assets/maps/fixtures/vent-5.json: template → assets/maps/fixture-templates/vent.json: boxes[0].material: unknown material `tin`
+```
 
 ### Themes
 

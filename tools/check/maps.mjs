@@ -2,11 +2,9 @@
 // also reads the weapons, which maps place, and those need the sounds.
 import {readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
-import {budget, section} from '../maps.mjs';
+import {FOLDERS, budget, section} from '../maps.mjs';
 import {compileDraft} from '../preview/drafts.mjs';
 
-// The folder of each list in assets/maps/catalog.json.
-const FOLDERS = {maps: '', templates: 'rooms/', assemblies: 'assemblies/', fixtures: 'fixtures/', themes: 'themes/'};
 const CATALOG = 'maps/catalog', WEAPONS = 'weapons/catalog';
 
 // The weapons that a map may name, as text.

@@ -2,6 +2,11 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.70.0-alpha
+
+- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0117](docs/adr/0117-fixture-templates.md), #393). The two vents of the starting corridor do. A mistake names the argument, or the variant and the template's field.
+- The maps and the level do not change.
+
 ## 0.69.3-alpha
 
 - When the browser loses the graphics device, the game says so with the times of its start, and loads itself again once the browser can draw. The picture used to stay blank, white on Windows, with the HUD still over it. A page that loses it again within a minute stays on the message. What makes a laptop lose it is not known yet.

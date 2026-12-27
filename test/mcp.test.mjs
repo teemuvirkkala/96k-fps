@@ -497,6 +497,13 @@ test('check_recipes finds the mistakes of every kind and of what uses it, and ch
   assert.ok(found(catalog).length && found(catalog).every(([code, , path]) => code === 'unknown_reference' && path.startsWith('/maps/')), JSON.stringify(catalog));
   assert.deepEqual(found(short), [['unknown_document', 0, '/finishes/finishes/0/roughness']]);
 
+  // A wrong number leads to the argument, and a wrong field of a template to it by way of its variants.
+  const [slats, frame] = await Promise.all([check([['replace', '/maps/fixtures/vent-3/args/count', 1]]), check([['replace', '/maps/fixture-templates/vent/boxes/0/material', 'tin']])]);
+  assert.deepEqual(found(slats)[0], ['invalid_value', 0, '/maps/fixtures/vent-3/args/count']);
+  assert.deepEqual([found(frame)[0], frame.errors[0].via], [['unknown_reference', 0, '/maps/fixture-templates/vent/boxes/0/material'], ['/maps/fixtures/vent-5/template']]);
+  const vents = await call('preview_map', {map: 'level', room: 'start/corridor', changes: [{op: 'replace', path: '/maps/fixture-templates/vent/boxes/3/size/0', value: 8}]});
+  assert.match(vents.texts?.[0] ?? vents.error, /vertices/);
+
   // A bad change is a mistake of the recipes, and a bad argument one of the call.
   const [gone, late, stale, valid, listed, ...refused] = await Promise.all([check([['replace', '/plants/plants/plants/999/hang', 1]]), check([['replace', '/meshes/crate/rows/3/by', -20], ['remove', '/meshes/none']]),
     check([['replace', '/meshes/crate/rows/3/by', -20]], {baseHashes: {'meshes/crate': '0'.repeat(64)}}),

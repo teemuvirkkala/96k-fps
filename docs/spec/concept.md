@@ -321,7 +321,8 @@ Once a level scatters enough copies, Wasm expands them from a seed
 A theme can also fill walls and ceilings with parts that fit the room's size
 ([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
 corridor's round pipes, light strips and bevels
-([ADR-0079](../adr/0079-fixture-parts.md)). Themes can extend a shared base and set
+([ADR-0079](../adr/0079-fixture-parts.md)). Fixtures that differ in a few numbers share a
+template ([ADR-0117](../adr/0117-fixture-templates.md)). Themes can extend a shared base and set
 their own two colours ([ADR-0080](../adr/0080-theme-inheritance.md)). A map's default
 theme dresses every room, corridor, flight of stairs and ramp that names none, where ribs
 stand on the slope and light strips climb with it
