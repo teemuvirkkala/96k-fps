@@ -401,7 +401,7 @@ A built side is kept, so the next comparison with it is quicker. Claude has the 
 | `npm run bench:gpu-detail` | Drawing the detail tile on the GPU with Rust: bytes, page size, time and the start of the page ([results](../bench/gpu-detail/README.md)) |
 | `npm run bench:cm-pack` | The page's packer with deflate and other numbers of models, and tunes it ([how](../tools/cm/README.md)) |
 | `npm run bench:weapon` | Weapon mesh generators ([setup](../bench/weapon-mesh/README.md#toolchain-setup)) |
-| `npm run bench:geometry` | The game with flat weapon rows, and with shapes that weapons and enemies share ([results](../bench/geometry/README.md)) |
+| `npm run bench:geometry` | The game with shapes that weapons and enemies share ([results](../bench/geometry/README.md)) |
 
 ## Try it on an Android phone
 
@@ -499,8 +499,8 @@ src/applications/game/hack.rs            the game at the airlock's lock
 src/applications/game/island.rs          the island outside the exit: ground, what grows where and where feet can go
 src/applications/game/island_view.rs     what the page draws of the island in a frame and what it loads next
 src/applications/game/plant.rs           grows the models of the plants and works out how their limbs bend
-src/applications/game/weapon_mesh.rs     the weapon's buffers and compiled recipe, around wrc1.rs
-src/applications/game/wrc1.rs            weapon mesh decoder and generator
+src/applications/game/weapon_mesh.rs     the weapon's buffers and compiled recipe, around weapon_rows.rs
+src/applications/game/weapon_rows.rs     weapon mesh decoder and generator
 src/applications/game/music.rs           writes and plays the music, and how tense it is
 src/music_source.rs    host: checks the music styles
 src/maps.rs            host: reads the map recipes

@@ -35,7 +35,7 @@ function family(id, tree) {
 async function eachWeapon(modes, tree, load) {
   const mistakes = new Map();
   try {
-    const {catalog, resolveModes} = await load('src/applications/game/weapon-catalog.js'), {compile} = await load('tools/wrc1.mjs');
+    const {catalog, resolveModes} = await load('src/applications/game/weapon-catalog.js'), {compile} = await load('tools/pack-weapons.mjs');
     for (const id of modes.toSorted((a, b) => family(a, tree).length - family(b, tree).length)) {
       const own = family(id, tree);
       if (own.some(id => mistakes.has(id))) continue;
@@ -80,7 +80,7 @@ export const checkWeapons = ({tree, tried, disk, changed, refused}) => refused.i
   // These are in the sounds, whose own check says them.
   if (found.some(({message}) => message.startsWith('assets/sounds/'))) return {mistakes: [], skipped: 'the sounds have mistakes'};
   if (found.length) return {mistakes: found};
-  const {slots, vertices} = JSON.parse(files['weapons-preview.json']), {MAX_VERTICES} = await load('tools/wrc1.mjs');
+  const {slots, vertices} = JSON.parse(files['weapons-preview.json']), {MAX_VERTICES} = await load('tools/pack-weapons.mjs');
   return {mistakes: [], sizes: [{path: '/weapons', bytes: files['weapons.bin'].length, note: `${slots} equipped weapons together`}], limits: [{what: 'weapon vertices', used: vertices, limit: MAX_VERTICES}],
     warnings: changed.filter(path => path.startsWith(KIND) && ![...SHARED, ...modes].includes(path.slice(KIND.length)) && tree.has(path))
       .map(path => ({code: 'not_listed', path: '/' + path, message: `/${KIND}catalog/modes does not list ${path.slice(KIND.length)}, so nothing compiled it. preview_weapon does`}))};

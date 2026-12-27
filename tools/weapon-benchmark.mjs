@@ -1,4 +1,4 @@
-// Isolated WRC1 harness. The game embeds the stream in its own Wasm module.
+// Isolated harness for the weapons' packed rows. The game embeds the stream in its own Wasm module.
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';

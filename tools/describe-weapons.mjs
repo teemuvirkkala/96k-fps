@@ -6,7 +6,7 @@ import {CATALOG, CHARGED, MODE, WARP, id, list, noted, part, parts, point, rule,
 import {FIELDS, GROUPS, fieldsOf} from '../src/applications/game/weapon-rows.js';
 import {closed, oneOf} from './recipe-format.mjs';
 import {CARVING, FINISH, FINISHES, GROOVE, SCREW_HEAD} from './weapon-finishes.mjs';
-import {MAX_VERTICES, MAX_WARPS} from './wrc1.mjs';
+import {MAX_VERTICES, MAX_WARPS} from './pack-weapons.mjs';
 
 const version = {const: 1};
 // A document that ignores fields it does not know.

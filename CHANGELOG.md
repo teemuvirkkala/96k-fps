@@ -2,11 +2,16 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.71.2-alpha
+## 0.71.3-alpha
 
 - A moving door costs less. Only the lamps whose light gets as far as the door draw their shadow maps again, and each map takes only what lies within its lamp's reach, not the whole level. The first lift works through 37,000 vertices per frame in place of 250,000, and the airlock's inner door, which shuts just before the island loads, through 17,000 in place of 178,000. The picture stays the same to the pixel. No phone has measured it.
 - The phone's frame test times a moving door on a [page of its own](docs/development.md#where-the-time-goes), `?door`.
 - The game grows by 266 bytes to 81,530.
+
+## 0.71.2-alpha
+
+- The page packs each shape of the weapons as one flat row with its mirror image and copies, in place of nested blocks ([ADR-0120](docs/adr/0120-flat-weapon-rows.md)). The weapons look as before.
+- The game shrinks by 129 bytes to 81,135. The other pages do not change.
 
 ## 0.71.1-alpha
 

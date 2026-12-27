@@ -2,7 +2,7 @@
 import {splitrail} from '../../src/applications/game/splitrail.js';
 import {warp} from '../../src/applications/game/weapons.js';
 
-// Vertex roles as src/applications/game/wrc1.rs tags them: hard faces keep their normal,
+// Vertex roles as src/applications/game/weapon_rows.rs tags them: hard faces keep their normal,
 // smooth walls blend within 42 degrees and chamfers take the normals of
 // the faces beside them. CUT alternates chamfer and hard walls.
 const HARD = 0, SMOOTH = 1, CHAMFER = 2, CUT = 3;
@@ -14,7 +14,7 @@ const cross = (v, i) => {
 };
 const unit3 = (a) => a.map((x) => x / (Math.hypot(...a) || 1));
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-// The polynomial arc cosine src/applications/game/wrc1.rs uses.
+// The polynomial arc cosine src/applications/game/weapon_rows.rs uses.
 const acos = x => {
   const a = Math.min(Math.abs(x), 1),
     y = Math.sqrt(1 - a) * (1.5707288 + a * (-0.2121144 + a * (0.074261 - a * 0.0187293)));
