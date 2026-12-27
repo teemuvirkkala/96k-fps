@@ -4,21 +4,15 @@
 // across the swap matches a run that never refines.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {inflateRawSync} from 'node:zlib';
 import {LAYERS, blockLayout, compression, createMaterials, produce, savedSide, workerProducer} from '../src/modules/materials/refine.js';
 import {frameOf, layout, starter} from './frame.mjs';
-import {asPage, readable} from './page.mjs';
+import {asPage, openPage, readable} from './page.mjs';
 
-const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-const packed = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-const raw = inflateRawSync(html.subarray(html.length - packed));
-const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
-const js = raw.subarray(3, 3 + jsLength).toString();
+const {html, js, wasm} = openPage();
 // The page's JS and its worker need the short export names, src/modules/materials/refine.js the readable ones.
-const pageModule = new WebAssembly.Module(raw.subarray(3 + jsLength));
-const module = new WebAssembly.Module(readable(raw.subarray(3 + jsLength)));
+const pageModule = new WebAssembly.Module(wasm);
+const module = new WebAssembly.Module(readable(wasm));
 const newGame = starter(module);
 // PTR_ALBEDO, PTR_NORMALS and PTR_BLOCKS in the generated layout.
 const PTRS = [0, 1, 10];

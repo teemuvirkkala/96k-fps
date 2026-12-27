@@ -244,7 +244,7 @@ A light fixture adds `light`, and its first box carries the diffuser:
 #### Fixture templates
 
 A template in `fixture-templates/` holds what several fixtures share
-([ADR-0117](../../docs/adr/0117-fixture-templates.md)). `{"param":"z"}` stands in it for any whole
+([ADR-0118](../../docs/adr/0118-fixture-templates.md)). `{"param":"z"}` stands in it for any whole
 number, and each variant is a file in `fixtures/` that gives the numbers. The [vent](fixture-templates/vent.json)
 writes its frame once, and its slats as one box:
 

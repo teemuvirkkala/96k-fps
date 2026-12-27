@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.70.0-alpha",
+  "version": "0.71.0-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -24,7 +24,8 @@
     "plan": "node tools/terminal-plan.mjs",
     "test": "npm run test:rust && npm run test:page",
     "test:rust": "cargo test --quiet --locked --lib --target host-tuple",
-    "test:page": "npm run build:core -- --systems && npm run build:minimal && npm run build:walkable && node tools/build.mjs --systems && node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=target/test.log test/*.test.mjs",
+    "build:pages": "npm run build:core -- --systems && npm run build:minimal && npm run build:walkable && node tools/build.mjs --systems",
+    "test:page": "npm run build:pages && node --test --test-reporter=dot --test-reporter-destination=stdout --test-reporter=spec --test-reporter-destination=target/test.log test/*.test.mjs",
     "serve": "node tools/serve.mjs",
     "shot": "node tools/shot.mjs",
     "shot:core": "node tools/shot.mjs --core",

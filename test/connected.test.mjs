@@ -2,8 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
-import {readable} from './page.mjs';
+import {openPage, readable} from './page.mjs';
 import {measureMesh} from '../tools/level-map.mjs';
 import {drive} from './frame.mjs';
 import {lampSizes} from '../tools/lamps.mjs';
@@ -19,11 +18,7 @@ test('reinforced exit resists fire, breach the bay door and walk back', () => {
   const {out_dir} = messages.trim().split('\n').map(line => JSON.parse(line))
       .find(m => m.reason == 'build-script-executed');
   const layout = readLayout(readFileSync(out_dir + '/layout.rs', 'utf8'));
-  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-  const packedLength = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-  const raw = inflateRawSync(html.subarray(html.length - packedLength));
-  const jsLength = raw[0] | raw[1] << 8 | raw[2] << 16;
-  const wasm = readable(raw.subarray(3 + jsLength));
+  const wasm = readable(openPage().wasm);
   const e = drive(new WebAssembly.Instance(new WebAssembly.Module(wasm)).exports);
   let count = e.init();
   const f = new Float32Array(e.memory.buffer, e.ptr(layout.PTR_FRAME), layout.FRAME_LEN);

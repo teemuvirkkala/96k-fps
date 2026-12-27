@@ -1,4 +1,4 @@
-# ADR-0117: Share fixtures through templates with whole-number parameters
+# ADR-0118: Share fixtures through templates with whole-number parameters
 
 **Status:** Accepted, 2026-12-27 (#393). It extends the fixtures of
 [ADR-0079](0079-fixture-parts.md) and follows the inheritance of [ADR-0080](0080-theme-inheritance.md).

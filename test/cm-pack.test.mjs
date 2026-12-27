@@ -1,11 +1,11 @@
-// The context-mixing packer experiment (ADR-0062) restores exact bytes and stays out of the page.
+// The context-mixing packer (ADR-0117) restores exact bytes, and the page is packed with it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {BUDGET, packerNotice} from '../tools/budget.mjs';
-import {estimate, pack, readPage, readSettings, unpacker} from '../tools/cm/pack.mjs';
+import {MODELS, buildPage, estimate, pack, readPage, readSettings, unpacker} from '../tools/cm/pack.mjs';
 
-const {js, wasm} = readPage(readFileSync(new URL('../dist/index.html', import.meta.url)));
+const html = readFileSync(new URL('../dist/index.html', import.meta.url));
+const {head, js, wasm} = readPage(html);
 const settings = readSettings();
 // The minified source a page would ship, not the module.
 const unpack = Function('return ' + unpacker())();
@@ -22,13 +22,13 @@ test('small and awkward inputs survive packing', () => {
   let x = 1;
   const noise = Uint8Array.from({length: 3000}, () => (x = Math.imul(x, 0x2c1b3c6d) + 1 | 0) >>> 24);
   for (const data of [[], [0], [255], [0, 0, 0], Array(5000).fill(255), Array(5000).fill(0), noise])
-    same(Uint8Array.from(data), settings[8].js);
+    same(Uint8Array.from(data), settings[MODELS].js);
 });
 
 for (const [section, data] of Object.entries({js, wasm})) {
   test(section + ' unpacks to exact bytes near the estimated size', () => {
-    const size = same(data, settings[8][section]);
-    const expected = estimate(data, settings[8][section]);
+    const size = same(data, settings[MODELS][section]);
+    const expected = estimate(data, settings[MODELS][section]);
     assert.ok(Math.abs(size - expected) < 20, `${size} bytes, estimated ${expected}`);
   });
 }
@@ -39,13 +39,11 @@ test('the unpacker uses only arithmetic that every engine rounds alike', () => {
   assert.ok(!unpacker().includes('**'));
 });
 
-test('the build asks for this packer from 90% of the budget', () => {
-  assert.equal(packerNotice(Math.floor(BUDGET * .9)), null);
-  assert.match(packerNotice(Math.ceil(BUDGET * .9)), /90\.0%.*tools\/cm\/README\.md/);
-  assert.match(packerNotice(BUDGET + 1), /tools\/cm\/README\.md/);
-  assert.match(readFileSync(new URL('../tools/build.mjs', import.meta.url), 'utf8'), /packerNotice\(html\.length\)/);
+test('the page is packed with the saved settings', () => {
+  assert.deepEqual(buildPage({head, js, wasm}, settings[MODELS]).page, html);
 });
 
-test('the game page does not contain the experiment', () => {
-  assert.ok(!js.toString().includes('262143'));
+test('a page in another format is refused', () => {
+  const other = Buffer.from('<!doctype html><script>b.slice(-12)</script>');
+  assert.throws(() => readPage(other), /Unknown page format/);
 });

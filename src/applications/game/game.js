@@ -1,6 +1,5 @@
-// Modules are bundled in this order, chosen by the packed size.
-// overlay.js and renderer.js both hold light.glsl in their shaders: keep them
-// next to each other, within deflate's 32 KiB window.
+// Modules are bundled in this order, chosen by the packed size with deflate, which
+// the page no longer uses (ADR-0117).
 import {recoilAt} from './bolt.js';
 import {weapons} from './weapons.js';
 import {compression, savedSide} from '../../modules/materials/refine.js';

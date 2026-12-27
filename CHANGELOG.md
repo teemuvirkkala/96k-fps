@@ -2,10 +2,17 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.71.0-alpha
+
+- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. A mistake names the argument, or the variant and the template's field.
+- The maps and the level do not change.
+
 ## 0.70.0-alpha
 
-- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0117](docs/adr/0117-fixture-templates.md), #393). The two vents of the starting corridor do. A mistake names the argument, or the variant and the template's field.
-- The maps and the level do not change.
+- The game is packed with its own context-mixing packer in place of deflate ([ADR-0117](docs/adr/0117-ship-the-packer.md)), which was due from 90% of the budget. The page shrinks by 16,269 bytes to 81,264. The script and the Wasm inside do not change, so the game plays and looks as before. The other pages stay on deflate.
+- The game starts later, since the page unpacks itself in JavaScript: by about 0.35 s in Chromium on a cloud machine. No phone has timed this page. An older and smaller one took 0.4 s on a phone, so expect more than that.
+- The size table of the build and of CI gives the packed bytes of each part of the game, which add up to its page. `npm run system-size` shares them out by the bits that the packer spends on each byte.
+- `npm run bench:cm-pack` still compares the packer with deflate and tunes its settings ([how](tools/cm/README.md)).
 
 ## 0.69.3-alpha
 

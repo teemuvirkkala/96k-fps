@@ -5,9 +5,9 @@ import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import {compileRows} from '../tools/compile-materials.mjs';
 import {compile, decode, emulate, OPCODES} from '../tools/gpu-materials/compile.mjs';
+import {openPage} from './page.mjs';
 
 const root = new URL('..', import.meta.url).pathname;
 const target = root + 'target/gpu-materials';
@@ -89,8 +89,6 @@ test('every strategy and intermediate compiles deterministically', () => {
 });
 
 test('the page does not include the prototype', () => {
-  const html = readFileSync(root + 'dist/index.html');
-  const length = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-  const js = inflateRawSync(html.subarray(html.length - length)).toString('latin1');
-  for (const word of ['gpuMaterials', 'divx', 'sqrtx', 'EXACT_']) assert.ok(!js.includes(word), word);
+  const {js, wasm} = openPage(), page = js + wasm.toString('latin1');
+  for (const word of ['gpuMaterials', 'divx', 'sqrtx', 'EXACT_']) assert.ok(!page.includes(word), word);
 });
