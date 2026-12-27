@@ -86,36 +86,37 @@ the control is larger.
 
 ### A worked report
 
-On the sources of `210d4a0`, with Node 22.24.0, Rust 1.97.0, Binaryen 132.0.0 and esbuild 0.28.2, the baseline
-is 97,533 bytes. Against `dark-metal`:
+On the sources of `54678af`, with Node 22.24.0, Rust 1.97.0, Binaryen 132.0.0 and esbuild 0.28.2, the baseline
+is 81,264 bytes. Against `dark-metal`:
 
 | Cost | Page | Wasm code | Wasm data |
 |---|---:|---:|---:|
-| `full-wall-plate`, 3,595 bytes of JSON and 259 compiled | +115 | 0 | +230 |
-| `rect` in `wall-panels` and `station` | +529 | +96 | +1,112 |
-| `rect` in `tall-wall-plates`, its last use | +315 | +383 | +260 |
-| – of that, the code of `rect` | +150 | +383 | 0 |
-| – of that, the data | +165 | 0 | +260 |
-| `disc` in `wall-panels`, its only use | +224 | 0 | +416 |
+| `full-wall-plate`, 3,595 bytes of JSON and 259 compiled | +97 | 0 | +230 |
+| `rect` in `wall-panels` and `station` | +462 | +96 | +1,112 |
+| `rect` in `tall-wall-plates`, its last use | +218 | +383 | +260 |
+| – of that, the code of `rect` | +111 | +383 | 0 |
+| – of that, the data | +107 | 0 | +260 |
+| `disc` in `wall-panels`, its only use | +217 | 0 | +416 |
 
 - The plate is data alone, since other materials use all its operators.
 - The code of `rect` leaves the page with its last use, and not before. The row above has some code
   too, because those two materials are also the last to use `mix`.
-- `disc` shares its code with `rect`, which stays. So its 224 bytes are the whole material's and cannot be
+- `disc` shares its code with `rect`, which stays. So its 217 bytes are the whole material's and cannot be
   split.
 
-**Why the fallback matters.** The control still has to store something in the layer, and the packer sees all of the
-page. The same plate against three fallbacks:
+**Why the fallback matters.** The control still has to store something in the layer, and the packer predicts
+it from the rest of the Wasm. The same plate against three fallbacks:
 
 | Fallback | Its compiled bytes | Cost of `full-wall-plate` |
 |---|---:|---:|
-| `dark-metal` | 31 | +115 |
-| `light-strip` | 53 | +122 |
-| `tall-wall-plates` | 288 | +99 |
+| `dark-metal` | 31 | +97 |
+| `light-strip` | 53 | +94 |
+| `tall-wall-plates` | 288 | +29 |
 
-A fallback is in the page already, so its second copy packs to little, but not to nothing, and not in proportion
-to its length: `tall-wall-plates` has more rows than the plate, and the page still shrinks. A cost is
-therefore only valid with its fallback. Compare two materials against the same one, and do not add costs up.
+A second copy of a fallback packs well, but it is not free, and a longer one takes more. That is why the plate
+seems to cost least against `tall-wall-plates`, whose compiled rows are even longer than its own. A cost is
+only valid with its fallback, and with the packer that made it: a change to the packer or its settings
+changes them all. Compare two materials against the same fallback, and do not add costs up.
 
 ## The core page
 
