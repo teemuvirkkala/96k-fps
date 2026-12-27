@@ -5,7 +5,7 @@ import {mounted} from '../src/applications/game/attachments.js';
 import {splitrail} from '../src/applications/game/splitrail.js';
 import {positional} from '../src/applications/game/weapon-rows.js';
 import {pathOf} from './changes.mjs';
-import {compile, ring} from './wrc1.mjs';
+import {compile, ring} from './pack-weapons.mjs';
 
 // The recipe that gives a mode a field, itself or one that it extends.
 function owner(modes, id, field) {

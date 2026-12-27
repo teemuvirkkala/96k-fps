@@ -12,9 +12,12 @@ pub(crate) fn places(slot: usize) -> Vec<[f32; 3]> {
     unsafe { (0..n).map(|i| [OUT[i][0], OUT[i][1], OUT[i][2]]).collect() }
 }
 
-// WRC1 numbers: zigzag varints of 1e-5 units below a clear flag bit.
+// Numbers of the stream: zigzag varints of 1e-5 units below a clear flag bit.
 fn q(out: &mut Vec<u8>, x: f32) {
     let n = (x * 100000.).round() as i32;
+    int(out, n);
+}
+fn int(out: &mut Vec<u8>, n: i32) {
     let mut z = ((n << 1) ^ (n >> 31)) as u32 * 2;
     loop {
         out.push((z & 127) as u8 | if z > 127 { 128 } else { 0 });
@@ -24,17 +27,23 @@ fn q(out: &mut Vec<u8>, x: f32) {
         }
     }
 }
-// Emit one primitive and its normals as generate() does, without the
-// production vertex count.
-unsafe fn draw(body: &[u8]) -> Vec<[f32; 7]> {
-    let mut bytes = vec![0x57, 0x52, 0x43, 0x31, VERSION, MAX_DEPTH, 0, 0, MATERIAL];
-    bytes.extend_from_slice(body);
-    bytes.push(END);
-    let length = (bytes.len() - 8) as u16;
-    bytes[6..8].copy_from_slice(&length.to_le_bytes());
+// A row of the base with material 0. plain: whole numbers after the others, as a tube's axis and sides.
+fn row(kind: u8, sizes: &[f32], plain: &[i32], edges: &[f32]) -> Vec<u8> {
+    let mut out = vec![kind | COPY, 0, (sizes.len() + plain.len() + edges.len()) as u8];
+    sizes.iter().for_each(|&x| q(&mut out, x));
+    plain.iter().for_each(|&n| int(&mut out, n));
+    edges.iter().for_each(|&x| q(&mut out, x));
+    out
+}
+// Draw rows and their normals as generate() does, without the production vertex count.
+unsafe fn drawn(bytes: &[u8]) -> Vec<[f32; 7]> {
     COUNT = 0;
     PRIM = 0.;
-    assert!(run(&bytes, 0, true).is_ok());
+    let mut r = Stream { bytes, at: 0, bad: false };
+    while r.at < bytes.len() {
+        draw(&r.row(), [0.; 3], 1.);
+    }
+    assert!(!r.bad);
     normals(0, COUNT);
     (0..COUNT).map(|i| OUT[i]).collect()
 }
@@ -57,11 +66,7 @@ fn unit(n: [f32; 3]) -> bool {
 fn housing_keeps_flat_faces_and_rolls_its_chamfers() {
     let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
     // A 1 x 0.5 x 0.8 block with a 0.05 chamfer at both caps.
-    let mut body = vec![BLOCK];
-    for x in [0., 0., 0., 1., 0.5, 0.8, 0.05] {
-        q(&mut body, x);
-    }
-    let v = unsafe { draw(&body) };
+    let v = unsafe { drawn(&row(BLOCK, &[0., 0., 0., 1., 0.5, 0.8, 0.05], &[], &[])) };
     assert_eq!(v.len(), plate_vertices(4, true, false));
     let walls = 4 * 6;
     let chamfers = walls..walls + 2 * (4 * 6 + 2 * 3);
@@ -94,13 +99,7 @@ fn housing_keeps_flat_faces_and_rolls_its_chamfers() {
 #[test]
 fn tube_walls_are_round_and_rims_chamfered() {
     let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
-    let mut body = vec![TUBE];
-    for x in [0., 0., 0., 0.2, 0.6] {
-        q(&mut body, x);
-    }
-    body.extend_from_slice(&[0, 24 | 128]);
-    q(&mut body, 0.02);
-    let v = unsafe { draw(&body) };
+    let v = unsafe { drawn(&row(TUBE, &[0., 0., 0., 0.2, 0.6], &[0, 24], &[0.02])) };
     assert_eq!(v.len(), plate_vertices(24, true, false));
     for p in &v[..24 * 6] {
         let n = normal(*p);
@@ -116,14 +115,7 @@ fn tube_walls_are_round_and_rims_chamfered() {
 #[test]
 fn bored_tube_opens_its_caps_and_lines_the_bore() {
     let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
-    let mut body = vec![TUBE];
-    for x in [0., 0., 0., 0.2, 0.06] {
-        q(&mut body, x);
-    }
-    body.extend_from_slice(&[4, 24 | 128]);
-    q(&mut body, 0.01);
-    q(&mut body, 0.15);
-    let v = unsafe { draw(&body) };
+    let v = unsafe { drawn(&row(TUBE, &[0., 0., 0., 0.2, 0.06], &[0, 24], &[0.01, 0.15])) };
     assert_eq!(v.len(), plate_vertices(24, true, true));
     // Nothing covers the bore: every vertex lies on or outside it.
     assert!(v.iter().all(|p| (p[1] * p[1] + p[2] * p[2]).sqrt() > 0.1495));
@@ -137,30 +129,16 @@ fn bored_tube_opens_its_caps_and_lines_the_bore() {
         let f = face(tri);
         assert!(tri.iter().all(|p| unit(normal(*p)) && dot(normal(*p), f) > 0.44));
     }
-    // A bore must stay inside the chamfered rim.
-    let mut wide = vec![TUBE];
-    for x in [0., 0., 0., 0.2, 0.06] {
-        q(&mut wide, x);
-    }
-    wide.extend_from_slice(&[4, 24 | 128]);
-    q(&mut wide, 0.01);
-    q(&mut wide, 0.19);
-    let mut bytes = vec![0x57, 0x52, 0x43, 0x31, VERSION, MAX_DEPTH, 0, 0, MATERIAL];
-    bytes.extend_from_slice(&wide);
-    bytes.push(END);
-    let length = (bytes.len() - 8) as u16;
-    bytes[6..8].copy_from_slice(&length.to_le_bytes());
-    assert!(unsafe { run(&bytes, 0, false) }.is_err());
 }
 
 #[test]
 fn every_slot_has_unit_normals_and_matching_counts() {
     let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
     for slot in 0..SLOTS {
-        let first = unsafe { generate(RECIPE, slot) };
+        let first = unsafe { generate(RECIPE, slot, OMIT) };
         assert_eq!(first, VERTICES);
         let a: Vec<[f32; 7]> = unsafe { (0..first).map(|i| OUT[i]).collect() };
-        assert_eq!(unsafe { generate(RECIPE, slot) }, first);
+        assert_eq!(unsafe { generate(RECIPE, slot, OMIT) }, first);
         for (i, tri) in a.chunks(3).enumerate() {
             assert!(tri.iter().all(|p| p.iter().all(|x| x.is_finite())));
             assert!(tri.iter().all(|p| unit(normal(*p))), "slot {slot} triangle {i}");
@@ -178,40 +156,92 @@ fn every_slot_has_unit_normals_and_matching_counts() {
 }
 
 #[test]
+fn a_row_draws_its_copies_and_mirror_images() {
+    let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
+    // A block at z = 0.3 with a step of (0.5, 0, 0.1), three times on both sides.
+    let mut bytes = row(BLOCK, &[0., 0., 0.3, 0.1, 0.1, 0.1, 0.], &[], &[]);
+    bytes[0] = BLOCK | TWIN | 3 * COPY;
+    [0.5, 0., 0.1].iter().for_each(|&x| q(&mut bytes, x));
+    let read = Stream { bytes: &bytes, at: 0, bad: false }.row();
+    assert!(read.twin && read.copies == 3 && read.n == 7);
+    assert!(read.step.iter().zip([0.5, 0., 0.1]).all(|(a, b)| (a - b).abs() < 1e-6));
+    unsafe {
+        COUNT = 0;
+        for (i, side) in [(0., 1.), (2., -1.)] {
+            draw(&read, [0.5 * i, 0., 0.1 * i * side], side);
+        }
+        let middle = |from: usize| [0, 2].map(|k| OUT[from..from + 36].iter().map(|p| p[k]).sum::<f32>() / 36.);
+        for (found, wanted) in [(middle(0), [0., 0.3]), (middle(36), [1., -0.5])] {
+            assert!(found.iter().zip(wanted).all(|(a, b)| (a - b).abs() < 1e-5), "{found:?} {wanted:?}");
+        }
+    }
+}
+
+#[test]
 fn reject_before_writing_scratch() {
     let _lock = SCRATCH.lock().unwrap_or_else(|e| e.into_inner());
-    let mut malformed = RECIPE.to_vec();
-    // Keep a valid header and every original primitive, then append an
-    // invalid op or an extra valid copy of the complete payload.
-    for extra in [&[255u8][..], &RECIPE[8..RECIPE.len() - 1]] {
-        malformed.truncate(RECIPE.len() - 1);
-        malformed.extend_from_slice(extra);
-        malformed.push(END);
-        let length = (malformed.len() - 8) as u16;
-        malformed[6..8].copy_from_slice(&length.to_le_bytes());
-        // Only this test accesses the native module's scratch.
-        unsafe {
-            OUT[0][0] = 1234.;
-            assert_eq!(generate(&malformed, 0), 0);
-            let first = OUT[0][0];
-            assert_eq!(first, 1234.);
-        }
+    // Only this test accesses the native module's scratch.
+    let refused = |bytes: &[u8]| unsafe {
+        OUT[0][0] = 1234.;
+        let count = generate(bytes, 0, OMIT);
+        let first = OUT[0][0];
+        count == 0 && first == 1234.
+    };
+    // Every valid row, and then an unfinished one or all of them again.
+    for extra in [&[255u8][..], RECIPE] {
+        assert!(refused(&[RECIPE, extra].concat()));
     }
-    // Cut the payload anywhere, including inside numbers and bodies.
-    for cut in 9..RECIPE.len() - 1 {
-        let mut truncated = RECIPE[..cut].to_vec();
-        truncated.push(END);
-        let length = (truncated.len() - 8) as u16;
-        truncated[6..8].copy_from_slice(&length.to_le_bytes());
-        unsafe {
-            OUT[0][0] = 1234.;
-            assert_eq!(generate(&truncated, 0), 0, "cut at {cut}");
-            let first = OUT[0][0];
-            assert_eq!(first, 1234.);
-        }
+    // Cut anywhere, including inside numbers. Between two rows the vertex count is wrong.
+    for cut in 0..RECIPE.len() {
+        assert!(refused(&RECIPE[..cut]), "cut at {cut}");
     }
-    let mut bad = RECIPE.to_vec();
-    bad[4] += 1;
-    assert!(validate(&bad).is_err());
+    for omit in [(0, 5, 5), (0, 0, VERTICES + 1)] {
+        assert_eq!(unsafe { generate(RECIPE, 0, &[omit]) }, 0);
+    }
     assert_eq!(validate(RECIPE), Ok(VERTICES));
+}
+
+#[test]
+fn reject_rows_that_cannot_be_drawn() {
+    // Alone, without the count of the whole recipe.
+    let fits = |bytes: &[u8]| {
+        let mut r = Stream { bytes, at: 0, bad: false };
+        fit(&r.row(), 0).is_some() && !r.bad
+    };
+    let block = |sizes: [f32; 7]| row(BLOCK, &sizes, &[], &[]);
+    let tube = |plain: [i32; 2], edges: &[f32]| row(TUBE, &[0., 0., 0., 0.2, 0.06], &plain, edges);
+    let warp = |owner: u8, ints: [i32; 6]| {
+        let mut out = vec![WARP, owner * 40, 6];
+        ints.iter().for_each(|&n| int(&mut out, n));
+        out
+    };
+    for (what, bytes, good) in [
+        ("block", block([0., 0., 0., 1., 1., 1., 0.]), true),
+        ("flat block", block([0., 0., 0., 1., 1., 0., 0.]), false),
+        ("bevel inside out", block([0., 0., 0., 1., 1., 1., -0.1]), false),
+        ("short block", row(BLOCK, &[0., 0., 0., 1., 1., 1.], &[], &[]), false),
+        ("unknown operator", row(5, &[1.; 7], &[], &[]), false),
+        ("triangle", row(PLATE, &[0., 1., 0., 0., 0., 1., 0., 0., 1.], &[], &[]), true),
+        ("line", row(PLATE, &[0., 1., 0., 0., 0., 1., 0.], &[], &[]), false),
+        ("half a point", row(PLATE, &[0., 1., 0., 0., 0., 1., 0., 0., 1., 1.], &[], &[]), false),
+        ("bored tube", tube([0, 24], &[0.01, 0.15]), true),
+        ("bore in the rim", tube([0, 24], &[0.01, 0.19]), false),
+        ("fourth axis", tube([3, 24], &[]), false),
+        ("two sides", tube([0, 2], &[]), false),
+        ("65 sides", tube([0, 65], &[]), false),
+        ("cable", row(CABLE, &[0.1; 13], &[], &[]), true),
+        ("thin cable", row(CABLE, &[0.; 13], &[], &[]), false),
+        ("warp", warp(1, [1, 0, 2, 0, 1, 5]), true),
+        ("warp of the base", warp(0, [1, 0, 2, 0, 1, 5]), false),
+        ("warp of no length", warp(1, [1, 0, 2, 1, 1, 5]), false),
+        ("warp along a fourth axis", warp(1, [1, 0, 3, 0, 1, 5]), false),
+        ("owner past the last", warp(SLOTS as u8 + 1, [1, 0, 2, 0, 1, 5]), false),
+        ("too many numbers", [&[BLOCK | COPY, 0, 255][..], &[0; 255]].concat(), false),
+        ("number out of range", row(CABLE, &[8.1; 13], &[], &[]), false),
+    ] {
+        assert_eq!(fits(&bytes), good, "{what}");
+    }
+    // The base comes first and ends before any part.
+    let base = Stream { bytes: &block([0., 0., 0., 1., 1., 1., 0.]), at: 0, bad: false }.row();
+    assert!(fit(&base, 0).is_some() && fit(&base, 1).is_none());
 }

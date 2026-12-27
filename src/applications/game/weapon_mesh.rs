@@ -5,18 +5,18 @@ include!(concat!(env!("OUT_DIR"), "/mesh.rs"));
 // The page draws only RECIPE, which the host compiler validated. Tests and the
 // preview API take other bytes.
 const CHECK: bool = cfg!(any(test, feature = "preview-api"));
-include!("wrc1.rs");
+include!("weapon_rows.rs");
 const RECIPE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weapons.bin"));
 
 #[unsafe(no_mangle)]
 pub extern "C" fn weapon_generate(slot: usize) -> usize {
     // SAFETY: single-threaded, import-free Wasm, no live references to OUT.
-    unsafe { generate(RECIPE, slot) }
+    unsafe { generate(RECIPE, slot, OMIT) }
 }
 
 #[cfg(any(test, feature = "preview-api"))]
 pub(super) unsafe fn preview_generate(bytes: &[u8], slot: usize, omit: &[(usize, usize, usize)]) -> usize {
-    generate_with_omit(bytes, slot, omit)
+    generate(bytes, slot, omit)
 }
 
 #[unsafe(no_mangle)]

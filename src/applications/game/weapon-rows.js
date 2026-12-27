@@ -1,5 +1,5 @@
 // Reads weapon shapes written as named rows, {"op": "tube", "material": 2, ...}
-// as in assets/enemies, into the positional rows that tools/wrc1.mjs packs.
+// as in assets/enemies, into the positional rows that tools/pack-weapons.mjs packs.
 // Host only.
 import {REACH, coordinate, flag, list, material, noted, oneOf, part, parts, point, positive, rule, size, tuple, whole, within} from './weapon-fields.js';
 
@@ -48,7 +48,7 @@ function read(row, fields, path) {
 }
 
 // Two tubes and a hex socket stacked on a side face, facing away from z = 0.
-// Rounding to WRC1's 0.00001 units keeps the rows as short as written ones.
+// Rounding to the 0.00001 units of tools/pack-weapons.mjs keeps the rows as short as written ones.
 function screw({at: [x, y, z], radius}) {
   const round = v => Math.round(v * 1e5) / 1e5, out = Math.sign(z);
   return [

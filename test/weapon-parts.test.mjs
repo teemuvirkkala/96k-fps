@@ -85,13 +85,14 @@ test('a range holds what its row says, and a removed row takes only its range al
   // One row of each operator, and one that the launcher adds.
   const launcher = await generateWeapon({weapon: 'launcher'}), firsts = [...new Map(rows.filter(({path}) => path !== DISPLAY + '/0').reverse().map(row => [row.op, row])).values()];
   assert.deepEqual(firsts.map(({op}) => op).sort(), ['bevel', 'block', 'cable', 'plate', 'repeat', 'ring', 'screw', 'tube']);
-  for (const [weapon, before, {path, op, pieces}] of [...firsts.map(row => ['splitrail', {mesh}, row]),
+  for (const [weapon, before, {path, op}] of [...firsts.map(row => ['splitrail', {mesh, parts}, row]),
     ['launcher', launcher, launcher.parts.drawnBy(launcher.slot).find(({group}) => group === 'parts')]]) {
-    const after = (await generateWeapon({weapon, changes: [remove(path)]})).mesh, own = new Set(pieces.flatMap(({range: [from, to]}) => Array.from({length: to - from}, (_, i) => from + i)));
-    assert.equal(after.count, before.mesh.count - own.size, op);
-    const left = before.mesh.vertices.filter((_, i) => !own.has(Math.floor(i / 7)));
+    // The shapes in the order of the recipes: the mesh may have those that are left in another one.
+    const after = await generateWeapon({weapon, changes: [remove(path)]}), shapes = ({mesh, parts}, rows = parts.rows) => rows.flatMap(({pieces}) => pieces.map(({range: [from, to]}) => mesh.vertices.subarray(7 * from, 7 * to)));
+    const [left, now] = [shapes(before, before.parts.rows.filter(row => row.path !== path)), shapes(after)];
+    assert.deepEqual(now.map(({length}) => length), left.map(({length}) => length), op);
     // Rounding: the bytes may pack the rows that are left in another way.
-    assert.ok(left.every((v, i) => i % 7 > 2 && i % 7 < 6 || Math.abs(v - after.vertices[i]) < 1e-5), op);
+    assert.ok(left.every((shape, k) => shape.every((v, i) => i % 7 > 2 && i % 7 < 6 || Math.abs(v - now[k][i]) < 1e-5)), op);
   }
 });
 

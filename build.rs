@@ -95,7 +95,7 @@ fn level(out: &std::path::Path) {
         "assets/weapons",
         "tools/compile-weapons.mjs",
         "tools/compile-cues.mjs",
-        "tools/wrc1.mjs",
+        "tools/pack-weapons.mjs",
         "src/applications/game/weapon-catalog.js",
         "src/applications/game/weapon-source.js",
         "src/applications/game/weapon-data.js",

@@ -475,7 +475,7 @@ three carried attachments. The [build compiler](../adr/0033-compiled-weapons.md)
 resolves assemblies, repeated parts, trigger rules, recoil, cues and anchors.
 Muzzles on mounted parts use warped coordinates. Every mode retains the receiver.
 
-At load time [Rust](../../src/applications/game/wrc1.rs) expands WRC1 into one reusable vertex
+At load time [Rust](../../src/applications/game/weapon_rows.rs) expands the packed rows into one reusable vertex
 buffer. The [overlay](../../src/applications/game/overlay.js) uploads each mode before scratch
 reuse. Absent parts collapse to their centres to preserve vertex order. The
 shader sweeps from stock to muzzle. Reduced motion swaps at the end. Rust

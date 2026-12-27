@@ -34,7 +34,7 @@
 | [ADR-0030](0030-connected-rooms.md) | Snap repeated modules to the service bay | Accepted |
 | [ADR-0031](0031-weapon-table.md) | Define weapons as rows over one shared base mesh | Accepted |
 | [ADR-0032](0032-freight-terminal.md) | Freight terminal past the cargo bay | Accepted, layout superseded by ADR-0050 |
-| [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted; compiler in Node amended by ADR-0108 |
+| [ADR-0033](0033-compiled-weapons.md) | Compile the Splitrail catalog to WRC1 | Accepted; compiler in Node amended by ADR-0108, WRC1 replaced by ADR-0120 |
 | [ADR-0034](0034-heavy-launcher.md) | Compose the heavy launcher from data and grade impacts | Impact grades superseded by ADR-0038 |
 | [ADR-0035](0035-wasm-projectiles.md) | Simulate projectiles and classify impacts in Wasm | Muzzle input superseded by ADR-0038 |
 | [ADR-0036](0036-runtime-map-size.md) | Choose the material map size at run time | Accepted |
@@ -120,7 +120,8 @@
 | [ADR-0116](0116-meshes-in-maps.md) | Draw meshes in maps and let boxes block for them | Accepted; no mesh in the page, not checked on a real phone |
 | [ADR-0117](0117-ship-the-packer.md) | Ship the game with the context-mixing unpacker | Accepted; not timed on a phone |
 | [ADR-0118](0118-fixture-templates.md) | Share fixtures through templates with whole-number parameters | Accepted |
-| [ADR-0119](0119-two-mesh-builders.md) | Keep a mesh builder each for weapons and enemies | Accepted |
+| [ADR-0119](0119-two-mesh-builders.md) | Keep a mesh builder each for weapons and enemies | Accepted; WRC1 replaced by ADR-0120 |
+| [ADR-0120](0120-flat-weapon-rows.md) | Pack each weapon shape as one flat row | Accepted; not checked on a real phone |
 
 ## Rules
 

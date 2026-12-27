@@ -16,7 +16,7 @@ export function compose({base = baseNames, additions = [], ...mode}) {
     muzzle: mode.muzzle ?? extra.muzzle, ...(omit.length ? {omit} : {})};
 }
 
-// A ring needs the circle of tools/wrc1.mjs, which only the shared mesh is given.
+// A ring needs the circle of tools/pack-weapons.mjs, which only the shared mesh is given.
 const ring = () => { throw new Error('a ring must be in assemblies.json'); };
 
 export function catalog(read = readRecipe) {

@@ -10,7 +10,7 @@ import {baseNames, splitrail} from '../src/applications/game/splitrail.js';
 import {compileWeapons, anchors, glassAxis} from '../tools/compile-weapons.mjs';
 import {finishConstants} from '../tools/weapon-finishes.mjs';
 import {warp} from '../src/applications/game/weapons.js';
-import {validate} from '../tools/wrc1.mjs';
+import {compile} from '../tools/pack-weapons.mjs';
 import {ring} from '../bench/weapon-mesh/a.mjs';
 import {weaponMeshes} from '../bench/weapon-mesh/reference.mjs';
 
@@ -22,7 +22,11 @@ function checkBuild(source, files, wasm) {
   assert.equal(Buffer.from(wasm).indexOf(stream) >= 0, true);
   assert.equal(rows.length, modes.length);
   const ptr = e.weapon_ptr();
-  const expected = weaponMeshes(ring, modes, v => v);
+  const expected = weaponMeshes(ring, modes, v => v), {report, rows: ranges} = compile({modes});
+  // The stream folds copies and mirror images into one row, so the mesh has the shapes of a list
+  // in another order, the same for each weapon. places: where each vertex of the reference is.
+  const places = ranges.flat().flatMap(([from, to]) => Array.from({length: to - from}, (_, i) => from + i));
+  assert.equal(new Set(places).size, report.vertices);
   for (const [k, mode] of modes.entries()) {
     const {name, speed, zoom, kick, cue, caliber, cost, energy, charge, cycle, equip,
       damage, piercing, charged, headshot, accessories} = mode;
@@ -32,16 +36,17 @@ function checkBuild(source, files, wasm) {
       [source.capacity, cost, source.reload, charge, cycle, equip, energy, Math.floor(speed),
         damage, piercing, charged?.damage ?? 0, charged?.piercing ?? 0, headshot, accessories]);
     const n = e.weapon_generate(k);
-    assert.equal(n, validate(stream, modes.length).vertices);
+    assert.equal(n, report.vertices);
     assert.equal(e.weapon_ptr(), ptr);
     const v = new Float32Array(e.memory.buffer, ptr, n * 7);
     assert.equal(v.length, expected[k].length);
     let error = 0;
-    for (let i = 0; i < v.length; i++) {
-      if (i % 7 === 6) assert.equal(v[i], expected[k][i]);
+    for (const [i, place] of places.entries()) for (let j = 0; j < 7; j++) {
+      const [now, before] = [v[7 * place + j], expected[k][7 * i + j]];
+      if (j === 6) assert.equal(now, before);
       // Normals on a smoothing threshold may round either way (#181).
-      else if (i % 7 > 2 && expected[k].near.has(i / 7 | 0)) continue;
-      else error = Math.max(error, Math.abs(v[i] - expected[k][i]));
+      else if (j > 2 && expected[k].near.has(i)) continue;
+      else error = Math.max(error, Math.abs(now - before));
     }
     assert.ok(error < .00006, name + ' maximum error ' + error);
     const snapshot = v.slice();

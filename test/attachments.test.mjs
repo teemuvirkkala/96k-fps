@@ -34,7 +34,7 @@ test('Longrail retains the scope axis, muzzle and complete mesh buffers', () => 
   ]);
 });
 
-test('both parameter sets compile to WRC1 and preserve morph correspondence', () => {
+test('both parameter sets compile and preserve morph correspondence', () => {
   assert.deepEqual(fixture(), fixture());
   assert.deepEqual(fixture().muzzle, [4.6, .18, 0]);
   assert.equal(fixture().parts.length, 19);
