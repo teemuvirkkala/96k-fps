@@ -251,15 +251,90 @@ fn theme_id(note: &str) -> Schema {
     id().note(note)
 }
 
-fn fixture_shape() -> Schema {
-    document(vec![
+/// Whether whole numbers may be parameters, as in a fixture template.
+#[derive(Clone, Copy, PartialEq)]
+enum Whole {
+    Fixed,
+    Open,
+}
+
+impl Whole {
+    /// A whole number, or a parameter in its place.
+    fn whole(self, range: (i32, i32)) -> Schema {
+        if self == Whole::Open { either(&[whole(range), part("parameter")]) } else { whole(range) }
+    }
+
+    /// The part of this name for these numbers.
+    fn part(self, name: &str) -> Schema {
+        if self == Whole::Open { part(&["template.", name].concat()) } else { part(name) }
+    }
+}
+
+/// What a fixture and a template of fixtures hold.
+fn fixture_fields(n: Whole) -> Vec<Property> {
+    vec![
         need("id", id().note("As the file's name")),
-        may("boxes", list(part("box"), 1, MAX_BOXES).note("The first one of a light is its diffuser")),
-        may("pipes", list(part("pipe"), 1, MAX_PIPES)),
+        may("boxes", list(n.part("box"), 1, MAX_BOXES).note("The first one of a light is its diffuser")),
+        may("pipes", list(n.part("pipe"), 1, MAX_PIPES)),
         may("mesh", id().note("One of `assets/meshes`, with its origin at the fixture's. The box around it stands for it in every rule and, with `solid`, blocks the body")),
         may("solid", flag().note("Whether it blocks the body")),
-        may("light", part("emitter").note("Makes it a light, which needs `boxes`")),
-    ]).some_of_fields(&["boxes", "pipes", "mesh"])
+        may("light", n.part("emitter").note("Makes it a light, which needs `boxes`")),
+    ]
+}
+
+fn fixture_template_shape() -> Schema {
+    let mut all = fixture_fields(Whole::Open);
+    all.insert(1, may("extends", id().note("Another fixture template. The nearest value of each field wins, as a unit")));
+    all.insert(2, need("parameters", map_of(names(["integer"])).note("Those that its own fields use, with their type. {} for none. A variant gives these and the ones of each template it extends")));
+    document(all).some_of_fields(&["boxes", "pipes", "mesh", "extends"])
+}
+
+/// What fixtures are made of.
+fn fixture_parts(n: Whole) -> Vec<Part> {
+    let open = n == Whole::Open;
+    let named = |own: &'static str, open_name: &'static str| if open { open_name } else { own };
+    let round: Vec<_> = MATERIALS.iter().filter(|m| m.1[0] == m.1[1]).map(|m| m.0).collect();
+    let copies = || object(vec![need("count", n.whole(BOX_COPIES).note("In all")), need("offset", n.part("point").note("From each copy to the next"))]);
+    let mut extent = vec![whole(LENGTH), only(quote("span")), object(vec![need("span", n.whole(SIGNED).note("Added to the space"))])];
+    let mut bevel: Vec<_> = BEVELS.iter().map(only).collect();
+    let mut rgb = part("colour");
+    if open {
+        extent.push(part("parameter"));
+        bevel.push(part("parameter"));
+        rgb = either(&[list(n.whole(BYTE), 3, 3), names(["key", "accent"])]).note("[red, green, blue], or a colour of the theme by its name");
+    }
+    vec![
+        part_of(named("extent", "template.extent"), "Centimetres, or the space of the host, less or more a number",
+            either(&extent).note("X: the clear width, on the ceiling only. Y: the stretch that a `fill` without `every` covers. Z: the clear height"), ""),
+        part_of(named("box", "template.box"), named("A box of a fixture", "A box of a fixture template"), object(vec![
+            need("at", n.part("point").note("The centre of its base")),
+            need("size", list(n.part("extent"), 3, 3).note("X, Y and Z. X and Y are even")),
+            need("material", names(MATERIALS.iter().map(|m| m.0)).note("`lamp` glows underneath, `strip` all round, `alarm` always red, and `none` is not drawn")),
+            may("bevel", either(&bevel).or(0).note("Centimetres off its vertical edges")),
+            may("solid", flag_without_default("Whether it blocks the body. The fixture's `solid` without it")),
+            may("rest", flag().note("Leaves a contact shadow, in a baked room only")),
+            may("tile", flag().note("Its texture tiles in world space instead of fitting each face")),
+            may("hide", list(names(FACES), 0, usize::MAX).note("Faces nobody sees, left out")),
+            may("repeat", copies()),
+        ]), named(r#"{"at":[10,0,0],"size":[20,30,200],"material":"trim"}"#, r#"{"at":[10,0,"$z"],"size":[20,30,40],"material":"trim"}"#)),
+        part_of(named("pipe", "template.pipe"), named("A round pipe along Y", "A round pipe of a fixture template, along Y"), object(vec![
+            need("at", n.part("point").note("Its centre")),
+            need("radius", n.whole(PIPE_RADIUS)),
+            need("length", n.part("extent").note("Even")),
+            need("material", names(round).note("The same all round")),
+            may("caps", flag().note("Closes its ends")),
+            may("repeat", copies()),
+        ]), named(r#"{"at":[15,0,150],"radius":5,"length":200,"material":"pipe"}"#, r#"{"at":[15,0,"$z"],"radius":5,"length":200,"material":"pipe"}"#)),
+        part_of(named("emitter", "template.emitter"), named("The light of a fixture", "The light of a fixture template"), object(vec![
+            may("rgb", rgb),
+            may("tint", part("tint").note("In place of `rgb`")),
+            need("intensity", n.whole(INTENSITY).note("Percent of the standard panel")),
+            need("radius", n.whole(LIGHT_RADIUS).note("How far it reaches")),
+            may("at", n.part("point").or("[0,0,0]").note("In the fixture's frame")),
+            may("shadows", flag().note("Whether it casts them")),
+            may("breakable", flag().note("Whether a shot can break it")),
+        ]).one_of_fields(&["rgb", "tint"]), r#"{"rgb":[180,210,255],"intensity":60,"radius":700}"#),
+    ]
 }
 
 fn maps_shapes() -> Vec<Shape> {
@@ -281,9 +356,10 @@ fn maps_shapes() -> Vec<Shape> {
                 need("templates", all(0, MAX_TEMPLATES, "`rooms/<id>.json`")),
                 may("assemblies", all(0, MAX_ASSEMBLIES, "`assemblies/<id>.json`")),
                 may("fixtures", all(0, MAX_FIXTURES, "`fixtures/<id>.json`")),
+                may("fixtureTemplates", all(0, MAX_FIXTURES, "`fixture-templates/<id>.json`")),
                 may("themes", all(0, MAX_THEMES, "`themes/<id>.json`")),
             ]),
-            example: r#"{"version":1,"default":"pair","maps":["pair","pair-cargo"],"templates":["cell"],"assemblies":["wing"],"fixtures":["strip"],"themes":["plain"]}"#,
+            example: r#"{"version":1,"default":"pair","maps":["pair","pair-cargo"],"templates":["cell"],"assemblies":["wing"],"fixtures":["strip","slats"],"fixtureTemplates":["vent"],"themes":["plain"]}"#,
         },
         Shape {
             name: "template",
@@ -315,12 +391,36 @@ fn maps_shapes() -> Vec<Shape> {
             example: r#"{"version":1,"id":"wing","rooms":[{"id":"a","template":"cell","at":[0,0,0]},{"id":"b","template":"cell","at":[0,600,0]}],"connections":[["a.n","b.s",{"op":"corridor","width":200}]]}"#,
         },
         Shape {
+            name: "fixture-variant",
+            path: "fixtures/*",
+            when: Some("template"),
+            holds: None,
+            about: "A fixture made from a fixture template. Themes place it as any other",
+            schema: document(vec![
+                need("id", id().note("As the file's name")),
+                need("template", id().note("One of `fixture-templates`")),
+                may("args", map_of(whole(SIGNED)).note("A whole number for each parameter of the template, and no other")),
+                may("solid", flag_without_default("In place of the template's")),
+                may("light", part("emitter").note("In place of the template's")),
+            ]),
+            example: r#"{"version":1,"id":"slats","template":"vent","args":{"z":145}}"#,
+        },
+        Shape {
+            name: "fixture-template",
+            path: "fixture-templates/*",
+            when: None,
+            holds: None,
+            about: "What several fixtures share. Its whole numbers may be parameters, which each variant sets",
+            schema: fixture_template_shape(),
+            example: r#"{"version":1,"id":"vent","parameters":{"z":"integer"},"boxes":[{"at":[2,0,135],"size":[4,84,62],"material":"trim"},{"at":[6,0,"$z"],"size":[12,78,7],"material":"pipe","repeat":{"count":3,"offset":[0,0,17]}}]}"#,
+        },
+        Shape {
             name: "fixture",
             path: "fixtures/*",
             when: None,
             holds: None,
             about: "Boxes, round pipes and a sculpted mesh in a frame of their own, which themes place",
-            schema: fixture_shape(),
+            schema: document(fixture_fields(Whole::Fixed)).some_of_fields(&["boxes", "pipes", "mesh"]),
             example: r#"{"version":1,"id":"strip","boxes":[{"at":[0,0,0],"size":[20,120,10],"material":"lamp"}],"light":{"rgb":[180,210,255],"intensity":60,"radius":700}}"#,
         },
         Shape {
@@ -483,9 +583,6 @@ fn whole_of(all: &[i32]) -> Schema {
 }
 
 pub(super) fn maps() -> Description {
-    let box_materials = || names(MATERIALS.iter().map(|m| m.0));
-    let round: Vec<_> = MATERIALS.iter().filter(|m| m.1[0] == m.1[1]).map(|m| m.0).collect();
-    let copies = || object(vec![need("count", whole(BOX_COPIES).note("In all")), need("offset", point().note("From each copy to the next"))]);
     let mut parts = vec![
         part_of("point", "[X, Y, Z] in centimetres", wholes(SIGNED, 3), ""),
         part_of("port", "A doorway", object(vec![
@@ -543,38 +640,12 @@ pub(super) fn maps() -> Description {
     parts.extend(operators());
     parts.extend(map_objects());
     parts.extend(theme_items());
+    parts.extend(fixture_parts(Whole::Fixed));
+    parts.push(part_of("template.point", "[X, Y, Z] in centimetres", list(Whole::Open.whole(SIGNED), 3, 3), ""));
+    parts.extend(fixture_parts(Whole::Open));
     parts.extend([
-        part_of("extent", "Centimetres, or the space of the host, less or more a number", either(&[
-            whole(LENGTH), only(quote("span")), object(vec![need("span", whole(SIGNED).note("Added to the space"))]),
-        ]).note("X: the clear width, on the ceiling only. Y: the stretch that a `fill` without `every` covers. Z: the clear height"), ""),
-        part_of("box", "A box of a fixture", object(vec![
-            need("at", point().note("The centre of its base")),
-            need("size", list(part("extent"), 3, 3).note("X, Y and Z. X and Y are even")),
-            need("material", box_materials().note("`lamp` glows underneath, `strip` all round, `alarm` always red, and `none` is not drawn")),
-            may("bevel", whole_of(&BEVELS).or(0).note("Centimetres off its vertical edges")),
-            may("solid", flag_without_default("Whether it blocks the body. The fixture's `solid` without it")),
-            may("rest", flag().note("Leaves a contact shadow, in a baked room only")),
-            may("tile", flag().note("Its texture tiles in world space instead of fitting each face")),
-            may("hide", list(names(FACES), 0, usize::MAX).note("Faces nobody sees, left out")),
-            may("repeat", copies()),
-        ]), r#"{"at":[10,0,0],"size":[20,30,200],"material":"trim"}"#),
-        part_of("pipe", "A round pipe along Y", object(vec![
-            need("at", point().note("Its centre")),
-            need("radius", whole(PIPE_RADIUS)),
-            need("length", part("extent").note("Even")),
-            need("material", names(round).note("The same all round")),
-            may("caps", flag().note("Closes its ends")),
-            may("repeat", copies()),
-        ]), r#"{"at":[15,0,150],"radius":5,"length":200,"material":"pipe"}"#),
-        part_of("emitter", "The light of a fixture", object(vec![
-            may("rgb", part("colour")),
-            may("tint", part("tint").note("In place of `rgb`")),
-            need("intensity", whole(INTENSITY).note("Percent of the standard panel")),
-            need("radius", whole(LIGHT_RADIUS).note("How far it reaches")),
-            may("at", point().or("[0,0,0]").note("In the fixture's frame")),
-            may("shadows", flag().note("Whether it casts them")),
-            may("breakable", flag().note("Whether a shot can break it")),
-        ]).one_of_fields(&["rgb", "tint"]), r#"{"rgb":[180,210,255],"intensity":60,"radius":700}"#),
+        part_of("parameter", "A `$` and the name of a parameter of the template. It stands for the whole number that each variant gives in `args`. No other calculation is possible",
+            text().with("pattern", quote("^\\$[a-z][a-z0-9_-]{0,31}$")), ""),
         part_of("colour", "[red, green, blue], or a colour of the theme by its name", either(&[wholes(BYTE, 3), names(["key", "accent"])]), "[180,210,255]"),
         part_of("tint", "Linear [red, green, blue]", list(number(0., 1.).every(f64::from(TINT_STEP) / 1e5), 3, 3), "[0.5,0.25,1]"),
     ]);

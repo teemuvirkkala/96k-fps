@@ -128,7 +128,12 @@ test('a fresh clone without npm packages serves every tool over stdio', async t 
   const shipped = await Promise.all(layers.map(layer => call('preview_material', {layer})));
   assert.ok(shipped.every(({pictures}) => read(pictures[0]).width === 512));
   assert.ok(shipped[0].texts[0].includes('\nassets/materials/deck.json, for layer 0, deck:\n' + JSON.stringify(PLATE) + ',\n'));
-  assert.match(shipped[9].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n/);
+  assert.match(shipped[9].texts[0], /\nassets\/materials\/full-wall-plate\.json, for layer 9, full wall plate:\n\{"use":"plate-base",[^]*\nWith the rows of materials\/fragments\/plate-base$/);
+  // A change to a fragment shows in a material that uses it, and rows can use one too.
+  const {rows} = JSON.parse(readFileSync('assets/materials/full-wall-plate.json')), wide = [{op: 'replace', path: '/materials/fragments/plate-base/rows/0/inset', value: 9}];
+  const [inset, pasted] = await Promise.all([call('preview_material', {layer: 9, changes: wide, before: true}), call('preview_material', {layer: 9, rows})]);
+  assert.ok(inset.pictures[0].equals(shipped[9].pictures[0]) && !inset.pictures[1].equals(shipped[9].pictures[0]));
+  assert.ok(pasted.pictures[0].equals(shipped[9].pictures[0]));
   const weapons = await Promise.all(catalog.modes.map(weapon => call('preview_weapon', {weapon})));
   for (const {texts, pictures} of weapons) {
     assert.match(texts[0], /^[\d,]+ vertices, [\d,]+ bytes for the recipe of splitrail, longrail, launcher together$/);
@@ -496,6 +501,13 @@ test('check_recipes finds the mistakes of every kind and of what uses it, and ch
   assert.deepEqual(found(weapon), [['unknown_reference', undefined, '/weapons/catalog/modes/2']]);
   assert.ok(found(catalog).length && found(catalog).every(([code, , path]) => code === 'unknown_reference' && path.startsWith('/maps/')), JSON.stringify(catalog));
   assert.deepEqual(found(short), [['unknown_document', 0, '/finishes/finishes/0/roughness']]);
+
+  // A wrong number leads to the argument, and a wrong field of a template to it by way of its variants.
+  const [slats, frame] = await Promise.all([check([['replace', '/maps/fixtures/vent-3/args/count', 1]]), check([['replace', '/maps/fixture-templates/vent/boxes/0/material', 'tin']])]);
+  assert.deepEqual(found(slats)[0], ['invalid_value', 0, '/maps/fixtures/vent-3/args/count']);
+  assert.deepEqual([found(frame)[0], frame.errors[0].via], [['unknown_reference', 0, '/maps/fixture-templates/vent/boxes/0/material'], ['/maps/fixtures/vent-5/template']]);
+  const vents = await call('preview_map', {map: 'level', room: 'start/corridor', changes: [{op: 'replace', path: '/maps/fixture-templates/vent/boxes/3/size/0', value: 8}]});
+  assert.match(vents.texts?.[0] ?? vents.error, /vertices/);
 
   // A bad change is a mistake of the recipes, and a bad argument one of the call.
   const [gone, late, stale, valid, listed, ...refused] = await Promise.all([check([['replace', '/plants/plants/plants/999/hang', 1]]), check([['replace', '/meshes/crate/rows/3/by', -20], ['remove', '/meshes/none']]),

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {mistakes, resolved, wrongs} from './json-schema.mjs';
 import {readCues} from '../src/modules/audio/cues.js';
-import {compileRows} from '../tools/compile-materials.mjs';
+import {compileRows, compileSource} from '../tools/compile-materials.mjs';
 import {describeMaterials} from '../tools/describe-materials.mjs';
 import {describeSounds} from '../tools/describe-sounds.mjs';
 import {describeWeapons} from '../tools/describe-weapons.mjs';
@@ -42,8 +42,8 @@ for (const [kind, format] of Object.entries(FORMATS)) test(`the format of ${kind
 });
 
 test('every field and operator of the Node tables has a meaning and an example', () => {
-  for (const [name, {schema, example}] of Object.entries(FORMATS.materials.parts)) if (name !== 'row') assert.equal(example.op, schema.properties.op.const);
-  assert.deepEqual(FORMATS.materials.parts.row.schema.oneOf.map(({$ref}) => $ref.split('.')[1]), Object.keys(OPERATORS));
+  for (const [name, {schema, example}] of Object.entries(FORMATS.materials.parts)) if (schema.properties?.op?.const) assert.equal(example.op, schema.properties.op.const);
+  assert.deepEqual(FORMATS.materials.parts.row.schema.oneOf.map(({$ref}) => $ref.split('.')[1]), [...Object.keys(OPERATORS), 'use']);
   for (const [name, {schema}] of Object.entries(FORMATS.sounds.parts)) for (const [field, {description}] of Object.entries(schema.properties ?? {}))
     if (!['id', 'kind'].includes(field)) assert.ok(description, `${name} ${field}`);
   for (const {parts} of [FORMATS.materials, FORMATS.sounds, FORMATS.weapons]) for (const [name, {schema, example}] of Object.entries(parts))
@@ -69,11 +69,11 @@ async function agree(schema, document, defs, compile) {
 }
 
 test('the compiler of the materials agrees with their format', async () => {
-  const {shapes: {material}, parts} = FORMATS.materials, defs = defsOf(FORMATS.materials);
+  const {shapes: {material, fragment}, parts} = FORMATS.materials, defs = defsOf(FORMATS.materials);
   await agree(material.schema.properties.rows, material.example.rows, defs, compileRows);
   // The values that the examples read, each from a pattern.
   const given = ['height', 'grain', 'mask', 'shine'].map((id, seed) => ({id, op: 'noise', cells: 4, octaves: 1, seed}));
-  for (const [name, {schema, example}] of Object.entries(parts)) if (name !== 'row') {
+  for (const [name, {schema, example}] of Object.entries(parts)) if (schema.properties?.op?.const) {
     const rows = row => [...given.filter(({id}) => id !== row?.id), row, {op: 'normal', in: 'height', strength: 1}];
     await agree(schema, example, defs, row => compileRows(rows(row)));
     if (schema.properties.warp) await agree(schema, {...example, ...name === 'row.noise' && {octaves: 1}, warp: ['height', 'mask', .1]}, defs, row => compileRows(rows(row)));
@@ -84,6 +84,12 @@ test('the compiler of the materials agrees with their format', async () => {
       compileRows(rows({...example, ...Object.fromEntries(limits)}));
     }
   }
+  // A fragment, the row that uses it and one row in it.
+  const plate = fragment.example, uses = parts['row.use'].example, row = parts['fragment-row'];
+  const compile = (use, document) => compileSource([given[2], use], () => JSON.stringify(document));
+  await agree(fragment.schema, plate, defs, document => compile(uses, document));
+  await agree(parts['row.use'].schema, uses, defs, use => compile(use, plate));
+  await agree(row.schema, row.example, defs, row => compile({use: 'plate', args: {shadow: 'mask'}}, {...plate, parameters: {shadow: 'value'}, exports: [], rows: [row]}));
 });
 
 test('the compiler of the sounds agrees with their format', async () => {

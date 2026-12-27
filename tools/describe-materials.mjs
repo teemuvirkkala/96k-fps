@@ -1,5 +1,6 @@
 // The format of the material recipes, from the tables that tools/compile-materials.mjs
 // checks them with. tools/recipe-format.mjs says what a description is.
+import {TYPES} from './compile-materials.mjs';
 import {EXAMPLE, ID, LAYERS, MAX_BLUR, MAX_ROWS, MAX_WARPED, OPERATORS, REGISTERS, WARP, isPattern} from './operators.mjs';
 import {closed, oneOf, ref} from './recipe-format.mjs';
 
@@ -50,6 +51,15 @@ const ROWS = {
   disc: {id: 'bolt', op: 'disc', x: 32, y: 32, diameter: 16, bevel: 3},
 };
 
+// What an argument may be: a value or a parameter goes by its name.
+const argument = {oneOf: [{type: 'number'}, {type: 'array', items: {type: 'integer', minimum: 0, maximum: 255}, minItems: 3, maxItems: 3},
+  {type: 'string', pattern: ID.source.replace('^', '^\\$?')}]};
+const use = closed({
+  use: {...id, description: 'The fragment, as its file\'s name'},
+  args: {type: 'object', additionalProperties: argument, description: 'One for each parameter of the fragment, and no other. A value goes by its `id`'},
+  as: {type: 'object', additionalProperties: id, description: 'Other names for exports, such as {"centre":"left-centre"}. The rest keep theirs'},
+}, ['args', 'as']);
+
 export const describeMaterials = () => ({
   about: 'The materials of the level: steps that make the colour, gloss, relief, metalness and emission of one tile, 2 m wide on most surfaces. A value is a grey image from 0 to 1.',
   rules: [
@@ -58,6 +68,8 @@ export const describeMaterials = () => ({
     `A material may warp at most ${MAX_WARPED} octaves of noise. All its blurs together reach at most ${MAX_BLUR}/256 of a tile.`,
     'After `to`, the value in its `in` is gone: use the new `id`.',
     'A new material needs a layer in the catalog, in place of the one there.',
+    'A row with `use` stands for the rows of a fragment, which count as if they were written there. Later rows can read its exports, but none of its other values, and it reads none of theirs that are no argument. ' +
+      'A fragment may use others, but not itself.',
   ],
   shapes: {
     catalog: {path: 'catalog', about: 'The material of each texture layer. The game knows a layer by its number',
@@ -67,10 +79,21 @@ export const describeMaterials = () => ({
     material: {path: '*', about: 'One material',
       schema: closed({version: {const: 1}, id: {...id, description: 'As the file\'s name'}, rows: {type: 'array', items: ref('row'), minItems: 1, maxItems: MAX_ROWS}}),
       example: {version: 1, id: 'plates', rows: EXAMPLE}},
+    fragment: {path: 'fragments/*', about: 'Rows that several materials use, with parameters',
+      schema: closed({version: {const: 1}, id: {...id, description: 'As the file\'s name'},
+        parameters: {type: 'object', additionalProperties: {enum: Object.keys(TYPES)}, description: 'The type of each. `color` is [red, green, blue] and `value` the `id` of a row before the one with `use`. {} for none'},
+        exports: {type: 'array', items: id, uniqueItems: true, description: 'The values that rows after the one with `use` can read'},
+        rows: {type: 'array', items: oneOf(['fragment-row', 'row.use']), minItems: 1, maxItems: MAX_ROWS}}),
+      example: {version: 1, id: 'plate', parameters: {columns: 'integer'}, exports: ['face'], rows: [
+        {id: 'face', op: 'brick', columns: '$columns', rows: 1, inset: 2, bevel: 1}, {op: 'color', in: 'face', from: [84, 98, 116], to: [132, 148, 166]}]}},
   },
   parts: {
-    row: {about: 'One step', schema: oneOf(Object.keys(OPERATORS).map(name => 'row.' + name))},
+    row: {about: 'One step', schema: oneOf([...Object.keys(OPERATORS), 'use'].map(name => 'row.' + name))},
     ...Object.fromEntries(Object.entries(OPERATORS).map(([name, operator]) =>
       ['row.' + name, {about: operator.about.replace(/\.$/, ''), schema: rowSchema(name, operator), example: ROWS[name]}])),
+    'row.use': {about: 'The rows of a fragment', schema: use, example: {use: 'plate', args: {columns: 2}, as: {face: 'plate-face'}}},
+    'fragment-row': {about: 'A row of a fragment: one of a material, in which "$<parameter>" can stand for an input, a number, a colour or one entry of a list',
+      schema: {type: 'object', properties: {op: {enum: Object.keys(OPERATORS)}}, required: ['op'], additionalProperties: {type: ['number', 'string', 'array']}},
+      example: {op: 'shade', in: '$shadow'}},
   },
 });

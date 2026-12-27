@@ -2,10 +2,22 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
-## 0.70.1-alpha
+## 0.71.1-alpha
 
 - A part of an enemy can keep less of the rooms' scuffs and stains: `detail` names the detail map and a strength in percent ([how](assets/enemies/README.md#surface-detail), #396). It adds no texture and no texture read.
 - No enemy uses it yet, so the game looks as before and its page does not grow.
+
+## 0.71.0-alpha
+
+- Fixtures of a map that differ in a few numbers can share a [template](assets/maps/README.md#fixture-templates) ([ADR-0118](docs/adr/0118-fixture-templates.md), #393). The two vents of the starting corridor do. Parameters are written as in the fragments of materials. A mistake names the argument, or the variant and the template's field.
+- The maps and the level do not change.
+
+## 0.70.1-alpha
+
+- Materials can share rows as [fragments](assets/materials/README.md#fragments), with typed parameters and a list of the values that they give (#391). The build puts the rows in before it compiles. `tall-wall-plates` and `full-wall-plate` take the plate, its raised centre and the wear from `plate-base`.
+- `check_recipes`, `preview_material`, `measure_cost`, `describe_recipe` and `npm run fit` know them. A mistake in a fragment names the material and the row that uses it.
+- `check_recipes` also gives the change behind a mistake if that change is to what leads there, such as an argument.
+- The page does not change.
 
 ## 0.70.0-alpha
 

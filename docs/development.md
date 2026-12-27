@@ -6,7 +6,8 @@ version and the `wasm32-unknown-unknown` target pinned in `rust-toolchain.toml`.
 ## Recipe formatting
 
 Run `npm run format:recipes -- assets/materials/light-panel.json` after installing dependencies,
-substituting the recipe paths you changed. The `recipe-format` pull request check runs Prettier
+substituting the recipe paths you changed. It puts each field on a line of its own, so that rows
+read well on a phone and a diff shows the field that changed. Short lists such as colours stay on one line. The `recipe-format` pull request check runs Prettier
 on added, copied, renamed and modified JSON files under `assets/`. Leave other recipes as they are.
 
 ## Build and test
@@ -432,7 +433,7 @@ assets/core-page/      the map of the core page, apart from the game's
 assets/enemies/        enemy recipes
 assets/meshes/         sculpted meshes that enemies and maps can use
 assets/weapons/        weapon recipes, assemblies, finishes and shared gun settings
-assets/materials/      material recipes and the texture layer of each
+assets/materials/      material recipes and the texture layer of each, and in fragments/ the rows they share
 assets/sounds/         the numbers of every sound effect
 src/applications/game/lib.rs             Wasm exports, and the game's state around the level's
 src/applications/core/page.rs       Wasm exports of the core page, around the core and the level module

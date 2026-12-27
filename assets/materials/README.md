@@ -42,6 +42,48 @@ Grime that streaks, a little out of focus:
 {"id":"soft","op":"blur","in":"streak","radius":3}
 ```
 
+## Fragments
+
+A fragment in [fragments/](fragments/) holds rows that several materials use. This one makes plates, as
+many side by side as the material asks for:
+
+```json
+{
+  "version": 1,
+  "id": "plate-pair",
+  "parameters": { "columns": "integer", "wear": "value" },
+  "exports": ["face"],
+  "rows": [
+    { "id": "face", "op": "brick", "columns": "$columns", "rows": 1, "inset": 2, "bevel": 1 },
+    { "id": "worn", "op": "mul", "a": "face", "b": "$wear" },
+    { "op": "color", "in": "worn", "from": [84, 98, 116], "to": [132, 148, 166] }
+  ]
+}
+```
+
+A row with `use` puts them in a material:
+
+```json
+{ "id": "grain", "op": "noise", "cells": 8, "octaves": 4, "seed": 1 },
+{ "use": "plate-pair", "args": { "columns": 2, "wear": "grain" } },
+{ "op": "normal", "in": "face", "strength": 10 }
+```
+
+- **`parameters` names each parameter and its type:** `integer`, `number`, `color` (`[r,g,b]`) or `value`,
+  the `id` of an earlier row. `"$columns"` stands for its argument, in place of a number, a colour, an
+  input or one entry of a list. Every parameter needs an argument.
+- **`exports` lists the values that the material can read** after the row with `use`. All other names
+  stay inside, so both files can have a `panel`. A fragment reads nothing of the material but its arguments.
+- **`as` gives an export another name**, which a second use of the same fragment needs:
+  `{ "use": "plate-pair", "args": { … }, "as": { "face": "small-face" } }`.
+- **Fragments can use fragments**, but not themselves.
+- **The rows count as if they were written in the material**, in the same place. So the limits cover both
+  together: rows, live values, warped octaves and blurs. An export that nothing reads takes no register.
+- **They save no bytes.** The build puts the rows in before it compiles, and the page holds each
+  material in full.
+
+A mistake names both places: `tall-wall-plates.json: rows[0] → …/fragments/plate-base.json: rows[2] sb: …`.
+
 [tools/operators.mjs](../../tools/operators.mjs) describes every operator with its fields and
 limits. The preview tool `list_operators` prints the same list. The page keeps only the operators
 that some material uses, so an unused one costs nothing and a row that needs it brings it back.
@@ -60,8 +102,10 @@ each edge to reduce bleeding between regions. Use the
 [fixture materials](../maps/README.md) to place them.
 
 The walls are three materials: `wall-panels` with four square plates, `tall-wall-plates` with two and
-`full-wall-plate` with one ([ADR-0100](../../docs/adr/0100-wall-relief-from-rows.md)). Their wear is the
-same rows, so change it in all three, and keep the `cells`, `octaves` and `seed` of their noise alike:
+`full-wall-plate` with one ([ADR-0100](../../docs/adr/0100-wall-relief-from-rows.md)). The last two
+share [plate-base](fragments/plate-base.json): the plate, its raised centre and the wear. The ribs, the
+handle and the braces are their own. `wall-panels` has the same wear in rows of its own, so change it in
+both places, and keep the `cells`, `octaves` and `seed` of their noise alike:
 the engine then makes it once for all of them.
 
 - **A plate's shapes** are `rect`, `disc` and `stripe` masks. A mask times a `scale` is added to the

@@ -1023,15 +1023,19 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
     let templates = o.ids("templates", true, &mut e);
     let assemblies = o.ids("assemblies", false, &mut e);
     let fixtures = o.ids("fixtures", false, &mut e);
+    let fixture_templates = o.ids("fixtureTemplates", false, &mut e);
     let themes = o.ids("themes", false, &mut e);
     o.finish(&mut e);
-    let (Some(default), Some(map_ids), Some(template_ids), Some(assembly_ids), Some(fixture_ids), Some(theme_ids)) =
-        (default, maps, templates, assemblies, fixtures, themes)
+    let (Some(default), Some(map_ids), Some(template_ids), Some(assembly_ids), Some(fixture_ids), Some(fixture_template_ids), Some(theme_ids)) =
+        (default, maps, templates, assemblies, fixtures, fixture_templates, themes)
     else {
         return fail(e);
     };
     if fixture_ids.len() > MAX_FIXTURES {
         e.at(&file, "fixtures", format!("{} fixtures exceed {MAX_FIXTURES}", fixture_ids.len()));
+    }
+    if fixture_template_ids.len() > MAX_FIXTURES {
+        e.at(&file, "fixtureTemplates", format!("{} fixture templates exceed {MAX_FIXTURES}", fixture_template_ids.len()));
     }
     if theme_ids.len() > MAX_THEMES {
         e.at(&file, "themes", format!("{} themes exceed {MAX_THEMES}", theme_ids.len()));
@@ -1061,9 +1065,16 @@ pub fn load(dir: &Path, label: &str) -> Result<Catalog, Vec<Diagnostic>> {
         template_files: BTreeMap::new(),
         template_decor: BTreeMap::new(),
     };
+    let mut sources = vec![];
+    for id in &fixture_template_ids {
+        if let Some((file, v)) = read(dir, label, &format!("fixture-templates/{id}.json"), &mut e) {
+            sources.extend(fixture_template(&file, &v, id, &mut e));
+        }
+    }
+    let fixture_templates = resolve_fixture_templates(&sources, &fixture_template_ids, &mut e);
     for id in &fixture_ids {
         if let Some((file, v)) = read(dir, label, &format!("fixtures/{id}.json"), &mut e) {
-            if let Some(f) = fixture(&file, &v, id, &catalog.meshes, &mut e) {
+            if let Some(f) = fixture(&file, &v, id, &fixture_templates, &catalog.meshes, &mut e) {
                 catalog.fixtures.push(f);
             }
         }
@@ -1182,8 +1193,155 @@ fn template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<(Template,
     Some((Template { id: id.into(), extends, size: size?, ports: ports?, platform: platform?, shell: shell? }, decor))
 }
 
-fn fixture(file: &str, v: &Json, id: &str, meshes: &[Sculpture], e: &mut Errors) -> Option<Fixture> {
+/// The fields that a fixture template can give its variants.
+const FIXTURE_FIELDS: [&str; 5] = ["boxes", "pipes", "mesh", "solid", "light"];
+
+/// A fixture template (#393): `"$z"` in it stands for the whole number that a variant
+/// gives for the parameter `z`, as in a fragment of a material.
+#[derive(Clone, Debug)]
+struct FixtureTemplate {
+    id: String,
+    file: String,
+    extends: Option<String>,
+    parameters: Vec<String>,
+    /// Each field with the file that wrote it.
+    fields: Vec<(&'static str, String, Json)>,
+}
+
+/// `v` with every `"$name"` in it replaced by what `with` makes of the name and its path.
+fn with_params(v: &Json, path: &str, with: &mut dyn FnMut(&str, &str) -> Json) -> Json {
+    match v {
+        Json::Str(s) if s.starts_with('$') => with(&s[1..], path),
+        Json::Object(all) => Json::Object(all.iter().map(|(k, v)| (k.clone(), with_params(v, &format!("{path}.{k}"), with))).collect()),
+        Json::Array(all) => Json::Array(all.iter().enumerate().map(|(i, v)| with_params(v, &format!("{path}[{i}]"), with)).collect()),
+        _ => v.clone(),
+    }
+}
+
+/// The parameters in a list, for a message.
+fn known(parameters: &[String]) -> String {
+    if parameters.is_empty() { "there are none".into() } else { parameters.join(", ") }
+}
+
+/// Read a template as written. What its fields hold is checked in each variant.
+fn fixture_template(file: &str, v: &Json, id: &str, e: &mut Errors) -> Option<FixtureTemplate> {
     let mut o = header(file, v, Some(id), e)?;
+    let before = e.0.len();
+    let extends = o.id_opt("extends", e);
+    let mut parameters = vec![];
+    if let Some(types) = o.need("parameters", e).and_then(|v| Obj::new(file, "parameters".into(), v, e)) {
+        for (name, v) in types.fields {
+            let path = types.field(name);
+            if !valid_id(name) {
+                e.at(file, &path, format!("`{name}` is not an ID"));
+            }
+            // Fragments have more types, but a fixture has only whole numbers to set.
+            if let Some(other) = str_of(v, file, &path, e).filter(|t| t != "integer") {
+                e.at(file, &path, format!("unknown type `{other}`: integer"));
+            }
+            parameters.push(name.clone());
+        }
+    }
+    let fields: Vec<_> = FIXTURE_FIELDS.into_iter().filter_map(|key| Some((key, file.to_string(), o.get(key)?.clone()))).collect();
+    o.finish(e);
+    for (key, _, v) in &fields {
+        with_params(v, key, &mut |name, path| {
+            if !parameters.iter().any(|p| p == name) {
+                e.at(file, path, format!("unknown parameter `${name}`: {}", known(&parameters)));
+            }
+            Json::Null
+        });
+    }
+    (e.0.len() == before).then(|| FixtureTemplate { id: id.into(), file: file.into(), extends: extends.flatten(), parameters, fields })
+}
+
+/// A template with what it inherits: the nearest of each field, and every parameter.
+fn resolve_fixture_template(src: &FixtureTemplate, all: &[FixtureTemplate], ids: &[String], e: &mut Errors) -> Option<FixtureTemplate> {
+    let mut out = src.clone();
+    for t in lineage(src, all, ids, "fixture template", |t| (&t.id, &t.file, t.extends.as_ref()), e)? {
+        for field in &t.fields {
+            if out.fields.iter().all(|f| f.0 != field.0) {
+                out.fields.push(field.clone());
+            }
+        }
+        for name in &t.parameters {
+            if !out.parameters.contains(name) {
+                out.parameters.push(name.clone());
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Every template that the catalog lists, with None for one with mistakes.
+fn resolve_fixture_templates(all: &[FixtureTemplate], ids: &[String], e: &mut Errors) -> Vec<(String, Option<FixtureTemplate>)> {
+    ids.iter().map(|id| (id.clone(), all.iter().find(|t| t.id == *id).and_then(|t| resolve_fixture_template(t, all, ids, e)))).collect()
+}
+
+/// A fixture as written, or a variant of a template. `templates` has None for one with
+/// mistakes of its own.
+fn fixture(file: &str, v: &Json, id: &str, templates: &[(String, Option<FixtureTemplate>)], meshes: &[Sculpture], e: &mut Errors) -> Option<Fixture> {
+    let mut o = header(file, v, Some(id), e)?;
+    if o.get("template").is_some() { variant(o, id, templates, meshes, e) } else { fixture_parts(o, id, meshes, e) }
+}
+
+/// The fixture that a template makes with a variant's `args`: the same fields as in a
+/// file without a template, read by the same checks.
+fn variant(mut o: Obj, id: &str, templates: &[(String, Option<FixtureTemplate>)], meshes: &[Sculpture], e: &mut Errors) -> Option<Fixture> {
+    let file = o.file;
+    let template = one_of(&mut o, "template", "fixture template", templates.iter().map(|t| t.0.as_str()), e);
+    let none = Json::Object(vec![]);
+    let args = Obj::new(file, "args".into(), o.get("args").unwrap_or(&none), e);
+    // As with `extends`, the nearest value of each field wins.
+    let mut fields: Vec<_> = ["solid", "light"].into_iter().filter_map(|key| Some((key, file.to_string(), o.get(key)?.clone()))).collect();
+    o.finish(e);
+    let (t, args) = (templates[template?].1.as_ref()?, args?);
+    let mut values = BTreeMap::new();
+    for (name, v) in args.fields {
+        if !t.parameters.contains(name) {
+            e.at(file, &args.field(name), format!("unknown parameter `{name}`: {}", known(&t.parameters)));
+        } else if let Some(n) = int_of(v, SIGNED, file, &args.field(name), e) {
+            values.insert(name.clone(), n);
+        }
+    }
+    for name in t.parameters.iter().filter(|name| args.fields.iter().all(|(k, _)| k != *name)) {
+        e.at(file, &args.field(name), "missing field");
+    }
+    // An argument too many hides no other mistake.
+    if values.len() < t.parameters.len() {
+        return None;
+    }
+    // The parameter behind each value that comes from one, by the value's path.
+    let mut names = BTreeMap::new();
+    for (key, source, v) in &t.fields {
+        if fields.iter().all(|f| f.0 != *key) {
+            let v = with_params(v, key, &mut |name, path| {
+                names.insert(path.to_string(), name.to_string());
+                Json::Int(values[name].into())
+            });
+            fields.push((key, format!("{file}: template → {source}"), v));
+        }
+    }
+    let label = format!("{file}: template → {}", t.file);
+    let body = Json::Object(fields.iter().map(|(key, _, v)| (key.to_string(), v.clone())).collect());
+    let mut found = Errors::default();
+    let fixture = fixture_parts(Obj::new(&label, String::new(), &body, &mut found)?, id, meshes, &mut found);
+    // Name the argument with a wrong number, or the file that wrote the field.
+    for d in found.0 {
+        let field = d.path[label.len()..].trim_start_matches(": ");
+        match names.get(field).filter(|_| !d.message.starts_with("expected")) {
+            Some(name) => e.at(file, &args.field(name), d.message),
+            None => {
+                let source = fields.iter().find(|f| Some(f.0) == field.split(['.', '[']).next());
+                e.at(source.map_or(&label, |f| &f.1), field, d.message);
+            }
+        }
+    }
+    fixture
+}
+
+fn fixture_parts(mut o: Obj, id: &str, meshes: &[Sculpture], e: &mut Errors) -> Option<Fixture> {
+    let file = o.file;
     let mut boxes = vec![];
     let mut ok = true;
     let pipes = o.get("pipes");
@@ -1500,26 +1658,34 @@ fn theme(file: &str, v: &Json, id: &str, fixtures: &[Fixture], e: &mut Errors) -
     Some(ThemeSrc { id: id.into(), file: file.into(), extends: extends?, key: key?, accent: accent?, items })
 }
 
+/// `src` and what it extends, nearest first. `of` gives a recipe's ID, its file and what
+/// it extends. `ids` lists all of the catalog, also those that failed to read.
+fn lineage<'a, T>(src: &'a T, all: &'a [T], ids: &[String], what: &str, of: fn(&T) -> (&String, &String, Option<&String>), e: &mut Errors) -> Option<Vec<&'a T>> {
+    let mut chain = vec![src];
+    let (id, file, _) = of(src);
+    while let Some(base) = of(chain.last().unwrap()).2 {
+        // Each mistake is reported once, for the recipe that makes it.
+        if chain.iter().any(|t| of(t).0 == base) {
+            if base == id {
+                let names: Vec<_> = chain.iter().map(|t| of(t).0.as_str()).collect();
+                e.at(file, "extends", format!("inheritance cycle {} → {base}", names.join(" → ")));
+            }
+            return None;
+        }
+        if chain.len() == 1 && !ids.contains(base) {
+            e.at(file, "extends", format!("unknown {what} `{base}`"));
+        }
+        chain.push(all.iter().find(|t| of(t).0 == base)?);
+    }
+    Some(chain)
+}
+
 /// Work out what `src` inherits: the items of the theme it extends, with
 /// those of the same name replaced in place or removed, then its own. The
 /// nearest `key` and `accent` colour every item, inherited ones included.
 /// `ids` lists the catalog's themes, also those that failed to read.
 fn resolve_theme(src: &ThemeSrc, all: &[ThemeSrc], ids: &[String], fixtures: &[Fixture], e: &mut Errors) -> Option<Theme> {
-    let mut chain = vec![src];
-    while let Some(base) = &chain.last().unwrap().extends {
-        let names = || chain.iter().map(|t| t.id.as_str()).collect::<Vec<_>>();
-        // Each mistake is reported once, for the theme that makes it.
-        if chain.iter().any(|t| t.id == *base) {
-            if *base == src.id {
-                e.at(&src.file, "extends", format!("inheritance cycle {} → {base}", names().join(" → ")));
-            }
-            return None;
-        }
-        if chain.len() == 1 && !ids.contains(base) {
-            e.at(&src.file, "extends", format!("unknown theme `{base}`"));
-        }
-        chain.push(all.iter().find(|t| t.id == *base)?);
-    }
+    let chain = lineage(src, all, ids, "theme", |t| (&t.id, &t.file, t.extends.as_ref()), e)?;
     let mut items: Vec<Node> = vec![];
     for t in chain.iter().rev() {
         for n in &t.items {

@@ -324,7 +324,8 @@ Once a level scatters enough copies, Wasm expands them from a seed
 A theme can also fill walls and ceilings with parts that fit the room's size
 ([ADR-0076](../adr/0076-fill-walls-by-room-size.md)), and its fixtures can have the
 corridor's round pipes, light strips and bevels
-([ADR-0079](../adr/0079-fixture-parts.md)). Themes can extend a shared base and set
+([ADR-0079](../adr/0079-fixture-parts.md)). Fixtures that differ in a few numbers share a
+template ([ADR-0118](../adr/0118-fixture-templates.md)). Themes can extend a shared base and set
 their own two colours ([ADR-0080](../adr/0080-theme-inheritance.md)). A map's default
 theme dresses every room, corridor, flight of stairs and ramp that names none, where ribs
 stand on the slope and light strips climb with it
@@ -389,7 +390,9 @@ The build compiles the data independently of source whitespace.
 
 Use the material interpreter as a model for reusing operations. Its programs are JSON rows
 that the build gives registers ([ADR-0088](../adr/0088-material-rows.md)), and the wall plates
-need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Keep separate formats
+need no code of their own ([ADR-0100](../adr/0100-wall-relief-from-rows.md)). Materials share rows as
+[fragments](../../assets/materials/README.md#fragments) with typed parameters, which the build expands
+before it compiles, so the runtime does not know them. Keep separate formats
 where they save bytes. Compare direct generated calls with bytecode on identical output.
 A search can fit a recipe to a target as an aid to its author ([ADR-0094](../adr/0094-recipe-fitting.md)).
 Keep editor metadata, validation tools and benchmark fixtures outside the page. Generate
