@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.70.0-alpha
+
+- The game is packed with its own context-mixing packer in place of deflate ([ADR-0117](docs/adr/0117-ship-the-packer.md)), which was due from 90% of the budget. The page shrinks by 16,269 bytes to 81,264. The script and the Wasm inside do not change, so the game plays and looks as before. The other pages stay on deflate.
+- The game starts later, since the page unpacks itself in JavaScript: by about 0.35 s in Chromium on a cloud machine. No phone has timed this page. An older and smaller one took 0.4 s on a phone, so expect more than that.
+- The size table of the build and of CI gives the packed bytes of each part of the game, which add up to its page. `npm run system-size` shares them out by the bits that the packer spends on each byte.
+- `npm run bench:cm-pack` still compares the packer with deflate and tunes its settings ([how](tools/cm/README.md)).
+
 ## 0.69.3-alpha
 
 - When the browser loses the graphics device, the game says so with the times of its start, and loads itself again once the browser can draw. The picture used to stay blank, white on Windows, with the HUD still over it. A page that loses it again within a minute stays on the message. What makes a laptop lose it is not known yet.

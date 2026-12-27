@@ -1,9 +1,11 @@
-// Estimate ownership in the single production DEFLATE stream (ADR-0045).
+// Estimate ownership of the packed bytes: of the DEFLATE stream of the core page (ADR-0045)
+// and of the two context-mixing streams of the game's (ADR-0117).
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {SourceMap} from 'node:module';
 import {createInflateRaw} from 'node:zlib';
 import {buildSync} from 'esbuild';
+import {byteCosts, readSettings, MODELS} from './cm/pack.mjs';
 import {NEEDS} from './modules.mjs';
 import {OPTIMIZE} from './wasm.mjs';
 
@@ -193,11 +195,35 @@ export async function attribute(payload, raw, labels) {
   return counts;
 }
 
-export async function systemSize({options, compiled, shaders, core, at, jsBytes, wasm, raw, payload, html, budget}) {
+// Shares the packed bytes of a context-mixing stream out by the bits that each byte of data
+// takes. The rounding carries over from byte to byte, so the counts add up to the stream.
+export function share(data, labels, packed, settings, counts = new Map()) {
+  assert.equal(labels.length, data.length);
+  const bits = byteCosts(data, settings), total = bits.reduce((a, b) => a + b, 0);
+  let sum = 0, charged = 0;
+  bits.forEach((cost, i) => {
+    const next = Math.round((sum += cost) / total * packed);
+    counts.set(labels[i], (counts.get(labels[i]) ?? 0) + next - charged);
+    charged = next;
+  });
+  return counts;
+}
+
+// end is what packPage() or deflatePage() of tools/cm/pack.mjs gave.
+export async function systemSize({options, compiled, shaders, core, at, jsBytes, wasm, end, html, budget}) {
   const named = execFileSync(at('node_modules/.bin/wasm-opt'), [...OPTIMIZE, '-g', compiled, '-o', '-']);
-  const labels = Array(3).fill('JS glue').concat(jsLabels(options, jsBytes, shaders), wasmLabels(wasm, named));
-  const counts = await attribute(payload, raw, labels);
-  counts.set('HTML and boot', html.length - payload.length);
+  const labels = {js: jsLabels(options, jsBytes, shaders), wasm: wasmLabels(wasm, named)};
+  let counts, packed;
+  if (end.raw) {
+    counts = await attribute(end.payload, end.raw, Array(3).fill('JS glue').concat(labels.js, labels.wasm));
+    packed = end.payload.length;
+  } else {
+    const settings = readSettings()[MODELS];
+    counts = share(jsBytes, labels.js, end.js.length, settings.js);
+    share(wasm, labels.wasm, end.wasm.length, settings.wasm, counts);
+    packed = end.js.length + end.wasm.length;
+  }
+  counts.set('HTML and boot', html.length - packed);
   const owners = {core: 0, ...Object.fromEntries(Object.keys(NEEDS).map((name) => [name, 0])), module: 0, game: 0}, parts = {};
   const rows = systems.map(([name, minKiB, maxKiB, whose]) => {
     const details = Object.fromEntries(Object.keys(whose).map(part => [part, counts.get(part) ?? 0]));

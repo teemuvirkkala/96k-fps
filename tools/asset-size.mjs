@@ -5,6 +5,7 @@ import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {fixtures} from './asset-fixtures.mjs';
+import {MODELS, readSettings} from './cm/pack.mjs';
 import {readCurrentReport} from './compare-size.mjs';
 import {OPTIMIZE, STRIP} from './wasm.mjs';
 
@@ -19,7 +20,7 @@ export function settings(cwd) {
   return {
     node: process.version, zlib: process.versions.zlib, rust: run(cwd, 'rustc', '-V'),
     cargo: run(cwd, 'cargo', '-V'), binaryen: version('binaryen'), esbuild: version('esbuild'),
-    flags: `cargo build --release --locked, wasm-opt ${[...OPTIMIZE, ...STRIP].join(' ')}, short export names, glsl-min, esbuild minify es2022, deflateRaw level=9 memLevel=9 strategy=default`,
+    flags: `cargo build --release --locked, wasm-opt ${[...OPTIMIZE, ...STRIP].join(' ')}, short export names, glsl-min, esbuild minify es2022, context mixing ${JSON.stringify(readSettings()[MODELS])}`,
     config: readFileSync(join(cwd, '.cargo/config.toml'), 'utf8').trim(),
     rustflags: process.env.RUSTFLAGS, encodedRustflags: process.env.CARGO_ENCODED_RUSTFLAGS,
   };

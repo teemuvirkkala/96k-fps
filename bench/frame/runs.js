@@ -1,5 +1,6 @@
 // What the phone test page switches off, and its arithmetic. No browser here:
 // test/frame-bench.test.mjs runs this file in Node.
+import {sections, unpackWith} from '../../tools/cm/read.js';
 import {drive, place, sealIn, solve} from '../../tools/drive.mjs';
 
 // Shader edits name the readable shaders the build makes (target/shaders.json).
@@ -167,11 +168,11 @@ export function editShaders(shaders, edits) {
 // Splits the published page into its HTML before the boot script and its payload.
 export async function unpackPage(buffer) {
   const text = new TextDecoder('latin1').decode(buffer.slice(0, 4096));
-  const size = /slice\(-(\d+)\)/.exec(text)?.[1], script = text.indexOf('<script>');
-  if (!size || script < 0) throw Error('Unknown page format');
-  const stream = new Blob([buffer.slice(-size)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-  const b = new Uint8Array(await new Response(stream).arrayBuffer()), n = b[0] | b[1] << 8 | b[2] << 16;
-  return {head: text.slice(0, script), js: new TextDecoder().decode(b.subarray(3, 3 + n)), wasm: b.slice(3 + n), size: buffer.byteLength};
+  const {stub, data} = sections(text), script = text.indexOf('<script>');
+  if (script < 0) throw Error('Unknown page format');
+  const stream = new Blob([buffer.slice(-stub, -data)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const page = unpackWith(await new Response(stream).text(), new Uint8Array(buffer.slice(-data)));
+  return {head: text.slice(0, script), ...page, size: buffer.byteLength};
 }
 
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;

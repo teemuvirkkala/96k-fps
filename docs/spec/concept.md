@@ -38,7 +38,7 @@ single short level?
 | GPU-side generation | Noise, textures and even signed-distance-field geometry can be generated in shaders: a few hundred bytes of shader replaces KB of CPU code, and generation takes seconds instead of a minute. |
 | Web Audio | Play reusable mono rifle buffers synthesized in Wasm after a gesture. See [ADR-0023](../adr/0023-weapon-recipes.md). |
 | Canvas 2D text | Fonts and text layout for menus and the HUD at no cost. Glyphs and emoji can also be stamped into textures (fonts differ between operating systems, so results vary). |
-| `DecompressionStream` | Built-in deflate in every major browser: the unpacker costs a few dozen bytes. |
+| `DecompressionStream` | Built-in deflate in every major browser: it costs a few dozen bytes to use. The small pages are packed with it, and the game's own unpacker. |
 | Wasm floats are IEEE 754 | Generation gives the same result on every machine, as long as the generators do not call `Math.sin` and the like from JavaScript (whose precision differs between engines). Write those functions in wasm. |
 
 ### Costs
@@ -48,7 +48,8 @@ single short level?
 - **Deflate is weaker than kkrunchy.** A custom context-mixing unpacker (as
   [Roadroller](https://github.com/lifthrasiir/roadroller) does for JavaScript) costs about 1–2 KB
   of JavaScript and saves roughly 10–20% of the payload. That pays for itself once the payload is
-  over about 20 KB, so at 96 KB it is worth it.
+  over about 20 KB, so at 96 KB it is worth it. The game's page uses its own since
+  [ADR-0117](../adr/0117-ship-the-packer.md) and takes longer to start for it.
 - **Toolchains add bloat.** Emscripten's runtime and Rust's standard library are too heavy.
   Use `no_std` Rust, then `wasm-opt` ([ADR-0071](../adr/0071-smaller-wasm.md)). Prefer small
   shared functions to inlining and keep data in tables, because that compresses better.
@@ -540,8 +541,9 @@ candidate with the same toolchain and production settings. Report both byte coun
 
 The [packer](../../tools/build.mjs) minifies the shaders
 ([ADR-0065](../adr/0065-glsl-minifier.md)) and puts each in the page once, optimises the Wasm and shortens its export names
-([ADR-0071](../adr/0071-smaller-wasm.md)), then compresses JavaScript, inlined shaders and Wasm
-together. Use individual sizes to investigate changes. Adding their separately compressed
+([ADR-0071](../adr/0071-smaller-wasm.md)), then packs the JavaScript with its shaders and the
+Wasm as two context-mixing streams ([how to tune them](../../tools/cm/README.md)).
+Use individual sizes to investigate changes. Adding their separately compressed
 sizes cannot predict the final result. When moving a rule into Rust, include the cost of
 new exports and JavaScript glue in the comparison. If both versions meet the requirements,
 keep the smaller one. When sizes tie, prefer the simpler implementation.
@@ -566,8 +568,9 @@ keep the smaller one. When sizes tie, prefer the simpler implementation.
    ([ADR-0113](../adr/0113-recipe-formats-as-data.md)) and checks a change to several at once
    ([ADR-0115](../adr/0115-one-patch-for-checks-and-previews.md)).*
 5. **Packer.** Strip unused operators and shaders, then context-mixing compression. Track the size
-   of every part in CI. *Material operators and structural record kinds that nothing uses are
-   compiled out.*
+   of every part in CI. *Done for the game's page: see
+   [ADR-0117](../adr/0117-ship-the-packer.md). Material operators and
+   structural record kinds that nothing uses are compiled out.*
 6. **Game.** Choose the genre only after steps 2–5 show the real budget.
 
 ### Lighting

@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {inflateRawSync} from 'node:zlib';
 import {drive, frameOf} from './frame.mjs';
-import {readable} from './page.mjs';
+import {openPage, readable} from './page.mjs';
 // Shot profiles from the recipes: [damage, piercing] (#149).
 const CHARGED = [100, 2];
 const EYE = 1.65;
@@ -17,11 +16,7 @@ const rooms = Object.fromEntries(map.rooms.map(r => [r.id, r.at.map(v => v / 100
 // Exercise the actual production Wasm and real collision, not a diagnostics pose.
 // The game with both doors open and the player in the first bay.
 function entered() {
-  const html = readFileSync(new URL('../dist/index.html', import.meta.url));
-  const n = Number(/slice\(-(\d+)\)/.exec(html.toString('latin1'))[1]);
-  const payload = inflateRawSync(html.subarray(html.length - n));
-  const js = payload[0] | payload[1] << 8 | payload[2] << 16;
-  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(payload.subarray(3 + js)))).exports);
+  const e = drive(new WebAssembly.Instance(new WebAssembly.Module(readable(openPage().wasm))).exports);
   e.init();
   const f = frameOf(e);
   // Gameplay feet (x, y, z): render z is -y and the eye is 1.65 m up.

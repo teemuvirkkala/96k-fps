@@ -47,7 +47,7 @@ onmessage=async({data:d})=>{const t=performance.now();let parts;
 if(d.deflate){const r=new Uint8Array(await new Response(new Blob([d.deflate]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());parts=[r.subarray(3,3+d.n[0]),r.subarray(3+d.n[0])]}
 else parts=d.streams.map((s,i)=>unpack(s,0,d.n[i],...d.settings[i]));
 const ms=performance.now()-t;postMessage({ms,ok:parts.every((p,i)=>checksum(p)==d.sum[i])})}`)};
-const rows=[{name:'Browser deflate (now)',size:D.current,job:{deflate:bytes(D.deflate)}},...D.variants.map(v=>({name:'Context mixing, '+v.count+' models',size:v.size,job:{settings:v.settings,streams:v.streams.map(bytes)}}))];
+const rows=[{name:'Browser deflate',size:D.current,job:{deflate:bytes(D.deflate)}},...D.variants.map(v=>({name:'Context mixing, '+v.count+' models',size:v.size,job:{settings:v.settings,streams:v.streams.map(bytes)}}))];
 $('list').innerHTML=rows.map((r,i)=>'<li><div class="row"><b>'+r.name+'</b><output id="t'+i+'">–</output></div><div class="track"><i id="b'+i+'"></i></div><span class="soft">Page '+r.size.toLocaleString('en')+' bytes'+(i?', '+(D.current-r.size).toLocaleString('en')+' smaller':'')+'</span></li>').join('');
 const url=URL.createObjectURL(new Blob([work],{type:'text/javascript'}));
 const once=job=>new Promise((yes,no)=>{const w=new Worker(url);w.onmessage=e=>{w.terminate();yes(e.data)};w.onerror=e=>{w.terminate();no(Error(e.message||'Worker failed'))};w.postMessage({...job,n:D.n,sum:D.sum})});

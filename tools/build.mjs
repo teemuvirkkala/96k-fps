@@ -4,18 +4,20 @@
 //   the shaders of src/modules/ + src/applications/game/shaders/  --glsl-min.mjs-->  shaders
 //   src/applications/game/game.js + imported modules + shaders  --esbuild--> bundled JS
 //   wasm  --short export names, as in the JS-->  wasm
-//   [3-byte JS length][JS][wasm]  --deflate-raw-->  payload
+//   JS, wasm  --context mixing (tools/cm/)-->  payload, behind its deflated unpacker
 //   dist/index.html = small HTML + boot script + <plaintext> + payload
 //
 // The boot script fetches the page itself, notes its size in Z (shown with a
 // link to download the unchanged file), takes the last bytes (the payload),
-// inflates them with the browser's DecompressionStream and runs the JS.
-// See docs/adr/0003-self-reading-page.md.
+// inflates the unpacker with the browser's DecompressionStream and runs it. That
+// unpacks the JS and the wasm and starts the JS.
+// See docs/adr/0003-self-reading-page.md and docs/adr/0117-ship-the-packer.md.
 //
 // CORE=1 builds the core page in place of the game, dist/core/index.html: the
 // same steps from src/applications/core/page.rs and src/applications/core/page.js (#339). MINIMAL=1 builds the
 // minimal page, dist/minimal/index.html, from src/applications/minimal/ and src/core/ (#361), and
 // WALKABLE=1 the walkable page, dist/walkable/index.html, from src/applications/walkable/ (#380).
+// These three are too small to pay for the unpacker: one deflate stream holds their JS and wasm.
 // Each builds without the files of the game and of the modules it does not take
 // (test/boundary.test.mjs). It keeps its own files apart in dist/ and target/, so it
 // never changes what a build of the game reads or writes.
@@ -23,10 +25,11 @@
 import {execFileSync} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
-import {deflateRawSync, constants} from 'node:zlib';
+import {deflateRawSync} from 'node:zlib';
 import {build, buildSync} from 'esbuild';
 import {glslFloat as float, readLayout} from './layout.mjs';
-import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET, packerNotice} from './budget.mjs';
+import {BUDGET, CORE_BUDGET, MINIMAL_BUDGET, WALKABLE_BUDGET} from './budget.mjs';
+import {deflatePage} from './deflate-page.mjs';
 import {minify} from './glsl-min.mjs';
 import {fillShader} from './glsl.mjs';
 import {withNeeds} from './modules.mjs';
@@ -272,15 +275,9 @@ const wasm = renameExports(readableWasm, names);
 // For the tests and tools that look into the page.
 if (!diagnostics) writeFileSync(at(work + 'exports.json'), JSON.stringify(names, null, 1) + '\n');
 
-// 4. Payload.
-const raw = Buffer.concat([
-  Buffer.from([jsBytes.length & 255, jsBytes.length >> 8 & 255, jsBytes.length >> 16]),
-  jsBytes, wasm,
-]);
-const payload = deflateRawSync(raw, {level: 9, memLevel: 9, strategy: constants.Z_DEFAULT_STRATEGY});
-
-// 5. Page. The payload must be the very last bytes of the file.
-const boot = `fetch('').then(r=>r.arrayBuffer()).then(b=>(Z=b.byteLength,new Response(new Blob([b.slice(-${payload.length})]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer())).then(b=>{b=new Uint8Array(b);let n=b[0]|b[1]<<8|b[2]<<16;Function('W',new TextDecoder().decode(b.subarray(3,3+n)))(b.subarray(3+n))}).catch(e=>h.textContent=e)`;
+// 4. Payload and the boot script that unpacks it. The payload must be the very last bytes
+// of the file.
+const end = game ? (await import('./cm/pack.mjs')).packPage(jsBytes, wasm) : deflatePage(jsBytes, wasm), {boot, payload} = end;
 // viewport-fit=cover draws beside a display cutout too. Text and buttons keep clear of it
 // with safe-area-inset, here and in src/applications/game/input.js.
 const head = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">' +
@@ -295,24 +292,27 @@ if (!debug && !diagnostics && !detail && game) (await import('./frame-bench.mjs'
 
 if (diagnostics) process.exit(0);
 
-// 6. Report. Compressed sizes of the parts are measured alone, so they add up
-// to a little more than the payload.
+// 5. Report. The game's parts are packed one by one and add up to the page. The other pages
+// compress JS and wasm together, so theirs, measured alone, add up to a little more.
 // A test lowers the limit to see the build fail; nothing raises it.
 const limit = Math.min(page.budget, process.env.PAGE_LIMIT || Infinity);
 const z = (b) => deflateRawSync(b, {level: 9}).length;
 const rows = [
-  ['HTML + boot script', head.length, head.length],
-  ['JS + shaders', jsBytes.length, z(jsBytes)],
-  ['wasm', wasm.length, z(wasm)],
-  ['payload (JS + wasm)', raw.length, payload.length],
+  ...game ? [
+    ['HTML + unpacker', head.length + end.stub.raw, head.length + end.stub.packed],
+    ['JS + shaders', jsBytes.length, end.js.length],
+    ['wasm', wasm.length, end.wasm.length],
+  ] : [
+    ['HTML + boot script', head.length, head.length],
+    ['JS + shaders', jsBytes.length, z(jsBytes)],
+    ['wasm', wasm.length, z(wasm)],
+    ['payload (JS + wasm)', end.raw.length, payload.length],
+  ],
   [page.label, html.length, html.length],
 ];
 console.log('part'.padEnd(22) + 'raw'.padStart(8) + 'packed'.padStart(9));
 for (const [name, r, p] of rows) console.log(name.padEnd(22) + String(r).padStart(8) + String(p).padStart(9) + (!game && name == page.label ? `   budget ${limit}` : ''));
 console.log(`version ${version}, budget used: ${(100 * html.length / limit).toFixed(1)}% of ${limit} bytes`);
-const notice = game && packerNotice(html.length);
-// GitHub Actions shows ::warning lines on the run and the pull request.
-if (notice) console.warn((process.env.GITHUB_ACTIONS ? '::warning title=Page size::' : 'warning: ') + notice);
 const sizeReport = JSON.stringify(Object.fromEntries(rows.map(([n, r, p]) => [n, {raw: r, packed: p}])), null, 2) + '\n';
 writeFileSync(at(output + 'size.json'), sizeReport);
 if (reportPath) {
@@ -322,7 +322,7 @@ if (reportPath) {
 }
 if (process.argv.includes('--systems')) {
   const {systemSize} = await import('./system-size.mjs');
-  const report = await systemSize({options, compiled: at(compiled), shaders: Object.values(page.shaders), core, at, jsBytes, wasm, raw, payload, html, budget: limit});
+  const report = await systemSize({options, compiled: at(compiled), shaders: Object.values(page.shaders), core, at, jsBytes, wasm, end, html, budget: limit});
   writeFileSync(at(work + 'system-size.json'), JSON.stringify(report, null, 2) + '\n');
 }
 if (html.length > limit) {

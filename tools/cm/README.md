@@ -1,10 +1,19 @@
 # Context-mixing packer
 
-A prototype that packs the page about 18% smaller than deflate, for about 0.4 s more loading on
-a phone. [ADR-0062](../../docs/adr/0062-context-mixing-prototype.md) has the design and results.
-The build warns from 90% of the budget (88,474 bytes): that is the time to switch.
+Packs the game's page about a sixth smaller than deflate, for a longer start: the page unpacks itself
+in JavaScript. [ADR-0117](../../docs/adr/0117-ship-the-packer.md) has the decision and
+[ADR-0062](../../docs/adr/0062-context-mixing-prototype.md) the design. `npm run build` uses it for the
+game. The core, walkable and minimal pages use deflate.
 
-## Try it
+| File | Holds |
+|---|---|
+| `unpack.js` | The model and the unpacker. The page ships it and the packer runs the same model |
+| `pack.mjs` | The packer, the game's boot script, and `readPage`, which takes a built page apart |
+| `read.js` | How Node and the phone's frame test run a page's own unpacker |
+| `settings.json` | The settings of each number of models. `MODELS` in `pack.mjs` says which the page uses |
+| `bench-page.mjs` | The speed test for phones |
+
+## Compare and time it
 
 ```sh
 npm run build
@@ -12,18 +21,19 @@ npm run bench:cm-pack
 ```
 
 This prints the sizes and writes `dist/cm/`: the game packed with 4, 8 and 12 models, and
-`bench.html`, which times the unpackers. Open that on a phone over HTTP(S).
+`bench.html`, which times the unpackers and deflate. Open that on a phone over HTTP(S). Aim for under
+500 ms. If a phone needs longer, set `MODELS` to 4: it takes about half the time and packs less well.
 
 ## Tune it
 
 The settings in `settings.json` are fitted to one build of the page. They always unpack
-correctly, but pack less well as the content changes. Before a switch or a release:
+correctly, but pack less well as the content changes. Before a release, or when bytes run short:
 
 1. Build the page you want to fit: `npm run build`.
 2. Run `npm run bench:cm-pack -- --tune 40`. It searches for 40 seconds per stream, one per
    CPU core at a time, starting from the saved settings, and prints each before and after.
 3. Repeat until a run gains only a few bytes. Each run tries different random changes.
-4. Run `node --test test/cm-pack.test.mjs` and commit `settings.json`.
+4. Run `npm run build` again, then `node --test test/cm-pack.test.mjs`, and commit `settings.json`.
 
 Each stream has `[masks, rate, limit, offset, weight]`:
 
@@ -37,13 +47,3 @@ Each stream has `[masks, rate, limit, offset, weight]`:
 
 More models pack better and load slower. To try another count, add an entry such as `"6"` to
 `settings.json` with that many masks per stream, then tune.
-
-## Switch the page to it
-
-1. Time `bench.html` on an iPhone and a slower Android phone. Aim for under 500 ms.
-2. In `tools/build.mjs`, write the page with `buildPage` from `pack.mjs` and the 8-model
-   settings, and update the size table.
-3. Teach every reader of the deflate payload the new format: `test/build.test.mjs`,
-   `readPage` here, and the tools and tests that match `slice(-` or `inflateRaw`.
-4. Give `tools/system-size.mjs` a new way to attribute bytes: sum each byte's estimated bits.
-5. Record it in an ADR that amends ADR-0003, bump the version and run `npm run shot`.

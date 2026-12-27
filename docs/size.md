@@ -26,8 +26,8 @@ npm run compare-size -- /tmp/96k-base-size.json
 ```
 
 The comparison reports the change of the final page in bytes and the raw and packed change of each
-part. The parts are diagnostic and do not add up to the page: JavaScript and Wasm compress
-together. A saved `index.html` also works as the baseline and gives only the final change. A
+part. The parts are diagnostic. Those of the game add up to its page, because its JavaScript and Wasm
+are packed one by one. A saved `index.html` also works as the baseline and gives only the final change. A
 missing or invalid baseline makes the command fail.
 
 ## Architecture-only changes
@@ -42,7 +42,8 @@ fail the command.
 - `npm run system-size` compares each system with the [rough budget](spec/concept.md#rough-budget)
   and saves the estimates in `target/system-size.json`. The total and the remaining bytes are
   exact. Shared compression and inlining make the breakdown approximate
-  ([ADR-0045](adr/0045-system-size.md)).
+  ([ADR-0045](adr/0045-system-size.md)). For the game it adds up the bits that the packer's model
+  spends on each byte ([ADR-0117](adr/0117-ship-the-packer.md)).
 - `npm run module-size` measures [each optional module](#the-optional-modules) with paired builds.
 - `npm run asset-size` measures an asset, its variant and another placement
   ([ADR-0025](adr/0025-asset-size.md)).

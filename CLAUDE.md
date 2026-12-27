@@ -76,6 +76,7 @@ source file.
 | Sound | `assets/sounds/` and its README, `src/modules/audio/`, `src/applications/game/audio.js` | `test/audio.test.mjs`, `test/voices.test.mjs` |
 | Music | `assets/music/` and its README, `src/applications/game/music.rs`, `src/music_source.rs`, `score` in `src/applications/game/audio.js` | `npm run music`, `npm run test:rust -- music`, `test/audio.test.mjs` |
 | The recipe server and its tools | `tools/mcp.mjs`, `tools/mcp/` ([how to choose modules](docs/wasm-preview.md#choose-the-tools-of-a-server)), `tools/preview/` | `test/mcp-modules.test.mjs`, `test/mcp.test.mjs` |
+| The page's packing and unpacker | [tools/cm/README.md](tools/cm/README.md) ([ADR-0117](docs/adr/0117-ship-the-packer.md)), `tools/cm/`, step 4 of `tools/build.mjs` | `test/cm-pack.test.mjs`, `npm run bench:cm-pack` |
 | Values shared by Rust, JS and GLSL | `src/layout.rs`, `tools/layout.mjs` | `test/layout.test.mjs` |
 
 The names with underscores are tools of the `recipes` MCP server. To find a recipe and its format,
