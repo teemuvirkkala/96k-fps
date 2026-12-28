@@ -209,7 +209,7 @@ WebAssembly.compile(W).then(async (module) => {
   const menu = createMenu(gl, () => walk, (long) => {
     hang(long);
     paint(module, long, painted).then(show).catch(failed);
-  });
+  }, hint);
   const walk = createWalk(c, e, KEYS, () => menu.open, () => hand.release(), () => stats.rest());
   hint.textContent = walkOnly(c, walk) + ', top-left corner for options';
   window.onkeydown = menu.press;
@@ -250,7 +250,7 @@ WebAssembly.compile(W).then(async (module) => {
     if (walk.paused && !menu.changed || !ready) return;
     menu.changed = false;
     const [w, h] = fitCanvas(c, menu.full ? Infinity : 2), hw = w + 1 >> 1, hh = h + 1 >> 1, mirror = menu.mirror;
-    stats.begin(now);
+    stats.begin(now, menu.fps);
     const news = e.frame(now, w / h);
     if (news & 1) drape();
     if (news & 2) rays.moved();

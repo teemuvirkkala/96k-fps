@@ -738,8 +738,22 @@ if (room) {
       await page.getByLabel('Reflections').uncheck();
       await page.evaluate(() => draw(1));
       await shot('plain');
+      // The dialog stays on top in fullscreen, where a click reaches it, and the picture fills the screen.
+      const wide = page.getByLabel('Fullscreen');
+      for (const on of [true, false]) {
+        await wide.click();
+        await page.waitForFunction((on) => !!document.fullscreenElement == on && [...document.querySelectorAll('input')].at(-1).checked == on, on, {polling: 100});
+        await page.evaluate(() => draw(1));
+        if (on) await shot('fullscreen');
+      }
+      await page.getByLabel('Show FPS').uncheck();
+      await page.getByLabel('Show help').uncheck();
+      await page.evaluate(() => draw(1));
+      if (await page.evaluate(() => document.body.innerText.includes('fps') || document.getElementById('d').checkVisibility())) fail('the texts are still on show');
       await page.getByRole('button', {name: 'Close'}).click();
       if (await page.evaluate(() => document.querySelector('dialog').open)) fail('the options did not close');
+      await page.evaluate(() => draw(1));
+      await shot('bare');
     }
     const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
     if (error) fail('WebGL error', error);

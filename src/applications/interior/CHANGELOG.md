@@ -4,6 +4,13 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.6.0-alpha
+
+- [The options](README.md#options) can hide the line of frame times and the line that explains the controls. The browser remembers both.
+- Fullscreen is an option too, where the browser has it.
+- On a low screen the options stand in two columns, so that they fit.
+- The page grows by 263 bytes to 64,887.
+
 ## 0.5.0-alpha
 
 - A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.

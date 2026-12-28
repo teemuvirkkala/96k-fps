@@ -23,12 +23,12 @@ a timber pier and a rough sea.
 - **Options:** tap or click the top-left corner, or press Esc.
 
 The line in that corner shows the frames per second, the average and the worst frame time, and the GPU's time per
-frame where the browser can measure it.
+frame where the browser can measure it. The options can hide it, and the line at the bottom that explains the controls.
 
 ## Options
 
 As in the game without its HUD, nothing on show marks the corner that opens them. The room stands still behind
-them, but shows at once what an option does. The browser remembers them.
+them, but shows at once what an option does. The browser remembers all but fullscreen.
 
 - **Textures** is the number of texels along 2 metres of a board. The workers paint the new ones while the old
   ones are still on show. It shows mostly close to the wood, and with every pixel drawn.
@@ -36,6 +36,10 @@ them, but shows at once what an option does. The browser remembers them.
   a difference.
 - **Reflections (slower)** draws the room twice more in each frame, for the floor and the table top. Without it they
   mirror the cube map, as everything else does, which is less exact.
+- **Show FPS** is the line of frame times. Without it the corner still says that the page loads, and shows errors.
+- **Show help** is the line that explains the controls. The corner and Esc open the options without it too.
+- **Fullscreen** fills the screen until it is turned off or the browser leaves it, as on Esc. A browser enters it only
+  when asked, so each visit starts without it. It is not listed where the browser has none, as on an iPhone.
 
 A touch screen draws half of the grass outside. `#grass=0.2` in the address draws a fifth of it, and `#grass=0` none.
 
