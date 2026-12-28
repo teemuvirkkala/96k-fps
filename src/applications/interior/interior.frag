@@ -16,7 +16,8 @@ uniform vec3 E;     // eye
 // hem; what it lets through, and their head; the room's corner; the table's; their plane
 // in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
 // and the table's w are the metres of cloth to a texel of light, along and up. Then the table's top in the atlas; the
-// camera's exposure and white balance, and the night's share of the light; and last how the switch's rocker leans, for interior.vert.
+// camera's exposure and white balance, and the night's share of the light; how the light switch's rocker leans, for interior.vert; the
+// overcast sky's share of the day; and last the lean of the four in the niche.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
@@ -67,6 +68,8 @@ float covered(vec3 p) {
 vec3 outside(vec3 d) {
   vec3 c = mix(air(d), vec3(.95, .97, 1.), .55 - .3 * clamp(d.y, 0., 1.)) * K[1].rgb / SUNLIGHT;
   c = mix(c, (1. - K[9].w) * (vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y)), smoothstep(.004, -.004, d.y));
+  // While it rains it is dark too, and the sky is a grey pall over a grey sea.
+  c = mix(c, (1. - K[9].w) * (d.y < 0. ? GREY * .3 : overcast(d)) * vec3(4.46, 4.61, 4.75), K[11].x);
   // At night K[1] is dark. What the moon gives is hardly more.
   return c + K[9].w * vec3(.0013, .0016, .0024);
 }
@@ -279,7 +282,7 @@ vec4 panes(vec3 v, vec3 g) {
   float film = texture(O, q * .43 + .2).a, runs = down.a, spots = down.r;
   vec2 off = abs(vec2(abs(P.x) - .49, P.y - 1.4)) - vec2(.36, .72);
   float dirt = .16 + .5 * smoothstep(.42, .7, film) * (.4 + .6 * smoothstep(.4, .62, runs)) + .35 * smoothstep(.5, .75, spots) * smoothstep(.45, .6, film) + .5 * smoothstep(-.1, .1, max(off.x, off.y));
-  float day = 1. - K[9].w;
+  float day = (1. - K[9].w) * (1. - .9 * K[11].x);
   c = c * K[9].rgb * .13 * EV.x + day * dirt * EV.y * vec3(12.3, 12.2, 11.8) * (.003 + .034 * min(turning(max(dot(-v, K[0].xyz), 0.), .72), 1.2));
   return vec4(c, through * (1. - .09 * dirt * day));
 }
@@ -399,6 +402,8 @@ void main() {
       rough = mat == MAT_TRIM ? .34 : 1.;
       if (mat != MAT_TRIM) gloss = .02;
     }
+    // As in the niche, for what is on its back.
+    if (PART == 0 && P.x > NICHE_X + .1) light *= J.w / NICHE_WIDE;
     // Light from one side shades a relief, light from everywhere does not.
     light *= clamp(1. + dot(n - g, from) / max(dot(g, from), .22), .2, 2.2);
     // Between its corners a surface can seem to look away. An edge that turns within a pixel mirrors

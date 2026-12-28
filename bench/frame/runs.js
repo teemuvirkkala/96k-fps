@@ -155,14 +155,15 @@ export function stand(raw, {feet, look, outside}) {
 // A page's text of a shader as the build made it, and `set`, which makes the
 // same choices in another version of it: the page turns these at run time. `names` tells
 // apart the programs made of one text: 'PART 4' draws the picture, and 'PART 4 prepared' something that it needs.
-const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ['REFLECT false', 'REFLECT true'], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((part) => ['PART 0', 'PART ' + part]),
+// The longest numbers come first, as 'PART 12' has 'PART 1' in it.
+const SWITCHES = [['CUBIC 1', 'CUBIC 0'], ['METAL true', 'METAL false'], ['SKY false', 'SKY true'], ['REFLECT false', 'REFLECT true'], ...[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map((part) => ['PART 0', 'PART ' + part]),
   ...[1, 2, 3, 4, 5].map((pass) => ['PASS 0', 'PASS ' + pass])];
 export function switches(text) {
   const off = SWITCHES.filter(([, to]) => text.includes('#define ' + to));
   return {
     built: off.reduce((t, [from, to]) => t.replace(to, from), text),
     set: (other) => off.reduce((t, [from, to]) => t.replace(from, to), other),
-    names: (/#define PART \d/.exec(text) ?? []).map((part) => part.slice(8) + (/#define PASS [1-9]/.test(text) ? ' prepared' : '')),
+    names: (/#define PART \d+/.exec(text) ?? []).map((part) => part.slice(8) + (/#define PASS [1-9]/.test(text) ? ' prepared' : '')),
   };
 }
 

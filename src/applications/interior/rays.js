@@ -105,7 +105,7 @@ export async function paint(module, long, painted) {
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
 //   sunny()                      the sun's light, at ptr(PTR_SUNLIT) and around the star at ptr(PTR_CAST). Both textures are done by then
 //   cast(light)                  the sun around the star, now that it is turned
-//   lit(lights, pass, calm, last)  a pass, as four lists of half floats: the light by day, where it comes from, and both by night.
+//   lit(lights, pass, calm, last)  a pass, as six lists of half floats: the light by day, where it comes from, both by night, and both without sun.
 //                                calm: how many passes the curtains have been still for
 //   failed(error)
 // Returns moved(), for the page to call when the curtains did or the niche opened. The light then goes on from
@@ -170,13 +170,13 @@ export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
       calmTop++;
       const last = Math.min(calm, calmTop) >= PASSES && !stirred && !spun, most = (calm) => pass <= FILL ? 0 : calm <= CALM ? LOOSE : PASSES;
       const size = 8 * LIGHT_SIDE * rows;
-      const [next, ...found] = await workers.first([[SETTLE, most(calm), most(calmTop), +alone], [[PTR_LIGHT, 0, 24 * n], ...[0, 1, 2, 3].map((i) => [PTR_LIT, i * LIT, i * LIT + size]),
+      const [next, ...found] = await workers.first([[SETTLE, most(calm), most(calmTop), +alone], [[PTR_LIGHT, 0, 12 * LIGHTS * n], ...Array.from({length: 2 * LIGHTS}, (_, i) => i).map((i) => [PTR_LIT, i * LIT, i * LIT + size]),
         ...last ? [[PTR_KNOWN, 0, n * STRIDE]] : []]], given);
       given = [];
       light = next;
-      known = found[4];
+      known = found[2 * LIGHTS];
       workers.tell(PTR_LIGHT, light);
-      lit(found.slice(0, 4).map((list) => new Uint16Array(list)), pass, calm, last);
+      lit(found.slice(0, 2 * LIGHTS).map((list) => new Uint16Array(list)), pass, calm, last);
       running = !last;
     } while (running);
     workers.stop();

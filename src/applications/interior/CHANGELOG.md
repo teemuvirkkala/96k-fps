@@ -7,6 +7,10 @@ The game has [its own changelog](../../../CHANGELOG.md).
 ## 0.13.0-alpha
 
 - A gear in the top-left corner shows where the options are. The new option Show HUD hides it, and the corner works without it too.
+- Curtains, the star and the light switch are in reach from 1 metre in place of 2, measured along the floor. What one holds slips out of the hand at 1.5 metres in place of 2.8.
+- The hidden niche is at eye level.
+- The page can show rain ([how](README.md#the-rain)): a closed sky with a traced light of its own, drops that fall, splash and draw rings, wet wood and stone, and drops on the window that join, run down and bend the view. No phone has measured it yet.
+- The page grows by 6,366 bytes to 92,605.
 
 ## 0.12.0-alpha
 

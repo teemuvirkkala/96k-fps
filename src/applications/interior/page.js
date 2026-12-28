@@ -14,12 +14,12 @@ import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF, EF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16 and 26 to 30, and clouds.js 20 to 24.
+// Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16 and 26 to 30, and clouds.js 20 to 24. The last is GREY below.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20, O: 23};
-// The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
+// The units of the light that a pass found, by day, by night and without sun, and how much of the way to it the light on show goes in
 // a second.
-const NEXT = 18, NIGHT = 25, HASTE = 5;
-// From day to night and back, what the metal mirrors is drawn anew in every one of so many frames.
+const NEXT = 18, NIGHT = 25, GREY = 31, HASTE = 5;
+// While the time of day or the weather changes, what the metal mirrors is drawn anew in every one of so many frames.
 const GLIMPSE = 4;
 // The curtains' vertices, the first ones, and those of the window's panes, the last of the room and the farthest
 // first: one that fills the opening, and two in each sash. The last two stand for all of them.
@@ -74,7 +74,7 @@ WebAssembly.compile(W).then(async (module) => {
 
   // The light and where it comes from, and the sun's.
   const rows = e.rows(), fine = LIGHT_SIDE * LIGHT_FINE;
-  const [glow, , , ...froms] = [UNITS.L, NEXT, NIGHT, UNITS.D, UNITS.D].map((unit) => {
+  const [glow, , , , ...froms] = [UNITS.L, NEXT, NIGHT, GREY, UNITS.D, UNITS.D, UNITS.D].map((unit) => {
     const t = texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
     gl.texStorage2D(D, 1, gl.RGBA16F, LIGHT_SIDE, rows);
     return t;
@@ -127,6 +127,7 @@ WebAssembly.compile(W).then(async (module) => {
   gl.useProgram(fade);
   gl.uniform1i(gl.getUniformLocation(fade, 'T'), NEXT);
   gl.uniform1i(gl.getUniformLocation(fade, 'N'), NIGHT);
+  gl.uniform1i(gl.getUniformLocation(fade, 'G'), GREY);
   const uN = gl.getUniformLocation(fade, 'F');
   const post = createLens(gl, lens);
   // The vertices of each part but the curtains, in runs of [first, how many]. The last run is the outer pane, which is the view in a mirror.
@@ -143,7 +144,8 @@ WebAssembly.compile(W).then(async (module) => {
     shown: list(PTR_SHOWN, 8 * counts.subarray(0, -4 * GRID_STRIPS).reduce((a, b) => a + b))};
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
-  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore,
+  const weather = constants.subarray(4 * 11, 4 * 11 + 3), drops = list(PTR_GLASS, 4 * GLASS_DROPS);
+  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore, weather,
     air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
 
   const camera = new Float32Array(M, e.ptr(PTR_LENS), 4);
@@ -227,11 +229,13 @@ WebAssembly.compile(W).then(async (module) => {
   };
 
   // The light on show follows what the passes find smoothly, for this many seconds after each.
-  // night: its share of the light, which Rust says and the light on show has.
-  let ready = false, follow = 0, night = 0, glimpse = 0;
+  // night: its share of the light, and grey: that of an overcast sky by day. Rust says both, and the light on show has them.
+  let ready = false, follow = 0, night = 0, grey = 0, glimpse = 0;
+  // Which light most of what is on show comes from.
+  const main = () => night >= .5 ? 1 : grey >= .5 ? 2 : 0;
   const approach = (part) => {
     gl.useProgram(fade);
-    gl.uniform1f(uN, night);
+    gl.uniform2f(uN, night, grey);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -267,12 +271,12 @@ WebAssembly.compile(W).then(async (module) => {
     },
     cast(light) { upload(UNITS.A, gl.RGBA, gl.FLOAT, light, CAST_SIDE, CAST_SIDE); },
     lit(lights, pass, calm, last) {
-      [NEXT, NIGHT].forEach((unit, i) => {
+      [NEXT, NIGHT, GREY].forEach((unit, i) => {
         upload(unit, gl.RGBA, gl.HALF_FLOAT, lights[2 * i], LIGHT_SIDE, rows);
         bind(UNITS.D, D, froms[i]);
         upload(UNITS.D, gl.RGBA, gl.HALF_FLOAT, lights[2 * i + 1], LIGHT_SIDE, rows);
       });
-      bind(UNITS.D, D, froms[Math.round(night)]);
+      bind(UNITS.D, D, froms[main()]);
       if (!ready) approach(1);
       follow = 1.5;
       // What the metal mirrors changes with the light, but less and less. While a curtain moves
@@ -305,14 +309,14 @@ WebAssembly.compile(W).then(async (module) => {
     if (news & 16) rays.turned();
     hand.show(news & 4);
     if (news & 8) {
-      // The switch, or the time of day that it changes. Both lights are known, so the one on show follows at once.
+      // A switch, the time of day or the weather. All lights are known, so the one on show follows at once.
       tell('K', constants);
-      const before = night;
-      night = constants[4 * 9 + 3];
-      if (night != before) {
-        bind(UNITS.D, D, froms[Math.round(night)]);
+      const before = [night, grey] + '';
+      [night, grey] = [constants[4 * 9 + 3], constants[4 * 11]];
+      if ([night, grey] + '' != before) {
+        bind(UNITS.D, D, froms[main()]);
         approach(1);
-        const there = night == Math.round(night);
+        const there = [night, grey].every(Number.isInteger);
         if (there || !(++glimpse % GLIMPSE)) look();
         if (there) look();
       }
@@ -369,6 +373,7 @@ WebAssembly.compile(W).then(async (module) => {
     if (open) {
       gl.depthRange(.5, 1);
       outside.draw(view, moment, night, camera);
+      outside.rain(view, moment, night, camera, drops.subarray(0, 4 * e.drops()));
       // The panes dim what is behind them a little and add what they mirror.
       gl.depthRange(0, .5);
       gl.enable(gl.BLEND);

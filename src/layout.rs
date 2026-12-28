@@ -243,10 +243,13 @@ pub const PTR_COUNTS: usize = 42;
 pub const PTR_DIAL: usize = 43; // how the star is turned and how far the niche is open: src/applications/interior/dial.rs
 pub const DIAL_FLOATS: usize = 4;
 pub const PTR_LENS: usize = 44; // how a camera would take the view: four floats, src/applications/interior/eye.rs
-pub const LIGHT_FOUND: usize = 13; // floats that a pass finds for a point: by day, by night and 1
+pub const PTR_GLASS: usize = 45; // the drops on the window's outer pane: src/applications/interior/glass.rs
+pub const GLASS_DROPS: usize = 12000; // the most of them, four floats each
+pub const LIGHTS: usize = 3; // the lights of the room that are traced apart: of a clear day, of the lamp at night, and of an overcast day
+pub const LIGHT_FOUND: usize = 19; // floats that a pass finds for a point: six for each of those, and 1
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
-pub const LIGHT_CONSTANTS: usize = 11; // rows of four floats, in the order that page.rs writes them
+pub const LIGHT_CONSTANTS: usize = 13; // rows of four floats, in the order that page.rs writes them
 pub const DRAPE_WIDE: usize = 129; // points along a curtain, two rows of four floats for each
 pub const DRAPE_HIGH: usize = 25; // and from its hem to its head
 pub const DRAPE_FOLD: usize = 16; // points from one ring to the next
@@ -287,12 +290,17 @@ pub const MAT_ROCKER: usize = 22; // the light switch's, which interior.vert til
 // The panel of the right wall that hides a niche, and the oak that lines it.
 pub const MAT_PANEL: usize = 23;
 pub const MAT_NICHE: usize = 24;
-// The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide and tall it is.
+// The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide, tall and deep it is. Its middle is as high as the player's eyes.
 pub const NICHE_X: f32 = 2.0;
 pub const NICHE_Y: f32 = 0.9;
-pub const NICHE_Z: f32 = 1.05;
+pub const NICHE_Z: f32 = 1.45;
 pub const NICHE_WIDE: f32 = 0.6;
 pub const NICHE_TALL: f32 = 0.4;
+pub const NICHE_DEEP: f32 = 0.25;
+// How far a light switch's plate stands out of its wall.
+pub const PLATE_DEEP: f32 = 0.008;
+// The outer face of the window's outer pane, as Y in metres.
+pub const GLASS_Y: f32 = 2.747;
 // The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
 pub const STAR_X: f32 = -0.3;
 pub const STAR_Y: f32 = 0.7;
