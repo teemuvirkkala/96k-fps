@@ -21,8 +21,9 @@ uniform vec3 E;     // eye
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
+uniform vec2 DJ;    // how far the star has turned since its light in A was found, as a cosine and a sine
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
-uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the sun around the star
+uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the light around the star
 uniform sampler2D F, I;  // the puzzle: how high its pieces lie over the table, seen from above, and in g where one is in the hand; and its picture
 uniform vec4 Z[PIECES + 1];  // as in interior.vert
 uniform samplerCube C;
@@ -157,13 +158,31 @@ vec3 faded(int k, float far) {
   return exp(-far * (k == 0 ? vec3(75, 9, 50) : k == 1 ? vec3(90, 38, 6) : k == 2 ? vec3(6, 95, 90) : vec3(4, 16, 110)));
 }
 
+// Where the star had what it has at q now, when its light was found.
+vec2 before(vec2 q) { return vec2(DJ.x * q.x + DJ.y * q.y, DJ.x * q.y - DJ.y * q.x); }
+vec4 around_star(vec2 q) {
+  vec2 at = clamp(((q - vec2(0, CAST_Y - STAR_Y)) / CAST_WIDE + .5) * float(CAST_SIDE), .5, float(CAST_SIDE) - .5);
+  return textureLod(A, at / vec2(CAST_SIDE, CAST_SIDE + SOFT_SIDE), 0.);
+}
 // The sun on the table's top at q, a place in the room from the star's middle, against all of it, and in w how much there would be without the star. Both
 // are without the curtains.
 // `known`: how far this is inside the texture of the star's surroundings.
 vec4 sunny(vec2 q, out float known) {
-  vec2 at = (q - vec2(0, CAST_Y - STAR_Y)) / CAST_WIDE + .5, edge = min(at, 1. - at);
+  vec2 edge = .5 - abs(q - vec2(0, CAST_Y - STAR_Y)) / CAST_WIDE;
   known = smoothstep(0., .06, min(edge.x, edge.y));
-  return textureLod(A, at, 0.);
+  // What the star takes and adds turns with it until it is found anew. What the window's frame keeps stays where it is.
+  vec4 here = around_star(q), then = around_star(before(q));
+  return vec4(max(here.a + then.rgb - then.a, 0.), here.a);
+}
+// What the star leaves of all other light on the table's top at q.
+vec3 soft(vec2 q) {
+  q = before(q);
+  vec2 edge = .5 * SOFT_WIDE - abs(q);
+  float known = smoothstep(0., .04, min(edge.x, edge.y));
+  vec2 at = (clamp((q / SOFT_WIDE + .5) * float(SOFT_SIDE), .5, float(SOFT_SIDE) - .5) + vec2(0, CAST_SIDE)) / vec2(CAST_SIDE, CAST_SIDE + SOFT_SIDE);
+  // By day, by night and under an overcast sky, beside each other.
+  vec2 next = vec2(float(SOFT_SIDE) / float(CAST_SIDE), 0);
+  return mix(vec3(1), mix(mix(textureLod(A, at, 0.), textureLod(A, at + 2. * next, 0.), K[11].x), textureLod(A, at + next, 0.), K[9].w).rgb, known);
 }
 // How much of the sun and of all other light the pieces of the puzzle leave at a place in the room, `high` over the table's top.
 vec2 beneath(vec2 place, float high) {
@@ -187,7 +206,7 @@ vec3 lit(vec2 q) {
   vec4 near = sunny(q, known);
   // The curtains count where the light lands. Glass bends it by less than their edges are soft or their folds deep.
   vec3 sun = mix(vec3(textureLod(S, at, 0.).r), near.rgb, known) * mix(vec3(1), K[3].rgb, covered(vec3(place.x, K[5].z, -place.y)));
-  return textureLod(L, at, 0.).rgb + K[1].rgb * K[0].y * sun;
+  return textureLod(L, at, 0.).rgb * soft(q) + K[1].rgb * K[0].y * sun;
 }
 // The foot is ground, so that it is as white as the light on it.
 vec3 foot(vec2 q) { return .62 * lit(room(q)) / PI; }
@@ -368,7 +387,7 @@ void main() {
       vec4 near = sunny(place - vec2(K[0].x, -K[0].z) / K[0].y * high - STAR, known);
       bare = mix(bare, near.rgb * (1. - hidden), known) * left.x;
       veiled = mix(veiled, near.rgb * K[3].rgb * hidden, known) * left.x;
-      light *= left.y;
+      light *= left.y * soft(place - STAR);
       // Printed paper on grey board. Its cut edge is worn.
       vec3 ink = pow(texture(I, U).rgb, vec3(2.3));
       ink = max(mix(vec3(dot(ink, vec3(.3, .6, .1))), ink, 1.25), 0.);
@@ -404,7 +423,9 @@ void main() {
       if (mat == MAT_TABLE && g.y > .999 && P.y > K[5].z - .001) {
         // Around the star.
         float known;
-        vec4 near = sunny(vec2(P.x, -P.z) - STAR, known);
+        vec2 q = vec2(P.x, -P.z) - STAR;
+        vec4 near = sunny(q, known);
+        light *= soft(q);
         bare = mix(bare, near.rgb * (1. - hidden), known);
         veiled = mix(veiled, near.rgb * K[3].rgb * hidden, known);
         if (PASS == 0) {

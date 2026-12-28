@@ -5,8 +5,6 @@
 // The passes after which the light is as good as it gets, and how many parts each has. The first
 // FILL only fill the room with light and do not count.
 const PASSES = 56, PARTS = 24, FILL = 6;
-// When only the star turned, the table's top is all that is traced anew, in so many parts.
-const TOPS = 4;
 // Rays of the sun along each side of a texel around the star: while it turns, and once it rests.
 const FEW = 2, MANY = 5;
 // While a curtain moves, and for CALM passes after that, what older passes found counts for LOOSE at
@@ -104,25 +102,25 @@ export async function paint(module, long, painted) {
 // boards `long` texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
 //   sunny()                      the sun's light, at ptr(PTR_SUNLIT) and around the star at ptr(PTR_CAST). Both textures are done by then
-//   cast(light)                  the sun around the star, now that it is turned
+//   cast(light, turn)            the light around the star, and how it was turned for that, as a cosine and a sine
 //   lit(lights, pass, calm, last)  a pass, as six lists of half floats: the light by day, where it comes from, both by night, and both without sun.
 //                                calm: how many passes the curtains have been still for
 //   failed(error)
 // Returns moved(), for the page to call when the curtains did or the niche opened. The light then goes on from
-// what it was. And turned(), for when the star did. The workers stop once the light is found, and start again for that.
+// what it was. And turned(), for when the star did, which has a worker of its own and changes nothing else. The workers
+// stop once the light is found.
 export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
   const M = e.memory.buffer, n = e.points(), rows = e.rows();
   const parts = Array.from({length: PARTS}, (_, i) => [e.row(i * n / PARTS | 0), e.row((i + 1) * n / PARTS | 0)]);
-  const tops = Array.from({length: TOPS}, (_, i) => [e.top(i / TOPS), e.top((i + 1) / TOPS)]);
-  const SUNNY = LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND, LIT = 8 * LIGHT_SIDE * LIGHT_SIDE, CASTS = 16 * CAST_SIDE * CAST_SIDE;
+  const SUNNY = LIGHT_FINE * LIGHT_FINE, STRIDE = 4 * LIGHT_FOUND, LIT = 8 * LIGHT_SIDE * LIGHT_SIDE, CASTS = 16 * CAST_SIDE * (CAST_SIDE + SOFT_SIDE);
   const bytes = (at, size) => M.slice(e.ptr(at), e.ptr(at) + size), dial = () => bytes(PTR_DIAL, 4 * DIAL_FLOATS);
   const suns = parts.map(([from, to]) => [[SUN, from, to], [[PTR_SUN, from * SUNNY, to * SUNNY]]]);
   // What workers that start later must know: the sun, the light and all that was found.
   let pass = 0, calm = 0, stirred = false, running = true, sun, light, known;
-  // The same for the table's top alone, and the worker that finds the sun around the star while it turns: that must not wait for the light.
-  let calmTop = 0, spun = false, caster, casting = false, again = false;
+  // The worker that finds the light around the star while it turns, which must not wait for the rest.
+  let caster, casting = false, again = false;
   function shade(rays) {
-    const given = [[PTR_DIAL, dial(), 0]];
+    const turn = dial(), given = [[PTR_DIAL, turn, 0]], at = [...new Float32Array(turn, 0, 2)];
     if (!caster) {
       const url = script();
       caster = createWorker(module, url);
@@ -132,8 +130,9 @@ export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
     casting = true;
     post(caster, [[CAST, rays, 0], [[PTR_CAST, 0, CASTS]]], given, ([found]) => {
       casting = false;
-      cast(new Float32Array(found));
+      cast(new Float32Array(found), at);
       if (again || rays < MANY) shade(again ? FEW : MANY);
+      else if (!running) caster = caster.terminate();
       again = false;
     }, failed);
   }
@@ -158,19 +157,17 @@ export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
     let fresh = true;
     do {
       if (fresh || stirred) workers.tell(PTR_DRAPE, bytes(PTR_DRAPE, 4 * DRAPE_FLOATS));
-      if (fresh || stirred || spun) workers.tell(PTR_DIAL, dial());
+      // How far the niche is open.
+      if (fresh || stirred) workers.tell(PTR_DIAL, dial());
       if (stirred) calm = 0;
-      if (stirred || spun) calmTop = 0;
-      fresh = stirred = spun = false;
+      fresh = stirred = false;
       pass++;
-      const alone = calm >= PASSES;
-      await workers.run((alone ? tops : parts).map(([from, to]) => [[TRACE, pass, from, to], [[PTR_FOUND, from * STRIDE, to * STRIDE]]]),
+      calm++;
+      await workers.run(parts.map(([from, to]) => [[TRACE, pass, from, to], [[PTR_FOUND, from * STRIDE, to * STRIDE]]]),
           ([found], [, [[, from]]]) => given.push([PTR_FOUND, found, from]));
-      if (!alone) calm++;
-      calmTop++;
-      const last = Math.min(calm, calmTop) >= PASSES && !stirred && !spun, most = (calm) => pass <= FILL ? 0 : calm <= CALM ? LOOSE : PASSES;
+      const last = calm >= PASSES && !stirred;
       const size = 8 * LIGHT_SIDE * rows;
-      const [next, ...found] = await workers.first([[SETTLE, most(calm), most(calmTop), +alone], [[PTR_LIGHT, 0, 12 * LIGHTS * n], ...Array.from({length: 2 * LIGHTS}, (_, i) => i).map((i) => [PTR_LIT, i * LIT, i * LIT + size]),
+      const [next, ...found] = await workers.first([[SETTLE, pass <= FILL ? 0 : calm <= CALM ? LOOSE : PASSES], [[PTR_LIGHT, 0, 12 * LIGHTS * n], ...Array.from({length: 2 * LIGHTS}, (_, i) => i).map((i) => [PTR_LIT, i * LIT, i * LIT + size]),
         ...last ? [[PTR_KNOWN, 0, n * STRIDE]] : []]], given);
       given = [];
       light = next;
@@ -182,7 +179,7 @@ export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
     workers.stop();
     if (!casting) caster = caster?.terminate();
     // Something may have moved after the last pass was given out.
-    if (stirred || spun) begin();
+    if (stirred) begin();
   }
   function begin() {
     running = true;
@@ -195,10 +192,8 @@ export function light(module, e, long, {painted, sunny, cast, lit, failed}) {
       if (!running) begin();
     },
     turned() {
-      spun = true;
       if (casting) again = true;
       else shade(FEW);
-      if (!running) begin();
     },
   };
 }

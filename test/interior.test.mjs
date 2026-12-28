@@ -144,6 +144,29 @@ test('the star bends the sun onto the table and colours it, green towards the wi
   assert.deepEqual(at(-.1, .13), [1, 1, 1, 1]);
 });
 
+test('the star colours and dims the other light below it, by day, by night and in rain, and turns that along', () => {
+  const {e, floats} = start(), n = L.SOFT_SIDE, all = floats(L.PTR_CAST, 4 * L.CAST_SIDE * (L.CAST_SIDE + n));
+  // What is left of the light x to the right of the star's middle and y towards the window.
+  const left = (night, x, y) => {
+    const [i, j] = [x, y].map((u) => Math.floor((u / L.SOFT_WIDE + .5) * n)), at = 4 * ((L.CAST_SIDE + j) * L.CAST_SIDE + night * n + i);
+    return [...all.subarray(at, at + 3)];
+  };
+  const points = [[0, .06], [.06, 0], [0, -.06], [-.06, 0]], strongest = ([r, g, b]) => g > r && g > b ? 'green' : b > r ? 'blue' : r > 4 * g ? 'red' : 'yellow';
+  e.cast(2, 1);
+  // By day, by night and under an overcast sky.
+  for (const night of [0, 1, 2]) {
+    assert.deepEqual(points.slice(1).map((p) => strongest(left(night, ...p))), ['blue', 'red', 'yellow']);
+    for (const p of points) assert.ok(Math.min(...left(night, ...p)) < .7, `${p} is ${left(night, ...p)}`);
+    // Nothing is left over at the edges, where the picture ends.
+    for (const [x, y] of [[-.23, 0], [.23, 0], [0, .23], [0, -.23]]) for (const share of left(night, x, y)) near(share, 1, `the light at ${[x, y]}`, .06);
+  }
+  // By day it comes from the window, so the shadow is on the other side.
+  for (const day of [0, 2]) assert.ok(left(day, .06, -.06)[1] < left(day, .06, .06)[1]);
+  floats(L.PTR_DIAL, 2).set([0, 1]);
+  e.cast(2, 0);
+  for (const night of [0, 1, 2]) assert.deepEqual([points[0], points[1], points[2]].map((p) => strongest(left(night, ...p))), ['blue', 'red', 'yellow']);
+});
+
 test('a niche of 60 by 40 cm is in the right wall, behind a panel that closes it', () => {
   const all = corners(start()), of = (mat) => all.filter((c) => c.mat == mat), hole = [[L.NICHE_Y, L.NICHE_Y + .6], [L.NICHE_Z, L.NICHE_Z + .4]];
   assert.deepEqual([L.NICHE_WIDE, L.NICHE_TALL], [.6, .4]);
@@ -188,8 +211,8 @@ function visitor(room = start()) {
       }
     },
     look: (yaw) => (e.look(yaw, 0, now), wait(.02)),
-    near: (x) => e.near(...at(x)),
-    grab: (x) => e.grab(...at(x), now),
+    near: (x) => e.near(...at(x), 0),
+    grab: (x) => e.grab(...at(x), 0, now),
     drag(from, to, seconds) {
       for (let i = 1, n = Math.ceil(60 * seconds); i <= n; i++) e.drag(...at(from + (to - from) * i / n), now), wait(1 / 60);
     },
@@ -215,7 +238,7 @@ function atTable(room = start()) {
   const star = () => { const m = floats(L.PTR_FRAME, 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => m[i] * L.STAR_X + m[4 + i] * .78 - m[8 + i] * L.STAR_Y + m[12 + i]); return [X / W, Y / W]; };
   const move = (quarters, seconds = .2) => {
     const [x, y] = star(), far = quarters * Math.PI / 2 / 4.5 / (16 / 9);
-    assert.equal(e.grab(x, y, now), 1);
+    assert.equal(e.grab(x, y, 0, now), 1);
     for (let i = 1, n = Math.ceil(60 * seconds); i <= n; i++) e.drag(x + far * i / n, y, now), pass(1 / 60);
   };
   const turn = (quarters, seconds) => { move(quarters, seconds); e.letGo(now); pass(.7); };
@@ -226,11 +249,11 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   const far = visitor(), {e: away} = far;
   away.look(.4, .5, 1000);
   far.wait(.1);
-  const find = (e) => { for (let x = -1; x < 1; x += .02) for (let y = -1; y < 1; y += .02) if (e.near(x, y) == 2) return true; };
+  const find = (e) => { for (let x = -1; x < 1; x += .02) for (let y = -1; y < 1; y += .02) if (e.near(x, y, 0) == 2) return true; };
   assert.ok(!find(away), 'from the back of the room');
   const {e, dial, star, pass, move, turn, clock, floats} = atTable(), [x, y] = star();
-  assert.equal(e.near(x, y), 2);
-  assert.notEqual(e.near(x + .5, y), 2);
+  assert.equal(e.near(x, y, 0), 2);
+  assert.notEqual(e.near(x + .5, y, 0), 2);
   assert.deepEqual(dial(), [1, 0, 0, 0]);
   assert.equal(pass(.2) & 15, 0, 'nothing moves');
   // The side near the player goes where the hand goes: to the right, so blue turns towards the window.
@@ -246,7 +269,7 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   near(dial()[0], 1, 'and back');
   // A locked mouse looks around, which turns the held star and not the player.
   const {e: other, floats: seen, dial: turned, star: there, pass: go, clock: time} = atTable();
-  assert.equal(other.grab(...there(), time()), 1);
+  assert.equal(other.grab(...there(), 0, time()), 1);
   other.look(.2, .3, time());
   go(.3);
   near(Math.atan2(turned()[1], turned()[0]), .9, 'the turn', .01);
@@ -255,6 +278,32 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   other.look(.2, 0, time());
   go(.1);
   assert.notDeepEqual([...seen(L.PTR_FRAME, 16)], view);
+});
+
+test('a finger takes the star from beside it, and turns it by its sides too', () => {
+  const {e, dial, star, pass, clock} = atTable(), [x, y] = star(), high = 9 / 16;
+  // In halves of the screen's height, which is its shorter side. A mouse has to be on the star, and a finger may miss it.
+  assert.deepEqual([0, .3].map((finger) => e.near(x, y - .75, finger)), [0, 0]);
+  const reach = (finger) => { let far = 0; while (e.near(x + far * high, y, finger) == 2) far += .01; return far; }, wide = reach(0);
+  near(reach(wide + .1), wide + .1, 'as far as the finger', .02);
+  near(reach(.01), wide, 'no less than for a mouse', .02);
+  // Its right side goes up, away from the player, and its left side down: both turn it to the left. In the middle that does nothing.
+  const turned = (side, up) => {
+    const at = x + side * wide * high, from = Math.atan2(dial()[1], dial()[0]);
+    assert.equal(e.grab(at, y, wide, clock()), 1);
+    e.drag(at, y + up, clock());
+    pass(.4);
+    const by = Math.atan2(dial()[1], dial()[0]) - from;
+    e.drag(at, y, clock());
+    e.letGo(clock());
+    pass(1);
+    return by;
+  };
+  const right = turned(.9, .1);
+  assert.ok(right > .3, `${right}`);
+  near(turned(-.9, -.1), right, 'the left side', .03);
+  near(turned(.9, -.1), -right, 'the other way', .03);
+  near(turned(0, .1), 0, 'the middle', .02);
 });
 
 test('one order of colours alone opens the niche, however the star is turned', () => {
@@ -301,7 +350,7 @@ test('one order of colours alone opens the niche, however the star is turned', (
   }
   // Held all the way it counts where it rests, and what it only passes does not.
   const once = atTable(), {e, star, clock, pass} = once, [x, y] = star();
-  e.grab(x, y, clock());
+  e.grab(x, y, 0, clock());
   let from = 0;
   for (const by of order) {
     for (let i = 1; i <= 30; i++) e.drag(x + (from + by * i / 30) * Math.PI / 2 / 4.5 / (16 / 9), y, clock()), pass(1 / 60);
@@ -310,6 +359,24 @@ test('one order of colours alone opens the niche, however the star is turned', (
   }
   pass(3);
   assert.ok(shown(once)[1] > .59, 'opened in one go');
+});
+
+test('a finger on a piece beside the star takes the piece, and beside both it takes the star', () => {
+  const {e, at, face, go, move, loose, pose, close, clock, held, pass} = atPuzzle(start(), null);
+  // The star is on the left side of the table. A piece as near to it as one can lie.
+  go([-1.2, -1.4], [-.85, .2]);
+  const i = loose().find((i) => close(i) && Math.hypot(pose(i)[0] - L.STAR_X, pose(i)[1] - L.STAR_Y) > .3);
+  face(...pose(i));
+  assert.equal(move(pose(i), [L.STAR_X + .1, L.STAR_Y - .1]), 1);
+  const [x, y] = pose(i);
+  assert.ok(Math.hypot(x - L.STAR_X, y - L.STAR_Y) < .3, `${[x, y]}`);
+  face(L.STAR_X, L.STAR_Y);
+  // The finger covers both.
+  assert.deepEqual([[x, y], [L.STAR_X, L.STAR_Y]].map((p) => e.near(...at(...p), 2)), [1, 2]);
+  assert.equal(e.grab(...at(x, y), 2, clock()), 1);
+  pass(.1);
+  assert.equal(held()[1], i);
+  e.letGo(clock());
 });
 
 test('whoever walks off lets go of the star', () => {
@@ -345,7 +412,7 @@ function atPuzzle(room = start(), from = [.85, -.4], fps = 60) {
   const off = (i) => { const [x, y] = pose(i), [a, b] = home(i); return Math.hypot(x - a, y - b); };
   const loose = () => poses().map((_, i) => i).filter((i) => off(i) > 1e-4);
   // Takes the piece at a place on the table to another, and lets it go there. The hand is quicker than a frame.
-  const move = (from, to) => { const took = e.grab(...at(...from), now); e.drag(...at(...to), now); e.letGo(now); pass(1); return took; };
+  const move = (from, to) => { const took = e.grab(...at(...from), 0, now); e.drag(...at(...to), now); e.letGo(now); pass(1); return took; };
   const lay = (i) => { face(0, -.1); assert.equal(move(pose(i), home(i)), 1, `piece ${i}`); };
   // Whether the player is within a metre of it, along the floor.
   const close = (i) => { const [x, y] = pose(i); return Math.hypot(x - frame[16], y + frame[18]) < 1; };
@@ -394,14 +461,14 @@ test('a piece follows the hand, lies where it is let go, and falls into its plac
   far.face(0, 0);
   // From the start of the room some are within a metre, and the others not.
   const reach = far.loose().filter(far.close);
-  assert.deepEqual(far.loose().filter((i) => far.e.near(...far.at(...far.pose(i)))), reach);
+  assert.deepEqual(far.loose().filter((i) => far.e.near(...far.at(...far.pose(i)), 0)), reach);
   assert.ok(reach.length && reach.length < 24, `${reach.length} in reach`);
   const {e, at, pose, home, off, loose, close, move, pass, held, clock, turn, go, face} = atPuzzle();
   // What is laid stays.
-  for (const i of CORNER) assert.deepEqual([e.near(...at(...home(i))), e.grab(...at(...home(i)), clock())], [0, 0]);
+  for (const i of CORNER) assert.deepEqual([e.near(...at(...home(i)), 0), e.grab(...at(...home(i)), 0, clock())], [0, 0]);
   const i = loose().find((i) => close(i) && pose(i)[1] < .1), [x, y] = pose(i);
-  assert.equal(e.near(...at(x, y)), 1);
-  assert.equal(e.grab(...at(x, y), clock()), 1);
+  assert.equal(e.near(...at(x, y), 0), 1);
+  assert.equal(e.grab(...at(x, y), 0, clock()), 1);
   assert.equal(pass(1) & 36, 36, 'held, and on its way up');
   const [high, which] = held();
   assert.equal(which, i);
@@ -425,21 +492,21 @@ test('a piece follows the hand, lies where it is let go, and falls into its plac
   near(off(i), .04, 'beside its place', .003);
   assert.equal(move(pose(i), [a - .02, b]), 1);
   assert.deepEqual(pose(i).map((v) => +v.toFixed(5)), [...home(i), 0, UPRIGHT].map((v) => +v.toFixed(5)));
-  assert.equal(e.near(...at(a, b)), 0);
+  assert.equal(e.near(...at(a, b), 0), 0);
   // Nothing goes over the edge or into the star.
   move(pose(other), [.6, pose(other)[1]]);
   assert.ok(pose(other)[0] < .4);
   // A locked mouse looks, and the piece in the middle comes along.
   const next = loose().find((k) => k != other && close(k) && pose(k)[1] < .1), [p, q] = pose(next);
   face(p, q);
-  assert.equal(e.grab(0, 0, clock()), 1);
+  assert.equal(e.grab(0, 0, 0, clock()), 1);
   face(p + .06, q - .1);
   e.letGo(clock());
   pass(1);
   near(pose(next)[0], p + .06, 'x', .003);
   near(pose(next)[1], q - .1, 'y', .003);
   // Whoever walks off lets go.
-  assert.equal(e.grab(0, 0, clock()), 1);
+  assert.equal(e.grab(0, 0, 0, clock()), 1);
   assert.equal(pass(.1) & 4, 4);
   turn(0);
   go([1.3, -1.3], [.2, -2.1]);
@@ -620,7 +687,7 @@ test('the player brushes the cloth in passing, and the curtains move alike on an
     for (let t = 0; t < 1250; t += 1000 / rate) e.frame(t, 1.5);
     e.walk(0, 0, 0, 1250);
     for (let t = 1250; t < 1500; t += 1000 / rate) e.frame(t, 1.5);
-    assert.equal(e.grab(.2, 0, 1500), 1);
+    assert.equal(e.grab(.2, 0, 0, 1500), 1);
     e.drag(.6, .1, 1600);
     for (let t = 1600; t < 2200; t += 1000 / rate) e.frame(t, 1.5);
     e.letGo(2200);
@@ -644,13 +711,13 @@ function atSwitch(room = start()) {
   wait(.05);
   e.look(Math.PI - .34, .1, now);
   // The switch is 1.55 m away at first.
-  const start = [wait(.05), e.near(...at(1.15))][1];
+  const start = [wait(.05), e.near(...at(1.15), 0)][1];
   e.walk(FORWARD, 0, 0, now);
   wait(.35);
   e.walk(0, 0, 0, now);
   wait(.2);
   const swipe = (from, to, steps = 10) => {
-    const taken = e.grab(...at(from), now);
+    const taken = e.grab(...at(from), 0, now);
     for (let i = 1; i <= steps; i++) e.drag(...at(from + (to - from) * i / steps), now), steps > 1 && wait(1 / 60);
     return taken;
   };
@@ -672,7 +739,7 @@ test('the light switch is opposite the window, and in reach from a metre away', 
   // The wall is at 2.5 m, and the plate 8 mm thick.
   for (let i = 0, found = [1, 1]; i < 40 && found[1]; i++) {
     const away = 2.492 - eye[2];
-    found = [away, e.near(...at(1.15))];
+    found = [away, e.near(...at(1.15), 0)];
     assert.equal(found[1], +(away < 1), `from ${away} m`);
     e.walk(BACK, 0, 0, now());
     wait(1 / 60);
@@ -681,17 +748,17 @@ test('the light switch is opposite the window, and in reach from a metre away', 
   wait(.6);
   e.walk(0, 0, 0, now());
   wait(.1);
-  assert.deepEqual([1.15, 1.25, 1.05, 1.45, .85].map((z) => e.near(...at(z))), [1, 1, 1, 0, 0]);
-  assert.deepEqual([-1.12, -1.28, -.9, -1.5].map((x) => e.near(...at(1.15, x))), [1, 1, 0, 0]);
+  assert.deepEqual([1.15, 1.25, 1.05, 1.45, .85].map((z) => e.near(...at(z), 0)), [1, 1, 1, 0, 0]);
+  assert.deepEqual([-1.12, -1.28, -.9, -1.5].map((x) => e.near(...at(1.15, x), 0)), [1, 1, 0, 0]);
   // The same place on the screen has nothing to take once the player looks at the window, or stands far away.
   const place = at(1.15);
   look(Math.PI, 0);
   wait(.05);
-  assert.equal(e.near(...place), 0);
+  assert.equal(e.near(...place, 0), 0);
   const far = atSwitch();
   far.e.walk(BACK, 0, 0, far.now());
   far.wait(1);
-  assert.equal(far.e.near(...far.at(1.15)), 0, 'from the window');
+  assert.equal(far.e.near(...far.at(1.15), 0), 0, 'from the window');
 });
 
 test('swiping the switch up turns the lamp on and the day into night, and down brings the day back', () => {
@@ -739,7 +806,7 @@ test('a tap or a small slip leaves the switch, and a swipe within one tick flips
   const [, y] = at(1.18);
   look(0, -Math.atan(y / L.FOCAL));
   wait(.05);
-  assert.equal(e.grab(0, 0, now()), 1);
+  assert.equal(e.grab(0, 0, 0, now()), 1);
   look(0, .06);
   letGo();
   wait(1);
@@ -762,7 +829,7 @@ test('walking off lets go of the switch, and it moves alike on any frame rate', 
     e.frame(400, 1.5);
     e.walk(0, 0, 0, 400);
     e.frame(500, 1.5);
-    assert.equal(e.grab(0, -.5, 500), 1);
+    assert.equal(e.grab(0, -.5, 0, 500), 1);
     e.drag(0, -.2, 600);
     for (let t = 600; t < 800; t += 1000 / rate) e.frame(t, 1.5);
     e.frame(800, 1.5);
@@ -795,7 +862,7 @@ function atNiche(room = start()) {
     for (let i = 0; i < 3; i++) { const far = -eye()[2] - 1.2; go(far > 0 ? 1 : 2, Math.abs(far) / 2.2); }
   };
   const take = (which, up) => {
-    const taken = e.grab(...place(which, up ? -.03 : .03), clock());
+    const taken = e.grab(...place(which, up ? -.03 : .03), 0, clock());
     e.drag(...place(which, up ? .03 : -.03), clock());
     e.letGo(clock());
     return pass(.5), taken;
@@ -822,14 +889,14 @@ test('four switches as the one on the wall are in the niche, all off, and work o
   // Behind the shut panel there is nothing to take.
   const shut = atNiche();
   shut.cross();
-  assert.deepEqual([[0, 1, 2, 3].map((i) => shut.e.near(...shut.place(i))), shut.take(0, true), shut.ups()], [[0, 0, 0, 0], 0, [0, 0, 0, 0]]);
+  assert.deepEqual([[0, 1, 2, 3].map((i) => shut.e.near(...shut.place(i), 0)), shut.take(0, true), shut.ups()], [[0, 0, 0, 0], 0, [0, 0, 0, 0]]);
   const {e, open, cross, place, take, ups, weather, go, eye, clock, pass, floats} = atNiche();
   open();
   cross();
   // The camera has them sharp, and not the wall around them.
   near(1 / floats(L.PTR_LENS, 3)[2], L.NICHE_X + L.NICHE_DEEP - eye()[0], 'the focus', .01);
   assert.deepEqual([ups(), weather()], [[0, 0, 0, 0], [0, 0, 0]], 'off');
-  assert.deepEqual([[0, 1, 2, 3].map((i) => e.near(...place(i))), e.near(...place(1.5)), e.near(...place(0, .3))], [[1, 1, 1, 1], 0, 0]);
+  assert.deepEqual([[0, 1, 2, 3].map((i) => e.near(...place(i), 0)), e.near(...place(1.5), 0), e.near(...place(0, .3), 0)], [[1, 1, 1, 1], 0, 0]);
   // Each flips alone, and only the first one from the left brings anything.
   for (const [which, now] of [[3, [0, 0, 0, 1]], [1, [0, 1, 0, 1]], [2, [0, 1, 1, 1]]]) assert.deepEqual([take(which, true), ups()], [1, now]);
   pass(20);
@@ -843,8 +910,8 @@ test('four switches as the one on the wall are in the niche, all off, and work o
   // A metre from its plate is the most, as for all else.
   go(BACK, .25);
   const away = L.NICHE_X + L.NICHE_DEEP - L.PLATE_DEEP - eye()[0];
-  assert.ok(away > 1 && !e.near(...place(1)), `from ${away} m`);
-  assert.equal(e.grab(...place(0), clock()), 0);
+  assert.ok(away > 1 && !e.near(...place(1), 0), `from ${away} m`);
+  assert.equal(e.grab(...place(0), 0, clock()), 0);
 });
 
 test('rain gathers on the window as drops that join and run down, and dries when it is over', () => {
@@ -1214,7 +1281,7 @@ function lit(share) {
   e.dawn();
   for (let pass = 1; pass <= 2; pass++) {
     for (const [from, to] of parts) e.trace(pass, from, to);
-    e.settle(0, 0, 0);
+    e.settle(0);
   }
   const rows = e.rows(), fine = L.LIGHT_SIDE * L.LIGHT_FINE;
   const light = halves(room), sun = bytes(L.PTR_SUNLIT, fine * rows * L.LIGHT_FINE);
@@ -1299,7 +1366,7 @@ test('closed curtains darken the room, and the light on show gets there in steps
     for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) sum += light[4 * (y * L.LIGHT_SIDE + x) + 1];
     return sum / (high - low + 1) / (right - left + 1);
   };
-  const pass = (number, most, points = e.row(75000)) => (e.trace(number, 0, points), e.settle(most, most, 0), ceiling());
+  const pass = (number, most, points = e.row(75000)) => (e.trace(number, 0, points), e.settle(most), ceiling());
   const open = pass(3, 0);
   for (const [from, to] of [[-.5, -.03], [.4, .03]]) {
     assert.equal(visit.grab(from), 1);
@@ -1312,15 +1379,10 @@ test('closed curtains darken the room, and the light on show gets there in steps
   // The old light counts for one pass: this one goes half of the way.
   const half = pass(4, 1), closed = pass(4, 0);
   assert.ok(half < .95 * open && closed < .95 * half, `${open} to ${half} and ${closed}`);
-  // A pass over the table's top alone leaves everything else as it is.
-  const from = e.top(0), to = e.top(1), light = () => whole.floats(L.PTR_LIGHT, 3 * L.LIGHTS * whole.n).slice(), before = light();
-  assert.ok(to - from > 2000 && to - from < 8000);
+  // The light knows nothing of the star, so none of it stays behind where the star was.
+  const found = () => (e.trace(5, 0, e.row(75000)), whole.floats(L.PTR_FOUND, L.LIGHT_FOUND * e.row(75000)).slice()), before = found();
   whole.floats(L.PTR_DIAL, 2).set([-1, 0]);
-  e.trace(5, from, to);
-  e.settle(0, 0, 1);
-  const after = light(), changed = (a, b) => { let n = 0; for (let i = 3 * L.LIGHTS * a; i < 3 * L.LIGHTS * b; i++) n += after[i] != before[i]; return n; };
-  assert.deepEqual([changed(0, from), changed(to, whole.n)], [0, 0]);
-  assert.ok(changed(from, to) > 0);
+  assert.deepEqual(found(), before);
 });
 
 test('the boards and the tile are the same in strips and do not repeat a row', () => {
@@ -1585,9 +1647,14 @@ test('a finger turns the star at the bottom of the screen too, and a worker find
     send('pointerup', x + 70, y);
     play(500);
     assert.ok(!g.className.includes('h'));
+    // Until its light is found the page turns what it has of that along.
+    const behind = () => calls.filter(([name, place]) => name == 'uniform2f' && place == 'DJ').map(([, , cos, sin]) => Math.atan2(sin, cos));
+    assert.ok(behind().some((by) => Math.abs(by) > .2), 'turned along');
     // First with few rays, then with all of them.
     for (const end = Date.now() + 20000; casts() < before + 2 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
     assert.ok(casts() >= before + 2, `${casts() - before} shadows`);
+    for (const end = Date.now() + 20000; Math.abs(behind().at(-1)) > 1e-3 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20)), play(50);
+    near(behind().at(-1), 0, 'found where it is');
     // The mouse takes a piece, and the page hears where it is for as long as it moves.
     const [a, b] = pieces[pieces.length >> 1], moves = () => calls.filter(([name, place]) => name == 'uniform4fv' && place == 'Z').length;
     const lying = moves();
@@ -1803,7 +1870,7 @@ test('the option for fullscreen follows the browser, which may refuse or leave i
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['boat', 'cast', 'dawn', 'drag', 'drops', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'print', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'top', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['boat', 'cast', 'dawn', 'drag', 'drops', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'print', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['clouds.frag', 'fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);

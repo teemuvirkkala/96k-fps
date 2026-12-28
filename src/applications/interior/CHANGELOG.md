@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.15.0-alpha
+
+- The glass star no longer leaves copies of itself on the table while it turns. Its coloured shadow stayed behind until a worker had found it anew, most of all in the sun. It now turns with the glass at once ([how](README.md#the-glass-star)).
+- The star is easier to turn on a touch screen. A finger may miss it by 48 pixels, and dragging its left or right side up or down turns it too, not only sideways. A piece of the puzzle right under the finger goes first.
+- The shadow below the star in the light of the sky, of the rain and of the lamp is sharper, and turning the star no longer starts the workers that trace the room.
+- No phone has tried this yet.
+- The page grows by 680 bytes to 104,396.
+
 ## 0.14.0-alpha
 
 - A gear in the top-left corner shows where the options are. The new option Show HUD hides it, and the corner works without it too.

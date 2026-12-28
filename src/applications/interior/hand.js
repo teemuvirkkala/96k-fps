@@ -5,8 +5,9 @@
 //   A free mouse       holds the button on it and drags
 //   A finger           drags what it touches. The lowest part of the screen is always
 //                      for walking and looking, or a curtain in front of the player would
-//                      leave no room for either. The star is small, so it can be taken there too
-const LOW = .7;
+//                      leave no room for either. The star is small, so it can be taken there too, and
+//                      as far as FINGER pixels beside it
+const LOW = .7, FINGER = 48;
 // What e.near() says for the star.
 const STAR = 2;
 
@@ -17,13 +18,15 @@ export function createHand(c, e, sign) {
   let holder = null, mouse = null, said = '';
   const locked = () => !!document.pointerLockElement;
   const place = (ev) => locked() ? [0, 0] : [2 * ev.clientX / innerWidth - 1, 1 - 2 * ev.clientY / innerHeight];
+  // What a finger covers, as Rust measures the screen.
+  const finger = (ev) => ev.pointerType == 'mouse' ? 0 : 2 * FINGER / Math.min(innerWidth, innerHeight);
   const release = () => {
     if (holder != null) e.letGo(performance.now());
     show(false);
   };
   c.onpointerdown = (ev) => {
-    const mine = ev.pointerType == 'mouse' ? !ev.button : ev.clientY < LOW * innerHeight || e.near(...place(ev)) == STAR;
-    if (holder == null && mine && e.grab(...place(ev), performance.now())) {
+    const mine = ev.pointerType == 'mouse' ? !ev.button : ev.clientY < LOW * innerHeight || e.near(...place(ev), finger(ev)) == STAR;
+    if (holder == null && mine && e.grab(...place(ev), finger(ev), performance.now())) {
       holder = ev.pointerId;
       // A check dispatches synthetic events with no active pointer.
       if (ev.isTrusted !== false && !locked()) c.setPointerCapture(holder);
@@ -49,7 +52,7 @@ export function createHand(c, e, sign) {
   // Once a frame, and when the page stops. `holds`: whether Rust still has something in the hand.
   function show(holds) {
     if (!holds) holder = null;
-    const middle = locked(), at = middle ? [0, 0] : mouse, near = holds || !!at && !!e.near(...at);
+    const middle = locked(), at = middle ? [0, 0] : mouse, near = holds || !!at && !!e.near(...at, 0);
     const look = [near && 'n', middle && 'r', holds && 'h'].filter(Boolean).join(' ');
     if (said == look) return;
     said = look;

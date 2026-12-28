@@ -45,7 +45,7 @@ mod star;
 mod switch;
 mod weather;
 
-use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, TABLETOP, VEIL};
+use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
 use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
@@ -55,7 +55,7 @@ use geometry::{to_render, Triangles, Vertex};
 use glass::Glass;
 use layout::*;
 use light::{Light, Lights, FOUND};
-use math::{cs, mn, sn, Vec3};
+use math::{cs, mn, mx, sn, Vec3};
 use movement::Player;
 use puzzle::Puzzle;
 use scene::*;
@@ -116,6 +116,8 @@ struct Room {
     far: f32,
     plane: f32,
     point: [f32; 2],
+    // How far beside the star's middle the hand took it, from -1 for its left side to 1.
+    beside: f32,
     // The star, and whether the light has heard that the niche is open.
     dial: Dial,
     opened: bool,
@@ -170,6 +172,7 @@ static mut ROOM_STATE: Room = Room {
     far: 0.,
     plane: 0.,
     point: [0.; 2],
+    beside: 0.,
     dial: Dial::NEW,
     opened: false,
     puzzle: Puzzle::NEW,
@@ -187,7 +190,7 @@ static mut ROOM_STATE: Room = Room {
     lit: [[[0; 4]; SIDE * SIDE]; 2 * LIGHTS],
     sunlit: [0; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
-    cast: [[0.; 4]; CAST_SIDE * CAST_SIDE],
+    cast: [[0.; 4]; CAST_SIDE * (CAST_SIDE + SOFT_SIDE)],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -298,13 +301,27 @@ impl Room {
         flat(along([STAR_X, STAR_Y, 0.], self.player.pos, -1.)) < reach
     }
 
-    /// Whether the star is at a point of the screen, near enough to take. A finger covers it, so beside it counts too.
-    fn at_star(&self, at: [f32; 2]) -> bool {
+    /// If the star is at a point of the screen and near enough to take, how far beside its middle that is, from -1 for its left
+    /// side to 1. A little beside it counts too, and so does all that a finger covers, `finger` halves of the screen's shorter side to each
+    /// side: from a step away the star is smaller than that.
+    fn at_star(&self, at: [f32; 2], finger: f32) -> Option<f32> {
         let (eye, d) = self.ray(at);
-        let k = (TOP + 0.5 * STAR_HIGH - eye[2]) / d[2];
-        let [x, y, _] = along(along(eye, d, k), [STAR_X, STAR_Y, 0.], -1.);
+        let middle = [STAR_X, STAR_Y, TOP + 0.5 * STAR_HIGH];
+        let k = (middle[2] - eye[2]) / d[2];
+        let [x, y, _] = along(along(eye, d, k), middle, -1.);
         const WIDE: f32 = STAR_LONG + 0.04;
-        k > 0. && self.by_star(REACH) && x * x + y * y < WIDE * WIDE
+        // The star's middle on the screen.
+        let to = along(middle, eye, -1.);
+        let [ahead, right, up] = self.axes().map(|axis| dot(axis, to));
+        let ([px, py], size) = (self.even(at), FOCAL / ahead);
+        let (aside, above) = (px - right * size, py - up * size);
+        let on = k > 0. && x * x + y * y < WIDE * WIDE || aside * aside + above * above < finger * finger;
+        if on && ahead > 0. && self.by_star(REACH) { Some(mx(-1., mn(1., aside / mx(STAR_LONG * size, finger)))) } else { None }
+    }
+
+    /// The same, but a piece of the puzzle right under a finger beside the star is what it wants.
+    fn found_star(&self, at: [f32; 2], finger: f32) -> Option<f32> {
+        self.at_star(at, if self.pointed(at).is_some() { 0. } else { finger })
     }
 
     /// Where a point of the screen meets the plane of the table's top.
@@ -354,14 +371,18 @@ impl Room {
         }
     }
 
-    /// The player's eyes, and the way from there to a point of the screen: right and up, each
-    /// from -1 to 1. As camera.rs sees it.
-    fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
+    /// Which way is ahead, right and up for the player's eyes, as camera.rs sees it.
+    fn axes(&self) -> [Vec3; 3] {
         let (sy, cy, sp, cp) = (sn(self.player.yaw), cs(self.player.yaw), sn(self.player.pitch), cs(self.player.pitch));
-        let [x, y] = self.even(at);
-        let d = along([sy * cp, cy * cp, sp], [cy, -sy, 0.], x / FOCAL);
+        [[sy * cp, cy * cp, sp], [cy, -sy, 0.], [-sy * sp, -cy * sp, cp]]
+    }
+
+    /// The player's eyes, and the way from there to a point of the screen: right and up, each
+    /// from -1 to 1.
+    fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
+        let ([ahead, right, up], [x, y]) = (self.axes(), self.even(at));
         let [px, py, pz] = self.player.pos;
-        ([px, py, pz + EYE_HEIGHT], unit(along(d, [-sy * sp, -cy * sp, cp], y / FOCAL)))
+        ([px, py, pz + EYE_HEIGHT], unit(along(along(ahead, right, x / FOCAL), up, y / FOCAL)))
     }
 
     /// The curtain at a point of the screen, near enough to take: which, where, and how far away.
@@ -584,20 +605,22 @@ pub extern "C" fn resume(at: f64) {
 }
 
 /// What is near enough to take at a point of the screen, right and up from its middle, each from -1 to 1: 0 for
-/// nothing, 1 for a curtain, a piece of the puzzle or a switch, and 2 for the star.
+/// nothing, 1 for a curtain, a piece of the puzzle or a switch, and 2 for the star. `finger`: how far to each side a finger covers the screen,
+/// in halves of its shorter side, or 0 for a mouse.
 #[unsafe(no_mangle)]
-pub extern "C" fn near(x: f32, y: f32) -> usize {
+pub extern "C" fn near(x: f32, y: f32, finger: f32) -> usize {
     let s = room();
-    if s.at_star([x, y]) { 2 } else { (s.pointed([x, y]).is_some() || s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
+    if s.found_star([x, y], finger).is_some() { 2 } else { (s.pointed([x, y]).is_some() || s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
 }
 
-/// Take hold of the star, the piece, the curtain or the switch at a point of the screen, if one is near enough. Returns whether it is.
+/// Take hold of what `near` finds at a point of the screen. Returns whether there is anything.
 /// From then on the cloth, the piece or the rocker follows that point, also when the player turns or walks, and the star turns with it.
 #[unsafe(no_mangle)]
-pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
+pub extern "C" fn grab(x: f32, y: f32, finger: f32, at: f64) -> bool {
     let s = advance_to(at);
-    if s.at_star([x, y]) {
+    if let Some(beside) = s.found_star([x, y], finger) {
         s.dial.take();
+        s.beside = beside;
         (s.holds, s.point) = (Held::Star, [x, y]);
         return true;
     }
@@ -631,8 +654,9 @@ pub extern "C" fn drag(x: f32, y: f32, at: f64) {
     let s = advance_to(at);
     let before = core::mem::replace(&mut s.point, [x, y]);
     if s.holds == Held::Star {
-        let right = s.even([x, y])[0] - s.even(before)[0];
-        s.dial.drag(right);
+        let ([x, y], [x0, y0]) = (s.even([x, y]), s.even(before));
+        // Its near side goes to the right with the hand, and so it does when the right side goes away from the player or the left one comes.
+        s.dial.drag(x - x0 + (y - y0) * s.beside);
     }
     s.flick();
     s.slide();
@@ -740,7 +764,7 @@ pub extern "C" fn sun(from: usize, to: usize) {
     }
 }
 
-/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST), with the turn at ptr(PTR_DIAL) and
+/// Find the sun on the table around the star, as the star bends it, and what it leaves of other light, for ptr(PTR_CAST), with the turn at ptr(PTR_DIAL) and
 /// `rays` along each side of a texel. `first`: what is there does not have the sun without the star yet.
 #[unsafe(no_mangle)]
 pub extern "C" fn cast(rays: usize, first: bool) {
@@ -749,13 +773,6 @@ pub extern "C" fn cast(rays: usize, first: bool) {
         star::bare(&mut s.cast);
     }
     star::cast(&mut s.cast, [s.light.dial[0], s.light.dial[1]], rays);
-}
-
-/// The point of light that is `part` of the way through those of the table's top.
-#[unsafe(no_mangle)]
-pub extern "C" fn top(part: f32) -> usize {
-    let chart = &room().atlas.charts[TABLETOP];
-    chart.start + (part * (chart.size[0] * chart.size[1]) as f32) as usize
 }
 
 /// The start of the row that `point` is in.
@@ -781,14 +798,13 @@ pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
 }
 
 /// Take in a whole pass from ptr(PTR_FOUND), with all before it, at ptr(PTR_KNOWN), counting for
-/// `most` passes at most, and on the table's top for `top`. `alone`: only that was traced. The light for the
-/// next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
+/// `most` passes at most. The light for the next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
 /// then both for the night and for the day without sun.
 #[unsafe(no_mangle)]
-pub extern "C" fn settle(most: f32, top: f32, alone: bool) {
+pub extern "C" fn settle(most: f32) {
     let s = room();
     let n = s.atlas.points;
-    light::settle(&s.atlas, [most, top], alone, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
+    light::settle(&s.atlas, most, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
     for (c, chart) in s.atlas.charts.iter().enumerate() {
         let [w, h] = chart.size;
         for i in 0..w * h {

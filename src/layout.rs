@@ -312,7 +312,7 @@ pub const NICHE_DEEP: f32 = 0.25;
 pub const PLATE_DEEP: f32 = 0.008;
 // The outer face of the window's outer pane, as Y in metres.
 pub const GLASS_Y: f32 = 2.747;
-// The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
+// The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels. Below it in the same texture is what the star leaves of all other light, by day, by night and under an overcast sky, beside each other: squares around its middle.
 pub const STAR_X: f32 = -0.3;
 pub const STAR_Y: f32 = 0.7;
 pub const STAR_LONG: f32 = 0.14;
@@ -322,6 +322,8 @@ pub const STAR_HIGH: f32 = 0.056;
 pub const CAST_Y: f32 = 0.6;
 pub const CAST_WIDE: f32 = 0.6;
 pub const CAST_SIDE: usize = 256;
+pub const SOFT_WIDE: f32 = 0.48;
+pub const SOFT_SIDE: usize = 48;
 // The puzzle on the table: how many pieces across and up, where the lower left corner of the finished one is in the room, from which it goes on right to the window and up to the left wall, how wide and tall a piece is without its tabs, and how thick.
 pub const PUZZLE_ACROSS: usize = 8;
 pub const PUZZLE_UP: usize = 4;

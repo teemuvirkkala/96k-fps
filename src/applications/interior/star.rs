@@ -1,11 +1,12 @@
 //! The glass on the table: a star of four points, each of another colour, with a ground foot. The green one
 //! points at the window until the player turns it (dial.rs). It tints the light that passes through it, and bends the
-//! sun's onto the table. Its planes stay where they are: whatever meets it is turned the other way instead.
+//! sun's onto the table. Its planes stay where they are: whatever meets it is turned the other way instead. The light of the
+//! room (light.rs) is traced without it.
 //! interior.frag follows the eye's rays through the same planes.
 use super::geometry::Triangles;
 use super::charts::vertex;
 use super::layout::*;
-use super::light::{sunlit, sunward};
+use super::light::{sunlit, sunward, BRIGHT};
 use super::math::*;
 use super::scene::*;
 
@@ -99,16 +100,15 @@ fn faded(k: usize, far: f32) -> Vec3 {
     })
 }
 
-/// How much of the light along a ray gets through the star, as if it went straight on.
-pub(super) fn stain(turn: Turn, o: Vec3, d: Vec3, far: f32) -> Vec3 {
-    let (q, d) = (unturned(turn, along(o, FOOT, -1.)), unturned(turn, d));
+/// How much of the light that comes to `q` against `d` gets through the star, as if it went straight on.
+fn stain(q: Vec3, d: Vec3) -> Vec3 {
     let mut left = [1.; 3];
     if close(q, d) {
         for k in 0..4 {
             if let Some([(from, _), (to, _)]) = clip(k, q, d) {
-                let long = mn(to, far) - mx(from, 0.);
-                if long > 0. {
-                    let part = faded(k, long);
+                let from = mx(from, 0.);
+                if to > from {
+                    let part = faded(k, to - from);
                     left = [0, 1, 2].map(|i| left[i] * part[i]);
                 }
             }
@@ -196,7 +196,8 @@ fn follow(mut q: Vec3, mut d: Vec3, mut k: usize, n: Vec3) -> Option<(Vec3, Vec3
 
 /// The sun on a square of the table around the star, against all of it: red, green and blue, and how much there would be
 /// without the star. The curtains move, so the shader adds what they keep.
-pub(super) type Cast = [[f32; 4]; CAST_SIDE * CAST_SIDE];
+/// Then what it leaves of all other light (`soften`).
+pub(super) type Cast = [[f32; 4]; CAST_SIDE * (CAST_SIDE + SOFT_SIDE)];
 /// Metres between its texels, and its corner seen from the star's foot.
 const TEXEL: f32 = CAST_WIDE / CAST_SIDE as f32;
 const CORNER: [f32; 2] = [-0.5 * CAST_WIDE, CAST_Y - STAR_Y - 0.5 * CAST_WIDE];
@@ -207,7 +208,7 @@ fn place(i: usize, j: usize, a: f32, b: f32) -> Vec3 {
 
 /// How much sun there would be without the star, which never changes.
 pub(super) fn bare(out: &mut Cast) {
-    for (at, texel) in out.iter_mut().enumerate() {
+    for (at, texel) in out[..CAST_SIDE * CAST_SIDE].iter_mut().enumerate() {
         let (i, j) = (at % CAST_SIDE, at / CAST_SIDE);
         *texel = [0.; 4];
         if place(i + 1, j, 0., 0.)[0] + STAR_X < BLOCKS[0].lo[0] {
@@ -231,7 +232,8 @@ pub(super) fn bare(out: &mut Cast) {
 
 /// The rest of it with the star turned by `turn`, after `bare`. `rays`: of the sun along each side of a texel.
 pub(super) fn cast(out: &mut Cast, turn: Turn, rays: usize) {
-    for texel in out.iter_mut() {
+    soften(&mut out[CAST_SIDE * CAST_SIDE..], turn);
+    for texel in &mut out[..CAST_SIDE * CAST_SIDE] {
         *texel = [texel[3]; 4];
     }
     // Rays towards every place that it can shade, however it is turned.
@@ -269,6 +271,68 @@ pub(super) fn cast(out: &mut Cast, turn: Turn, rays: usize) {
         }
         for c in &mut out[j * CAST_SIDE + i][..3] {
             *c = mx(*c - met as f32 * part * sun, 0.);
+        }
+    }
+}
+
+/// Rays from a place on the table to what lights it but for the sun: to the window, to the lamp's shade, and to everywhere else.
+const SOFT: [usize; 3] = [16, 8, 24];
+const RAYS: usize = SOFT[0] + SOFT[1] + SOFT[2];
+/// How much of that light comes from the window by day, from the lamp by night, and from the window under an overcast sky.
+const FROM_WINDOW: f32 = 0.6;
+const FROM_LAMP: f32 = 0.8;
+const FROM_GREY: f32 = 0.7;
+
+/// What the star leaves of all light but the sun's around it, for each of the three lights beside each other. That light is wide, so the
+/// same few directions do for every place, and the picture has no noise.
+fn soften(out: &mut [[f32; 4]], turn: Turn) {
+    let mut rays = [([0.; 3], [0.; LIGHTS]); RAYS];
+    let mut sum = [0.; LIGHTS];
+    for (r, (d, share)) in rays.iter_mut().enumerate() {
+        let spread = |i: usize, n: usize| [(i as f32 + 0.5) / n as f32, fract(i as f32 * 0.618034)];
+        let to = |p: Vec3, normal: Vec3| {
+            let to = along(p, FOOT, -1.);
+            let d = unit(to);
+            (d, d[2] * ab(dot(d, normal)) / dot(to, to))
+        };
+        let far;
+        if r < SOFT[0] {
+            let ([a, b], [[x0, x1], [z0, z1]]) = (spread(r, SOFT[0]), BRIGHT);
+            (*d, far) = to([x0 + (x1 - x0) * a, HANG, z0 + (z1 - z0) * b], [0., 1., 0.]);
+            // What of it is below the table gives nothing.
+            share[0] = mx(far, 0.);
+            share[2] = share[0];
+        } else if r < SOFT[0] + SOFT[1] {
+            let [a, b] = spread(r - SOFT[0], SOFT[1]);
+            (*d, share[1]) = to(along(DOME, toward(2. * PI * b, 0.), DOME_R * sqr(a)), [0., 0., 1.]);
+        } else {
+            let [a, b] = spread(r - SOFT[0] - SOFT[1], SOFT[2]);
+            let turn = 2. * PI * b;
+            *d = [cs(turn) * sqr(a), sn(turn) * sqr(a), sqr(1. - a)];
+        }
+        sum = [0, 1, 2].map(|n| sum[n] + share[n]);
+        *d = unturned(turn, *d);
+    }
+    for (r, (_, share)) in rays.iter_mut().enumerate() {
+        let part = [FROM_WINDOW, FROM_LAMP, FROM_GREY];
+        *share = [0, 1, 2].map(|n| if r < SOFT[0] + SOFT[1] { share[n] / sum[n] * part[n] } else { (1. - part[n]) / SOFT[2] as f32 });
+    }
+    for (j, i) in (0..SOFT_SIDE * SOFT_SIDE).map(|i| (i / SOFT_SIDE, i % SOFT_SIDE)) {
+        let mut left = [[0.; 4]; LIGHTS];
+        for (r, &(d, share)) in rays.iter().enumerate() {
+            // From all over the texel, so that edges come out smooth.
+            let [x, y] = [(i, 0.7548777), (j, 0.5698403)].map(|(i, step)| ((i as f32 + fract(r as f32 * step)) / SOFT_SIDE as f32 - 0.5) * SOFT_WIDE);
+            if d[2] > 0. {
+                let part = stain(unturned(turn, [x, y, 1e-3]), d);
+                for (left, share) in left.iter_mut().zip(share) {
+                    for k in 0..3 {
+                        left[k] += part[k] * share;
+                    }
+                }
+            }
+        }
+        for (n, left) in left.into_iter().enumerate() {
+            out[j * CAST_SIDE + n * SOFT_SIDE + i] = left;
         }
     }
 }
