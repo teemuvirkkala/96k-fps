@@ -229,7 +229,8 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   const find = (e) => { for (let x = -1; x < 1; x += .02) for (let y = -1; y < 1; y += .02) if (e.near(x, y) == 2) return true; };
   assert.ok(!find(away), 'from the back of the room');
   const {e, dial, star, pass, move, turn, clock, floats} = atTable(), [x, y] = star();
-  assert.deepEqual([e.near(x, y), e.near(x + .5, y)], [2, 0]);
+  assert.equal(e.near(x, y), 2);
+  assert.notEqual(e.near(x + .5, y), 2);
   assert.deepEqual(dial(), [1, 0, 0, 0]);
   assert.equal(pass(.2) & 15, 0, 'nothing moves');
   // The side near the player goes where the hand goes: to the right, so blue turns towards the window.
@@ -318,6 +319,200 @@ test('whoever walks off lets go of the star', () => {
   e.walk(BACK, 0, 0, clock());
   pass(2.5);
   assert.equal(pass(.1) & 4, 0);
+});
+
+// Someone at the puzzle, on the right of the table with the picture upright before them, who walks to a place of the room, faces another and moves pieces. Like in page.rs a pose is where a piece's middle is,
+// how high over the table, and how far it is turned.
+function atPuzzle(room = start(), from = [.85, -.4], fps = 60) {
+  const {e, floats} = room, all = floats(L.PTR_PIECES, 4 * L.PIECES + 4), frame = floats(L.PTR_FRAME, 20);
+  let now = 0, yaw = 0, pitch = 0;
+  const pass = (seconds) => { let news = 0; for (const end = now + 1000 * seconds; now < end - 1;) news |= e.frame(now += 1000 / fps, 16 / 9); return news; };
+  const turn = (to, up = 0) => { e.look(to - yaw, pitch - up, now); [yaw, pitch] = [to, up]; pass(.05); };
+  const face = (x, y, z = .75) => { const [ex, ey, ez] = frame.subarray(16); turn(Math.atan2(x - ex, y + ez), Math.atan2(z - ey, Math.hypot(x - ex, y + ez))); };
+  const at = (x, y) => { const [X, Y, , W] = [0, 1, 2, 3].map((i) => frame[i] * x + frame[4 + i] * .75 - frame[8 + i] * y + frame[12 + i]); return [X / W, Y / W]; };
+  const go = (...stops) => stops.forEach(([x, y]) => {
+    for (let i = 0; i < 400; i++) {
+      const [dx, dy] = [x - frame[16], y + frame[18]], far = Math.hypot(dx, dy), k = Math.min(1, far * 8) / far;
+      if (far < .02) break;
+      e.walk(0, (dx * Math.cos(yaw) - dy * Math.sin(yaw)) * k, (dx * Math.sin(yaw) + dy * Math.cos(yaw)) * k, now);
+      pass(1 / 60);
+    }
+    e.walk(0, 0, 0, now);
+    pass(.2);
+  });
+  const pose = (i) => [...all.subarray(4 * i, 4 * i + 4)], poses = () => Array.from({length: L.PIECES}, (_, i) => pose(i));
+  const home = (i) => [L.PUZZLE_X - ((i / L.PUZZLE_ACROSS | 0) + .5) * L.PIECE_TALL, L.PUZZLE_Y + (i % L.PUZZLE_ACROSS + .5) * L.PIECE_WIDE];
+  const off = (i) => { const [x, y] = pose(i), [a, b] = home(i); return Math.hypot(x - a, y - b); };
+  const loose = () => poses().map((_, i) => i).filter((i) => off(i) > 1e-4);
+  // Takes the piece at a place on the table to another, and lets it go there. The hand is quicker than a frame.
+  const move = (from, to) => { const took = e.grab(...at(...from), now); e.drag(...at(...to), now); e.letGo(now); pass(1); return took; };
+  const lay = (i) => { face(0, -.1); assert.equal(move(pose(i), home(i)), 1, `piece ${i}`); };
+  // Whether the player is within a metre of it, along the floor.
+  const close = (i) => { const [x, y] = pose(i); return Math.hypot(x - frame[16], y + frame[18]) < 1; };
+  // Around the table's near end.
+  pass(.1);
+  [yaw, pitch] = [Math.atan2(frame[3], -frame[11]), Math.asin(frame[7])];
+  turn(0);
+  if (from) go([-1.2, -1.4], [.95, -1.4], from), face(0, -.1);
+  return {...room, pass, turn, face, at, go, pose, poses, home, off, loose, close, move, lay, held: () => [...all.subarray(4 * L.PIECES)], eye: () => [...frame.subarray(16)], clock: () => now, boat: () => [...floats(L.PTR_BOAT, L.BOAT_FLOATS)]};
+}
+const CORNER = [0, 1, 8], UPRIGHT = Math.PI / 2;
+
+test('a puzzle of 32 pieces lies on the table, and only its lower left corner is laid', () => {
+  const room = start(), all = corners(room).filter(({mat}) => mat == L.MAT_PIECE), {poses, home, loose, pose, pass} = atPuzzle(room, null);
+  assert.equal(L.PIECES, 32);
+  assert.deepEqual(poses().map((_, i) => i).filter((i) => !loose().includes(i)), CORNER);
+  for (const i of CORNER) assert.equal(pose(i)[2], 0), near(pose(i)[3], UPRIGHT, 'its turn', 1e-5);
+  // The others lie apart from it, all on the table and clear of the star, and turned any way.
+  const turns = new Set();
+  for (const i of loose()) {
+    const [x, y, high, turn] = pose(i);
+    assert.ok(Math.abs(x) < .4 && Math.abs(y) < .85 && high < 3 * L.PIECE_THICK, `${[x, y, high]}`);
+    assert.ok(Math.hypot(x - L.STAR_X, y - L.STAR_Y) > L.STAR_LONG + .06, 'the star');
+    assert.ok(x < home(31)[0] - .5 * L.PIECE_TALL || y > home(31)[1] + .5 * L.PIECE_WIDE, 'where the puzzle goes');
+    turns.add(Math.round(turn / Math.PI * 2 + 8) % 4);
+  }
+  assert.equal(turns.size, 4);
+  assert.equal(pass(.5) & 36, 0, 'nothing moves');
+  // The picture's lower left corner is the one nearest to the start and the right wall: its right is towards the window, and its top to the left wall.
+  assert.ok(home(7)[1] > home(0)[1] + .6 && home(24)[0] < home(0)[0] - .25);
+  // Together they cover the picture once and without a gap.
+  spans(all, [[0, 8 * L.PIECE_WIDE], [0, 4 * L.PIECE_TALL], [.75, .75 + L.PIECE_THICK]], 'the puzzle', 1e-4);
+  const area = Array(L.PIECES).fill(0);
+  for (let i = 0; i < all.length; i += 3) {
+    const [a, b, c] = all.slice(i, i + 3).map(({p}) => p), size = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
+    assert.ok(size > -1e-8, `every top looks up: ${size} of ${all[i].at}, ${all[i].n}`);
+    area[all[i].at[0]] += size;
+  }
+  near(area.reduce((a, b) => a + b), 32 * L.PIECE_WIDE * L.PIECE_TALL, 'the area', 1e-5);
+  // Tabs and blanks: no two are alike.
+  assert.equal(new Set(area.map((a) => a.toFixed(6))).size, 32);
+});
+
+test('a piece follows the hand, lies where it is let go, and falls into its place from close by', () => {
+  const far = atPuzzle(start(), null);
+  far.face(0, 0);
+  // From the start of the room some are within a metre, and the others not.
+  const reach = far.loose().filter(far.close);
+  assert.deepEqual(far.loose().filter((i) => far.e.near(...far.at(...far.pose(i)))), reach);
+  assert.ok(reach.length && reach.length < 24, `${reach.length} in reach`);
+  const {e, at, pose, home, off, loose, close, move, pass, held, clock, turn, go, face} = atPuzzle();
+  // What is laid stays.
+  for (const i of CORNER) assert.deepEqual([e.near(...at(...home(i))), e.grab(...at(...home(i)), clock())], [0, 0]);
+  const i = loose().find((i) => close(i) && pose(i)[1] < .1), [x, y] = pose(i);
+  assert.equal(e.near(...at(x, y)), 1);
+  assert.equal(e.grab(...at(x, y), clock()), 1);
+  assert.equal(pass(1) & 36, 36, 'held, and on its way up');
+  const [high, which] = held();
+  assert.equal(which, i);
+  assert.ok(high > .02 && Math.abs(pose(i)[3] - UPRIGHT) < .001, 'lifted and upright');
+  e.drag(...at(x + .1, y - .15), clock());
+  pass(1);
+  // It hangs on the line from the eye to where it would lie.
+  assert.ok(Math.hypot(pose(i)[0] - x - .1, pose(i)[1] - y + .15) < .05, `${pose(i)}`);
+  e.letGo(clock());
+  pass(1);
+  assert.deepEqual([pass(.5) & 36, held()[1]], [0, -1], 'at rest');
+  near(pose(i)[0], x + .1, 'x', .003);
+  near(pose(i)[1], y - .15, 'y', .003);
+  // On top of another one it lies higher, and is the one to take.
+  const other = loose().find((k) => k != i && close(k) && pose(k)[1] < .3 && Math.hypot(pose(k)[0] - pose(i)[0], pose(k)[1] - pose(i)[1]) > .2);
+  assert.equal(move(pose(i), pose(other)), 1);
+  assert.ok(pose(i)[2] > pose(other)[2] + .9 * L.PIECE_THICK);
+  // 4 cm beside its place it only lies there. 2 cm beside it falls into it, and cannot be taken again.
+  const [a, b] = home(i);
+  assert.equal(move(pose(i), [a + .04, b]), 1);
+  near(off(i), .04, 'beside its place', .003);
+  assert.equal(move(pose(i), [a - .02, b]), 1);
+  assert.deepEqual(pose(i).map((v) => +v.toFixed(5)), [...home(i), 0, UPRIGHT].map((v) => +v.toFixed(5)));
+  assert.equal(e.near(...at(a, b)), 0);
+  // Nothing goes over the edge or into the star.
+  move(pose(other), [.6, pose(other)[1]]);
+  assert.ok(pose(other)[0] < .4);
+  // A locked mouse looks, and the piece in the middle comes along.
+  const next = loose().find((k) => k != other && close(k) && pose(k)[1] < .1), [p, q] = pose(next);
+  face(p, q);
+  assert.equal(e.grab(0, 0, clock()), 1);
+  face(p + .06, q - .1);
+  e.letGo(clock());
+  pass(1);
+  near(pose(next)[0], p + .06, 'x', .003);
+  near(pose(next)[1], q - .1, 'y', .003);
+  // Whoever walks off lets go.
+  assert.equal(e.grab(0, 0, clock()), 1);
+  assert.equal(pass(.1) & 4, 4);
+  turn(0);
+  go([1.3, -1.3], [.2, -2.1]);
+  assert.equal(pass(.1) & 4, 0);
+  pass(1);
+  assert.ok(pose(next)[2] < .01, 'back on the table');
+});
+
+test('a piece moves alike on any frame rate', () => {
+  const [a, b] = [30, 120].map((fps) => {
+    const {loose, close, pose, poses, home, move, face} = atPuzzle(start(), [.85, -.4], fps), three = loose().filter((i) => close(i) && pose(i)[1] < .1).slice(0, 3);
+    assert.equal(three.length, 3);
+    for (const i of three) face(0, -.1), move(pose(i), [home(i)[0] - .3, home(i)[1] + .2]);
+    return poses().flat();
+  });
+  a.forEach((v, i) => near(v, b[i], 'a pose', .004));
+});
+
+test('the boat comes when the puzzle is whole, and only while the window is out of the picture', () => {
+  const {lay, loose, close, pose, home, move, turn, pass, boat, go} = atPuzzle(start(), null), there = () => boat()[3];
+  assert.equal(loose().length, 29);
+  // Those that are in reach from the left of the table, and then the others from its right.
+  go([-.95, -1.4]);
+  for (const y of [-.5, .1]) turn(0), go([-.85, y]), loose().filter(close).forEach(lay);
+  turn(0);
+  go([-.95, -1.4], [.95, -1.4], [.85, .3]);
+  const rest = loose();
+  assert.ok(rest.length > 5 && rest.every(close), `${rest.length} are left`);
+  rest.slice(0, -1).forEach(lay);
+  // One piece is missing, so nothing comes, wherever the player looks.
+  turn(Math.PI);
+  pass(1);
+  assert.deepEqual([loose(), there()], [rest.slice(-1), 0]);
+  // The last one, taken with the window in sight.
+  turn(-1, -.75);
+  assert.equal(move(pose(rest.at(-1)), home(rest.at(-1))), 1);
+  assert.deepEqual(loose(), []);
+  for (const [yaw, pitch] of [[-1, -.75], [0, 0], [-.5, .3], [.6, 0]]) {
+    turn(yaw, pitch);
+    pass(1);
+    assert.equal(there(), 0, `in sight at ${yaw}`);
+  }
+  turn(Math.PI);
+  assert.equal(there(), 1);
+  turn(0);
+  pass(1);
+  assert.equal(there(), 1, 'and it stays');
+});
+
+test('the boat is 5 metres long and floats beside the pier on every wave, clear of its piles', () => {
+  const room = start(), {e, count, floats} = room, pier = e.pier(), more = e.boat(pier), all = corners({...room, count: count + pier + more}).slice(count + pier);
+  const lid = all.slice(-6 * L.BOAT_LIDS), body = all.slice(0, -6 * L.BOAT_LIDS).filter(({mat}) => mat != L.MAT_ROPE), hull = body.filter(({mat}) => mat == L.MAT_HULL), [wide, long, tall] = span(hull);
+  near(long[1] - long[0], 5, 'its length', .15);
+  near(wide[1] - wide[0], 2 * L.BOAT_HALF, 'its width', .02);
+  assert.ok(tall[0] < -.15 && tall[1] > .35 && tall[1] < .9);
+  assert.ok(span(lid)[2][0] > .3 && lid.every(({n}) => n[2] == 1), 'the lid is above the water');
+  const B = floats(L.PTR_SEA, 4 * L.SWELLS), boat = floats(L.PTR_BOAT, L.BOAT_FLOATS), highs = [];
+  for (let now = 0; now < 1.2e5;) {
+    e.frame(now += 400, 1);
+    const [x, y, z, , ...way] = boat, ahead = way.slice(0, 3), up = way.slice(4, 7);
+    near(Math.hypot(...ahead), 1, 'ahead', 1e-4);
+    near(Math.hypot(...up), 1, 'up', 1e-4);
+    near(ahead.reduce((sum, v, i) => sum + v * up[i], 0), 0, 'square', 1e-4);
+    assert.ok(up[1] > .75, `it leans to ${up}`);
+    highs.push(y);
+    // From the pier's axis, for its bow and its stern.
+    for (const end of [-2.5, 0, 2.5]) {
+      const [dx, dz] = [x + end * ahead[0] - L.PIER_X, z + end * ahead[2] - L.PIER_Z], across = dx * L.PIER_COS + dz * L.PIER_SIN, out = dx * L.PIER_SIN - dz * L.PIER_COS;
+      assert.ok(across < -L.PIER_HALF - L.BOAT_HALF - .4 && across > -9 && out > 15 && out < 30, `${[across, out]}`);
+    }
+  }
+  const [low, high] = [Math.min(...highs), Math.max(...highs)], steepest = B.filter((_, i) => i % 4 == 2).reduce((a, b) => a + b);
+  assert.ok(high - low > 1.5 && Math.abs(high - L.SEA_LEVEL) <= steepest && Math.abs(low - L.SEA_LEVEL) <= steepest, `from ${low} to ${high}`);
 });
 
 test('the cloth hangs still in folds, from rings on the rod', () => {
@@ -1216,6 +1411,7 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     assert.deepEqual(drawn.slice(0, 5), [0, 1, 2, 3, 4]);
     // The foam has the seconds that it moves by there, and the sea how wide a pixel is.
     assert.ok(drawn.slice(5).filter(Number.isInteger).every((layer, i) => layer == i % 2), `${drawn}`);
+    const printed = calls.filter(([name, , , wide, high]) => name == 'blitFramebuffer' && wide == 1152 && high == 640).length;
     play(100);
     calls.length = 0;
     play(50);
@@ -1240,8 +1436,12 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     whole(picture.slice(0, -3), inside);
     assert.ok(picture[0].join() == [0, sheets].join() && inside > 4e4 && pier[1] > 1e4);
     assert.deepEqual([sky, panes], [[0, 3], [inside + PANES - 12, 12]]);
-    // A mirror has the outer pane in place of the view.
-    for (const mirror of [floor, table]) whole(mirror, inside + 6);
+    // A mirror has the outer pane in place of the view, and not the puzzle, which lies flat on the table.
+    const own = start(), mats = own.floats(L.PTR_VERTICES, own.count * L.VERTEX_STRIDE).filter((_, i) => i % L.VERTEX_STRIDE == 8), puzzle = [mats.indexOf(L.MAT_PIECE), mats.filter((mat) => mat == L.MAT_PIECE).length];
+    for (const mirror of [floor, table]) whole([...mirror, puzzle], inside + 6);
+    // Its picture was taken once, and the boat is not there yet.
+    assert.equal(printed, 1);
+    assert.ok(!calls.some(([name, , first]) => name == 'drawArrays' && first >= pier[0] + pier[1]), 'no boat');
     const grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1);
     // Each strip once for the sea and once for the ground, whose far end is under water.
     const strips = [];
@@ -1362,10 +1562,18 @@ test('a finger turns the star at the bottom of the screen too, and a worker find
     send('pointermove', 700 + .69 / .006, 200 + .55 / .006);
     send('pointerup', 0, 0);
     play(100);
-    // A mouse finds it.
-    const found = [];
-    for (let x = 200; x < 600; x += 10) for (let y = 290; y < 400; y += 10) if (send('pointermove', x, y, 'mouse', 2), play(50), g.className == 'n') found.push([x, y]);
-    assert.ok(found.length > 3, 'in sight');
+    // A mouse finds it, and pieces of the puzzle around it. Down here a finger takes the star alone.
+    const found = [], pieces = [];
+    for (let x = 200; x < 600; x += 10) for (let y = 290; y < 400; y += 10) {
+      send('pointermove', x, y, 'mouse', 2);
+      play(50);
+      if (g.className != 'n') continue;
+      send('pointerdown', x, y);
+      play(50);
+      (g.className.includes('h') ? found : pieces).push([x, y]);
+      send('pointerup', x, y);
+    }
+    assert.ok(found.length > 3 && pieces.length > 3, `in sight: ${found.length} and ${pieces.length}`);
     const [x, y] = found[found.length >> 1], casts = () => calls.filter(([name, , , , , w, , , type]) => name == 'texSubImage2D' && w == L.CAST_SIDE && type == 'FLOAT').length;
     const before = casts(), turns = () => calls.filter(([name, place]) => name == 'uniform4fv' && place == 'J').length;
     assert.ok(turns() > 0);
@@ -1380,6 +1588,22 @@ test('a finger turns the star at the bottom of the screen too, and a worker find
     // First with few rays, then with all of them.
     for (const end = Date.now() + 20000; casts() < before + 2 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
     assert.ok(casts() >= before + 2, `${casts() - before} shadows`);
+    // The mouse takes a piece, and the page hears where it is for as long as it moves.
+    const [a, b] = pieces[pieces.length >> 1], moves = () => calls.filter(([name, place]) => name == 'uniform4fv' && place == 'Z').length;
+    const lying = moves();
+    play(200);
+    assert.equal(moves(), lying, 'at rest');
+    send('pointerdown', a, b, 'mouse', 2);
+    play(50);
+    assert.equal(g.className, 'n h');
+    send('pointermove', a + 30, b - 20, 'mouse', 2);
+    play(200);
+    assert.ok(moves() > lying + 2);
+    send('pointerup', a + 30, b - 20, 'mouse', 2);
+    play(1500);
+    const down = moves();
+    play(200);
+    assert.deepEqual([moves(), g.className.includes('h')], [down, false], 'at rest again');
   } finally {
     stop();
   }
@@ -1579,7 +1803,7 @@ test('the option for fullscreen follows the browser, which may refuse or leave i
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'drops', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'top', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['boat', 'cast', 'dawn', 'drag', 'drops', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'print', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'top', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['clouds.frag', 'fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);

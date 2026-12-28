@@ -283,6 +283,7 @@ impl Atlas {
             ring([0., y, ROD - 0.007], [(i / 2) as f32, (i % 2) as f32], out);
         }
         super::star::draw(out);
+        super::puzzle::draw(out);
         let wall = &self.charts[NEAR];
         super::switch::draw(wall.place(wall.across(SWITCH), self.rows), SWITCH, false, out);
         let back = &self.charts[NICHES];

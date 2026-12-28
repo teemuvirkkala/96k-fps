@@ -243,7 +243,11 @@ pub const PTR_COUNTS: usize = 42;
 pub const PTR_DIAL: usize = 43; // how the star is turned and how far the niche is open: src/applications/interior/dial.rs
 pub const DIAL_FLOATS: usize = 4;
 pub const PTR_LENS: usize = 44; // how a camera would take the view: four floats, src/applications/interior/eye.rs
-pub const PTR_GLASS: usize = 45; // the drops on the window's outer pane: src/applications/interior/glass.rs
+pub const PTR_PIECES: usize = 45; // how the puzzle lies: four floats for each piece and four more, src/applications/interior/puzzle.rs
+pub const PTR_BOAT: usize = 46; // how the boat floats, and whether it is there: src/applications/interior/boat.rs
+pub const BOAT_FLOATS: usize = 12;
+pub const PTR_PRINT: usize = 47; // the view and the eye that the puzzle's picture is taken with, as those of a frame
+pub const PTR_GLASS: usize = 48; // the drops on the window's outer pane: src/applications/interior/glass.rs
 pub const GLASS_DROPS: usize = 12000; // the most of them, four floats each
 pub const LIGHTS: usize = 3; // the lights of the room that are traced apart: of a clear day, of the lamp at night, and of an overcast day
 pub const LIGHT_FOUND: usize = 19; // floats that a pass finds for a point: six for each of those, and 1
@@ -290,6 +294,13 @@ pub const MAT_ROCKER: usize = 22; // the light switch's, which interior.vert til
 // The panel of the right wall that hides a niche, and the oak that lines it.
 pub const MAT_PANEL: usize = 23;
 pub const MAT_NICHE: usize = 24;
+// A piece of the puzzle, and the one in the hand, which only interior.vert tells apart.
+pub const MAT_PIECE: usize = 25;
+pub const MAT_LIFTED: usize = 26;
+// The boat's: painted outside, bare wood, and the ropes that hold it.
+pub const MAT_HULL: usize = 27;
+pub const MAT_BARE: usize = 28;
+pub const MAT_ROPE: usize = 29;
 // The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide, tall and deep it is. Its middle is as high as the player's eyes.
 pub const NICHE_X: f32 = 2.0;
 pub const NICHE_Y: f32 = 0.9;
@@ -311,6 +322,17 @@ pub const STAR_HIGH: f32 = 0.056;
 pub const CAST_Y: f32 = 0.6;
 pub const CAST_WIDE: f32 = 0.6;
 pub const CAST_SIDE: usize = 256;
+// The puzzle on the table: how many pieces across and up, where the lower left corner of the finished one is in the room, from which it goes on right to the window and up to the left wall, how wide and tall a piece is without its tabs, and how thick.
+pub const PUZZLE_ACROSS: usize = 8;
+pub const PUZZLE_UP: usize = 4;
+pub const PIECES: usize = 32;
+pub const PUZZLE_X: f32 = 0.39;
+pub const PUZZLE_Y: f32 = -0.86;
+pub const PIECE_WIDE: f32 = 0.09;
+pub const PIECE_TALL: f32 = 0.1;
+pub const PIECE_THICK: f32 = 0.0025;
+// How high over the table the picture of the pieces from above can tell.
+pub const PIECES_HIGH: f32 = 0.03;
 // The clear sky's table: heights above the horizon, and rows of four floats for each.
 pub const AIR_SIDE: usize = 64;
 pub const AIR_ROWS: usize = 3;
@@ -357,3 +379,7 @@ pub const PIER_BENT: f32 = 5.0;
 pub const PIER_PILE: f32 = 1.4;
 // How far apart the boards of its deck are.
 pub const PIER_BOARD: f32 = 0.19;
+// The boat beside it, in metres: how long it is and half its width. The last of its triangles close it from above, for page.js to keep the sea out: so many pairs along it.
+pub const BOAT_LONG: f32 = 5.0;
+pub const BOAT_HALF: f32 = 0.8;
+pub const BOAT_LIDS: usize = 20;

@@ -230,6 +230,16 @@ vec3 sea(vec3 v, float far) {
   vec3 through = exp(-deep * vec3(.95, .55, .6));
   vec3 body = mix(vec3(.007, .024, .029), vec3(.042, .052, .036), murk) + through * vec3(.055, .055, .038) + vec3(.045, .07, .062) * kept.w * kept.w;
   body *= (1. - .35 * hidden) * (.45 + .55 * lit) * (.4 + .6 * sees);
+  if (BO[0].w > 0.) {
+    // Beside the boat its shade lies on the water, and its white side in it.
+    vec2 off = P.xz - BO[0].xz, ahead = normalize(BO[1].xz), way = off + SUN.xz / SUN.y * .25;
+    float dark = smoothstep(1.5, .75, length(vec2(dot(way, vec2(-ahead.y, ahead.x)) / (BOAT_HALF + .1), dot(way, ahead) / (.5 * BOAT_LONG))));
+    vec2 nearer = off + d.xz / max(d.y, .1) * .3;
+    float white = smoothstep(1.25, .85, length(vec2(dot(nearer, vec2(-ahead.y, ahead.x)) / BOAT_HALF, dot(nearer, ahead) / (.5 * BOAT_LONG))));
+    body *= 1. - (.6 - .25 * RAIN.x) * dark;
+    lit *= 1. - .85 * dark;
+    seen = mix(seen, mix(vec3(.42, .45, .48), .14 * SKYLIGHT, RAIN.x), .8 * white);
+  }
   // What the sun sends through a thin crest.
   float behind = pow(max(dot(normalize(SUN.xz), normalize(-v.xz)), 0.), 3.);
   body += mix(vec3(.007, .04, .032), vec3(.014, .028, .015), murk) * lit * (.2 + .8 * behind) * smoothstep(.4, 2.6, L.z + 1.2 * r.z) * smoothstep(.0, .35, length(slope));
@@ -683,6 +693,43 @@ vec4 bead(vec3 v) {
   return vec4(c, shape * min(1., .6 * size / (distance(P, E.xyz) * K) + .1));
 }
 
+// ---------------------------------------------------------------- the boat
+// Painted planks that overlap, white with a red one on top, and wood inside. U is where on it, in its own metres with -z to the bow, and L how far
+// up the planks and along them.
+vec3 boat(vec3 v, float far) {
+  vec3 n = normalize(N), up = BO[2].xyz, base;
+  float lit = aboard(P + n * .05, 1.6), gloss = .5, open = 1., fine = far * .002;
+  if (mat == MAT_HULL) {
+    float plank = L.x * 7., f = fract(plank), edge = smoothstep(.2, 0., f) * min(1., .05 / fine), chip = mix(noise(U.zy * vec2(5., 21.)), .5, smoothstep(.01, .04, fine));
+    // Each plank stands out at its lower edge, with a line of shade below that.
+    n = normalize(n - up * .35 * edge);
+    base = plank > 5. ? vec3(.5, .035, .022) : vec3(.85, .84, .79);
+    // Below the waterline another paint, and what the sea leaves above it.
+    float wet = smoothstep(.09, .03, U.y + .04 * chip);
+    base = mix(base, vec3(.07, .12, .1), wet);
+    base *= (1. - .45 * edge) * (.86 + .14 * chip) * mix(vec3(1), vec3(.8, .78, .66), smoothstep(.3, .1, U.y));
+  } else if (mat == MAT_ROPE) {
+    base = vec3(.42, .36, .25), gloss = 0.;
+  } else {
+    float grain = mix(noise(U.xz * vec2(61., 5.) + 7. * U.y), .5, smoothstep(.004, .02, fine));
+    base = mix(vec3(.24, .125, .05), vec3(.5, .31, .14), grain);
+    // The sun has to get over the edge, and so has the sky.
+    float deep = max(.36 - U.y, 0.);
+    open = 1. - .6 * smoothstep(0., .4, deep);
+    // How far towards the sun the edge is from there.
+    vec2 to = vec2(dot(SUN, cross(BO[1].xyz, up)), dot(SUN, BO[1].xyz)) / max(dot(SUN, up), .1), at = vec2(U.x, -U.z) + to * deep;
+    lit *= smoothstep(1.05, .95, length(at / vec2(BOAT_HALF, .53 * BOAT_LONG)));
+    gloss = .25;
+  }
+  // Rain darkens what soaks it up, and makes all of it shine.
+  float soaked = RAIN.z * (.4 + .6 * smoothstep(-.3, .6, n.y));
+  base *= 1. - (mat == MAT_HULL ? .12 : .4) * soaked;
+  gloss = mix(gloss, 1., .7 * soaked);
+  vec3 c = base / PI * (SUNSHINE * lit * max(dot(n, SUN), 0.) + open * (SKYLIGHT * skyward(n) + SUNSHINE * vec3(.12, .14, .14) * (.5 - .5 * n.y)) + lamps(P, n, n, 0.) * open);
+  vec3 h = normalize(SUN + v), r = reflect(-v, n);
+  return c + gloss * ((.04 + .96 * pow(1. - max(dot(n, v), 0.), 5.)) * bare(r) * open * smoothstep(-.3, .3, r.y) * .6 + SUNSHINE * lit * pow(max(dot(n, h), 0.), 60.) * .3);
+}
+
 void main() {
   // Clouds that hang low throw back what light there is on the coast.
   DIM = mix(vec3(1), vec3(.014, .0165, .021) * (1. + RAIN.x), F);
@@ -725,8 +772,8 @@ void main() {
   }
   vec3 to = E.xyz - P, v = normalize(to), c;
   float far = length(to);
-  if (PART > 9) {
-    vec4 water = PART == 10 ? vec4(watery(), L.x * (1. - U.x * U.x) * (1. - U.y * U.y)) : PART == 11 ? splashed() : bead(v);
+  if (PART > 10) {
+    vec4 water = PART == 11 ? vec4(watery(), L.x * (1. - U.x * U.x) * (1. - U.y * U.y)) : PART == 12 ? splashed() : bead(v);
     c = water.rgb * vec3(2.2, 2.5, 2.95) * DIM * EV.y;
     o = vec4(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), water.a);
     return;
@@ -748,8 +795,8 @@ void main() {
     }
   }
   else {
-    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : PART == 9 ? thrown(v) : grass(v);
-    if (PART < 4) c = haze(c, far);
+    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : PART == 9 ? thrown(v) : PART == 10 ? boat(v, far) : grass(v);
+    if (PART < 4 || PART == 10) c = haze(c, far);
   }
   // Exposed and balanced to white for the day outside, then squeezed as in interior.frag.
   c *= vec3(2.2, 2.5, 2.95) * DIM * EV.y;

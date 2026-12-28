@@ -6,13 +6,14 @@ layout(location=3) in float m;
 uniform mat4 V;  // view-projection
 uniform vec4 K[LIGHT_CONSTANTS];  // as in interior.frag
 uniform vec4 J;  // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
+uniform vec4 Z[PIECES + 1];  // the puzzle: src/applications/interior/puzzle.rs
 uniform highp sampler2D H;  // how the curtains hang: src/applications/interior/drape.rs
 out vec3 P;
 // At the edge of a thin triangle these must not leave it.
-centroid out vec2 U;  // in the atlas of light
+centroid out vec2 U;  // in the atlas of light. On a piece of the puzzle: in its picture
 centroid out vec3 N;
 flat out int mat;
-centroid out float G;  // on a curtain: how much sun falls on its back if nothing but the cloth is in the way
+centroid out float G;  // on a curtain: how much sun falls on its back if nothing but the cloth is in the way. On a piece: 0 at its rim
 void main() {
   P = p;
   U = uv;
@@ -34,6 +35,18 @@ void main() {
     mat = MAT_BRASS;
   } else if (mat == MAT_STAR) {
     P.xz = mat2(J.x, -J.y, J.y, J.x) * (p.xz - vec2(STAR_X, -STAR_Y)) + vec2(STAR_X, -STAR_Y);
+  } else if (mat == MAT_PIECE) {
+    // Its vertices are where it is in the picture, and Z has where it lies.
+    int i = int(uv.x + .5);
+    vec2 size = vec2(PIECE_WIDE, PIECE_TALL), place = vec2(p.x, -p.z);
+    vec4 pose = Z[i];
+    mat2 turn = mat2(cos(pose.w), sin(pose.w), -sin(pose.w), cos(pose.w));
+    vec2 at = pose.xy + turn * (place - size * (vec2(i % PUZZLE_ACROSS, i / PUZZLE_ACROSS) + .5)), way = turn * vec2(n.x, -n.z);
+    P = vec3(at.x, p.y + pose.z, -at.y);
+    N = vec3(way.x, n.y, -way.y);
+    U = place / size / vec2(PUZZLE_ACROSS, PUZZLE_UP);
+    G = uv.y;
+    if (uv.x == Z[PIECES].y) mat = MAT_LIFTED;
   } else if (mat == MAT_PANEL) {
     P.xz += vec2(J.z, -J.w);
   } else if (mat == MAT_ROCKER) {

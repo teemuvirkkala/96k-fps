@@ -5,6 +5,7 @@ uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and to
 uniform vec4 E;          // eye, and the sea's seconds
 uniform float F;         // the night's share of the light
 uniform vec3 RAIN;       // how much of the sky is overcast, how hard it rains and how wet all is, each from 0 to 1 (weather.rs)
+uniform vec4 BO[BOAT_FLOATS / 4];  // the boat (boat.rs): its middle and whether it is there, where its bow points, and its way up
 uniform highp sampler2D T; // the sky as the sea mirrors it (mirrored() below)
 
 float hash(vec2 p) {

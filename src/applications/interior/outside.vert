@@ -1,8 +1,8 @@
 #version 300 es
 // What is outside the window. The page compiles this and outside.frag once for each PART: 0 the
 // sky, 1 the sea, 2 the ground, 3 the pier, 4 the rocks, 5 the ripples of the sea, 6 the grass,
-// 7 the surface of stone, 8 how open the air over the shore is, and 9 what the sea threw between the rocks. Of the rain,
-// 10 is the drops in the air, 11 what splashes where they land, and 12 the drops on the window. PASS is 0 for
+// 7 the surface of stone, 8 how open the air over the shore is, 9 what the sea threw between the rocks, and 10 the boat. Of the rain,
+// 11 is the drops in the air, 12 what splashes where they land, and 13 the drops on the window. PASS is 0 for
 // the picture, 1 and 2 for what the sun sees of the pier alone and of the shore with the pier, and 3 for the shore from above.
 // In pass 4 the sky (0) is what the sea mirrors and the ground (2) a chart for the sea, and in pass 5 the sea (5) moves its foam.
 #define PART 0
@@ -10,7 +10,7 @@
 precision highp float;
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
-layout(location=2) in float c;  // how open a rock is there
+layout(location=2) in vec2 c;  // how open a rock is there. On the boat: up its planks and along them
 layout(location=3) in float m;
 layout(location=4) in vec4 a;   // a rock's middle and size, or a tuft's foot and a number of its own. A drop on the window: its middle to the right and up, its radius and its speed
 layout(location=5) in vec4 b;   // a rock's turn, or a tuft's: fall to the right and to the house, height, dryness
@@ -154,35 +154,54 @@ void main() {
     // Turned by its quaternion.
     P = a.xyz + a.w * (p + 2. * cross(b.xyz, cross(b.xyz, p) + b.w * p));
     N = n + 2. * cross(b.xyz, cross(b.xyz, n) + b.w * n);
-    L = vec4(hash(a.xz), hash(a.zx + 3.), c, a.w);
+    L = vec4(hash(a.xz), hash(a.zx + 3.), c.x, a.w);
     U = vec4(p * a.w, 0);
     // Which way driftwood lies.
     if (PART == 9) D.xyz = vec3(1, 0, 0) + 2. * cross(b.xyz, cross(b.xyz, vec3(1, 0, 0)) + b.w * vec3(1, 0, 0));
   }
   if (PART == 6) blade();
+  if (PART == 10) {
+    vec3 ahead = BO[1].xyz, up = BO[2].xyz, right = cross(ahead, up);
+    // Of a rope, n is the place on the boat that it goes to, and p the one at the pile. The slack hangs down.
+    bool rope = mat == MAT_ROPE;
+    vec3 at = rope ? n.xzy * vec3(1, 1, -1) : p;
+    P = BO[0].xyz + right * at.x + up * at.y - ahead * at.z;
+    U = vec4(at, 0);
+    L.xy = c;
+    N = right * n.x + up * n.y - ahead * n.z;
+    if (rope) {
+      vec3 way = P - p;
+      float slack = max(7.6 - length(way), 0.);
+      P = p + way * c.x;
+      P.y -= min(1.1 * sqrt(slack), 2.2) * 4. * c.x * (1. - c.x);
+      // Never much narrower than a pixel.
+      N = normalize(E.xyz - P);
+      P += normalize(cross(way, N)) * c.y * max(.016, distance(P, E.xyz) * .0007);
+    }
+  }
   if (PASS > 0 && PASS < 4) {
     gl_Position = vec4((PASS == 1 ? on_pier(P) : PASS == 2 ? on_shore(P) : vec3(above(P.xz), (2. - P.y) / 20.)) * 2. - 1., 1);
     return;
   }
-  if (PART > 9) {
+  if (PART > 10) {
     U = vec4(gl_VertexID & 1, gl_VertexID >> 1, 0, 0) * 2. - 1.;
-    if (PART == 10) falling();
-    else if (PART == 11) splash();
+    if (PART == 11) falling();
+    else if (PART == 12) splash();
     else beaded();
     N = vec3(0, 0, 1);
   }
   gl_Position = V * vec4(P, 1);
   // The drops on it stand among the window's frames.
-  if (PART == 12) return;
+  if (PART == 13) return;
   // A drop in the air may be closer than all else outside.
-  if (PART == 10) {
+  if (PART == 11) {
     gl_Position.z = max(gl_Position.w - 2., -.999 * gl_Position.w);
     return;
   }
   // The window is nearer than any of this, and there is no end to it.
   gl_Position.z = gl_Position.w - 2.;
   // Far off, everything fades into the light of the air there.
-  if (PART > 0 && PART < 4 && PASS == 0) D.rgb = mirrored(normalize(vec3(P.x - E.x, .035 * length(P.xz - E.xz), P.z - E.z)), 3.);
+  if ((PART > 0 && PART < 4 || PART == 10) && PASS == 0) D.rgb = mirrored(normalize(vec3(P.x - E.x, .035 * length(P.xz - E.xz), P.z - E.z)), 3.);
   if (PART == 0 || PART == 5 || PART == 7 || PART == 8 || PASS > 3) {
     U.xy = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.;
     vec2 at = U.xy * 2. - 1.;

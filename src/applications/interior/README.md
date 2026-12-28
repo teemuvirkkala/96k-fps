@@ -10,7 +10,7 @@ generated: it has no image, model or recipe.
 
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
 metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. A switch on the opposite wall turns the lamp on, and the day into night. On the table
-lies a star of red, green, blue and yellow glass, whose green point points at the window until one turns it. Through the window one sees grass, a rocky shore,
+lies a star of red, green, blue and yellow glass, whose green point points at the window until one turns it, and beside it a jigsaw puzzle that somebody has begun. Through the window one sees grass, a rocky shore,
 an old timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
@@ -23,6 +23,9 @@ an old timber pier and a rough sea under a sky of fair-weather clouds.
 - **Star:** within 1 metre, drag it sideways to turn it, with a finger or with the mouse button held. While the mouse looks around, the same ring
   shows that the star is in reach, and moving the mouse then turns it instead of the player. When let go, it falls into place with the nearest point at
   the window. It is also [a lock](#the-hidden-niche).
+- **Puzzle:** within 1 metre, drag a piece over the table, with a finger or with the mouse button held. While the mouse looks around, the same ring shows that a piece is in reach,
+  and looking drags it. It turns upright in the hand, and falls into its place when it is let go within 3 cm of it. The picture is upright from the right side of the table.
+  On a touch screen look down, so that the pieces are above the lowest 30%.
 - **Light switch:** turn around at the start and walk up to it. Within 1 metre, swipe it up for the lamp and the night, and down for the day, as you drag a curtain.
 - **Options:** tap or click the gear in the top-left corner, or press Esc.
 
@@ -55,6 +58,8 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
 - `star.rs` has the glass star on the table, and bends the sunlight that passes through it
 - `dial.rs` turns the star, knows its combination and opens the niche in the wall
+- `puzzle.rs` has the jigsaw puzzle: what its pieces look like, where they lie and what the hand does to them
+- `boat.rs` has the rowing boat, and lets it float on the waves
 - `switch.rs` is the light switch, and how far the night has come
 - `weather.rs` closes the sky and makes everything wet, and `glass.rs` moves the drops on the window
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
@@ -64,7 +69,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
 - `sight.rs` finds what of that shows through the window, and `eye.rs` how a camera would take the view
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
-- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain, the star or the switch,
+- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain, the star, a piece or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
 - `interior.vert`, `interior.frag` and `fade.frag` are the room's shaders. `lens.js` and `lens.frag` turn the picture into a photograph
 
@@ -134,6 +139,25 @@ the code, but not from whoever tries every order: there are too few of them, and
 Its panel has the wall's corners, paint and light, so nothing shows while it is shut. It sinks 24 mm into the wall and slides
 towards the window. The light in the niche is traced from the start as if it were open, and the shader
 lets in as much of it as the panel does. So it is there at once, and only what the opening changes in the room follows.
+
+### The puzzle
+
+It has 32 pieces. Its picture is the view from the window by day, with one thing that is not there: a rowing boat at the pier. The page takes the picture itself while it loads,
+once the first clouds are drawn, with the shaders that draw the real view. So the two always agree.
+
+At first only the lower left corner is laid, three pieces. The others lie about the table, turned any way, always the same. The picture's top is to the left of the window. Every cut between two pieces is a curve of its own,
+so each piece fits in one place only. Rust keeps the pieces, as it does the curtains: the hand takes the topmost, which rises a little on the way to the player's eye, so that it shows right over where it would fall.
+Let go elsewhere, it lies on what is there. No piece goes over the table's edge or into the star. A piece in its place stays there. Whoever walks off lets go. A reload scatters them again.
+
+The picture of a piece and its light are looked up where it lies. What the pieces shade on the table and on each other comes from one small picture of them from above, how high they lie, which is only drawn anew while one moves.
+The mirrors do not show the puzzle.
+
+### The boat
+
+When the last piece is in its place, the boat of the picture lies at the pier outside, too, 5 metres long and tied to two piles. Nobody sees it come: `page.rs` waits for a frame that shows no part of
+the window, whether a curtain covers it or not. From then on it stays until the page is loaded again. [Rain](#the-rain) wets it like the pier.
+
+It goes up and down and leans with the waves that Rust moves, by how high the water stands at its bow, its stern and its sides. The sea knows of no boat, so a lid that is drawn only in depth keeps the water out of it.
 
 ### The window
 
@@ -263,8 +287,8 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, flips the switch, lets it rain, lights it by day and by night and tries the options.
-- `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the puzzle, the pier, the boat, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, finishes the puzzle, flips the switch, lets it rain, lights it by day and by night and tries the options.
+- `npm run shot:interior` waits until the light has settled, finishes the puzzle and looks out at the boat, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place, or `--short` for [what CI runs](../../../docs/development.md#what-ci-runs).
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
