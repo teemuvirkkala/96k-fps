@@ -220,7 +220,7 @@ impl Table {
         let n = self.lights.len();
         let rows = |i: usize, k: usize| self.clips[i][k.min(self.clips[i].len() - 1)].rows(self.layer(i));
         level.hosts() == self.hosts
-            && level.buffer.lists.iter().enumerate().all(|(h, list)| list[0] == if h < self.hosts.len() { self.list(h) } else { 0 })
+            && level.buffer.lists.iter().enumerate().all(|(h, list)| *list == if h < self.hosts.len() { [self.list(h), light_pack::floor(&self.hosts[h].volume)] } else { [0; 2] })
             && level.lights[..n] == self.lights
             && level.lights[n..] == Unpacked::EMPTY.lights[n..]
             && level.fixed() == &self.lights[self.breakable..]

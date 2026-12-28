@@ -18,7 +18,7 @@ npm run build      # writes dist/index.html and prints its size
 npm run build:core # writes dist/core/index.html, the core page
 npm run build:minimal # writes dist/minimal/index.html, the minimal page
 npm run build:walkable # writes dist/walkable/index.html, the walkable page
-npm run build:interior # writes dist/interior/index.html, the interior page
+npm run build:interior # writes dist/interior/index.html, the interior page, and its test page
 npm test           # builds all five, then runs every test
 npm run test:rust  # only the Rust unit tests
 npm run test:page  # builds all five, then runs the other tests; CI runs both parts at once
@@ -191,6 +191,8 @@ No phone has measured it yet (#345).
 To time a moving door, open the [same page with `?door`](https://teemuvirkkala.github.io/96k-fps/bench/?door).
 It stands in front of the first lift and keeps it going up and down, so a plus is mostly what drawing the
 shadow maps around it costs. `npm run test:frame-bench -- --door` checks that page. No phone has measured it yet.
+
+The interior page has [a test page of its own](../src/applications/interior/README.md#where-the-time-goes).
 
 A OnePlus 8T (Adreno 650, 120 Hz, Android 14, Chrome 159) at the start of the level, 1532 x 720 with
 1024² textures, took 21.0 ms per frame in both tests of 0.52.7-alpha (#293). Three tests of 0.51.0-alpha

@@ -2,6 +2,13 @@
 
 All notable changes. Versions follow [Semantic Versioning](https://semver.org/).
 
+## 0.76.0-alpha
+
+- Walls of panels show their wear: brown grime rises from the floor to a ragged edge, and a pale painted stripe runs above it. Both were there before, but too faint to see. This changes the starting corridor too.
+- The upper route has them as well, since each wall measures from the floor of its own room ([ADR-0121](docs/adr/0121-floor-per-room.md)).
+- The end walls of the terminal's rooms, and the shafts of the stairs and the ramp, have the same arranged panels as the side walls. The airlock looks as before: its end walls are concrete.
+- The game grows by 144 bytes to 85,151, and the core page by 124 to 32,547. The other pages do not change.
+
 ## 0.75.0-alpha
 
 - The game draws only the parts of the level that the player can see: those in the view, in rooms that open doors and windows show ([how](docs/spec/concept.md#only-what-is-in-sight)). The picture stays the same, but for a few pixels where light from behind a door or wall came through hairline cracks at its edge. On average this leaves about an eighth of the level's vertices with the doors shut.

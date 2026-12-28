@@ -20,6 +20,9 @@ flat in int mat;
 out vec4 o;
 const float PI = 3.14159265;
 const vec3 SKYLIGHT = vec3(1.15, 1.45, 1.8);
+// How bright all is against the day. The moon stands where the sun was and its light scatters the same way, so the night is
+// a dim day (main), and only what shines by itself is divided by this.
+vec3 DIM;
 // Metres that a layer of ripples covers before it repeats.
 const vec2 WIDE = vec2(37., 7.1);
 
@@ -29,10 +32,18 @@ vec4 drifting(sampler2D clouds, vec3 d, float since, float lod) {
   d.xz -= WIND * since * (up + .02) / (BASE + .35 * THICK);
   return textureLod(clouds, spot(normalize(vec3(d.x, up, d.z))), lod);
 }
-// The sky with its clouds, but without the sun itself.
-vec3 heavens(vec3 d, float lod) {
+// The sky with its clouds, but without the sun itself. a: how much of what is behind the clouds shows.
+vec4 heavens(vec3 d, float lod) {
   vec4 c = mix(drifting(I, d, A.x, lod), drifting(J, d, A.y, lod), A.z);
-  return air(d) * c.a + c.rgb;
+  return vec4(air(d) * c.a + c.rgb, c.a);
+}
+// The stars, one here and there in cells around the horizon and up from it.
+vec3 stars(vec3 d) {
+  vec2 at = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.))) * 42., cell = floor(at), own = vec2(hash(cell + 3.1), hash(cell.yx + 7.7));
+  float far = distance(at - cell, .2 + .6 * own), wide = max(length(fwidth(d)) * 42., .035), bright = hash(cell + 11.3);
+  // One narrower than a pixel is dimmer instead. The haze at the horizon hides them.
+  return mix(vec3(1., .82, .65), vec3(.7, .82, 1.), own.x) * step(.45, own.y) * pow(bright, 6.) * smoothstep(wide, 0., far) * min(.004 / (wide * wide), 1.)
+    * smoothstep(.03, .2, d.y) * (.8 + .2 * sin(E.w * (2. + 5. * own.x) + 40. * own.y));
 }
 // How much of the sun the clouds let down to a place on the sea.
 float shade(vec3 p) {
@@ -54,6 +65,23 @@ float sunny(vec3 p, float soft) {
     lit += texture(Z, vec3(z.xy + off / 2048., z.z - .0009)) * texture(S, vec3(s.xy + off / vec2(textureSize(S, 0)), s.z - .0007));
   }
   return lit / 8.;
+}
+// What the pier's four lamps (outside.rs) give at night to something at p that looks along n. With `rough`, it is
+// what water as rough as that mirrors of them into the eye.
+vec3 lamps(vec3 p, vec3 n, vec3 eye, float rough) {
+  float sum = 0.;
+  if (F == 0.) return vec3(0);
+  for (int i = 0; i < 4; i++) {
+    float across_ = (float(i % 2) * 2. - 1.) * (PIER_HALF - .78), out_ = 10. + 18. * float(i);
+    vec3 to = vec3(PIER_X + across_ * PIER_COS + out_ * PIER_SIN, PIER_DECK + 3.2, PIER_Z + across_ * PIER_SIN - out_ * PIER_COS) - p, l = normalize(to);
+    float far = 1. / (dot(to, to) + .1);
+    if (rough > 0.) {
+      vec3 h = normalize(l + eye);
+      vec2 off = -h.xz / h.y - n.xz;
+      sum += far * exp(-.5 * dot(off, off) / rough) / (2. * PI * rough) * (.02 + .98 * pow(1. - max(dot(h, eye), 0.), 5.)) / (4. * max(eye.y, .04) * h.y * h.y * h.y * h.y);
+    } else sum += far * max(dot(n, l), 0.);
+  }
+  return F * vec3(1.2, .66, .26) * min(sum, 1.) / DIM;
 }
 vec3 bump(vec3 n, float high, float deep) {
   // A relief's normal without tangents, after Mikkelsen.
@@ -111,7 +139,7 @@ vec3 sea(vec3 v, float far) {
     after += size * high * sin(a + 1.5 * sqrt(9.81 * size)) * keep;
     rise += high * sin(a) * keep;
   }
-  slope /= max(1. - SHARP * crest, .35);
+  slope /= max(1. - SEA_SHARP * crest, .35);
   vec4 r = ripples(U);
   slope += r.xy;
   // What the mipmaps have averaged away.
@@ -125,7 +153,7 @@ vec3 sea(vec3 v, float far) {
   d = normalize(vec3(d.x, abs(d.y) + .35 * sigma, d.z));
   float hidden = met(P, d, .5 * sigma + .05);
   // The slopes within a pixel blur what it mirrors.
-  vec3 seen = heavens(d, clamp(log2(sigma * 1300.), 2., 9.));
+  vec3 seen = heavens(d, clamp(log2(sigma * 1300.), 2., 9.)).rgb;
   seen = mix(seen, vec3(.05, .045, .04), hidden);
   // What comes back up out of the water, and what the sun sends through a thin crest.
   float deep = P.z < -38. || far > 170. ? 9. : max(P.y - surface(P.xz), 0.);
@@ -133,7 +161,7 @@ vec3 sea(vec3 v, float far) {
   vec3 body = vec3(.009, .04, .049) * (1. - .7 * hidden) * 1.2 + through * vec3(.1, .11, .08);
   float behind = pow(max(dot(normalize(vec3(SUN.x, 0, SUN.z)), normalize(vec3(-v.x, 0, -v.z))), 0.), 3.);
   body += vec3(.012, .1, .085) * lit * (.25 + .75 * behind) * smoothstep(.25, 2.3, rise + 1.2 * r.z) * (.35 + .65 * smoothstep(.0, .3, length(slope)));
-  vec3 c = mix(body, seen, mirror);
+  vec3 c = mix(body, seen, mirror) + lamps(P, vec3(-slope.x, 0, -slope.y), v, rough + .002) * (1. - hidden);
   // The sun on all the little slopes that a pixel holds: how many of them throw it into the eye here, of the most
   // that ever do. It falls off faster than the slopes themselves, so that single waves break the path up.
   vec3 h = normalize(SUN + v);
@@ -290,7 +318,7 @@ vec3 leant(vec3 n, vec3 lean, float by) { return normalize(n - by * (lean - n * 
 // Sun and sky on something dull.
 vec3 dull(vec3 base, vec3 n, float lit, float sees) {
   // What is hidden from the sky still gets some light from the stone around it, in its own colour.
-  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y));
+  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + lamps(P, n, n, 0.));
 }
 // White water that runs off after each wave, and the shine of what it leaves wet.
 vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
@@ -467,15 +495,16 @@ vec3 pier(vec3 v, float far) {
     gloss = .4;
   }
   float nl = max(dot(n, SUN), 0.);
-  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y));
+  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y) + lamps(P, n, n, 0.) * open);
   vec3 h = normalize(SUN + v);
   float f = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (f * air(reflect(-v, n)) * open * smoothstep(-.4, .3, reflect(-v, n).y) * .7 + SUNLIGHT * lit * pow(max(dot(n, h), 0.), 40.) * .25 * step(0., dot(N, SUN)));
-  if (mat == MAT_LANTERN) c += vec3(1.1, .8, .42);
+  if (mat == MAT_LANTERN) c += mix(vec3(1.1, .8, .42), vec3(7.4, 4., 1.5) / DIM, F);
   return c;
 }
 
 void main() {
+  DIM = mix(vec3(1), vec3(.014, .0165, .021), F);
   if (PASS > 0) {
     if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
     return;
@@ -503,18 +532,25 @@ void main() {
   float far = length(to);
   if (PART == 0) {
     vec3 d = normalize(P);
-    c = heavens(d, 0.);
+    vec4 all = heavens(d, 0.);
+    c = all.rgb;
     // The sun's disc is half a degree wide, and darker towards its edge.
     float off = length(cross(d, SUN)) / .00465, w = fwidth(off);
-    c += step(0., dot(d, SUN)) * smoothstep(1. + .5 * w, 1. - .5 * w, off) * vec3(200, 185, 160) * (.5 + .5 * sqrt(max(1. - off * off, 0.)));
+    c += step(0., dot(d, SUN)) * smoothstep(1. + .5 * w, 1. - .5 * w, off) * vec3(200, 185, 160) * (.5 + .5 * sqrt(max(1. - off * off, 0.))) * (1. - F);
     // Its glare in the eye falls with the square of the angle.
     if (dot(d, SUN) > 0.) c += SUNLIGHT * 20. / (off * off + 2.);
+    if (F > 0.) {
+      // The moon with its seas, larger than it is, and the stars.
+      vec2 face = (d - SUN * dot(d, SUN)).xy * 60.;
+      float disc = smoothstep(3.8, 3.4, off) * step(0., dot(d, SUN));
+      c += F * all.a * mix(stars(d), vec3(2.1, 1.8, 1.35) * (.45 + .75 * smoothstep(.3, .62, cloudy(face * 1.9 + 2.3, 4))), disc) / DIM;
+    }
   }
   else {
     c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : grass(v);
     c = haze(c, -v, far);
   }
   // Exposed and balanced to white for the day outside, then squeezed as in interior.frag.
-  c *= vec3(2.2, 2.5, 2.95);
+  c *= vec3(2.2, 2.5, 2.95) * DIM;
   o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1);
 }

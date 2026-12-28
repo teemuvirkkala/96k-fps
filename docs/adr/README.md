@@ -10,7 +10,7 @@
 | [ADR-0006](0006-shadow-maps.md) | Real-time shadow maps for downward lights | Accepted, partly superseded by ADR-0007 |
 | [ADR-0007](0007-shadow-maps-on-demand.md) | Draw shadow maps only when the scene changes | Accepted; its SIMD note is replaced by ADR-0054, which maps to draw by ADR-0106 |
 | [ADR-0008](0008-baked-bounce-light.md) | Bounce light baked into an irradiance volume | Accepted |
-| [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted |
+| [ADR-0009](0009-panel-shuffle.md) | Shuffle wall and deck panels in the shader | Accepted; arranged walls and their floor added by ADR-0121 |
 | [ADR-0010](0010-contact-map.md) | Contact darkening from a baked top-down map | Accepted; rebuilds amended by ADR-0068 |
 | [ADR-0011](0011-rust-wasm.md) | Generate content with `no_std` Rust | Proposed |
 | [ADR-0012](0012-bloom.md) | Bloom from a linear scene target | Accepted; reach of the glow amended by ADR-0104 |
@@ -107,7 +107,7 @@
 | [ADR-0103](0103-trees-near-and-far.md) | Draw trees as models nearby and as pictures from afar | Accepted; not timed on a phone |
 | [ADR-0104](0104-wide-bloom.md) | Spread the bloom through mips | Accepted; not timed on a phone |
 | [ADR-0105](0105-music-from-styles.md) | Write the music from styles, a bar at a time | Accepted; not timed on a phone |
-| [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone |
+| [ADR-0106](0106-lamps-per-room.md) | Give each room its own list of lamps | Accepted; not timed on a phone; the room's floor added by ADR-0121 |
 | [ADR-0107](0107-themes-on-slopes.md) | Let themes dress stairs and ramps | Accepted; not timed on a phone |
 | [ADR-0108](0108-one-recipe-checker.md) | Check every recipe in host Rust | Accepted; plants done, the other kinds still in Node |
 | [ADR-0109](0109-core-boundary.md) | Keep a core that never names the game | Accepted; amended by ADR-0111, optional modules |
@@ -122,6 +122,7 @@
 | [ADR-0118](0118-fixture-templates.md) | Share fixtures through templates with whole-number parameters | Accepted |
 | [ADR-0119](0119-two-mesh-builders.md) | Keep a mesh builder each for weapons and enemies | Accepted; WRC1 replaced by ADR-0120 |
 | [ADR-0120](0120-flat-weapon-rows.md) | Pack each weapon shape as one flat row | Accepted; not checked on a real phone |
+| [ADR-0121](0121-floor-per-room.md) | Measure wall panels and wear from the floor of their room | Accepted; not checked on a real phone |
 
 ## Rules
 

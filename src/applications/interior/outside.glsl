@@ -3,8 +3,7 @@
 #include sky.glsl
 uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and towards the house, half the height, phase
 uniform vec4 E;          // eye, and the sea's seconds
-// How much sharper than round the crests are.
-const float SHARP = 2.3;
+uniform float F;         // the night's share of the light
 
 float hash(vec2 p) {
   p = fract(p * vec2(.1031, .1973) + .37);

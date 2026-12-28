@@ -1,7 +1,7 @@
-// Taking hold of a curtain or of the star and dragging it. Rust decides what is in reach and moves it: this
+// Taking hold of a curtain, the star or the light switch and dragging it. Rust decides what is in reach and moves it: this
 // only says where on the screen the pointer took it and where it goes.
 //   A locked mouse     holds the button. The hand is in the middle of the picture, so
-//                      looking around drags the curtain along. The star turns instead of the player
+//                      looking around drags along what it holds. The star turns instead of the player
 //   A free mouse       holds the button on it and drags
 //   A finger           drags what it touches. The lowest part of the screen is always
 //                      for walking and looking, or a curtain in front of the player would
@@ -40,7 +40,7 @@ export function createHand(c, e, sign) {
     if (ev.pointerId == holder) release();
     else onpointerup(ev);
   };
-  // Esc frees the mouse, and with it what it holds. The menu hears of it too.
+  // Esc frees the mouse, and with it what the hand holds. The menu hears of it too.
   const change = document.onpointerlockchange;
   document.onpointerlockchange = (ev) => {
     release();

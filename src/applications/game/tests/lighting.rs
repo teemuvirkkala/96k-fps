@@ -286,7 +286,7 @@ fn every_level_unpacks_to_the_hosts_table() {
         for (a, b) in l.hosts().iter().zip(&t.hosts) {
             assert_eq!((a.volume, a.level), (b.volume, b.level));
         }
-        assert!(l.buffer.lists[..t.hosts.len()].iter().enumerate().all(|(h, list)| *list == [t.list(h), 0]), "{}", t.id);
+        assert!(l.buffer.lists[..t.hosts.len()].iter().enumerate().all(|(h, list)| *list == [t.list(h), light_pack::floor(&t.hosts[h].volume)]), "{}", t.id);
         for (i, (a, b)) in l.lights.iter().zip(&t.lights).enumerate() {
             assert_eq!((a.at, a.colour, a.intensity, a.radius), (b.at, b.colour, b.intensity, b.radius), "{} light {i}", t.id);
             assert_eq!((a.shadow, a.flicker, a.host, a.cover), (b.shadow, b.flicker, b.host, b.cover), "{} light {i}", t.id);
@@ -373,4 +373,60 @@ fn fill_at(fill: &Fill, p: [f32; 3]) -> [f32; 4] {
     }
     out[3] = smooth(sat((p[1] + TERMINAL_START) / 4.));
     out
+}
+
+// The floor of a host as room.vert reads it.
+fn floor_of(level: &Level, h: usize) -> f32 {
+    f32::from_bits(level.buffer.lists[h][1] as u32)
+}
+
+#[test]
+fn every_host_has_the_floor_of_its_volume_in_the_buffer() {
+    let level = shipped();
+    let hosts = level.hosts();
+    for (h, host) in hosts.iter().enumerate() {
+        assert_eq!(floor_of(level, h), host.volume[2] as f32 / 100., "host {h}");
+    }
+    assert!(level.buffer.lists[hosts.len()..].iter().all(|row| *row == [0; 2]));
+    // The cargo hall is higher than the upper route's floor, the stairs and the ramp lead
+    // up to it, and the starting corridor has no probes. They all stand on the ground.
+    let ground = |h: usize| floor_of(level, h) == 0.;
+    assert!(hosts[6].volume[5] == 600 && ground(6));
+    assert!([28, 32].iter().all(|&h| hosts[h].volume[5] == 700 && ground(h)));
+    assert!(hosts[0].level == lights::NO_LEVEL && ground(0));
+}
+
+// The wall and deck panels, whose layout and wear room.frag measures from the floor that
+// room.vert gives their triangle: the higher one of the two hosts it faces.
+#[test]
+fn every_wall_stands_on_the_floor_of_its_room() {
+    // Both bends, the node, the store and the ways between them (`npm run maps`).
+    let upper = |h: usize| matches!(h, 9..=12 | 29..=31);
+    let mut s = State::fresh();
+    s.rebuild();
+    let (mut raised, mut high, mut both) = (0, 0, 0);
+    for t in s.core.mesh.verts[..s.core.mesh.nv].chunks_exact(3) {
+        let n = [t[0][3], t[0][4], t[0][5]];
+        if layer(&t[0]) > 1 || ab(n[1]) > 1e-4 {
+            continue;
+        }
+        let faces = faced(&t[0]);
+        let [a, b] = faces.map(|h| floor_of(shipped(), h));
+        let floor = mx(a, b);
+        assert_eq!(floor, if faces.iter().any(|&h| upper(h)) { 4. } else { 0. }, "{faces:?} at {:?}", &t[0][..3]);
+        if a != b {
+            // Only where the stairs and the ramp meet the bends.
+            assert!(matches!(faces, [9, 28] | [12, 32]), "{faces:?}");
+            both += 1;
+        }
+        if floor > 0. {
+            // The last corner, whose flat values the triangle takes, tells that its UV
+            // comes from its height, so that its panels start at the floor.
+            assert_eq!((t[2][4], t[2][7] * 2.), (0., t[2][1]));
+            raised += 1;
+        }
+        high += (faces == [6, 6] && t.iter().any(|v| v[1] > 5.)) as usize;
+    }
+    assert_eq!(both, 42);
+    assert!(raised > both && high > 0, "{raised} on the upper floor, {high} high in the hall");
 }

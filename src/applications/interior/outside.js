@@ -22,11 +22,11 @@ export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, p
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
 // first, count: the pier's vertices, in the list that is bound.
-// sea: the waves, which Rust moves with every frame. pane: the window's six vertices.
+// sea: the waves, which Rust moves with every frame.
 // sharp: the extension for filtering.
 // air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
-// shore: what shore.rs lays out: ground, shapes, stones, tufts and lists. lush: the share of the grass to draw.
-export function createOutside(gl, programs, {first, count, sea, pane, sharp, shore, lush, air, panorama}) {
+// shore: what shore.rs lays out, ground and shapes, and what sight.rs picks of it: shown and counts. All of it at first.
+export function createOutside(gl, programs, {first, count, sea, sharp, shore, air, panorama}) {
   const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
@@ -34,7 +34,7 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -60,12 +60,13 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
     gl.vertexAttribDivisor(i, each);
   };
 
-  // The grid that the sea and the shore are bent from, row by row from the window outwards.
+  // The grid that the sea and the shore are bent from, strip by strip, and each from the window outwards (sight.rs).
   const grid = gl.createVertexArray(), cells = new Uint16Array(6 * (GRID_ACROSS - 1) * (GRID_OUT - 1));
-  for (let i = 0, n = 0; i < cells.length; i += 6, n++) {
-    if (n % GRID_ACROSS == GRID_ACROSS - 1) n++;
-    cells.set([n, n + 1, n + GRID_ACROSS, n + GRID_ACROSS, n + 1, n + GRID_ACROSS + 1], i);
-  }
+  for (let from = 0, at = 0; from < GRID_ACROSS - 1; from += GRID_STRIP) for (let row = 0; row < GRID_OUT - 1; row++)
+    for (let i = from; i < Math.min(from + GRID_STRIP, GRID_ACROSS - 1); i++, at += 6) {
+      const n = row * GRID_ACROSS + i;
+      cells.set([n, n + 1, n + GRID_ACROSS, n + GRID_ACROSS, n + 1, n + GRID_ACROSS + 1], at);
+    }
   gl.bindVertexArray(grid);
   buffer(gl.ELEMENT_ARRAY_BUFFER, cells);
   gl.bindVertexArray(null);
@@ -83,46 +84,53 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
     }
     return [from, corners.length - from];
   });
-  const [shapes, stones, tufts] = [shore.shapes, shore.stones, shore.tufts].map((data) => buffer(gl.ARRAY_BUFFER, data));
+  const shapes = buffer(gl.ARRAY_BUFFER, shore.shapes), instances = gl.createBuffer();
   const triangles = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(corners));
   const LISTS = STONE_DETAILS * STONE_SHAPES;
-  let before = 0;
   const heaps = Array.from({length: LISTS}, (_, i) => {
     const vao = gl.createVertexArray(), [from, size] = details[i / STONE_SHAPES | 0], start = 7 * 6 * wide * wide * (i % STONE_SHAPES);
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
     gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
     [[0, 3, 0], [1, 3, 3], [2, 1, 6]].forEach(([place, n, at]) => point(place, n, 7, start + at));
-    gl.bindBuffer(gl.ARRAY_BUFFER, stones);
-    point(4, 4, 8, 8 * before, 1);
-    point(5, 4, 8, 8 * before + 4, 1);
-    before += shore.lists[i];
-    return [vao, size, from, shore.lists[i]];
-  }).filter(([, , , n]) => n);
+    return [vao, size, from, 0];
+  });
   // The grass: blades whose points the shader makes up, so that a tuft is its triangles alone.
-  before = 0;
-  const lawns = BLADES.map(([blades, points, each], i) => {
+  const lawns = BLADES.map(([blades, points, each]) => {
     const vao = gl.createVertexArray(), list = [];
     for (let b = 0; b < blades; b++) for (let k = 0; k < each; k++) list.push(b * points + k, b * points + k + 1, b * points + k + 2);
     gl.bindVertexArray(vao);
     buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(list));
-    gl.bindBuffer(gl.ARRAY_BUFFER, tufts);
-    point(4, 4, 8, 8 * before, 1);
-    point(5, 4, 8, 8 * before + 4, 1);
-    const n = shore.lists[LISTS + i];
-    before += n;
-    return [vao, list.length, 0, Math.round(n * lush)];
+    return [vao, list.length, 0, 0];
   });
+  // Each list's rocks or tufts, one list after the other in one buffer: those that are in view.
+  const pick = () => {
+    gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    gl.bufferData(gl.ARRAY_BUFFER, shore.shown.subarray(0, 8 * shore.counts.subarray(0, LISTS + 2).reduce((a, b) => a + b)), gl.DYNAMIC_DRAW);
+    let before = 0;
+    [...heaps, ...lawns].forEach((list, i) => {
+      list[3] = shore.counts[i];
+      if (!list[3]) return;
+      gl.bindVertexArray(list[0]);
+      point(4, 4, 8, 8 * before, 1);
+      point(5, 4, 8, 8 * before + 4, 1);
+      before += list[3];
+    });
+    gl.bindVertexArray(null);
+  };
+  pick();
   const drawLists = (lists) => {
-    for (const [vao, size, from, n] of lists) {
+    for (const [vao, size, from, n] of lists) if (n) {
       gl.bindVertexArray(vao);
       gl.drawElementsInstanced(gl.TRIANGLES, size, gl.UNSIGNED_SHORT, 2 * from, n);
     }
     gl.bindVertexArray(null);
   };
-  const drawGrid = () => {
+  // Those strips of the ground (0) or the sea (1) that are in view, as far as they are.
+  const drawGrid = (which) => {
     gl.bindVertexArray(grid);
-    gl.drawElements(gl.TRIANGLES, cells.length, gl.UNSIGNED_SHORT, 0);
+    for (let i = 0, at = LISTS + 2 + 2 * which * GRID_STRIPS; i < GRID_STRIPS; i++, at += 2)
+      if (shore.counts[at + 1]) gl.drawElements(gl.TRIANGLES, shore.counts[at + 1], gl.UNSIGNED_SHORT, 2 * shore.counts[at]);
     gl.bindVertexArray(null);
   };
 
@@ -153,7 +161,7 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
     gl.texParameteri(D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
     once(w, h, gl.DEPTH_ATTACHMENT, t, draw);
   }
-  once(2048, 768, gl.COLOR_ATTACHMENT0, texture(UNITS.H, D, gl.LINEAR_MIPMAP_LINEAR, 9, gl.R16F, 2048, 768), [at.groundTop, drawGrid], [at.rockTop, drawRocks]);
+  once(2048, 768, gl.COLOR_ATTACHMENT0, texture(UNITS.H, D, gl.LINEAR_MIPMAP_LINEAR, 9, gl.R16F, 2048, 768), [at.groundTop, () => drawGrid(0)], [at.rockTop, drawRocks]);
   gl.generateMipmap(D);
   gl.enable(gl.CULL_FACE);
 
@@ -184,35 +192,26 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
   drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 4));
   const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2);
 
-  // Whether some of the pane may be in the picture: not if all of it is past one of its edges.
-  const shows = (view) => {
-    const past = [0, 0, 0, 0];
-    for (let i = 0; i < 6; i++) {
-      const [x, y, , w] = [0, 1, 2, 3].map((k) => view[k] * pane[i * VERTEX_STRIDE] + view[4 + k] * pane[i * VERTEX_STRIDE + 1] + view[8 + k] * pane[i * VERTEX_STRIDE + 2] + view[12 + k]);
-      [x < -w, x > w, y < -w, y > w].forEach((out, k) => { past[k] += out; });
-    }
-    return past.every((n) => n < 6);
-  };
   return {
     // While the page loads: draws some of the first picture of the clouds. Returns whether it is whole.
     prepare: () => clouds.draw(0, HURRY),
-    // Before the room's picture: makes the ripples of this frame. eye: with the sea's seconds behind it.
-    // passed: seconds since the last frame. Returns whether there is anything to draw.
-    begin(view, eye, passed) {
-      if (!shows(view)) return false;
+    // Before the room's picture: makes the ripples of this frame. moved: whether other things are in view than in
+    // the last one. eye: with the sea's seconds behind it. passed: seconds since the last frame.
+    begin(moved, eye, passed) {
+      if (moved) pick();
       clouds.draw(passed);
       gl.useProgram(at.ripples.program);
       gl.uniform4fv(at.ripples.E, eye);
       drawLayers(UNITS.R, at.ripples, SIDE, waves);
-      return true;
     },
-    // Into the room's picture, the nearest first.
-    draw(view, eye) {
-      const use = ({program, V, E, B, A}) => {
+    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1.
+    draw(view, eye, night) {
+      const use = ({program, V, E, B, A, F}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
         gl.uniform4fv(B, sea);
+        gl.uniform1f(F, night);
         gl.uniform4fv(A, clouds.values);
       };
       use(at.pier);
@@ -227,7 +226,11 @@ export function createOutside(gl, programs, {first, count, sea, pane, sharp, sho
         drawLists([lawn]);
       });
       gl.enable(gl.CULL_FACE);
-      for (const part of [at.ground, at.water]) use(part), drawGrid();
+      // The sea hides the ground below it, which then need not be shaded.
+      use(at.water);
+      drawGrid(1);
+      use(at.ground);
+      drawGrid(0);
       use(at.sky);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

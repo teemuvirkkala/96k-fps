@@ -1,6 +1,6 @@
 {
   "name": "96k-fps",
-  "version": "0.75.0-alpha",
+  "version": "0.76.0-alpha",
   "private": true,
   "description": "A procedural first-person game in one web page of at most 96 KiB.",
   "license": "MIT",
@@ -10,7 +10,7 @@
     "build:core": "CORE=1 node tools/build.mjs",
     "build:minimal": "MINIMAL=1 node tools/build.mjs",
     "build:walkable": "WALKABLE=1 node tools/build.mjs",
-    "build:interior": "INTERIOR=1 node tools/build.mjs",
+    "build:interior": "INTERIOR=1 node tools/build.mjs && node tools/interior-bench.mjs",
     "module-size": "node tools/module-size.mjs",
     "system-size": "node tools/build.mjs --systems",
     "preview:sample": "node tools/preview-sample.mjs",
