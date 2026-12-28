@@ -98,12 +98,12 @@ if (process.argv.includes('--minimal')) {
 
 // --core, --walkable and --interior: the core page (#339), the walkable page (#380) or the
 // interior page on both viewports, as core-<viewport>-<state>.png. The player walks through the page's own
-// controls until the wall ahead stops them. In the interior they then draw both curtains, by mouse on
+// controls until the wall ahead stops them. In the interior they first finish the puzzle and look out at the boat, and then draw both curtains, by mouse on
 // the desktop and by touch on the phone, turn the star until the niche opens, look at the room again and swipe the light switch up.
 const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
-  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL, PTR_CONSTANTS, LIGHT_CONSTANTS, STAR_X, STAR_Y, NICHE_X, NICHE_Y, NICHE_Z, NICHE_WIDE, NICHE_TALL} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL, PTR_CONSTANTS, LIGHT_CONSTANTS, STAR_X, STAR_Y, NICHE_X, NICHE_Y, NICHE_Z, NICHE_WIDE, NICHE_TALL, PTR_PIECES, PIECES, PUZZLE_ACROSS, PUZZLE_X, PUZZLE_Y, PIECE_WIDE, PIECE_TALL, PTR_BOAT} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
@@ -115,7 +115,7 @@ if (room) {
     page.on('pageerror', (e) => fail('page error:', e.message));
     page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
     await page.addInitScript(holdFrames);
-    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS, PTR_DIAL}) => {
+    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS, PTR_DIAL, PTR_PIECES, PIECES, PTR_BOAT}) => {
       localStorage.maps = '256';
       const start = WebAssembly.instantiate;
       WebAssembly.instantiate = async (...args) => {
@@ -129,6 +129,9 @@ if (room) {
         globalThis.edges = () => [at(0, DRAPE_WIDE - 1)[0], at(1, 0)[0]];
         // How the star is turned, and how far the niche is open.
         globalThis.dial = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_DIAL), 4)];
+        // Where the puzzle's pieces lie, and where the boat is and whether it is there.
+        globalThis.pieces = () => new Float32Array(e[memory].buffer, e[ptr](PTR_PIECES), 4 * PIECES);
+        globalThis.boat = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_BOAT), 4)];
         globalThis.screen = (x, y = 1.4, z = -2.38) => {
           const v = new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME), 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => v[i] * x + v[4 + i] * y + v[8 + i] * z + v[12 + i]);
           return [(X / W + 1) / 2 * innerWidth, (1 - Y / W) / 2 * innerHeight];
@@ -138,7 +141,7 @@ if (room) {
       // The interior page stops its workers when the light is found.
       const stop = Worker.prototype.terminate;
       Worker.prototype.terminate = function() { globalThis.settled = true, stop.call(this); };
-    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS, PTR_DIAL});
+    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS, PTR_DIAL, PTR_PIECES, PIECES, PTR_BOAT});
     await page.goto(`${base}${room}/index.html`);
     if (room == 'interior') {
       // Software WebGL would draw frames all the time, which leaves little for the light.
@@ -154,12 +157,82 @@ if (room) {
     await page.evaluate(() => draw(2));
     const shot = (state) => page.screenshot({path: `${out}${room}-${name}-${state}.png`});
     await shot('start');
+    // Turns the player's face by touch to a place in the interior, or straight to the window.
+    const face = (x, y, z) => page.evaluate(async ([x, y, z]) => {
+      const send = (type, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, clientX: x, clientY: y}));
+      const [ex, ey, ez] = eye(), [yaw, pitch] = x == null ? [0, -.1] : [Math.atan2(x - ex, ez - z), Math.atan2(y - ey, Math.hypot(x - ex, z - ez))];
+      const [was, tilt] = globalThis.faced ?? [0, -.1];
+      // Down there a touch never takes a curtain.
+      send('pointerdown', innerWidth - 9, innerHeight - 9);
+      send('pointermove', innerWidth - 9 + (yaw - was) / .006, innerHeight - 9 + (tilt - pitch) / .006);
+      send('pointerup', 0, 0);
+      globalThis.faced = [yaw, pitch];
+      await draw(1);
+    }, [x, y, z]);
+    if (room == 'interior') {
+      // Walks to a place by keys, first across and then along, while the player faces the window.
+      const go = (x, z) => page.evaluate(async (to) => {
+        for (let again = 0; again < 2; again++) for (const axis of [0, 2]) {
+          const far = to[axis] - eye()[axis], code = axis ? far < 0 ? 'KeyW' : 'KeyS' : far < 0 ? 'KeyA' : 'KeyD';
+          // At 2.2 m/s, and less than a frame may take at a time.
+          for (let left = Math.abs(far) / 2.2 * 1000; left > 15; left -= 200) {
+            const from = performance.now();
+            dispatchEvent(new KeyboardEvent('keydown', {code}));
+            while (performance.now() < from + Math.min(left, 200));
+            dispatchEvent(new KeyboardEvent('keyup', {code}));
+          }
+          await draw(1);
+        }
+      }, [x, 0, z]);
+      // The puzzle, from the right of the table, and all its pieces to their places. Then away from the window, where the boat comes, and to it.
+      await page.evaluate(() => { globalThis.faced = [.34, -.1]; });
+      await face(null);
+      const [x, , z] = await page.evaluate(() => eye());
+      // Around the table's near end.
+      await go(x, 1.5);
+      await go(1, 1.5);
+      await go(.9, .1);
+      // So far down that a finger can take the nearest pieces too.
+      await face(.06, .75, .1);
+      await shot('puzzle');
+      const before = await page.evaluate(() => boat()[3]);
+      const taken = await page.evaluate(async ([pointerType, homes]) => {
+        const sign = document.getElementById('g'), signs = new Set();
+        for (const [i, [a, b]] of homes.entries()) {
+          const [x, y] = pieces().subarray(4 * i);
+          if (Math.hypot(x - a, y - b) < 1e-3) continue;
+          const send = (type, x, y) => { const [clientX, clientY] = screen(x, .75, -y); document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 7, clientX, clientY})); };
+          send('pointerdown', x, y);
+          send('pointermove', a, b);
+          if (!signs.size) await draw(1), signs.add(sign.className);
+          send('pointerup', a, b);
+        }
+        for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+        return [[...signs].join(), homes.filter(([a, b], i) => Math.hypot(pieces()[4 * i] - a, pieces()[4 * i + 1] - b) < 1e-3).length];
+      }, [options.hasTouch ? 'touch' : 'mouse', Array.from({length: PIECES}, (_, i) => [PUZZLE_X - ((i / PUZZLE_ACROSS | 0) + .5) * PIECE_TALL, PUZZLE_Y + (i % PUZZLE_ACROSS + .5) * PIECE_WIDE])]);
+      await shot('puzzle-whole');
+      await face(0, 1.6, 9);
+      const after = await page.evaluate(() => boat()[3]);
+      await face(null);
+      await go(1, -1.7);
+      await go(-.55, -1.7);
+      const [bx, by, bz, still] = await page.evaluate(() => boat());
+      await face(bx, by, bz);
+      await page.evaluate(() => draw(3));
+      await shot('boat');
+      console.log(name, 'puzzle:', taken[1], 'of', PIECES, 'pieces laid | held', taken[0], '| boat', before, after, still);
+      if (taken[1] != PIECES || !taken[0].includes('h')) fail('the puzzle is not whole');
+      if (before || !after || !still) fail('the boat did not come');
+      // Back to the start.
+      await face(null);
+      await go(x, -1.7);
+      await go(x, z);
+    }
     // Rust plays at most 250 ms a frame, so eight frames of walking cross the room. In the
-    // interior the player starts turned towards the table: `aside` looks past it.
-    const [from, near, far] = await page.evaluate(async ([touch, aside]) => {
+    // interior the player looks straight ahead by now, past the table.
+    const [from, near, far] = await page.evaluate(async ([touch, long]) => {
       const send = (type, id, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type,
           {pointerType: 'touch', pointerId: id, clientX: x * innerWidth, clientY: y * innerHeight}));
-      if (aside) send('pointerdown', 3, .8, .5), send('pointermove', 3, .8 + aside / .006 / innerWidth, .5), send('pointerup', 3, .8, .5);
       const from = eye();
       if (touch) send('pointerdown', 1, .2, .7), send('pointermove', 1, .2, .1);
       else dispatchEvent(new KeyboardEvent('keydown', {code: 'KeyW'}));
@@ -170,11 +243,11 @@ if (room) {
         }
         return eye();
       };
-      const near = await pace(aside ? 10 : 16), far = await pace(4);
+      const near = await pace(long ? 10 : 16), far = await pace(4);
       if (touch) send('pointerup', 1, .2, .1);
       else dispatchEvent(new KeyboardEvent('keyup', {code: 'KeyW'}));
       return [from, near, far];
-    }, [!!options.hasTouch, room == 'interior' ? -.34 : 0]);
+    }, [!!options.hasTouch, room == 'interior']);
     const gone = (a, b) => Math.hypot(b[0] - a[0], b[2] - a[2]);
     console.log(name, status, '| walked', gone(from, near).toFixed(2), 'm to the wall, then', gone(near, far).toFixed(2), 'm');
     if (gone(from, near) < 1) fail('the player did not move');
@@ -220,16 +293,6 @@ if (room) {
       if (!near.every((sign, i) => i % 2 ? sign.split(' ').includes('h') : options.hasTouch || sign == 'n')) fail('the sign of a curtain in reach:', near);
       await shot('curtains');
       // Look at the star and turn it by a quarter. Then try every order of colours, as the right one is a secret, look at the niche, and back.
-      const face = (x, y, z) => page.evaluate(async ([x, y, z]) => {
-        const send = (type, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, clientX: x, clientY: y}));
-        const [ex, ey, ez] = eye(), [yaw, pitch] = x == null ? [0, -.1] : [Math.atan2(x - ex, ez - z), Math.atan2(y - ey, Math.hypot(x - ex, z - ez))];
-        const [was, tilt] = globalThis.faced ?? [0, -.1];
-        send('pointerdown', innerWidth - 9, 99);
-        send('pointermove', innerWidth - 9 + (yaw - was) / .006, 99 + (tilt - pitch) / .006);
-        send('pointerup', 0, 0);
-        globalThis.faced = [yaw, pitch];
-        await draw(1);
-      }, [x, y, z]);
       await face(STAR_X, .78, -STAR_Y);
       const turned = await page.evaluate(async ([pointerType, x, z]) => {
         const [left, y] = screen(x, .78, z), turn = (quarters) => {
