@@ -7,9 +7,10 @@ The game has [its own changelog](../../../CHANGELOG.md).
 ## 0.13.0-alpha
 
 - The glass star no longer leaves copies of itself on the table while it turns. Its coloured shadow stayed behind until a worker had found it anew, most of all in the sun. It now turns with the glass at once ([how](README.md#the-glass-star)).
+- The star is easier to turn on a touch screen. A finger may miss it by 48 pixels, and dragging its left or right side up or down turns it too, not only sideways.
 - The shadow below the star in the light of the sky and the lamp is sharper, and turning the star no longer starts the workers that trace the room.
 - No phone has tried this yet.
-- The page grows by 279 bytes to 86,518.
+- The page grows by 528 bytes to 86,767.
 
 ## 0.12.0-alpha
 

@@ -195,8 +195,8 @@ function visitor(room = start()) {
   const visit = {
     ...room, wait, step, at, eye, point, edges, all, edge: (which) => edges(12)[which ? 2 : 1],
     look: (yaw) => (e.look(yaw, 0, now), wait(.02)),
-    near: (x) => e.near(...at(x)),
-    grab: (x) => e.grab(...at(x), now),
+    near: (x) => e.near(...at(x), 0),
+    grab: (x) => e.grab(...at(x), 0, now),
     drag(from, to, seconds) {
       for (let i = 1, n = Math.ceil(60 * seconds); i <= n; i++) e.drag(...at(from + (to - from) * i / n), now), wait(1 / 60);
     },
@@ -221,7 +221,7 @@ function atTable(room = start()) {
   const star = () => { const m = floats(L.PTR_FRAME, 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => m[i] * L.STAR_X + m[4 + i] * .78 - m[8 + i] * L.STAR_Y + m[12 + i]); return [X / W, Y / W]; };
   const move = (quarters, seconds = .2) => {
     const [x, y] = star(), far = quarters * Math.PI / 2 / 4.5 / (16 / 9);
-    assert.equal(e.grab(x, y, now), 1);
+    assert.equal(e.grab(x, y, 0, now), 1);
     for (let i = 1, n = Math.ceil(60 * seconds); i <= n; i++) e.drag(x + far * i / n, y, now), pass(1 / 60);
   };
   const turn = (quarters, seconds) => { move(quarters, seconds); e.letGo(now); pass(.7); };
@@ -232,10 +232,10 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   const far = visitor(), {e: away} = far;
   away.look(.4, .5, 1000);
   far.wait(.1);
-  const find = (e) => { for (let x = -1; x < 1; x += .02) for (let y = -1; y < 1; y += .02) if (e.near(x, y) == 2) return true; };
+  const find = (e) => { for (let x = -1; x < 1; x += .02) for (let y = -1; y < 1; y += .02) if (e.near(x, y, 0) == 2) return true; };
   assert.ok(!find(away), 'from the back of the room');
   const {e, dial, star, pass, move, turn, clock, floats} = atTable(), [x, y] = star();
-  assert.deepEqual([e.near(x, y), e.near(x + .5, y)], [2, 0]);
+  assert.deepEqual([e.near(x, y, 0), e.near(x + .5, y, 0)], [2, 0]);
   assert.deepEqual(dial(), [1, 0, 0, 0]);
   assert.equal(pass(.2) & 15, 0, 'nothing moves');
   // The side near the player goes where the hand goes: to the right, so blue turns towards the window.
@@ -251,7 +251,7 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   near(dial()[0], 1, 'and back');
   // A locked mouse looks around, which turns the held star and not the player.
   const {e: other, floats: seen, dial: turned, star: there, pass: go, clock: time} = atTable();
-  assert.equal(other.grab(...there(), time()), 1);
+  assert.equal(other.grab(...there(), 0, time()), 1);
   other.look(.2, .3, time());
   go(.3);
   near(Math.atan2(turned()[1], turned()[0]), .9, 'the turn', .01);
@@ -260,6 +260,32 @@ test('the star turns with the hand, from nearby alone, and falls into place with
   other.look(.2, 0, time());
   go(.1);
   assert.notDeepEqual([...seen(L.PTR_FRAME, 16)], view);
+});
+
+test('a finger takes the star from beside it, and turns it by its sides too', () => {
+  const {e, dial, star, pass, clock} = atTable(), [x, y] = star(), high = 9 / 16;
+  // In halves of the screen's height, which is its shorter side. A mouse has to be on the star, and a finger may miss it.
+  assert.deepEqual([0, .3].map((finger) => e.near(x, y - .75, finger)), [0, 0]);
+  const reach = (finger) => { let far = 0; while (e.near(x + far * high, y, finger) == 2) far += .01; return far; }, wide = reach(0);
+  near(reach(wide + .1), wide + .1, 'as far as the finger', .02);
+  near(reach(.01), wide, 'no less than for a mouse', .02);
+  // Its right side goes up, away from the player, and its left side down: both turn it to the left. In the middle that does nothing.
+  const turned = (side, up) => {
+    const at = x + side * wide * high, from = Math.atan2(dial()[1], dial()[0]);
+    assert.equal(e.grab(at, y, wide, clock()), 1);
+    e.drag(at, y + up, clock());
+    pass(.4);
+    const by = Math.atan2(dial()[1], dial()[0]) - from;
+    e.drag(at, y, clock());
+    e.letGo(clock());
+    pass(1);
+    return by;
+  };
+  const right = turned(.9, .1);
+  assert.ok(right > .3, `${right}`);
+  near(turned(-.9, -.1), right, 'the left side', .03);
+  near(turned(.9, -.1), -right, 'the other way', .03);
+  near(turned(0, .1), 0, 'the middle', .02);
 });
 
 test('one order of colours alone opens the niche, however the star is turned', () => {
@@ -306,7 +332,7 @@ test('one order of colours alone opens the niche, however the star is turned', (
   }
   // Held all the way it counts where it rests, and what it only passes does not.
   const once = atTable(), {e, star, clock, pass} = once, [x, y] = star();
-  e.grab(x, y, clock());
+  e.grab(x, y, 0, clock());
   let from = 0;
   for (const by of order) {
     for (let i = 1; i <= 30; i++) e.drag(x + (from + by * i / 30) * Math.PI / 2 / 4.5 / (16 / 9), y, clock()), pass(1 / 60);
@@ -423,7 +449,7 @@ test('the player brushes the cloth in passing, and the curtains move alike on an
     e.walk(FORWARD, 0, 0, 0);
     for (let t = 0; t < 1400; t += 1000 / rate) e.frame(t, 1.5);
     e.walk(0, 0, 0, 1400);
-    assert.equal(e.grab(.5, 0, 1500), 1);
+    assert.equal(e.grab(.5, 0, 0, 1500), 1);
     e.drag(.9, .1, 1600);
     for (let t = 1600; t < 2200; t += 1000 / rate) e.frame(t, 1.5);
     e.letGo(2200);
@@ -448,7 +474,7 @@ function atSwitch(room = start()) {
   e.look(Math.PI - .34, .1, now);
   wait(.05);
   const swipe = (from, to, steps = 10) => {
-    const taken = e.grab(...at(from), now);
+    const taken = e.grab(...at(from), 0, now);
     for (let i = 1; i <= steps; i++) e.drag(...at(from + (to - from) * i / steps), now), steps > 1 && wait(1 / 60);
     return taken;
   };
@@ -466,17 +492,17 @@ test('the light switch is opposite the window, in reach from the start and only 
     assert.ok((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > -1e-12, `triangle ${i / 3}`);
   }
   const {e, at, look, wait} = atSwitch();
-  assert.deepEqual([1.15, 1.25, 1.05, 1.45, .85].map((z) => e.near(...at(z))), [1, 1, 1, 0, 0]);
-  assert.deepEqual([-1.12, -1.28, -.9, -1.5].map((x) => e.near(...at(1.15, x))), [1, 1, 0, 0]);
+  assert.deepEqual([1.15, 1.25, 1.05, 1.45, .85].map((z) => e.near(...at(z), 0)), [1, 1, 1, 0, 0]);
+  assert.deepEqual([-1.12, -1.28, -.9, -1.5].map((x) => e.near(...at(1.15, x), 0)), [1, 1, 0, 0]);
   // The same place on the screen has nothing to take once the player looks at the window, or stands far away.
   const place = at(1.15);
   look(Math.PI, 0);
   wait(.05);
-  assert.equal(e.near(...place), 0);
+  assert.equal(e.near(...place, 0), 0);
   const far = atSwitch();
   far.e.walk(BACK, 0, 0, far.now());
   far.wait(1);
-  assert.equal(far.e.near(...far.at(1.15)), 0, 'from the window');
+  assert.equal(far.e.near(...far.at(1.15), 0), 0, 'from the window');
 });
 
 test('swiping the switch up turns the lamp on and the day into night, and down brings the day back', () => {
@@ -524,7 +550,7 @@ test('a tap or a small slip leaves the switch, and a swipe within one tick flips
   const [, y] = at(1.18);
   look(0, -Math.atan(y / L.FOCAL));
   wait(.05);
-  assert.equal(e.grab(0, 0, now()), 1);
+  assert.equal(e.grab(0, 0, 0, now()), 1);
   look(0, .06);
   letGo();
   wait(1);
@@ -543,7 +569,7 @@ test('walking off lets go of the switch, and it moves alike on any frame rate', 
     const {e, floats} = start();
     e.frame(0, 1.5);
     e.look(Math.PI - .34, .1, 0);
-    assert.equal(e.grab(0, -.16, 100), 1);
+    assert.equal(e.grab(0, -.16, 0, 100), 1);
     e.drag(0, .1, 200);
     for (let t = 200; t < 400; t += 1000 / rate) e.frame(t, 1.5);
     e.frame(400, 1.5);

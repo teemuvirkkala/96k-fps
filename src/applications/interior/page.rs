@@ -50,7 +50,7 @@ use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
 use layout::*;
 use light::{Light, Lights, FOUND};
-use math::{cs, mn, sn, Vec3};
+use math::{cs, mn, mx, sn, Vec3};
 use movement::Player;
 use scene::*;
 use shore::Shore;
@@ -102,6 +102,8 @@ struct Room {
     far: f32,
     plane: f32,
     point: [f32; 2],
+    // How far beside the star's middle the hand took it, from -1 for its left side to 1.
+    beside: f32,
     // The star, and whether the light has heard that the niche is open.
     dial: Dial,
     opened: bool,
@@ -146,6 +148,7 @@ static mut ROOM_STATE: Room = Room {
     far: 0.,
     plane: 0.,
     point: [0.; 2],
+    beside: 0.,
     dial: Dial::NEW,
     opened: false,
     moved: [false; 2],
@@ -246,13 +249,22 @@ impl Room {
         dot(gone, gone) < reach * reach
     }
 
-    /// Whether the star is at a point of the screen, near enough to take. A finger covers it, so beside it counts too.
-    fn at_star(&self, at: [f32; 2]) -> bool {
+    /// If the star is at a point of the screen and near enough to take, how far beside its middle that is, from -1 for its left
+    /// side to 1. A little beside it counts too, and so does all that a finger covers, `finger` halves of the screen's shorter side to each
+    /// side: from two metres the star is smaller than that.
+    fn at_star(&self, at: [f32; 2], finger: f32) -> Option<f32> {
         let (eye, d) = self.ray(at);
-        let k = (TOP + 0.5 * STAR_HIGH - eye[2]) / d[2];
-        let [x, y, _] = along(along(eye, d, k), [STAR_X, STAR_Y, 0.], -1.);
+        let middle = [STAR_X, STAR_Y, TOP + 0.5 * STAR_HIGH];
+        let k = (middle[2] - eye[2]) / d[2];
+        let [x, y, _] = along(along(eye, d, k), middle, -1.);
         const WIDE: f32 = STAR_LONG + 0.04;
-        k > 0. && self.by_star(REACH) && x * x + y * y < WIDE * WIDE
+        // The star's middle on the screen.
+        let to = along(middle, eye, -1.);
+        let [ahead, right, up] = self.axes().map(|axis| dot(axis, to));
+        let ([px, py], size) = (self.even(at), FOCAL / ahead);
+        let (aside, above) = (px - right * size, py - up * size);
+        let on = k > 0. && x * x + y * y < WIDE * WIDE || aside * aside + above * above < finger * finger;
+        if on && ahead > 0. && self.by_star(REACH) { Some(mx(-1., mn(1., aside / mx(STAR_LONG * size, finger)))) } else { None }
     }
 
     /// A point of the screen in halves of its shorter side, from the middle.
@@ -278,14 +290,18 @@ impl Room {
         self.constants[10] = self.switch.lean();
     }
 
-    /// The player's eyes, and the way from there to a point of the screen: right and up, each
-    /// from -1 to 1. As camera.rs sees it.
-    fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
+    /// Which way is ahead, right and up for the player's eyes, as camera.rs sees it.
+    fn axes(&self) -> [Vec3; 3] {
         let (sy, cy, sp, cp) = (sn(self.player.yaw), cs(self.player.yaw), sn(self.player.pitch), cs(self.player.pitch));
-        let [x, y] = self.even(at);
-        let d = along([sy * cp, cy * cp, sp], [cy, -sy, 0.], x / FOCAL);
+        [[sy * cp, cy * cp, sp], [cy, -sy, 0.], [-sy * sp, -cy * sp, cp]]
+    }
+
+    /// The player's eyes, and the way from there to a point of the screen: right and up, each
+    /// from -1 to 1.
+    fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
+        let ([ahead, right, up], [x, y]) = (self.axes(), self.even(at));
         let [px, py, pz] = self.player.pos;
-        ([px, py, pz + EYE_HEIGHT], unit(along(d, [-sy * sp, -cy * sp, cp], y / FOCAL)))
+        ([px, py, pz + EYE_HEIGHT], unit(along(along(ahead, right, x / FOCAL), up, y / FOCAL)))
     }
 
     /// The curtain at a point of the screen, near enough to take: which, where, and how far away.
@@ -459,20 +475,22 @@ pub extern "C" fn resume(at: f64) {
 }
 
 /// What is near enough to take at a point of the screen, right and up from its middle, each from -1 to 1: 0 for
-/// nothing, 1 for a curtain or the light switch, and 2 for the star.
+/// nothing, 1 for a curtain or the light switch, and 2 for the star. `finger`: how far to each side a finger covers the screen,
+/// in halves of its shorter side, or 0 for a mouse.
 #[unsafe(no_mangle)]
-pub extern "C" fn near(x: f32, y: f32) -> usize {
+pub extern "C" fn near(x: f32, y: f32, finger: f32) -> usize {
     let s = room();
-    if s.at_star([x, y]) { 2 } else { (s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
+    if s.at_star([x, y], finger).is_some() { 2 } else { (s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
 }
 
-/// Take hold of the star, the curtain or the light switch at a point of the screen, if one is near enough. Returns whether it is.
+/// Take hold of what `near` finds at a point of the screen. Returns whether there is anything.
 /// From then on the cloth or the rocker follows that point, also when the player turns or walks, and the star turns with it.
 #[unsafe(no_mangle)]
-pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
+pub extern "C" fn grab(x: f32, y: f32, finger: f32, at: f64) -> bool {
     let s = advance_to(at);
-    if s.at_star([x, y]) {
+    if let Some(beside) = s.at_star([x, y], finger) {
         s.dial.take();
+        s.beside = beside;
         (s.holds, s.point) = (Held::Star, [x, y]);
         return true;
     }
@@ -498,8 +516,9 @@ pub extern "C" fn drag(x: f32, y: f32, at: f64) {
     let s = advance_to(at);
     let before = core::mem::replace(&mut s.point, [x, y]);
     if s.holds == Held::Star {
-        let right = s.even([x, y])[0] - s.even(before)[0];
-        s.dial.drag(right);
+        let ([x, y], [x0, y0]) = (s.even([x, y]), s.even(before));
+        // Its near side goes to the right with the hand, and so it does when the right side goes away from the player or the left one comes.
+        s.dial.drag(x - x0 + (y - y0) * s.beside);
     }
     s.flick();
 }

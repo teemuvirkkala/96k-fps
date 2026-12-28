@@ -20,7 +20,8 @@ an old timber pier and a rough sea under a sky of fair-weather clouds.
 - **Curtains:** within 2 metres, drag them open or shut, with a finger or with the mouse button held. While the mouse looks
   around, a ring in the middle of the picture shows that one is in reach, and looking drags it. The lowest 30% of a touch screen
   always walks and looks, also in front of a closed curtain.
-- **Star:** within 2 metres, drag it sideways to turn it, with a finger or with the mouse button held. While the mouse looks around, the same ring
+- **Star:** within 2 metres, drag it sideways to turn it, with a finger or with the mouse button held. Dragging its left or right side up or down turns it too.
+  A finger need not hit it exactly: a little beside it is enough. While the mouse looks around, the same ring
   shows that the star is in reach, and moving the mouse then turns it instead of the player. When let go, it falls into place with the nearest point at
   the window. It is also [a lock](#the-hidden-niche).
 - **Light switch:** turn around at the start. Within 2 metres, swipe it up for the lamp and the night, and down for the day, as you drag a curtain.
