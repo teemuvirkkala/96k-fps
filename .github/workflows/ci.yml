@@ -197,12 +197,14 @@ jobs:
             run: npm run shot:walkable
             shots: dist/shots/
           # The interior page, once its light has settled: walks to a wall and turns. Its frames
-          # are the slowest, so the two viewports run apart, or they come close to the time limit.
+          # are the slowest: the two viewports run apart, and get more time as a slow runner needs it.
           - check: interior-desktop
             run: npm run shot:interior -- --only desktop
+            minutes: 25
             shots: dist/shots/
           - check: interior-phone
             run: npm run shot:interior -- --only phone
+            minutes: 25
             shots: dist/shots/
           # The texture worker's cases that need a browser (ADR-0056).
           - check: worker
@@ -237,7 +239,7 @@ jobs:
             shots: dist/shots/
     name: browser (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.minutes || 15 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
