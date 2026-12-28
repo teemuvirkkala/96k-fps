@@ -639,8 +639,8 @@ if (room) {
       // Software WebGL would draw frames all the time, which leaves little for the light.
       await page.evaluate(() => draw(1));
       await page.waitForFunction(() => globalThis.settled || /error|needs/i.test(document.getElementById('h').textContent), null, {polling: 500});
-      // Its line of frame times comes after a second of frames.
-      await page.evaluate(async () => { for (const end = Date.now() + 20000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
+      // Its line of frame times comes after a second of frames, and those after the first picture of the clouds, which takes software WebGL long.
+      await page.evaluate(async () => { for (const end = Date.now() + 120000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
       if (!/^\d+ fps, [\d.]+ ms, worst [\d.]+ ms/.test(await page.textContent('#h'))) fail('frame times:', await page.textContent('#h'));
     }
     await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
@@ -738,8 +738,22 @@ if (room) {
       await page.getByLabel('Reflections').uncheck();
       await page.evaluate(() => draw(1));
       await shot('plain');
+      // The dialog stays on top in fullscreen, where a click reaches it, and the picture fills the screen.
+      const wide = page.getByLabel('Fullscreen');
+      for (const on of [true, false]) {
+        await wide.click();
+        await page.waitForFunction((on) => !!document.fullscreenElement == on && [...document.querySelectorAll('input')].at(-1).checked == on, on, {polling: 100});
+        await page.evaluate(() => draw(1));
+        if (on) await shot('fullscreen');
+      }
+      await page.getByLabel('Show FPS').uncheck();
+      await page.getByLabel('Show help').uncheck();
+      await page.evaluate(() => draw(1));
+      if (await page.evaluate(() => document.body.innerText.includes('fps') || document.getElementById('d').checkVisibility())) fail('the texts are still on show');
       await page.getByRole('button', {name: 'Close'}).click();
       if (await page.evaluate(() => document.querySelector('dialog').open)) fail('the options did not close');
+      await page.evaluate(() => draw(1));
+      await shot('bare');
     }
     const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
     if (error) fail('WebGL error', error);

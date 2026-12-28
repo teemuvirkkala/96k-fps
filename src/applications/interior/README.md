@@ -9,8 +9,9 @@ It shows how far the picture goes when the size does not count, so it has **no s
 generated: it has no image, model or recipe.
 
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
-metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. Through the window one sees grass, a rocky shore,
-a timber pier and a rough sea.
+metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. On the table
+lies a star of red, green, blue and yellow glass, whose green point points at the window. Through the window one sees grass, a rocky shore,
+a timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
 
@@ -22,12 +23,12 @@ a timber pier and a rough sea.
 - **Options:** tap or click the top-left corner, or press Esc.
 
 The line in that corner shows the frames per second, the average and the worst frame time, and the GPU's time per
-frame where the browser can measure it.
+frame where the browser can measure it. The options can hide it, and the line at the bottom that explains the controls.
 
 ## Options
 
 As in the game without its HUD, nothing on show marks the corner that opens them. The room stands still behind
-them, but shows at once what an option does. The browser remembers them.
+them, but shows at once what an option does. The browser remembers all but fullscreen.
 
 - **Textures** is the number of texels along 2 metres of a board. The workers paint the new ones while the old
   ones are still on show. It shows mostly close to the wood, and with every pixel drawn.
@@ -35,6 +36,10 @@ them, but shows at once what an option does. The browser remembers them.
   a difference.
 - **Reflections (slower)** draws the room twice more in each frame, for the floor and the table top. Without it they
   mirror the cube map, as everything else does, which is less exact.
+- **Show FPS** is the line of frame times. Without it the corner still says that the page loads, and shows errors.
+- **Show help** is the line that explains the controls. The corner and Esc open the options without it too.
+- **Fullscreen** fills the screen until it is turned off or the browser leaves it, as on Esc. A browser enters it only
+  when asked, so each visit starts without it. It is not listed where the browser has none, as on an iPhone.
 
 A touch screen draws half of the grass outside. `#grass=0.2` in the address draws a fifth of it, and `#grass=0` none.
 
@@ -42,8 +47,11 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
 - `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
+- `star.rs` has the glass star on the table, and bends the sunlight that passes through it
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
+- `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
+- `clouds.js` keeps the picture of the clouds, `clouds.frag` draws it, and `clouds.glsl` says where they are
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain,
@@ -74,6 +82,39 @@ to the other and let a little of the sun straight through, which makes them glow
 Shading is physically based, with a colour, a roughness and a metalness for each material.
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
 a cube map of the room. The picture is finished with [the post module](../../../docs/spec/concept.md#the-boundary) and a film curve in `lens.frag`.
+
+### The glass star
+
+Each of its four points is cast in one colour, and its foot is ground. `interior.frag` follows the eye's ray through
+the planes that it is made of: the ray bends where it enters and leaves, turns back where glass mirrors all of it, and
+loses more colour the farther it goes. Rust sends the sun's rays through the same planes once, while the light is traced,
+and gathers where they land in a texture of the table around the star. So its shadow holds coloured light, sharper than
+the points of light could show it. All other light that passes through takes the colour but goes straight on. The glass does
+not split white light into its colours, and bent sunlight that misses the table is lost. The texture is without the
+curtains, so that it is found only once: the shader takes away what they keep from the place where the light lands.
+
+### The window
+
+It is triple glazed: the inner sashes hold an insulated glass, two panes with a metal bar between them along the edge, and
+the outer ones a single pane. Each pane is blended over what is behind it, the outer one first, and mirrors the room with both its sides.
+The panes of an insulated glass are never quite flat, so each shows the lamp in another place, and the thin film of
+metal on one of them colours what it mirrors.
+
+### The sky
+
+Rust works out how air, haze and ozone scatter sunlight, once and many times over, for a sun that stands still. That is
+one small table by height above the horizon. The view, the haze over the sea, the mirrors and the traced light of
+the room all read it, so they agree. For the room, clouds are only an average part of that sky.
+
+The clouds are volumes: domes on flat undersides, broken up by three sizes of round bumps. `clouds.frag` follows a ray through
+them, and from each place on it another one towards the sun. That is far too slow for a frame. But the player never leaves
+the room, and a cloud more than a kilometre away looks the same from all of it. So a frame draws only one small square of
+a picture of the whole sky before the window. When the picture is whole, the view goes over to it from the one before while the next is drawn, and
+the wind carries both, which hides the change. The first picture is drawn while the page loads. A touch screen has a smaller one.
+
+The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. No cloud passes in front
+of the sun as seen from the house, since the traced sunlight on the floor would not follow it. The clouds stand still while the
+window is out of sight. Threads of ice high above them are a flat layer.
 
 ### The sea
 
@@ -110,9 +151,9 @@ shells among it. The deck is worn pale along its middle.
 ### The view
 
 What is outside is drawn into the picture after the room and behind it in depth, so only the
-pixels of the pane are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
+pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
 its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
-plain sky over a plain sea instead.
+clear sky with an even veil of cloud over a plain sea instead.
 
 ## Build and test
 
@@ -124,7 +165,7 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the pier, the rocks and the waves, walks in it, drags the curtains, lights it and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, lights it and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, turns around and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.

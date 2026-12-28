@@ -9,11 +9,11 @@ const PASSES = 56, PARTS = 24, FILL = 6;
 // most: the light follows fast, and little of the old one is left when the passes add up again.
 const LOOSE = 2.5, CALM = 8;
 // The jobs, by their place in the list of exports below.
-const PAINT = 0, SUN = 1, TRACE = 2, SETTLE = 3;
+const PAINT = 0, SUN = 1, TRACE = 2, SETTLE = 3, CAST = 4;
 
 // Worker body: stringified into a Blob, so it may use nothing from this module. The first
 // message is the module, and each other one a job:
-//   [what is new for ptr, [PAINT, SUN, TRACE or SETTLE, its arguments], what to send back]
+//   [what is new for ptr, [PAINT, SUN, TRACE, SETTLE or CAST, its arguments], what to send back]
 // The first and the last are lists of [ptr, the bytes, from which byte] and [ptr, from, to].
 function trace(self) {
   let e;
@@ -25,7 +25,7 @@ function trace(self) {
     }
     const [given, [job, ...args], wanted] = data, M = e.memory.buffer;
     for (const [at, bytes, from] of given) new Uint8Array(M).set(new Uint8Array(bytes), e.ptr(at) + from);
-    [e.paint, e.sun, e.trace, e.settle][job](...args);
+    [e.paint, e.sun, e.trace, e.settle, e.cast][job](...args);
     const found = wanted.map(([at, from, to]) => M.slice(e.ptr(at) + from, e.ptr(at) + to));
     self.postMessage(found, found);
   };
@@ -97,7 +97,7 @@ export async function paint(module, long, painted) {
 // Finds the light of the room in e, whose init() and hang() have run, and paints the textures for
 // boards `long` texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
-//   sunny()                      the sun's light, at ptr(PTR_SUNLIT). Both textures are done by then
+//   sunny()                      the sun's light, at ptr(PTR_SUNLIT) and around the star at ptr(PTR_CAST). Both textures are done by then
 //   lit(light, from, pass, calm, last)  a pass, as rows of half floats: the light and where it comes from.
 //                                calm: how many passes the curtains have been still for
 //   failed(error)
@@ -112,8 +112,10 @@ export function light(module, e, long, {painted, sunny, lit, failed}) {
   let pass = 0, calm = 0, stirred = true, running = true, sun, light, known;
 
   async function dawn(workers) {
-    const keep = ([found], [, [[, from]]]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(PTR_SUN) + from), hang = hanger(painted);
-    await workers.run([...suns, ...strips(long)], (found, job) => (job[0][0] == SUN ? keep : hang)(found, job));
+    const keep = ([found], [, [[at, from]]]) => new Uint8Array(M).set(new Uint8Array(found), e.ptr(at) + from), hang = hanger(painted);
+    // The star takes longest of these, so it starts first.
+    const star = [[CAST], [[PTR_CAST, 0, 16 * CAST_SIDE * CAST_SIDE]]];
+    await workers.run([star, ...suns, ...strips(long)], (found, job) => (job[0][0] == PAINT ? hang : keep)(found, job));
     e.dawn();
     sun = M.slice(e.ptr(PTR_SUN), e.ptr(PTR_SUN) + n * SUNNY);
     sunny();

@@ -4,13 +4,38 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
-## 0.5.0-alpha
+## 0.8.0-alpha
 
-- The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly all white there.
+- The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly white there.
 - The pier's reflection in the waves no longer has thin dark outlines.
 - The pier is of weathered timber: grain, cracks and knots, boards that differ from each other, nails and screws with rust below them, and a deck worn pale along its middle. Its piles go from dry wood to a dark wet foot with weed and shells.
-- The pier takes about 5.6 MB more graphics memory. No phone or graphics card has measured the new view yet: with software WebGL a frame at the glass takes about 4% longer.
-- The page grows by 1,071 bytes to 59,340.
+- The pier takes about 5.6 MB more graphics memory. No phone or graphics card has measured the new view yet: with software WebGL, and before the new sky, a frame at the glass took about 4% longer.
+- The page grows by 1,033 bytes to 70,505.
+
+## 0.7.0-alpha
+
+- The window shows a [realistic sky](README.md#the-sky). Its blue, the pale horizon and the glow around the sun come from how air, haze and ozone scatter light.
+- The clouds have volume: heaps with flat, shaded undersides and bright rims against the sun, under thin threads of ice. They drift and slowly change.
+- The sea mirrors the clouds, and their shadows drift over it. Its glitter no longer turns to an even glare towards the horizon.
+- The light in the room comes from the same sky. The view outside is brighter, and white in it looks white.
+- The page draws the first clouds while it loads, which can make it start later on a slow graphics card.
+- No phone or graphics card has measured the sky yet. On a cloud machine without one, a frame at the window takes about a sixth longer.
+- The page grows by 4,585 bytes to 69,472.
+
+## 0.6.0-alpha
+
+- [The options](README.md#options) can hide the line of frame times and the line that explains the controls. The browser remembers both.
+- Fullscreen is an option too, where the browser has it.
+- On a low screen the options stand in two columns, so that they fit.
+- The page grows by 263 bytes to 64,887.
+
+## 0.5.0-alpha
+
+- A star of cast glass lies on the table, with a red, a green, a blue and a yellow point. The green one points at the window. It bends what one sees through it, and the sun shines through it onto the table in its colours.
+- The window is triple glazed: an insulated glass of two panes in the inner sashes, with a metal bar around its edge, and a single pane in new outer sashes. Each pane mirrors the room a little, so the lamp shows more than once, and the view is a little dimmer.
+- The table top mirrors the room as exactly as the floor does. Until now only its documentation said so.
+- No phone or graphics card has measured the star or the panes yet.
+- The page grows by 6,355 bytes to 64,624.
 
 ## 0.4.0-alpha
 

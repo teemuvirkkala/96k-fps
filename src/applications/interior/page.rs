@@ -12,6 +12,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
+mod air;
 #[path = "../../core/camera.rs"]
 mod camera;
 mod charts;
@@ -34,6 +35,7 @@ mod outside;
 mod paint;
 mod scene;
 mod shore;
+mod star;
 
 use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
@@ -92,6 +94,7 @@ struct Room {
     lit: [[[u16; 4]; SIDE * SIDE]; 2],
     sunlit: [u8; SIDE * SIDE * FINE * FINE],
     texture: [[u8; 4]; WOOD_MOST * PAINT_ROWS],
+    cast: star::Cast,
     constants: [[f32; 4]; LIGHT_CONSTANTS],
 }
 
@@ -124,6 +127,7 @@ static mut ROOM_STATE: Room = Room {
     lit: [[[0; 4]; SIDE * SIDE]; 2],
     sunlit: [0; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
+    cast: [[0.; 4]; CAST_SIDE * CAST_SIDE],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -212,7 +216,7 @@ fn chart_of(atlas: &Atlas, point: usize) -> (usize, usize) {
 // ---------------------------------------------------------------- walking
 
 /// Lay out the room, with the player at their start. Returns its vertex count. The curtains come
-/// first and the window's pane is the last six. The drape needs `hang` or another instance's.
+/// first and the window's panes last, six vertices for each and the outermost first. The drape needs `hang` or another instance's.
 #[unsafe(no_mangle)]
 pub extern "C" fn init() -> usize {
     let s = room();
@@ -220,6 +224,7 @@ pub extern "C" fn init() -> usize {
     s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: SPAWN_YAW, pitch: SPAWN_PITCH };
     s.before = SPAWN;
     s.atlas.build();
+    air::build(&mut s.light.air);
     let mut mesh = Mesh(&mut s.vertices, 0);
     s.atlas.draw(&s.light.drape, &mut mesh);
     s.count = mesh.1;
@@ -246,6 +251,7 @@ pub extern "C" fn init() -> usize {
         colour(BLOCKS[0].hi, (HEAD - HEM) / (CLOTH_SIZE[1] - 1) as f32),
         [z - HEM * up, x - x0 * right, up, right],
         [a[0], a[1], b[0], b[1]],
+        s.atlas.across_top(),
     ];
     s.count
 }
@@ -298,6 +304,8 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_STONES => s.shore.stones.as_ptr().cast(),
         PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
         PTR_LISTS => s.shore.counts.as_ptr(),
+        PTR_AIR => s.light.air.as_ptr().cast(),
+        PTR_CAST => s.cast.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),
         PTR_DRAPE => (&raw const s.light.drape).cast(),
@@ -428,6 +436,12 @@ pub extern "C" fn sun(from: usize, to: usize) {
         }
         at += w;
     }
+}
+
+/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST).
+#[unsafe(no_mangle)]
+pub extern "C" fn cast() {
+    star::cast(&mut room().cast);
 }
 
 /// The start of the row that `point` is in.
