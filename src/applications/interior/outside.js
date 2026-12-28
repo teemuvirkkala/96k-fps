@@ -23,17 +23,18 @@ const BLADES = [[14, 7, 5], [9, 3, 1]];
 const HURRY = 48;
 
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
-const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0], mirrored: [0, 4], chart: [2, 4], stir: [5, 5], thrown: [9, 0],
+const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0], mirrored: [0, 4], chart: [2, 4], stir: [5, 5], thrown: [9, 0], boat: [10, 0],
   pierShade: [3, 1], rockShade: [4, 2], pierAshore: [3, 2], groundTop: [2, 3], rockTop: [4, 3]};
 export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, pass]) =>
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
-// first, count: the pier's vertices, in the list that is bound.
+// first, count: the pier's vertices, in the list that is bound. craft: how many of the boat follow, those of its lid at the end.
+// boat: how it floats, and whether it is there (boat.rs).
 // sea: the waves, which Rust moves with every frame.
 // sharp: the extension for filtering.
 // air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
 // shore: what shore.rs lays out, ground and shapes, and what sight.rs picks of it: shown and counts. All of it at first.
-export function createOutside(gl, programs, {first, count, sea, sharp, shore, air, panorama}) {
+export function createOutside(gl, programs, {first, count, craft, boat, sea, sharp, shore, air, panorama}) {
   const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
@@ -41,7 +42,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV'), BO: place('BO')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -245,10 +246,26 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
   // The surfaces of stone, gravel, lichen, timber and foam, once. Ripples in two sizes, again and again.
   drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 5, 4));
   const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2, 2);
+  // Moves the foam and the small waves on by `seconds`.
+  const stir = (eye, seconds) => {
+    const {program, B, E, K} = at.stir;
+    gl.useProgram(program);
+    gl.uniform4fv(B, sea);
+    gl.uniform4fv(E, eye);
+    gl.uniform1f(K, seconds);
+    gl.disable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE0 + MOVING);
+    gl.bindTexture(D, moving[0][0]);
+    moving.reverse();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, moving[0][1]);
+    gl.viewport(0, 0, ...stirred);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
+  };
 
   return {
     // While the page loads: draws some of the first picture of the clouds. Returns whether it is whole.
     prepare: () => clouds.draw(0, HURRY),
+    stir,
     // Before the room's picture: moves the clouds and the water on. moved: whether other things are in view than in
     // the last one. eye: with the sea's seconds behind it. passed: seconds since the last frame.
     begin(moved, eye, passed) {
@@ -271,24 +288,13 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
         drawLayers(UNITS.R, at.ripples, SIDE, waves);
       }
       if ((waited[1] += passed) > PAUSE) {
-        const {program, B, E, K} = at.stir;
-        gl.useProgram(program);
-        gl.uniform4fv(B, sea);
-        gl.uniform4fv(E, eye);
-        gl.uniform1f(K, Math.min(waited[1], .07));
+        stir(eye, Math.min(waited[1], .07));
         waited[1] = 0;
-        gl.disable(gl.DEPTH_TEST);
-        gl.activeTexture(gl.TEXTURE0 + MOVING);
-        gl.bindTexture(D, moving[0][0]);
-        moving.reverse();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, moving[0][1]);
-        gl.viewport(0, 0, ...stirred);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
       }
     },
-    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1. camera: eye.rs has it.
-    draw(view, eye, night, camera) {
-      const use = ({program, V, E, B, A, F, EV}) => {
+    // Into the picture that is bound, the nearest first. high: its rows. night: its share of the light, from 0 to 1. camera: eye.rs has it.
+    draw(view, eye, high, night, camera) {
+      const use = ({program, V, E, B, A, F, EV, BO}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
@@ -296,9 +302,19 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
         gl.uniform1f(F, night);
         gl.uniform4fv(EV, camera);
         gl.uniform4fv(A, clouds.values);
+        gl.uniform4fv(BO, boat);
       };
       use(at.pier);
       drawPier();
+      if (boat[3]) {
+        const lid = 6 * BOAT_LIDS;
+        use(at.boat);
+        gl.drawArrays(gl.TRIANGLES, first + count, craft - lid);
+        // The lid is only there in depth: it keeps the sea, which knows of no boat, out of it.
+        gl.colorMask(false, false, false, false);
+        gl.drawArrays(gl.TRIANGLES, first + count + craft - lid, lid);
+        gl.colorMask(true, true, true, true);
+      }
       use(at.rocks);
       drawLists(stony);
       use(at.thrown);
@@ -314,7 +330,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
       // The sea hides the ground below it, which then need not be shaded.
       use(at.water);
       // How wide a pixel is, a metre away.
-      gl.uniform1f(at.water.K, 2 / gl.drawingBufferHeight / Math.hypot(view[1], view[5], view[9]));
+      gl.uniform1f(at.water.K, 2 / high / Math.hypot(view[1], view[5], view[9]));
       drawGrid(1);
       use(at.ground);
       drawGrid(0);

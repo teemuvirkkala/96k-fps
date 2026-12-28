@@ -1,4 +1,4 @@
-// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, a star to turn and a light switch, as true to life as it can
+// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, a star to turn, a puzzle to finish and a light switch, as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
 // floor and in the table, draws it, puts the sea and the pier behind the window (outside.js), and
@@ -15,7 +15,8 @@ import {createStats} from './stats.js';
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
 // Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16 and 26 to 30, and clouds.js 20 to 24.
-const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20, O: 23};
+// The puzzle's picture shares 16 with a texture of layers, as every unit holds one of each kind.
+const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20, O: 23, F: 31, I: 16};
 // The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
 // a second.
 const NEXT = 18, NIGHT = 25, HASTE = 5;
@@ -25,10 +26,13 @@ const GLIMPSE = 4;
 // first: one that fills the opening, and two in each sash. The last two stand for all of them.
 const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 * PANE, INNER = 2 * PANE;
 // The parts of interior.frag, and which materials are not of the first one.
-const PAINT = 0, CLOTH = 1, STAR = 2, PANED = 3, WOOD = 4;
-const PARTS = {[MAT_STAR]: STAR, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD, [MAT_NICHE]: WOOD};
+const PAINT = 0, CLOTH = 1, STAR = 2, PANED = 3, WOOD = 4, PUZZLE = 5;
+const PARTS = {[MAT_STAR]: STAR, [MAT_PIECE]: PUZZLE, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD, [MAT_NICHE]: WOOD};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256, PLAIN = [1, 1, 0, 0];
+// Texels of the puzzle's picture, and of the table's top as its pieces lie on it. Before the picture is taken the sea moves on in so many steps
+// of so many seconds, for its foam to gather.
+const PRINT = [1152, 640], SPREAD = [512, 1024], STEPS = 30, STEP = .07;
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };
 const gl = openGl(c, {antialias: false, alpha: false, powerPreference: 'high-performance'});
@@ -36,7 +40,9 @@ if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_bu
 const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
 
 // The programs of the room, by their part: for the player's own view, and for what the mirrors and the cube see.
-const room = [[0, 1, 2, 3, 4], [0, 1, 4]].map((parts, pass) => parts.map((part) => [part, start(gl, IV, IF.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))]));
+const room = [[0, 1, 2, 3, 4, 5], [0, 1, 4]].map((parts, pass) => parts.map((part) => [part, start(gl, IV, IF.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))]));
+// The puzzle from above.
+const above_ = start(gl, IV, IF.replace('PART 0', 'PART ' + PUZZLE).replace('PASS 0', 'PASS 2'));
 const lens = start(gl, PV, LF), fade = start(gl, PV, EF), outdoors = outsidePrograms(gl);
 
 const D = gl.TEXTURE_2D, CM = gl.TEXTURE_CUBE_MAP;
@@ -64,11 +70,11 @@ function faceView(i) {
 
 WebAssembly.compile(W).then(async (module) => {
   const {exports: e} = await WebAssembly.instantiate(module);
-  const n = e.init(), beyond = e.pier();
+  const n = e.init(), beyond = e.pier(), craft = e.boat(beyond);
   e.hang();
   const M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + FRAME_EYE_LEN);
-  const vertices = new Float32Array(M, e.ptr(PTR_VERTICES), (n + beyond) * VERTEX_STRIDE);
-  checkPrograms(gl, [room.flat().map(([, program]) => program), lens, fade, outdoors]);
+  const vertices = new Float32Array(M, e.ptr(PTR_VERTICES), (n + beyond + craft) * VERTEX_STRIDE);
+  checkPrograms(gl, [room.flat().map(([, program]) => program), above_, lens, fade, outdoors]);
   uploadMesh(gl, vertices);
   gl.enable(gl.CULL_FACE);
 
@@ -90,6 +96,19 @@ WebAssembly.compile(W).then(async (module) => {
   // The sun on the table around the star.
   texture(UNITS.A, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
   gl.texStorage2D(D, 1, gl.RGBA16F, CAST_SIDE, CAST_SIDE);
+  // The puzzle: its picture and its pieces from above, with a target to draw those.
+  const sheet = (unit, format, size) => {
+    const t = texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR), f = gl.createFramebuffer();
+    gl.texStorage2D(D, Math.floor(Math.log2(Math.max(...size))) + 1, format, ...size);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, D, t, 0);
+    return f;
+  };
+  const printed = sheet(UNITS.I, gl.RGBA8, PRINT), spread = sheet(UNITS.F, gl.RG8, SPREAD);
+  if (sharp) {
+    gl.activeTexture(gl.TEXTURE0 + UNITS.I);
+    gl.texParameterf(D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(4, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  }
   // The room from its middle, twice: each is drawn with the other in its metal.
   const cubes = [0, 1].map(() => {
     const t = texture(UNITS.C, CM, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
@@ -107,7 +126,7 @@ WebAssembly.compile(W).then(async (module) => {
   const surfaces = room.map((programs) => Object.fromEntries(programs.map(([part, program]) => {
     gl.useProgram(program);
     for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
-    return [part, {program, ...Object.fromEntries([...'VEKMBJ', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
+    return [part, {program, ...Object.fromEntries([...'VEKMBJZ', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
   })));
   surfaces[1][STAR] = surfaces[0][STAR];
   // Hands values to every program of the room: the constants (K) or the curtains' edges (B).
@@ -118,6 +137,30 @@ WebAssembly.compile(W).then(async (module) => {
   tell('K', constants);
   const points = new Float32Array(M, e.ptr(PTR_DRAPE), DRAPE_EDGES), edges = new Float32Array(M, e.ptr(PTR_DRAPE) + 4 * DRAPE_EDGES, 4 * DRAPE_HIGH);
   const dial = new Float32Array(M, e.ptr(PTR_DIAL), DIAL_FLOATS);
+  const pieces = new Float32Array(M, e.ptr(PTR_PIECES), 4 * (PIECES + 1));
+  // The pieces as they lie now: for their own shader, and as a picture of what they shade.
+  gl.useProgram(above_);
+  const [uAbove, uPieces] = [...'VZ'].map((name) => gl.getUniformLocation(above_, name));
+  gl.uniform4fv(gl.getUniformLocation(above_, 'K'), constants);
+  // The table's top fills it, and the far end is up.
+  gl.uniformMatrix4fv(uAbove, false, [1 / constants[4 * 5], 0, 0, 0, 0, 0, 0, 0, 0, -1 / constants[4 * 5 + 1], 0, 0, 0, 0, 0, 1]);
+  const lay = () => {
+    tell('Z', pieces);
+    gl.useProgram(above_);
+    gl.uniform4fv(uPieces, pieces);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, spread);
+    gl.viewport(0, 0, ...SPREAD);
+    gl.disable(gl.DEPTH_TEST);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    // Of those that lie on each other the highest counts.
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    for (const run of runs[PUZZLE]) gl.drawArrays(gl.TRIANGLES, ...run);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+    gl.activeTexture(gl.TEXTURE0 + UNITS.F);
+    gl.generateMipmap(D);
+  };
   const drape = () => {
     tell('B', edges);
     gl.activeTexture(gl.TEXTURE0 + UNITS.H);
@@ -130,7 +173,7 @@ WebAssembly.compile(W).then(async (module) => {
   const uN = gl.getUniformLocation(fade, 'F');
   const post = createLens(gl, lens);
   // The vertices of each part but the curtains, in runs of [first, how many]. The last run is the outer pane, which is the view in a mirror.
-  const runs = [[], , [], , []];
+  const runs = [[], , [], , [], []];
   for (let i = SHEETS; i < n - PANES; i += 3) {
     const run = runs[PARTS[vertices[(i + 1) * VERTEX_STRIDE - 1]] ?? PAINT], last = run.at(-1);
     if (last && last[0] + last[1] == i) last[1] += 3;
@@ -143,8 +186,33 @@ WebAssembly.compile(W).then(async (module) => {
     shown: list(PTR_SHOWN, 8 * counts.subarray(0, -4 * GRID_STRIPS).reduce((a, b) => a + b))};
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
-  const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore,
+  const outside = createOutside(gl, outdoors, {first: n, count: beyond, craft, boat: new Float32Array(M, e.ptr(PTR_BOAT), BOAT_FLOATS), sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore,
     air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
+
+  // Takes the puzzle's picture: the view from the window by day, with the boat.
+  const print = () => {
+    const [view, eye] = [[FRAME_VIEW_START, FRAME_VIEW_LEN], [FRAME_EYE_START, FRAME_EYE_LEN]].map(([from, length]) => new Float32Array(M, e.ptr(PTR_PRINT) + 4 * from, length));
+    for (let i = 0; i < STEPS; i++) e.print(i * STEP), outside.stir(eye, STEP);
+    outside.begin(false, eye, STEP);
+    const f = gl.createFramebuffer(), buffers = [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([format, at]) => {
+      const r = gl.createRenderbuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, r);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, ...PRINT);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, r);
+      return r;
+    });
+    gl.enable(gl.DEPTH_TEST);
+    gl.viewport(0, 0, ...PRINT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    outside.draw(view, eye, PRINT[1], 0, PLAIN);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, printed);
+    gl.blitFramebuffer(0, 0, ...PRINT, 0, 0, ...PRINT, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.deleteFramebuffer(f);
+    buffers.forEach((r) => gl.deleteRenderbuffer(r));
+    gl.activeTexture(gl.TEXTURE0 + UNITS.I);
+    gl.generateMipmap(D);
+  };
 
   const camera = new Float32Array(M, e.ptr(PTR_LENS), 4);
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
@@ -294,7 +362,7 @@ WebAssembly.compile(W).then(async (module) => {
     last = now;
     // Behind the menu the picture stands still, but shows what an option does.
     // The clouds are drawn before anything is on show, while the workers find the first light.
-    clear ||= outside.prepare();
+    if (!clear && (clear = outside.prepare())) print();
     if (walk.paused && !menu.changed || !ready || !clear) return;
     menu.changed = false;
     const [w, h] = fitCanvas(c, menu.full ? Infinity : 2), hw = w + 1 >> 1, hh = h + 1 >> 1, mirror = menu.mirror;
@@ -303,6 +371,7 @@ WebAssembly.compile(W).then(async (module) => {
     if (news & 1) drape();
     if (news & 2) rays.moved();
     if (news & 16) rays.turned();
+    if (news & 32) lay();
     hand.show(news & 4);
     if (news & 8) {
       // The switch, or the time of day that it changes. Both lights are known, so the one on show follows at once.
@@ -365,10 +434,10 @@ WebAssembly.compile(W).then(async (module) => {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // The room keeps the near half of the depth, and what is outside the far one.
     gl.depthRange(0, .5);
-    draw(view, eye, mirror ? 0 : -1, -1, CLOTH, PAINT, WOOD, STAR);
+    draw(view, eye, mirror ? 0 : -1, -1, CLOTH, PAINT, PUZZLE, WOOD, STAR);
     if (open) {
       gl.depthRange(.5, 1);
-      outside.draw(view, moment, night, camera);
+      outside.draw(view, moment, h, night, camera);
       // The panes dim what is behind them a little and add what they mirror.
       gl.depthRange(0, .5);
       gl.enable(gl.BLEND);

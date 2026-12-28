@@ -149,6 +149,11 @@ impl Sight {
         self.pick(shore, None, 1.);
     }
 
+    /// Whether the window is in the picture of `view`, with or without a curtain before it.
+    pub(super) fn faces(view: &[f32]) -> bool {
+        sides(view).is_some()
+    }
+
     /// Whether the outside is in the picture of `view` at all (bit 0), and whether other parts of it are than when this was last asked (bit 1).
     /// `lush` is the share of the grass to draw.
     pub(super) fn look(&mut self, shore: &Shore, view: &[f32], lush: f32) -> usize {
