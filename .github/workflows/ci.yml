@@ -196,9 +196,13 @@ jobs:
           - check: walkable
             run: npm run shot:walkable
             shots: dist/shots/
-          # The interior page on both, once its light has settled: walks to a wall and turns.
-          - check: interior
-            run: npm run shot:interior
+          # The interior page, once its light has settled: walks to a wall and turns. Its frames
+          # are the slowest, so the two viewports run apart, or they come close to the time limit.
+          - check: interior-desktop
+            run: npm run shot:interior -- --only desktop
+            shots: dist/shots/
+          - check: interior-phone
+            run: npm run shot:interior -- --only phone
             shots: dist/shots/
           # The texture worker's cases that need a browser (ADR-0056).
           - check: worker
