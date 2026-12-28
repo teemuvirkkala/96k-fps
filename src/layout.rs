@@ -238,6 +238,8 @@ pub const PTR_KNOWN: usize = 37; // what all passes of light found, LIGHT_FOUND 
 pub const PTR_DRAPE: usize = 38; // how the curtains hang: src/applications/interior/drape.rs
 pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
 pub const PTR_AIR: usize = 40; // the clear sky (src/applications/interior/air.rs)
+pub const PTR_DIAL: usize = 41; // how the star is turned and how far the niche is open: src/applications/interior/dial.rs
+pub const DIAL_FLOATS: usize = 4;
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -278,6 +280,15 @@ pub const MAT_RING: usize = 18; // brass that a curtain carries along
 pub const MAT_PANE: usize = 19;
 pub const MAT_SPACER: usize = 20;
 pub const MAT_STAR: usize = 21;
+// The panel of the right wall that hides a niche, and the oak that lines it.
+pub const MAT_PANEL: usize = 22;
+pub const MAT_NICHE: usize = 23;
+// The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide and tall it is.
+pub const NICHE_X: f32 = 2.0;
+pub const NICHE_Y: f32 = 0.9;
+pub const NICHE_Z: f32 = 1.05;
+pub const NICHE_WIDE: f32 = 0.6;
+pub const NICHE_TALL: f32 = 0.4;
 // The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
 pub const STAR_X: f32 = -0.3;
 pub const STAR_Y: f32 = 0.7;

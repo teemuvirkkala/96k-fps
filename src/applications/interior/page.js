@@ -1,4 +1,4 @@
-// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, as true to life as it can
+// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw and a star to turn, as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
 // floor and in the table, draws it, puts the sea and the pier behind the window (outside.js), and
@@ -95,11 +95,13 @@ WebAssembly.compile(W).then(async (module) => {
   gl.bindRenderbuffer(gl.RENDERBUFFER, cubeDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CUBE, CUBE);
 
-  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS), [uV, uE, uK, uM, uB] = ['V', 'E', 'K', 'M', 'B'].map((name) => gl.getUniformLocation(room, name));
+  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS), [uV, uE, uK, uM, uB, uJ] = ['V', 'E', 'K', 'M', 'B', 'J'].map((name) => gl.getUniformLocation(room, name));
   gl.useProgram(room);
   for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(room, name), unit);
   gl.uniform4fv(uK, constants);
   const points = new Float32Array(M, e.ptr(PTR_DRAPE), DRAPE_EDGES), edges = new Float32Array(M, e.ptr(PTR_DRAPE) + 4 * DRAPE_EDGES, 4 * DRAPE_HIGH);
+  const dial = new Float32Array(M, e.ptr(PTR_DIAL), DIAL_FLOATS);
+  gl.uniform4fv(uJ, dial);
   const drape = () => {
     gl.useProgram(room);
     gl.uniform4fv(uB, edges);
@@ -225,6 +227,7 @@ WebAssembly.compile(W).then(async (module) => {
       upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * CAST_SIDE), CAST_SIDE, CAST_SIDE);
       show();
     },
+    cast(light) { upload(UNITS.A, gl.RGBA, gl.FLOAT, light, CAST_SIDE, CAST_SIDE); },
     lit(colour, from, pass, calm, last) {
       upload(NEXT, gl.RGBA, gl.HALF_FLOAT, colour, LIGHT_SIDE, rows);
       upload(UNITS.D, gl.RGBA, gl.HALF_FLOAT, from, LIGHT_SIDE, rows);
@@ -257,6 +260,7 @@ WebAssembly.compile(W).then(async (module) => {
     const news = e.frame(now, w / h);
     if (news & 1) drape();
     if (news & 2) rays.moved();
+    if (news & 8) rays.turned();
     hand.show(news & 4);
     if (follow > 0) {
       follow -= passed;
@@ -277,6 +281,7 @@ WebAssembly.compile(W).then(async (module) => {
     post.fit(w, h);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(room);
+    gl.uniform4fv(uJ, dial);
     // What is above a level surface, seen from below it: Y runs the other way from there on.
     bindMirrors(false);
     gl.viewport(0, 0, hw, hh);

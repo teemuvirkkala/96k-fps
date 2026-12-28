@@ -4,6 +4,7 @@ layout(location=1) in vec3 n;
 layout(location=2) in vec2 uv;
 layout(location=3) in float m;
 uniform mat4 V;  // view-projection
+uniform vec4 J;  // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
 uniform highp sampler2D H;  // how the curtains hang: src/applications/interior/drape.rs
 out vec3 P;
 // At the edge of a thin triangle these must not leave it.
@@ -30,6 +31,12 @@ void main() {
   } else if (mat == MAT_RING) {
     P.x = texelFetch(H, ivec2(uv.x * float(2 * DRAPE_FOLD) + .5, uv.y * float(DRAPE_HIGH) + float(DRAPE_HIGH) - .5), 0).x;
     mat = MAT_BRASS;
+  } else if (mat == MAT_STAR) {
+    P.xz = mat2(J.x, -J.y, J.y, J.x) * (p.xz - vec2(STAR_X, -STAR_Y)) + vec2(STAR_X, -STAR_Y);
+  } else if (mat == MAT_PANEL) {
+    P.xz += vec2(J.z, -J.w);
   }
+  // What is behind the panel would shine through its joints while it is shut.
+  if (J.z == 0. && (mat == MAT_NICHE || mat == MAT_PANEL && n.x > -.5)) P = vec3(0);
   gl_Position = V * vec4(P, 1);
 }

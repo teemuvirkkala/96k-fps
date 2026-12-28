@@ -1,15 +1,17 @@
-// Taking hold of a curtain and dragging it. Rust decides what is in reach and moves the cloth: this
+// Taking hold of a curtain or of the star and dragging it. Rust decides what is in reach and moves it: this
 // only says where on the screen the pointer took it and where it goes.
 //   A locked mouse     holds the button. The hand is in the middle of the picture, so
-//                      looking around drags the curtain along
-//   A free mouse       holds the button on the curtain and drags
-//   A finger           drags the curtain it touches. The lowest part of the screen is always
+//                      looking around drags the curtain along. The star turns instead of the player
+//   A free mouse       holds the button on it and drags
+//   A finger           drags what it touches. The lowest part of the screen is always
 //                      for walking and looking, or a curtain in front of the player would
-//                      leave no room for either
+//                      leave no room for either. The star is small, so it can be taken there too
 const LOW = .7;
+// What e.near() says for the star.
+const STAR = 2;
 
 // `c` has the handlers of walkOnly already, and gets what this does not take. `sign` is the element with
-// the ring that shows when a curtain is in reach of a locked mouse. A free one gets a cursor.
+// the ring that shows when something is in reach of a locked mouse. A free one gets a cursor.
 export function createHand(c, e, sign) {
   const {onpointerdown, onpointermove, onpointerup} = c;
   let holder = null, mouse = null, said = '';
@@ -20,7 +22,7 @@ export function createHand(c, e, sign) {
     show(false);
   };
   c.onpointerdown = (ev) => {
-    const mine = ev.pointerType == 'mouse' ? !ev.button : ev.clientY < LOW * innerHeight;
+    const mine = ev.pointerType == 'mouse' ? !ev.button : ev.clientY < LOW * innerHeight || e.near(...place(ev)) == STAR;
     if (holder == null && mine && e.grab(...place(ev), performance.now())) {
       holder = ev.pointerId;
       // A check dispatches synthetic events with no active pointer.
@@ -38,13 +40,13 @@ export function createHand(c, e, sign) {
     if (ev.pointerId == holder) release();
     else onpointerup(ev);
   };
-  // Esc frees the mouse, and with it the curtain. The menu hears of it too.
+  // Esc frees the mouse, and with it what it holds. The menu hears of it too.
   const change = document.onpointerlockchange;
   document.onpointerlockchange = (ev) => {
     release();
     change?.(ev);
   };
-  // Once a frame, and when the page stops. `holds`: whether Rust still has the curtain in the hand.
+  // Once a frame, and when the page stops. `holds`: whether Rust still has something in the hand.
   function show(holds) {
     if (!holds) holder = null;
     const middle = locked(), at = middle ? [0, 0] : mouse, near = holds || !!at && !!e.near(...at);

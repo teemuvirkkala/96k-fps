@@ -598,11 +598,11 @@ if (process.argv.includes('--minimal')) {
 // --core, --walkable and --interior: the core page (#339), the walkable page (#380) or the
 // interior page on both viewports, as core-<viewport>-<state>.png. The player walks through the page's own
 // controls until the wall ahead stops them. In the interior they then draw both curtains, by mouse on
-// the desktop and by touch on the phone, and look at the room again.
+// the desktop and by touch on the phone, turn the star until the niche opens, and look at the room again.
 const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
-  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL, STAR_X, STAR_Y, NICHE_X, NICHE_Y, NICHE_Z, NICHE_WIDE, NICHE_TALL} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
@@ -614,7 +614,7 @@ if (room) {
     page.on('pageerror', (e) => fail('page error:', e.message));
     page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
     await page.addInitScript(holdFrames);
-    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH}) => {
+    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL}) => {
       localStorage.maps = '256';
       const start = WebAssembly.instantiate;
       WebAssembly.instantiate = async (...args) => {
@@ -624,6 +624,8 @@ if (room) {
         // Where the curtains' inner edges are along the rod, 1.4 m above the floor, and where a place there is on the screen.
         const at = (curtain, i) => new Float32Array(e[memory].buffer, e[ptr](PTR_DRAPE) + 32 * (((curtain + .58) * DRAPE_HIGH | 0) * DRAPE_WIDE + i), 3);
         globalThis.edges = () => [at(0, DRAPE_WIDE - 1)[0], at(1, 0)[0]];
+        // How the star is turned, and how far the niche is open.
+        globalThis.dial = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_DIAL), 4)];
         globalThis.screen = (x, y = 1.4, z = -2.38) => {
           const v = new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME), 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => v[i] * x + v[4 + i] * y + v[8 + i] * z + v[12 + i]);
           return [(X / W + 1) / 2 * innerWidth, (1 - Y / W) / 2 * innerHeight];
@@ -633,7 +635,7 @@ if (room) {
       // The interior page stops its workers when the light is found.
       const stop = Worker.prototype.terminate;
       Worker.prototype.terminate = function() { globalThis.settled = true, stop.call(this); };
-    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH});
+    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL});
     await page.goto(`${base}${room}/index.html`);
     if (room == 'interior') {
       // Software WebGL would draw frames all the time, which leaves little for the light.
@@ -714,6 +716,47 @@ if (room) {
       // A finger is nowhere until it touches, so only a mouse is told before.
       if (!near.every((sign, i) => i % 2 ? sign.split(' ').includes('h') : options.hasTouch || sign == 'n')) fail('the sign of a curtain in reach:', near);
       await shot('curtains');
+      // Look at the star and turn it by a quarter. Then try every order of colours, as the right one is a secret, look at the niche, and back.
+      const face = (x, y, z) => page.evaluate(async ([x, y, z]) => {
+        const send = (type, x, y) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 5, clientX: x, clientY: y}));
+        const [ex, ey, ez] = eye(), [yaw, pitch] = x == null ? [0, -.1] : [Math.atan2(x - ex, ez - z), Math.atan2(y - ey, Math.hypot(x - ex, z - ez))];
+        const [was, tilt] = globalThis.faced ?? [0, -.1];
+        send('pointerdown', innerWidth - 9, 99);
+        send('pointermove', innerWidth - 9 + (yaw - was) / .006, 99 + (tilt - pitch) / .006);
+        send('pointerup', 0, 0);
+        globalThis.faced = [yaw, pitch];
+        await draw(1);
+      }, [x, y, z]);
+      await face(STAR_X, .78, -STAR_Y);
+      const turned = await page.evaluate(async ([pointerType, x, z]) => {
+        const [left, y] = screen(x, .78, z), turn = (quarters) => {
+          const far = quarters * Math.PI / 2 / 4.5 * Math.min(innerWidth, innerHeight) / 2;
+          const send = (type, x) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 6, clientX: x, clientY: y}));
+          send('pointerdown', left);
+          send('pointermove', left + far);
+          send('pointerup', left + far);
+        };
+        turn(1);
+        for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+        const turned = dial().slice(0, 2).map(Math.round).join();
+        // What counts is where the star is let go, so this takes no time. It starts and ends with green at the window.
+        turn(-1);
+        for (let i = 0; i < 4 * 27; i++) {
+          const order = [i % 4, ...[4, 12, 36].map((n) => 1 + (i / n | 0) % 3)];
+          order.forEach(turn);
+          turn(-order.reduce((a, b) => a + b));
+        }
+        for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+        return turned;
+      }, [options.hasTouch ? 'touch' : 'mouse', STAR_X, -STAR_Y]);
+      await shot('star');
+      await page.evaluate(async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1); });
+      const [, , deep, aside] = await page.evaluate(() => dial());
+      console.log(name, 'star turned to', turned, '| niche open', aside.toFixed(2), 'm');
+      if (turned != '0,1' || !(deep > .02 && aside > NICHE_WIDE - .01)) fail('the star did not open the niche');
+      await face(NICHE_X, NICHE_Z + NICHE_TALL / 2, -NICHE_Y - NICHE_WIDE / 2);
+      await shot('niche');
+      await face(null);
     }
     // Turn around by touch, which both pages take.
     await page.evaluate(async () => {

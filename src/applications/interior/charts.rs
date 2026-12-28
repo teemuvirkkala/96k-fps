@@ -7,7 +7,7 @@ use super::math::*;
 use super::scene::*;
 
 // Charts by number: the room's six faces, those of the window's opening, the curtains'
-// front and back, and the dome's outside and inside. Then six for each block, and last the
+// front and back, and the dome's outside and inside. Then six for each block, the niche's five, and last the
 // curtains' plane as the sun would light it without them, which nobody sees.
 pub(super) const GROUND: usize = 0;
 pub(super) const ROOF: usize = 1;
@@ -19,7 +19,11 @@ pub(super) const REVEAL: usize = 6;
 pub(super) const CLOTH: usize = 10;
 pub(super) const DOMES: usize = 14;
 pub(super) const BOXES: usize = 16;
-pub(super) const VEIL: usize = BOXES + 6 * BLOCKS.len();
+/// The niche's back, its two sides, its bottom and its top.
+pub(super) const NICHES: usize = BOXES + 6 * BLOCKS.len();
+pub(super) const VEIL: usize = NICHES + 5;
+/// The top of the table.
+pub(super) const TABLETOP: usize = BOXES + 5;
 pub(super) const CHARTS: usize = VEIL + 1;
 
 /// Points of light along a curtain and up it.
@@ -167,6 +171,10 @@ impl Atlas {
                 self.face(BOXES + 6 * b + f, block.lo, block.hi, f / 2, f % 2, false, block.mat as usize, block.grain);
             }
         }
+        for (i, (a, s)) in [(0, 1), (1, 0), (1, 1), (2, 0), (2, 1)].into_iter().enumerate() {
+            // Oak like the floor's, as far as light goes.
+            self.face(NICHES + i, NICHE[0], NICHE[1], a, s, true, MAT_FLOOR, 0.02);
+        }
         let [[x0, _], [_, x1]] = DRAWN;
         self.face(VEIL, [x0, HANG, HEM], [x1, HANG, HEAD], 1, 1, false, MAT_CURTAIN, 0.026);
         let mut placed = [false; CHARTS];
@@ -197,7 +205,7 @@ impl Atlas {
 
     /// The top of the table in the atlas: where its middle is, and how far a metre across and along it goes.
     pub(super) fn across_top(&self) -> [f32; 4] {
-        let chart = &self.charts[BOXES + 5];
+        let chart = &self.charts[TABLETOP];
         let [[x0, y0], [x1, y1]] = [[0.; 2], [1.; 2]].map(|at| chart.place(at, self.rows));
         let [wide, long] = [chart.sides[0][0], chart.sides[1][1]];
         [0.5 * (x0 + x1), 0.5 * (y0 + y1), (x1 - x0) / wide, (y1 - y0) / long]
@@ -224,17 +232,32 @@ impl Atlas {
                 let (u, v) = ([0., 0.25, 0.75, 1.], [0., 0.5 / 2.6, 2.3 / 2.6, 1.]);
                 for (i, j) in (0..9).map(|i| (i % 3, i / 3)).filter(|&at| at != (1, 1)) {
                     // Across this face goes Z, and up goes X.
-                    self.patch(c, drape, [v[i], v[i + 1]], [u[j], u[j + 1]], out);
+                    self.patch(c, drape, [v[i], v[i + 1]], [u[j], u[j + 1]], chart.mat, out);
                 }
+            } else if c == RIGHT {
+                // Around the niche, whose panel is the piece in the middle.
+                let ends = |a: usize| [ROOM[0][a], NICHE[0][a], NICHE[1][a], ROOM[1][a]].map(|x| (x - ROOM[0][a]) / (ROOM[1][a] - ROOM[0][a]));
+                let (y, z) = (ends(1), ends(2));
+                for (i, j) in (0..9).map(|i| (i % 3, i / 3)) {
+                    let mat = if (i, j) == (1, 1) { MAT_PANEL } else { chart.mat };
+                    self.patch(c, drape, [y[i], y[i + 1]], [z[j], z[j + 1]], mat, out);
+                }
+                // The panel's edge that shows while it slides.
+                let at = chart.place([y[1], 0.5 * (z[1] + z[2])], self.rows);
+                let corner = |x: f32, z: f32| vertex([NICHE_X + x, NICHE_Y, z], [0., -1., 0.], at, MAT_PANEL);
+                let [lo, hi] = [NICHE[0][2], NICHE[1][2]];
+                out.quad(&[corner(0., lo), corner(PANEL_THICK, lo), corner(PANEL_THICK, hi), corner(0., hi)]);
             } else if (DOMES..BOXES).contains(&c) {
                 for i in 0..48 * 12 {
                     let at = |k: usize, n: f32| [k as f32 / n, (k + 1) as f32 / n];
-                    self.patch(c, drape, at(i % 48, 48.), at(i / 48, 12.), out);
+                    self.patch(c, drape, at(i % 48, 48.), at(i / 48, 12.), chart.mat, out);
                 }
+            } else if c >= NICHES {
+                self.patch(c, drape, [0., 1.], [0., 1.], MAT_NICHE, out);
             } else if c >= BOXES {
                 self.rounded(chart, &BLOCKS[(c - BOXES) / 6], (c - BOXES) % 6, out);
             } else {
-                self.patch(c, drape, [0., 1.], [0., 1.], out);
+                self.patch(c, drape, [0., 1.], [0., 1.], chart.mat, out);
             }
         }
         // The lamp's bulb, neck and cable, and what it hangs from.
@@ -272,12 +295,12 @@ impl Atlas {
         }
     }
 
-    /// The part of a chart between two values of u and of v.
-    fn patch(&self, c: usize, drape: &Drape, u: [f32; 2], v: [f32; 2], out: &mut impl Triangles) {
+    /// The part of a chart between two values of u and of v, of material `mat`.
+    fn patch(&self, c: usize, drape: &Drape, u: [f32; 2], v: [f32; 2], mat: usize, out: &mut impl Triangles) {
         let chart = &self.charts[c];
         out.quad(&[[u[0], v[0]], [u[1], v[0]], [u[1], v[1]], [u[0], v[1]]].map(|at| {
             let (p, n) = surface(c, chart, drape, at);
-            vertex(p, n, chart.place(at, self.rows), chart.mat)
+            vertex(p, n, chart.place(at, self.rows), mat)
         }));
     }
 

@@ -1,6 +1,6 @@
 //! What the interior page has: a room of 4 by 5 metres, 2.6 metres tall, with one window
 //! behind two red curtains, and a dining table under the only lamp, with a glass star
-//! on it (star.rs). In metres with Z up.
+//! on it (star.rs) that opens a niche in the right wall (dial.rs). In metres with Z up.
 //! The mesh, the collision and the traced light all come from what stands here. How the
 //! curtains move is in cloth.rs.
 use super::collision::Solid;
@@ -12,6 +12,12 @@ pub(super) const ROOM: [Vec3; 2] = [[-2., -2.5, 0.], [2., 2.5, 2.6]];
 /// The window's opening, 2 by 1.8 metres and half a metre from the floor, through the wall
 /// at the room's far end to the outside.
 pub(super) const WINDOW: [Vec3; 2] = [[-1., 2.5, 0.5], [1., 2.8, 2.3]];
+/// The niche in the right wall, behind a panel that looks like the wall until it opens.
+pub(super) const NICHE: [Vec3; 2] = [[NICHE_X, NICHE_Y, NICHE_Z], [NICHE_X + 0.25, NICHE_Y + NICHE_WIDE, NICHE_Z + NICHE_TALL]];
+/// How far the panel sinks into the wall, and how far it then slides towards the window: a little of its edge stays
+/// in sight. And how thick it is.
+pub(super) const PANEL: [f32; 2] = [0.024, NICHE_WIDE - 0.004];
+pub(super) const PANEL_THICK: f32 = 0.02;
 /// Where its three panes are: a single one in the outer sashes, then the two of the insulated glass in the inner
 /// ones, from the outside in.
 pub(super) const PANES: [f32; 3] = [2.745, 2.644, 2.624];
@@ -154,7 +160,7 @@ pub(super) const DRAWN: [[f32; 2]; 2] = [[-1.3, -0.46], [0.36, 1.3]];
 pub(super) const FOLDS: usize = 8;
 pub(super) const CLOTH_WIDE: f32 = 1.55;
 pub(super) const SEAM: f32 = 0.008;
-/// How near the player's eyes must be to take hold of one, and to keep it.
+/// How near the player's eyes must be to take hold of one or of the star, and to keep it.
 pub(super) const REACH: f32 = 2.;
 pub(super) const HOLD: f32 = 2.8;
 
