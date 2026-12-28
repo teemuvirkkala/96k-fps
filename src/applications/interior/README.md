@@ -209,7 +209,7 @@ npm run serve          # then open http://localhost:8000/interior/
 - `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, turns the star, opens the niche, flips the switch, lights it by day and by night and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
-- `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place.
+- `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place, or `--short` for [what CI runs](../../../docs/development.md#what-ci-runs).
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
 - [Development](../../../docs/development.md) has the rest, which it shares with the game.
 

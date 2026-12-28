@@ -2,7 +2,8 @@
 // next to the game. Run directly, this opens the built page in headless Chromium
 // as a phone and checks every run: node tools/frame-bench.mjs. --island, --crawler
 // and --door check the pages of those names, and --interior the interior's, dist/interior/bench/index.html
-// (tools/interior-bench.mjs). Needs Playwright.
+// (tools/interior-bench.mjs). --short is what CI runs for every change: it links the shaders of every run
+// (tools/frame-shaders.mjs) and draws the normal run of one place, the island or the interior's room. Needs Playwright.
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {buildSync} from 'esbuild';
@@ -27,17 +28,22 @@ export function writeFrameBench(shaders, exports, layout, {script: entry = 'page
 }
 
 if (import.meta.url == `file://${process.argv[1]}`) {
-  const combine = process.argv.includes('--combine');
-  const place = process.argv.find(arg => arg.startsWith('--place='))?.slice(8);
-  const interior = process.argv.includes('--interior'), places = interior ? ['Window', 'Room'] : process.argv.includes('--island') ? ['Island', 'Mountain'] : [];
+  const combine = process.argv.includes('--combine'), short = process.argv.includes('--short'), interior = process.argv.includes('--interior');
+  const place = short ? interior ? 'Room' : 'Island' : process.argv.find(arg => arg.startsWith('--place='))?.slice(8);
+  const places = interior ? ['Window', 'Room'] : short || process.argv.includes('--island') ? ['Island', 'Mountain'] : [];
   if (place && !places.includes(place)) throw Error('--place takes Island or Mountain with --island, and Window or Room with --interior');
   const {server} = await import('./serve.mjs');
   const {chromium} = createRequire(import.meta.url)('playwright');
   await new Promise((resolve) => server.listen(0, resolve));
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM, args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']});
   let failed = false;
-  const part = ['island', 'crawler', 'door'].find((name) => process.argv.includes('--' + name));
+  const part = short ? !interior && 'island' : ['island', 'crawler', 'door'].find((name) => process.argv.includes('--' + name));
   try {
+    if (short) {
+      const {linkShaders} = await import('./frame-shaders.mjs'), {mistakes, count} = await linkShaders(browser, interior ? 'interior' : 'game');
+      console.log(`Linked ${count} versions of the shaders`);
+      for (const mistake of mistakes) { failed = true; console.error(mistake); }
+    }
     let html;
     if (combine) {
       html = readFileSync(at('dist/shots/Island.html'), 'utf8');
@@ -47,15 +53,16 @@ if (import.meta.url == `file://${process.argv[1]}`) {
       page.on('pageerror', (e) => { failed = true; console.error('page error:', e.message); });
       page.on('console', (m) => m.type() == 'log' && console.log(m.text()));
       await page.addInitScript(() => localStorage.maps = 256);
-      await page.goto(`http://localhost:${server.address().port}${interior ? '/interior' : ''}/bench/index.html?quick${part ? '&' + part : ''}${place ? '&place=' + encodeURIComponent(place) : ''}`);
+      await page.goto(`http://localhost:${server.address().port}${interior ? '/interior' : ''}/bench/index.html?quick${part ? '&' + part : ''}${place ? '&place=' + encodeURIComponent(place) : ''}${short ? '&normal' : ''}`);
       await page.locator('#start').tap();
       // The page gives up on a run that hangs, so this only has to outlast all of
       // them: the interior's behind the window take about 10 minutes on GitHub's machines.
       await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 1200000});
-      const {text, table} = await page.evaluate(() => globalThis.report ?? {text: document.querySelector('#say').textContent, table: []});
+      const {head, text, table} = await page.evaluate(() => globalThis.report ?? {head: [], text: document.querySelector('#say').textContent, table: []});
       console.log(text);
       // Software rendering has no 2 samples per pixel, and the page must say so.
-      if (!table.length || table.some((row) => row[1] == 'failed' && row[2] != '4 samples')) failed = true;
+      // A normal run that failed has no line in the heading, and alone it leaves no table.
+      if (short ? head.length < 2 : !table.length || table.some((row) => row[1] == 'failed' && row[2] != '4 samples')) failed = true;
       mkdirSync(at('dist/shots'), {recursive: true});
       html = (await page.content()).replace(/<script>[^]*<\/script>/, '');
       if (place) writeFileSync(at('dist/shots/' + place + '.html'), html);

@@ -1,0 +1,91 @@
+# Draws every run of the phones' test pages (bench/frame/), which takes software WebGL half an hour in
+# all. ci.yml links the shaders of every run and draws one, so this only runs when those pages
+# change, and once a week for what the game and the interior page have changed under them.
+name: Frame tests
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - bench/frame/**
+      - tools/frame-bench.mjs
+      - tools/interior-bench.mjs
+      - .github/workflows/frame-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: frame-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLAYWRIGHT: 1.63.0
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: rustup target add wasm32-unknown-unknown
+      - run: npm ci
+      - run: npm run build:interior && npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pages
+          path: dist/
+          overwrite: true
+
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: start, run: npm run test:frame-bench}
+          - {name: crawler, run: npm run test:frame-bench -- --crawler}
+          - {name: door, run: npm run test:frame-bench -- --door}
+          # Both places of the island, and then their rows in one table, which must fit the phone too.
+          - name: island
+            run: |
+              npm run test:frame-bench -- --island --place=Island
+              npm run test:frame-bench -- --island --place=Mountain
+              npm run test:frame-bench -- --combine
+            minutes: 25
+          # The window's has the most runs, and each draws the clouds first.
+          - {name: interior-window, run: npm run test:frame-bench -- --interior --place=Window, minutes: 25}
+          - {name: interior-room, run: npm run test:frame-bench -- --interior --place=Room}
+    name: run (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ matrix.minutes || 15 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages
+          path: dist
+      - run: npm ci
+      - run: npm install --no-save --package-lock=false "playwright@$PLAYWRIGHT"
+      - run: npx playwright install --only-shell chromium
+      - run: ${{ matrix.run }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: frame-test-${{ matrix.name }}
+          path: dist/shots/
+          if-no-files-found: ignore
+          overwrite: true
