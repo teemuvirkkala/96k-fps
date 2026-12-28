@@ -16,7 +16,7 @@ pub(super) const TUFTS: usize = 24_000;
 const PLANES: usize = 15;
 pub(super) const LISTS: usize = STONE_SHAPES * STONE_DETAILS;
 /// Where the eye looks from, about: the window.
-const EYE: Vec3 = [0., 2.2, 1.65];
+const EYE: Vec3 = [0., 2.09, 1.65];
 
 pub(super) struct Shore {
     /// For each point of a grid: height, how rocky it is from 0 to 1, and how it falls to the right and to the house.
@@ -35,6 +35,8 @@ pub(super) struct Shore {
     /// tufts close by and those further off.
     pub(super) counts: [f32; LISTS + 2],
     lists: [u8; STONES],
+    /// Which rocks nobody ever sees from the room, as others and the bank stand before them. They still cast shadows.
+    pub(super) hidden: [bool; STONES],
 }
 
 struct Dice(u32);
@@ -153,6 +155,7 @@ impl Shore {
         tufts: [[0.; 8]; TUFTS],
         counts: [0.; LISTS + 2],
         lists: [0; STONES],
+        hidden: [false; STONES],
     };
 
     pub(super) fn build(&mut self) {
@@ -166,6 +169,7 @@ impl Shore {
         self.shape();
         let n = self.heap();
         self.sort(n);
+        self.hide(n);
         self.grow();
     }
 
@@ -274,7 +278,7 @@ impl Shore {
         for (i, s) in self.stones[..n].iter().enumerate() {
             let d = [s[0] - EYE[0], -s[2] - EYE[1], s[1] - EYE[2]];
             let size = s[3] / sqr(dot(d, d));
-            let detail = [0.1, 0.05, 0.027].iter().filter(|&&least| size < least).count();
+            let detail = [0.15, 0.075, 0.04].iter().filter(|&&least| size < least).count();
             self.lists[i] = (detail * STONE_SHAPES + (hash(i as u32) as usize) % STONE_SHAPES) as u8;
             self.counts[self.lists[i] as usize] += 1.;
         }
@@ -285,6 +289,36 @@ impl Shore {
                 self.stones.swap(k - 1, k);
                 k -= 1;
             }
+        }
+    }
+
+    /// Find the rocks that never show. Over ground that is one height for each place, whoever sees a point sees it from any
+    /// higher place too. So eyes along the window, as close to it as the player gets, see all that others see.
+    fn hide(&mut self, n: usize) {
+        const EYES: usize = 13;
+        // Room for the gaps between rocks, which are finer than the grid.
+        const SLACK: f32 = 0.12;
+        for i in 0..n {
+            let [x, high, z, r, ..] = self.stones[i];
+            let shows = |eye: usize, side: f32| {
+                let from = 1.65 * (2. * eye as f32 / (EYES - 1) as f32 - 1.);
+                let [dx, dy] = [x - from, -z - EYE[1]];
+                let far = sqr(dx * dx + dy * dy);
+                // Its top, and its left and right shoulder.
+                let [tx, ty] = [x - side * r * dy / far, -z + side * r * dx / far];
+                let top = high + r * self.rim * (1. - 0.4 * side * side);
+                let (step, end) = (GROUND_STEP / far, 1. - 1.3 * r / far);
+                let mut t = 0.8 / far;
+                while t < end {
+                    let at = cell(lerp(from, tx, t), lerp(EYE[1], ty, t));
+                    if self.pile[at] - SLACK > lerp(1.65, top, t) {
+                        return false;
+                    }
+                    t += step;
+                }
+                true
+            };
+            self.hidden[i] = !(0..3 * EYES).any(|k| shows(k / 3, (k % 3) as f32 - 1.));
         }
     }
 

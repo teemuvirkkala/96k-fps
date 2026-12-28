@@ -73,6 +73,7 @@ export function createClouds(gl, [noise, heaps, picture], air, wide) {
       ['I', 'J'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(program, name), SHOWN[i]));
       gl.uniform1i(gl.getUniformLocation(program, 'Y'), Y);
       gl.uniform1i(gl.getUniformLocation(program, 'X'), X);
+      gl.uniform1i(gl.getUniformLocation(program, 'W'), N);
     },
     // Draws the next `many` parts. passed: seconds since the last call. The clouds wait while nobody sees them. Returns whether
     // the pictures on show are ready, which the first is once it is whole.

@@ -4,6 +4,12 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.11.0-alpha
+
+- A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.
+- The room's shader is split by material, the three panes of glass are drawn as one, and a mirror is only drawn while its floor or table is in view. The picture takes half the memory.
+- No phone has measured any of this yet.
+
 ## 0.10.0-alpha
 
 - The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.

@@ -59,7 +59,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
-- `interior.vert`, `interior.frag`, `fade.frag` and `lens.frag` are its shaders
+- `interior.vert`, `interior.frag` and `fade.frag` are the room's shaders. `lens.js` and `lens.frag` turn the picture into a photograph
 
 ### Curtains
 
@@ -95,7 +95,12 @@ The camera takes in more light at night, and sees less yellow in the lamp than t
 
 Shading is physically based, with a colour, a roughness and a metalness for each material.
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
-a cube map of the room. The picture is finished with [the post module](../../../docs/spec/concept.md#the-boundary) and a film curve in `lens.frag`.
+a cube map of the room. `lens.js` finishes the picture as [the post module](../../../docs/spec/concept.md#the-boundary) does, with a glow and
+a film curve in `lens.frag`. It is a file of its own because its picture takes half the memory: each colour is kept as the root of `c / (1 + max)`, for
+which 10 bits are enough.
+
+Code costs a phone time even where it does not run. So `interior.frag` is compiled once for each `PART`: paint and metal, cloth, the star, the panes
+and wood. `PASS` leaves out what a mirror does not show. A mirror is not drawn at all while its floor or table is out of view.
 
 ### The glass star
 
@@ -110,7 +115,8 @@ curtains, so that it is found only once: the shader takes away what they keep fr
 ### The window
 
 It is triple glazed: the inner sashes hold an insulated glass, two panes with a metal bar between them along the edge, and
-the outer ones a single pane. Each pane is blended over what is behind it, the outer one first, and mirrors the room with both its sides.
+the outer ones a single pane. Each mirrors the room with both its sides. `interior.frag` works out all three at once on the innermost one, as the eye's ray crosses them one after
+the other, so a pixel is blended once.
 The panes of an insulated glass are never quite flat, so each shows the lamp in another place, and the thin film of
 metal on one of them colours what it mirrors.
 
@@ -144,13 +150,14 @@ its waves still differ. Seen flat, waves hide each other, which keeps the horizo
 
 Rust makes a few shapes of rock, each a ball broken along planes, worn and cracked. It drops them on the
 slope, the largest first, and each comes to rest between those that lie there already. How many points a
-rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room.
+rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room. In the same way Rust finds which rocks
+nobody ever sees, since others or the bank stand before them: only the sun's picture and the one from above have those.
 Grass grows where no rock lies. A tuft is one instance, and the vertex shader makes up its blades and bends them with the
 wind. The tufts of each list are in no order, so any first part of it is the same lawn, only thinner: a touch screen draws
 half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves but the grass, two pictures are
 taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
-say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
-shadows but casts none.
+say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. That takes a dozen lookups, so the page works it
+out once for every place over the shore and keeps it in a volume, which a frame looks up once. The grass takes shadows but casts none.
 The surfaces of stone, gravel, lichen and the pier's timber are drawn once into a texture that repeats, with how the surface leans as well as its
 colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
 

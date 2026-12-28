@@ -12,6 +12,7 @@ uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel, liche
 uniform float K;                 // the layer of ripples or of the surface to draw
 #include outside.glsl
 #include clouds.glsl
+uniform highp sampler3D W;       // round bumps in three sizes, and smooth noise in a (clouds.frag)
 uniform sampler2D I, J;          // the older and the newer picture of the clouds: their light, and in a what they let through
 in vec3 P, N;
 in vec2 U;
@@ -54,7 +55,15 @@ vec3 haze(vec3 c, vec3 v, float far) {
   return mix(c, air(normalize(vec3(v.x, .004, v.z))), 1. - exp(-far * vec3(.000056, .000064, .000083)));
 }
 
-// How much of the sun gets past the pier and the rocks. `soft`: how wide the edge is, in texels.
+// How much of the sun gets past what stands in `shade` to z, which is a place there. `soft`: how wide the edge is, in texels.
+float past(sampler2DShadow shade, vec3 z, float soft) {
+  vec2 texel = soft / vec2(textureSize(shade, 0)), a = texel * vec2(.68, .28), b = texel * vec2(-.28, .68);
+  return .25 * (texture(shade, vec3(z.xy + a, z.z)) + texture(shade, vec3(z.xy - a, z.z)) + texture(shade, vec3(z.xy + b, z.z)) + texture(shade, vec3(z.xy - b, z.z)));
+}
+// On the shore, where the pier is in the same picture, and on the pier.
+float ashore(vec3 p, float soft) { return past(S, on_shore(p) - vec3(0, 0, .0007), soft); }
+float aboard(vec3 p, float soft) { return past(Z, on_pier(p) - vec3(0, 0, .0009), soft); }
+// How much of it gets past both. `soft`: how wide the edge is, in texels.
 float sunny(vec3 p, float soft) {
   vec3 z = on_pier(p), s = on_shore(p);
   float lit = 0.;
@@ -284,12 +293,13 @@ vec2 relief(vec2 u, float layer) {
     vec4 c = cells(u + .02 * torn + .41 * float(i), wide);
     all = max(all, 1. - (c.x + .9 * torn) / (.1 + .32 * c.z * c.z));
   }
-  return vec2(all, rough(u + .3, 48., 4, .7));
+  return vec2(.5 + .5 * clamp(all, -1., 1.), rough(u + .3, 48., 4, .7));
 }
 // One texel of a surface: how it falls to the right and up, how high it is, and its colour's number.
 vec4 texel(vec2 u, float layer) {
   vec2 here = relief(u, layer);
-  if (layer > 1.5 && layer < 2.5) return vec4(.5 + .5 * clamp(here.x, -1., 1.), here.y, cells(u, 19.).z, 1);
+  // Two kinds of lichen, in x and y and in z and w.
+  if (layer > 1.5 && layer < 2.5) return vec4(here, relief(u.yx + .37, layer));
   const float e = 1. / 1024.;
   float wide = layer < .5 ? STONE : layer < 1.5 ? GRAVEL : TIMBER;
   vec2 fall = vec2(relief(u + vec2(e, 0), layer).x, relief(u + vec2(0, e), layer).x) - here.x;
@@ -322,6 +332,8 @@ vec3 dull(vec3 base, vec3 n, float lit, float sees) {
 }
 // White water that runs off after each wave, and the shine of what it leaves wet.
 vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
+  // Above the highest wave there is none of either.
+  if (over > 4.6) return c;
   float high = 0.;
   for (int i = 0; i < SWELLS; i++) high += B[i].z * (.5 + .5 * sin(dot(B[i].xy, bent(P.xz)) + B[i].w + 1.1));
   float run = smoothstep(1.1, -.6, over - high + .8 * grain) * smoothstep(.62, .4, abs(cloudy(P.xz * 3.3 + vec2(0, over * .8 + E.w * .5), 4) - .47) * 5.);
@@ -331,27 +343,25 @@ vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float li
 }
 vec3 stone(vec3 v, float far) {
   // Every rock is of its own piece.
-  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N), lean, patch_;
-  vec2 what, spot;
+  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N), lean;
+  vec2 what;
   wrap(p, n, 0., STONE, lean, what);
-  wrap(p + 3., n, 2., LICHEN, patch_, spot);
-  float over = P.y - (SEA_LEVEL), sees = open(P, n), lit = sunny(P + n * .015, 1.8), broad = solid(p * 1.3, 2);
+  vec4 large = texture(W, p * .31), small = texture(W, p.yzx * .57 + .4), grown = texture(C, vec3((p.xz + .3 * p.y) / LICHEN, 2));
+  float over = P.y - (SEA_LEVEL), sees = airy(P, n), lit = ashore(P + n * .015, 1.8), broad = large.a - .12;
   // Hollows are darker than what stands out, and stained.
   float hollow = smoothstep(.15, .6, what.x);
   vec3 kind = L.x < .6 ? mix(vec3(.25, .245, .24), vec3(.33, .315, .29), L.y) : L.x < .85 ? vec3(.19, .19, .195) : vec3(.35, .29, .23);
   vec3 base = kind * (.4 + 1.15 * what.y) * (.62 + .38 * hollow) * (.75 + .5 * broad) * (.45 + .55 * L.z);
-  base = mix(base, base * vec3(1.15, .97, .78), .8 * smoothstep(.4, .56, solid(p * 2.3 + 11., 2)));
+  base = mix(base, base * vec3(1.15, .97, .78), .8 * smoothstep(.52, .66, small.a));
   // Lichen on what looks up, too high for the spray: pale crusts, and a yellow one.
-  float up = smoothstep(0., .55, n.y) * smoothstep(3.5, 4.5, over + broad), grown = solid(p * 1.7 + 9., 2);
-  float edge = max(fwidth(spot.x), .06), pale = smoothstep(-edge, edge, spot.x - .56 - .42 * smoothstep(.56, .36, grown)) * up * (.45 + .55 * spot.y);
-  base = mix(base, mix(vec3(.22, .225, .185), vec3(.42, .42, .35), spot.y) * (.45 + .55 * hollow) * (.7 + .6 * what.y), .7 * pale);
-  wrap(p + 7.7, n, 2., LICHEN * .8, patch_, spot);
-  float yellow = smoothstep(-edge, edge, spot.x - .52 - .45 * smoothstep(.55, .42, solid(p * 1.9 + 21., 2))) * up * (.4 + .6 * spot.y);
-  base = mix(base, mix(vec3(.24, .14, .025), vec3(.45, .31, .06), spot.y), .8 * yellow);
+  float up = smoothstep(0., .55, n.y) * smoothstep(3.5, 4.5, over + broad), pale = smoothstep(.0, .12, grown.x - .72 - .8 * (.5 - large.a)) * up * (.45 + .55 * grown.y);
+  base = mix(base, mix(vec3(.22, .225, .185), vec3(.42, .42, .35), grown.y) * (.45 + .55 * hollow) * (.7 + .6 * what.y), .7 * pale);
+  float yellow = smoothstep(0., .1, grown.z - .74 - .9 * (small.a - .5)) * up * (.4 + .6 * grown.w);
+  base = mix(base, mix(vec3(.24, .14, .025), vec3(.45, .31, .06), grown.w), .8 * yellow);
   // Wet below a ragged line, with a crust of salt where the spray dries. Weed near the water.
   float line = over + 1.1 * broad + .5 * what.x, wet = smoothstep(3.25, 2.85, line);
   base = mix(base, vec3(.5, .5, .48), .28 * smoothstep(.5, .75, what.y + .3 * broad) * smoothstep(2.9, 3.3, line) * smoothstep(4.3, 3.5, line));
-  base = mix(base, mix(base * .34, vec3(.03, .045, .013) * (.4 + 1.2 * what.y), smoothstep(.36, .46, solid(p * 2.1, 2) + .15 * what.x) * smoothstep(2.6, 1.2, over)), wet);
+  base = mix(base, mix(base * .34, vec3(.03, .045, .013) * (.4 + 1.2 * what.y), smoothstep(.46, .58, small.a + .15 * what.x) * smoothstep(2.6, 1.2, over)), wet);
   n = leant(n, lean, mix(1., .7, wet) * (1. - .2 * max(pale, yellow)));
   lit *= smoothstep(-.02, .12, dot(normalize(N), SUN));
   return washed(dull(base, n, lit, sees * (.5 + .5 * L.z) * (.55 + .45 * hollow)), n, v, over, what.x, wet, lit, sees);
@@ -360,13 +370,14 @@ vec3 land(vec3 v, float far) {
   vec3 n = normalize(N), lean;
   vec2 what;
   wrap(P, n, 1., GRAVEL, lean, what);
-  float rocky = smoothstep(.3, .7, ground(U).y + .3 * (cloudy(U * 2.3, 3) - .45)), over = P.y - (SEA_LEVEL);
-  float sees = open(P, n), lit = sunny(P, 2.5), hollow = smoothstep(0., .5, what.x);
+  vec4 broad = texture(W, vec3(U * .57, .3));
+  float rocky = smoothstep(.3, .7, ground(U).y + .3 * (broad.a - .5)), over = P.y - (SEA_LEVEL);
+  float sees = airy(P, n), lit = ashore(P, 2.5), hollow = smoothstep(0., .5, what.x);
   // Gravel between the rocks. Under the grass dead blades and soil, and where no tufts are drawn the grass itself.
   vec3 gravel = mix(vec3(.12, .115, .11), vec3(.36, .33, .29), what.y) * (.35 + .65 * hollow);
   float bald = smoothstep(50., 62., abs(P.x)), blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U * 5.)));
   vec3 soil = mix(mix(vec3(.075, .062, .03), vec3(.07, .1, .028), blades) * (.55 + .9 * what.y), mix(vec3(.045, .07, .018), vec3(.17, .165, .06), blades), bald);
-  float wet = rocky * smoothstep(3.25, 2.85, over + .6 * what.x + 1.1 * noise(U * 1.3));
+  float wet = rocky * smoothstep(3.25, 2.85, over + .6 * what.x + 1.1 * broad.a);
   vec3 base = mix(soil, gravel, rocky) * (1. - .6 * wet);
   n = leant(n, lean, mix(.5, 1., rocky));
   // Blades stand between it and the sun.
@@ -406,7 +417,7 @@ vec3 pier(vec3 v, float far) {
   bool head = p.z > PIER_LONG;
   float half_ = head ? PIER_HEAD : PIER_HALF, fine = far * .002;
   // Under the deck only what the water sends up arrives.
-  float under = smoothstep(.0, -.5, p.y) * smoothstep(.7, -.2, abs(p.x) - half_), open = 1. - .72 * under, lit = sunny(P + n * .05, 1.6), gloss = .12;
+  float under = smoothstep(.0, -.5, p.y) * smoothstep(.7, -.2, abs(p.x) - half_), open = 1. - .72 * under, lit = aboard(P + n * .05, 1.6), gloss = .12;
   vec3 base;
   if (mat == MAT_DECK || mat == MAT_TIMBER || mat == MAT_PILE) {
     // Which way the grain runs and what lies across it on this side, a number for each piece, and the nearest screw.
@@ -513,6 +524,10 @@ void main() {
     o = texel(U, K);
     return;
   }
+  if (PART == 8) {
+    o = vec4(open(vec3(U, K).xzy * AIRY_WIDE.xzy + AIRY.xzy, vec3(0)));
+    return;
+  }
   if (PART == 5) {
     // Waves that fit the layer a whole number of times, sharp like the wind's. The sum of the squares lets
     // the mipmaps say how rough the sea is where they average it (after Olano and Baker).
@@ -552,5 +567,5 @@ void main() {
   }
   // Exposed and balanced to white for the day outside, then squeezed as in interior.frag.
   c *= vec3(2.2, 2.5, 2.95) * DIM;
-  o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1);
+  o = vec4(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), 1);
 }

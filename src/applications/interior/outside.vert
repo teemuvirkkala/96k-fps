@@ -1,8 +1,8 @@
 #version 300 es
 // What is outside the window. The page compiles this and outside.frag once for each PART: 0 the
-// sky, 1 the sea, 2 the ground, 3 the pier, 4 the rocks, 5 the ripples of the sea, 6 the grass and
-// 7 the surface of stone. PASS is 0 for
-// the picture, 1 and 2 for what the sun sees of the pier and of the shore, and 3 for the shore from above.
+// sky, 1 the sea, 2 the ground, 3 the pier, 4 the rocks, 5 the ripples of the sea, 6 the grass,
+// 7 the surface of stone and 8 how open the air over the shore is. PASS is 0 for
+// the picture, 1 and 2 for what the sun sees of the pier alone and of the shore with the pier, and 3 for the shore from above.
 #define PART 0
 #define PASS 0
 precision highp float;
@@ -40,8 +40,8 @@ void blade() {
   P += across * side * max((K < .5 ? .0045 : .009) * (1. - .55 * t * t), distance(P, E.xyz) * .0005);
   N = normalize(cross(across, along_) + across * side * .7);
   float near_ = textureLod(H, above(foot), 4.).x + SEA_LEVEL - a.y;
-  vec3 s = on_shore(P + vec3(0, .03, 0)), z = on_pier(P);
-  L = vec4(t, hash(vec2(seed, 7.)), clamp(b.w + .5 * (hash(vec2(seed, 8.)) - .5), 0., 1.), texture(S, vec3(s.xy, s.z - .001)) * texture(Z, vec3(z.xy, z.z - .0009)));
+  vec3 s = on_shore(P + vec3(0, .03, 0));
+  L = vec4(t, hash(vec2(seed, 7.)), clamp(b.w + .5 * (hash(vec2(seed, 8.)) - .5), 0., 1.), texture(S, vec3(s.xy, s.z - .001)));
   U = vec2(side, 1. - .8 * smoothstep(-.1, .5, near_) * within(above(foot)));
 }
 void main() {
@@ -81,7 +81,7 @@ void main() {
   gl_Position = V * vec4(P, 1);
   // The window is nearer than any of this, and there is no end to it.
   gl_Position.z = gl_Position.w - 2.;
-  if (PART == 0 || PART == 5 || PART == 7) {
+  if (PART == 0 || PART == 5 || PART > 6) {
     U = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.;
     vec2 at = U * 2. - 1.;
     gl_Position = vec4(at, .999999, 1);

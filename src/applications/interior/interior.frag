@@ -2,6 +2,11 @@
 // The interior's surfaces, metallic-roughness. Diffuse light is looked up: light.rs traced what
 // arrives everywhere, and from which side most of it comes. The floor and the table mirror the
 // room as page.js drew it upside down, and everything else mirrors the room from its middle.
+// page.js compiles this once for each PART, so that no pixel pays for code of another: 0 paint and metal, 1 the
+// curtains, 2 the glass star, 3 the panes and 4 the wood of the floor and the table. PASS is 1 for what a mirror or the cube sees of
+// them, and 0 for the player's own view.
+#define PART 0
+#define PASS 0
 precision highp float;
 precision highp sampler2D;
 precision highp samplerCube;
@@ -244,45 +249,67 @@ vec3 star(vec3 v) {
   return seen;
 }
 
+// The panes, all three in one: the insulated glass of the inner sashes, where this is drawn, and the single one behind it. Each
+// lets the view through and mirrors the room a little, on both of its sides. page.js blends the result over the view. The
+// gas between the two of the insulated glass bends them apart, so each has a picture of its own, and a film of metal on one of
+// them colours what it mirrors.
+vec4 panes(vec3 v, vec3 g) {
+  vec3 c = vec3(0);
+  float through = 1.;
+  for (int i = 0; i < 3; i++) {
+    // From the inside out: how far behind the first one it stands, and how it is bent.
+    float deep = i < 1 ? 0. : i < 2 ? .02 : .121, bow = i < 1 ? .012 : i < 2 ? -.012 : 0.;
+    vec3 p = P - v * deep / max(v.z, .05), n = normalize(g + vec3((p.xy - vec2(sign(p.x) * .475, 1.4)) * bow, 0));
+    float once = .04 + .96 * pow(1. - abs(dot(v, n)), 5.), share = 2. * once / (1. + once);
+    c += through * around(p, reflect(-v, n), 0.).rgb * (i < 2 ? vec3(1.3, .9, 1.15) : vec3(1)) * share;
+    through *= 1. - share;
+  }
+  return vec4(c * K[9].rgb * .13, through); // against a view that the eye has got used to, day or night
+}
+// Squeezed below 1, so that the samples of an edge against the window average well, and its root, which needs fewer
+// bits. lens.frag undoes both.
+vec3 squeeze(vec3 c) { return sqrt(c / (1. + max(c.r, max(c.g, c.b)))); }
+
 void main() {
-  // The cube is seen from under the lamp, which would be in the way.
-  // Of the panes only the outer one is in the mirrors and the cube. The star is not in the cube, which would show it
-  // where it is not to whatever is close to it.
-  if (M.x > .5 && (mat == MAT_PANE || P.y < M.y + .001 || M.y < 0. && (mat == MAT_STAR || P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1))) discard;
+  // A mirror shows what is above it. The cube is seen from under the lamp, which would be in the way.
+  if ((PASS == 1 || PART == 2) && M.x > .5 && (P.y < M.y + .001 || M.y < 0. && P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1)) discard;
   // A curtain is one sheet with a front, into the room, and a back.
-  bool back = mat == MAT_CURTAIN && !gl_FrontFacing;
+  bool back = PART == 1 && !gl_FrontFacing;
   vec2 at = U;
   if (U.x > 1.) at -= 2.;
   if (back) at += U.x > 1. ? K[7].zw : K[7].xy;
   vec3 v = normalize(E - P), g = normalize(back ? -N : N), n = g, base = vec3(.8), c;
-  if (mat == MAT_OUTSIDE || mat == MAT_PANE) {
-    c = outside(-v);
-    if (M.x < .5) {
-      // A pane lets the view behind it through and mirrors the room a little, on both of its sides. page.js blends
-      // the two. The gas between the two of the insulated glass bends them apart, so each has a picture of its own,
-      // and a film of metal on one of them colours what it mirrors.
-      float bow = U.x < .5 ? 0. : U.x < 1.5 ? -.012 : .012, once;
-      n = normalize(g + vec3((P.xy - vec2(sign(P.x) * .475, 1.4)) * bow, 0));
-      once = .04 + .96 * pow(1. - abs(dot(v, n)), 5.);
-      float share = 2. * once / (1. + once);
-      vec3 film = U.x > .5 && U.x < 1.5 ? vec3(1.3, .9, 1.15) : vec3(1);
-      c = around(P, reflect(-v, n), 0.).rgb * film * share * K[9].rgb * .13; // against a view that the eye has got used to, day or night
-      o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1. - share);
-      return;
-    }
-  } else if (mat == MAT_STAR) {
+  if (PART == 3) {
+    vec4 glass = panes(v, g);
+    // What is blended is a root already: right over a view of middling brightness, and close to it over any other.
+    float seen = .3 * glass.a;
+    c = glass.rgb / (1. + max(glass.r, max(glass.g, glass.b)));
+    o = vec4(sqrt(seen + c) - sqrt(seen), sqrt(glass.a));
+    return;
+  }
+  if (PART == 2) {
     c = star(v);
-  } else if (mat == MAT_BULB) {
+  } else if (PART == 1) {
+    // The weave goes with the cloth: U in metres of it.
+    vec4 weave = texture(T, at * vec2(textureSize(L, 0)) * vec2(K[4].w, K[5].w) / .055);
+    float sun = G * texture(S, K[6].xy + veil(P).yx * K[6].zw).r;
+    // Thin places between thick threads let more of the sun through. The side towards the window has the sun on it.
+    // Cloth mirrors nothing, not even at a flat angle.
+    vec3 light = texture(L, at).rgb * (.45 + 1.1 * weave.a) + K[1].rgb * sun * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
+    c = light * (1. + vec3(.3, .1, .1) * pow(1. - max(dot(v, g), 0.), 3.)) / PI;
+  } else if (PART == 0 && PASS == 1 && mat == MAT_OUTSIDE) {
+    c = outside(-v);
+  } else if (PART == 0 && mat == MAT_BULB) {
     // Frosted glass, when it is off.
     c = mix(.7 * around(P, g, 1.).rgb, vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.)), K[9].w);
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
-    vec3 light = texture(L, at).rgb, from = texture(D, at).rgb, sheen = vec3(0);
+    vec3 light = texture(L, at).rgb, from = texture(D, at).rgb;
     // What the sun gives without the curtains, and through them.
     vec2 slope;
     float sun = texture(S, at).r, hidden = sun > 0. ? covered(P) : 0.;
     vec3 way = abs(g), bare = vec3(sun * (1. - hidden)), veiled = K[3].rgb * sun * hidden;
-    if (mat == MAT_FLOOR) {
+    if (PART == 4 && mat == MAT_FLOOR) {
       const vec2 size = vec2(1.6, .14);
       float own;
       vec2 p = vec2(P.z + 9., P.x + 7.03);
@@ -298,7 +325,7 @@ void main() {
       slope += round * -.28 + (vec2(own, fract(own * 7.7)) - .5) * .009 + .0022 * cos(p * vec2(4.1, 47.) + own * 40.);
       n = normalize(vec3(-slope.y, 1, -slope.x));
       rough = .3 + .22 * (1. - wood.a) + .05 * noise(p * 3.);
-    } else if (mat == MAT_TABLE || mat == MAT_TABLE_UP || mat == MAT_TABLE_ACROSS) {
+    } else if (PART == 4) {
       vec3 a = mat == MAT_TABLE ? vec3(0, 0, 1) : mat == MAT_TABLE_UP ? vec3(0, 1, 0) : vec3(1, 0, 0);
       vec3 b = abs(cross(a, way.x > max(way.y, way.z) ? vec3(1, 0, 0) : way.y > way.z ? vec3(0, 1, 0) : vec3(0, 0, 1)));
       if (dot(b, b) < .5) b = a.x > .5 ? vec3(0, 1, 0) : vec3(1, 0, 0);
@@ -314,19 +341,6 @@ void main() {
       }
       n = normalize(g - (a * slope.x + b * slope.y) * .55);
       rough = .27 + .2 * (1. - wood.a);
-    } else if (mat == MAT_CURTAIN) {
-      // The weave goes with the cloth: U in metres of it.
-      vec2 cloth = at * vec2(textureSize(L, 0)) * vec2(K[4].w, K[5].w);
-      vec4 weave = texture(T, cloth / .055);
-      float lit = G * texture(S, K[6].xy + veil(P).yx * K[6].zw).r;
-      // Thin places between thick threads let more of the sun through.
-      // The side towards the window has the sun on it.
-      light = light * (.45 + 1.1 * weave.a) + K[1].rgb * lit * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
-      base = vec3(1);
-      bare = veiled = vec3(0);
-      rough = 1.;
-      gloss = 0.;
-      sheen = light * vec3(.3, .1, .1) * pow(1. - max(dot(v, g), 0.), 3.);
     } else if (mat == MAT_BRASS) {
       base = vec3(.87, .64, .32);
       rough = .27;
@@ -365,16 +379,14 @@ void main() {
     rough = pow(rough * rough * rough * rough + min(.5 * (dot(nx, nx) + dot(ny, ny)), .08), .25);
     vec3 l = K[0].xyz, half_ = normalize(l + v), f0 = mix(vec3(gloss), base, metal);
     float nl = max(dot(n, l), 0.), nv = max(dot(n, v), .001), nh = max(dot(n, half_), 0.), alpha = rough * rough, a2 = alpha * alpha;
-    // Cloth mirrors nothing, not even at a flat angle.
-    float mirrors = step(.001, gloss);
     vec3 on = K[1].rgb * bare * nl;
     // What the surface mirrors, by the split-sum fit of Karis.
     vec4 t = rough * vec4(-1, -.0275, -.572, .022) + vec4(1, .0425, 1.04, -.04);
     float a4 = min(t.x * t.x, exp2(-9.28 * nv)) * t.x + t.y;
-    vec3 share = (f0 * (-1.04 * a4 + t.z) + 1.04 * a4 + t.w) * mirrors;
+    vec3 share = f0 * (-1.04 * a4 + t.z) + 1.04 * a4 + t.w;
     vec3 shine;
-    if (M.x == 0. && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
-    else if (M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].z - .001) shine = level(Q, v, n, alpha, K[5].z);
+    if (PART == 4 && PASS == 0 && M.x == 0. && mat == MAT_FLOOR) shine = level(R, v, n, alpha, 0.);
+    else if (PART == 4 && PASS == 0 && M.x == 0. && mat == MAT_TABLE && g.y > .999 && P.y > K[5].z - .001) shine = level(Q, v, n, alpha, K[5].z);
     else {
       shine = around(P, reflect(-v, n), rough).rgb;
       // Where less light arrives than in the middle of the room, less is mirrored too.
@@ -383,14 +395,11 @@ void main() {
     float d = nh * nh * (a2 - 1.) + 1., vis = .25 / mix(nl * nv, 1., alpha * .5 + .02);
     vec3 fresnel = f0 + (1. - f0) * pow(1. - max(dot(v, half_), 0.), 5.);
     c = base * (1. - metal) * (1. - share) * (light + on + K[1].rgb * veiled * max(dot(g, l), 0.)) / PI;
-    c = (c + shine * share + on * fresnel * min(a2 / (PI * d * d), 60.) * vis) * dark + sheen / PI;
+    c = (c + shine * share + on * fresnel * min(a2 / (PI * d * d), 60.) * vis) * dark;
   }
-  if (M.x > .5) {
+  if ((PASS == 1 || PART == 2) && M.x > .5) {
     o = vec4(min(c, 40.), mat == MAT_OUTSIDE ? 9. : P.y - M.y);
     return;
   }
-  // Squeezed below 1, so that the samples of an edge against the window average well. lens.frag
-  // undoes it.
-  c *= K[9].rgb;
-  o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1);
+  o = vec4(squeeze(c * K[9].rgb), 1);
 }

@@ -5,8 +5,10 @@ import {cloudPrograms, createClouds} from './clouds.js';
 /* global OV, OF */
 
 // Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, 
-// the shore from above, and the surfaces of stone and timber. page.js and clouds.js have the others.
-const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16};
+// the shore from above, the surfaces of stone and timber, and how open the air over the shore is. page.js and clouds.js have the others.
+const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16, O: 26};
+// Texels to the right, outwards and upwards of the last.
+const AIRY = [384, 144, 48];
 // Texels along a side of the ripples, and of the surfaces.
 const SIDE = 256, GRAIN = 1024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
@@ -16,8 +18,8 @@ const BLADES = [[14, 7, 5], [9, 3, 1]];
 const HURRY = 24;
 
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
-const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0],
-  pierShade: [3, 1], rockShade: [4, 2], groundTop: [2, 3], rockTop: [4, 3]};
+const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0],
+  pierShade: [3, 1], rockShade: [4, 2], pierAshore: [3, 2], groundTop: [2, 3], rockTop: [4, 3]};
 export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, pass]) =>
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
@@ -156,14 +158,28 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
   const most = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-  for (const [unit, w, h, draw] of [[UNITS.Z, 2048, 2048, [at.pierShade, drawPier]], [UNITS.S, most, most >> 2, [at.rockShade, drawRocks]]]) {
+  for (const [unit, w, h, ...draws] of [[UNITS.Z, 2048, 2048, [at.pierShade, drawPier]], [UNITS.S, most, most >> 2, [at.rockShade, drawRocks], [at.pierAshore, drawPier]]]) {
     const t = texture(unit, D, gl.LINEAR, 1, gl.DEPTH_COMPONENT24, w, h);
     gl.texParameteri(D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    once(w, h, gl.DEPTH_ATTACHMENT, t, draw);
+    once(w, h, gl.DEPTH_ATTACHMENT, t, ...draws);
   }
   once(2048, 768, gl.COLOR_ATTACHMENT0, texture(UNITS.H, D, gl.LINEAR_MIPMAP_LINEAR, 9, gl.R16F, 2048, 768), [at.groundTop, () => drawGrid(0)], [at.rockTop, drawRocks]);
   gl.generateMipmap(D);
   gl.enable(gl.CULL_FACE);
+
+  // From that, how much of the sky each place over the shore sees.
+  const [wide_, deep, high] = AIRY, air_ = texture(UNITS.O, gl.TEXTURE_3D, gl.LINEAR, 1, gl.R8, ...AIRY), slice = gl.createFramebuffer();
+  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE);
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, slice);
+  gl.useProgram(at.airy.program);
+  gl.viewport(0, 0, wide_, deep);
+  for (let i = 0; i < high; i++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, air_, 0, i);
+    gl.uniform1f(at.airy.K, (i + .5) / high);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.deleteFramebuffer(slice);
 
   // A texture of layers, and a framebuffer to draw each.
   const layered = (unit, format, side, n) => {

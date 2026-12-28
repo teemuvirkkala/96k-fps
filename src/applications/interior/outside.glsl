@@ -54,7 +54,7 @@ float within(vec2 at) {
   vec2 d = min(at, 1. - at);
   return smoothstep(0., .04, min(d.x, d.y));
 }
-// How much of the sky a place sees between the rocks around it.
+// How much of the sky a place sees between the rocks around it, worked out. outside.js keeps it for all places in a volume, which airy() reads.
 float open(vec3 p, vec3 n) {
   vec2 at = above(p.xz);
   float known = within(at), hidden = 0.;
@@ -70,3 +70,8 @@ float open(vec3 p, vec3 n) {
   hidden = mix(hidden, 1., .75 * smoothstep(.08, .5, textureLod(H, at, 0.).x + SEA_LEVEL - p.y));
   return mix(.8, (1. - hidden) * (1. - .4 * hidden), known);
 }
+// The volume: its lowest corner and its size, with the way up in its layers. A place just off the surface p that looks along n
+// is asked for, as those inside of a rock see nothing.
+const vec3 AIRY = vec3(-32, -25, -10.6), AIRY_WIDE = vec3(64, 24, 9.6);
+uniform highp sampler3D O;
+float airy(vec3 p, vec3 n) { return texture(O, ((p + n * .12).xzy - AIRY) / AIRY_WIDE).r; }

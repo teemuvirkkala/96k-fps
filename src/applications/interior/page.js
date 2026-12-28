@@ -5,8 +5,8 @@
 // finishes the picture. The loader passes the wasm bytes as `W`.
 import {checkPrograms, fitCanvas, openGl, start, uploadMesh} from '../../core/render.js';
 import {createWalk, walkOnly} from '../../modules/input/walk.js';
-import {createPost} from '../../modules/post/post.js';
 import {createHand} from './hand.js';
+import {createLens} from './lens.js';
 import {createMenu} from './menu.js';
 import {createOutside, outsidePrograms} from './outside.js';
 import {light, paint, textureSize} from './rays.js';
@@ -14,7 +14,7 @@ import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF, EF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, outside.js 11 to 16, and clouds.js 20 to 24.
+// Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16, and clouds.js 20 to 24.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20};
 // The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
 // a second.
@@ -22,8 +22,11 @@ const NEXT = 18, NIGHT = 25, HASTE = 5;
 // From day to night and back, what the metal mirrors is drawn anew in every one of so many frames.
 const GLIMPSE = 4;
 // The curtains' vertices, the first ones, and those of the window's panes, the last of the room and the farthest
-// first: one that fills the opening, and two in each sash.
-const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 * PANE;
+// first: one that fills the opening, and two in each sash. The last two stand for all of them.
+const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 * PANE, INNER = 2 * PANE;
+// The parts of interior.frag, and which materials are not of the first one.
+const PAINT = 0, CLOTH = 1, STAR = 2, PANED = 3, WOOD = 4;
+const PARTS = {[MAT_STAR]: STAR, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256;
 const c = document.querySelector('canvas'), h = document.getElementById('h');
@@ -32,7 +35,9 @@ const gl = openGl(c, {antialias: false, alpha: false, powerPreference: 'high-per
 if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) throw 'This page needs float render targets';
 const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
 
-const room = start(gl, IV, IF), lens = start(gl, PV, LF), fade = start(gl, PV, EF), outdoors = outsidePrograms(gl);
+// The programs of the room, by their part: for the player's own view, and for what the mirrors and the cube see.
+const room = [[0, 1, 2, 3, 4], [0, 1, 4]].map((parts, pass) => parts.map((part) => [part, start(gl, IV, IF.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))]));
+const lens = start(gl, PV, LF), fade = start(gl, PV, EF), outdoors = outsidePrograms(gl);
 
 const D = gl.TEXTURE_2D, CM = gl.TEXTURE_CUBE_MAP;
 function texture(unit, target, wrap, min, mag = gl.LINEAR) {
@@ -63,7 +68,7 @@ WebAssembly.compile(W).then(async (module) => {
   e.hang();
   const M = e.memory.buffer, F = new Float32Array(M, e.ptr(PTR_FRAME), FRAME_EYE_START + FRAME_EYE_LEN);
   const vertices = new Float32Array(M, e.ptr(PTR_VERTICES), (n + beyond) * VERTEX_STRIDE);
-  checkPrograms(gl, [room, lens, fade, outdoors]);
+  checkPrograms(gl, [room.flat().map(([, program]) => program), lens, fade, outdoors]);
   uploadMesh(gl, vertices);
   gl.enable(gl.CULL_FACE);
 
@@ -97,14 +102,23 @@ WebAssembly.compile(W).then(async (module) => {
   gl.bindRenderbuffer(gl.RENDERBUFFER, cubeDepth);
   gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, CUBE, CUBE);
 
-  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS), [uV, uE, uK, uM, uB] = ['V', 'E', 'K', 'M', 'B'].map((name) => gl.getUniformLocation(room, name));
-  gl.useProgram(room);
-  for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(room, name), unit);
-  gl.uniform4fv(uK, constants);
+  const constants = new Float32Array(M, e.ptr(PTR_CONSTANTS), 4 * LIGHT_CONSTANTS);
+  // By pass and part. The star has one program for both.
+  const surfaces = room.map((programs) => Object.fromEntries(programs.map(([part, program]) => {
+    gl.useProgram(program);
+    for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
+    return [part, {program, ...Object.fromEntries([...'VEKMB'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
+  })));
+  surfaces[1][STAR] = surfaces[0][STAR];
+  // Hands values to every program of the room: the constants (K) or the curtains' edges (B).
+  const tell = (name, values) => room.forEach((programs, pass) => programs.forEach(([part, program]) => {
+    gl.useProgram(program);
+    gl.uniform4fv(surfaces[pass][part][name], values);
+  }));
+  tell('K', constants);
   const points = new Float32Array(M, e.ptr(PTR_DRAPE), DRAPE_EDGES), edges = new Float32Array(M, e.ptr(PTR_DRAPE) + 4 * DRAPE_EDGES, 4 * DRAPE_HIGH);
   const drape = () => {
-    gl.useProgram(room);
-    gl.uniform4fv(uB, edges);
+    tell('B', edges);
     gl.activeTexture(gl.TEXTURE0 + UNITS.H);
     gl.texSubImage2D(D, 0, 0, 0, 2 * DRAPE_WIDE, 2 * DRAPE_HIGH, gl.RGBA, gl.FLOAT, points);
   };
@@ -113,9 +127,15 @@ WebAssembly.compile(W).then(async (module) => {
   gl.uniform1i(gl.getUniformLocation(fade, 'T'), NEXT);
   gl.uniform1i(gl.getUniformLocation(fade, 'N'), NIGHT);
   const uN = gl.getUniformLocation(fade, 'F');
-  gl.useProgram(lens);
-  const post = createPost(gl, lens);
-  const inside = n - PANES;
+  const post = createLens(gl, lens);
+  // The vertices of each part but the curtains, in runs of [first, how many]. The last run is the outer pane, which is the view in a mirror.
+  const runs = [[], , [], , []];
+  for (let i = SHEETS; i < n - PANES; i += 3) {
+    const run = runs[PARTS[vertices[(i + 1) * VERTEX_STRIDE - 1]] ?? PAINT], last = run.at(-1);
+    if (last && last[0] + last[1] == i) last[1] += 3;
+    else run.push([i, 3]);
+  }
+  runs[PAINT].push([n - PANES, PANE]);
   e.shore();
   const list = (at, length) => new Float32Array(M, e.ptr(at), length), counts = list(PTR_COUNTS, STONE_SHAPES * STONE_DETAILS + 2 + 4 * GRID_STRIPS);
   const shore = {ground: list(PTR_GROUND, 4 * GROUND_ACROSS * GROUND_OUT), shapes: list(PTR_SHAPES, 7 * 6 * (STONE_CELLS + 1) ** 2 * STONE_SHAPES), counts,
@@ -127,16 +147,26 @@ WebAssembly.compile(W).then(async (module) => {
 
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
-  // cube. A program may not read what it draws into, so a mirror's has none.
-  const draw = (view, eye, mode, floor, count = n) => {
-    gl.uniformMatrix4fv(uV, false, view);
-    gl.uniform3fv(uE, eye);
-    gl.uniform2f(uM, mode, floor);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.disable(gl.CULL_FACE);
-    gl.drawArrays(gl.TRIANGLES, 0, SHEETS);
-    gl.enable(gl.CULL_FACE);
-    gl.drawArrays(gl.TRIANGLES, SHEETS, count - SHEETS);
+  // cube. A program may not read what it draws into, so a mirror's has none. parts: which ones, in that order.
+  const draw = (view, eye, mode, floor, ...parts) => {
+    for (const part of parts) {
+      const {program, V, E, M} = surfaces[+(mode > 0)][part];
+      gl.useProgram(program);
+      gl.uniformMatrix4fv(V, false, view);
+      gl.uniform3fv(E, eye);
+      gl.uniform2f(M, mode, floor);
+      if (part == CLOTH) {
+        gl.disable(gl.CULL_FACE);
+        gl.drawArrays(gl.TRIANGLES, 0, SHEETS);
+        gl.enable(gl.CULL_FACE);
+      } else if (part == PANED) gl.drawArrays(gl.TRIANGLES, n - INNER, INNER);
+      else for (const [first, count] of runs[part]) if (mode > 0 || first < n - PANES) gl.drawArrays(gl.TRIANGLES, first, count);
+    }
+  };
+  // Whether some of a level rectangle around the room's middle, x and z metres to each side and y up, may be in the picture of `view`.
+  const inView = (view, x, y, z) => {
+    const corners = [[x, z], [-x, z], [x, -z], [-x, -z]].map(([x, z]) => [0, 1, 3].map((i) => view[i] * x + view[4 + i] * y + view[8 + i] * z + view[12 + i]));
+    return [0, 1].every((axis) => [-1, 1].every((side) => corners.some((c) => side * c[axis] < c[2])));
   };
   const bind = (unit, target, t) => {
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -174,7 +204,6 @@ WebAssembly.compile(W).then(async (module) => {
 
   let turn = 0;
   const look = () => {
-    gl.useProgram(room);
     gl.enable(gl.DEPTH_TEST);
     bindMirrors(false);
     bind(UNITS.C, CM, cubes[turn]);
@@ -184,7 +213,9 @@ WebAssembly.compile(W).then(async (module) => {
     gl.viewport(0, 0, CUBE, CUBE);
     for (let i = 0; i < 6; i++) {
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, cubes[turn], 0);
-      draw(faceView(i), MIDDLE, 1, -1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // Without the star, which would show where it is not to whatever is close to it.
+      draw(faceView(i), MIDDLE, 1, -1, CLOTH, PAINT, WOOD);
     }
     bind(UNITS.C, CM, cubes[turn]);
     gl.generateMipmap(CM);
@@ -268,8 +299,7 @@ WebAssembly.compile(W).then(async (module) => {
     hand.show(news & 4);
     if (news & 8) {
       // The switch, or the time of day that it changes. Both lights are known, so the one on show follows at once.
-      gl.useProgram(room);
-      gl.uniform4fv(uK, constants);
+      tell('K', constants);
       const before = night;
       night = constants[4 * 9 + 3];
       if (night != before) {
@@ -298,41 +328,45 @@ WebAssembly.compile(W).then(async (module) => {
     }
     post.fit(w, h);
     gl.enable(gl.DEPTH_TEST);
-    gl.useProgram(room);
     // What is above a level surface, seen from below it: Y runs the other way from there on.
     bindMirrors(false);
     gl.viewport(0, 0, hw, hh);
     gl.frontFace(gl.CW);
-    if (mirror) mirrors.forEach(({f}, i) => {
-      const y = i ? constants[4 * 5 + 2] : 0;
+    if (mirror) mirrors.forEach(({unit, t, f}, i) => {
+      // The table's half sides and its height, and the floor's.
+      const [x, z, y] = i ? constants.subarray(4 * 5) : [constants[4 * 4], -constants[4 * 4 + 2], 0];
+      // Nobody sees what a floor out of view mirrors.
+      if (!inView(view, x, y, z)) return;
       mirrored.set(view);
       for (let k = 0; k < 4; k++) mirrored[4 + k] = -view[4 + k], mirrored[12 + k] = view[12 + k] + 2 * y * view[4 + k];
       above.set([eye[0], 2 * y - eye[1], eye[2]]);
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      draw(mirrored, above, 1, y);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      draw(mirrored, above, 1, y, CLOTH, PAINT, WOOD, STAR);
       gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.DEPTH_ATTACHMENT]);
+      bind(unit, D, t);
+      gl.generateMipmap(D);
+      bind(unit, D, nothing);
     });
     gl.frontFace(gl.CCW);
     bindMirrors(mirror);
-    if (mirror) for (const {unit} of mirrors) gl.activeTexture(gl.TEXTURE0 + unit), gl.generateMipmap(D);
     const open = e.sight(lush);
     if (open) outside.begin(open & 2, moment, passed);
     gl.enable(gl.DEPTH_TEST);
-    gl.useProgram(room);
     gl.bindFramebuffer(gl.FRAMEBUFFER, post.scene);
     gl.viewport(0, 0, w, h);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     // The room keeps the near half of the depth, and what is outside the far one.
     gl.depthRange(0, .5);
-    draw(view, eye, mirror ? 0 : -1, -1, inside);
+    draw(view, eye, mirror ? 0 : -1, -1, CLOTH, PAINT, WOOD, STAR);
     if (open) {
       gl.depthRange(.5, 1);
       outside.draw(view, moment, night);
-      // Each pane dims what is behind it a little and adds what it mirrors.
+      // The panes dim what is behind them a little and add what they mirror.
       gl.depthRange(0, .5);
-      gl.useProgram(room);
       gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.SRC_ALPHA);
-      gl.drawArrays(gl.TRIANGLES, inside, PANES);
+      gl.blendFuncSeparate(gl.ONE, gl.SRC_ALPHA, gl.ZERO, gl.ONE);
+      draw(view, eye, 0, -1, PANED);
       gl.disable(gl.BLEND);
     }
     gl.depthRange(0, 1);

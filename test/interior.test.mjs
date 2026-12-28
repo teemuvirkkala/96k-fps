@@ -488,7 +488,21 @@ test('only what shows through the window is drawn outside, and nothing that show
     assert.equal(e.sight(1), 1, 'the same view is not worked out again');
     const n = sum(counts.subarray(0, LISTS + 2)), shown = new Set(own(n, L.PTR_SHOWN).map((row) => row.join()));
     const must = all.filter(([x, y, z, size], i) => shows([x, y, z]) && !(i < total - sum(lists.subarray(LISTS)) && y + 1.3 * size < L.SEA_LEVEL - 2.5));
-    assert.ok(must.every((row) => shown.has(row.join())), `${name}: a rock or a tuft is missing`);
+    // Only a rock that others or the bank hide may be missing: from the eye to its top, and to both sides of that, something is in the way.
+    const eye = [...floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START)], rocks = all.slice(0, total - sum(lists.subarray(LISTS)));
+    for (const row of must) if (!shown.has(row.join())) {
+      const [x, y, z, size] = row, away = Math.hypot(x - eye[0], z - eye[2]), aside = [(eye[2] - z) / away * size, (x - eye[0]) / away * size];
+      assert.ok(rocks.some((rock) => rock == row), `${name}: a tuft is missing`);
+      for (const [side, up] of [[0, .8], [.6, .5], [-.6, .5]]) {
+        const top = [x + side * aside[0], y + up * size, z + side * aside[1]], to = top.map((v, i) => v - eye[i]), long = Math.hypot(...to), d = to.map((v) => v / long);
+        const blocked = rocks.some((rock) => {
+          if (rock == row) return false;
+          const off = eye.map((v, i) => rock[i] - v), along = off.reduce((s, v, i) => s + v * d[i], 0);
+          return along > 0 && along < long && Math.hypot(...off.map((v, i) => v - along * d[i])) < .95 * rock[3];
+        }) || Array.from({length: 200}, (_, i) => i / 200).some((t) => eye[1] + t * to[1] < high(eye[0] + t * to[0], eye[2] + t * to[2]) && eye[2] + t * to[2] < -3);
+        assert.ok(blocked, `${name}: the rock at ${row} is missing`);
+      }
+    }
     // From inside the room the sill hides the shore, nearly.
     assert.ok(steps.length < 2 ? n < .1 * total : must.length > 100 && n < .6 * total, `${name}: ${n} of ${total}, ${must.length} of them for sure`);
     let drawn = 0;
@@ -790,25 +804,40 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
   try {
     assert.match(elements.d.textContent, /^WASD to walk.*corner for options$/);
     assert.equal(elements.h.textContent, 'loading');
-    // The surfaces of the shore and the pier, a layer each, are drawn before the first frame and once: stone, gravel,
-    // lichen and timber. Before them come the slices of the clouds' grain, and after them the two layers of the ripples, which each frame draws.
-    const [grain, ...made] = calls.filter(([name]) => name == 'texStorage3D').map((call) => call.at(-1)), layers = calls.filter(([name]) => name == 'framebufferTextureLayer').map((call) => call.at(-1));
-    assert.deepEqual([made, layers], [[4, 2], [...Array(grain).keys(), 0, 1, 2, 3, 0, 1]]);
-    const drawn = calls.filter(([name, place]) => name == 'uniform1f' && place == 'K').map(([, , layer]) => layer).slice(grain);
+    // Drawn before the first frame and once: the slices of the clouds' grain, those of how open the air over the shore is, and the
+    // surfaces of the shore and the pier, a layer each: stone, gravel, lichen and timber. After them come the two layers of the ripples, which each frame draws.
+    const [grain, airy, ...made] = calls.filter(([name]) => name == 'texStorage3D').map((call) => call.at(-1)), layers = calls.filter(([name]) => name == 'framebufferTextureLayer').map((call) => call.at(-1));
+    assert.deepEqual([made, layers], [[4, 2], [grain, airy, 4, 2].flatMap((n) => [...Array(n).keys()])]);
+    const drawn = calls.filter(([name, place]) => name == 'uniform1f' && place == 'K').map(([, , layer]) => layer).slice(grain + airy);
     assert.deepEqual(drawn.slice(0, 4), [0, 1, 2, 3]);
     assert.ok(drawn.slice(4).every((layer, i) => layer == i % 2), `${drawn}`);
     play(100);
     calls.length = 0;
     play(50);
-    // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the
-    // curtains apart, a part of the clouds' next picture, the ripples in two sizes, the room but for its panes, the pier, rocks and grass list by list,
-    // the sea and what shows of the ground in strips, the sky, the panes, then the lens in five passes.
-    const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), draws = all.filter(([name]) => !/Instanced/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
-    const sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6, room = sizes[2], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[10];
-    sizes.splice(11, sizes.length - 18);
-    assert.ok(room > 1e4 && pier > 1e4);
-    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, 3, sheets, room - PANES, pier, 3, PANES, 3, 3, 3, 3, 3]);
-    assert.deepEqual([draws[2], draws[10], draws.at(-6)].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
+    const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6;
+    // What goes into each picture, one after the other: runs of vertices, first and how many, as a list of the room's own parts has several.
+    const pictures = () => {
+      const list = [];
+      for (const [name, ...args] of calls) if (name == 'bindFramebuffer') list.push([]);
+        else if (name == 'drawArrays') list.at(-1).push(args.slice(1));
+      return list.filter((runs) => runs.length);
+    };
+    // Whether some runs are all vertices up to `end`, each once.
+    const whole = (runs, end) => assert.equal([...runs].sort(([a], [b]) => a - b).reduce((at, [first, n]) => (assert.equal(first, at), at + n), 0), end);
+    // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the curtains apart, a part of
+    // the clouds' next picture, the ripples in two sizes, then the picture and the lens in five passes.
+    const found = pictures(), alone = [[0, 3]], [light, floor, table, cloud, ripple, small, picture, ...lens] = found;
+    assert.deepEqual([light, cloud, ripple, small, ...lens], [alone, alone, alone, alone, ...Array(lens.length).fill(alone)]);
+    assert.equal(lens.flat().length, 5);
+    // The room but for its panes, the pier, the sky, and the panes, of which the two innermost stand for all. The rocks and the grass come list by list, and the
+    // sea and what shows of the ground in strips.
+    const [pier, sky, panes] = picture.slice(-3), inside = pier[0] - PANES;
+    whole(picture.slice(0, -3), inside);
+    assert.ok(picture[0].join() == [0, sheets].join() && inside > 4e4 && pier[1] > 1e4);
+    assert.deepEqual([sky, panes], [[0, 3], [inside + PANES - 12, 12]]);
+    // A mirror has the outer pane in place of the view.
+    for (const mirror of [floor, table]) whole(mirror, inside + 6);
+    const grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1);
     // Each strip once for the sea and once for the ground, whose far end is under water.
     const strips = [];
     for (const [name, , size] of calls) if (name == 'useProgram') strips.push([]);
@@ -835,7 +864,11 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     page.onmousemove({movementX: Math.PI / .0025, movementY: 0});
     calls.length = 0;
     play(50);
-    assert.deepEqual(calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)).map(([, , , n]) => n), [3, sheets, room, sheets, room, sheets, room - PANES, 3, 3, 3, 3, 3]);
+    const [, ...away] = pictures(), rooms = away.filter((runs) => runs.length > 1);
+    assert.ok(!calls.some(([name]) => /^drawElements/.test(name)));
+    whole(rooms.at(-1), inside);
+    // A floor behind the player, or below the picture, needs no mirror.
+    assert.ok(rooms.length <= 3 && away.length == rooms.length + lens.length);
     play(1100);
     // A frame every 50 ms.
     assert.equal(elements.h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');

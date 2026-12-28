@@ -1,5 +1,5 @@
 #version 300 es
-// The camera, in the four modes in which src/modules/post/post.js draws: a quarter-size picture of
+// The camera, in the four modes in which lens.js draws: a quarter-size picture of
 // the scene T, two blurs, their spread over its mips, and the finished picture with the
 // glow B. Every lens scatters a little of all light, so nothing has to be bright to glow.
 precision highp float;
@@ -9,8 +9,11 @@ uniform sampler2D T, B;
 uniform vec3 K;
 out vec4 o;
 
-// interior.frag squeezes its light.
-vec3 loose(vec3 c) { return c / max(1. - max(c.r, max(c.g, c.b)), .004); }
+// interior.frag and outside.frag squeeze their light below 1, and what they write is the root of that.
+vec3 loose(vec3 c) {
+  c *= c;
+  return c / max(1. - max(c.r, max(c.g, c.b)), .004);
+}
 
 // AgX, the tone curve of Troy Sobotka in the polynomial fit of Benjamin Wrensch: bright colours
 // turn pale as on film, and keep their hue.
