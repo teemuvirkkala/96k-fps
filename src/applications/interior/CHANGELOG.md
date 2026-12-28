@@ -7,7 +7,8 @@ The game has [its own changelog](../../../CHANGELOG.md).
 ## 0.15.1-alpha
 
 - What one thing in the room does to another now stands in one file ([how](README.md#what-one-thing-does-to-another)). Nothing looks or works differently, but for the panel of the niche, which stirs one tick later.
-- The page grows by 40 bytes to 104,436.
+- The night and the lamp are two things that both follow the light switch, so that one can come without the other. Every switch counts how often it is flipped. Nothing uses either yet.
+- The page grows by 125 bytes to 104,521.
 
 ## 0.15.0-alpha
 

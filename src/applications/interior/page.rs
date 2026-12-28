@@ -23,6 +23,7 @@ mod cloth;
 #[path = "../../modules/collision/collision.rs"]
 mod collision;
 mod dial;
+mod dimmer;
 mod drape;
 mod eye;
 #[path = "../../core/geometry.rs"]
@@ -52,6 +53,7 @@ use clock::{Clock, DT};
 use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
 use dial::Dial;
+use dimmer::Dimmer;
 use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
 use glass::Glass;
@@ -65,7 +67,7 @@ use scene::*;
 use shore::Shore;
 use sight::Sight;
 use story::{Facts, Surprise, Wishes};
-use switch::{Rocker, Switch};
+use switch::Rocker;
 use weather::Weather;
 
 const VERTICES: usize = 200_000;
@@ -107,9 +109,11 @@ struct Room {
     vertices: [Vertex; VERTICES],
     curtains: [Curtain; 2],
     hand: Hand,
-    switch: Switch,
-    // The four in the niche.
+    // The light switch, and the four in the niche.
+    switch: Rocker,
     secrets: [Rocker; 4],
+    night: Dimmer,
+    lamp: Dimmer,
     weather: Weather,
     glass: Glass,
     // Whether a rocker, the time of day or the weather changed since the last frame.
@@ -170,8 +174,10 @@ static mut ROOM_STATE: Room = Room {
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
     curtains: [Curtain::NEW, Curtain::NEW],
     hand: Hand::NEW,
-    switch: Switch::NEW,
+    switch: Rocker::NEW,
     secrets: [Rocker::NEW; 4],
+    night: Dimmer::NEW,
+    lamp: Dimmer::NEW,
     weather: Weather::NEW,
     glass: Glass::NEW,
     turned: false,
@@ -259,6 +265,8 @@ impl Room {
         }
         self.wishes = Wishes::of(&self.facts());
         self.panel.tick(self.wishes.niche);
+        self.turned |= self.night.tick(self.wishes.night);
+        self.turned |= self.lamp.tick(self.wishes.lamp);
         self.turned |= self.weather.tick(self.wishes.rain);
         self.glass.tick(self.weather.falls());
         for (which, curtain) in self.curtains.iter_mut().enumerate() {
@@ -268,7 +276,7 @@ impl Room {
     }
 
     fn facts(&self) -> Facts {
-        Facts { secrets: [0, 1, 2, 3].map(|i| self.secrets[i].up), unlocked: self.dial.unlocked, whole: self.puzzle.whole() }
+        Facts { switch: self.switch.flips, secrets: [0, 1, 2, 3].map(|i| self.secrets[i].flips), unlocked: self.dial.unlocked, whole: self.puzzle.whole() }
     }
 
     /// The rocker follows the hand that holds it, up and down. Every event asks for this as well as every tick, as a
@@ -276,7 +284,7 @@ impl Room {
     fn flick(&mut self) {
         let (eye, d) = self.ray(self.point);
         let (rocker, place, a) = match self.holds {
-            Held::Switch => (&mut self.switch.rocker, SWITCH, 1),
+            Held::Switch => (&mut self.switch, SWITCH, 1),
             Held::Secret(which) => (&mut self.secrets[which], SECRETS[which], 0),
             _ => return,
         };
@@ -305,7 +313,7 @@ impl Room {
             Held::Piece => self.puzzle.put(),
             _ => {}
         }
-        self.switch.rocker.let_go();
+        self.switch.let_go();
         for rocker in &mut self.secrets {
             rocker.let_go();
         }
@@ -373,14 +381,14 @@ impl Room {
 
     /// What the shader needs to know of the time of day, the weather and the rockers, and the light that the page shows.
     fn turn(&mut self) {
-        let (night, grey) = (self.switch.night(), self.weather.grey());
+        let (night, grey) = (self.night.share(), self.weather.grey());
         let clear = (1. - night) * (1. - grey);
         self.constants[1] = [SUN[0] * clear, SUN[1] * clear, SUN[2] * clear, HANG];
         // Of the inverse, so that what is left of the day never dazzles an eye that is used to the night.
         let [r, g, b] = [0, 1, 2].map(|i| 1. / (clear / EXPOSURE[0][i] + night / EXPOSURE[1][i] + (1. - night) * grey / EXPOSURE[2][i]));
         self.constants[9] = [r, g, b, night];
-        self.constants[10] = self.switch.lean();
-        self.constants[11] = [grey, self.weather.falls(), self.weather.wet(), 0.];
+        self.constants[10] = [sn(self.switch.lean()), cs(self.switch.lean()), SWITCH[2], -SWITCH[1]];
+        self.constants[11] = [grey, self.weather.falls(), self.weather.wet(), self.lamp.share()];
         for (lean, rocker) in self.constants[12].iter_mut().zip(&self.secrets) {
             *lean = sn(rocker.lean());
         }
@@ -475,8 +483,9 @@ pub extern "C" fn init() -> usize {
         [0.; 4],
         [0.; 4],
     ];
-    s.switch.rest();
+    s.switch = Rocker::DOWN;
     s.secrets = [Rocker::DOWN; 4];
+    (s.night, s.lamp) = (Dimmer::NEW, Dimmer::NEW);
     s.weather = Weather::NEW;
     s.glass.wipe();
     s.puzzle.scatter();
@@ -647,7 +656,7 @@ pub extern "C" fn grab(x: f32, y: f32, finger: f32, at: f64) -> bool {
     if let Some((which, p)) = s.pressed([x, y]) {
         match which {
             Held::Secret(which) => s.secrets[which].take(p[2]),
-            _ => s.switch.rocker.take(p[2]),
+            _ => s.switch.take(p[2]),
         }
         (s.holds, s.point) = (which, [x, y]);
         return true;

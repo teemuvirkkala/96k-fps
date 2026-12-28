@@ -301,13 +301,13 @@ WebAssembly.compile(W).then(async (module) => {
   };
 
   // The light on show follows what the passes find smoothly, for this many seconds after each.
-  // night: its share of the light, and grey: that of an overcast sky by day. Rust says both, and the light on show has them.
-  let ready = false, follow = 0, night = 0, grey = 0, glimpse = 0;
+  // night: its share of the light, grey: that of an overcast sky by day, and lamp: how much of it is on. Rust says them, and the light on show has them.
+  let ready = false, follow = 0, night = 0, grey = 0, lamp = 0, glimpse = 0;
   // Which light most of what is on show comes from.
   const main = () => night >= .5 ? 1 : grey >= .5 ? 2 : 0;
   const approach = (part) => {
     gl.useProgram(fade);
-    gl.uniform2f(uN, night, grey);
+    gl.uniform3f(uN, night, grey, lamp);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -387,12 +387,12 @@ WebAssembly.compile(W).then(async (module) => {
     if (news & 8) {
       // A switch, the time of day or the weather. All lights are known, so the one on show follows at once.
       tell('K', constants);
-      const before = [night, grey] + '';
-      [night, grey] = [constants[4 * 9 + 3], constants[4 * 11]];
-      if ([night, grey] + '' != before) {
+      const before = [night, grey, lamp] + '';
+      [night, grey, lamp] = [constants[4 * 9 + 3], constants[4 * 11], constants[4 * 11 + 3]];
+      if ([night, grey, lamp] + '' != before) {
         bind(UNITS.D, D, froms[main()]);
         approach(1);
-        const there = [night, grey].every(Number.isInteger);
+        const there = [night, grey, lamp].every(Number.isInteger);
         if (there || !(++glimpse % GLIMPSE)) look();
         if (there) look();
       }

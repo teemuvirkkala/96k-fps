@@ -62,7 +62,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `dial.rs` turns the star and knows its combination, and `panel.rs` opens the niche in the wall
 - `puzzle.rs` has the jigsaw puzzle: what its pieces look like, where they lie and what the hand does to them
 - `boat.rs` has the rowing boat, and lets it float on the waves
-- `switch.rs` is the light switch, and how far the night has come
+- `switch.rs` is the light switch and those in the niche, and `dimmer.rs` lets the night and the lamp come and go
 - `weather.rs` closes the sky and makes everything wet, and `glass.rs` moves the drops on the window
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
@@ -80,7 +80,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 The star, the puzzle, the switches and the weather each know only themselves. What one does to another is a rule in `story.rs`:
 
 ```
-things -- Facts --> story.rs -- Wishes --> weather, panel, boat
+things -- Facts --> story.rs -- Wishes --> night, lamp, weather, panel, boat
 ```
 
 In every tick the things say what is true of them, the rules make wishes of that, and what a wish is for moves there at its own pace. A new rule keeps to these:
@@ -92,6 +92,7 @@ In every tick the things say what is true of them, the rules make wishes of that
 - **An effect is live or lasting.** Rain is live: it stops with its switch. The niche and the boat last, as the star stays unlocked and a piece stays in its place. A lasting effect
   whose facts can change back needs a memory of its own.
 - **A condition is read as it is now,** not as it was when a switch was flipped. If the star decided what a switch does, turning the star would change that at once.
+- **What wears out is counted where it happens.** Every switch says how often it was flipped, so that no quick swipe is missed, and a rule compares that with a number: `>=`, not `==`. No rule does yet.
 - **What the player does too early counts later.** A rule asks whether something is so, not whether it just happened. Only where the order is the riddle, as with the star, does it matter.
 - **To come true and to show are two steps.** A `Surprise` waits until nobody sees its place, as [the boat](#the-boat) does.
 
@@ -106,7 +107,8 @@ through the hand. The player's body pushes the cloth too. A curtain at rest cost
 
 It is held as a curtain is, by the same hand and with the same ring for a locked mouse. Rust follows the hand's height on the
 wall: after 5 cm the rocker snaps over, so a tap does not flip it, and a swipe that is over within a tick does. Down is day
-with the lamp off, where the page starts. Up is night with the lamp on. One turns into the other in a third of a second.
+with the lamp off, where the page starts. Up is night with the lamp on. One turns into the other in a third of a second. The night and the lamp are
+two wishes of [`story.rs`](#what-one-thing-does-to-another) that both follow this switch, so a rule can part them. A night without the lamp would be all but black, as nothing traces the moon's light in the room.
 
 ### Light
 

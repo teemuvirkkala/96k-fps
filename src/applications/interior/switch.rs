@@ -1,7 +1,6 @@
-//! The light switch: a white rocker in a plate. Down is day with the lamp off, up is night with the lamp on. It is
-//! flipped as the curtains are drawn: the hand takes hold of it and moves up or down. The niche (panel.rs) has four more like it.
+//! The light switch: a white rocker in a plate. It is flipped as the curtains are drawn: the hand takes hold of it and moves
+//! up or down. The niche (panel.rs) has four more like it. What they do is in story.rs.
 use super::charts::{turned, vertex};
-use super::clock::DT;
 use super::geometry::Triangles;
 use super::layout::*;
 use super::math::*;
@@ -14,11 +13,19 @@ const GIVE: f32 = 0.6;
 /// How far it leans out of the wall, in radians: up has its top pressed in. And how fast it gets there: the share left after a tick.
 const LEAN: f32 = 0.12;
 const LEFT: f32 = 0.75;
-/// The seconds from day to night, and back.
-const DUSK: f32 = 0.35;
+
+/// How often a rocker was flipped, for rules that count. All start down, so the count says where it is, too.
+#[derive(Clone, Copy)]
+pub(super) struct Flips(pub(super) u32);
+
+impl Flips {
+    pub(super) fn up(self) -> bool {
+        self.0 % 2 == 1
+    }
+}
 
 pub(super) struct Rocker {
-    pub(super) up: bool,
+    pub(super) flips: Flips,
     /// Where it is, from -1 for down to 1 for up.
     tilt: f32,
     /// How far the hand has pulled towards the other side, and the height that it pulls from.
@@ -27,7 +34,7 @@ pub(super) struct Rocker {
 }
 
 impl Rocker {
-    pub(super) const NEW: Rocker = Rocker { up: false, tilt: 0., pull: 0., from: 0. };
+    pub(super) const NEW: Rocker = Rocker { flips: Flips(0), tilt: 0., pull: 0., from: 0. };
     pub(super) const DOWN: Rocker = Rocker { tilt: -1., ..Self::NEW };
 
     /// The hand takes hold at height `z`.
@@ -37,9 +44,9 @@ impl Rocker {
 
     /// The hand is at height `z` now. Past THROW the rocker snaps over, and the way back starts there.
     pub(super) fn lead(&mut self, z: f32) {
-        let far = if self.up { self.from - z } else { z - self.from };
+        let far = if self.flips.up() { self.from - z } else { z - self.from };
         if far >= THROW {
-            self.up = !self.up;
+            self.flips.0 += 1;
         }
         // Pushing it farther the way it already lies does not make the way back longer.
         if far >= THROW || far < 0. {
@@ -61,45 +68,12 @@ impl Rocker {
     }
 
     fn side(&self) -> f32 {
-        if self.up { 1. } else { -1. }
+        if self.flips.up() { 1. } else { -1. }
     }
 
     /// For the shader: how far it leans, in radians.
     pub(super) fn lean(&self) -> f32 {
         LEAN * self.tilt
-    }
-}
-
-pub(super) struct Switch {
-    /// Up: the lamp is on, and it is night.
-    pub(super) rocker: Rocker,
-    /// How far the night has come, from 0 to 1.
-    dusk: f32,
-}
-
-impl Switch {
-    pub(super) const NEW: Switch = Switch { rocker: Rocker::NEW, dusk: 0. };
-
-    /// Down, by day.
-    pub(super) fn rest(&mut self) {
-        *self = Switch { rocker: Rocker::DOWN, dusk: 0. };
-    }
-
-    /// One tick. Returns whether the rocker or the time of day moved.
-    pub(super) fn tick(&mut self) -> bool {
-        let before = self.dusk;
-        self.dusk = sat(self.dusk + self.rocker.side() * DT / DUSK);
-        self.rocker.tick() | (before != self.dusk)
-    }
-
-    /// The night's share of the light, from 0 to 1.
-    pub(super) fn night(&self) -> f32 {
-        smooth(self.dusk)
-    }
-
-    /// For the shader: the sine and the cosine of the rocker's lean, and where it turns, up and towards the room.
-    pub(super) fn lean(&self) -> [f32; 4] {
-        [sn(self.rocker.lean()), cs(self.rocker.lean()), SWITCH[2], -SWITCH[1]]
     }
 }
 

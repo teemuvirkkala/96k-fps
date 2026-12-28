@@ -1717,10 +1717,10 @@ test('a finger swipes the switch: the page shows the night at once, and traces n
     send('pointerup', .5, .42);
     play(1000);
     const [, last] = uniforms().at(-1);
-    assert.deepEqual([last[4], last[39]], [0, 1], 'no sun, all night');
+    assert.deepEqual([last[4], last[39], last[47]], [0, 1, 1], 'no sun, all night, and the lamp on');
     // The light on show is the lamp's.
-    const shares = calls.filter(([name, place]) => name == 'uniform2f' && place == 'F').map(([, , ...share]) => share.join());
-    assert.ok(shares.includes('1,0'), `${shares}`);
+    const shares = calls.filter(([name, place]) => name == 'uniform3f' && place == 'F').map(([, , ...share]) => share.join());
+    assert.ok(shares.includes('1,0,1'), `${shares}`);
     assert.ok(!g.className.includes('h'));
     assert.equal(d.textContent, help, 'no other text');
     // At rest a frame hands over nothing.
