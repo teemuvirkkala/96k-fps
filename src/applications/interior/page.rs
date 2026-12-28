@@ -41,7 +41,7 @@ mod sight;
 mod star;
 mod switch;
 
-use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, TABLETOP, VEIL};
+use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
 use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
@@ -158,7 +158,7 @@ static mut ROOM_STATE: Room = Room {
     lit: [[[0; 4]; SIDE * SIDE]; 4],
     sunlit: [0; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
-    cast: [[0.; 4]; CAST_SIDE * CAST_SIDE],
+    cast: [[0.; 4]; CAST_SIDE * (CAST_SIDE + SOFT_SIDE)],
     constants: [[0.; 4]; LIGHT_CONSTANTS],
 };
 
@@ -591,7 +591,7 @@ pub extern "C" fn sun(from: usize, to: usize) {
     }
 }
 
-/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST), with the turn at ptr(PTR_DIAL) and
+/// Find the sun on the table around the star, as the star bends it, and what it leaves of other light, for ptr(PTR_CAST), with the turn at ptr(PTR_DIAL) and
 /// `rays` along each side of a texel. `first`: what is there does not have the sun without the star yet.
 #[unsafe(no_mangle)]
 pub extern "C" fn cast(rays: usize, first: bool) {
@@ -600,13 +600,6 @@ pub extern "C" fn cast(rays: usize, first: bool) {
         star::bare(&mut s.cast);
     }
     star::cast(&mut s.cast, [s.light.dial[0], s.light.dial[1]], rays);
-}
-
-/// The point of light that is `part` of the way through those of the table's top.
-#[unsafe(no_mangle)]
-pub extern "C" fn top(part: f32) -> usize {
-    let chart = &room().atlas.charts[TABLETOP];
-    chart.start + (part * (chart.size[0] * chart.size[1]) as f32) as usize
 }
 
 /// The start of the row that `point` is in.
@@ -632,14 +625,13 @@ pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
 }
 
 /// Take in a whole pass from ptr(PTR_FOUND), with all before it, at ptr(PTR_KNOWN), counting for
-/// `most` passes at most, and on the table's top for `top`. `alone`: only that was traced. The light for the
-/// next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
+/// `most` passes at most. The light for the next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
 /// then both for the night.
 #[unsafe(no_mangle)]
-pub extern "C" fn settle(most: f32, top: f32, alone: bool) {
+pub extern "C" fn settle(most: f32) {
     let s = room();
     let n = s.atlas.points;
-    light::settle(&s.atlas, [most, top], alone, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
+    light::settle(&s.atlas, most, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
     for (c, chart) in s.atlas.charts.iter().enumerate() {
         let [w, h] = chart.size;
         for i in 0..w * h {

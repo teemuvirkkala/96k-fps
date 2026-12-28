@@ -87,9 +87,9 @@ WebAssembly.compile(W).then(async (module) => {
   // How the curtains hang (drape.rs).
   texture(UNITS.H, D, gl.CLAMP_TO_EDGE, gl.NEAREST, gl.NEAREST);
   gl.texStorage2D(D, 1, gl.RGBA32F, 2 * DRAPE_WIDE, 2 * DRAPE_HIGH);
-  // The sun on the table around the star.
+  // The light on the table around the star.
   texture(UNITS.A, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
-  gl.texStorage2D(D, 1, gl.RGBA16F, CAST_SIDE, CAST_SIDE);
+  gl.texStorage2D(D, 1, gl.RGBA16F, CAST_SIDE, CAST_SIDE + SOFT_SIDE);
   // The room from its middle, twice: each is drawn with the other in its metal.
   const cubes = [0, 1].map(() => {
     const t = texture(UNITS.C, CM, gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
@@ -107,7 +107,7 @@ WebAssembly.compile(W).then(async (module) => {
   const surfaces = room.map((programs) => Object.fromEntries(programs.map(([part, program]) => {
     gl.useProgram(program);
     for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
-    return [part, {program, ...Object.fromEntries([...'VEKMBJ', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
+    return [part, {program, ...Object.fromEntries([...'VEKMBJZ', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
   })));
   surfaces[1][STAR] = surfaces[0][STAR];
   // Hands values to every program of the room: the constants (K) or the curtains' edges (B).
@@ -146,18 +146,22 @@ WebAssembly.compile(W).then(async (module) => {
   const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore,
     air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
 
+  // How the star was turned when the light around it was found.
+  let found = [1, 0];
   const camera = new Float32Array(M, e.ptr(PTR_LENS), 4);
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
   // cube. A program may not read what it draws into, so a mirror's has none. parts: which ones, in that order.
   const draw = (view, eye, mode, floor, ...parts) => {
+    const [c, s] = dial;
     for (const part of parts) {
-      const {program, V, E, M, J, EV} = surfaces[+(mode > 0)][part];
+      const {program, V, E, M, J, Z, EV} = surfaces[+(mode > 0)][part];
       gl.useProgram(program);
       gl.uniformMatrix4fv(V, false, view);
       gl.uniform3fv(E, eye);
       gl.uniform2f(M, mode, floor);
       gl.uniform4fv(J, dial);
+      gl.uniform2f(Z, c * found[0] + s * found[1], s * found[0] - c * found[1]);
       // What a mirror shows is exposed with what mirrors it.
       gl.uniform4fv(EV, mode > 0 ? PLAIN : camera);
       if (part == CLOTH) {
@@ -262,10 +266,13 @@ WebAssembly.compile(W).then(async (module) => {
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
       upload(UNITS.S, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(M, e.ptr(PTR_SUNLIT), fine * rows * LIGHT_FINE), fine, rows * LIGHT_FINE);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
-      upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * CAST_SIDE), CAST_SIDE, CAST_SIDE);
+      upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * (CAST_SIDE + SOFT_SIDE)), CAST_SIDE, CAST_SIDE + SOFT_SIDE);
       show();
     },
-    cast(light) { upload(UNITS.A, gl.RGBA, gl.FLOAT, light, CAST_SIDE, CAST_SIDE); },
+    cast(light, turn) {
+      upload(UNITS.A, gl.RGBA, gl.FLOAT, light, CAST_SIDE, CAST_SIDE + SOFT_SIDE);
+      found = turn;
+    },
     lit(lights, pass, calm, last) {
       [NEXT, NIGHT].forEach((unit, i) => {
         upload(unit, gl.RGBA, gl.HALF_FLOAT, lights[2 * i], LIGHT_SIDE, rows);

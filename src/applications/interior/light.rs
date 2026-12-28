@@ -12,7 +12,6 @@ use super::dial::CLOSED;
 use super::layout::{AIR_ROWS, AIR_SIDE, DIAL_FLOATS, LIGHT_FOUND, MAT_CURTAIN, NICHE_WIDE};
 use super::math::*;
 use super::scene::*;
-use super::star::stain;
 
 /// What a pass finds for a point: its light by day, where that comes from as a direction weighted by
 /// brightness, both again by night, and 1, or all zeros for a point inside something.
@@ -30,7 +29,7 @@ const AT_RIM: u32 = 6;
 const AT_SUN: u32 = 64;
 
 /// The rectangle that the brightest light comes through, in the curtains' plane.
-const BRIGHT: [[f32; 2]; 2] = [[-1.3, 1.3], [0.3, 2.4]];
+pub(super) const BRIGHT: [[f32; 2]; 2] = [[-1.3, 1.3], [0.3, 2.4]];
 
 pub(super) struct Light {
     /// What arrives at each point, without the sun itself.
@@ -40,7 +39,7 @@ pub(super) struct Light {
     pub(super) sun: [u8; POINTS * FINE * FINE],
     /// How the curtains hang.
     pub(super) drape: Drape,
-    /// How the star is turned, and how far the niche is open.
+    /// How the star is turned, for star.rs, and how far the niche is open.
     pub(super) dial: [f32; DIAL_FLOATS],
     /// The clear sky.
     pub(super) air: Air,
@@ -338,10 +337,9 @@ impl Light {
         let [u, v] = across(n);
         let mut found = [0.; FOUND];
         found[SURE] = 1.;
-        let mut add = |d: Vec3, lights: Lights, k: f32, far: f32| {
-            let stain = stain([self.dial[0], self.dial[1]], start, d, far);
+        let mut add = |d: Vec3, lights: Lights, k: f32| {
             for (light, found) in lights.iter().zip(found.chunks_exact_mut(6)) {
-                let light = [0, 1, 2].map(|i| light[i] * stain[i] * k);
+                let light = [0, 1, 2].map(|i| light[i] * k);
                 let bright = light[0] * 0.3 + light[1] * 0.59 + light[2] * 0.11;
                 for j in 0..3 {
                     found[j] += light[j];
@@ -362,7 +360,7 @@ impl Light {
             };
             let (t, hit) = trace(o, d, sqr(far), Some(&self.drape).filter(|_| folds.is_none()), open);
             if !met && (hit == Hit::Bulb || t >= sqr(far)) {
-                add(d, [[0.; 3], GLOW], facing / far, sqr(far));
+                add(d, [[0.; 3], GLOW], facing / far);
             }
         }
         // The inside of the shade gives almost as much, and is far too small for chance to find: through its opening.
@@ -379,7 +377,7 @@ impl Light {
                 };
                 let hit = trace(o, d, NEVER, Some(&self.drape).filter(|_| folds.is_none()), open);
                 if !met && hit.1 == SHADE {
-                    add(d, self.seen(atlas, o, d, hit), facing * d[2] / far * PI * DOME_R * DOME_R / AT_SHADE as f32, hit.0);
+                    add(d, self.seen(atlas, o, d, hit), facing * d[2] / far * PI * DOME_R * DOME_R / AT_SHADE as f32);
                 }
             }
         }
@@ -397,7 +395,7 @@ impl Light {
                     let hit = trace(start, d, NEVER, Some(&self.drape), open);
                     // Anything nearer is not in the window: `around` finds it.
                     if hit.0 * d[1] > HANG - start[1] - 1e-3 {
-                        add(d, self.seen(atlas, start, d, hit), mn(facing * d[1] / far, 4.) * k, hit.0);
+                        add(d, self.seen(atlas, start, d, hit), mn(facing * d[1] / far, 4.) * k);
                     }
                 }
             }
@@ -412,9 +410,9 @@ impl Light {
                 let (o, met) = unfold(&self.drape, which, front, start, d);
                 let hit = trace(o, d, NEVER, None, open);
                 if met {
-                    add(d, self.sent(atlas, c, o).map(|light| light.map(|x| x / PI)), k, 0.);
+                    add(d, self.sent(atlas, c, o).map(|light| light.map(|x| x / PI)), k);
                 } else if !(below && hit.1 == SHADE) {
-                    add(d, self.seen(atlas, o, d, hit), k, 0.);
+                    add(d, self.seen(atlas, o, d, hit), k);
                 }
                 continue;
             }
@@ -428,7 +426,7 @@ impl Light {
                     continue;
                 }
             }
-            add(d, self.seen(atlas, start, d, hit), k, hit.0);
+            add(d, self.seen(atlas, start, d, hit), k);
         }
         found
     }
@@ -475,16 +473,9 @@ impl Light {
 
 /// Add what a pass found to what is known, and write `light` for the next one: averages of the
 /// passes, spread to points inside something and smoothed. All passes before this one count for
-/// `most` at most, and on the table's top for `top`. `alone`: only that was traced. `seen` gets each point's direction.
-pub(super) fn settle(atlas: &Atlas, [most, top]: [f32; 2], alone: bool, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Lights], seen: &mut [Lights]) {
-    let table = &atlas.charts[TABLETOP];
-    let table = table.start..table.start + table.size[0] * table.size[1];
-    for (i, (k, f)) in known.iter_mut().zip(found).enumerate() {
-        let on = table.contains(&i);
-        if alone && !on {
-            continue;
-        }
-        let most = if on { top } else { most };
+/// `most` at most. `seen` gets each point's direction.
+pub(super) fn settle(atlas: &Atlas, most: f32, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Lights], seen: &mut [Lights]) {
+    for (k, f) in known.iter_mut().zip(found) {
         let less = if k[SURE] > most { most / k[SURE] } else { 1. };
         for (k, f) in k.iter_mut().zip(f) {
             *k = *f + *k * less;

@@ -87,7 +87,7 @@ before it, so the result does not depend on how many workers share it. The sun, 
 an atlas of its own with finer points, for sharp edges. The shader works out from the curtains' edges in every frame what they
 cover of it, so the sun on the floor follows them at once. The rest of the light follows within seconds: the passes go on
 with the curtains as they hang then, older passes count less, and the light on show glides to what the last one
-found (`fade.frag`). The workers stop once the light is found, and start again when a curtain or the star moves. The curtains scatter some of the light that falls on one side
+found (`fade.frag`). The workers stop once the light is found, and start again when a curtain moves. The curtains scatter some of the light that falls on one side
 to the other and let a little of the sun straight through, which makes them glow and tints the floor.
 
 Every ray finds two lights, one of the sun and the sky and one of the lamp, which never mix. So both are ready when the player flips
@@ -112,12 +112,14 @@ Each of its four points is cast in one colour, and its foot is ground. `interior
 the planes that it is made of: the ray bends where it enters and leaves, turns back where glass mirrors all of it, and
 loses more colour the farther it goes. Rust sends the sun's rays through the same planes
 and gathers where they land in a texture of the table around the star. So its shadow holds coloured light, sharper than
-the points of light could show it. All other light that passes through takes the colour but goes straight on. The glass does
+the points of light could show it. All other light that passes through takes the colour but goes straight on. What is left of that is in the same
+texture, once by day and once by night, for light that comes from about where it does in the room. The room's own light is traced without the star. The glass does
 not split white light into its colours, and bent sunlight that misses the table is lost. The texture is without the
 curtains: the shader takes away what they keep from the place where the light lands.
 
 While the star turns, a worker of its own finds that texture again and again with fewer rays, and once more with all of them when the star rests.
-The shadow is therefore a little behind the glass, the more so the slower the device. The table's top is traced anew too, but nothing else in the room, where the star changes too little to see.
+That is always a little behind, the more so the slower the device. An old shadow beside the glass would look like a second star, so the shader turns
+the texture along by as much as the star has turned since. What the worker then corrects is small: how the shadow falls away from the sun.
 
 ### The hidden niche
 

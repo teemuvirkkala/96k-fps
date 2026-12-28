@@ -4,6 +4,13 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.13.0-alpha
+
+- The glass star no longer leaves copies of itself on the table while it turns. Its coloured shadow stayed behind until a worker had found it anew, most of all in the sun. It now turns with the glass at once ([how](README.md#the-glass-star)).
+- The shadow below the star in the light of the sky and the lamp is sharper, and turning the star no longer starts the workers that trace the room.
+- No phone has tried this yet.
+- The page grows by 279 bytes to 86,518.
+
 ## 0.12.0-alpha
 
 - A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.

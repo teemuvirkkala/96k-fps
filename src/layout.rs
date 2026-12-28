@@ -293,7 +293,7 @@ pub const NICHE_Y: f32 = 0.9;
 pub const NICHE_Z: f32 = 1.05;
 pub const NICHE_WIDE: f32 = 0.6;
 pub const NICHE_TALL: f32 = 0.4;
-// The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
+// The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels. Below it in the same texture is what the star leaves of all other light, by day and beside that by night: squares around its middle.
 pub const STAR_X: f32 = -0.3;
 pub const STAR_Y: f32 = 0.7;
 pub const STAR_LONG: f32 = 0.14;
@@ -303,6 +303,8 @@ pub const STAR_HIGH: f32 = 0.056;
 pub const CAST_Y: f32 = 0.6;
 pub const CAST_WIDE: f32 = 0.6;
 pub const CAST_SIDE: usize = 256;
+pub const SOFT_WIDE: f32 = 0.48;
+pub const SOFT_SIDE: usize = 48;
 // The clear sky's table: heights above the horizon, and rows of four floats for each.
 pub const AIR_SIDE: usize = 64;
 pub const AIR_ROWS: usize = 3;

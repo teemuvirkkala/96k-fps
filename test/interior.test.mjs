@@ -137,6 +137,28 @@ test('the star bends the sun onto the table and colours it, green towards the wi
   assert.deepEqual(at(-.1, .13), [1, 1, 1, 1]);
 });
 
+test('the star colours and dims the other light below it, by day and by night, and turns that along', () => {
+  const {e, floats} = start(), n = L.SOFT_SIDE, all = floats(L.PTR_CAST, 4 * L.CAST_SIDE * (L.CAST_SIDE + n));
+  // What is left of the light x to the right of the star's middle and y towards the window.
+  const left = (night, x, y) => {
+    const [i, j] = [x, y].map((u) => Math.floor((u / L.SOFT_WIDE + .5) * n)), at = 4 * ((L.CAST_SIDE + j) * L.CAST_SIDE + night * n + i);
+    return [...all.subarray(at, at + 3)];
+  };
+  const points = [[0, .06], [.06, 0], [0, -.06], [-.06, 0]], strongest = ([r, g, b]) => g > r && g > b ? 'green' : b > r ? 'blue' : r > 4 * g ? 'red' : 'yellow';
+  e.cast(2, 1);
+  for (const night of [0, 1]) {
+    assert.deepEqual(points.slice(1).map((p) => strongest(left(night, ...p))), ['blue', 'red', 'yellow']);
+    for (const p of points) assert.ok(Math.min(...left(night, ...p)) < .7, `${p} is ${left(night, ...p)}`);
+    // Nothing is left over at the edges, where the picture ends.
+    for (const [x, y] of [[-.23, 0], [.23, 0], [0, .23], [0, -.23]]) for (const share of left(night, x, y)) near(share, 1, `the light at ${[x, y]}`, .06);
+  }
+  // By day it comes from the window, so the shadow is on the other side.
+  assert.ok(left(0, .06, -.06)[1] < left(0, .06, .06)[1]);
+  floats(L.PTR_DIAL, 2).set([0, 1]);
+  e.cast(2, 0);
+  for (const night of [0, 1]) assert.deepEqual([points[0], points[1], points[2]].map((p) => strongest(left(night, ...p))), ['blue', 'red', 'yellow']);
+});
+
 test('a niche of 60 by 40 cm is in the right wall, behind a panel that closes it', () => {
   const all = corners(start()), of = (mat) => all.filter((c) => c.mat == mat), hole = [[L.NICHE_Y, L.NICHE_Y + .6], [L.NICHE_Z, L.NICHE_Z + .4]];
   assert.deepEqual([L.NICHE_WIDE, L.NICHE_TALL], [.6, .4]);
@@ -854,7 +876,7 @@ function lit(share) {
   e.dawn();
   for (let pass = 1; pass <= 2; pass++) {
     for (const [from, to] of parts) e.trace(pass, from, to);
-    e.settle(0, 0, 0);
+    e.settle(0);
   }
   const rows = e.rows(), fine = L.LIGHT_SIDE * L.LIGHT_FINE;
   const light = halves(room), sun = bytes(L.PTR_SUNLIT, fine * rows * L.LIGHT_FINE);
@@ -929,7 +951,7 @@ test('closed curtains darken the room, and the light on show gets there in steps
     for (let y = low; y <= high; y++) for (let x = left; x <= right; x++) sum += light[4 * (y * L.LIGHT_SIDE + x) + 1];
     return sum / (high - low + 1) / (right - left + 1);
   };
-  const pass = (number, most, points = e.row(75000)) => (e.trace(number, 0, points), e.settle(most, most, 0), ceiling());
+  const pass = (number, most, points = e.row(75000)) => (e.trace(number, 0, points), e.settle(most), ceiling());
   const open = pass(3, 0);
   for (const [from, to] of [[-.5, -.03], [.4, .03]]) {
     assert.equal(visit.grab(from), 1);
@@ -942,15 +964,10 @@ test('closed curtains darken the room, and the light on show gets there in steps
   // The old light counts for one pass: this one goes half of the way.
   const half = pass(4, 1), closed = pass(4, 0);
   assert.ok(half < .95 * open && closed < .95 * half, `${open} to ${half} and ${closed}`);
-  // A pass over the table's top alone leaves everything else as it is.
-  const from = e.top(0), to = e.top(1), light = () => whole.floats(L.PTR_LIGHT, 6 * whole.n).slice(), before = light();
-  assert.ok(to - from > 2000 && to - from < 8000);
+  // The light knows nothing of the star, so none of it stays behind where the star was.
+  const found = () => (e.trace(5, 0, e.row(75000)), whole.floats(L.PTR_FOUND, L.LIGHT_FOUND * e.row(75000)).slice()), before = found();
   whole.floats(L.PTR_DIAL, 2).set([-1, 0]);
-  e.trace(5, from, to);
-  e.settle(0, 0, 1);
-  const after = light(), changed = (a, b) => { let n = 0; for (let i = 6 * a; i < 6 * b; i++) n += after[i] != before[i]; return n; };
-  assert.deepEqual([changed(0, from), changed(to, whole.n)], [0, 0]);
-  assert.ok(changed(from, to) > 0);
+  assert.deepEqual(found(), before);
 });
 
 test('the boards and the tile are the same in strips and do not repeat a row', () => {
@@ -1202,9 +1219,14 @@ test('a finger turns the star at the bottom of the screen too, and a worker find
     send('pointerup', x + 70, y);
     play(500);
     assert.ok(!g.className.includes('h'));
+    // Until its light is found the page turns what it has of that along.
+    const behind = () => calls.filter(([name, place]) => name == 'uniform2f' && place == 'Z').map(([, , cos, sin]) => Math.atan2(sin, cos));
+    assert.ok(behind().some((by) => Math.abs(by) > .2), 'turned along');
     // First with few rays, then with all of them.
     for (const end = Date.now() + 20000; casts() < before + 2 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
     assert.ok(casts() >= before + 2, `${casts() - before} shadows`);
+    for (const end = Date.now() + 20000; Math.abs(behind().at(-1)) > 1e-3 && Date.now() < end;) await new Promise((done) => setTimeout(done, 20)), play(50);
+    near(behind().at(-1), 0, 'found where it is');
   } finally {
     stop();
   }
@@ -1377,7 +1399,7 @@ test('the option for fullscreen follows the browser, which may refuse or leave i
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
-  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'top', 'trace', 'walk']);
+  assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sight', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
   assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['clouds.frag', 'fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);
