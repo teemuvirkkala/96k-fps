@@ -534,11 +534,13 @@ class Element {
   set value(value) { this.chosen = '' + value; }
   showModal() { this.open = true; }
   close() { this.open = false, this.onclose(); }
+  // Only the page's own element gets these, and `refuse` is a browser that does not want to.
+  async requestFullscreen() { if (this.refuse) throw Error('refused'); this.document.fullscreenElement = this, this.document.onfullscreenchange(); }
 }
 
 // Runs the page's own script in a browser of stand-ins: a canvas, a WebGL that notes every call,
 // and workers that run where they are made and answer a moment later. localStorage.interior holds `saved`.
-async function open({saved, passed = 4} = {}) {
+async function open({saved, passed = 4, clouds = passed > 0, fullscreenEnabled = true} = {}) {
   const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}, g: {className: ''}}, workers = [];
   let now = 0;
   const gl = new Proxy({getProgramParameter: () => true, getShaderParameter: () => true, getUniformLocation: (_, name) => name, checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
@@ -546,7 +548,9 @@ async function open({saved, passed = 4} = {}) {
   {get: (o, k) => /^[A-Z]/.test(k) ? /^TEXTURE\d/.test(k) ? +k.slice(7) : k : (...args) => (calls.push([k, ...args]), o[k] ? o[k](...args) : {})});
   const canvas = {clientWidth: 800, clientHeight: 400, style: {}, setPointerCapture() {}, getContext: () => gl};
   const body = new Element('body'), localStorage = saved ? {interior: saved} : {};
-  const document = {querySelector: () => canvas, getElementById: (id) => elements[id], createElement: (tag) => new Element(tag), body, hidden: false};
+  const document = {querySelector: () => canvas, getElementById: (id) => elements[id], createElement: (tag) => new Element(tag), body, hidden: false,
+    documentElement: new Element('html'), fullscreenEnabled, fullscreenElement: null, async exitFullscreen() { document.fullscreenElement = null, document.onfullscreenchange(); }};
+  document.documentElement.document = document;
   const sources = new Map();
   class Worker {
     constructor(url) {
@@ -568,10 +572,10 @@ async function open({saved, passed = 4} = {}) {
   // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
   for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.ok(passes() >= passed, elements.h.textContent);
-  // The first picture of the clouds is drawn before anything is on show.
-  if (passed) play(1100);
-  const [corner, dialog] = body.children.slice(-2), [long, full, mirror] = dialog.children.map(({children}) => children[0]);
-  return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
+  // The first picture of the clouds is drawn before anything is on show, unless a test needs the time before.
+  if (clouds) play(1100);
+  const [corner, dialog] = body.children.slice(-2), [long, full, mirror, fps, help, wide] = dialog.children.map(({children}) => children[0]);
+  return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, fps, help, wide, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
 }
 
 test('the page traces in workers, mirrors the room and shows the frame rate and times', async () => {
@@ -719,7 +723,7 @@ test('the top-left corner opens the options, which show at once what they do and
     assert.deepEqual(made, [[512, 1024], [256, 256]]);
     assert.equal(calls.filter(([name]) => name == 'deleteTexture').length, 2);
     assert.equal(drawn(500), 1);
-    assert.equal(localStorage.interior, '[512,true,false]');
+    assert.equal(localStorage.interior, '[512,true,false,true,true]');
     close.onclick();
     assert.ok(!dialog.open && drawn(200) == 4, 'the room goes on');
     // Esc opens them too, and so does losing the mouse to it.
@@ -735,12 +739,82 @@ test('the top-left corner opens the options, which show at once what they do and
 
 test('the page starts with the options that it kept, and without broken ones', async () => {
   const sizes = async (saved) => {
-    const {calls, long, full, mirror, stop} = await open({saved, passed: 0});
+    const {calls, elements: {d}, long, full, mirror, fps, help, stop} = await open({saved, passed: 0});
     stop();
-    return [long.value, full.checked, mirror.checked, calls.some(([name, , , , w, h]) => name == 'texStorage2D' && w == long.value && h == 2 * w)];
+    return [long.value, full.checked, mirror.checked, fps.checked, help.checked, !d.hidden, calls.some(([name, , , , w, h]) => name == 'texStorage2D' && w == long.value && h == 2 * w)];
   };
-  assert.deepEqual(await sizes('[2048,true,false]'), ['2048', true, false, true]);
-  for (const broken of ['{', '[7]']) assert.deepEqual(await sizes(broken), ['1024', false, true, true]);
+  assert.deepEqual(await sizes('[2048,true,false]'), ['2048', true, false, true, true, true, true], 'as kept before there were texts to hide');
+  assert.deepEqual(await sizes('[2048,true,false,false,false]'), ['2048', true, false, false, false, false, true]);
+  for (const broken of ['{', '[7]']) assert.deepEqual(await sizes(broken), ['1024', false, true, true, true, true, true]);
+});
+
+test('the options hide the frame times and the help, but not errors', async () => {
+  const {elements: {h, d}, play, page, localStorage, corner, fps, help, close, stop} = await open();
+  const pick = (input, value) => (input.checked = value, input.onchange());
+  try {
+    play(1200);
+    assert.match(h.textContent, /^20 fps/);
+    corner.onclick();
+    pick(fps, false);
+    pick(help, false);
+    play(50);
+    assert.deepEqual([h.textContent, d.hidden, localStorage.interior], ['', true, '[1024,false,true,false,false]']);
+    close.onclick();
+    play(1200);
+    assert.equal(h.textContent, '');
+    page.onerror('broken');
+    play(1200);
+    assert.equal(h.textContent, 'broken');
+    // The last line is back at once, and the next one does not count the time without.
+    corner.onclick();
+    pick(fps, true);
+    pick(help, true);
+    play(50);
+    assert.match(h.textContent, /^20 fps/);
+    assert.ok(!d.hidden);
+    h.textContent = '';
+    close.onclick();
+    play(1200);
+    assert.equal(h.textContent, '20 fps, 50.0 ms, worst 50.0 ms');
+  } finally {
+    stop();
+  }
+});
+
+test('hidden frame times leave only the word that the page loads, until the first picture', async () => {
+  const {elements: {h}, play, stop} = await open({saved: '[1024,false,true,false,true]', clouds: false});
+  stop();
+  play(50);
+  assert.equal(h.textContent, 'loading', 'the clouds are not whole yet');
+  play(1100);
+  assert.equal(h.textContent, '');
+});
+
+test('the option for fullscreen follows the browser, which may refuse or leave it', async () => {
+  const {page: {document, window}, canvas, play, corner, wide, stop} = await open({passed: 4});
+  const pick = async (value) => (wide.checked = value, wide.onchange(), await new Promise((done) => setTimeout(done)), [wide.checked, !!document.fullscreenElement]);
+  try {
+    play(50);
+    corner.onclick();
+    assert.ok(!wide.parentNode.hidden && !wide.checked);
+    assert.deepEqual(await pick(true), [true, true]);
+    // The picture behind the menu takes the new size.
+    canvas.clientWidth = 900;
+    window.onresize();
+    play(50);
+    assert.equal(canvas.width, 1800);
+    assert.deepEqual(await pick(false), [false, false]);
+    await pick(true);
+    await document.exitFullscreen();
+    assert.ok(!wide.checked, 'left by Esc');
+    document.documentElement.refuse = true;
+    assert.deepEqual(await pick(true), [false, false]);
+  } finally {
+    stop();
+  }
+  const without = await open({passed: 0, fullscreenEnabled: false});
+  without.stop();
+  assert.ok(without.wide.parentNode.hidden);
 });
 
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
