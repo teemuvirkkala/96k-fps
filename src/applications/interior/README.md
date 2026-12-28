@@ -58,10 +58,11 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `scene.rs` has the room, the sun, the sky and the lamp, and what each material does to light
 - `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
 - `star.rs` has the glass star on the table, and bends the sunlight that passes through it
-- `dial.rs` turns the star, knows its combination and opens the niche in the wall
+- `story.rs` has [what the things do to each other](#what-one-thing-does-to-another)
+- `dial.rs` turns the star and knows its combination, and `panel.rs` opens the niche in the wall
 - `puzzle.rs` has the jigsaw puzzle: what its pieces look like, where they lie and what the hand does to them
 - `boat.rs` has the rowing boat, and lets it float on the waves
-- `switch.rs` is the light switch, and how far the night has come
+- `switch.rs` is the light switch and those in the niche, and `dimmer.rs` lets the night and the lamp come and go
 - `weather.rs` closes the sky and makes everything wet, and `glass.rs` moves the drops on the window
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
@@ -74,6 +75,27 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
 - `interior.vert`, `interior.frag` and `fade.frag` are the room's shaders. `lens.js` and `lens.frag` turn the picture into a photograph
 
+### What one thing does to another
+
+The star, the puzzle, the switches and the weather each know only themselves. What one does to another is a rule in `story.rs`:
+
+```
+things -- Facts --> story.rs -- Wishes --> night, lamp, weather, panel, boat
+```
+
+In every tick the things say what is true of them, the rules make wishes of that, and what a wish is for moves there at its own pace. A new rule keeps to these:
+
+- **There is no number for how far the player has come.** A rule reads only the facts that it depends on, so nothing else can hold it up. What needs an order has
+  that order to itself, in its own rule.
+- **Every wish is found in one place, anew in each tick.** So two rules never pull at the same thing, and which one wins stands in one expression.
+- **`story.rs` remembers only what the facts do not tell.** So far that is nothing.
+- **An effect is live or lasting.** Rain is live: it stops with its switch. The niche and the boat last, as the star stays unlocked and a piece stays in its place. A lasting effect
+  whose facts can change back needs a memory of its own.
+- **A condition is read as it is now,** not as it was when a switch was flipped. If the star decided what a switch does, turning the star would change that at once.
+- **What wears out is counted where it happens.** Every switch says how often it was flipped, so that no quick swipe is missed, and a rule compares that with a number: `>=`, not `==`. No rule does yet.
+- **What the player does too early counts later.** A rule asks whether something is so, not whether it just happened. Only where the order is the riddle, as with the star, does it matter.
+- **To come true and to show are two steps.** A `Surprise` waits until nobody sees its place, as [the boat](#the-boat) does.
+
 ### Curtains
 
 Each is cloth: a grid of points under gravity whose distances hold, hung from rings that slide on the rod with
@@ -85,7 +107,8 @@ through the hand. The player's body pushes the cloth too. A curtain at rest cost
 
 It is held as a curtain is, by the same hand and with the same ring for a locked mouse. Rust follows the hand's height on the
 wall: after 5 cm the rocker snaps over, so a tap does not flip it, and a swipe that is over within a tick does. Down is day
-with the lamp off, where the page starts. Up is night with the lamp on. One turns into the other in a third of a second.
+with the lamp off, where the page starts. Up is night with the lamp on. One turns into the other in a third of a second. The night and the lamp are
+two wishes of [`story.rs`](#what-one-thing-does-to-another) that both follow this switch, so a rule can part them. A night without the lamp would be all but black, as nothing traces the moon's light in the room.
 
 ### Light
 
@@ -157,7 +180,7 @@ The mirrors do not show the puzzle.
 
 ### The boat
 
-When the last piece is in its place, the boat of the picture lies at the pier outside, too, 5 metres long and tied to two piles. Nobody sees it come: `page.rs` waits for a frame that shows no part of
+When the last piece is in its place, the boat of the picture lies at the pier outside, too, 5 metres long and tied to two piles. Nobody sees it come: it waits for a frame that shows no part of
 the window, whether a curtain covers it or not. From then on it stays until the page is loaded again. [Rain](#the-rain) wets it like the pier.
 
 It goes up and down and leans with the waves that Rust moves, by how high the water stands at its bow, its stern and its sides. The sea knows of no boat, so a lid that is drawn only in depth keeps the water out of it.

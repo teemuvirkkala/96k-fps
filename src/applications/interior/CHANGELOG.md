@@ -4,6 +4,12 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.15.1-alpha
+
+- What one thing in the room does to another now stands in one file ([how](README.md#what-one-thing-does-to-another)). Nothing looks or works differently, but for the panel of the niche, which stirs one tick later.
+- The night and the lamp are two things that both follow the light switch, so that one can come without the other. Every switch counts how often it is flipped. Nothing uses either yet.
+- The page grows by 125 bytes to 104,521.
+
 ## 0.15.0-alpha
 
 - The glass star no longer leaves copies of itself on the table while it turns. Its coloured shadow stayed behind until a worker had found it anew, most of all in the sun. It now turns with the glass at once ([how](README.md#the-glass-star)).

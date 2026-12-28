@@ -17,7 +17,7 @@ uniform vec3 E;     // eye
 // in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
 // and the table's w are the metres of cloth to a texel of light, along and up. Then the table's top in the atlas; the
 // camera's exposure and white balance, and the night's share of the light; how the light switch's rocker leans, for interior.vert; the
-// overcast sky's share of the day; and last the lean of the four in the niche.
+// overcast sky's share of the day, how hard it rains, how wet everything is, and how much of the lamp is on; and last the lean of the four in the niche.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
@@ -180,7 +180,7 @@ vec3 soft(vec2 q) {
   vec2 edge = .5 * SOFT_WIDE - abs(q);
   float known = smoothstep(0., .04, min(edge.x, edge.y));
   vec2 at = (clamp((q / SOFT_WIDE + .5) * float(SOFT_SIDE), .5, float(SOFT_SIDE) - .5) + vec2(0, CAST_SIDE)) / vec2(CAST_SIDE, CAST_SIDE + SOFT_SIDE);
-  // By day, by night and under an overcast sky, beside each other.
+  // By day, by night and under an overcast sky, beside each other. By day the lamp adds too little to see here.
   vec2 next = vec2(float(SOFT_SIDE) / float(CAST_SIDE), 0);
   return mix(vec3(1), mix(mix(textureLod(A, at, 0.), textureLod(A, at + 2. * next, 0.), K[11].x), textureLod(A, at + next, 0.), K[9].w).rgb, known);
 }
@@ -372,7 +372,7 @@ void main() {
     c = outside(-v);
   } else if (PART == 0 && mat == MAT_BULB) {
     // Frosted glass, when it is off.
-    c = mix(.7 * around(P, g, 1.).rgb, vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.)), K[9].w);
+    c = mix(.7 * around(P, g, 1.).rgb, vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.)), K[11].w);
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
     vec3 light = texture(L, at).rgb, from = texture(D, at).rgb;
