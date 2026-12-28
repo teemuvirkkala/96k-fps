@@ -3,8 +3,8 @@
 // arrives everywhere, and from which side most of it comes. The floor and the table mirror the
 // room as page.js drew it upside down, and everything else mirrors the room from its middle.
 // page.js compiles this once for each PART, so that no pixel pays for code of another: 0 paint and metal, 1 the
-// curtains, 2 the glass star, 3 the panes and 4 the wood of the floor and the table. PASS is 1 for what a mirror or the cube sees of
-// them, and 0 for the player's own view.
+// curtains, 2 the glass star, 3 the panes, 4 the wood of the floor and the table and 5 the puzzle. PASS is 1 for what a mirror or the cube sees of
+// them, 0 for the player's own view, and 2 for the puzzle from above, which tells what lies under its pieces how much light they leave.
 #define PART 0
 #define PASS 0
 precision highp float;
@@ -22,6 +22,8 @@ uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, fro
 uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the sun around the star
+uniform sampler2D F, I;  // the puzzle: how high its pieces lie over the table, seen from above, and in g where one is in the hand; and its picture
+uniform vec4 Z[PIECES + 1];  // as in interior.vert
 uniform samplerCube C;
 uniform highp sampler3D O;  // smooth noise in a, and bumps (clouds.frag)
 uniform vec4 EV;    // the exposure of the room and of what is outside, and what is sharp, as 1 over its metres (eye.rs)
@@ -160,6 +162,21 @@ vec4 sunny(vec2 q, out float known) {
   known = smoothstep(0., .06, min(edge.x, edge.y));
   return textureLod(A, at, 0.);
 }
+// How much of the sun and of all other light the pieces of the puzzle leave at a place in the room, `high` over the table's top.
+vec2 beneath(vec2 place, float high) {
+  vec2 at = place / K[5].xy * .5 + .5, to = vec2(K[0].x, -K[0].z) / K[0].y / K[5].xy * .5;
+  vec2 left = vec2(1);
+  // Towards the sun, farther and farther.
+  for (int i = 0; i < 4; i++) {
+    float up = .0007 * exp2(1.3 * float(i));
+    left.x = min(left.x, smoothstep(.0006, -.0002, textureLod(F, at + to * up, .5 * float(i)).r * PIECES_HIGH - high - up));
+  }
+  // Gaps between them are dark.
+  left.y -= .45 * smoothstep(.0002, .0025, textureLod(F, at, 1.5).r * PIECES_HIGH - high) + .25 * smoothstep(0., .002, textureLod(F, at, 3.5).r * PIECES_HIGH - high);
+  float over = Z[PIECES].x - high;
+  if (over > 0.) left *= 1. - vec2(1, .8) * vec2(textureLod(F, at + to * over, min(over * 60., 2.)).g, textureLod(F, at, 1.5 + min(over * 120., 3.)).g);
+  return left;
+}
 // The light on the table's top at q.
 vec3 lit(vec2 q) {
   vec2 place = q + STAR, at = K[8].xy + K[8].zw * place;
@@ -297,12 +314,19 @@ float ajar(float deep) {
 
 void main() {
   // A mirror shows what is above it. The cube is seen from under the lamp, which would be in the way.
+  if (PASS == 2) {
+    float high = P.y - K[5].z;
+    o = vec4(mat == MAT_LIFTED ? vec2(0, 1) : vec2(high / PIECES_HIGH, 0), 0, 1);
+    return;
+  }
   if ((PASS == 1 || PART == 2) && M.x > .5 && (P.y < M.y + .001 || M.y < 0. && P.y > 1.4 && P.y < 2.59 && dot(P.xz, P.xz) < .1)) discard;
   // A curtain is one sheet with a front, into the room, and a back.
   bool back = PART == 1 && !gl_FrontFacing;
   vec2 at = U;
   if (U.x > 1.) at -= 2.;
   if (back) at += U.x > 1. ? K[7].zw : K[7].xy;
+  // A piece of the puzzle has the light of the table under it.
+  if (PART == 5) at = K[8].xy + K[8].zw * vec2(P.x, -P.z);
   vec3 v = normalize(E - P), g = normalize(back ? -N : N), n = g, base = vec3(.8), c;
   if (PART == 3) {
     vec4 glass = panes(v, g);
@@ -334,7 +358,22 @@ void main() {
     vec2 slope;
     float sun = texture(S, at).r, hidden = sun > 0. ? covered(P) : 0.;
     vec3 way = abs(g), bare = vec3(sun * (1. - hidden)), veiled = K[3].rgb * sun * hidden;
-    if (PART == 4 && mat == MAT_FLOOR) {
+    if (PART == 5) {
+      float high = P.y - K[5].z, known;
+      vec2 place = vec2(P.x, -P.z), left = beneath(place, high);
+      // Where the sun's ray to it would reach the table.
+      vec4 near = sunny(place - vec2(K[0].x, -K[0].z) / K[0].y * high - STAR, known);
+      bare = mix(bare, near.rgb * (1. - hidden), known) * left.x;
+      veiled = mix(veiled, near.rgb * K[3].rgb * hidden, known) * left.x;
+      light *= left.y;
+      // Printed paper on grey board. Its cut edge is worn.
+      vec3 ink = pow(texture(I, U).rgb, vec3(2.3));
+      ink = max(mix(vec3(dot(ink, vec3(.3, .6, .1))), ink, 1.25), 0.);
+      float paper = smoothstep(.3, .6, g.y) , fibre = noise(P.xz * 1900.);
+      base = mix(vec3(.36, .33, .28) * (.8 + .4 * fibre), min(1.35 * ink, .92) * mix(.45, 1., smoothstep(-.3, .9, G)), paper);
+      rough = mix(.95, .7, paper);
+      gloss = .015;
+    } else if (PART == 4 && mat == MAT_FLOOR) {
       const vec2 size = vec2(1.6, .14);
       float own;
       vec2 p = vec2(P.z + 9., P.x + 7.03);
@@ -365,6 +404,10 @@ void main() {
         vec4 near = sunny(vec2(P.x, -P.z) - STAR, known);
         bare = mix(bare, near.rgb * (1. - hidden), known);
         veiled = mix(veiled, near.rgb * K[3].rgb * hidden, known);
+        if (PASS == 0) {
+          vec2 left = beneath(vec2(P.x, -P.z), 0.);
+          bare *= left.x, veiled *= left.x, light *= left.y;
+        }
       }
       n = normalize(g - (a * slope.x + b * slope.y) * .55);
       rough = .27 + .2 * (1. - wood.a);

@@ -23,7 +23,8 @@ pub(super) struct Eye {
 /// How far from `o` along `d` the room ends, or its table.
 fn reach(o: Vec3, d: Vec3) -> f32 {
     let [low, high] = [[-ROOM[1][0], -ROOM[1][1], 0.], ROOM[1]];
-    let end = (0..3).map(|i| ((if d[i] > 0. { high[i] } else { low[i] }) - o[i]) / if ab(d[i]) < 1e-4 { 1e-4 } else { d[i] }).fold(1e9, mn);
+    // Along a wall, neither end of the room across the way counts.
+    let end = (0..3).filter(|&i| ab(d[i]) > 1e-4).map(|i| ((if d[i] > 0. { high[i] } else { low[i] }) - o[i]) / d[i]).fold(1e9, mn);
     let (table, k) = (&BLOCKS[0].hi, (BLOCKS[0].hi[2] - o[2]) / mn(d[2], -1e-4));
     let [x, y, _] = along(o, d, k);
     if d[2] < 0. && ab(x) < table[0] && ab(y) < table[1] { mn(k, end) } else { end }

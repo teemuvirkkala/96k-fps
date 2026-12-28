@@ -283,6 +283,7 @@ impl Atlas {
             ring([0., y, ROD - 0.007], [(i / 2) as f32, (i % 2) as f32], out);
         }
         super::star::draw(out);
+        super::puzzle::draw(out);
         let wall = &self.charts[NEAR];
         super::switch::draw(wall.place(wall.across(SWITCH), self.rows), out);
         // The panes, the farthest first, as page.js blends each over what is behind it. The outer one fills the

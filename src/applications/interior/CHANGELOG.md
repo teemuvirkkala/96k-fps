@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.13.0-alpha
+
+- A jigsaw puzzle of 32 pieces lies on the table, with three of them laid in its lower left corner. Within 2 metres, drag the others with a finger or with the mouse button held ([how](README.md#controls)). A piece falls into its place from 3 cm away and stays there.
+- Its picture is the view from the window by day, but for a rowing boat at the pier. Once the puzzle is whole the boat is there, but it only comes [while the window is out of sight](README.md#the-boat).
+- Looking exactly along a wall no longer blurs the picture. The camera took the wall beside the player for what they look at.
+- On a cloud machine the page takes some 3 seconds longer to load, for the puzzle's picture. No phone or graphics card has measured any of this yet.
+- The page grows by 11,191 bytes to 97,430.
+
 ## 0.12.0-alpha
 
 - A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.

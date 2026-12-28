@@ -60,12 +60,12 @@ impl<T: Triangles> Triangles for Ashore<'_, T> {
     }
 }
 
-fn cross(a: Vec3, b: Vec3) -> Vec3 {
+pub(super) fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
 }
 
 /// A timber from `a` to `b`, `wide` and `high`, and nowhere rounded.
-fn timber(a: Vec3, b: Vec3, wide: f32, high: f32, mat: usize, out: &mut impl Triangles) {
+pub(super) fn timber(a: Vec3, b: Vec3, wide: f32, high: f32, mat: usize, out: &mut impl Triangles) {
     let way = unit(along(b, a, -1.));
     let side = unit(cross(way, if way[2] > 0.9 { [0., 1., 0.] } else { [0., 0., 1.] }));
     let up = cross(side, way);
