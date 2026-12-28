@@ -4,6 +4,19 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.12.0-alpha
+
+- A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.
+- The room's shader is split by material, the three panes of glass are drawn as one, and a mirror is only drawn while its floor or table is in view. The picture takes half the memory.
+- Foam gathers where it is made: where waves break, against the rocks and around the piles. From there it drifts in streaks along the wind and thins out to lace. Every pile has its wake, and rings that spread from it ([how](README.md#the-sea)).
+- The sea no longer looks tiled. Gusts darken it in large patches, and near the rocks it is dark and murky in place of turquoise.
+- The pier is worn: uneven boards, some new and some rotten, leaning posts, a sagging railing, stains and puddles, rust on the lamps, and slime, barnacles and weed on the piles.
+- The rocks have a wet line, damp patches where spray hits them, and driftwood, sticks and weed between them.
+- The sun counts for more: darker shadows and undersides of clouds, a sharper path of light on the water, and haze near the horizon.
+- The picture is taken as by a camera ([how](README.md#the-camera)). The room and the window's frame darken as the view fills the picture, what is close blurs while one looks out to sea, the outer pane has salt and dust on it, and the corners are a little darker.
+- With software WebGL a frame right behind the window takes about a third less time than before, all of this included. No phone has measured any of it yet.
+- The page grows by 7,412 bytes to 86,239.
+
 ## 0.11.0-alpha
 
 - The glass star on the table turns. Within 2 metres, drag it sideways with a finger or with the mouse button held ([how](README.md#controls)). It falls into place with a point at the window, and its coloured shadow turns with it.

@@ -10,7 +10,7 @@ import {INTERIOR_RUNS} from '../bench/frame/interior-runs.js';
 const root = new URL('../', import.meta.url).pathname;
 
 // What starts the programs of each page. Those that a page starts among other things, which
-// cannot run here, are written out: the loading screen's, and three of the interior page.
+// cannot run here, are written out: the loading screen's, and the room's, the lens's and the light's of the interior page.
 const PAGES = {
   game: {work: 'target/', runs: [...RUNS, ...CRAWLER_RUNS, ...ISLAND_RUNS, ...DOOR_RUNS], script: `
     import {checkPrograms, start} from './src/core/render.js';
@@ -19,7 +19,7 @@ const PAGES = {
   interior: {work: 'target/interior/', runs: INTERIOR_RUNS, script: `
     import {checkPrograms, start} from './src/core/render.js';
     import {outsidePrograms} from './src/applications/interior/outside.js';
-    globalThis.link = (gl) => checkPrograms(gl, [start(gl, IV, IF), start(gl, PV, LF), start(gl, PV, EF), ...outsidePrograms(gl)]);`},
+    globalThis.link = (gl) => checkPrograms(gl, [...[[0, 0], [1, 0], [2, 0], [3, 0], [4, 0], [0, 1], [1, 1], [4, 1]].map(([part, pass]) => start(gl, IV, IF.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))), start(gl, PV, LF), start(gl, PV, EF), ...outsidePrograms(gl)]);`},
 };
 
 // The versions to link: {name, shaders: file -> text}.

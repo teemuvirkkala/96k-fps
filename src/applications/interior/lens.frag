@@ -1,5 +1,5 @@
 #version 300 es
-// The camera, in the four modes in which src/modules/post/post.js draws: a quarter-size picture of
+// The camera, in the four modes in which lens.js draws: a quarter-size picture of
 // the scene T, two blurs, their spread over its mips, and the finished picture with the
 // glow B. Every lens scatters a little of all light, so nothing has to be bright to glow.
 precision highp float;
@@ -9,8 +9,11 @@ uniform sampler2D T, B;
 uniform vec3 K;
 out vec4 o;
 
-// interior.frag squeezes its light.
-vec3 loose(vec3 c) { return c / max(1. - max(c.r, max(c.g, c.b)), .004); }
+// interior.frag and outside.frag squeeze their light below 1, and what they write is the root of that.
+vec3 loose(vec3 c) {
+  c *= c;
+  return c / max(1. - max(c.r, max(c.g, c.b)), .004);
+}
 
 // AgX, the tone curve of Troy Sobotka in the polynomial fit of Benjamin Wrensch: bright colours
 // turn pale as on film, and keep their hue.
@@ -32,14 +35,23 @@ vec3 film(vec3 c) {
 
 void main() {
   vec3 c = vec3(0);
+  float soft = 0.;  // how blurred it is there, from 0 to 1
   ivec2 p = ivec2(gl_FragCoord.xy);
   if (K.z < .5) {
-    for (int i = 0; i < 16; i++) c += min(loose(texelFetch(T, p * 4 + ivec2(i & 3, i >> 2), 0).rgb), 24.) / 16.;
+    for (int i = 0; i < 16; i++) {
+      vec4 s = texelFetch(T, p * 4 + ivec2(i & 3, i >> 2), 0);
+      c += min(loose(s.rgb), 24.) / 16.;
+      soft += (1. - s.a) / 16.;
+    }
   } else if (K.z < 1.5) {
     vec2 e = 1.2 * K.xy / vec2(textureSize(T, 0));
-    c = texture(T, U).rgb * .375 + (texture(T, U - e).rgb + texture(T, U + e).rgb) * .3125;
+    vec4 s = texture(T, U) * .375 + (texture(T, U - e) + texture(T, U + e)) * .3125;
+    c = s.rgb;
+    soft = s.a;
   } else if (K.z > 2.5) {
-    c = texture(T, U).rgb * .3;
+    vec4 s = texture(T, U);
+    c = s.rgb * .3;
+    soft = s.a;
     // Four taps a mip, half a texel out, hide the squares of its texels.
     for (int i = 4; i < 24; i++) {
       float l = float(i >> 2);
@@ -47,8 +59,26 @@ void main() {
     }
   } else {
     vec2 e = U * 2. - 1.;
-    c = mix(loose(texelFetch(T, p, 0).rgb), texture(B, U).rgb, .055) * (1. - .16 * dot(e, e) * .7);
-    c = film(c) + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + K.z * 99.) * 43758.5) - .5) * .014;
+    vec4 glow = texture(B, U);
+    c = loose(texelFetch(T, p, 0).rgb);
+    float dice = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233)) + K.z * 99.) * 43758.5);
+    if (glow.a > .04) {
+      // Close to something blurred: each point around spreads as far as it is out of focus, and all that reach here add up.
+      vec2 wide = float(textureSize(T, 0).y) * .0085 / vec2(textureSize(T, 0));
+      float all = 1.;
+      for (int i = 0; i < 12; i++) {
+        float turn = float(i) * 2.4 + dice * 6.28, r = sqrt((float(i) + .5) / 12.);
+        vec4 s = texture(T, U + r * wide * vec2(cos(turn), sin(turn)));
+        float reaches = smoothstep(r - .3, r + .1, max(1. - s.a, glow.a));
+        c += reaches * min(loose(s.rgb), 30.);
+        all += reaches;
+      }
+      c /= all;
+    }
+    // Light that comes in aslant has a longer way to the corners, and the lens itself is in its way.
+    float aside = 1. + .1 * dot(e, e);
+    c = mix(c, glow.rgb, .06) / (aside * aside);
+    c = film(c) + (dice - .5) * .014;
   }
-  o = vec4(c, 1);
+  o = vec4(c, K.z > 1.5 && K.z < 2.5 ? 1. : soft);
 }

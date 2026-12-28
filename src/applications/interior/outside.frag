@@ -8,18 +8,24 @@ precision highp sampler2D;
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2DArray R;        // ripples: slope to the right and to the house, height, and slope squared
-uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel, lichen and timber (relief() below)
-uniform float K;                 // the layer of ripples or of the surface to draw
+uniform sampler2DArray C;        // surfaces, a layer each: stone, gravel, lichen, timber and foam (relief() below)
+uniform highp sampler2D M;       // a chart for the sea: how high rock and ground stand over it, how much sun reaches it, how close land is, and how much of the sky it sees
+uniform highp sampler2D Q;       // the water: how what the piles stir up falls to the right and outwards, foam, and bubbles below. In pass 5: foam, how high that is, how fast it rises, and bubbles
+uniform float K;                 // the layer of ripples or of the surface to draw, or the seconds that the foam moves on
 #include outside.glsl
 #include clouds.glsl
+uniform highp sampler3D W;       // round bumps in three sizes, and smooth noise in a (clouds.frag)
 uniform sampler2D I, J;          // the older and the newer picture of the clouds: their light, and in a what they let through
+uniform vec4 EV;                 // as in interior.frag
 in vec3 P, N;
-in vec2 U;
-in vec4 L;
+in vec4 U, L, D;
 flat in int mat;
-out vec4 o;
+layout(location=0) out vec4 o;
+layout(location=1) out vec4 shown;  // of pass 5: Q as the sea reads it
 const float PI = 3.14159265;
-const vec3 SKYLIGHT = vec3(1.15, 1.45, 1.8);
+const vec3 SKYLIGHT = vec3(1.02, 1.24, 1.52);
+// How much of it reaches what looks along n. The sky is brightest around the sun, so what looks away from it is dark.
+float skyward(vec3 n) { return .46 + .34 * n.y + .24 * dot(n.xz, SUN.xz); }
 // How bright all is against the day. The moon stands where the sun was and its light scatters the same way, so the night is
 // a dim day (main), and only what shines by itself is divided by this.
 vec3 DIM;
@@ -45,16 +51,18 @@ vec3 stars(vec3 d) {
   return mix(vec3(1., .82, .65), vec3(.7, .82, 1.), own.x) * step(.45, own.y) * pow(bright, 6.) * smoothstep(wide, 0., far) * min(.004 / (wide * wide), 1.)
     * smoothstep(.03, .2, d.y) * (.8 + .2 * sin(E.w * (2. + 5. * own.x) + 40. * own.y));
 }
-// How much of the sun the clouds let down to a place on the sea.
-float shade(vec3 p) {
-  float top = heap(p.xz + SUN.xz / SUN.y * (BASE + .3 * THICK), 1.);
-  return mix(1., .12, smoothstep(.12, .42, top));
-}
-vec3 haze(vec3 c, vec3 v, float far) {
-  return mix(c, air(normalize(vec3(v.x, .004, v.z))), 1. - exp(-far * vec3(.000056, .000064, .000083)));
-}
+// The air between, which takes light away and adds its own. Spray from the surf makes it thicker than up in the sky.
+vec3 haze(vec3 c, float far) { return mix(c, D.rgb, 1. - exp(-far * vec3(.00015, .00017, .0002))); }
 
-// How much of the sun gets past the pier and the rocks. `soft`: how wide the edge is, in texels.
+// How much of the sun gets past what stands in `shade` to z, which is a place there. `soft`: how wide the edge is, in texels.
+float past(sampler2DShadow shade, vec3 z, float soft) {
+  vec2 texel = soft / vec2(textureSize(shade, 0)), a = texel * vec2(.68, .28), b = texel * vec2(-.28, .68);
+  return .25 * (texture(shade, vec3(z.xy + a, z.z)) + texture(shade, vec3(z.xy - a, z.z)) + texture(shade, vec3(z.xy + b, z.z)) + texture(shade, vec3(z.xy - b, z.z)));
+}
+// On the shore, where the pier is in the same picture, and on the pier.
+float ashore(vec3 p, float soft) { return past(S, on_shore(p) - vec3(0, 0, .0007), soft); }
+float aboard(vec3 p, float soft) { return past(Z, on_pier(p) - vec3(0, 0, .0009), soft); }
+// How much of it gets past both. `soft`: how wide the edge is, in texels.
 float sunny(vec3 p, float soft) {
   vec3 z = on_pier(p), s = on_shore(p);
   float lit = 0.;
@@ -92,15 +100,15 @@ vec3 bump(vec3 n, float high, float deep) {
 
 // ---------------------------------------------------------------- the sea
 mat2 turned(float a) { return mat2(cos(a), sin(a), -sin(a), cos(a)); }
-// The ripples around q: slope, height and slope squared, of both layers.
-vec4 ripples(vec2 q) {
-  mat2 a = turned(.35), b = turned(-.5);
-  // Shifted here and there, so that no repeat shows.
-  q += 2.6 * vec2(noise(q * .11), noise(q * .11 + 5.));
-  // Gusts roughen the sea in patches.
-  float gust = .72 + .5 * smoothstep(.3, .7, cloudy(q * .013 + E.w * vec2(.01, -.03), 3));
-  vec4 r = texture(R, vec3(a * q / WIDE.x, 0)), s = texture(R, vec3(b * q / WIDE.y, 1));
-  return vec4((r.xy * a + s.xy * b) * gust, r.z + .3 * s.z, (r.w + s.w) * gust * gust);
+// The ripples around q, by how hard the wind blows: slope, height and slope squared, of both layers. The small one lies there twice, in two
+// sizes that take turns, or its repeat would show.
+vec4 ripples(vec2 q, float gust) {
+  mat2 a = turned(.35), b = turned(-.5), c = turned(-.11);
+  vec4 r = texture(R, vec3(a * q / WIDE.x, 0)), s = texture(R, vec3(b * q / WIDE.y, 1)), t = texture(R, vec3(c * q / (WIDE.y * 2.3), 1));
+  s.xy *= b, t.xy *= c;
+  s = mix(t, s, .3 + .7 * smoothstep(.2, .8, r.z * .4 + gust));
+  float all = .55 + .75 * gust;
+  return vec4((r.xy * a + s.xy) * all, r.z + .3 * s.z, (r.w + s.w) * all * all);
 }
 // How much of the pier a ray from the water at p along d meets.
 float met(vec3 p, vec3 d, float soft) {
@@ -124,43 +132,78 @@ float surface(vec2 p) {
   vec2 at = above(p);
   return mix(ground(p).x, textureLod(H, at, 1.).x + SEA_LEVEL, within(at));
 }
-vec3 sea(vec3 v, float far) {
-  vec2 q = bent(U), dx = dFdx(q), dy = dFdy(q), slope = vec2(0);
-  float crest = 0., after = 0., lost = .0035, rise = 0.;
-  for (int i = 0; i < SWELLS; i++) {
-    vec2 k = B[i].xy;
-    float size = length(k), a = dot(k, q) + B[i].w, high = B[i].z;
-    // A wave smaller than a pixel only makes the sea rougher.
-    float keep = smoothstep(2.6, .9, abs(dot(k, dx)) + abs(dot(k, dy)));
-    slope += k * high * cos(a) * keep;
-    lost += .5 * size * size * high * high * (1. - keep);
-    crest += size * high * sin(a) * keep;
-    // What the crest was here a little while ago.
-    after += size * high * sin(a + 1.5 * sqrt(9.81 * size)) * keep;
-    rise += high * sin(a) * keep;
+// The chart of the sea, for one texel. Nothing of it moves, so it is drawn once.
+vec4 chart(vec2 at) {
+  vec3 p = vec3(at.x * STIRRED - 40., SEA_LEVEL, -at.y * STIRRED - 8.);
+  float land_ = 0.;
+  for (int i = 0; i < 32; i++) {
+    float turn = float(i) * 2.4, r = 7. * sqrt((float(i) + .5) / 32.);
+    land_ += smoothstep(-3.4, -.6, surface(p.xz + r * vec2(cos(turn), sin(turn))) - (SEA_LEVEL)) / 32.;
   }
-  slope /= max(1. - SEA_SHARP * crest, .35);
-  vec4 r = ripples(U);
-  slope += r.xy;
+  return vec4(surface(p.xz) - (SEA_LEVEL), sunny(p, 14.), land_, airy(p, vec3(0, 1, 0)));
+}
+// Foam and small waves, one step on. N is how fast the swell moves the water here, and P where it has carried it.
+void stir() {
+  const float e = 1. / float(STIRRED_SIDE), wide = STIRRED * e;
+  vec2 at = gl_FragCoord.xy * e, calm = vec2(at.x * STIRRED - 40., -at.y * STIRRED - 8.);
+  vec4 here = textureLod(Q, at, 0.), a = textureLod(Q, at - vec2(e, 0), 0.), b = textureLod(Q, at + vec2(e, 0), 0.), c = textureLod(Q, at - vec2(0, e), 0.), d = textureLod(Q, at + vec2(0, e), 0.);
+  float land_ = texture(M, spread(P.xz)).r, deep = P.y - (SEA_LEVEL) - land_, edge = within(at);
+
+  // Small waves run over the swell and die down. Water that streams past a pile rises before it and sinks behind it, which starts them.
+  float high = here.g, rise = here.b;
+  vec2 pier = along(P.xz), leg = pier.y > 2. ? piled(pier) : vec2(9), flow = vec2(N.x * PIER_COS + N.z * PIER_SIN, N.x * PIER_SIN - N.z * PIER_COS);
+  float r = length(leg), speed = length(flow);
+  rise += K * (3.2 / (wide * wide) * (a.g + b.g + c.g + d.g - 4. * high) - 3. * exp(-9. * r * r) * dot(leg, flow));
+  rise *= exp(-1.1 * K);
+  // Rocks throw the swell back too, as it rises at them.
+  rise += K * 1.2 * exp(-6. * deep * deep) * N.y;
+  high = (high + K * rise) * edge * smoothstep(-.7, 0., deep) * (1. - .25 * K);
+
+  // Foam drifts with the wind, gathers in lines along it where the water sinks between two rolls, and is torn by eddies.
+  vec4 eddy = texture(W, vec3(calm * .043, E.w * .017)) - .5, small = texture(W, vec3(calm * .19 + .3, E.w * .06 + .5)) - .5;
+  vec2 side = vec2(BLOWS.y, -BLOWS.x);
+  float roll = dot(calm, side) * 1.1 + 9. * eddy.a, sinks = cos(roll);
+  vec2 drift = BLOWS * .3 + side * .16 * sin(roll) + 1.1 * vec2(eddy.a, texture(W, vec3(calm.yx * .047 + .5, E.w * .017)).a - .5) + .5 * vec2(small.a, small.r * .6);
+  vec4 old = texture(Q, at - K * vec2(drift.x, -drift.y) / STIRRED);
+  // It is made where a crest breaks, where water meets rock, and where it swirls around a pile.
+  float breaks = smoothstep(.2, .3, L.x + .3 * eddy.a + .12 * small.a) + .8 * smoothstep(.35, 1.3, (P.y - (SEA_LEVEL) + 1.1) / max(1.6 - land_, .5) - .6 + small.a) * smoothstep(.02, .14, L.x) * smoothstep(-6., -2., land_);
+  float wash = exp(-3.5 * deep * deep) * (.35 + 1.3 * abs(N.y)) * (.6 + 1.6 * smoothstep(-.1, .15, small.a)), legs = exp(-14. * (r - .28) * (r - .28)) * (.2 + .7 * speed);
+  float made = 5. * breaks + 3.2 * wash + 2.6 * legs;
+  float foam = old.r + K * (made * max(1.15 - old.r, 0.) - old.r * (.26 - .13 * sinks) - .02);
+  float milk = mix(old.a, .25 * (a.a + b.a + c.a + d.a), .3) + K * (made * .5 * max(1. - old.a, 0.) - .11 * old.a);
+  foam = clamp(foam, 0., 1.2) * edge * smoothstep(-1.2, -.5, deep);
+  o = vec4(foam, clamp(high, -.5, .5), rise, clamp(milk, 0., 1.) * edge);
+  shown = vec4(.5 + clamp(vec2(b.g - a.g, d.g - c.g) / (2. * wide), -.5, .5), foam / 1.2, o.a);
+}
+vec3 sea(vec3 v, float far) {
+  // What is kept of the water close by, and the chart. Sunlight comes in aslant, so a crest is lit as a place in the chart further towards the sun.
+  vec2 at = spread(U.xy), low = spread(P.xz - SUN.xz / SUN.y * (P.y - (SEA_LEVEL)));
+  float known = within(at);
+  vec4 kept = mix(vec4(.5, .5, 0, 0), texture(Q, at), known), land_ = texture(M, spread(P.xz));
+  float gust = D.a, crest = L.x, lit = texture(M, low).g * L.w, sees = land_.a, murk = land_.b;
+
+  vec4 r = ripples(U.zw, gust);
+  vec2 slope = N.xy + r.xy + vec2(1, -1) * (kept.xy - .5);
   // What the mipmaps have averaged away.
-  float rough = lost + max(r.w - dot(r.xy, r.xy), 0.), sigma = sqrt(rough);
+  float rough = N.z + max(r.w - dot(r.xy, r.xy), 0.), sigma = sqrt(rough);
   vec3 n = normalize(vec3(-slope.x, 1, -slope.y));
-  float nv = max(dot(n, v), .02), lit = sunny(P, 16.) * shade(P);
+  float nv = max(dot(n, v), .02);
 
   // The average mirror of a rough sea, after Bruneton, Neyret and Holzschuch.
   float mirror = .02 + .98 * pow(1. - nv, 5. * exp(-2.69 * sigma)) / (1. + 22.7 * pow(sigma, 1.5));
   vec3 d = reflect(-v, n);
   d = normalize(vec3(d.x, abs(d.y) + .35 * sigma, d.z));
-  float hidden = met(P, d, .5 * sigma + .05);
+  float hidden = far < 130. ? met(P, d, .5 * sigma + .05) : 0.;
   // The slopes within a pixel blur what it mirrors.
-  vec3 seen = heavens(d, clamp(log2(sigma * 1300.), 2., 9.)).rgb;
-  seen = mix(seen, vec3(.05, .045, .04), hidden);
-  // What comes back up out of the water, and what the sun sends through a thin crest.
-  float deep = P.z < -38. || far > 170. ? 9. : max(P.y - surface(P.xz), 0.);
-  vec3 through = exp(-deep * vec3(.62, .2, .16) * 1.4);
-  vec3 body = vec3(.009, .04, .049) * (1. - .7 * hidden) * 1.2 + through * vec3(.1, .11, .08);
-  float behind = pow(max(dot(normalize(vec3(SUN.x, 0, SUN.z)), normalize(vec3(-v.x, 0, -v.z))), 0.), 3.);
-  body += vec3(.012, .1, .085) * lit * (.25 + .75 * behind) * smoothstep(.25, 2.3, rise + 1.2 * r.z) * (.35 + .65 * smoothstep(.0, .3, length(slope)));
+  vec3 seen = mix(mirrored(d, clamp(log2(sigma * 510.), 0., 7.)), vec3(.085, .08, .07), hidden) * (.35 + .65 * sees);
+  // What comes back up out of the water: little, and green. Close to land sand and weed cloud it, and bubbles whiten it below old foam.
+  float deep = max(P.y - (SEA_LEVEL) - land_.r, 0.);
+  vec3 through = exp(-deep * vec3(.95, .55, .6));
+  vec3 body = mix(vec3(.007, .024, .029), vec3(.042, .052, .036), murk) + through * vec3(.055, .055, .038) + vec3(.045, .07, .062) * kept.w * kept.w;
+  body *= (1. - .35 * hidden) * (.45 + .55 * lit) * (.4 + .6 * sees);
+  // What the sun sends through a thin crest.
+  float behind = pow(max(dot(normalize(SUN.xz), normalize(-v.xz)), 0.), 3.);
+  body += mix(vec3(.007, .04, .032), vec3(.014, .028, .015), murk) * lit * (.2 + .8 * behind) * smoothstep(.4, 2.6, L.z + 1.2 * r.z) * smoothstep(.0, .35, length(slope));
   vec3 c = mix(body, seen, mirror) + lamps(P, vec3(-slope.x, 0, -slope.y), v, rough + .002) * (1. - hidden);
   // The sun on all the little slopes that a pixel holds: how many of them throw it into the eye here, of the most
   // that ever do. It falls off faster than the slopes themselves, so that single waves break the path up.
@@ -170,26 +213,20 @@ vec3 sea(vec3 v, float far) {
   // Seen this flat, waves hide each other (after Smith), or the sea would only get brighter towards the horizon.
   float most = f / (8. * PI * rough * max(v.y, .5 * v.y + .4 * sigma) * h.y * h.y * h.y * h.y);
   // A soft shoulder: with a hard limit all of the path would be equally white.
-  c += SUNLIGHT * lit * falls * 2.6 * most / (most + 8.);
+  c += SUNLIGHT * lit * falls * 6. * most / (most + 6.);
 
-  // Foam: where a crest folds over, in streaks behind it, and against rocks and piles.
-  vec2 at = U + .6 * r.xy;
-  float lace = 1. - abs(2. * cloudy(at * .55 + E.w * .03, 4) - .94) * 2.2, fine = cloudy(at * 3.1 - E.w * .11, 4);
-  float web = clamp(lace * .75 + fine * .7 - .12, 0., 1.);
-  // Further off than its holes can be seen, foam is an even grey.
-  web = mix(web, .46, smoothstep(.15, .9, max(length(dFdx(U)), length(dFdy(U)))));
-  float gust = noise(U * .045 + E.w * .05);
-  float white = smoothstep(.11, .2, crest + .2 * (gust - .5) + .04 * r.z) * smoothstep(.34, .62, web + .34 * smoothstep(.12, .23, crest));
-  white = max(white, .62 * smoothstep(.05, .2, after + .22 * (gust - .5)) * smoothstep(.46, .85, web));
-  float near_ = smoothstep(1.7, .1, deep + .5 * sin(E.w * .8 + U.x * .7 + 3. * fine));
-  white = max(white, near_ * smoothstep(.75 - .6 * near_, 1.05 - .5 * near_, web + .15));
-  vec2 pile = along(P.xz);
-  if (pile.y > 3. && pile.y < PIER_LONG + 1.) {
-    float ring = length(vec2(abs(pile.x) - PIER_PILE, (fract(pile.y / PIER_BENT + .5) - .5) * PIER_BENT));
-    white = max(white, smoothstep(1.5, .3, ring + .7 * fine) * smoothstep(.25, .6, web + .2));
-  }
-  vec3 foam = .82 / PI * (SUNLIGHT * lit * max(dot(normalize(vec3(-slope.x * 1.4, 1, -slope.y * 1.4)), SUN), .12) + SKYLIGHT * 1.3) * (.75 + .4 * fine);
-  return mix(c, foam, clamp(white, 0., 1.) * .93);
+  // How much foam there is. Close by it is kept, and further off it lies on the steepest crests, behind them, and in lines along the wind.
+  float some = smoothstep(.17, .27, crest + .16 * (gust - .6) + .05 * r.z) + .5 * smoothstep(.12, .24, L.y + .22 * (gust - .75));
+  some += .42 * smoothstep(.52, .66, texture(W, vec3(dot(U.zw, vec2(BLOWS.y, -BLOWS.x)) * .05, dot(U.zw, BLOWS) * .006, .4)).a) * smoothstep(.45, .95, gust);
+  float foam = mix(clamp(some, 0., 1.), max(kept.z * 1.2, .3 * some), known);
+  // It is lace: the thinner, the larger its holes. Further off than those can be seen it is an even grey.
+  vec2 drifts = U.xy - BLOWS * .3 * E.w;
+  vec4 lace = texture(C, vec3(drifts / 5.3 + .05 * slope, 4)), large = texture(C, vec3(turned(.7) * drifts / 13.7, 4));
+  float web = mix(lace.z, large.z, .42), blur = smoothstep(.1, .8, max(length(dFdx(U.xy)), length(dFdy(U.xy)))), white = mix(smoothstep(.96 - foam, 1.22 - .75 * foam, web), foam * foam * .75, blur);
+  white *= smoothstep(0., .12, foam) * (.55 + .45 * smoothstep(.2, .8, foam));
+  vec3 lean = normalize(vec3(-slope.x * 1.4 - (lace.x - .5) * .9 * (1. - blur), 1, -slope.y * 1.4 - (lace.y - .5) * .9 * (1. - blur)));
+  vec3 froth = .8 / PI * (SUNLIGHT * lit * max(dot(lean, SUN), .1) + SKYLIGHT * 1.15 * sees) * (.72 + .4 * mix(lace.w, .5, blur));
+  return mix(c, froth, clamp(white, 0., 1.) * .95);
 }
 
 // ---------------------------------------------------------------- the shore
@@ -262,6 +299,18 @@ vec2 relief(vec2 u, float layer) {
     }
     return vec2(high + .003 * rough(u, 40., 4, .6), tone);
   }
+  if (layer > 3.5) {
+    // Foam: threads around bubbles that burst, of many sizes, and fine bubbles. Thread and film stand higher the longer they last.
+    vec2 q = u + .05 * (vec2(rough(u, 4., 5, .55), rough(u + .37, 4., 5, .55)) - .5);
+    float web = 0.;
+    for (int i = 0; i < 4; i++) {
+      float wide = i > 2 ? 47. : i > 1 ? 23. : i > 0 ? 11. : 5.;
+      vec4 c = cells(q + .17 * float(i), wide);
+      web = max(web, (1. - .13 * float(i)) * (1. - smoothstep(.0, .34, c.y)) * (.6 + .4 * c.z));
+    }
+    float film = rough(u + .6, 7., 6, .62);
+    return vec2(clamp(.62 * web + 1.1 * (film - .27), 0., 1.), clamp(2.2 * (rough(u + .2, 9., 7, .8) - .5) + .5, 0., 1.));
+  }
   if (layer > 2.5) {
     // Timber, with its grain along x. Weather takes the soft wood first, so the grain stands out. It bends around knots, and splits.
     vec4 c = cells(u, 3.);
@@ -284,13 +333,15 @@ vec2 relief(vec2 u, float layer) {
     vec4 c = cells(u + .02 * torn + .41 * float(i), wide);
     all = max(all, 1. - (c.x + .9 * torn) / (.1 + .32 * c.z * c.z));
   }
-  return vec2(all, rough(u + .3, 48., 4, .7));
+  return vec2(.5 + .5 * clamp(all, -1., 1.), rough(u + .3, 48., 4, .7));
 }
 // One texel of a surface: how it falls to the right and up, how high it is, and its colour's number.
 vec4 texel(vec2 u, float layer) {
   vec2 here = relief(u, layer);
-  if (layer > 1.5 && layer < 2.5) return vec4(.5 + .5 * clamp(here.x, -1., 1.), here.y, cells(u, 19.).z, 1);
+  // Two kinds of lichen, in x and y and in z and w.
+  if (layer > 1.5 && layer < 2.5) return vec4(here, relief(u.yx + .37, layer));
   const float e = 1. / 1024.;
+  if (layer > 3.5) return vec4(.5 + 5. * vec2(relief(u + vec2(e, 0), layer).x - here.x, relief(u + vec2(0, e), layer).x - here.x), here);
   float wide = layer < .5 ? STONE : layer < 1.5 ? GRAVEL : TIMBER;
   vec2 fall = vec2(relief(u + vec2(e, 0), layer).x, relief(u + vec2(0, e), layer).x) - here.x;
   // The mineral grains of stone: dark mica, pale feldspar.
@@ -318,59 +369,90 @@ vec3 leant(vec3 n, vec3 lean, float by) { return normalize(n - by * (lean - n * 
 // Sun and sky on something dull.
 vec3 dull(vec3 base, vec3 n, float lit, float sees) {
   // What is hidden from the sky still gets some light from the stone around it, in its own colour.
-  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + lamps(P, n, n, 0.));
+  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * skyward(n) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + lamps(P, n, n, 0.));
 }
-// White water that runs off after each wave, and the shine of what it leaves wet.
+// White water that runs off after each wave, and the shine of what it and the spray leave wet.
 vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
-  float high = 0.;
-  for (int i = 0; i < SWELLS; i++) high += B[i].z * (.5 + .5 * sin(dot(B[i].xy, bent(P.xz)) + B[i].w + 1.1));
-  float run = smoothstep(1.1, -.6, over - high + .8 * grain) * smoothstep(.62, .4, abs(cloudy(P.xz * 3.3 + vec2(0, over * .8 + E.w * .5), 4) - .47) * 5.);
+  if (wet <= 0. && over > 4.6) return c;
+  float run = 0.;
+  // No wave reaches higher.
+  if (over < 4.6) {
+    for (int i = 0; i < SWELLS; i++) run += B[i].z * (.5 + .5 * sin(dot(B[i].xy, bent(P.xz)) + B[i].w + 1.1));
+    float lace = texture(C, vec3(P.xz * .27 + vec2(0, over * .1 + E.w * .04), 4)).z;
+    run = smoothstep(1.1, -.6, over - run + .8 * grain) * smoothstep(.3, .62, lace);
+  }
   c = mix(c, .8 / PI * (SUNLIGHT * lit * .5 + SKYLIGHT * 1.2 * (.3 + .7 * sees)), run * .85);
   vec3 h = normalize(SUN + v);
   return c + (1. - run) * wet * (SUNLIGHT * lit * pow(max(dot(n, h), 0.), 90.) * .7 + air(reflect(-v, n)) * (.03 + .5 * pow(1. - max(dot(n, v), 0.), 5.)) * sees);
 }
 vec3 stone(vec3 v, float far) {
   // Every rock is of its own piece.
-  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N), lean, patch_;
-  vec2 what, spot;
+  vec3 p = P + L.xyx * vec3(31, 17, 23), n = normalize(N), lean;
+  vec2 what;
   wrap(p, n, 0., STONE, lean, what);
-  wrap(p + 3., n, 2., LICHEN, patch_, spot);
-  float over = P.y - (SEA_LEVEL), sees = open(P, n), lit = sunny(P + n * .015, 1.8), broad = solid(p * 1.3, 2);
+  vec4 large = texture(W, p * .31), small = texture(W, p.yzx * .57 + .4), grown = texture(C, vec3((p.xz + .3 * p.y) / LICHEN, 2));
+  float over = P.y - (SEA_LEVEL), sees = airy(P, n), lit = ashore(P + n * .015, 1.8), broad = large.a - .12;
   // Hollows are darker than what stands out, and stained.
   float hollow = smoothstep(.15, .6, what.x);
   vec3 kind = L.x < .6 ? mix(vec3(.25, .245, .24), vec3(.33, .315, .29), L.y) : L.x < .85 ? vec3(.19, .19, .195) : vec3(.35, .29, .23);
   vec3 base = kind * (.4 + 1.15 * what.y) * (.62 + .38 * hollow) * (.75 + .5 * broad) * (.45 + .55 * L.z);
-  base = mix(base, base * vec3(1.15, .97, .78), .8 * smoothstep(.4, .56, solid(p * 2.3 + 11., 2)));
+  base = mix(base, base * vec3(1.15, .97, .78), .8 * smoothstep(.52, .66, small.a));
   // Lichen on what looks up, too high for the spray: pale crusts, and a yellow one.
-  float up = smoothstep(0., .55, n.y) * smoothstep(3.5, 4.5, over + broad), grown = solid(p * 1.7 + 9., 2);
-  float edge = max(fwidth(spot.x), .06), pale = smoothstep(-edge, edge, spot.x - .56 - .42 * smoothstep(.56, .36, grown)) * up * (.45 + .55 * spot.y);
-  base = mix(base, mix(vec3(.22, .225, .185), vec3(.42, .42, .35), spot.y) * (.45 + .55 * hollow) * (.7 + .6 * what.y), .7 * pale);
-  wrap(p + 7.7, n, 2., LICHEN * .8, patch_, spot);
-  float yellow = smoothstep(-edge, edge, spot.x - .52 - .45 * smoothstep(.55, .42, solid(p * 1.9 + 21., 2))) * up * (.4 + .6 * spot.y);
-  base = mix(base, mix(vec3(.24, .14, .025), vec3(.45, .31, .06), spot.y), .8 * yellow);
+  float up = smoothstep(0., .55, n.y) * smoothstep(3.5, 4.5, over + broad), pale = smoothstep(.0, .12, grown.x - .72 - .8 * (.5 - large.a)) * up * (.45 + .55 * grown.y);
+  base = mix(base, mix(vec3(.22, .225, .185), vec3(.42, .42, .35), grown.y) * (.45 + .55 * hollow) * (.7 + .6 * what.y), .7 * pale);
+  float yellow = smoothstep(0., .1, grown.z - .74 - .9 * (small.a - .5)) * up * (.4 + .6 * grown.w);
+  base = mix(base, mix(vec3(.24, .14, .025), vec3(.45, .31, .06), grown.w), .8 * yellow);
   // Wet below a ragged line, with a crust of salt where the spray dries. Weed near the water.
   float line = over + 1.1 * broad + .5 * what.x, wet = smoothstep(3.25, 2.85, line);
+  // Spray wets what looks up and out to sea in patches, far above the waves, and dries last in the hollows.
+  float damp = smoothstep(.52, .6, .6 * small.a + .4 * large.a + .14 * n.y - .1 * n.z - .12 * hollow + .05 * L.x) * smoothstep(8.4, 6., over + 1.2 * broad);
+  base *= 1. - .58 * damp * (1. - wet);
   base = mix(base, vec3(.5, .5, .48), .28 * smoothstep(.5, .75, what.y + .3 * broad) * smoothstep(2.9, 3.3, line) * smoothstep(4.3, 3.5, line));
-  base = mix(base, mix(base * .34, vec3(.03, .045, .013) * (.4 + 1.2 * what.y), smoothstep(.36, .46, solid(p * 2.1, 2) + .15 * what.x) * smoothstep(2.6, 1.2, over)), wet);
+  base = mix(base, mix(base * .3, mix(vec3(.022, .036, .009), vec3(.05, .038, .012), smoothstep(.35, .65, large.a)) * (.3 + 1.4 * what.y), smoothstep(.4, .5, small.a + .15 * what.x) * smoothstep(3., 1.9, over)), wet);
   n = leant(n, lean, mix(1., .7, wet) * (1. - .2 * max(pale, yellow)));
   lit *= smoothstep(-.02, .12, dot(normalize(N), SUN));
-  return washed(dull(base, n, lit, sees * (.5 + .5 * L.z) * (.55 + .45 * hollow)), n, v, over, what.x, wet, lit, sees);
+  return washed(dull(base, n, lit, sees * (.5 + .5 * L.z) * (.55 + .45 * hollow)), n, v, over, what.x, max(wet, .7 * damp * (1. - hollow)), lit, sees);
 }
 vec3 land(vec3 v, float far) {
   vec3 n = normalize(N), lean;
   vec2 what;
   wrap(P, n, 1., GRAVEL, lean, what);
-  float rocky = smoothstep(.3, .7, ground(U).y + .3 * (cloudy(U * 2.3, 3) - .45)), over = P.y - (SEA_LEVEL);
-  float sees = open(P, n), lit = sunny(P, 2.5), hollow = smoothstep(0., .5, what.x);
+  vec4 broad = texture(W, vec3(U.xy * .57, .3));
+  float rocky = smoothstep(.3, .7, ground(U.xy).y + .3 * (broad.a - .5)), over = P.y - (SEA_LEVEL);
+  float sees = airy(P, n), lit = ashore(P, 2.5), hollow = smoothstep(0., .5, what.x);
   // Gravel between the rocks. Under the grass dead blades and soil, and where no tufts are drawn the grass itself.
   vec3 gravel = mix(vec3(.12, .115, .11), vec3(.36, .33, .29), what.y) * (.35 + .65 * hollow);
-  float bald = smoothstep(50., 62., abs(P.x)), blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U * 5.)));
+  float bald = smoothstep(50., 62., abs(P.x)), blades = noise(vec2(U.x * 34., U.y * 9. + 3. * noise(U.xy * 5.)));
   vec3 soil = mix(mix(vec3(.075, .062, .03), vec3(.07, .1, .028), blades) * (.55 + .9 * what.y), mix(vec3(.045, .07, .018), vec3(.17, .165, .06), blades), bald);
-  float wet = rocky * smoothstep(3.25, 2.85, over + .6 * what.x + 1.1 * noise(U * 1.3));
+  float wet = rocky * smoothstep(3.25, 2.85, over + .6 * what.x + 1.1 * broad.a);
   vec3 base = mix(soil, gravel, rocky) * (1. - .6 * wet);
   n = leant(n, lean, mix(.5, 1., rocky));
   // Blades stand between it and the sun.
   return washed(dull(base, n, lit * mix(.35, 1., max(rocky, bald)), sees * mix(.45, 1., max(rocky, bald)) * mix(1., .4 + .6 * hollow, rocky)), n, v, over, what.x, wet, lit, sees);
+}
+// Driftwood and weed. U is where on it, in metres, with its length along x.
+vec3 thrown(vec3 v) {
+  vec3 n = normalize(N), base, along_ = normalize(D.xyz - n * dot(D.xyz, n)), beside = cross(n, along_);
+  vec2 fall;
+  float over = P.y - (SEA_LEVEL), sees = airy(P, n), wet = smoothstep(3.3, 2.5, over + .5 * L.x), rubbed;
+  if (L.z < 3.) {
+    // Around a log its place jumps from one side to the other, so the slope of the lookup comes from the place itself.
+    vec4 wood = textureGrad(C, vec3(vec2(U.x, .09 * atan(U.z, U.y)) * .9 + L.xy * 7., 3), .9 * vec2(dFdx(U.x), length(dFdx(U.yz))), .9 * vec2(dFdy(U.x), length(dFdy(U.yz))));
+    // The sea has worn it smooth and the sun has bleached it.
+    base = mix(vec3(.15, .125, .1), mix(vec3(.62, .59, .54), vec3(.45, .38, .3), L.x), smoothstep(.1, .8, wood.w)) * (.6 + .4 * wood.z) * (1. - .55 * wet);
+    fall = wood.xy * 2. - 1.;
+    rubbed = wood.z;
+  } else {
+    // Ribbons, brown and green, with their own shade between them.
+    vec4 strand = texture(C, vec3(U.xz * vec2(.7, 2.3) + L.xy * 7. + .2 * U.y, 3)), other = texture(C, vec3(U.zx * vec2(.9, 2.9) + L.yx * 5., 3));
+    rubbed = max(strand.z, other.z);
+    base = mix(mix(vec3(.05, .032, .01), vec3(.03, .045, .01), L.x), vec3(.17, .115, .04), smoothstep(.45, .95, max(strand.w, other.w))) * clamp(L.z - 4., .12, 1.);
+    fall = .6 * (strand.z > other.z ? strand.xy : other.yx) - .3;
+    wet = .12 + .3 * wet;
+  }
+  float lit = ashore(P + n * .02, 1.8);
+  n = leant(n, 1.6 * (fall.x * along_ + fall.y * beside), .9);
+  return washed(dull(base, n, lit, sees * (.4 + .6 * rubbed)), n, v, over, rubbed, wet, lit, sees);
 }
 vec3 grass(vec3 v) {
   float t = L.x, lit = L.w, sees = U.y * mix(.18, 1., t * (2. - t));
@@ -406,7 +488,7 @@ vec3 pier(vec3 v, float far) {
   bool head = p.z > PIER_LONG;
   float half_ = head ? PIER_HEAD : PIER_HALF, fine = far * .002;
   // Under the deck only what the water sends up arrives.
-  float under = smoothstep(.0, -.5, p.y) * smoothstep(.7, -.2, abs(p.x) - half_), open = 1. - .72 * under, lit = sunny(P + n * .05, 1.6), gloss = .12;
+  float under = smoothstep(.0, -.5, p.y) * smoothstep(.7, -.2, abs(p.x) - half_), open = 1. - .72 * under, lit = aboard(P + n * .05, 1.6), gloss = .12;
   vec3 base;
   if (mat == MAT_DECK || mat == MAT_TIMBER || mat == MAT_PILE) {
     // Which way the grain runs and what lies across it on this side, a number for each piece, and the nearest screw.
@@ -414,11 +496,12 @@ vec3 pier(vec3 v, float far) {
     vec2 piece, off = vec2(9);
     float gap = 0., size = .022, worn = 0.;
     if (mat == MAT_DECK) {
-      const float BOARD = .19;
+      const float BOARD = PIER_BOARD;
       float board = floor(p.z / BOARD), f = fract(p.z / BOARD), w = fwidth(p.z) / BOARD;
       a = way.y > .6 ? vec3(1, 0, 0) : vec3(0, 1, 0), b = vec3(0, 0, 1);
       piece = vec2(board, 3.);
-      gap = mix(smoothstep(.45 - .5 * w, .47 + .5 * w, abs(f - .5)), .08, smoothstep(.3, 1.2, w));
+      // Below them it is dark.
+      gap = max(mix(smoothstep(.45 - .5 * w, .47 + .5 * w, abs(f - .5)), .08, smoothstep(.3, 1.2, w)), step(p.y, -.045));
       // Two nails in each board over each joist, and feet along the middle.
       float x = abs(p.x);
       off = vec2(x - (x > .67 * PIER_HALF ? PIER_HALF - .12 : .35 * PIER_HALF), (abs(f - .5) - .26) * BOARD);
@@ -427,7 +510,7 @@ vec3 pier(vec3 v, float far) {
       n = bump(n, .012 * hash(piece) + .01 * smoothstep(.5, .35, abs(f - .5)), 1. - smoothstep(.1, .5, w));
     } else if (mat == MAT_PILE) {
       a = vec3(0, 1, 0);
-      piece = floor(vec2(p.x, p.z + .5));
+      piece = floor(vec2(p.x * .5 + .5, p.z + .5));
       if (p.y > -.35 && !head) {
         // A post of the railing, screwed to its two boards.
         b = way.x > .6 ? vec3(0, 0, 1) : vec3(1, 0, 0);
@@ -463,39 +546,54 @@ vec3 pier(vec3 v, float far) {
     // Each piece takes its own part of the timber, so the slope of the lookup comes from before that shift.
     vec4 wood = textureGrad(C, vec3(g / TIMBER + vec2(own, other) * 7., 3), dFdx(g) / TIMBER, dFdy(g) / TIMBER);
     vec2 fall = wood.xy * 2. - 1.;
-    // Salt and sun turn timber grey, but not all of it alike: some is newer, and some has stained.
-    float tone = clamp(wood.w + .22 * (own - .5), 0., 1.), stain = smoothstep(.5, .75, noise(g * vec2(1.1, 3.) + 9. * own));
-    base = mix(vec3(.12, .102, .085), vec3(.52, .49, .445), tone * tone * (3. - 2. * tone)) * (.78 + .4 * own);
+    // Salt and sun turn timber grey, but not all of it alike: some is newer and still yellow, and some is dark with rot. `wide` and `fine_` stain it.
+    vec4 wide = texture(W, vec3(g * vec2(.21, .5), own * 3.)), near_ = texture(W, vec3(g * vec2(.9, 2.3), other * 3.));
+    float tone = clamp(wood.w + .3 * (own - .5), 0., 1.), stain = smoothstep(.5, .68, wide.a);
+    base = mix(vec3(.12, .102, .085), vec3(.52, .49, .445), tone * tone * (3. - 2. * tone)) * (.68 + .6 * own);
     base = mix(base, base * vec3(1.08, .9, .72), smoothstep(.5, .95, other));
-    base *= 1. - .45 * stain * (1. - worn);
+    if (mat != MAT_PILE) base = mix(base, base * vec3(1.35, 1.08, .74), step(.93, other));
+    base *= (1. - .5 * stain * (1. - worn)) * (1. - .5 * step(.9, own) * near_.a);
     base = mix(base, vec3(.42, .39, .34) * (.6 + .6 * tone), .45 * worn);
     vec2 iron = screw(off, size, fine);
-    base = mix(base, vec3(.17, .065, .022) * (.7 + .6 * tone), .75 * iron.y);
+    base = mix(base, vec3(.17, .065, .022) * (.7 + .6 * tone), .85 * iron.y);
     base = mix(base, vec3(.075, .05, .04), iron.x);
     base *= 1. - .9 * gap;
-    // Where the waves reach, piles are dark and wet. Weed hangs below a ragged edge, and shells sit closer to the water.
-    float ragged = noise(vec2(g.y * 7. + 5. * own, p.y * .8)) + .5 * noise(vec2(g.y * 19., p.y * 2.3)), wash = P.y - (SEA_LEVEL) - 1.1 * ragged - .4 * wood.w;
-    float damp = smoothstep(2.9, 2.2, wash), weed = smoothstep(1.7, 1.1, wash), wet = max(damp * .7, weed);
-    vec4 shells = textureGrad(C, vec3(g / .42 + own, 1), dFdx(g) / .42, dFdy(g) / .42);
-    float shell = smoothstep(.2, .4, shells.z) * smoothstep(.55, .7, noise(g * vec2(2.6, 6.) + 20. * own)) * smoothstep(1.5, .7, wash);
-    base = mix(base, base * vec3(.27, .25, .22), damp);
-    base = mix(base, vec3(.022, .034, .009) * (.4 + 1.3 * wood.w), .9 * weed);
-    base = mix(base, mix(vec3(.07, .07, .08), vec3(.34, .325, .29), shells.w), .85 * shell);
-    fall = mix(fall * (1. - .5 * worn), shells.xy * 2. - 1., shell);
+    // Gulls sit on what is highest, and it runs down from there.
+    float perch = smoothstep(.56, .66, wide.a + .1 * near_.a) * smoothstep(.86, 1.02, p.y + .25 * near_.a) + smoothstep(.62, .68, wide.a) * step(-.05, p.y) * step(p.y, .05) * .6;
+    base = mix(base, vec3(.6, .59, .54), clamp(perch, 0., 1.) * smoothstep(.35, .6, near_.a + .3 * wood.z) * .85);
+    // Out on the platform and near the shore spray keeps the deck wet in patches.
+    float puddle = mat == MAT_DECK ? smoothstep(.5, .6, texture(W, vec3(p.xz * .14, .37)).a + .16 * smoothstep(60., 84., p.z) - .1 * worn) * way.y : 0.;
+    base *= 1. - .5 * puddle;
+    // Where the waves reach, piles are dark and wet, with a green slime above. Weed hangs below a ragged edge, and a crust of barnacles sits between the two.
+    float ragged = 1.5 * texture(W, vec3(g.y * 1.4 + own, p.y * .13, other)).a, wash = P.y - (SEA_LEVEL) - 1.1 * ragged - .4 * wood.w;
+    float damp = smoothstep(2.75, 2.3, wash), slime = smoothstep(3.4, 2.4, wash) * smoothstep(.36, .6, near_.a), weed = smoothstep(1.2, .5, wash + .6 * near_.a), wet = max(damp * .8, weed);
+    vec4 shells = textureGrad(C, vec3(g / .3 + own, 1), dFdx(g) / .3, dFdy(g) / .3);
+    float crust = smoothstep(2.35, 1.7, wash) * smoothstep(-.6, .5, wash), shell = smoothstep(.2, .42, shells.z) * smoothstep(.66 - .22 * crust, .74 - .2 * crust, .6 * near_.a + .55 * wide.a) * crust;
+    base = mix(base, base * vec3(.24, .22, .19), damp);
+    base = mix(base, vec3(.045, .075, .018) * (.4 + 1.1 * wood.w), .75 * slime);
+    base = mix(base, vec3(.036, .045, .014) * (.4 + 1.5 * wood.w), .85 * weed);
+    base = mix(base, mix(vec3(.13, .125, .115), vec3(.56, .54, .48), shells.w) * (.45 + .55 * shells.z), .92 * shell);
+    fall = mix(fall * (1. - .5 * worn), 1.4 * (shells.xy * 2. - 1.), shell);
     vec3 lean = fall.x * a + fall.y * b;
     n = leant(n, 1.6 * vec3(lean.x * PIER_COS + lean.z * PIER_SIN, lean.y, lean.x * PIER_SIN - lean.z * PIER_COS), 1.);
     // Cracks lie in their own shade.
     open *= .55 + .45 * smoothstep(.1, .6, wood.z);
-    gloss += .3 * wet + .3 * iron.x;
+    gloss += .5 * wet * (1. - shell) + .3 * iron.x + 1.1 * puddle;
+    n = normalize(mix(n, normalize(N), .85 * puddle));
   } else if (mat == MAT_LANTERN) {
     base = vec3(.25, .3, .32);
     gloss = 1.;
   } else {
-    base = vec3(.035, .04, .042);
-    gloss = .4;
+    // Dark paint on iron. Rust breaks through it in blisters, most at the foot, in the joints and below the shade, and runs down.
+    vec4 rust = texture(W, vec3(p.xy, p.z) * vec3(1.9, .55, 1.9)), fine_ = texture(W, vec3(p.xy, p.z) * vec3(5.3, 2.1, 5.3) + .4);
+    float eaten = smoothstep(.5, .6, rust.a + .35 * (fine_.a - .5) + .3 * smoothstep(.7, 0., p.y) + .2 * smoothstep(3.1, 3.5, p.y));
+    base = mix(vec3(.035, .045, .045), mix(vec3(.12, .04, .014), vec3(.36, .135, .035), fine_.a), eaten);
+    base = mix(base, vec3(.55, .54, .5), smoothstep(.5, .8, n.y) * smoothstep(.45, .55, fine_.a) * step(3.3, p.y) * .8);
+    n = bump(n, .006 * eaten + .004 * fine_.a, 1.);
+    gloss = mix(.5, .06, eaten);
   }
   float nl = max(dot(n, SUN), 0.);
-  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y) + lamps(P, n, n, 0.) * open);
+  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * skyward(n) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y) + lamps(P, n, n, 0.) * open);
   vec3 h = normalize(SUN + v);
   float f = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (f * air(reflect(-v, n)) * open * smoothstep(-.4, .3, reflect(-v, n).y) * .7 + SUNLIGHT * lit * pow(max(dot(n, h), 0.), 40.) * .25 * step(0., dot(N, SUN)));
@@ -507,10 +605,22 @@ void main() {
   DIM = mix(vec3(1), vec3(.014, .0165, .021), F);
   if (PASS > 0) {
     if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
+    if (PASS == 4 && PART == 0) {
+      // mirrored() turned around.
+      vec2 at = vec2(U.x * 2. - 1., U.y);
+      float r = dot(at, at);
+      o = vec4(heavens(normalize(vec3(2. * at.x, max(1. - r, 0.), -2. * at.y)), 1.5).rgb, 1);
+    }
+    if (PASS == 4 && PART == 2) o = chart(U.xy);
+    if (PASS == 5) stir();
     return;
   }
   if (PART == 7) {
-    o = texel(U, K);
+    o = texel(U.xy, K);
+    return;
+  }
+  if (PART == 8) {
+    o = vec4(open(vec3(U.xy, K).xzy * AIRY_WIDE.xzy + AIRY.xzy, vec3(0)));
     return;
   }
   if (PART == 5) {
@@ -521,7 +631,7 @@ void main() {
     for (int i = 0; i < 22; i++) {
       float x = float(i), turn = (hash(vec2(x, K + 2.)) - .5) * (2.2 + 1.2 * x / 22.);
       vec2 k = round(vec2(sin(turn), cos(turn)) * 3. * pow(most / 3., (x + .5) / 22.));
-      float size = 2. * PI * length(k) / wide, a = 2. * PI * (dot(k, U) + hash(vec2(x, K + 7.))) - sqrt(9.81 * size) * E.w, e = exp(sin(a) - 1.);
+      float size = 2. * PI * length(k) / wide, a = 2. * PI * (dot(k, U.xy) + hash(vec2(x, K + 7.))) - sqrt(9.81 * size) * E.w, e = exp(sin(a) - 1.);
       o.xy += normalize(k) * steep * cos(a) * e;
       o.z += (e - .47) * steep / size * 6.;
     }
@@ -547,10 +657,11 @@ void main() {
     }
   }
   else {
-    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : grass(v);
-    c = haze(c, -v, far);
+    c = PART == 1 ? sea(v, far) : PART == 2 ? land(v, far) : PART == 3 ? pier(v, far) : PART == 4 ? stone(v, far) : PART == 9 ? thrown(v) : grass(v);
+    if (PART < 4) c = haze(c, far);
   }
   // Exposed and balanced to white for the day outside, then squeezed as in interior.frag.
-  c *= vec3(2.2, 2.5, 2.95) * DIM;
-  o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1);
+  c *= vec3(2.2, 2.5, 2.95) * DIM * EV.y;
+  // Like all of the room it is less sharp while the camera looks at something close.
+  o = vec4(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), min(1.4 - EV.z, 1.));
 }

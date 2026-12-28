@@ -11,7 +11,7 @@ generated: it has no image, model or recipe.
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
 metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. A switch on the opposite wall turns the lamp on, and the day into night. On the table
 lies a star of red, green, blue and yellow glass, whose green point points at the window until one turns it. Through the window one sees grass, a rocky shore,
-a timber pier and a rough sea under a sky of fair-weather clouds.
+an old timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
 
@@ -59,11 +59,11 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
 - `clouds.js` keeps the picture of the clouds, `clouds.frag` draws it, and `clouds.glsl` says where they are
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
-- `sight.rs` finds what of that shows through the window
+- `sight.rs` finds what of that shows through the window, and `eye.rs` how a camera would take the view
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain, the star or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
-- `interior.vert`, `interior.frag`, `fade.frag` and `lens.frag` are its shaders
+- `interior.vert`, `interior.frag` and `fade.frag` are the room's shaders. `lens.js` and `lens.frag` turn the picture into a photograph
 
 ### Curtains
 
@@ -99,7 +99,12 @@ The camera takes in more light at night, and sees less yellow in the lamp than t
 
 Shading is physically based, with a colour, a roughness and a metalness for each material.
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
-a cube map of the room. The picture is finished with [the post module](../../../docs/spec/concept.md#the-boundary) and a film curve in `lens.frag`.
+a cube map of the room. `lens.js` finishes the picture as [the post module](../../../docs/spec/concept.md#the-boundary) does, with a glow and
+a film curve in `lens.frag`. It is a file of its own because its picture takes half the memory: each colour is kept as the root of `c / (1 + max)`, for
+which 10 bits are enough. The other 2 bits say how sharp a pixel is ([the camera](#the-camera)).
+
+Code costs a phone time even where it does not run. So `interior.frag` is compiled once for each `PART`: paint and metal, cloth, the star, the panes
+and wood. `PASS` leaves out what a mirror does not show. A mirror is not drawn at all while its floor or table is out of view.
 
 ### The glass star
 
@@ -130,9 +135,13 @@ lets in as much of it as the panel does. So it is there at once, and only what t
 ### The window
 
 It is triple glazed: the inner sashes hold an insulated glass, two panes with a metal bar between them along the edge, and
-the outer ones a single pane. Each pane is blended over what is behind it, the outer one first, and mirrors the room with both its sides.
+the outer ones a single pane. Each mirrors the room with both its sides. `interior.frag` works out all three at once on the innermost one, as the eye's ray crosses them one after
+the other, so a pixel is blended once.
 The panes of an insulated glass are never quite flat, so each shows the lamp in another place, and the thin film of
 metal on one of them colours what it mirrors.
+
+The outer pane is dirty: salt from the sea in thin clouds, streaks where rain ran down, and dust along the frame. It is faint, takes
+a little of the view away, and lights up towards the sun.
 
 ### The sky
 
@@ -146,7 +155,8 @@ the room, and a cloud more than a kilometre away looks the same from all of it. 
 a picture of the whole sky before the window. When the picture is whole, the view goes over to it from the one before while the next is drawn, and
 the wind carries both, which hides the change. The first picture is drawn while the page loads. A touch screen has a smaller one.
 
-The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. No cloud passes in front
+The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. For that the sky is kept once more, small and
+in one piece, and a frame renews an eighth of it. No cloud passes in front
 of the sun as seen from the house, since the traced sunlight on the floor would not follow it. The clouds stand still while the
 window is out of sight. Threads of ice high above them are a flat layer.
 
@@ -155,32 +165,50 @@ window is out of sight. Threads of ice high above them are a flat layer.
 A grid that eight waves move up, down and towards their crests. The heights of the eight add up to 5 m, so no
 wave is higher than that from trough to crest, and the largest four fall in and out of step, so that waves of 1
 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs` measures them.
-Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
+Ripples too small for the grid are drawn into a texture that repeats, anew some 30 times a second. Its
 mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
-away. Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
-its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white. Foam lies where crests are steep, behind them, and around rocks and piles.
+away. The smaller ones lie there in two sizes that take turns, and gusts of wind make them stronger in some places than in others, which hides that they repeat.
+Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
+its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white.
+
+The foam is not painted on but kept, in a picture of the 96 by 96 metres of water before the window. `stir()` in `outside.frag` moves it on some 30 times a
+second. Foam is made where a crest breaks, where water meets rock and where it swirls around a pile. It drifts with the wind, gathers in streaks
+along it, is torn by eddies, and is gone after some seconds, but leaves bubbles below the surface that make the water paler. The same picture holds small waves. Water that streams past
+a pile starts them, so rings and wakes spread from every pile, and rocks throw the swell back. What foam looks like is a surface as
+those of the shore are: lace, whose holes grow as it thins out. Further out than the picture there are only whitecaps, and streaks along the wind.
+
+A chart, drawn once, says how deep the water is, how close land is, how much sky it sees and where the pier and the rocks shade it. Near rocks
+the water is dark and murky with sand and weed, and only a thin crest with the sun behind it is still green.
 
 ### The shore
 
 Rust makes a few shapes of rock, each a ball broken along planes, worn and cracked. It drops them on the
 slope, the largest first, and each comes to rest between those that lie there already. How many points a
-rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room.
+rock is drawn with depends on how large it looks from the window, settled once, as the player never leaves the room. In the same way Rust finds which rocks
+nobody ever sees, since others or the bank stand before them: only the sun's picture and the one from above have those.
 Grass grows where no rock lies. A tuft is one instance, and the vertex shader makes up its blades and bends them with the
 wind. The tufts of each list are in no order, so any first part of it is the same lawn, only thinner: a touch screen draws
 half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves but the grass, two pictures are
 taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
-say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
-shadows but casts none.
+say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. That takes a dozen lookups, so the page works it
+out once for every place over the shore and keeps it in a volume, which a frame looks up once. The grass takes shadows but casts none.
 The surfaces of stone, gravel, lichen and the pier's timber are drawn once into a texture that repeats, with how the surface leans as well as its
 colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
 
+How high above the sea a place is decides what the water did to it. Lowest is a dark, slippery band with weed. Above it the rock is damp in patches, as high
+as spray gets, and shines there. Lichen only grows where it is dry. Between the rocks lie logs that the sea has worn and the sun has bleached, sticks and heaps of weed.
+Rust strews them where the highest waves leave such things. They are drawn as the rocks are, with three shapes of their own.
+
 ### The pier
 
-Its shapes are plain boxes and tubes (`outside.rs`), and `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
+Its shapes are plain boxes and tubes (`outside.rs`), but none is quite like the next. Each board of the deck is cut and nailed a little differently and some
+have warped, posts lean, the railing sags between them and has lost the nails of one board, piles are as thick and as straight as the trees that
+they were, and the wind has tilted the lamps. Then `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
 timber are a fourth surface beside those of the shore. Each board, post, beam, brace and pile
 looks it up along its own grain, from a place and with a tone of its own. Nails, screws and the rust below them lie where the timbers
-meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with weed, with
-shells among it. The deck is worn pale along its middle.
+meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with slime, then white with barnacles, with
+weed below them. The deck is worn pale along its middle, with a few new boards, a few rotten ones, puddles, and what gulls leave. The paint of the lamps has come off
+in flakes, with rust below it.
 
 ### The view
 
@@ -188,13 +216,22 @@ What is outside is drawn into the picture after the room and behind it in depth,
 pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. Of the rest Rust picks what may show
 through the window whenever the view changes: each rock and tuft by a ball around it, and the grids of the ground and the sea in strips
 that lead away from the house, each as far as it shows. What the lowest wave still hides is left out too. This does not change the picture. The sea is
-drawn before the ground, which it hides most of. The view has an exposure of
-its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
+drawn before the ground, which it hides most of. Haze from the surf makes what is far away paler, up to the horizon. The mirrors and the traced light see a
 clear sky with an even veil of cloud over a plain sea instead.
 
 At night the moon stands where the sun was, so the shadows stay as they are. Its light scatters in the air and the clouds as the
 sun's does, so the night is the same view, dimmer and bluer, and mixes with the day while one turns into the other. To that come the moon's
 disc, stars where no cloud hides them, and the lamps along the pier, which light its deck and the water.
+
+### The camera
+
+The day outside is far brighter than the room, and a camera has to choose. `eye.rs` sends a few rays through the picture in every frame to find how much of it
+is window that no curtain covers. The more it is, the darker the room gets, so right behind the glass the window's frame stands dark before the bright sea. From deep inside the room
+the view is a little too bright instead. It takes about a second to follow, as an eye does. At night both are equally bright.
+
+The ray through the middle of the picture says what the camera focuses on. What is much closer than that is blurred: the frame and the curtains, while one
+looks out to sea. `lens.frag` blurs only where something out of focus is near, which the small picture of the glow tells it. The corners of the picture are a little
+darker than its middle.
 
 ## Build and test
 
@@ -206,7 +243,7 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, turns the star, opens the niche, flips the switch, lights it by day and by night and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, flips the switch, lights it by day and by night and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place, or `--short` for [what CI runs](../../../docs/development.md#what-ci-runs).
@@ -222,6 +259,7 @@ some seconds with one thing switched off at a time, right behind the window and 
 - **Rocks**, **Grass** and **All of the outside** are not drawn. What is behind them then shows and is shaded, so they cost a little more than the row says.
 - The rows on **shading** draw one flat colour in place of what the shader works out. What is left is the cost of the triangles.
 - **Leaving out what is not in view** and **Drawing the sea before the ground** undo what the page does to save time, so a plus is what they save.
+- **Foam's update** and **Ripples' update** leave the water as it was. Each is drawn in every other frame at 60 frames per second.
 - **2 of the 4 samples** fails on a device that has no 2 samples.
 
 The light is found once, in the first run, and nothing works on it while frames are timed. So the test does not show what the first

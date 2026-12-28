@@ -170,7 +170,10 @@ impl Sight {
         for list in 0..LISTS + 2 {
             let (from, all) = (n, shore.counts[list] as usize);
             let (rows, most) = if list < LISTS { (&shore.stones[stone..stone + all], all) } else { (&shore.tufts[tuft..tuft + all], (all as f32 * lush + 0.5) as usize) };
-            for row in &rows[..most] {
+            for (i, row) in rows[..most].iter().enumerate() {
+                if list < LISTS && sides.is_some() && shore.hidden[stone + i] {
+                    continue;
+                }
                 let p = [row[0], row[1], row[2]];
                 // How far a rock's shape goes, and how far a blade can bend (blade in outside.vert).
                 let r = if list < LISTS { row[3] * shore.rim } else { 0.35 + 2.2 * row[6] };

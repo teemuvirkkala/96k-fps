@@ -16,7 +16,7 @@ pub(super) const TUFTS: usize = 24_000;
 const PLANES: usize = 15;
 pub(super) const LISTS: usize = STONE_SHAPES * STONE_DETAILS;
 /// Where the eye looks from, about: the window.
-const EYE: Vec3 = [0., 2.2, 1.65];
+const EYE: Vec3 = [0., 2.09, 1.65];
 
 pub(super) struct Shore {
     /// For each point of a grid: height, how rocky it is from 0 to 1, and how it falls to the right and to the house.
@@ -35,6 +35,10 @@ pub(super) struct Shore {
     /// tufts close by and those further off.
     pub(super) counts: [f32; LISTS + 2],
     lists: [u8; STONES],
+    /// Which shape each has.
+    kinds: [u8; STONES],
+    /// Which rocks nobody ever sees from the room, as others and the bank stand before them. They still cast shadows.
+    pub(super) hidden: [bool; STONES],
 }
 
 struct Dice(u32);
@@ -139,8 +143,29 @@ fn blown(side: usize, i: usize, j: usize) -> Vec3 {
     unit(d)
 }
 
+fn unit4(q: [f32; 4]) -> [f32; 4] {
+    let k = 1. / sqr(q.iter().map(|x| x * x).sum());
+    q.map(|x| x * k)
+}
 fn cross(a: Vec3, b: Vec3) -> Vec3 {
     [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// A point of what the sea threw ashore, along `d`, and which: two logs, one of them thin and crooked, then a heap of weed.
+fn thrown(which: usize, d: Vec3) -> Vec3 {
+    let seed = 90 + 5 * which as u32;
+    if which == 2 {
+        let r = 0.62 + 0.5 * (solid(d, 2.2, seed) - 0.5) + 0.75 * (solid(d, 7., seed + 1) - 0.5) + 0.4 * (solid(d, 17., seed + 2) - 0.5);
+        return [d[0] * r, 0.3 * d[1] * r, d[2] * r];
+    }
+    // The sides of the cube that the directions come from: two are the ends, and the others go around.
+    let around = mx(ab(d[1]), ab(d[2]));
+    let (t, out) = if ab(d[0]) > around { (if d[0] < 0. { -1. } else { 1. }, around / ab(d[0])) } else { (d[0] / around, 1.) };
+    let k = 1. / mx(sqr(d[1] * d[1] + d[2] * d[2]), 1e-6);
+    let (y, z) = (d[1] * k, d[2] * k);
+    let thick = [0.085, 0.045][which] * (1. - 0.28 * t + 0.35 * (noise(3. * t + 9., 0., seed) - 0.5) + 0.22 * (noise(5. * t + 9., 2. * y + 2. * z + 9., seed + 1) - 0.5));
+    let bend = [0.03, 0.11][which] * (sn(2.3 * t + 0.8) + 0.4 * sn(5.1 * t));
+    [t * (1. - 0.03 * out * (1. + y)), out * thick * y + bend, out * thick * z + 0.5 * bend * t]
 }
 
 impl Shore {
@@ -153,6 +178,8 @@ impl Shore {
         tufts: [[0.; 8]; TUFTS],
         counts: [0.; LISTS + 2],
         lists: [0; STONES],
+        kinds: [0; STONES],
+        hidden: [false; STONES],
     };
 
     pub(super) fn build(&mut self) {
@@ -165,7 +192,9 @@ impl Shore {
         }
         self.shape();
         let n = self.heap();
+        let n = self.strew(n);
         self.sort(n);
+        self.hide(n);
         self.grow();
     }
 
@@ -182,14 +211,16 @@ impl Shore {
     }
 
     fn shape(&mut self) {
-        let broken: [_; STONE_SHAPES] = core::array::from_fn(planes);
+        let broken: [_; STONE_LOGS] = core::array::from_fn(planes);
         self.rim = 0.;
         for (at, point) in self.shapes.iter_mut().enumerate() {
             let (which, at) = (at / SHAPE, at % SHAPE);
-            let planes = &broken[which];
             let d = blown(at / (SIDE * SIDE), at % SIDE, at / SIDE % SIDE);
             let place = |d: Vec3| {
-                let [r, _] = rock(which, planes, d);
+                if which >= STONE_LOGS {
+                    return thrown(which - STONE_LOGS, d);
+                }
+                let [r, _] = rock(which, &broken[which], d);
                 d.map(|x| x * r)
             };
             let u = unit(cross(if ab(d[1]) > 0.9 { [1., 0., 0.] } else { [0., 1., 0.] }, d));
@@ -202,7 +233,13 @@ impl Shore {
             };
             let (p, [nx, ny, nz]) = (place(d), unit(cross(along(u), along(v))));
             self.rim = mx(self.rim, sqr(dot(p, p)));
-            *point = [p[0], p[1], p[2], nx, ny, nz, rock(which, planes, d)[1]];
+            // Above 1 it says what is not a rock: 2 for driftwood, and 4 for weed, whose hollows are dark.
+            let open = match which {
+                0..STONE_LOGS => rock(which, &broken[which], d)[1],
+                10 => 4. + sat(1.6 * sqr(dot(p, p)) - 0.2),
+                _ => 2.,
+            };
+            *point = [p[0], p[1], p[2], nx, ny, nz, open];
         }
     }
 
@@ -254,6 +291,7 @@ impl Shore {
                 let q = [ax * qw - az * qy, qy, az * qw + ax * qy, qw];
                 let k = 1. / sqr(q.iter().map(|x| x * x).sum());
                 self.stones[n] = [x, z, -y, r, q[0] * k, q[1] * k, q[2] * k, q[3] * k];
+                self.kinds[n] = (hash(n as u32) as usize % STONE_LOGS) as u8;
                 n += 1;
                 let reach = (r / GROUND_STEP) as i32 + 1;
                 for (i, j) in (-reach..=reach).flat_map(|j| (-reach..=reach).map(move |i| (i, j))) {
@@ -269,13 +307,50 @@ impl Shore {
         n
     }
 
+    /// Throw driftwood and weed between the rocks, where the highest waves leave them. `n`: how many rocks there are. Returns how many things.
+    fn strew(&mut self, mut n: usize) -> usize {
+        let mut dice = Dice(23);
+        for (tries, shape, small, large, low, top) in [(900, 8, 0.7, 1.4, 2.3, 6.4), (1500, 9, 0.35, 0.9, 2., 6.4), (4000, 10, 0.18, 0.55, 1.2, 5.7)] {
+            let kind = n;
+            for _ in 0..tries {
+                let (r, t, turn) = (dice.from(small, large), dice.from(-1., 1.), dice.from(0., 2. * PI));
+                let x = 34. * t * (0.35 + 0.65 * ab(t));
+                let y = coast(x) + dice.from(0., 9.);
+                // Most logs lie along the shore, as the waves leave them.
+                let turn = if shape == 10 { turn } else { 0.3 * turn - 0.3 * PI };
+                let (dx, dy) = (cs(turn), sn(turn));
+                let at = |t: f32| self.pile[cell(x + t * r * dx, y + t * r * dy)];
+                let over = at(0.) - SEA_LEVEL;
+                let near = |s: &[f32; 8], by: f32| (s[0] - x) * (s[0] - x) + (s[2] + y) * (s[2] + y) < by * by;
+                if n == STONES || over < low || over > top || self.ground[cell(x, y)][1] < 0.6 || under_pier(x, y, 0.4) || self.stones[kind..n].iter().any(|s| near(s, 1.3 * (r + s[3]))) {
+                    continue;
+                }
+                // It rests on what is highest below it, and leans from one end to the other.
+                let (a, b) = (at(-0.7), at(0.7));
+                let lean = (b - a) / 1.4;
+                let lift = (-4..5).map(|i| i as f32 / 5.).fold(-1e9, |lift, t| mx(lift, at(t) - 0.5 * (a + b) - lean * t));
+                if ab(lean) > 0.45 * r || lift > 0.3 * r {
+                    continue;
+                }
+                let z = 0.5 * (a + b) + if shape == 10 { 0.4 * lift + 0.04 * r } else { lift + 0.05 * r };
+                let d = unit([dx, lean / r, -dy]);
+                // The turn from the shape's X to there.
+                let q = unit4([0., -d[2], d[1], 1. + d[0]]);
+                self.stones[n] = [x, z, -y, r, q[0], q[1], q[2], q[3]];
+                self.kinds[n] = shape;
+                n += 1;
+            }
+        }
+        n
+    }
+
     /// Put the first `n` rocks in the order of their lists.
     fn sort(&mut self, n: usize) {
         for (i, s) in self.stones[..n].iter().enumerate() {
             let d = [s[0] - EYE[0], -s[2] - EYE[1], s[1] - EYE[2]];
             let size = s[3] / sqr(dot(d, d));
-            let detail = [0.1, 0.05, 0.027].iter().filter(|&&least| size < least).count();
-            self.lists[i] = (detail * STONE_SHAPES + (hash(i as u32) as usize) % STONE_SHAPES) as u8;
+            let detail = [0.15, 0.075, 0.04].iter().filter(|&&least| size < least).count();
+            self.lists[i] = (detail * STONE_SHAPES) as u8 + self.kinds[i];
             self.counts[self.lists[i] as usize] += 1.;
         }
         for i in 1..n {
@@ -285,6 +360,36 @@ impl Shore {
                 self.stones.swap(k - 1, k);
                 k -= 1;
             }
+        }
+    }
+
+    /// Find the rocks that never show. Over ground that is one height for each place, whoever sees a point sees it from any
+    /// higher place too. So eyes along the window, as close to it as the player gets, see all that others see.
+    fn hide(&mut self, n: usize) {
+        const EYES: usize = 13;
+        // Room for the gaps between rocks, which are finer than the grid.
+        const SLACK: f32 = 0.12;
+        for i in 0..n {
+            let [x, high, z, r, ..] = self.stones[i];
+            let shows = |eye: usize, side: f32| {
+                let from = 1.65 * (2. * eye as f32 / (EYES - 1) as f32 - 1.);
+                let [dx, dy] = [x - from, -z - EYE[1]];
+                let far = sqr(dx * dx + dy * dy);
+                // Its top, and its left and right shoulder.
+                let [tx, ty] = [x - side * r * dy / far, -z + side * r * dx / far];
+                let top = high + r * self.rim * (1. - 0.4 * side * side);
+                let (step, end) = (GROUND_STEP / far, 1. - 1.3 * r / far);
+                let mut t = 0.8 / far;
+                while t < end {
+                    let at = cell(lerp(from, tx, t), lerp(EYE[1], ty, t));
+                    if self.pile[at] - SLACK > lerp(1.65, top, t) {
+                        return false;
+                    }
+                    t += step;
+                }
+                true
+            };
+            self.hidden[i] = !(0..3 * EYES).any(|k| shows(k / 3, (k % 3) as f32 - 1.));
         }
     }
 

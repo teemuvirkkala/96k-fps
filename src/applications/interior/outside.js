@@ -5,19 +5,26 @@ import {cloudPrograms, createClouds} from './clouds.js';
 /* global OV, OF */
 
 // Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, 
-// the shore from above, and the surfaces of stone and timber. page.js and clouds.js have the others.
-const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16};
+// the shore from above, the surfaces of stone, timber and foam, how open the air over the shore is, the sea's chart, what is kept
+// of its foam and small waves, and what it mirrors of the sky. The last is the foam as it moves on. page.js and clouds.js have the others.
+const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16, O: 26, M: 27, Q: 28, T: 29}, MOVING = 30;
+// Texels to the right, outwards and upwards of the last.
+const AIRY = [384, 144, 48];
 // Texels along a side of the ripples, and of the surfaces.
 const SIDE = 256, GRAIN = 1024;
+// Texels of the mirrored sky, and how many of its columns a frame draws anew.
+const SKY = [512, 256], COLUMNS = 64;
+// Seconds that ripples and foam wait at least before they move on. At 60 frames a second they take turns, and a slow page moves both in each.
+const PAUSE = .024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
 const BLADES = [[14, 7, 5], [9, 3, 1]];
 
 // Parts of the clouds' first picture that a frame draws while the page still loads.
-const HURRY = 24;
+const HURRY = 48;
 
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
-const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0],
-  pierShade: [3, 1], rockShade: [4, 2], groundTop: [2, 3], rockTop: [4, 3]};
+const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0], mirrored: [0, 4], chart: [2, 4], stir: [5, 5], thrown: [9, 0],
+  pierShade: [3, 1], rockShade: [4, 2], pierAshore: [3, 2], groundTop: [2, 3], rockTop: [4, 3]};
 export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, pass]) =>
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
@@ -34,7 +41,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -153,22 +160,69 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     gl.bindTexture(D, t);
   };
   const drawPier = () => gl.drawArrays(gl.TRIANGLES, first, count), drawRocks = () => drawLists(heaps);
+  // The rocks alone, and what lies between them.
+  const [stony, thrown] = [false, true].map((other) => heaps.filter((_, i) => i % STONE_SHAPES >= STONE_LOGS == other));
   gl.enable(gl.DEPTH_TEST);
   gl.disable(gl.CULL_FACE);
   const most = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE));
-  for (const [unit, w, h, draw] of [[UNITS.Z, 2048, 2048, [at.pierShade, drawPier]], [UNITS.S, most, most >> 2, [at.rockShade, drawRocks]]]) {
+  for (const [unit, w, h, ...draws] of [[UNITS.Z, 2048, 2048, [at.pierShade, drawPier]], [UNITS.S, most, most >> 2, [at.rockShade, drawRocks], [at.pierAshore, drawPier]]]) {
     const t = texture(unit, D, gl.LINEAR, 1, gl.DEPTH_COMPONENT24, w, h);
     gl.texParameteri(D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    once(w, h, gl.DEPTH_ATTACHMENT, t, draw);
+    once(w, h, gl.DEPTH_ATTACHMENT, t, ...draws);
   }
   once(2048, 768, gl.COLOR_ATTACHMENT0, texture(UNITS.H, D, gl.LINEAR_MIPMAP_LINEAR, 9, gl.R16F, 2048, 768), [at.groundTop, () => drawGrid(0)], [at.rockTop, drawRocks]);
   gl.generateMipmap(D);
   gl.enable(gl.CULL_FACE);
 
+  // From that, how much of the sky each place over the shore sees.
+  const [wide_, deep, high] = AIRY, air_ = texture(UNITS.O, gl.TEXTURE_3D, gl.LINEAR, 1, gl.R8, ...AIRY), slice = gl.createFramebuffer();
+  for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, side, gl.CLAMP_TO_EDGE);
+  gl.disable(gl.DEPTH_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, slice);
+  gl.useProgram(at.airy.program);
+  gl.viewport(0, 0, wide_, deep);
+  for (let i = 0; i < high; i++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, air_, 0, i);
+    gl.uniform1f(at.airy.K, (i + .5) / high);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  gl.deleteFramebuffer(slice);
+
+  // What the sea needs to know of the land and of its shadows, also once.
+  const draw = (f, w, h, {program}, x = 0, wide = w) => {
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(program);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(x, 0, wide, h);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+  };
+  const onto = (...textures) => {
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, D, t, 0));
+    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    return f;
+  };
+  const stirred = [STIRRED_SIDE, STIRRED_SIDE];
+  draw(onto(texture(UNITS.M, D, gl.LINEAR, 1, gl.RGBA16F, ...stirred)), ...stirred, at.chart);
+  // The sky for the sea to mirror, of which each frame draws a part.
+  const sky = onto(texture(UNITS.T, D, gl.LINEAR_MIPMAP_LINEAR, 8, gl.RGBA16F, ...SKY));
+  let column = -1;
+  // The foam and the small waves: what the sea shows of them, and two pictures that they go back and forth between as they move.
+  const seen = texture(UNITS.Q, D, gl.LINEAR, 1, gl.RGBA8, ...stirred);
+  const moving = [0, 1].map(() => texture(MOVING, D, gl.LINEAR, 1, gl.RGBA16F, ...stirred)).map((t) => [t, onto(t, seen)]);
+  gl.useProgram(at.stir.program);
+  gl.uniform1i(gl.getUniformLocation(at.stir.program, 'Q'), MOVING);
+  const waited = [0, PAUSE / 2];
+
   // A texture of layers, and a framebuffer to draw each.
-  const layered = (unit, format, side, n) => {
+  // most: how many times each lookup may cost, to stay sharp where a surface is seen flat.
+  const layered = (unit, format, side, n, most) => {
     const t = texture(unit, A, gl.LINEAR_MIPMAP_LINEAR, Math.log2(side) + 1, format, side, side, n);
-    if (sharp) gl.texParameterf(A, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+    if (sharp) gl.texParameterf(A, sharp.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(most, gl.getParameter(sharp.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
     return Array.from({length: n}, (_, layer) => {
       const f = gl.createFramebuffer();
       gl.bindFramebuffer(gl.FRAMEBUFFER, f);
@@ -188,36 +242,67 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.generateMipmap(A);
   };
-  // The surfaces of stone, gravel, lichen and timber, once. Ripples in two sizes, with every frame.
-  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 4));
-  const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2);
+  // The surfaces of stone, gravel, lichen, timber and foam, once. Ripples in two sizes, again and again.
+  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 5, 4));
+  const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2, 2);
 
   return {
     // While the page loads: draws some of the first picture of the clouds. Returns whether it is whole.
     prepare: () => clouds.draw(0, HURRY),
-    // Before the room's picture: makes the ripples of this frame. moved: whether other things are in view than in
+    // Before the room's picture: moves the clouds and the water on. moved: whether other things are in view than in
     // the last one. eye: with the sea's seconds behind it. passed: seconds since the last frame.
     begin(moved, eye, passed) {
       if (moved) pick();
       clouds.draw(passed);
-      gl.useProgram(at.ripples.program);
-      gl.uniform4fv(at.ripples.E, eye);
-      drawLayers(UNITS.R, at.ripples, SIDE, waves);
+      gl.useProgram(at.mirrored.program);
+      gl.uniform4fv(at.mirrored.A, clouds.values);
+      // The first time all of it.
+      column < 0 ? draw(sky, ...SKY, at.mirrored) : draw(sky, ...SKY, at.mirrored, column, COLUMNS);
+      column += column < 0 ? 1 : COLUMNS;
+      if (column % SKY[0] == 0) {
+        column = 0;
+        gl.activeTexture(gl.TEXTURE0 + UNITS.T);
+        gl.generateMipmap(D);
+      }
+      if ((waited[0] += passed) > PAUSE) {
+        waited[0] = 0;
+        gl.useProgram(at.ripples.program);
+        gl.uniform4fv(at.ripples.E, eye);
+        drawLayers(UNITS.R, at.ripples, SIDE, waves);
+      }
+      if ((waited[1] += passed) > PAUSE) {
+        const {program, B, E, K} = at.stir;
+        gl.useProgram(program);
+        gl.uniform4fv(B, sea);
+        gl.uniform4fv(E, eye);
+        gl.uniform1f(K, Math.min(waited[1], .07));
+        waited[1] = 0;
+        gl.disable(gl.DEPTH_TEST);
+        gl.activeTexture(gl.TEXTURE0 + MOVING);
+        gl.bindTexture(D, moving[0][0]);
+        moving.reverse();
+        gl.bindFramebuffer(gl.FRAMEBUFFER, moving[0][1]);
+        gl.viewport(0, 0, ...stirred);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
+      }
     },
-    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1.
-    draw(view, eye, night) {
-      const use = ({program, V, E, B, A, F}) => {
+    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1. camera: eye.rs has it.
+    draw(view, eye, night, camera) {
+      const use = ({program, V, E, B, A, F, EV}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
         gl.uniform4fv(B, sea);
         gl.uniform1f(F, night);
+        gl.uniform4fv(EV, camera);
         gl.uniform4fv(A, clouds.values);
       };
       use(at.pier);
       drawPier();
       use(at.rocks);
-      drawRocks();
+      drawLists(stony);
+      use(at.thrown);
+      drawLists(thrown);
       // A blade has no back.
       use(at.grass);
       gl.disable(gl.CULL_FACE);
@@ -228,6 +313,8 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
       gl.enable(gl.CULL_FACE);
       // The sea hides the ground below it, which then need not be shaded.
       use(at.water);
+      // How wide a pixel is, a metre away.
+      gl.uniform1f(at.water.K, 2 / gl.drawingBufferHeight / Math.hypot(view[1], view[5], view[9]));
       drawGrid(1);
       use(at.ground);
       drawGrid(0);
