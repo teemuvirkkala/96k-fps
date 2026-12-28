@@ -50,8 +50,8 @@ if (import.meta.url == `file://${process.argv[1]}`) {
       await page.goto(`http://localhost:${server.address().port}${interior ? '/interior' : ''}/bench/index.html?quick${part ? '&' + part : ''}${place ? '&place=' + encodeURIComponent(place) : ''}`);
       await page.locator('#start').tap();
       // The page gives up on a run that hangs, so this only has to outlast all of
-      // them: the island's take over 5 minutes on GitHub's machines.
-      await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 600000});
+      // them: the interior's behind the window take about 10 minutes on GitHub's machines.
+      await page.waitForFunction(() => globalThis.report || document.querySelector('#say').textContent, null, {timeout: 1200000});
       const {text, table} = await page.evaluate(() => globalThis.report ?? {text: document.querySelector('#say').textContent, table: []});
       console.log(text);
       // Software rendering has no 2 samples per pixel, and the page must say so.

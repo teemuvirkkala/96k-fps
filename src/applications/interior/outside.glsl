@@ -1,8 +1,9 @@
 // What outside.vert and outside.frag share: the sea, the shore and the pier's own axes. Places are in
 // render space: x to the right, y up and -z out to sea.
+#include sky.glsl
 uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and towards the house, half the height, phase
 uniform vec4 E;          // eye, and the sea's seconds
-const vec3 SUN = vec3(.328, .4695, -.8197);
+uniform float F;         // the night's share of the light
 
 float hash(vec2 p) {
   p = fract(p * vec2(.1031, .1973) + .37);

@@ -598,11 +598,11 @@ if (process.argv.includes('--minimal')) {
 // --core, --walkable and --interior: the core page (#339), the walkable page (#380) or the
 // interior page on both viewports, as core-<viewport>-<state>.png. The player walks through the page's own
 // controls until the wall ahead stops them. In the interior they then draw both curtains, by mouse on
-// the desktop and by touch on the phone, and look at the room again.
+// the desktop and by touch on the phone, look at the room again and swipe the light switch up.
 const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
-  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
@@ -614,13 +614,15 @@ if (room) {
     page.on('pageerror', (e) => fail('page error:', e.message));
     page.on('console', (m) => m.type() == 'error' && fail('console:', m.text()));
     await page.addInitScript(holdFrames);
-    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH}) => {
+    await page.addInitScript(({frame, ptr, memory, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS}) => {
       localStorage.maps = '256';
       const start = WebAssembly.instantiate;
       WebAssembly.instantiate = async (...args) => {
         const made = await start(...args), e = (made.instance ?? made).exports;
         if (!e[frame]) throw Error('No export frame');
         globalThis.eye = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_FRAME) + 4 * FRAME_EYE_START, 3)];
+        // What the shader hears of the time of day, among other things.
+        globalThis.values = () => new Float32Array(e[memory].buffer, e[ptr](PTR_CONSTANTS), 4 * LIGHT_CONSTANTS);
         // Where the curtains' inner edges are along the rod, 1.4 m above the floor, and where a place there is on the screen.
         const at = (curtain, i) => new Float32Array(e[memory].buffer, e[ptr](PTR_DRAPE) + 32 * (((curtain + .58) * DRAPE_HIGH | 0) * DRAPE_WIDE + i), 3);
         globalThis.edges = () => [at(0, DRAPE_WIDE - 1)[0], at(1, 0)[0]];
@@ -633,14 +635,14 @@ if (room) {
       // The interior page stops its workers when the light is found.
       const stop = Worker.prototype.terminate;
       Worker.prototype.terminate = function() { globalThis.settled = true, stop.call(this); };
-    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH});
+    }, {...names, PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_CONSTANTS, LIGHT_CONSTANTS});
     await page.goto(`${base}${room}/index.html`);
     if (room == 'interior') {
       // Software WebGL would draw frames all the time, which leaves little for the light.
       await page.evaluate(() => draw(1));
       await page.waitForFunction(() => globalThis.settled || /error|needs/i.test(document.getElementById('h').textContent), null, {polling: 500});
-      // Its line of frame times comes after a second of frames.
-      await page.evaluate(async () => { for (const end = Date.now() + 20000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
+      // Its line of frame times comes after a second of frames, and those after the first picture of the clouds, which takes software WebGL long.
+      await page.evaluate(async () => { for (const end = Date.now() + 120000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
       if (!/^\d+ fps, [\d.]+ ms, worst [\d.]+ ms/.test(await page.textContent('#h'))) fail('frame times:', await page.textContent('#h'));
     }
     await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');
@@ -726,6 +728,48 @@ if (room) {
     });
     await shot('walked');
     if (room == 'interior') {
+      // Back along the wall to the light switch, face to it. A swipe up is night with the lamp on.
+      const [day, near, night, held] = await page.evaluate(async ([pointerType, K]) => {
+        const go = async (code, n) => {
+          dispatchEvent(new KeyboardEvent('keydown', {code}));
+          for (; n; n--) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+          dispatchEvent(new KeyboardEvent('keyup', {code}));
+          await draw(1);
+        };
+        const send = (type, x, y, kind = 'touch', pointerId = 5) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType: kind, pointerId, clientX: x, clientY: y}));
+        const turn = async (x, y) => (send('pointerdown', innerWidth - 9, 9), send('pointermove', innerWidth - 9 + x / .006, 9 + y / .006), send('pointerup', 0, 0), await draw(1));
+        // The player looks 2.6 to the left of the window. To its left wall first, then along that to the one behind.
+        await turn(2.6 - Math.PI / 2, 0);
+        await go('KeyW', 6);
+        await turn(-Math.PI / 2, 0);
+        await go('KeyW', 6);
+        await go('KeyS', 1);
+        await turn(0, .25);
+        const night = () => values()[K], day = night(), near = [], sign = document.getElementById('g');
+        const [x, y] = screen(-1.2, 1.15, 2.49);
+        send('pointermove', x, y, pointerType);
+        await draw(1);
+        near.push(sign.className);
+        send('pointerdown', x, y, pointerType);
+        for (let i = 1; i <= 5; i++) send('pointermove', x, y - i * innerHeight / 30, pointerType), await draw(1);
+        near.push(sign.className);
+        send('pointerup', x, y, pointerType);
+        for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+        return [day, near, night(), near.pop()];
+      }, [options.hasTouch ? 'touch' : 'mouse', 4 * 9 + 3]);
+      console.log(name, 'the light switch: night', day, 'to', night, '| in reach', near[0], '| held', held);
+      if (day || night != 1 || !held.split(' ').includes('h') || !options.hasTouch && near[0] != 'n') fail('the light switch did not turn day into night');
+      await shot('switch');
+      await page.evaluate(async () => {
+        const send = (type, x) => document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType: 'touch', pointerId: 6, clientX: x, clientY: innerHeight / 2}));
+        send('pointerdown', innerWidth - 9);
+        send('pointermove', innerWidth - 9 + 2.8 / .006);
+        send('pointerup', 0);
+        await draw(2);
+      });
+      await shot('night');
+    }
+    if (room == 'interior') {
       // The top-left corner opens the options, over a picture that shows what each one does.
       await page.mouse.click(30, 30);
       if (!await page.evaluate(() => document.querySelector('dialog').open)) fail('the corner did not open the options');
@@ -738,8 +782,22 @@ if (room) {
       await page.getByLabel('Reflections').uncheck();
       await page.evaluate(() => draw(1));
       await shot('plain');
+      // The dialog stays on top in fullscreen, where a click reaches it, and the picture fills the screen.
+      const wide = page.getByLabel('Fullscreen');
+      for (const on of [true, false]) {
+        await wide.click();
+        await page.waitForFunction((on) => !!document.fullscreenElement == on && [...document.querySelectorAll('input')].at(-1).checked == on, on, {polling: 100});
+        await page.evaluate(() => draw(1));
+        if (on) await shot('fullscreen');
+      }
+      await page.getByLabel('Show FPS').uncheck();
+      await page.getByLabel('Show help').uncheck();
+      await page.evaluate(() => draw(1));
+      if (await page.evaluate(() => document.body.innerText.includes('fps') || document.getElementById('d').checkVisibility())) fail('the texts are still on show');
       await page.getByRole('button', {name: 'Close'}).click();
       if (await page.evaluate(() => document.querySelector('dialog').open)) fail('the options did not close');
+      await page.evaluate(() => draw(1));
+      await shot('bare');
     }
     const error = await page.evaluate(() => document.querySelector('canvas').getContext('webgl2').getError());
     if (error) fail('WebGL error', error);

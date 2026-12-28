@@ -196,9 +196,15 @@ jobs:
           - check: walkable
             run: npm run shot:walkable
             shots: dist/shots/
-          # The interior page on both, once its light has settled: walks to a wall and turns.
-          - check: interior
-            run: npm run shot:interior
+          # The interior page, once its light has settled: walks to a wall and turns. Its frames
+          # are the slowest: the two viewports run apart, and get more time as a slow runner needs it.
+          - check: interior-desktop
+            run: npm run shot:interior -- --only desktop
+            minutes: 25
+            shots: dist/shots/
+          - check: interior-phone
+            run: npm run shot:interior -- --only phone
+            minutes: 25
             shots: dist/shots/
           # The texture worker's cases that need a browser (ADR-0056).
           - check: worker
@@ -219,9 +225,10 @@ jobs:
           - check: frame-bench-mountain
             run: npm run test:frame-bench -- --island --place=Mountain
             shots: dist/shots/
-          # The interior's own test page, a job for each place.
+          # The interior's own test page, a job for each place. The window's has the most runs, and each draws the clouds first.
           - check: frame-bench-interior-window
             run: npm run test:frame-bench -- --interior --place=Window
+            minutes: 25
             shots: dist/shots/
           - check: frame-bench-interior-room
             run: npm run test:frame-bench -- --interior --place=Room
@@ -240,7 +247,7 @@ jobs:
             shots: dist/shots/
     name: browser (${{ matrix.check }})
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: ${{ matrix.minutes || 15 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

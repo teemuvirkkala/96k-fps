@@ -20,7 +20,7 @@ export const INTERIOR_RUNS = [
   {name: 'Rocks\' shading', edits: flat('stone(v,far)')},
   {name: 'Sea\'s shading', edits: flat('sea(v,far)')},
   {name: 'Ground\'s shading', edits: flat('land(v,far)')},
-  {name: 'Sky\'s shading', edits: flat('clouds(normalize(P))')},
+  {name: 'Sky\'s shading', edits: [[['outside.frag'], 'heavens(d,0.)', 'vec4(.1)']]},
   {name: 'Grass', skip: GRASS},
   {name: 'Ripples\' update', skip: RIPPLES},
   {name: 'Shadow lookups outside', edits: [[[FILE], 'float sunny(vec3 p,float soft){', 'float sunny(vec3 p,float soft){return 1.;']]},

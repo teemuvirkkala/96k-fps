@@ -4,14 +4,48 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
-## 0.6.0-alpha
+## 0.10.0-alpha
 
 - The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.
 - The sea is drawn before the ground, so that the sea floor below it is no longer shaded.
 - The pier casts its shadow on the sea, as it always should have. Until now its shadow map was drawn from the grass by mistake.
 - [A test page](README.md#where-the-time-goes) times the page on a phone with one thing switched off at a time.
 - No phone has measured any of this yet.
-- The page grows by 2,874 bytes to 67,498.
+- The page grows by 2,829 bytes to 76,924.
+
+## 0.9.0-alpha
+
+- A light switch, a white rocker on the wall opposite the window. Swipe it up and down as you drag a curtain ([how](README.md#controls)). Down is day with the lamp off, up is night with the lamp on. The page starts with it down, so the lamp is off by day now.
+- Night outside has a moon among moonlit clouds, with its path on the sea, stars, and light from the lamps along the pier.
+- The light of the day and that of the lamp are traced apart, so the switch shows at once and the curtains count for both. A pass takes a worker about a tenth longer than before.
+- The light from the inside of the lamp's shade is found evenly, where it was in blotches.
+- No phone or graphics card has measured the night yet.
+- The page grows by 3,590 bytes to 74,095.
+
+## 0.8.0-alpha
+
+- The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly white there.
+- The pier's reflection in the waves no longer has thin dark outlines.
+- The pier is of weathered timber: grain, cracks and knots, boards that differ from each other, nails and screws with rust below them, and a deck worn pale along its middle. Its piles go from dry wood to a dark wet foot with weed and shells.
+- The pier takes about 5.6 MB more graphics memory. No phone or graphics card has measured the new view yet: with software WebGL, and before the new sky, a frame at the glass took about 4% longer.
+- The page grows by 1,033 bytes to 70,505.
+
+## 0.7.0-alpha
+
+- The window shows a [realistic sky](README.md#the-sky). Its blue, the pale horizon and the glow around the sun come from how air, haze and ozone scatter light.
+- The clouds have volume: heaps with flat, shaded undersides and bright rims against the sun, under thin threads of ice. They drift and slowly change.
+- The sea mirrors the clouds, and their shadows drift over it. Its glitter no longer turns to an even glare towards the horizon.
+- The light in the room comes from the same sky. The view outside is brighter, and white in it looks white.
+- The page draws the first clouds while it loads, which can make it start later on a slow graphics card.
+- No phone or graphics card has measured the sky yet. On a cloud machine without one, a frame at the window takes about a sixth longer.
+- The page grows by 4,585 bytes to 69,472.
+
+## 0.6.0-alpha
+
+- [The options](README.md#options) can hide the line of frame times and the line that explains the controls. The browser remembers both.
+- Fullscreen is an option too, where the browser has it.
+- On a low screen the options stand in two columns, so that they fit.
+- The page grows by 263 bytes to 64,887.
 
 ## 0.5.0-alpha
 
