@@ -4,9 +4,9 @@
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D T, N;
-uniform float K;  // the night's share
+uniform float F;  // the night's share
 out vec4 o;
 void main() {
   ivec2 at = ivec2(gl_FragCoord.xy);
-  o = mix(texelFetch(T, at, 0), texelFetch(N, at, 0), K);
+  o = mix(texelFetch(T, at, 0), texelFetch(N, at, 0), F);
 }

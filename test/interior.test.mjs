@@ -486,6 +486,31 @@ test('the waves are 1 to 5 metres high, of every size between, and stand still w
   assert.notDeepEqual([...B, ...seconds], before);
 });
 
+// A line such as `const vec3 SUN = vec3(1, 2, 3);` of a shader, or `const SUN: Vec3 = [1., 2., 3.];` of Rust.
+const written = (file, name) => new RegExp(`\\b${name}(?:: Vec3)? = (?:vec3\\(|\\[)([^)\\]]+)`).exec(read('src/applications/interior/' + file))[1].split(',').map(Number);
+test('the clear sky is blue above and pale at the horizon, brightest around the sun, and one for all who read it', () => {
+  const table = start().floats(L.PTR_AIR, 4 * L.AIR_SIDE * L.AIR_ROWS), sun = written('scene.rs', 'SUN_AT');
+  assert.ok(table.every((x) => Number.isFinite(x) && x >= 0));
+  // As `air` in sky.glsl adds the rows up, `turn` degrees beside the sun and `rise` above the horizon.
+  const air = (turn, rise) => {
+    const [a, b] = [Math.atan2(sun[0], sun[1]) + turn * Math.PI / 180, rise * Math.PI / 180], d = [Math.sin(a) * Math.cos(b), Math.cos(a) * Math.cos(b), Math.sin(b)];
+    const c = d.reduce((sum, x, i) => sum + x * sun[i], 0), at = Math.round(Math.sqrt(d[2]) * (L.AIR_SIDE - 1));
+    const phases = [.0596831 * (1 + c * c), (1 - .78 ** 2) / (4 * Math.PI * (1 + .78 ** 2 - 1.56 * c) ** 1.5), 1];
+    return [0, 1, 2].map((i) => phases.reduce((sum, phase, row) => sum + phase * table[4 * (row * L.AIR_SIDE + at) + i], 0));
+  };
+  const up = air(0, 90), away = air(150, 30), low = air(150, 1), near_ = air(0, 26), blue = ([r, , b]) => b / r;
+  assert.ok(blue(up) > 2 && blue(away) > 2.5, `${up}, ${away}`);
+  assert.ok(blue(low) < .8 * blue(away) && low[1] > 1.5 * away[1], `${low}`);
+  assert.ok(near_[1] > 10 * up[1] && blue(near_) < 1.2, `${near_}`);
+  // Among the clouds the sun is brighter than at the shore, and whiter.
+  const day = written('air.rs', 'DAY'), clouds = [0, 1, 2].map((row) => table[4 * row * L.AIR_SIDE + 3]);
+  assert.ok(clouds.every((x, i) => x > day[i] && x < 1.6 * day[i]) && blue(clouds) > blue(day), `${clouds}`);
+  // What Rust and the shaders each write down.
+  assert.deepEqual(written('sky.glsl', 'SUNLIGHT'), day);
+  const [x, y, z] = sun;
+  assert.deepEqual(written('sky.glsl', 'SUN'), [x, z, -y]);
+});
+
 test('the player walks at an indoor pace and stops at the walls and at the table', () => {
   const {e, floats} = start(), feet = () => { const [x, y, z] = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START); return [x, -z, y - EYE]; };
   let now = 0;
@@ -650,7 +675,7 @@ class Element {
 
 // Runs the page's own script in a browser of stand-ins: a canvas, a WebGL that notes every call,
 // and workers that run where they are made and answer a moment later. localStorage.interior holds `saved`.
-async function open({saved, passed = 4, fullscreenEnabled = true} = {}) {
+async function open({saved, passed = 4, clouds = passed > 0, fullscreenEnabled = true} = {}) {
   const calls = [], frames = [], elements = {h: {textContent: 'loading'}, d: {}, g: {className: ''}}, workers = [];
   let now = 0;
   const gl = new Proxy({getProgramParameter: () => true, getShaderParameter: () => true, getUniformLocation: (_, name) => name, checkFramebufferStatus: () => 'FRAMEBUFFER_COMPLETE',
@@ -682,6 +707,8 @@ async function open({saved, passed = 4, fullscreenEnabled = true} = {}) {
   // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
   for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.ok(passes() >= passed, elements.h.textContent);
+  // The first picture of the clouds is drawn before anything is on show, unless a test needs the time before.
+  if (clouds) play(1100);
   const [corner, dialog] = body.children.slice(-2), [long, full, mirror, fps, help, wide] = dialog.children.map(({children}) => children[0]);
   return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, fps, help, wide, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
 }
@@ -691,20 +718,35 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
   try {
     assert.match(elements.d.textContent, /^WASD to walk.*corner for options$/);
     assert.equal(elements.h.textContent, 'loading');
+    // The surfaces of the shore and the pier, a layer each, are drawn before the first frame and once: stone, gravel,
+    // lichen and timber. Before them come the slices of the clouds' grain, and after them the two layers of the ripples, which each frame draws.
+    const [grain, ...made] = calls.filter(([name]) => name == 'texStorage3D').map((call) => call.at(-1)), layers = calls.filter(([name]) => name == 'framebufferTextureLayer').map((call) => call.at(-1));
+    assert.deepEqual([made, layers], [[4, 2], [...Array(grain).keys(), 0, 1, 2, 3, 0, 1]]);
+    const drawn = calls.filter(([name, place]) => name == 'uniform1f' && place == 'K').map(([, , layer]) => layer).slice(grain);
+    assert.deepEqual(drawn.slice(0, 4), [0, 1, 2, 3]);
+    assert.ok(drawn.slice(4).every((layer, i) => layer == i % 2), `${drawn}`);
     play(100);
     calls.length = 0;
     play(50);
     // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the
-    // curtains apart, the ripples in two sizes, the room but for its panes, the pier, rocks and grass list by list,
+    // curtains apart, a part of the clouds' next picture, the ripples in two sizes, the room but for its panes, the pier, rocks and grass list by list,
     // the ground, the sea and the sky, the panes, then the lens in five passes.
     const all = calls.filter(([name]) => /^draw(Arrays|Elements)/.test(name)), draws = all.filter(([name]) => !/Instanced/.test(name)), sizes = draws.map(([name, , a, b]) => name == 'drawArrays' ? b : a);
-    const sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6, room = sizes[2], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[9];
+    const sheets = 2 * (L.DRAPE_WIDE - 1) * (L.DRAPE_HIGH - 1) * 6, room = sizes[2], grid = 6 * (L.GRID_ACROSS - 1) * (L.GRID_OUT - 1), pier = sizes[10];
     assert.ok(room > 1e4 && pier > 1e4);
-    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, sheets, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
-    assert.deepEqual([draws[2], draws[9], draws[13]].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
-    const lists = all.slice(10, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
+    assert.deepEqual(sizes, [3, sheets, room, sheets, room, 3, 3, 3, sheets, room - PANES, pier, grid, grid, 3, PANES, 3, 3, 3, 3, 3]);
+    assert.deepEqual([draws[2], draws[10], draws[14]].map(([, , first]) => first), [sheets, sheets + room, sheets + room - PANES]);
+    const lists = all.slice(11, -9), tufts = lists.slice(-2).map((list) => list.at(-1));
     assert.ok(lists.length > 4 && lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([name, , size, , , n]) => /Instanced/.test(name) && size > 0 && n > 0));
     assert.ok(tufts[0] > 2000 && tufts[1] > 5000);
+    // The parts of the clouds' picture follow each other, a frame each, and only while the window is in sight.
+    const place = () => calls.filter(([name]) => name == 'scissor').map(([, ...part]) => part), [[left, low, wide, high], ...more] = place();
+    assert.ok(!more.length && wide == 64 && high == 64);
+    calls.length = 0;
+    play(50);
+    assert.deepEqual(place(), [[(left + 64) % 2048, low + (left + 64 < 2048 ? 0 : 64), 64, 64]]);
+    calls.length = 0;
+    play(50);
     // The room comes first in depth, wherever the outside is.
     assert.deepEqual(calls.filter(([name]) => name == 'depthRange').map(([, ...range]) => range), [[0, .5], [.5, 1], [0, .5], [0, 1]]);
     assert.ok(!calls.some(([name]) => /^create/.test(name)), 'a frame makes nothing');
@@ -807,9 +849,9 @@ test('a finger swipes the switch: the page shows the night at once, and traces n
     play(1000);
     const [, last] = uniforms().at(-1);
     assert.deepEqual([last[4], last[39]], [0, 1], 'no sun, all night');
-    // The light on show is the lamp's, and so is what is outside.
-    const shares = calls.filter(([name, place]) => name == 'uniform1f' && (place == 'K' || place == 'F')).map(([, place, value]) => place + value);
-    assert.ok(shares.includes('K1'));
+    // The light on show is the lamp's.
+    const shares = calls.filter(([name, place]) => name == 'uniform1f' && place == 'F').map(([, , value]) => value);
+    assert.ok(shares.includes(1), `${shares}`);
     assert.ok(!g.className.includes('h'));
     assert.equal(d.textContent, help, 'no other text');
     // At rest a frame hands over nothing.
@@ -917,10 +959,11 @@ test('the options hide the frame times and the help, but not errors', async () =
 });
 
 test('hidden frame times leave only the word that the page loads, until the first picture', async () => {
-  const {elements: {h}, play, stop} = await open({saved: '[1024,false,true,false,true]'});
+  const {elements: {h}, play, stop} = await open({saved: '[1024,false,true,false,true]', clouds: false});
   stop();
-  assert.equal(h.textContent, 'loading');
   play(50);
+  assert.equal(h.textContent, 'loading', 'the clouds are not whole yet');
+  play(1100);
   assert.equal(h.textContent, '');
 });
 
@@ -954,7 +997,7 @@ test('the option for fullscreen follows the browser, which may refuse or leave i
 test('the module has no imports, and nothing of the game or a level is in the page', () => {
   assert.deepEqual(Object.keys(names).sort(), ['cast', 'dawn', 'drag', 'frame', 'grab', 'hang', 'init', 'letGo', 'look', 'memory', 'near', 'paint', 'pause', 'pier', 'points', 'ptr', 'resume', 'row', 'rows', 'settle', 'shore', 'sun', 'trace', 'walk']);
   assert.deepEqual(WebAssembly.Module.imports(module), []);
-  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
+  assert.deepEqual(Object.keys(json('target/interior/shaders.json').small).sort(), ['clouds.frag', 'fade.frag', 'interior.frag', 'interior.vert', 'lens.frag', 'outside.frag', 'outside.vert', 'post.vert']);
   assert.doesNotMatch(js, /AudioContext|https?:|fetch\(/);
 });
 

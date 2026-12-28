@@ -1,33 +1,40 @@
 // What is outside the window: sky, sea, pier, and a shore of rocks and grass (outside.vert, outside.frag). It is drawn into the
 // picture of the room, behind everything in it, and so only where the pane leaves a hole.
 import {start} from '../../core/render.js';
+import {cloudPrograms, createClouds} from './clouds.js';
 /* global OV, OF */
 
 // Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, 
-// the shore from above, and the surface of stone. page.js has the others.
+// the shore from above, and the surfaces of stone and timber. page.js and clouds.js have the others.
 const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16};
-// Texels along a side of the ripples, and of the stone.
+// Texels along a side of the ripples, and of the surfaces.
 const SIDE = 256, GRAIN = 1024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
 const BLADES = [[14, 7, 5], [9, 3, 1]];
 
+// Parts of the clouds' first picture that a frame draws while the page still loads.
+const HURRY = 24;
+
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
 const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0],
   pierShade: [3, 1], rockShade: [4, 2], groundTop: [2, 3], rockTop: [4, 3]};
-export const outsidePrograms = (gl) => Object.values(PROGRAMS).map(([part, pass]) =>
-  start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass))));
+export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, pass]) =>
+  start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
 // first, count: the pier's vertices, in the list that is bound.
 // sea: the waves, which Rust moves with every frame. pane: the window's six vertices.
-// boards: the unit of their texture. sharp: the extension for filtering.
+// sharp: the extension for filtering.
+// air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
 // shore: what shore.rs lays out: ground, shapes, stones, tufts and lists. lush: the share of the grass to draw.
-export function createOutside(gl, programs, {first, count, sea, pane, boards, sharp, shore, lush}) {
+export function createOutside(gl, programs, {first, count, sea, pane, sharp, shore, lush, air, panorama}) {
+  const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
     gl.useProgram(program);
     const place = (name) => gl.getUniformLocation(program, name);
-    for (const [sampler, unit] of Object.entries({W: boards, ...UNITS})) gl.uniform1i(place(sampler), unit);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), F: place('F')}];
+    for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
+    clouds.units(program);
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -173,8 +180,8 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.generateMipmap(A);
   };
-  // The surface of stone, that of gravel and lichen, once. Ripples in two sizes, with every frame.
-  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 3));
+  // The surfaces of stone, gravel, lichen and timber, once. Ripples in two sizes, with every frame.
+  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 4));
   const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2);
 
   // Whether some of the pane may be in the picture: not if all of it is past one of its edges.
@@ -187,10 +194,13 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     return past.every((n) => n < 6);
   };
   return {
+    // While the page loads: draws some of the first picture of the clouds. Returns whether it is whole.
+    prepare: () => clouds.draw(0, HURRY),
     // Before the room's picture: makes the ripples of this frame. eye: with the sea's seconds behind it.
-    // Returns whether there is anything to draw.
-    begin(view, eye) {
+    // passed: seconds since the last frame. Returns whether there is anything to draw.
+    begin(view, eye, passed) {
       if (!shows(view)) return false;
+      clouds.draw(passed);
       gl.useProgram(at.ripples.program);
       gl.uniform4fv(at.ripples.E, eye);
       drawLayers(UNITS.R, at.ripples, SIDE, waves);
@@ -198,12 +208,13 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     },
     // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1.
     draw(view, eye, night) {
-      const use = ({program, V, E, B, F}) => {
+      const use = ({program, V, E, B, A, F}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
         gl.uniform4fv(B, sea);
         gl.uniform1f(F, night);
+        gl.uniform4fv(A, clouds.values);
       };
       use(at.pier);
       drawPier();

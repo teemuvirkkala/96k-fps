@@ -53,13 +53,14 @@ float covered(vec3 p) {
 }
 
 // ---------------------------------------------------------------- outside
+#include sky.glsl
 // What comes through the window, for the pictures in the floor, the table and the metal: as bright as it is
 // for the room (sky in scene.rs), and without what is too small to see there. outside.frag draws the real view.
 vec3 outside(vec3 d) {
-  float t = 1. - clamp(d.y, 0., 1.);
-  vec3 c = vec3(3.2, 4.2, 5.8) + vec3(3.9, 3.1, 1.7) * t * t * t;
-  c = mix(c, vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y), smoothstep(.004, -.004, d.y));
-  return c * mix(vec3(1), vec3(.0002, .00025, .0003), K[9].w);
+  vec3 c = mix(air(d), vec3(.95, .97, 1.), .55 - .3 * clamp(d.y, 0., 1.)) * K[1].rgb / SUNLIGHT;
+  c = mix(c, (1. - K[9].w) * (vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y)), smoothstep(.004, -.004, d.y));
+  // At night K[1] is dark. What the moon gives is hardly more.
+  return c + K[9].w * vec3(.0013, .0016, .0024);
 }
 
 // ---------------------------------------------------------------- what a surface mirrors

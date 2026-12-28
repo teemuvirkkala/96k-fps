@@ -12,6 +12,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
+mod air;
 #[path = "../../core/camera.rs"]
 mod camera;
 mod charts;
@@ -280,6 +281,7 @@ pub extern "C" fn init() -> usize {
     s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: SPAWN_YAW, pitch: SPAWN_PITCH };
     s.before = SPAWN;
     s.atlas.build();
+    air::build(&mut s.light.air);
     let mut mesh = Mesh(&mut s.vertices, 0);
     s.atlas.draw(&s.light.drape, &mut mesh);
     s.count = mesh.1;
@@ -363,6 +365,7 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_STONES => s.shore.stones.as_ptr().cast(),
         PTR_TUFTS => s.shore.tufts.as_ptr().cast(),
         PTR_LISTS => s.shore.counts.as_ptr(),
+        PTR_AIR => s.light.air.as_ptr().cast(),
         PTR_CAST => s.cast.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),

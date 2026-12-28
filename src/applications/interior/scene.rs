@@ -189,15 +189,19 @@ pub(super) const SUN_R: f32 = 0.006;
 /// The camera's exposure and white balance by day and by night, when the room has only its lamp.
 pub(super) const EXPOSURE: [Vec3; 2] = [[6.3, 7.7, 9.9], [30., 40., 68.]];
 
-/// The light from a direction outside by day: a hazy sky, and the sea below it. At night the moon gives far too
-/// little to see beside the lamp.
-pub(super) fn sky(d: Vec3) -> Vec3 {
+/// What the clouds look like on average, and how much of the sky they cover: straight up, and as much more at the
+/// horizon, where one sees their sides. In the light of DAY in air.rs, as `outside` in interior.frag has them.
+const CLOUD: Vec3 = [0.95, 0.97, 1.];
+const COVER: [f32; 2] = [0.25, 0.3];
+
+/// The light from a direction outside by day, where the sky would be `clear`: the sky with its clouds, and the sea below it.
+/// At night the moon gives far too little to see beside the lamp.
+pub(super) fn sky(clear: Vec3, d: Vec3) -> Vec3 {
     if d[2] < 0. {
         return [1.1, 1.35, 1.4];
     }
-    let t = 1. - d[2];
-    let t = t * t * t;
-    [3.2 + 3.9 * t, 4.2 + 3.1 * t, 5.8 + 1.7 * t]
+    let cover = COVER[0] + COVER[1] * (1. - d[2]);
+    [0, 1, 2].map(|i| (clear[i] + (CLOUD[i] - clear[i]) * cover) * SUN[i] / super::air::DAY[i])
 }
 
 pub(super) fn dot(a: Vec3, b: Vec3) -> f32 {
