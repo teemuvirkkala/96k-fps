@@ -226,17 +226,19 @@ void main() {
     h += relief.xy;
   }
   if (side) {
-    vec2 stretch = vec2(1.73, .19);
-    float dirt = textureGrad(D, U * stretch + vec2(.13, .37),
-                             t1 * stretch, t2 * stretch).z;
-    float streak = smoothstep(.50, .78, dirt);
-    float base = 1. - smoothstep(1.12, 1.72, up);
-    float stripe = 1. - smoothstep(.035, .055, abs(up - 1.85));
-    float wear = 1. - smoothstep(.45, 1.25,
-        length(P.zy - vec2(4. * sign(P.x), 1.95)));
-    a.rgb *= mix(vec3(1.), vec3(.82, .88, .91), stripe);
-    a.rgb *= 1. - .10 * base - .05 * streak - .04 * wear;
-    a.a = max(0., a.a - .06 * base - .04 * streak - .06 * wear);
+    vec2 stretch = vec2(.9, .12);
+    // Without its lowest values, which are scratches that the stretch makes jagged.
+    float dirt = max(.4, textureGrad(D, U * stretch + vec2(.13, .37),
+                                     t1 * stretch, t2 * stretch).z);
+    float streak = smoothstep(.5, .78, dirt);
+    // Grime rises from the floor to a ragged edge. In the baked room the walls start
+    // above the slope and the light strip at their foot.
+    float grime = .55 * smoothstep(-.2, .2, (dirt - .5) * 1.8 + .45 - up + (P.z > BAKED_FAR ? .9 : 0.));
+    // A pale painted stripe, worn off where the dirt is.
+    float stripe = .45 * (1. - smoothstep(.045, .053, abs(up - 1.85))) * (1. - smoothstep(.5, .6, dirt));
+    a.rgb = mix(a.rgb, vec3(.3, .31, .27), stripe);
+    a.rgb = mix(a.rgb, vec3(.035, .024, .014), max(grime, .33 * streak));
+    a.a = max(0., a.a - .4 * grime - .2 * streak - .1 * stripe);
   }
 #slot film
   vec3 c2 = cross(d2, n), c1 = cross(n, d1);

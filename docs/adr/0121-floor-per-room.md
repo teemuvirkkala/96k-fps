@@ -19,11 +19,10 @@ walls that face along X had the arranged panels.
 - **Panels start at the floor** on flat walls, whose UV is their place in the world. The walls of a vault
   have a UV that starts at their foot already.
 - **End walls of panels take the arranged layout** past `TERMINAL_START_Z`, where the terminal starts. The
-  rooms before it keep theirs, so the start of the game looks as before. The airlock's end walls are concrete
-  and do not change.
+  rooms before it keep theirs. The airlock's end walls are concrete and do not change.
 
 ## Consequences
 
-- A room at any height gets the wear of the starting corridor, with nothing to author.
+- A room at any height gets the same grime and stripe, with nothing to author.
 - The probes' floors could not serve: rooms without probes, such as the starting corridor, have none.
 - Whoever writes to the lists of lamps, as `npm run shot -- --lamps` does, must keep the floors beside them.
