@@ -22,10 +22,14 @@ pub(super) struct Wishes {
     /// The panel gives way to the niche.
     pub(super) niche: bool,
     pub(super) boat: bool,
+    /// How many times lightning shall have struck. It takes its time.
+    pub(super) strikes: u32,
+    /// The mirror ball in the niche.
+    pub(super) disco: bool,
 }
 
 impl Wishes {
-    pub(super) const NONE: Wishes = Wishes { night: false, lamp: false, rain: false, niche: false, boat: false };
+    pub(super) const NONE: Wishes = Wishes { night: false, lamp: false, rain: false, niche: false, boat: false, strikes: 0, disco: false };
 
     /// Found anew in every tick, each in one place, and from no more facts than it depends on.
     pub(super) fn of(facts: &Facts) -> Wishes {
@@ -35,6 +39,9 @@ impl Wishes {
             rain: facts.secrets[0].up(),
             niche: facts.unlocked,
             boat: facts.whole,
+            // Each flip brings one, up or down. The third of the four does nothing yet.
+            strikes: facts.secrets[1].0,
+            disco: facts.secrets[3].up(),
         }
     }
 }

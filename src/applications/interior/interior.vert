@@ -47,6 +47,8 @@ void main() {
     U = place / size / vec2(PUZZLE_ACROSS, PUZZLE_UP);
     G = uv.y;
     if (uv.x == Z[PIECES].y) mat = MAT_LIFTED;
+  } else if (mat == MAT_BALL) {
+    P.y += K[14].z;
   } else if (mat == MAT_PANEL) {
     P.xz += vec2(J.z, -J.w);
   } else if (mat == MAT_ROCKER) {
@@ -64,6 +66,6 @@ void main() {
     if (uv.y == 0.) mat = MAT_BRASS;
   }
   // What is behind the panel would shine through its joints while it is shut.
-  if (J.z == 0. && (mat == MAT_NICHE || mat == MAT_PANEL && n.x > -.5 || p.x > NICHE_X + .1)) P = vec3(0);
+  if (J.z == 0. && (mat == MAT_NICHE || mat == MAT_PANEL && n.x > -.5 || p.x > NICHE_X + .03)) P = vec3(0);
   gl_Position = V * vec4(P, 1);
 }

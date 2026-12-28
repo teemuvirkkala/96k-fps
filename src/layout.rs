@@ -253,7 +253,7 @@ pub const LIGHTS: usize = 3; // the lights of the room that are traced apart: of
 pub const LIGHT_FOUND: usize = 19; // floats that a pass finds for a point: six for each of those, and 1
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
-pub const LIGHT_CONSTANTS: usize = 13; // rows of four floats, in the order that page.rs writes them
+pub const LIGHT_CONSTANTS: usize = 15; // rows of four floats, in the order that page.rs writes them
 pub const DRAPE_WIDE: usize = 129; // points along a curtain, two rows of four floats for each
 pub const DRAPE_HIGH: usize = 25; // and from its hem to its head
 pub const DRAPE_FOLD: usize = 16; // points from one ring to the next
@@ -301,6 +301,9 @@ pub const MAT_LIFTED: usize = 26;
 pub const MAT_HULL: usize = 27;
 pub const MAT_BARE: usize = 28;
 pub const MAT_ROPE: usize = 29;
+// The mirror ball in the niche with its rod, which interior.vert lowers and interior.frag tells apart, and the lamps above it.
+pub const MAT_BALL: usize = 30;
+pub const MAT_SPOT: usize = 31;
 // The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide, tall and deep it is. Its middle is as high as the player's eyes.
 pub const NICHE_X: f32 = 2.0;
 pub const NICHE_Y: f32 = 0.9;
@@ -308,6 +311,12 @@ pub const NICHE_Z: f32 = 1.45;
 pub const NICHE_WIDE: f32 = 0.6;
 pub const NICHE_TALL: f32 = 0.4;
 pub const NICHE_DEEP: f32 = 0.25;
+// The mirror ball, in metres: its middle once it is down, its radius, and how much higher it waits above the niche's ceiling.
+pub const BALL_X: f32 = 2.125;
+pub const BALL_Y: f32 = 1.2;
+pub const BALL_Z: f32 = 1.79;
+pub const BALL_R: f32 = 0.04;
+pub const BALL_UP: f32 = 0.105;
 // How far a light switch's plate stands out of its wall.
 pub const PLATE_DEEP: f32 = 0.008;
 // The outer face of the window's outer pane, as Y in metres.

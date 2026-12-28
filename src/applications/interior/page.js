@@ -187,8 +187,8 @@ WebAssembly.compile(W).then(async (module) => {
     shown: list(PTR_SHOWN, 8 * counts.subarray(0, -4 * GRID_STRIPS).reduce((a, b) => a + b))};
   // A phone draws half of the grass. #grass=0.2 in the address draws a fifth of it, and #grass=0 none.
   const wanted = /grass=([\d.]+)/.exec(location.hash), lush = wanted ? Math.min(1, +wanted[1]) : navigator.maxTouchPoints ? .5 : 1;
-  const weather = constants.subarray(4 * 11, 4 * 11 + 3), drops = list(PTR_GLASS, 4 * GLASS_DROPS);
-  const outside = createOutside(gl, outdoors, {first: n, count: beyond, craft, boat: new Float32Array(M, e.ptr(PTR_BOAT), BOAT_FLOATS), sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore, weather,
+  const weather = constants.subarray(4 * 11, 4 * 11 + 3), drops = list(PTR_GLASS, 4 * GLASS_DROPS), strike = constants.subarray(4 * 13, 4 * 13 + 3);
+  const outside = createOutside(gl, outdoors, {first: n, count: beyond, craft, boat: new Float32Array(M, e.ptr(PTR_BOAT), BOAT_FLOATS), sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore, weather, strike,
     air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
 
   // How the star was turned when the light around it was found.
@@ -298,16 +298,18 @@ WebAssembly.compile(W).then(async (module) => {
     }
     bind(UNITS.C, CM, cubes[turn]);
     gl.generateMipmap(CM);
+    stained = flash > 0;
   };
 
   // The light on show follows what the passes find smoothly, for this many seconds after each.
   // night: its share of the light, grey: that of an overcast sky by day, and lamp: how much of it is on. Rust says them, and the light on show has them.
-  let ready = false, follow = 0, night = 0, grey = 0, lamp = 0, glimpse = 0;
+  // flash: how much light of the latter lightning adds, and stained: whether what the metal mirrors has some of that.
+  let ready = false, follow = 0, night = 0, grey = 0, lamp = 0, glimpse = 0, flash = 0, stained = false;
   // Which light most of what is on show comes from.
   const main = () => night >= .5 ? 1 : grey >= .5 ? 2 : 0;
   const approach = (part) => {
     gl.useProgram(fade);
-    gl.uniform3f(uN, night, grey, lamp);
+    gl.uniform4f(uN, night, grey, lamp, flash);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -385,9 +387,10 @@ WebAssembly.compile(W).then(async (module) => {
     if (news & 32) lay();
     hand.show(news & 4);
     if (news & 8) {
-      // A switch, the time of day or the weather. All lights are known, so the one on show follows at once.
+      // A switch, the time of day, the weather, lightning or the mirror ball. All lights are known, so the one on show follows at once.
       tell('K', constants);
-      const before = [night, grey, lamp] + '';
+      const before = [night, grey, lamp] + '', bright = flash;
+      flash = constants[4 * 13 + 3];
       [night, grey, lamp] = [constants[4 * 9 + 3], constants[4 * 11], constants[4 * 11 + 3]];
       if ([night, grey, lamp] + '' != before) {
         bind(UNITS.D, D, froms[main()]);
@@ -395,7 +398,8 @@ WebAssembly.compile(W).then(async (module) => {
         const there = [night, grey, lamp].every(Number.isInteger);
         if (there || !(++glimpse % GLIMPSE)) look();
         if (there) look();
-      }
+      } else if (flash != bright) approach(1);
+      if (stained && !flash) look(), look();
     }
     if (follow > 0) {
       follow -= passed;

@@ -36,9 +36,9 @@ export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, p
 // sea: the waves, which Rust moves with every frame.
 // sharp: the extension for filtering.
 // air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
-// weather: how much of the sky is overcast, how hard it rains and how wet all is (weather.rs).
+// weather: how much of the sky is overcast, how hard it rains and how wet all is (weather.rs). strike: how bright lightning is, where it stands and which one it is (lightning.rs).
 // shore: what shore.rs lays out, ground and shapes, and what sight.rs picks of it: shown and counts. All of it at first.
-export function createOutside(gl, programs, {first, count, craft, boat, sea, sharp, shore, weather, air, panorama}) {
+export function createOutside(gl, programs, {first, count, craft, boat, sea, sharp, shore, weather, strike, air, panorama}) {
   const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
@@ -46,7 +46,7 @@ export function createOutside(gl, programs, {first, count, craft, boat, sea, sha
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV'), RAIN: place('RAIN'), BO: place('BO')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV'), RAIN: place('RAIN'), STRIKE: place('STRIKE'), BO: place('BO')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -283,6 +283,7 @@ export function createOutside(gl, programs, {first, count, craft, boat, sea, sha
     gl.uniform4fv(which.EV, camera);
     gl.uniform4fv(which.A, clouds.values);
     gl.uniform3fv(which.RAIN, weather);
+    gl.uniform3fv(which.STRIKE, strike);
     gl.uniform4fv(which.BO, boat);
     return which;
   };

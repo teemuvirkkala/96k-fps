@@ -17,7 +17,9 @@ uniform vec3 E;     // eye
 // in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
 // and the table's w are the metres of cloth to a texel of light, along and up. Then the table's top in the atlas; the
 // camera's exposure and white balance, and the night's share of the light; how the light switch's rocker leans, for interior.vert; the
-// overcast sky's share of the day, how hard it rains, how wet everything is, and how much of the lamp is on; and last the lean of the four in the niche.
+// overcast sky's share of the day, how hard it rains, how wet everything is, and how much of the lamp is on; the lean of the four in the niche;
+// a flash of lightning as outside.frag has it, and in w how much of the overcast sky's light it lends the room; and last the mirror ball's spots: how bright,
+// how far it has turned, and how far above its place it is.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
@@ -73,6 +75,7 @@ vec3 outside(vec3 d) {
   c = mix(c, (1. - K[9].w) * (vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y)), smoothstep(.004, -.004, d.y));
   // While it rains it is dark too, and the sky is a grey pall over a grey sea.
   c = mix(c, (1. - K[9].w) * (d.y < 0. ? GREY * .3 : overcast(d)) * vec3(4.46, 4.61, 4.75), K[11].x);
+  c += K[13].w * overcast(d) * vec3(4.46, 4.61, 4.75);
   // At night K[1] is dark. What the moon gives is hardly more.
   return c + K[9].w * vec3(.0013, .0016, .0024);
 }
@@ -158,6 +161,37 @@ vec3 faded(int k, float far) {
   return exp(-far * (k == 0 ? vec3(75, 9, 50) : k == 1 ? vec3(90, 38, 6) : k == 2 ? vec3(6, 95, 90) : vec3(4, 16, 110)));
 }
 
+// ---------------------------------------------------------------- the mirror ball
+// In the niche, with four lamps in the star's colours above it. disco.rs moves it. Its mirrors stand in rows.
+const vec3 BALL = vec3(BALL_X, BALL_Z, -BALL_Y);
+// In which of its mirrors, each `size` radians wide, a direction from its middle is, and how far from the middle of that: along the row and up.
+vec2 facet(vec3 d, float size, out vec2 cell) {
+  float up = asin(clamp(d.y, -1., 1.)), row = floor(up / size), middle = (row + .5) * size, round_ = 2. * PI * max(cos(middle), .01), many = max(floor(round_ / size + .5), 3.);
+  float at = fract(atan(d.z, d.x) / (2. * PI) + K[14].y + hash(vec2(row, 3.1))) * many;
+  cell = vec2(floor(at), row);
+  return vec2((at - cell.x - .5) / many * round_, up - middle);
+}
+// The spots that it throws on what is at p and looks along n. The light goes out through the niche's opening, and none gets through the table.
+vec3 spots(vec3 p, vec3 n) {
+  // The cube map holds still, so it goes without them.
+  if (K[14].x == 0. || PASS == 1 && M.y < 0.) return vec3(0);
+  vec3 to = p - BALL;
+  float far = length(to), lit = max(-dot(n, to) / far, 0.);
+  if (p.x < NICHE_X) {
+    vec3 hole = BALL + to * (NICHE_X - BALL_X) / to.x;
+    vec2 at = vec2(-hole.z, hole.y) - vec2(NICHE_Y, NICHE_Z), edge = min(at, vec2(NICHE_WIDE, NICHE_TALL) - at);
+    lit *= smoothstep(-.004, .004, min(edge.x, edge.y));
+    vec2 top = BALL.xz + to.xz * (K[5].z - BALL.y) / min(to.y, -1e-3);
+    if (p.y < K[5].z - .01 && all(lessThan(abs(top), K[5].xy))) lit = 0.;
+  }
+  if (lit == 0.) return vec3(0);
+  vec2 cell, at = facet(to / far, .17, cell);
+  float own = hash(cell + 7.7);
+  // No mirror sits quite straight, and some are blind.
+  at += (vec2(own, fract(own * 17.)) - .5) * .07;
+  return K[14].x * lit / (.8 + .07 * far * far) * step(.12, fract(own * 91.)) * smoothstep(.046, .03, length(at)) * faded(int(fract(own * 53.) * 4.), .025);
+}
+
 // Where the star had what it has at q now, when its light was found.
 vec2 before(vec2 q) { return vec2(DJ.x * q.x + DJ.y * q.y, DJ.x * q.y - DJ.y * q.x); }
 vec4 around_star(vec2 q) {
@@ -206,7 +240,7 @@ vec3 lit(vec2 q) {
   vec4 near = sunny(q, known);
   // The curtains count where the light lands. Glass bends it by less than their edges are soft or their folds deep.
   vec3 sun = mix(vec3(textureLod(S, at, 0.).r), near.rgb, known) * mix(vec3(1), K[3].rgb, covered(vec3(place.x, K[5].z, -place.y)));
-  return textureLod(L, at, 0.).rgb * soft(q) + K[1].rgb * K[0].y * sun;
+  return textureLod(L, at, 0.).rgb * soft(q) + K[1].rgb * K[0].y * sun + spots(vec3(place.x, K[5].z, -place.y), vec3(0, 1, 0));
 }
 // The foot is ground, so that it is as white as the light on it.
 vec3 foot(vec2 q) { return .62 * lit(room(q)) / PI; }
@@ -366,13 +400,36 @@ void main() {
     float sun = G * texture(S, K[6].xy + veil(P).yx * K[6].zw).r;
     // Thin places between thick threads let more of the sun through. The side towards the window has the sun on it.
     // Cloth mirrors nothing, not even at a flat angle.
-    vec3 light = texture(L, at).rgb * (.45 + 1.1 * weave.a) + K[1].rgb * sun * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014));
+    vec3 light = texture(L, at).rgb * (.45 + 1.1 * weave.a) + K[1].rgb * sun * (!back ? K[2].rgb * (1.9 - 1.8 * weave.b) : vec3(.25, .012, .014)) + vec3(.45, .03, .035) * spots(P, g);
     c = light * (1. + vec3(.3, .1, .1) * pow(1. - max(dot(v, g), 0.), 3.)) / PI;
   } else if (PART == 0 && PASS == 1 && mat == MAT_OUTSIDE) {
     c = outside(-v);
   } else if (PART == 0 && mat == MAT_BULB) {
     // Frosted glass, when it is off.
     c = mix(.7 * around(P, g, 1.).rgb, vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.)), K[11].w);
+  } else if (PART == 0 && mat == MAT_SPOT) {
+    // Coloured glass, with a light behind it or without.
+    int k = (P.x > BALL_X ? 1 : 0) + (-P.z > BALL_Y ? 2 : 0);
+    c = faded(k, .02) * (.25 * around(P, g, 1.).rgb + K[14].x * (.5 + 1.5 * max(dot(v, g), 0.))) + .04 * around(P, reflect(-v, g), .1).rgb;
+  } else if (PART == 0 && mat == MAT_BALL) {
+    vec3 q = P - BALL - vec3(0, K[14].z, 0);
+    c = vec3(0);
+    if (length(q) > BALL_R + .0005) c = vec3(.87, .64, .32) * around(P, reflect(-v, g), .3).rgb;
+    else {
+      // Each mirror is flat, so all of it looks as its middle does. Between them is dark glue.
+      const float SIZE = .23;
+      vec2 cell, at = facet(g, SIZE, cell);
+      vec3 east = normalize(vec3(-g.z, 0, g.x)), north = cross(east, g);
+      float own = hash(cell + 7.7), wide = fwidth(g.x) + fwidth(g.y) + fwidth(g.z);
+      n = normalize(g - east * (at.x + .05 * (own - .5)) - north * (at.y + .05 * (fract(own * 17.) - .5)));
+      vec3 r = reflect(-v, n);
+      c = .85 * around(P, r, 0.).rgb;
+      for (int k = 0; k < 4; k++) {
+        vec3 lamp = normalize(vec3(BALL_X + (k % 2 == 1 ? .075 : -.075), NICHE_Z + NICHE_TALL, -BALL_Y - (k > 1 ? .11 : -.11)) - P);
+        c += K[14].x * faded(k, .02) * (6. * smoothstep(.93, .98, dot(r, lamp)) + .12 * max(dot(n, lamp), 0.));
+      }
+      c *= mix(.6, .06 + .94 * smoothstep(.5 * SIZE, .4 * SIZE, max(abs(at.x), abs(at.y))), smoothstep(.2, .05, wide));
+    }
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
     vec3 light = texture(L, at).rgb, from = texture(D, at).rgb;
@@ -492,7 +549,7 @@ void main() {
     }
     float d = nh * nh * (a2 - 1.) + 1., vis = .25 / mix(nl * nv, 1., alpha * .5 + .02);
     vec3 fresnel = f0 + (1. - f0) * pow(1. - max(dot(v, half_), 0.), 5.);
-    c = base * (1. - metal) * (1. - share) * (light + on + K[1].rgb * veiled * max(dot(g, l), 0.)) / PI;
+    c = base * (1. - metal) * (1. - share) * (light + spots(P, n) + on + K[1].rgb * veiled * max(dot(g, l), 0.)) / PI;
     c = (c + shine * share + on * fresnel * min(a2 / (PI * d * d), 60.) * vis) * dark;
   }
   if ((PASS == 1 || PART == 2) && M.x > .5) {

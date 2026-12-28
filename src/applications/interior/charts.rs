@@ -290,6 +290,7 @@ impl Atlas {
         for place in SECRETS {
             super::switch::draw(back.place(back.across(place), self.rows), place, true, out);
         }
+        super::disco::draw(out);
         // The panes, the farthest first, as page.js blends each over what is behind it. The outer one fills the
         // whole opening, for pictures in which it is the view. The others are in their sashes, and
         // have their number in place of a place in the atlas.
@@ -371,7 +372,7 @@ pub(super) fn turned(profile: &[(Vec3, f32)], axis: usize, n: usize, mat: usize,
     }
 }
 
-fn ball(at: Vec3, r: f32, mat: usize, out: &mut impl Triangles) {
+pub(super) fn ball(at: Vec3, r: f32, mat: usize, out: &mut impl Triangles) {
     const N: usize = 20;
     for k in 0..N * N / 2 {
         let corner = |i: usize, j: usize| {

@@ -5,6 +5,7 @@ uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and to
 uniform vec4 E;          // eye, and the sea's seconds
 uniform float F;         // the night's share of the light
 uniform vec3 RAIN;       // how much of the sky is overcast, how hard it rains and how wet all is, each from 0 to 1 (weather.rs)
+uniform vec3 STRIKE;       // lightning (lightning.rs): how bright it is, how far to the right it stands, as a sine, and which one it is
 uniform vec4 BO[BOAT_FLOATS / 4];  // the boat (boat.rs): its middle and whether it is there, where its bow points, and its way up
 uniform highp sampler2D T; // the sky as the sea mirrors it (mirrored() below)
 
@@ -29,8 +30,17 @@ vec2 bent(vec2 q) { return q + 11. * vec2(sin(q.y * .011 + 1.), sin(q.x * .014 +
 
 // Where the wind on the water blows to, to the right and towards the house.
 const vec2 BLOWS = vec2(.21, .978);
+// How bright all is against the day. The moon stands where the sun was and its light scatters the same way, so the night is
+// a dim day (outside.frag), and only what shines by itself is divided by this. Clouds that hang low throw back what light there is on the coast.
+vec3 dim() { return mix(vec3(1), vec3(.014, .0165, .021) * (1. + RAIN.x), F); }
+// The way to the lightning along the horizon, and what light it adds to the sky and the clouds along d: most around it.
+vec2 struck() { return vec2(STRIKE.y, -sqrt(max(1. - STRIKE.y * STRIKE.y, 0.))); }
+vec3 flashed(vec3 d) {
+  if (STRIKE.x == 0.) return vec3(0);
+  return STRIKE.x * vec3(.42, .46, .6) * (.3 + 1.1 * pow(max(dot(d, normalize(vec3(struck(), .22).xzy)), 0.), 14.)) / dim();
+}
 // The sky as outside.js keeps it for the sea: seen from below it, with the horizon as the edge of half a disc. lod: how blurred.
-vec3 mirrored(vec3 d, float lod) { return textureLod(T, vec2(.5 + .5 * d.x / (1. + d.y), -d.z / (1. + d.y)), lod).rgb; }
+vec3 mirrored(vec3 d, float lod) { return textureLod(T, vec2(.5 + .5 * d.x / (1. + d.y), -d.z / (1. + d.y)), lod).rgb + flashed(d); }
 
 // From the pier's start: to its right, and out along it.
 vec2 along(vec2 p) {
