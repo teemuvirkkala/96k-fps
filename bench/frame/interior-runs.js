@@ -2,7 +2,7 @@
 // this file in Node. runs.js has the arithmetic, which both test pages share.
 
 const FILE = 'outside.frag', part = (n) => `${FILE} PART ${n}`;
-export const [SKY, SEA, GROUND, PIER, ROCKS, RIPPLES, GRASS] = Array.from({length: 7}, (_, n) => part(n));
+export const [SKY, SEA, GROUND, PIER, ROCKS, RIPPLES, GRASS] = Array.from({length: 7}, (_, n) => part(n)), DRIFTWOOD = part(9), FOAM = part(5) + ' prepared';
 // A colour in place of what the shader works out. The triangles stay, and hide what they hid.
 const flat = (call) => [[[FILE], call, 'vec3(.1)']];
 
@@ -15,7 +15,7 @@ export const ROOM = {name: 'Room', look: [0, 0], steps: [], turn: [0, 0]};
 // of so many vertices. whole: draw the outside also where it is not in view. late: draw the sea after the ground.
 // plain: the Reflections setting off.
 export const INTERIOR_RUNS = [
-  {name: 'All of the outside', skip: [SKY, SEA, GROUND, PIER, ROCKS, GRASS]},
+  {name: 'All of the outside', skip: [SKY, SEA, GROUND, PIER, ROCKS, GRASS, DRIFTWOOD]},
   {name: 'Rocks', skip: ROCKS},
   {name: 'Rocks\' shading', edits: flat('stone(v,far)')},
   {name: 'Sea\'s shading', edits: flat('sea(v,far)')},
@@ -23,6 +23,7 @@ export const INTERIOR_RUNS = [
   {name: 'Sky\'s shading', edits: [[['outside.frag'], 'heavens(d,0.)', 'vec4(.1)']]},
   {name: 'Grass', skip: GRASS},
   {name: 'Ripples\' update', skip: RIPPLES},
+  {name: 'Foam\'s update', skip: FOAM},
   {name: 'Shadow lookups outside', edits: [[[FILE], 'float past(sampler2DShadow shade,vec3 z,float soft){', 'float past(sampler2DShadow shade,vec3 z,float soft){return 1.;']]},
   {name: 'Open sky lookups', edits: [[[FILE], 'float airy(vec3 p,vec3 n){', 'float airy(vec3 p,vec3 n){return .8;']]},
   {name: 'Panes of glass', skip: 'interior.frag', corners: 12},
@@ -35,7 +36,7 @@ export const INTERIOR_RUNS = [
   {name: 'Leaving out what is not in view', whole: true},
   {name: 'Drawing the sea before the ground', late: true},
 ].map((run) => ({...run, at: WINDOW})).concat([
-  {name: 'All of the outside', skip: [SKY, SEA, GROUND, PIER, ROCKS, GRASS]},
+  {name: 'All of the outside', skip: [SKY, SEA, GROUND, PIER, ROCKS, GRASS, DRIFTWOOD]},
   {name: 'Leaving out what is not in view', whole: true},
   {name: 'Reflections', plain: true},
   {name: 'Glass star', edits: [[['interior.frag'], 'c=star(v);', 'c=vec3(.1);']]},

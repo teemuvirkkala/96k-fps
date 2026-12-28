@@ -11,7 +11,7 @@ generated: it has no image, model or recipe.
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
 metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. A switch on the opposite wall turns the lamp on, and the day into night. On the table
 lies a star of red, green, blue and yellow glass, whose green point points at the window. Through the window one sees grass, a rocky shore,
-a timber pier and a rough sea under a sky of fair-weather clouds.
+an old timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
 
@@ -132,7 +132,8 @@ the room, and a cloud more than a kilometre away looks the same from all of it. 
 a picture of the whole sky before the window. When the picture is whole, the view goes over to it from the one before while the next is drawn, and
 the wind carries both, which hides the change. The first picture is drawn while the page loads. A touch screen has a smaller one.
 
-The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. No cloud passes in front
+The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. For that the sky is kept once more, small and
+in one piece, and a frame renews an eighth of it. No cloud passes in front
 of the sun as seen from the house, since the traced sunlight on the floor would not follow it. The clouds stand still while the
 window is out of sight. Threads of ice high above them are a flat layer.
 
@@ -141,10 +142,20 @@ window is out of sight. Threads of ice high above them are a flat layer.
 A grid that eight waves move up, down and towards their crests. The heights of the eight add up to 5 m, so no
 wave is higher than that from trough to crest, and the largest four fall in and out of step, so that waves of 1
 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs` measures them.
-Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
+Ripples too small for the grid are drawn into a texture that repeats, anew some 30 times a second. Its
 mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
-away. Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
-its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white. Foam lies where crests are steep, behind them, and around rocks and piles.
+away. The smaller ones lie there in two sizes that take turns, and gusts of wind make them stronger in some places than in others, which hides that they repeat.
+Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
+its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white.
+
+The foam is not painted on but kept, in a picture of the 96 by 96 metres of water before the window. `stir()` in `outside.frag` moves it on some 30 times a
+second. Foam is made where a crest breaks, where water meets rock and where it swirls around a pile. It drifts with the wind, gathers in streaks
+along it, is torn by eddies, and is gone after some seconds, but leaves bubbles below the surface that make the water paler. The same picture holds small waves. Water that streams past
+a pile starts them, so rings and wakes spread from every pile, and rocks throw the swell back. What foam looks like is a surface as
+those of the shore are: lace, whose holes grow as it thins out. Further out than the picture there are only whitecaps, and streaks along the wind.
+
+A chart, drawn once, says how deep the water is, how close land is, how much sky it sees and where the pier and the rocks shade it. Near rocks
+the water is dark and murky with sand and weed, and only a thin crest with the sun behind it is still green.
 
 ### The shore
 
@@ -161,13 +172,20 @@ out once for every place over the shore and keeps it in a volume, which a frame 
 The surfaces of stone, gravel, lichen and the pier's timber are drawn once into a texture that repeats, with how the surface leans as well as its
 colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
 
+How high above the sea a place is decides what the water did to it. Lowest is a dark, slippery band with weed. Above it the rock is damp in patches, as high
+as spray gets, and shines there. Lichen only grows where it is dry. Between the rocks lie logs that the sea has worn and the sun has bleached, sticks and heaps of weed.
+Rust strews them where the highest waves leave such things. They are drawn as the rocks are, with three shapes of their own.
+
 ### The pier
 
-Its shapes are plain boxes and tubes (`outside.rs`), and `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
+Its shapes are plain boxes and tubes (`outside.rs`), but none is quite like the next. Each board of the deck is cut and nailed a little differently and some
+have warped, posts lean, the railing sags between them and has lost the nails of one board, piles are as thick and as straight as the trees that
+they were, and the wind has tilted the lamps. Then `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
 timber are a fourth surface beside those of the shore. Each board, post, beam, brace and pile
 looks it up along its own grain, from a place and with a tone of its own. Nails, screws and the rust below them lie where the timbers
-meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with weed, with
-shells among it. The deck is worn pale along its middle.
+meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with slime, then white with barnacles, with
+weed below them. The deck is worn pale along its middle, with a few new boards, a few rotten ones, puddles, and what gulls leave. The paint of the lamps has come off
+in flakes, with rust below it.
 
 ### The view
 
@@ -209,6 +227,7 @@ some seconds with one thing switched off at a time, right behind the window and 
 - **Rocks**, **Grass** and **All of the outside** are not drawn. What is behind them then shows and is shaded, so they cost a little more than the row says.
 - The rows on **shading** draw one flat colour in place of what the shader works out. What is left is the cost of the triangles.
 - **Leaving out what is not in view** and **Drawing the sea before the ground** undo what the page does to save time, so a plus is what they save.
+- **Foam's update** and **Ripples' update** leave the water as it was. Each is drawn in every other frame at 60 frames per second.
 - **2 of the 4 samples** fails on a device that has no 2 samples.
 
 The light is found once, in the first run, and nothing works on it while frames are timed. So the test does not show what the first

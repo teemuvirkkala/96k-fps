@@ -53,7 +53,7 @@ use shore::Shore;
 use sight::Sight;
 use switch::Switch;
 
-const VERTICES: usize = 110_000;
+const VERTICES: usize = 150_000;
 /// How far the cloth moves before the light has to follow, and at least when it comes to rest.
 const MOVED: f32 = 0.006;
 const SETTLED: f32 = 0.002;

@@ -30,6 +30,8 @@ test('the page draws each part of the outside with a program that the test can t
   assert.deepEqual(switches(shade).names, ['PART 4 prepared']);
   assert.equal(switches(shade).built, text);
   assert.match(switches(shade).set(plain['outside.frag']), /#define PART 4\n#define PASS 2\n/);
+  // The foam moves on in every other frame, and is told from the ripples.
+  assert.deepEqual(switches(text.replace('PART 0', 'PART 5').replace('PASS 0', 'PASS 5')).names, ['PART 5 prepared']);
   assert.deepEqual(switches(small['interior.frag'].replace('PART 0', 'PART 3')).names, ['PART 3']);
 });
 

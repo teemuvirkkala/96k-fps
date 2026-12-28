@@ -14,7 +14,7 @@ import {createStats} from './stats.js';
 /* global W, IV, IF, PV, LF, EF */
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
-// Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16, and clouds.js 20 to 24.
+// Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16 and 26 to 30, and clouds.js 20 to 24.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20};
 // The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
 // a second.

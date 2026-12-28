@@ -6,14 +6,14 @@ import {start} from '../../core/render.js';
 
 // Texture units: the clear sky (air.rs), the two pictures on show, the noise and the heaps. page.js and outside.js have the others.
 const Y = 20, SHOWN = [21, 22], N = 23, X = 24;
-// Texels along the noise and the heaps, and along a part of the picture.
-const GRAIN = 128, HEAPS = 512, PART = 64;
+// Texels along the noise and the heaps, and a part of the picture across and up.
+const GRAIN = 128, HEAPS = 512, PART = [64, 32];
 
 export const cloudPrograms = (gl) => [0, 1, 2].map((part) => start(gl, PV, CF.replace('PART 0', 'PART ' + part)));
 
 // air: the table of the clear sky. wide: the picture's texels from left to right, and twice those upwards.
 export function createClouds(gl, [noise, heaps, picture], air, wide) {
-  const D = gl.TEXTURE_2D, V = gl.TEXTURE_3D, high = wide / 2, across = wide / PART, parts = across * high / PART;
+  const D = gl.TEXTURE_2D, V = gl.TEXTURE_3D, high = wide / 2, across = wide / PART[0], parts = across * high / PART[1];
   const texture = (unit, target, wrap, filter, levels, ...size) => {
     const t = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0 + unit);
@@ -86,7 +86,7 @@ export function createClouds(gl, [noise, heaps, picture], air, wide) {
       gl.disable(gl.DEPTH_TEST);
       gl.enable(gl.SCISSOR_TEST);
       for (; many-- && part < parts; part++) {
-        gl.scissor(part % across * PART, Math.floor(part / across) * PART, PART, PART);
+        gl.scissor(part % across * PART[0], Math.floor(part / across) * PART[1], ...PART);
         draw(wide, high);
       }
       gl.disable(gl.SCISSOR_TEST);

@@ -4,6 +4,7 @@
 uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and towards the house, half the height, phase
 uniform vec4 E;          // eye, and the sea's seconds
 uniform float F;         // the night's share of the light
+uniform highp sampler2D T; // the sky as the sea mirrors it (mirrored() below)
 
 float hash(vec2 p) {
   p = fract(p * vec2(.1031, .1973) + .37);
@@ -23,6 +24,11 @@ float cloudy(vec2 p, int octaves) {
 }
 // Crests are never quite straight. This only shifts the phase, so the waves keep their heights.
 vec2 bent(vec2 q) { return q + 11. * vec2(sin(q.y * .011 + 1.), sin(q.x * .014 + q.y * .005)); }
+
+// Where the wind on the water blows to, to the right and towards the house.
+const vec2 BLOWS = vec2(.21, .978);
+// The sky as outside.js keeps it for the sea: seen from below it, with the horizon as the edge of half a disc. lod: how blurred.
+vec3 mirrored(vec3 d, float lod) { return textureLod(T, vec2(.5 + .5 * d.x / (1. + d.y), -d.z / (1. + d.y)), lod).rgb; }
 
 // From the pier's start: to its right, and out along it.
 vec2 along(vec2 p) {
@@ -69,6 +75,17 @@ float open(vec3 p, vec3 n) {
   // Under a rock that leans over it, hardly any.
   hidden = mix(hidden, 1., .75 * smoothstep(.08, .5, textureLod(H, at, 0.).x + SEA_LEVEL - p.y));
   return mix(.8, (1. - hidden) * (1. - .4 * hidden), known);
+}
+// The water before the window, a square of STIRRED metres, which outside.js keeps in pictures: where a place is in them.
+vec2 spread(vec2 p) { return vec2(p.x + 40., -p.y - 8.) / STIRRED; }
+// From the nearest of the pier's piles (outside.rs) to a place, both in the pier's own axes.
+vec2 piled(vec2 p) {
+  if (p.y > PIER_LONG) {
+    const float APART = PIER_HEAD - .5;
+    vec2 q = p - vec2(0, PIER_LONG + PIER_HEAD);
+    return q - APART * clamp(floor(q / APART + .5), -1., 1.);
+  }
+  return p - vec2(sign(p.x) * PIER_PILE, PIER_BENT * clamp(floor(p.y / PIER_BENT + .5), 1., PIER_LONG / PIER_BENT));
 }
 // The volume: its lowest corner and its size, with the way up in its layers. A place just off the surface p that looks along n
 // is asked for, as those inside of a rock see nothing.

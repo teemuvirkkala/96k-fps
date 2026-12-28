@@ -309,6 +309,9 @@ pub const LAND_FIRST: f32 = 1.2;
 pub const LAND_GROW: f32 = 1.0152;
 pub const SEA_FIRST: f32 = 8.0;
 pub const SEA_GROW: f32 = 1.0208;
+// The water before the window whose foam and small waves are kept: metres along a side, and texels.
+pub const STIRRED: f32 = 96.0;
+pub const STIRRED_SIDE: usize = 512;
 // How much sharper than round the waves' crests are.
 pub const SEA_SHARP: f32 = 2.3;
 // The ground as Rust makes it: points to the right and outwards, and the metres between them.
@@ -316,7 +319,9 @@ pub const GROUND_ACROSS: usize = 640;
 pub const GROUND_OUT: usize = 160;
 pub const GROUND_STEP: f32 = 0.25;
 // The rocks' shapes, cells along a side of the cube that each is made of, and how many details they are drawn in, each with half the cells of the one before.
-pub const STONE_SHAPES: usize = 8;
+pub const STONE_SHAPES: usize = 11;
+// The first of the shapes that are not rocks but what the sea threw between them: two of driftwood, then weed.
+pub const STONE_LOGS: usize = 8;
 pub const STONE_CELLS: usize = 24;
 pub const STONE_DETAILS: usize = 4;
 // The pier: where it starts and the sine and cosine of its turn, its deck's height, half its width, how long its way is and half the platform at its end. Then the metres from one pair of piles to the next, and from its middle to a pile.
@@ -330,3 +335,5 @@ pub const PIER_LONG: f32 = 80.0;
 pub const PIER_HEAD: f32 = 4.5;
 pub const PIER_BENT: f32 = 5.0;
 pub const PIER_PILE: f32 = 1.4;
+// How far apart the boards of its deck are.
+pub const PIER_BOARD: f32 = 0.19;

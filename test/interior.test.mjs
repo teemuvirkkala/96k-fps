@@ -403,15 +403,38 @@ test('a pier on piles leads from the shore out to sea, over the highest wave', (
   near(L.PIER_SIN ** 2 + L.PIER_COS ** 2, 1, 'the turn', 1e-4);
   const ends = (list, key) => [Math.min(...list.map((c) => c[key])), Math.max(...list.map((c) => c[key]))], of = (...mats) => at.filter(({mat}) => mats.includes(mat));
   const deck = of(L.MAT_DECK), way = deck.filter(({out}) => out < L.PIER_LONG - 1);
-  near(ends(deck, 'z')[1], L.PIER_DECK, 'the deck');
-  near(ends(deck, 'out')[1], L.PIER_LONG + 2 * L.PIER_HEAD, 'its end');
-  ends(way, 'across').forEach((x, i) => near(x, [-L.PIER_HALF, L.PIER_HALF][i], 'its side'));
+  near(ends(deck, 'z')[1], L.PIER_DECK, 'the deck', .025);
+  near(ends(deck, 'out')[1], L.PIER_LONG + 2 * L.PIER_HEAD, 'its end', .1);
+  ends(way, 'across').forEach((x, i) => near(x, [-L.PIER_HALF, L.PIER_HALF][i], 'its side', .03));
   // Nothing of it but piles and their braces reaches down to where a wave can.
   assert.ok(ends(at.filter(({mat}) => mat != L.MAT_PILE && mat != L.MAT_TIMBER), 'z')[0] > L.SEA_LEVEL + 2.5);
   assert.ok(ends(of(L.MAT_PILE), 'z')[0] < L.SEA_LEVEL - 4);
   // Its end is a bare platform: nothing on it is taller than the railing and the ropes' posts.
   assert.ok(ends(at.filter(({out}) => out > L.PIER_LONG), 'z')[1] < L.PIER_DECK + 1.2);
   assert.ok(all.every(({p, n}) => p[1] > 2.8 && Math.abs(Math.hypot(...n) - 1) < .01), 'nothing of it is in the house');
+});
+
+test('no two boards, posts or piles of the pier are quite the same', () => {
+  const room = start(), n = room.count, all = corners({...room, count: n + room.e.pier()}).slice(n).map(({p, mat}) => {
+    const x = p[0] - L.PIER_X, y = p[1] + L.PIER_Z;
+    return {mat, z: p[2] - L.PIER_DECK, across: x * L.PIER_COS - y * L.PIER_SIN, out: x * L.PIER_SIN + y * L.PIER_COS};
+  });
+  // The way's boards, by where they lie: how far each reaches to the right, and how high.
+  const boards = new Map();
+  for (const {mat, z, across, out} of all) if (mat == L.MAT_DECK && z > -.02 && out > .1 && out < L.PIER_LONG - .1) {
+    const i = Math.floor(out / L.PIER_BOARD), board = boards.get(i) ?? [0, -1];
+    boards.set(i, [Math.max(board[0], across), Math.max(board[1], z)]);
+  }
+  assert.ok(boards.size > .95 * (L.PIER_LONG - .2) / L.PIER_BOARD, `${boards.size} boards`);
+  for (const [k, least] of [[0, .01], [1, .004]]) {
+    const each = [...boards.values()].map((board) => board[k]), many = new Set(each.map((v) => v.toFixed(4))).size;
+    assert.ok(Math.max(...each) - Math.min(...each) > least && many > 30, `${many} of ${each.length}`);
+  }
+  // But one can walk on them: none sticks out by more than a few centimetres.
+  assert.ok([...boards.values()].every(([, z]) => Math.abs(z) < .03));
+  // The tops of the railing's posts are not where their feet are, and not in one line.
+  const posts = all.filter(({mat, z, out}) => mat == L.MAT_PILE && z > .95 && z < 1.05 && out < L.PIER_LONG - 1).map(({across}) => Math.abs(across));
+  assert.ok(Math.max(...posts) - Math.min(...posts) > .13 && Math.max(...posts) < L.PIER_HALF + .1, `${Math.min(...posts)} to ${Math.max(...posts)}`);
 });
 
 test('rocks lie on the shore, clear of the house and the pier, and grass grows between them', () => {
@@ -421,11 +444,15 @@ test('rocks lie on the shore, clear of the house and the pier, and grass grows b
   const count = sum(lists.subarray(0, LISTS)), blades = sum(lists.subarray(LISTS)), rows = (at, n) => Array.from({length: n}, (_, i) => floats(at, 8 * n).subarray(8 * i, 8 * i + 8));
   const stones = rows(L.PTR_STONES, count), tufts = rows(L.PTR_TUFTS, blades);
   assert.ok(count > 1500 && count < 4000 && blades > 8000 && blades < 24000, `${count} rocks and ${blades} tufts`);
-  // How a shape goes: a closed ball without spikes, whose directions look outwards.
+  // How a rock's shape goes: a closed ball without spikes, whose directions look outwards. The last shapes are what the sea threw between them:
+  // long logs, which say 2 where rocks say how open they are, and heaps of weed, which say 4 and more.
   const points = 6 * (L.STONE_CELLS + 1) ** 2, shapes = floats(L.PTR_SHAPES, 7 * points * L.STONE_SHAPES);
   for (let i = 0; i < shapes.length; i += 7) {
-    const [x, y, z, a, b, c, open] = shapes.subarray(i), far = Math.hypot(x, y, z);
-    assert.ok(far > .4 && far < 1.2 && Math.abs(Math.hypot(a, b, c) - 1) < .01 && (x * a + y * b + z * c) / far > .2 && open > .2 && open <= 1, `point ${i / 7}`);
+    const [x, y, z, a, b, c, open] = shapes.subarray(i), far = Math.hypot(x, y, z), which = i / 7 / points | 0;
+    assert.ok(far < 1.25 && Math.abs(Math.hypot(a, b, c) - 1) < .01, `point ${i / 7}`);
+    if (which < L.STONE_LOGS) assert.ok(far > .4 && (x * a + y * b + z * c) / far > .2 && open > .2 && open <= 1, `point ${i / 7}`);
+    else if (which < L.STONE_SHAPES - 1) assert.ok(open == 2 && Math.hypot(y, z) < .3, `point ${i / 7}`);
+    else assert.ok(open >= 4 && open <= 5 && Math.abs(y) < .45, `point ${i / 7}`);
   }
   const pier = (x, z) => [(x - L.PIER_X) * L.PIER_COS + (z - L.PIER_Z) * L.PIER_SIN, (x - L.PIER_X) * L.PIER_SIN - (z - L.PIER_Z) * L.PIER_COS];
   for (const [x, y, z, size, ...turn] of stones) {
@@ -434,8 +461,14 @@ test('rocks lie on the shore, clear of the house and the pier, and grass grows b
     const [across, out] = pier(x, z);
     if (Math.abs(across) < L.PIER_HALF && out > 0) assert.ok(y + .8 * size < L.PIER_DECK, 'none comes through the deck');
   }
+  // Some logs, and more weed. The sea reaches where they lie, but only when it is high.
+  let at = 0;
+  const kinds = Array.from({length: LISTS}, (_, i) => { const list = stones.slice(at, at += lists[i]); return {shape: i % L.STONE_SHAPES, list}; });
+  const [logs, weed] = [(shape) => shape >= L.STONE_LOGS && shape < L.STONE_SHAPES - 1, (shape) => shape == L.STONE_SHAPES - 1].map((of) => kinds.flatMap(({shape, list}) => of(shape) ? list : []));
+  assert.ok(logs.length >= 20 && logs.length < 200 && weed.length > 20 && weed.length < 300, `${logs.length} logs and ${weed.length} heaps of weed`);
+  assert.ok([...logs, ...weed].every(([, y]) => y > L.SEA_LEVEL + 1 && y < L.SEA_LEVEL + 7.5));
   // Small stones and boulders.
-  const sizes = stones.map((s) => s[3]);
+  const sizes = kinds.flatMap(({shape, list}) => shape < L.STONE_LOGS ? list.map((s) => s[3]) : []);
   assert.ok(Math.min(...sizes) < .3 && Math.max(...sizes) > 1.2);
   for (const [x, y, z, , , , tall, dry] of tufts) {
     const [across, out] = pier(x, z);
@@ -805,12 +838,13 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     assert.match(elements.d.textContent, /^WASD to walk.*corner for options$/);
     assert.equal(elements.h.textContent, 'loading');
     // Drawn before the first frame and once: the slices of the clouds' grain, those of how open the air over the shore is, and the
-    // surfaces of the shore and the pier, a layer each: stone, gravel, lichen and timber. After them come the two layers of the ripples, which each frame draws.
+    // surfaces of the shore, the pier and the sea, a layer each: stone, gravel, lichen, timber and foam. After them come the two layers of the ripples, which each frame draws.
     const [grain, airy, ...made] = calls.filter(([name]) => name == 'texStorage3D').map((call) => call.at(-1)), layers = calls.filter(([name]) => name == 'framebufferTextureLayer').map((call) => call.at(-1));
-    assert.deepEqual([made, layers], [[4, 2], [grain, airy, 4, 2].flatMap((n) => [...Array(n).keys()])]);
+    assert.deepEqual([made, layers], [[5, 2], [grain, airy, 5, 2].flatMap((n) => [...Array(n).keys()])]);
     const drawn = calls.filter(([name, place]) => name == 'uniform1f' && place == 'K').map(([, , layer]) => layer).slice(grain + airy);
-    assert.deepEqual(drawn.slice(0, 4), [0, 1, 2, 3]);
-    assert.ok(drawn.slice(4).every((layer, i) => layer == i % 2), `${drawn}`);
+    assert.deepEqual(drawn.slice(0, 5), [0, 1, 2, 3, 4]);
+    // The foam has the seconds that it moves by there, and the sea how wide a pixel is.
+    assert.ok(drawn.slice(5).filter(Number.isInteger).every((layer, i) => layer == i % 2), `${drawn}`);
     play(100);
     calls.length = 0;
     play(50);
@@ -825,9 +859,9 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     // Whether some runs are all vertices up to `end`, each once.
     const whole = (runs, end) => assert.equal([...runs].sort(([a], [b]) => a - b).reduce((at, [first, n]) => (assert.equal(first, at), at + n), 0), end);
     // The light on its way to what the last pass found. The mirror of the floor and that of the table, each with the curtains apart, a part of
-    // the clouds' next picture, the ripples in two sizes, then the picture and the lens in five passes.
-    const found = pictures(), alone = [[0, 3]], [light, floor, table, cloud, ripple, small, picture, ...lens] = found;
-    assert.deepEqual([light, cloud, ripple, small, ...lens], [alone, alone, alone, alone, ...Array(lens.length).fill(alone)]);
+    // the clouds' next picture and one of the sky that the sea mirrors, the ripples in two sizes, then the picture and the lens in five passes.
+    const found = pictures(), alone = [[0, 3]], [light, floor, table, cloud, mirrored, ripple, small, picture, ...lens] = found;
+    assert.deepEqual([light, cloud, mirrored, ripple, small, ...lens], [alone, alone, alone, alone, alone, ...Array(lens.length).fill(alone)]);
     assert.equal(lens.flat().length, 5);
     // The room but for its panes, the pier, the sky, and the panes, of which the two innermost stand for all. The rocks and the grass come list by list, and the
     // sea and what shows of the ground in strips.
@@ -846,14 +880,17 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
     const [sea, ground = 0, ...rest] = strips.filter((list) => list.length).map((list) => list.reduce((a, b) => a + b));
     assert.ok(!rest.length && sea < grid / 2 && ground < sea / 2, `${sea} and ${ground} of ${grid}`);
     // The sill hides nearly all of the shore from here, and a list without anything in view takes no draw.
-    const lists = all.filter(([name]) => /Instanced/.test(name)), things = lists.reduce((sum, list) => sum + list.at(-1), 0);
+    const lists = all.filter(([name]) => name == 'drawElementsInstanced'), things = lists.reduce((sum, list) => sum + list.at(-1), 0);
     assert.ok(lists.length <= L.STONE_SHAPES * L.STONE_DETAILS + 2 && lists.every(([, , size, , , n]) => size > 0 && n > 0) && things < 200, `${things} in ${lists.length} lists`);
-    // The parts of the clouds' picture follow each other, a frame each, and only while the window is in sight.
-    const place = () => calls.filter(([name]) => name == 'scissor').map(([, ...part]) => part), [[left, low, wide, high], ...more] = place();
-    assert.ok(!more.length && wide == 64 && high == 64);
+    // The foam moves on once, over all of the sea near the shore.
+    assert.equal(all.filter(([name]) => name == 'drawArraysInstanced').length, 1);
+    // The parts of the clouds' picture follow each other, a frame each, and only while the window is in sight. So do those of the mirrored sky.
+    const place = () => calls.filter(([name]) => name == 'scissor').map(([, ...part]) => part), [[left, low, wide, high], [column, ...part], ...more] = place();
+    assert.ok(!more.length && wide == 64 && high == 32);
+    assert.deepEqual(part, [0, 64, 256]);
     calls.length = 0;
     play(50);
-    assert.deepEqual(place(), [[(left + 64) % 2048, low + (left + 64 < 2048 ? 0 : 64), 64, 64]]);
+    assert.deepEqual(place(), [[(left + 64) % 2048, low + (left + 64 < 2048 ? 0 : 32), 64, 32], [(column + 64) % 512, 0, 64, 256]]);
     calls.length = 0;
     play(50);
     // The room comes first in depth, wherever the outside is.
