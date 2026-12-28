@@ -237,6 +237,7 @@ pub const PTR_LISTS: usize = 36;
 pub const PTR_KNOWN: usize = 37; // what all passes of light found, LIGHT_FOUND floats for a point
 pub const PTR_DRAPE: usize = 38; // how the curtains hang: src/applications/interior/drape.rs
 pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
+pub const PTR_AIR: usize = 40; // the clear sky (src/applications/interior/air.rs)
 pub const LIGHT_FOUND: usize = 7; // floats that a pass finds for a point
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -287,6 +288,9 @@ pub const STAR_HIGH: f32 = 0.056;
 pub const CAST_Y: f32 = 0.6;
 pub const CAST_WIDE: f32 = 0.6;
 pub const CAST_SIDE: usize = 256;
+// The clear sky's table: heights above the horizon, and rows of four floats for each.
+pub const AIR_SIDE: usize = 64;
+pub const AIR_ROWS: usize = 3;
 // The sea, in metres: how many waves it adds up, and how high it stands when it is calm. The room's floor is at 0.
 pub const SWELLS: usize = 8;
 pub const SEA_LEVEL: f32 = -8.0;

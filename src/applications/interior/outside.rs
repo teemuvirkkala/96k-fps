@@ -1,6 +1,6 @@
 //! What is outside the window: the swell of the sea, and a timber pier with lamps
-//! along it. The page draws it through the glass (outside.js), and the shore and the sky are in
-//! its shaders alone. Nothing here throws light into the room but `sky` in scene.rs.
+//! along it. The page draws it through the glass (outside.js). The shore is in shore.rs, the clear sky in air.rs, and the
+//! clouds are in the page's shaders alone. Nothing outside throws light into the room but `sky` in scene.rs.
 use super::charts::{turned, vertex};
 use super::geometry::{Triangles, Vertex};
 use super::layout::*;

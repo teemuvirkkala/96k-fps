@@ -639,8 +639,8 @@ if (room) {
       // Software WebGL would draw frames all the time, which leaves little for the light.
       await page.evaluate(() => draw(1));
       await page.waitForFunction(() => globalThis.settled || /error|needs/i.test(document.getElementById('h').textContent), null, {polling: 500});
-      // Its line of frame times comes after a second of frames.
-      await page.evaluate(async () => { for (const end = Date.now() + 20000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
+      // Its line of frame times comes after a second of frames, and those after the first picture of the clouds, which takes software WebGL long.
+      await page.evaluate(async () => { for (const end = Date.now() + 120000, h = document.getElementById('h'); h.textContent == 'loading' && Date.now() < end;) await draw(1); });
       if (!/^\d+ fps, [\d.]+ ms, worst [\d.]+ ms/.test(await page.textContent('#h'))) fail('frame times:', await page.textContent('#h'));
     }
     await page.waitForFunction(() => document.getElementById('h').textContent != 'loading');

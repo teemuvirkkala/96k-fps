@@ -11,7 +11,7 @@ generated: it has no image, model or recipe.
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
 metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. On the table
 lies a star of red, green, blue and yellow glass, whose green point points at the window. Through the window one sees grass, a rocky shore,
-a timber pier and a rough sea.
+a timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
 
@@ -50,6 +50,8 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `star.rs` has the glass star on the table, and bends the sunlight that passes through it
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
+- `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
+- `clouds.js` keeps the picture of the clouds, `clouds.frag` draws it, and `clouds.glsl` says where they are
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain,
@@ -98,6 +100,22 @@ the outer ones a single pane. Each pane is blended over what is behind it, the o
 The panes of an insulated glass are never quite flat, so each shows the lamp in another place, and the thin film of
 metal on one of them colours what it mirrors.
 
+### The sky
+
+Rust works out how air, haze and ozone scatter sunlight, once and many times over, for a sun that stands still. That is
+one small table by height above the horizon. The view, the haze over the sea, the mirrors and the traced light of
+the room all read it, so they agree. For the room, clouds are only an average part of that sky.
+
+The clouds are volumes: domes on flat undersides, broken up by three sizes of round bumps. `clouds.frag` follows a ray through
+them, and from each place on it another one towards the sun. That is far too slow for a frame. But the player never leaves
+the room, and a cloud more than a kilometre away looks the same from all of it. So a frame draws only one small square of
+a picture of the whole sky before the window. When the picture is whole, the view goes over to it from the one before while the next is drawn, and
+the wind carries both, which hides the change. The first picture is drawn while the page loads. A touch screen has a smaller one.
+
+The sea mirrors the same picture, more blurred the rougher it is, and the clouds' shadows drift over it. No cloud passes in front
+of the sun as seen from the house, since the traced sunlight on the floor would not follow it. The clouds stand still while the
+window is out of sight. Threads of ice high above them are a flat layer.
+
 ### The sea
 
 A grid that eight waves move up, down and towards their crests. The heights of the eight add up to 5 m, so no
@@ -126,7 +144,7 @@ colour, so that a frame only looks them up. A rock takes them from three sides, 
 What is outside is drawn into the picture after the room and behind it in depth, so only the
 pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
 its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
-plain sky over a plain sea instead.
+clear sky with an even veil of cloud over a plain sea instead.
 
 ## Build and test
 
