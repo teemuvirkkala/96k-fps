@@ -583,6 +583,13 @@ test('the page traces in workers, mirrors the room and shows the frame rate and 
   try {
     assert.match(elements.d.textContent, /^WASD to walk.*corner for options$/);
     assert.equal(elements.h.textContent, 'loading');
+    // The surfaces of the shore and the pier, a layer each, are drawn before the first frame and once: stone, gravel,
+    // lichen and timber. Before them come the slices of the clouds' grain, and after them the two layers of the ripples, which each frame draws.
+    const [grain, ...made] = calls.filter(([name]) => name == 'texStorage3D').map((call) => call.at(-1)), layers = calls.filter(([name]) => name == 'framebufferTextureLayer').map((call) => call.at(-1));
+    assert.deepEqual([made, layers], [[4, 2], [...Array(grain).keys(), 0, 1, 2, 3, 0, 1]]);
+    const drawn = calls.filter(([name, place]) => name == 'uniform1f' && place == 'K').map(([, , layer]) => layer).slice(grain);
+    assert.deepEqual(drawn.slice(0, 4), [0, 1, 2, 3]);
+    assert.ok(drawn.slice(4).every((layer, i) => layer == i % 2), `${drawn}`);
     play(100);
     calls.length = 0;
     play(50);

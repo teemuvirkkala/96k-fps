@@ -5,9 +5,9 @@ import {cloudPrograms, createClouds} from './clouds.js';
 /* global OV, OF */
 
 // Texture units, by the sampler's name: the ripples, what the sun sees of the pier and of the shore, the ground, 
-// the shore from above, and the surface of stone. page.js and clouds.js have the others.
+// the shore from above, and the surfaces of stone and timber. page.js and clouds.js have the others.
 const UNITS = {R: 11, Z: 12, G: 13, S: 14, H: 15, C: 16};
-// Texels along a side of the ripples, and of the stone.
+// Texels along a side of the ripples, and of the surfaces.
 const SIDE = 256, GRAIN = 1024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
 const BLADES = [[14, 7, 5], [9, 3, 1]];
@@ -23,16 +23,16 @@ export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, p
 
 // first, count: the pier's vertices, in the list that is bound.
 // sea: the waves, which Rust moves with every frame. pane: the window's six vertices.
-// boards: the unit of their texture. sharp: the extension for filtering.
+// sharp: the extension for filtering.
 // air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
 // shore: what shore.rs lays out: ground, shapes, stones, tufts and lists. lush: the share of the grass to draw.
-export function createOutside(gl, programs, {first, count, sea, pane, boards, sharp, shore, lush, air, panorama}) {
+export function createOutside(gl, programs, {first, count, sea, pane, sharp, shore, lush, air, panorama}) {
   const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
     gl.useProgram(program);
     const place = (name) => gl.getUniformLocation(program, name);
-    for (const [sampler, unit] of Object.entries({W: boards, ...UNITS})) gl.uniform1i(place(sampler), unit);
+    for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
     return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A')}];
   }));
@@ -180,8 +180,8 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     gl.activeTexture(gl.TEXTURE0 + unit);
     gl.generateMipmap(A);
   };
-  // The surface of stone, that of gravel and lichen, once. Ripples in two sizes, with every frame.
-  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 3));
+  // The surfaces of stone, gravel, lichen and timber, once. Ripples in two sizes, with every frame.
+  drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 4));
   const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2);
 
   // Whether some of the pane may be in the picture: not if all of it is past one of its edges.

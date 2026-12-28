@@ -123,7 +123,8 @@ wave is higher than that from trough to crest, and the largest four fall in and 
 to 5 m come in groups. Rust moves them by the page's clock, and `test/interior.test.mjs` measures them.
 Ripples too small for the grid are drawn into a texture that repeats, anew for each frame. Its
 mipmaps also say how rough the sea is where they average it, which makes the path of the sun's light right far
-away. Foam lies where crests are steep, behind them, and around rocks and piles.
+away. Real sun on water is far brighter than a screen, so its light is squeezed with a soft shoulder: the path is bright, but
+its waves still differ. Seen flat, waves hide each other, which keeps the horizon from turning white. Foam lies where crests are steep, behind them, and around rocks and piles.
 
 ### The shore
 
@@ -136,8 +137,16 @@ half, and `#grass=0.2` in the address draws a fifth. As nothing on land moves bu
 taken once. One is what the sun sees, for the shadows. The other is how high everything stands, seen from above: its mipmaps
 say how much of the sky the rocks around a place hide, which darkens gaps and the foot of the grass. The grass takes
 shadows but casts none.
-The surfaces of stone, gravel and lichen are drawn once into a texture that repeats, with how the surface leans as well as its
+The surfaces of stone, gravel, lichen and the pier's timber are drawn once into a texture that repeats, with how the surface leans as well as its
 colour, so that a frame only looks them up. A rock takes them from three sides, shifted by a number of its own, so no two rocks look the same.
+
+### The pier
+
+Its shapes are plain boxes and tubes (`outside.rs`), and `pier()` in `outside.frag` makes them old. The grain, cracks and knots of weathered
+timber are a fourth surface beside those of the shore. Each board, post, beam, brace and pile
+looks it up along its own grain, from a place and with a tone of its own. Nails, screws and the rust below them lie where the timbers
+meet, by the measures in `outside.rs`, and fade where they are smaller than a pixel. Towards the water the piles turn dark, then green with weed, with
+shells among it. The deck is worn pale along its middle.
 
 ### The view
 

@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.8.0-alpha
+
+- The sea looks like water in the sun from where the player starts: blue-grey, with a bright, broken path of light. It used to be nearly white there.
+- The pier's reflection in the waves no longer has thin dark outlines.
+- The pier is of weathered timber: grain, cracks and knots, boards that differ from each other, nails and screws with rust below them, and a deck worn pale along its middle. Its piles go from dry wood to a dark wet foot with weed and shells.
+- The pier takes about 5.6 MB more graphics memory. No phone or graphics card has measured the new view yet: with software WebGL, and before the new sky, a frame at the glass took about 4% longer.
+- The page grows by 1,033 bytes to 70,505.
+
 ## 0.7.0-alpha
 
 - The window shows a [realistic sky](README.md#the-sky). Its blue, the pale horizon and the glow around the sun come from how air, haze and ozone scatter light.
