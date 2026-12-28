@@ -49,6 +49,11 @@ function corners({count, floats}) {
   return Array.from({length: count}, (_, i) => {
     const [x, y, z, nx, ny, nz, s, t, mat] = v.subarray(i * L.VERTEX_STRIDE);
     if (mat == L.MAT_CURTAIN) return {...point(z, Math.round(y * (L.DRAPE_HIGH - 1)), Math.round(x * (L.DRAPE_WIDE - 1))), at: [s, t], mat};
+    if (mat == L.MAT_ROCKER) {
+      // Tilted up by an angle around the place where it comes out of the wall.
+      const [sin, cos, up, out] = floats(L.PTR_CONSTANTS, 4 * L.LIGHT_CONSTANTS).subarray(40), [b, c] = [y - up, z - out];
+      return {p: [x, -(out + c * cos + b * sin), up + b * cos - c * sin], n: [nx, -(nz * cos + ny * sin), ny * cos - nz * sin], at: [s, t], mat};
+    }
     if (mat == L.MAT_RING) return {p: [x + point(t, L.DRAPE_HIGH - 1, s * L.DRAPE_FOLD).p[0], -z, y], n: [nx, -nz, ny], at: [s, t], mat};
     return {p: [x, -z, y], n: [nx, -nz, ny], at: [s, t], mat};
   });
@@ -66,7 +71,7 @@ test('the room is 4 by 5 metres and 2.6 tall, with a window of 2 by 1.8 half a m
   const table = of(L.MAT_TABLE, L.MAT_TABLE_UP, L.MAT_TABLE_ACROSS);
   spans(table, [[-.45, .45], [-.9, .9], [0, .75]], 'the table');
   // The one lamp hangs from the ceiling over the middle of the table.
-  const bulb = span(of(L.MAT_BULB)), cable = span(of(L.MAT_CABLE));
+  const bulb = span(of(L.MAT_BULB)), cable = span(of(L.MAT_CABLE).filter(({p}) => p[1] > -1)); // the switch has some of its black
   near((bulb[0][0] + bulb[0][1]) / 2, 0);
   near((bulb[1][0] + bulb[1][1]) / 2, 0);
   assert.ok(bulb[2][0] > 1.4 && cable[2][1] > 2.55 && cable[2][0] > bulb[2][1]);
@@ -266,6 +271,126 @@ test('the player brushes the cloth in passing, and the curtains move alike on an
   assert.ok(run(50).equals(run(125)));
 });
 
+// Someone who turns around at the start, to the light switch on the wall opposite the window.
+const SWITCH = [-1.2, 1.15];
+function atSwitch(room = start()) {
+  const {e, floats} = room, constants = floats(L.PTR_CONSTANTS, 4 * L.LIGHT_CONSTANTS);
+  let now = 0;
+  const wait = (seconds) => { let news = 0; for (const end = now + 1000 * seconds; now < end - 1;) news |= e.frame(now += 1000 / 60, 16 / 9); return news; };
+  // Where a place on that wall is on the screen, from -1 to 1.
+  const at = (z, x = SWITCH[0]) => {
+    const m = floats(L.PTR_FRAME, 16), [X, Y, , W] = [0, 1, 2, 3].map((i) => m[i] * x + m[4 + i] * z + m[8 + i] * 2.492 + m[12 + i]);
+    return [X / W, Y / W];
+  };
+  wait(.05);
+  e.look(Math.PI - .34, .1, now);
+  wait(.05);
+  const swipe = (from, to, steps = 10) => {
+    const taken = e.grab(...at(from), now);
+    for (let i = 1; i <= steps; i++) e.drag(...at(from + (to - from) * i / steps), now), steps > 1 && wait(1 / 60);
+    return taken;
+  };
+  return {...room, wait, at, swipe, night: () => constants[4 * 9 + 3], lean: () => constants[4 * 10], sun: () => constants[4], letGo: () => e.letGo(now), look: (x, y) => e.look(x, y, now), now: () => now};
+}
+
+test('the light switch is opposite the window, in reach from the start and only there', () => {
+  const all = corners(start()), rocker = all.filter(({mat}) => mat == L.MAT_ROCKER), [x, y, z] = span(rocker);
+  near((x[0] + x[1]) / 2, SWITCH[0], 'the rocker');
+  assert.ok(y[0] > -2.52 && y[1] < -2.47 && z[0] > 1.09 && z[1] < 1.21, JSON.stringify([y, z]));
+  assert.ok(rocker.every(({n}) => Math.abs(Math.hypot(...n) - 1) < .01));
+  // Its triangles face the way that their corners look, or the page would cull them.
+  for (let i = 0; i < rocker.length; i += 3) {
+    const [a, b, c] = rocker.slice(i, i + 3).map(({p}) => p), [u, v] = [b, c].map((q) => q.map((x, k) => x - a[k])), n = rocker[i].n;
+    assert.ok((u[1] * v[2] - u[2] * v[1]) * n[0] + (u[2] * v[0] - u[0] * v[2]) * n[1] + (u[0] * v[1] - u[1] * v[0]) * n[2] > -1e-12, `triangle ${i / 3}`);
+  }
+  const {e, at, look, wait} = atSwitch();
+  assert.deepEqual([1.15, 1.25, 1.05, 1.45, .85].map((z) => e.near(...at(z))), [1, 1, 1, 0, 0]);
+  assert.deepEqual([-1.12, -1.28, -.9, -1.5].map((x) => e.near(...at(1.15, x))), [1, 1, 0, 0]);
+  // The same place on the screen has nothing to take once the player looks at the window, or stands far away.
+  const place = at(1.15);
+  look(Math.PI, 0);
+  wait(.05);
+  assert.equal(e.near(...place), 0);
+  const far = atSwitch();
+  far.e.walk(BACK, 0, 0, far.now());
+  far.wait(1);
+  assert.equal(far.e.near(...far.at(1.15)), 0, 'from the window');
+});
+
+test('swiping the switch up turns the lamp on and the day into night, and down brings the day back', () => {
+  const {e, at, now, swipe, wait, night, lean, sun, letGo} = atSwitch(), day = [night(), lean(), sun()];
+  assert.ok(day[0] == 0 && day[1] < 0 && day[2] == 25, `down, by day: ${day}`);
+  assert.equal(wait(.5) & 15, 0, 'at rest');
+  assert.equal(swipe(1.12, 1.22), 1);
+  assert.equal(wait(1 / 60) & 12, 12, 'held, and it moves');
+  letGo();
+  assert.equal(wait(1) & 7, 0, 'let go, and nothing for the workers to trace');
+  assert.deepEqual([night(), sun()], [1, 0]);
+  near(lean(), -day[1], 'up');
+  assert.equal(wait(.5) & 15, 0, 'at rest again');
+  // Up again changes nothing.
+  swipe(1.12, 1.25);
+  letGo();
+  wait(1);
+  assert.equal(night(), 1);
+  // In one hold down and up and down.
+  assert.equal(swipe(1.2, 1.1), 1);
+  wait(1);
+  assert.equal(night(), 0);
+  for (const [z, is] of [[1.18, 1], [1.24, 1], [1.17, 0]]) {
+    e.drag(...at(z), now());
+    wait(1);
+    assert.equal(night(), is, `at ${z}`);
+  }
+});
+
+test('a tap or a small slip leaves the switch, and a swipe within one tick flips it', () => {
+  const {swipe, wait, night, lean, letGo, look, e, at, now} = atSwitch(), down = lean();
+  swipe(1.15, 1.15);
+  letGo();
+  swipe(1.15, 1.18);
+  assert.ok(lean() > down, 'it gives way a little');
+  letGo();
+  wait(1);
+  near(lean(), down, 'back');
+  assert.equal(night(), 0);
+  swipe(1.1, 1.2, 1);
+  letGo();
+  wait(1);
+  assert.equal(night(), 1);
+  // A locked mouse holds it in the middle of the picture, and looking drags.
+  const [, y] = at(1.18);
+  look(0, -Math.atan(y / L.FOCAL));
+  wait(.05);
+  assert.equal(e.grab(0, 0, now()), 1);
+  look(0, .06);
+  letGo();
+  wait(1);
+  assert.equal(night(), 0);
+});
+
+test('walking off lets go of the switch, and it moves alike on any frame rate', () => {
+  const {e, swipe, wait, night, now} = atSwitch();
+  swipe(1.15, 1.16);
+  e.walk(BACK, 0, 0, now());
+  assert.equal(wait(.2) & 4, 4);
+  wait(1.5);
+  assert.equal(wait(.1) & 4, 0);
+  assert.equal(night(), 0);
+  const run = (rate) => {
+    const {e, floats} = start();
+    e.frame(0, 1.5);
+    e.look(Math.PI - .34, .1, 0);
+    assert.equal(e.grab(0, -.16, 100), 1);
+    e.drag(0, .1, 200);
+    for (let t = 200; t < 400; t += 1000 / rate) e.frame(t, 1.5);
+    e.frame(400, 1.5);
+    return [...floats(L.PTR_CONSTANTS, 4 * L.LIGHT_CONSTANTS)];
+  };
+  assert.deepEqual(run(50), run(125));
+  assert.ok(run(50)[39] > 0 && run(50)[39] < 1, 'dusk');
+});
+
 // Everything outside is on the page's far side of the pane, in metres with Z up from the room's floor.
 test('a pier on piles leads from the shore out to sea, over the highest wave', () => {
   const room = start(), n = room.count, more = room.e.pier(), all = corners({...room, count: n + more}).slice(n);
@@ -388,8 +513,8 @@ test('the player walks at an indoor pace and stops at the walls and at the table
   near(walk(BACK, 2)[0], -2 + RADIUS, 'the wall');
 });
 
-// The light in the atlas, from half floats.
-const halves = ({e}) => Float32Array.from(new Uint16Array(e.memory.buffer, e.ptr(L.PTR_LIT), 4 * L.LIGHT_SIDE * e.rows()), (x) =>
+// The light in the atlas by day or by night, from half floats.
+const halves = ({e}, night) => Float32Array.from(new Uint16Array(e.memory.buffer, e.ptr(L.PTR_LIT) + (night ? 16 * L.LIGHT_SIDE ** 2 : 0), 4 * L.LIGHT_SIDE * e.rows()), (x) =>
   (x >> 10 & 31 ? (1 + (x & 1023) / 1024) * 2 ** ((x >> 10 & 31) - 15) : (x & 1023) / 2 ** 24) * (x >> 15 ? -1 : 1));
 
 // The sun and two passes, as rays.js does them, with the points shared out as `share` says.
@@ -410,7 +535,7 @@ function lit(share) {
     const k = wide / L.LIGHT_SIDE, i = Math.floor(s * wide) + wide * Math.floor(t * rows * k);
     return [...list.subarray(i * stride, (i + 1) * stride)];
   };
-  return {...room, n, light, sun, rows, lightAt: at(light, L.LIGHT_SIDE, 4), sunAt: at(sun, fine, 1)};
+  return {...room, n, light, sun, rows, lightAt: at(light, L.LIGHT_SIDE, 4), lampAt: at(halves(room, true), L.LIGHT_SIDE, 4), sunAt: at(sun, fine, 1)};
 }
 
 let whole;
@@ -418,7 +543,7 @@ test('the light does not depend on how the workers share it', () => {
   whole = lit([0, 1]);
   const shared = lit([0, .13, .4, .77, 1]), {n} = whole;
   assert.ok(n > 1e5 && n <= L.LIGHT_SIDE * whole.rows && whole.rows <= L.LIGHT_SIDE);
-  for (const [at, size] of [[L.PTR_FOUND, 4 * STEP * n], [L.PTR_LIGHT, 12 * n], [L.PTR_SUNLIT, whole.sun.length]])
+  for (const [at, size] of [[L.PTR_FOUND, 4 * STEP * n], [L.PTR_LIGHT, 24 * n], [L.PTR_SUNLIT, whole.sun.length]])
     assert.ok(Buffer.compare(whole.bytes(at, size), shared.bytes(at, size)) == 0, `list ${at}`);
 });
 
@@ -450,6 +575,16 @@ test('the sun comes through the window and, red, through the curtains', () => {
   assert.ok(glow[0] > .02 && glow[0] > 8 * glow[1] && glow[0] > 8 * glow[2], `${glow}`);
   // All of the room gets some light, also away from the window and the lamp.
   for (const x of [-1.5, 1.5]) assert.ok(lightAt([0, 1].map((k) => a[k] + (b[k] - a[k]) * (x + 2) / 4 + (c[k] - a[k]) * .1)).slice(0, 3).every((v) => v > .01));
+});
+
+test('by night the lamp alone lights the room, warm and most of all the table under it', () => {
+  const {lampAt, lightAt} = whole, all = corners(whole), of = (test) => all.filter(test).map(({at}) => at);
+  const mean = (places, look = lampAt) => [0, 1, 2].map((k) => places.reduce((sum, at) => sum + look(at)[k] / places.length, 0));
+  const [table, floor, ceiling, shade] = [of(({mat, p, n}) => mat == L.MAT_TABLE && n[2] == 1 && p[2] > .74), of(({mat}) => mat == L.MAT_FLOOR), of(({mat}) => mat == L.MAT_CEILING), of(({mat}) => mat == L.MAT_ENAMEL)].map((places) => mean(places));
+  assert.ok([table, floor, ceiling, shade].every(([r, g, b]) => r > g && g > b && b > 0), JSON.stringify([table, floor, ceiling, shade]));
+  assert.ok(shade[0] > 10 * table[0] && table[0] > 3 * floor[0], JSON.stringify([shade, table, floor]));
+  // By day the shade is dark inside, as the lamp is off.
+  assert.ok(mean(of(({mat}) => mat == L.MAT_ENAMEL), lightAt)[0] < .2 * shade[0]);
 });
 
 test('closed curtains darken the room, and the light on show gets there in steps', () => {
@@ -543,7 +678,7 @@ async function open({saved, passed = 4, fullscreenEnabled = true} = {}) {
   page.window = page;
   runInNewContext(js, page);
   const play = (ms) => { for (const end = now + ms; now < end;) now += 50, frames.splice(0).forEach((loop) => loop(now)); };
-  const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'HALF_FLOAT').length / 2;
+  const passes = () => calls.filter(([name, , , , , , , , type]) => name == 'texSubImage2D' && type == 'HALF_FLOAT').length / 4;
   // Until the first picture, which comes after the fourth pass, or for as long as a test needs.
   for (const end = Date.now() + 60000; (passes() < passed || !body.children.length) && Date.now() < end;) await new Promise((done) => setTimeout(done, 20));
   assert.ok(passes() >= passed, elements.h.textContent);
@@ -646,6 +781,41 @@ test('the mouse and a finger drag curtains, and walk and look elsewhere', async 
     page.document.pointerLockElement = null;
     page.document.onpointerlockchange();
     assert.deepEqual([g.className.includes('h'), g.className.includes('r'), dialog.open], [false, false, true], 'and opens the options');
+  } finally {
+    stop();
+  }
+});
+
+test('a finger swipes the switch: the page shows the night at once, and traces nothing for it', async () => {
+  const {calls, elements: {g, d}, play, page, canvas, stop} = await open();
+  try {
+    const send = (type, x, y, pointerId = 1) => canvas['on' + type]({pointerType: 'touch', pointerId, button: 0, isTrusted: false, clientX: 800 * x, clientY: 400 * y});
+    const uniforms = () => calls.filter(([name]) => name == 'uniform4fv').map(([, place, list]) => [place, [...list]]).filter(([place, list]) => place == 'K' && list.length == 4 * L.LIGHT_CONSTANTS);
+    const help = d.textContent;
+    play(100);
+    // Turn around from the start, on the right of the screen.
+    send('pointerdown', .9, .9);
+    send('pointermove', .9 + (Math.PI - .34) / .006 / 800, .9 + .1 / .006 / 400);
+    send('pointerup', .9, .9);
+    play(50);
+    calls.length = 0;
+    send('pointerdown', .5, .58);
+    play(50);
+    assert.ok(g.className.includes('h'), 'in the hand');
+    for (let i = 1; i <= 4; i++) send('pointermove', .5, .58 - .04 * i), play(50);
+    send('pointerup', .5, .42);
+    play(1000);
+    const [, last] = uniforms().at(-1);
+    assert.deepEqual([last[4], last[39]], [0, 1], 'no sun, all night');
+    // The light on show is the lamp's, and so is what is outside.
+    const shares = calls.filter(([name, place]) => name == 'uniform1f' && (place == 'K' || place == 'F')).map(([, place, value]) => place + value);
+    assert.ok(shares.includes('K1'));
+    assert.ok(!g.className.includes('h'));
+    assert.equal(d.textContent, help, 'no other text');
+    // At rest a frame hands over nothing.
+    calls.length = 0;
+    play(50);
+    assert.equal(uniforms().length, 0);
   } finally {
     stop();
   }

@@ -2,6 +2,8 @@
 // render space: x to the right, y up and -z out to sea.
 uniform vec4 B[SWELLS];  // the waves (outside.rs): phase per metre right and towards the house, half the height, phase
 uniform vec4 E;          // eye, and the sea's seconds
+uniform float F;         // the night's share of the light
+// At night the moon stands where the sun was, so that all shadows stay.
 const vec3 SUN = vec3(.328, .4695, -.8197);
 // How much sharper than round the crests are.
 const float SHARP = 2.3;

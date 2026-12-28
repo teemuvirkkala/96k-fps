@@ -27,7 +27,7 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
     gl.useProgram(program);
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries({W: boards, ...UNITS})) gl.uniform1i(place(sampler), unit);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), F: place('F')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -196,13 +196,14 @@ export function createOutside(gl, programs, {first, count, sea, pane, boards, sh
       drawLayers(UNITS.R, at.ripples, SIDE, waves);
       return true;
     },
-    // Into the room's picture, the nearest first.
-    draw(view, eye) {
-      const use = ({program, V, E, B}) => {
+    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1.
+    draw(view, eye, night) {
+      const use = ({program, V, E, B, F}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
         gl.uniform4fv(B, sea);
+        gl.uniform1f(F, night);
       };
       use(at.pier);
       drawPier();

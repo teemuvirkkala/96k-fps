@@ -98,7 +98,7 @@ export async function paint(module, long, painted) {
 // boards `long` texels long. The page hears of
 //   painted(tile, rows, first)   some rows of a texture: of the boards, or of the tile
 //   sunny()                      the sun's light, at ptr(PTR_SUNLIT) and around the star at ptr(PTR_CAST). Both textures are done by then
-//   lit(light, from, pass, calm, last)  a pass, as rows of half floats: the light and where it comes from.
+//   lit(lights, pass, calm, last)  a pass, as four lists of half floats: the light by day, where it comes from, and both by night.
 //                                calm: how many passes the curtains have been still for
 //   failed(error)
 // Returns moved(), for the page to call when the curtains did. The light then goes on from
@@ -137,13 +137,13 @@ export function light(module, e, long, {painted, sunny, lit, failed}) {
       calm++;
       const last = calm >= PASSES && !stirred, most = pass <= FILL ? 0 : calm <= CALM ? LOOSE : PASSES;
       const size = 8 * LIGHT_SIDE * rows;
-      const [next, colour, from, all] = await workers.first([[SETTLE, most], [[PTR_LIGHT, 0, 12 * n], [PTR_LIT, 0, size], [PTR_LIT, LIT, LIT + size],
+      const [next, ...found] = await workers.first([[SETTLE, most], [[PTR_LIGHT, 0, 24 * n], ...[0, 1, 2, 3].map((i) => [PTR_LIT, i * LIT, i * LIT + size]),
         ...last ? [[PTR_KNOWN, 0, n * STRIDE]] : []]], given);
       given = [];
       light = next;
-      known = all;
+      known = found[4];
       workers.tell(PTR_LIGHT, light);
-      lit(new Uint16Array(colour), new Uint16Array(from), pass, calm, last);
+      lit(found.slice(0, 4).map((list) => new Uint16Array(list)), pass, calm, last);
       running = !last;
     } while (running);
     workers.stop();

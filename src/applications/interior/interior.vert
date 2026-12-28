@@ -4,6 +4,7 @@ layout(location=1) in vec3 n;
 layout(location=2) in vec2 uv;
 layout(location=3) in float m;
 uniform mat4 V;  // view-projection
+uniform vec4 K[LIGHT_CONSTANTS];  // as in interior.frag
 uniform highp sampler2D H;  // how the curtains hang: src/applications/interior/drape.rs
 out vec3 P;
 // At the edge of a thin triangle these must not leave it.
@@ -30,6 +31,13 @@ void main() {
   } else if (mat == MAT_RING) {
     P.x = texelFetch(H, ivec2(uv.x * float(2 * DRAPE_FOLD) + .5, uv.y * float(DRAPE_HIGH) + float(DRAPE_HIGH) - .5), 0).x;
     mat = MAT_BRASS;
+  } else if (mat == MAT_ROCKER) {
+    // Tilted around its middle.
+    vec4 lean = K[10];
+    mat2 turn = mat2(lean.y, lean.x, -lean.x, lean.y);
+    P.yz = lean.zw + turn * (p.yz - lean.zw);
+    N.yz = turn * n.yz;
+    if (uv.y == 0.) mat = MAT_BRASS;
   }
   gl_Position = V * vec4(P, 1);
 }

@@ -4,6 +4,15 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.7.0-alpha
+
+- A light switch, a white rocker on the wall opposite the window. Swipe it up and down as you drag a curtain ([how](README.md#controls)). Down is day with the lamp off, up is night with the lamp on. The page starts with it down, so the lamp is off by day now.
+- Night outside has a moon with its path on the sea, stars, and light from the lamps along the pier.
+- The light of the day and that of the lamp are traced apart, so the switch shows at once and the curtains count for both. A pass takes a worker about a tenth longer than before.
+- The light from the inside of the lamp's shade is found evenly, where it was in blotches.
+- No phone or graphics card has measured the night yet.
+- The page grows by 3,691 bytes to 68,578.
+
 ## 0.6.0-alpha
 
 - [The options](README.md#options) can hide the line of frame times and the line that explains the controls. The browser remembers both.

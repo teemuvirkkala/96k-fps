@@ -18,24 +18,41 @@ in vec4 L;
 flat in int mat;
 out vec4 o;
 const float PI = 3.14159265;
-const vec3 SUNLIGHT = vec3(5.6, 4.9, 4.), SKYLIGHT = vec3(1.15, 1.45, 1.8);
+// Of the sun or the moon, of the sky, and how bright all else is against the day. main() sets them.
+vec3 SUNLIGHT, SKYLIGHT, DIM;
 // Metres that a layer of ripples covers before it repeats.
 const vec2 WIDE = vec2(37., 7.1);
 
 // The sky without its clouds, as the sea mirrors it.
 vec3 sky(vec3 d) {
   float s = max(dot(d, SUN), 0.), high = pow(max(d.y, 0.), .5);
-  return mix(vec3(.84, .95, 1.03), vec3(.05, .19, .56), high) + vec3(1., .78, .5) * (.2 * pow(s, 6.) + .5 * pow(s, 60.));
+  vec3 day = mix(vec3(.84, .95, 1.03), vec3(.05, .19, .56), high) + vec3(1., .78, .5) * (.2 * pow(s, 6.) + .5 * pow(s, 60.));
+  vec3 night = mix(vec3(.014, .021, .038), vec3(.003, .006, .016), high) + vec3(.03, .037, .05) * (.35 * pow(s, 6.) + .7 * pow(s, 60.));
+  return mix(day, night, F);
+}
+// The stars, one here and there in cells around the horizon and up from it.
+vec3 stars(vec3 d) {
+  vec2 at = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1., 1.))) * 42., cell = floor(at), own = vec2(hash(cell + 3.1), hash(cell.yx + 7.7));
+  float far = distance(at - cell, .2 + .6 * own), wide = max(length(fwidth(d)) * 42., .035), bright = hash(cell + 11.3);
+  // One narrower than a pixel is dimmer instead.
+  return mix(vec3(1., .82, .65), vec3(.7, .82, 1.), own.x) * step(.45, own.y) * pow(bright, 6.) * smoothstep(wide, 0., far) * min(.004 / (wide * wide), 1.)
+    * (.8 + .2 * sin(E.w * (2. + 5. * own.x) + 40. * own.y));
 }
 vec3 clouds(vec3 d) {
   vec3 c = sky(d);
   float s = max(dot(d, SUN), 0.);
-  c += vec3(90, 80, 64) * smoothstep(.99982, .99994, s) + vec3(3., 2.6, 2.) * pow(s, 1500.) + vec3(1.2, 1., .7) * pow(s, 180.);
+  vec3 glow = vec3(3., 2.6, 2.) * pow(s, 1500.) + vec3(1.2, 1., .7) * pow(s, 180.);
+  c += (1. - F) * (vec3(90, 80, 64) * smoothstep(.99982, .99994, s) + glow);
+  if (F > 0.) {
+    // The moon with its seas.
+    vec2 face = (d - SUN * s).xy * 60.;
+    c += F * (vec3(2.6, 2.5, 2.2) * smoothstep(.99985, .99988, s) * (.45 + .75 * smoothstep(.3, .62, cloudy(face * 1.9 + 2.3, 4))) + glow * vec3(.03, .037, .05) + stars(d));
+  }
   // Two decks: heaps of cloud that the wind drives in, and thin ice far above them.
   float over = max(d.y, 0.) + .07;
   vec2 at = d.xz / over, wind = E.w * vec2(.004, .011);
   float veil = cloudy(at * vec2(.5, 1.3) + 3. + wind * .3, 4);
-  c = mix(c, vec3(1.15, 1.12, 1.08) + vec3(1., .8, .5) * pow(s, 12.), smoothstep(.45, .85, veil) * .5);
+  c = mix(c, (vec3(1.15, 1.12, 1.08) + vec3(1., .8, .5) * pow(s, 12.)) * DIM, smoothstep(.45, .85, veil) * .5);
   vec2 q = at * .85 + wind;
   q += .35 * vec2(noise(q * 1.7 + 4.), noise(q * 1.7 + 9.));
   float thick = cloudy(q, 6), toward = cloudy(q + SUN.xz / (SUN.y + .07) * .11, 5);
@@ -43,7 +60,7 @@ vec3 clouds(vec3 d) {
   // From behind, a cloud is bright where it is thin and dark in its middle.
   float lit = clamp(.62 + (thick - toward) * 2.6 - .55 * core, 0., 1.);
   vec3 heap = mix(vec3(.42, .49, .58), vec3(1.75, 1.7, 1.62), lit) + vec3(1.6, 1.25, .8) * pow(s, 14.) * (1. - core);
-  c = mix(c, heap, cover);
+  c = mix(c, heap * DIM, cover);
   // Towards the horizon all of it fades into the haze.
   return mix(sky(vec3(d.x, max(d.y, .012), d.z)) * vec3(.98, .97, .96), c, smoothstep(-.005, .17, d.y));
 }
@@ -62,6 +79,22 @@ float sunny(vec3 p, float soft) {
     lit += texture(Z, vec3(z.xy + off / 2048., z.z - .0009)) * texture(S, vec3(s.xy + off / vec2(textureSize(S, 0)), s.z - .0007));
   }
   return lit / 8.;
+}
+// What the pier's four lamps (outside.rs) give at night to something at p that looks along n. With `eye`, the way there, it is
+// what water as rough as that mirrors of them.
+vec3 lamps(vec3 p, vec3 n, vec3 eye, float rough) {
+  float sum = 0.;
+  for (int i = 0; i < 4; i++) {
+    float across_ = (float(i % 2) * 2. - 1.) * (PIER_HALF - .78), out_ = 10. + 18. * float(i);
+    vec3 to = vec3(PIER_X + across_ * PIER_COS + out_ * PIER_SIN, PIER_DECK + 3.2, PIER_Z + across_ * PIER_SIN - out_ * PIER_COS) - p, l = normalize(to);
+    float far = 1. / (dot(to, to) + .1);
+    if (rough > 0.) {
+      vec3 h = normalize(l + eye);
+      vec2 off = -h.xz / h.y - n.xz;
+      sum += far * exp(-.5 * dot(off, off) / rough) / (2. * PI * rough) * (.02 + .98 * pow(1. - max(dot(h, eye), 0.), 5.)) / (4. * max(eye.y, .04) * h.y * h.y * h.y * h.y);
+    } else sum += far * max(dot(n, l), 0.);
+  }
+  return F * vec3(1.5, .92, .42) * min(sum, 1.);
 }
 vec3 bump(vec3 n, float high, float deep) {
   // A relief's normal without tangents, after Mikkelsen.
@@ -130,15 +163,16 @@ vec3 sea(vec3 v, float far) {
   d = normalize(vec3(d.x, abs(d.y) + .35 * sigma, d.z));
   float hidden = met(P, d, .5 * sigma + .05);
   // Clouds hang over it all: some of the blue is grey.
-  vec3 seen = mix(sky(d), vec3(.72, .77, .82), .3 * smoothstep(.0, .5, d.y));
-  seen = mix(seen, vec3(.05, .045, .04), hidden);
+  vec3 seen = mix(sky(d), vec3(.72, .77, .82) * DIM, .3 * smoothstep(.0, .5, d.y));
+  seen = mix(seen, vec3(.05, .045, .04) * DIM, hidden);
   // What comes back up out of the water, and what the sun sends through a thin crest.
   float deep = P.z < -38. || far > 170. ? 9. : max(P.y - surface(P.xz), 0.);
   vec3 through = exp(-deep * vec3(.62, .2, .16) * 1.4);
   vec3 body = vec3(.009, .04, .049) * (1. - .7 * hidden) * 1.2 + through * vec3(.1, .11, .08);
   float behind = pow(max(dot(normalize(vec3(SUN.x, 0, SUN.z)), normalize(vec3(-v.x, 0, -v.z))), 0.), 3.);
   body += vec3(.012, .1, .085) * lit * (.25 + .75 * behind) * smoothstep(.25, 2.3, rise + 1.2 * r.z) * (.35 + .65 * smoothstep(.0, .3, length(slope)));
-  vec3 c = mix(body, seen, mirror);
+  vec3 c = mix(body * DIM, seen, mirror);
+  if (F > 0.) c += lamps(P, vec3(slope.x, 0, slope.y) * -1., v, rough + .002) * (1. - hidden);
   // The sun on all the little slopes that a pixel holds.
   vec3 h = normalize(SUN + v);
   vec2 off = -h.xz / h.y - slope;
@@ -275,7 +309,7 @@ vec3 leant(vec3 n, vec3 lean, float by) { return normalize(n - by * (lean - n * 
 // Sun and sky on something dull.
 vec3 dull(vec3 base, vec3 n, float lit, float sees) {
   // What is hidden from the sky still gets some light from the stone around it, in its own colour.
-  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y));
+  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + (F > 0. ? lamps(P, n, n, 0.) : vec3(0)));
 }
 // White water that runs off after each wave, and the shine of what it leaves wet.
 vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
@@ -380,21 +414,25 @@ vec3 pier(vec3 v, float far) {
     gloss += .5 * wet;
   } else if (mat == MAT_LANTERN) {
     base = vec3(.25, .3, .32);
-    gloss = 1.;
+    gloss = 1. - .9 * F;
   } else {
     base = vec3(.035, .04, .042);
     gloss = .4;
   }
   float nl = max(dot(n, SUN), 0.);
-  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y));
+  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * DIM * (.6 - .4 * n.y));
+  if (F > 0.) c += base / PI * lamps(P, n, n, 0.) * open;
   vec3 h = normalize(SUN + v);
   float f = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (f * sky(reflect(-v, n)) * open * smoothstep(-.4, .3, reflect(-v, n).y) * .7 + SUNLIGHT * lit * pow(max(dot(n, h), 0.), 40.) * .25 * step(0., dot(N, SUN)));
-  if (mat == MAT_LANTERN) c += vec3(1.1, .8, .42);
+  if (mat == MAT_LANTERN) c += mix(vec3(1.1, .8, .42), vec3(9., 5.6, 2.4), F);
   return c;
 }
 
 void main() {
+  SUNLIGHT = mix(vec3(5.6, 4.9, 4.), vec3(.055, .07, .095), F);
+  SKYLIGHT = mix(vec3(1.15, 1.45, 1.8), vec3(.012, .018, .033), F);
+  DIM = mix(vec3(1), vec3(.012, .016, .024), F);
   if (PASS > 0) {
     if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
     return;

@@ -1,6 +1,6 @@
 //! What the interior page has: a room of 4 by 5 metres, 2.6 metres tall, with one window
 //! behind two red curtains, and a dining table under the only lamp, with a glass star
-//! on it (star.rs). In metres with Z up.
+//! on it (star.rs), and the lamp's switch on the wall opposite the window (switch.rs). In metres with Z up.
 //! The mesh, the collision and the traced light all come from what stands here. How the
 //! curtains move is in cloth.rs.
 use super::collision::Solid;
@@ -76,7 +76,7 @@ const PAINT: f32 = 0.003;
 /// back or cast a shadow: the rays leave that out.
 pub(super) const TABLE_BLOCKS: usize = 9;
 pub(super) const TRACED: usize = TABLE_BLOCKS + 22;
-pub(super) const BLOCKS: [Block; TRACED + 15] = [
+pub(super) const BLOCKS: [Block; TRACED + 16] = [
     block([-0.45, -0.9, LEG], [0.45, 0.9, TOP], TABLE, 0.006, 0.02),
     block([-0.41, -0.86, 0.], [-0.345, -0.795, LEG], TABLE_UP, 0.005, 0.025),
     block([0.345, -0.86, 0.], [0.41, -0.795, LEG], TABLE_UP, 0.005, 0.025),
@@ -119,7 +119,7 @@ pub(super) const BLOCKS: [Block; TRACED + 15] = [
     block([0.879, 2.626, 0.62], [0.89, 2.642, 2.19], SPACER, 0.001, 0.12),
     block([0.07, 2.626, 0.62], [0.88, 2.642, 0.631], SPACER, 0.001, 0.12),
     block([0.07, 2.626, 2.179], [0.88, 2.642, 2.19], SPACER, 0.001, 0.12),
-    // Skirting boards, and the handle.
+    // Skirting boards, the window's handle, and the plate of the light switch.
     block([-2., -2.5, 0.], [-1.986, 2.5, 0.08], TRIM, 0.005, 0.03),
     block([1.986, -2.5, 0.], [2., 2.5, 0.08], TRIM, 0.005, 0.03),
     block([-1.986, -2.5, 0.], [1.986, -2.486, 0.08], TRIM, 0.005, 0.03),
@@ -127,6 +127,7 @@ pub(super) const BLOCKS: [Block; TRACED + 15] = [
     block([0.018, 2.592, 1.27], [0.046, 2.6, 1.35], BRASS, 0.003, 0.03),
     block([0.026, 2.565, 1.3], [0.038, 2.594, 1.312], BRASS, 0.002, 0.03),
     block([0.024, 2.555, 1.2], [0.04, 2.567, 1.318], BRASS, 0.005, 0.03),
+    block([SWITCH[0] - PLATE[0], ROOM[0][1], SWITCH[2] - PLATE[1]], [SWITCH[0] + PLATE[0], SWITCH[1], SWITCH[2] + PLATE[1]], TRIM, 0.003, 0.02),
 ];
 
 /// What stops the player: the walls, the table and, just before the window, the curtains' plane.
@@ -154,9 +155,18 @@ pub(super) const DRAWN: [[f32; 2]; 2] = [[-1.3, -0.46], [0.36, 1.3]];
 pub(super) const FOLDS: usize = 8;
 pub(super) const CLOTH_WIDE: f32 = 1.55;
 pub(super) const SEAM: f32 = 0.008;
-/// How near the player's eyes must be to take hold of one, and to keep it.
+/// How near the player's eyes must be to take hold of one or of the light switch, and to keep it.
 pub(super) const REACH: f32 = 2.;
 pub(super) const HOLD: f32 = 2.8;
+
+// ---------------------------------------------------------------- the light switch
+
+/// The middle of its plate's face, on the wall behind the player's start. They face away from the window
+/// to use it.
+pub(super) const SWITCH: Vec3 = [-1.2, ROOM[0][1] + 0.008, 1.15];
+/// Half the plate's width and height, and how far beside it a hand still finds the rocker.
+pub(super) const PLATE: [f32; 2] = [0.043, 0.062];
+pub(super) const BESIDE: f32 = 0.06;
 
 // ---------------------------------------------------------------- the lamp
 
@@ -165,7 +175,7 @@ pub(super) const DOME: Vec3 = [0., 0., 1.63];
 pub(super) const DOME_R: f32 = 0.2;
 pub(super) const LIGHT: Vec3 = [0., 0., 1.685];
 pub(super) const LIGHT_R: f32 = 0.042;
-/// How strongly it shines in every direction, against SUN and the sky.
+/// How strongly it shines in every direction. It is on by night only, so nothing compares it with the sun.
 pub(super) const GLOW: Vec3 = [0.40, 0.275, 0.150];
 
 // ---------------------------------------------------------------- outside
@@ -176,7 +186,11 @@ pub(super) const SUN: Vec3 = [25., 22.6, 19.];
 /// How wide it is: the radius of its disc a metre away, with some haze around it.
 pub(super) const SUN_R: f32 = 0.006;
 
-/// The light from a direction outside: a hazy sky, and the sea below it.
+/// The camera's exposure and white balance by day and by night, when the room has only its lamp.
+pub(super) const EXPOSURE: [Vec3; 2] = [[6.3, 7.7, 9.9], [30., 40., 68.]];
+
+/// The light from a direction outside by day: a hazy sky, and the sea below it. At night the moon gives far too
+/// little to see beside the lamp.
 pub(super) fn sky(d: Vec3) -> Vec3 {
     if d[2] < 0. {
         return [1.1, 1.35, 1.4];
