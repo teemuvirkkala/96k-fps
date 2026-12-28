@@ -25,6 +25,9 @@ test('the page draws each part of the outside with a program that the test can t
   const text = small['outside.frag'], rocks = text.replace('PART 0', 'PART 4');
   assert.deepEqual(switches(text).names, ['PART 0']);
   assert.deepEqual(switches(rocks).names, ['PART 4']);
+  // The boat's number begins like another one.
+  const boat = text.replace('PART 0', 'PART 10');
+  assert.deepEqual([switches(boat).names, switches(boat).built == text], [['PART 10'], true]);
   // What the sun sees of the rocks is drawn once, and no run may leave it out.
   const shade = rocks.replace('PASS 0', 'PASS 2');
   assert.deepEqual(switches(shade).names, ['PART 4 prepared']);
