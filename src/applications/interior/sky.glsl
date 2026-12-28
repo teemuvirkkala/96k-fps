@@ -1,5 +1,6 @@
 // The clear sky, for every shader that sees or mirrors it. Places are in render space, as in outside.glsl.
 uniform highp sampler2D Y;  // air.rs: by height above the horizon, what air and what haze scatter once, and all that is scattered more often
+// Where the sun stands, and by night the moon, so that all shadows stay.
 const vec3 SUN = vec3(.328, .4695, -.8197);
 // The sun's light at the shore on what faces it, as DAY in air.rs.
 const vec3 SUNLIGHT = vec3(5.6, 4.9, 4.);

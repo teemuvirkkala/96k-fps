@@ -7,10 +7,11 @@ precision highp sampler2D;
 precision highp samplerCube;
 uniform mat4 V;
 uniform vec3 E;     // eye
-// To the sun, and how wide it is a metre away; its light, and the curtains' plane; what cloth passes on, and their
+// To the sun, and how wide it is a metre away; its light, which goes at night, and the curtains' plane; what cloth passes on, and their
 // hem; what it lets through, and their head; the room's corner; the table's; their plane
 // in the atlas; and how far from the chart of the left and the right one's front that of its back is. The room's
-// and the table's w are the metres of cloth to a texel of light, along and up. Last the table's top in the atlas.
+// and the table's w are the metres of cloth to a texel of light, along and up. Then the table's top in the atlas; the
+// camera's exposure and white balance, and the night's share of the light; and last how the switch's rocker leans, for interior.vert.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
@@ -23,8 +24,6 @@ flat in int mat;
 centroid in float G;
 out vec4 o;
 const float PI = 3.14159265;
-// The camera's exposure and white balance.
-const vec3 EXPOSURE = vec3(6.3, 7.7, 9.9);
 
 float hash(vec2 p) {
   p = fract(p * vec2(.1031, .1973) + .37);
@@ -59,7 +58,9 @@ float covered(vec3 p) {
 // for the room (sky in scene.rs), and without what is too small to see there. outside.frag draws the real view.
 vec3 outside(vec3 d) {
   vec3 c = mix(air(d), vec3(.95, .97, 1.), .55 - .3 * clamp(d.y, 0., 1.)) * K[1].rgb / SUNLIGHT;
-  return mix(c, vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y), smoothstep(.004, -.004, d.y));
+  c = mix(c, (1. - K[9].w) * (vec3(1.1, 1.35, 1.4) + vec3(1.2, 1.3, 1.3) * smoothstep(-.12, 0., d.y)), smoothstep(.004, -.004, d.y));
+  // At night K[1] is dark. What the moon gives is hardly more.
+  return c + K[9].w * vec3(.0013, .0016, .0024);
 }
 
 // ---------------------------------------------------------------- what a surface mirrors
@@ -265,14 +266,15 @@ void main() {
       once = .04 + .96 * pow(1. - abs(dot(v, n)), 5.);
       float share = 2. * once / (1. + once);
       vec3 film = U.x > .5 && U.x < 1.5 ? vec3(1.3, .9, 1.15) : vec3(1);
-      c = around(P, reflect(-v, n), 0.).rgb * film * share * EXPOSURE * .13; // against a day that the eye has got used to
+      c = around(P, reflect(-v, n), 0.).rgb * film * share * K[9].rgb * .13; // against a view that the eye has got used to, day or night
       o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1. - share);
       return;
     }
   } else if (mat == MAT_STAR) {
     c = star(v);
   } else if (mat == MAT_BULB) {
-    c = vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.));
+    // Frosted glass, when it is off.
+    c = mix(.7 * around(P, g, 1.).rgb, vec3(16, 11.4, 6.6) * (.45 + .55 * max(dot(v, g), 0.)), K[9].w);
   } else {
     float rough = .5, metal = 0., gloss = .04, dark = 1.;
     vec3 light = texture(L, at).rgb, from = texture(D, at).rgb, sheen = vec3(0);
@@ -338,7 +340,12 @@ void main() {
       rough = .35;
     } else if (mat == MAT_CABLE) {
       base = vec3(.03);
-      light = vec3(.7);
+      light = around(P, g, 1.).rgb * PI;
+    } else if (mat == MAT_ROCKER) {
+      // It has the light of the wall behind it, more on the side where that comes from.
+      base = vec3(.8, .8, .78);
+      rough = .3;
+      light *= .3 + .9 * max(dot(g, from), 0.);
     } else {
       // Paint: rolled on the walls, brushed on the wood.
       vec2 p = way.x > max(way.y, way.z) ? P.zy : way.y > way.z ? P.xz : P.xy;
@@ -384,6 +391,6 @@ void main() {
   }
   // Squeezed below 1, so that the samples of an edge against the window average well. lens.frag
   // undoes it.
-  c *= EXPOSURE;
+  c *= K[9].rgb;
   o = vec4(c / (1. + max(c.r, max(c.g, c.b))), 1);
 }

@@ -1,4 +1,4 @@
-// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, as true to life as it can
+// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw and a light switch, as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
 // floor and in the table, draws it, puts the sea and the pier behind the window (outside.js), and
@@ -16,9 +16,11 @@ import {createStats} from './stats.js';
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
 // Texture units, by the sampler's name in interior.frag. post.js has 6 to 8, outside.js 11 to 16, and clouds.js 20 to 24.
 const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20};
-// The unit of the light that a pass found, and how much of the way to it the light on show goes in
+// The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
 // a second.
-const NEXT = 18, HASTE = 5;
+const NEXT = 18, NIGHT = 25, HASTE = 5;
+// From day to night and back, what the metal mirrors is drawn anew in every one of so many frames.
+const GLIMPSE = 4;
 // The curtains' vertices, the first ones, and those of the window's panes, the last of the room and the farthest
 // first: one that fills the opening, and two in each sash.
 const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 * PANE;
@@ -67,7 +69,7 @@ WebAssembly.compile(W).then(async (module) => {
 
   // The light and where it comes from, and the sun's.
   const rows = e.rows(), fine = LIGHT_SIDE * LIGHT_FINE;
-  const [glow] = [UNITS.L, UNITS.D, NEXT].map((unit) => {
+  const [glow, , , ...froms] = [UNITS.L, NEXT, NIGHT, UNITS.D, UNITS.D].map((unit) => {
     const t = texture(unit, D, gl.CLAMP_TO_EDGE, gl.LINEAR);
     gl.texStorage2D(D, 1, gl.RGBA16F, LIGHT_SIDE, rows);
     return t;
@@ -109,6 +111,8 @@ WebAssembly.compile(W).then(async (module) => {
   drape();
   gl.useProgram(fade);
   gl.uniform1i(gl.getUniformLocation(fade, 'T'), NEXT);
+  gl.uniform1i(gl.getUniformLocation(fade, 'N'), NIGHT);
+  const uN = gl.getUniformLocation(fade, 'F');
   gl.useProgram(lens);
   const post = createPost(gl, lens);
   const inside = n - PANES;
@@ -189,9 +193,11 @@ WebAssembly.compile(W).then(async (module) => {
   };
 
   // The light on show follows what the passes find smoothly, for this many seconds after each.
-  let ready = false, follow = 0;
+  // night: its share of the light, which Rust says and the light on show has.
+  let ready = false, follow = 0, night = 0, glimpse = 0;
   const approach = (part) => {
     gl.useProgram(fade);
+    gl.uniform1f(uN, night);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
@@ -225,9 +231,13 @@ WebAssembly.compile(W).then(async (module) => {
       upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * CAST_SIDE), CAST_SIDE, CAST_SIDE);
       show();
     },
-    lit(colour, from, pass, calm, last) {
-      upload(NEXT, gl.RGBA, gl.HALF_FLOAT, colour, LIGHT_SIDE, rows);
-      upload(UNITS.D, gl.RGBA, gl.HALF_FLOAT, from, LIGHT_SIDE, rows);
+    lit(lights, pass, calm, last) {
+      [NEXT, NIGHT].forEach((unit, i) => {
+        upload(unit, gl.RGBA, gl.HALF_FLOAT, lights[2 * i], LIGHT_SIDE, rows);
+        bind(UNITS.D, D, froms[i]);
+        upload(UNITS.D, gl.RGBA, gl.HALF_FLOAT, lights[2 * i + 1], LIGHT_SIDE, rows);
+      });
+      bind(UNITS.D, D, froms[Math.round(night)]);
       if (!ready) approach(1);
       follow = 1.5;
       // What the metal mirrors changes with the light, but less and less. While a curtain moves
@@ -258,6 +268,20 @@ WebAssembly.compile(W).then(async (module) => {
     if (news & 1) drape();
     if (news & 2) rays.moved();
     hand.show(news & 4);
+    if (news & 8) {
+      // The switch, or the time of day that it changes. Both lights are known, so the one on show follows at once.
+      gl.useProgram(room);
+      gl.uniform4fv(uK, constants);
+      const before = night;
+      night = constants[4 * 9 + 3];
+      if (night != before) {
+        bind(UNITS.D, D, froms[Math.round(night)]);
+        approach(1);
+        const there = night == Math.round(night);
+        if (there || !(++glimpse % GLIMPSE)) look();
+        if (there) look();
+      }
+    }
     if (follow > 0) {
       follow -= passed;
       approach(follow > 0 ? 1 - Math.exp(-HASTE * passed) : 1);
@@ -303,7 +327,7 @@ WebAssembly.compile(W).then(async (module) => {
     draw(view, eye, mirror ? 0 : -1, -1, inside);
     if (open) {
       gl.depthRange(.5, 1);
-      outside.draw(view, moment);
+      outside.draw(view, moment, night);
       // Each pane dims what is behind it a little and adds what it mirrors.
       gl.depthRange(0, .5);
       gl.useProgram(room);

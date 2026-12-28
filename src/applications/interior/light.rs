@@ -3,6 +3,8 @@
 //! more in each and the noise falls. A point's result depends only on the pass and on what the
 //! pass before found, so any number of workers gives the same picture. When a curtain moves, the
 //! passes go on with the drape as it is then, and what the old ones found counts less and less.
+//! Every ray finds two lights, the day's and the lamp's. They never mix, so the page shows either one at once when the
+//! player flips the switch.
 use super::air::{self, Air};
 use super::charts::*;
 use super::drape::{Drape, Spot};
@@ -11,10 +13,15 @@ use super::math::*;
 use super::scene::*;
 use super::star::stain;
 
-/// What a pass finds for a point: its light, where that comes from as a direction weighted by
-/// brightness, and 1, or all zeros for a point inside something.
+/// What a pass finds for a point: its light by day, where that comes from as a direction weighted by
+/// brightness, both again by night, and 1, or all zeros for a point inside something.
 pub(super) const FOUND: usize = LIGHT_FOUND;
-/// Rays of a point in each pass: to the window and its curtains, and to everywhere else.
+const SURE: usize = FOUND - 1;
+/// Light by day, and by night from the lamp alone.
+pub(super) type Lights = [Vec3; 2];
+const DARK: Lights = [[0.; 3]; 2];
+/// Rays of a point in each pass: to the lamp's shade, to the window and its curtains, and to everywhere else.
+const AT_SHADE: u32 = 4;
 const AT_WINDOW: u32 = 20;
 const AROUND: u32 = 20;
 /// Rays from a finer point to the sun: to its rim, and to all of it from a shadow's edge.
@@ -26,7 +33,7 @@ const BRIGHT: [[f32; 2]; 2] = [[-1.3, 1.3], [0.3, 2.4]];
 
 pub(super) struct Light {
     /// What arrives at each point, without the sun itself.
-    pub(super) light: [Vec3; POINTS],
+    pub(super) light: [Lights; POINTS],
     /// How much of the sun's disc each finer point sees, up to 255, if there were no
     /// curtains. The drape knows what they cover, so this never changes.
     pub(super) sun: [u8; POINTS * FINE * FINE],
@@ -42,6 +49,9 @@ enum Hit {
     Chart(usize),
     Bulb,
 }
+
+/// The inside of the lamp's shade.
+const SHADE: Hit = Hit::Chart(DOMES + 1);
 
 /// Random numbers of a point in one pass: evenly spread over all passes, and each point
 /// starts elsewhere.
@@ -238,19 +248,22 @@ fn cloth(c: usize) -> Option<(usize, bool)> {
 }
 
 impl Light {
-    pub(super) const NEW: Light = Light { light: [[0.; 3]; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW, air: [[[0.; 4]; AIR_SIDE]; AIR_ROWS] };
+    pub(super) const NEW: Light = Light { light: [DARK; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW, air: [[[0.; 4]; AIR_SIDE]; AIR_ROWS] };
 
     /// The light that a surface sends towards whoever looks at it, over PI.
-    fn sent(&self, atlas: &Atlas, c: usize, p: Vec3) -> Vec3 {
+    fn sent(&self, atlas: &Atlas, c: usize, p: Vec3) -> Lights {
         let mut chart = &atlas.charts[c];
         let at = if let Some((which, front)) = cloth(c) {
-            let Some(Spot { at, sun, .. }) = self.drape.spot(which, p, 0.) else { return [0.; 3] };
+            let Some(Spot { at, sun, .. }) = self.drape.spot(which, p, 0.) else { return DARK };
             // Both sides: what one gets, the other shows too.
             let (near, far) = (self.light[chart.nearest(at)], self.light[atlas.charts[c ^ 1].nearest(at)]);
             let veil = &atlas.charts[VEIL];
             let sun = sun * self.sun[veil.sunny(veil.across(p))] as f32 / 255.;
             let on = if front { THROUGH } else { ALBEDO[MAT_CURTAIN] };
-            return [0, 1, 2].map(|i| ALBEDO[MAT_CURTAIN][i] * near[i] + THROUGH[i] * far[i] + on[i] * sun * SUN[i]);
+            return [0, 1].map(|n| {
+                let sun = if n == 0 { sun } else { 0. };
+                [0, 1, 2].map(|i| ALBEDO[MAT_CURTAIN][i] * near[n][i] + THROUGH[i] * far[n][i] + on[i] * sun * SUN[i])
+            });
         } else if c >= DOMES && c < BOXES {
             let q = along(p, DOME, -1.);
             // Around the dome the light hardly changes: a coarse way round is enough.
@@ -265,15 +278,15 @@ impl Light {
         let sun = if facing > 0. { self.sun[chart.sunny(at)] as f32 / 255. * facing } else { 0. };
         // Through the cloth comes only a little.
         let left = if sun > 0. && self.drape.covers(p) { STRAIGHT } else { [1.; 3] };
-        [0, 1, 2].map(|i| ALBEDO[chart.mat][i] * (light[i] + SUN[i] * sun * left[i]))
+        [0, 1].map(|n| [0, 1, 2].map(|i| ALBEDO[chart.mat][i] * (light[n][i] + if n == 0 { SUN[i] * sun * left[i] } else { 0. })))
     }
 
     /// The light along a ray that met `hit`.
-    fn seen(&self, atlas: &Atlas, o: Vec3, d: Vec3, (t, hit): (f32, Hit)) -> Vec3 {
+    fn seen(&self, atlas: &Atlas, o: Vec3, d: Vec3, (t, hit): (f32, Hit)) -> Lights {
         match hit {
-            Hit::Outside => sky(air::clear(&self.air, d), d),
-            Hit::Chart(c) => self.sent(atlas, c, along(o, d, t)).map(|x| x / PI),
-            Hit::Bulb => [0.; 3], // `gather` asks for the lamp by itself
+            Hit::Outside => [sky(air::clear(&self.air, d), d), [0.; 3]],
+            Hit::Chart(c) => self.sent(atlas, c, along(o, d, t)).map(|light| light.map(|x| x / PI)),
+            Hit::Bulb => DARK, // `gather` asks for the lamp by itself
         }
     }
 
@@ -285,7 +298,7 @@ impl Light {
             return [0.; FOUND];
         }
         let point = chart.start + i;
-        let mut dice = Dice::new(point, 1, pass as u32 * (AT_WINDOW + AROUND + 2));
+        let mut dice = Dice::new(point, 1, pass as u32 * (AT_SHADE + AT_WINDOW + AROUND + 2));
         let [a, b] = dice.two();
         // Somewhere around the point, but never in a corner's very edge.
         let at = [(i % w, a, w), (i / w, b, h)].map(|(k, r, n)| mx(0.004, mn(0.996, (k as f32 + r - 0.5) / (n - 1) as f32)));
@@ -296,15 +309,17 @@ impl Light {
         }
         let folds = cloth(c);
         let [u, v] = across(n);
-        let mut sum = [0.; 3];
-        let mut from = [0.; 3];
-        let mut add = |d: Vec3, light: Vec3, k: f32, far: f32| {
+        let mut found = [0.; FOUND];
+        found[SURE] = 1.;
+        let mut add = |d: Vec3, lights: Lights, k: f32, far: f32| {
             let stain = stain(start, d, far);
-            let light = [0, 1, 2].map(|i| light[i] * stain[i]);
-            let bright = (light[0] * 0.3 + light[1] * 0.59 + light[2] * 0.11) * k;
-            for j in 0..3 {
-                sum[j] += light[j] * k;
-                from[j] += d[j] * bright;
+            for (light, found) in lights.iter().zip(found.chunks_exact_mut(6)) {
+                let light = [0, 1, 2].map(|i| light[i] * stain[i] * k);
+                let bright = light[0] * 0.3 + light[1] * 0.59 + light[2] * 0.11;
+                for j in 0..3 {
+                    found[j] += light[j];
+                    found[3 + j] += d[j] * bright;
+                }
             }
         };
         // The lamp: one point of its bulb.
@@ -320,7 +335,25 @@ impl Light {
             };
             let (t, hit) = trace(o, d, sqr(far), Some(&self.drape).filter(|_| folds.is_none()));
             if !met && (hit == Hit::Bulb || t >= sqr(far)) {
-                add(d, GLOW, facing / far, sqr(far));
+                add(d, [[0.; 3], GLOW], facing / far, sqr(far));
+            }
+        }
+        // The inside of the shade gives almost as much, and is far too small for chance to find: through its opening.
+        let below = start[2] < DOME[2];
+        for _ in 0..if below { AT_SHADE } else { 0 } {
+            let [a, b] = dice.two();
+            let to = along(along(DOME, toward(2. * PI * b, 0.), DOME_R * sqr(a)), start, -1.);
+            let (far, d) = (dot(to, to), unit(to));
+            let facing = dot(n, d);
+            if facing > 0. {
+                let (o, met) = match folds {
+                    Some((which, front)) => unfold(&self.drape, which, front, start, d),
+                    None => (start, false),
+                };
+                let hit = trace(o, d, NEVER, Some(&self.drape).filter(|_| folds.is_none()));
+                if !met && hit.1 == SHADE {
+                    add(d, self.seen(atlas, o, d, hit), facing * d[2] / far * PI * DOME_R * DOME_R / AT_SHADE as f32, hit.0);
+                }
             }
         }
         // The window with its curtains, as a lamp of its own.
@@ -350,11 +383,18 @@ impl Light {
             let k = PI / AROUND as f32;
             if let Some((which, front)) = folds {
                 let (o, met) = unfold(&self.drape, which, front, start, d);
-                let light = if met { self.sent(atlas, c, o).map(|x| x / PI) } else { self.seen(atlas, o, d, trace(o, d, NEVER, None)) };
-                add(d, light, k, 0.);
+                let hit = trace(o, d, NEVER, None);
+                if met {
+                    add(d, self.sent(atlas, c, o).map(|light| light.map(|x| x / PI)), k, 0.);
+                } else if !(below && hit.1 == SHADE) {
+                    add(d, self.seen(atlas, o, d, hit), k, 0.);
+                }
                 continue;
             }
             let hit = trace(start, d, NEVER, Some(&self.drape));
+            if below && hit.1 == SHADE {
+                continue;
+            }
             if plane && hit.0 * d[1] > HANG - start[1] - 1e-3 {
                 let p = along(start, d, (HANG - start[1]) / d[1]);
                 if p[0] > BRIGHT[0][0] && p[0] < BRIGHT[0][1] && p[2] > BRIGHT[1][0] && p[2] < BRIGHT[1][1] {
@@ -363,7 +403,7 @@ impl Light {
             }
             add(d, self.seen(atlas, start, d, hit), k, hit.0);
         }
-        [sum[0], sum[1], sum[2], from[0], from[1], from[2], 1.]
+        found
     }
 
     /// The sun on row `j` of the finer grid of chart `c`, as if there were no curtains. On them
@@ -409,9 +449,9 @@ impl Light {
 /// Add what a pass found to what is known, and write `light` for the next one: averages of the
 /// passes, spread to points inside something and smoothed. All passes before this one count for
 /// `most` at most, and `seen` gets each point's direction.
-pub(super) fn settle(atlas: &Atlas, most: f32, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Vec3], seen: &mut [Vec3]) {
+pub(super) fn settle(atlas: &Atlas, most: f32, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Lights], seen: &mut [Lights]) {
     for (k, f) in known.iter_mut().zip(found) {
-        let less = if k[6] > most { most / k[6] } else { 1. };
+        let less = if k[SURE] > most { most / k[SURE] } else { 1. };
         for (k, f) in k.iter_mut().zip(f) {
             *k = *f + *k * less;
         }
@@ -423,19 +463,23 @@ pub(super) fn settle(atlas: &Atlas, most: f32, found: &[[f32; FOUND]], known: &m
             // A point inside something takes what its neighbours have, and any other a little.
             for reach in [1, 2, 4] {
                 sum = around_point(&known[chart.start..], [w, h], [i, j], reach);
-                if sum[6] > 0. {
+                if sum[SURE] > 0. {
                     break;
                 }
             }
             let at = chart.start + j * w + i;
-            let k = 1. / mx(sum[6], 1e-6);
-            light[at] = [sum[0] * k, sum[1] * k, sum[2] * k];
-            let bright = 1. / mx(sum[0] * 0.3 + sum[1] * 0.59 + sum[2] * 0.11, 1e-9);
-            seen[at] = [sum[3] * bright, sum[4] * bright, sum[5] * bright];
+            let k = 1. / mx(sum[SURE], 1e-6);
+            for (n, sum) in sum.chunks_exact(6).enumerate() {
+                light[at][n] = [sum[0] * k, sum[1] * k, sum[2] * k];
+                let bright = 1. / mx(sum[0] * 0.3 + sum[1] * 0.59 + sum[2] * 0.11, 1e-9);
+                seen[at][n] = [sum[3] * bright, sum[4] * bright, sum[5] * bright];
+            }
         }
         // Nothing stands close to the ceiling and the walls, so their light has no edges.
         if [ROOF, LEFT, RIGHT, NEAR, FAR_WALL].contains(&c) {
-            smooth_out(&mut light[chart.start..][..w * h], &known[chart.start..], w);
+            for n in 0..2 {
+                smooth_out(&mut light[chart.start..][..w * h], n, &known[chart.start..], w);
+            }
         }
     }
 }
@@ -447,8 +491,8 @@ fn around_point(known: &[[f32; FOUND]], [w, h]: [usize; 2], [i, j]: [usize; 2], 
     for y in j.saturating_sub(reach)..(j + reach + 1).min(h) {
         for x in i.saturating_sub(reach)..(i + reach + 1).min(w) {
             let point = &known[y * w + x];
-            if point[6] > 0. {
-                let k = near[x.abs_diff(i)] * near[y.abs_diff(j)] / point[6];
+            if point[SURE] > 0. {
+                let k = near[x.abs_diff(i)] * near[y.abs_diff(j)] / point[SURE];
                 for (s, p) in sum.iter_mut().zip(point) {
                     *s += p * k;
                 }
@@ -458,24 +502,24 @@ fn around_point(known: &[[f32; FOUND]], [w, h]: [usize; 2], [i, j]: [usize; 2], 
     sum
 }
 
-/// Even out the noise of a chart `w` points wide, along both of its sides. Points that were never
+/// Even out the noise of light `which` on a chart `w` points wide, along both of its sides. Points that were never
 /// `known` give nothing.
-fn smooth_out(light: &mut [Vec3], known: &[[f32; FOUND]], w: usize) {
+fn smooth_out(light: &mut [Lights], which: usize, known: &[[f32; FOUND]], w: usize) {
     let n = light.len();
     for (step, long) in [(1, w), (w, n / w)] {
         for line in 0..n / long {
             let from = if step == 1 { line * w } else { line };
             for _ in 0..4 {
-                let mut before = light[from];
+                let mut before = light[from][which];
                 for i in 0..long {
                     let at = from + i * step;
-                    let here = light[at];
-                    if known[at][6] > 0. {
-                        let after = if i + 1 < long && known[at + step][6] > 0. { light[at + step] } else { here };
-                        light[at] = [0, 1, 2].map(|k| 0.25 * before[k] + 0.5 * here[k] + 0.25 * after[k]);
+                    let here = light[at][which];
+                    if known[at][SURE] > 0. {
+                        let after = if i + 1 < long && known[at + step][SURE] > 0. { light[at + step][which] } else { here };
+                        light[at][which] = [0, 1, 2].map(|k| 0.25 * before[k] + 0.5 * here[k] + 0.25 * after[k]);
                         before = here;
                     } else if i + 1 < long {
-                        before = light[at + step];
+                        before = light[at + step][which];
                     }
                 }
             }
