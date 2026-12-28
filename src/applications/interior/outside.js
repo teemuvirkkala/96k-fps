@@ -19,21 +19,26 @@ const PAUSE = .024;
 // Blades in a tuft close by and in one further off, points in such a blade, and triangles.
 const BLADES = [[14, 7, 5], [9, 3, 1]];
 
+// The most drops in the air and splashes that are drawn. A touch screen has half of each.
+const FALLING = 5200, SPLASHES = 1800;
+
 // Parts of the clouds' first picture that a frame draws while the page still loads.
 const HURRY = 48;
 
 // Starts a program for each PART and PASS of the shaders, as start() does. Call checkPrograms first, then createOutside.
-const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0], mirrored: [0, 4], chart: [2, 4], stir: [5, 5], thrown: [9, 0],
+const PROGRAMS = {sky: [0, 0], water: [1, 0], ground: [2, 0], pier: [3, 0], rocks: [4, 0], ripples: [5, 0], grass: [6, 0], surface: [7, 0], airy: [8, 0], mirrored: [0, 4], chart: [2, 4], stir: [5, 5], thrown: [9, 0], boat: [10, 0], falling: [11, 0], splashes: [12, 0], glass: [13, 0],
   pierShade: [3, 1], rockShade: [4, 2], pierAshore: [3, 2], groundTop: [2, 3], rockTop: [4, 3]};
 export const outsidePrograms = (gl) => [...Object.values(PROGRAMS).map(([part, pass]) =>
   start(gl, ...[OV, OF].map((text) => text.replace('PART 0', 'PART ' + part).replace('PASS 0', 'PASS ' + pass)))), ...cloudPrograms(gl)];
 
-// first, count: the pier's vertices, in the list that is bound.
+// first, count: the pier's vertices, in the list that is bound. craft: how many of the boat follow, those of its lid at the end.
+// boat: how it floats, and whether it is there (boat.rs).
 // sea: the waves, which Rust moves with every frame.
 // sharp: the extension for filtering.
 // air: the clear sky (air.rs). panorama: the texels of the clouds' picture from left to right.
+// weather: how much of the sky is overcast, how hard it rains and how wet all is (weather.rs).
 // shore: what shore.rs lays out, ground and shapes, and what sight.rs picks of it: shown and counts. All of it at first.
-export function createOutside(gl, programs, {first, count, sea, sharp, shore, air, panorama}) {
+export function createOutside(gl, programs, {first, count, craft, boat, sea, sharp, shore, weather, air, panorama}) {
   const clouds = createClouds(gl, programs.slice(-3), air, panorama);
   const D = gl.TEXTURE_2D, A = gl.TEXTURE_2D_ARRAY, at = Object.fromEntries(Object.keys(PROGRAMS).map((name, i) => {
     const program = programs[i];
@@ -41,7 +46,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV'), RAIN: place('RAIN'), BO: place('BO')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -210,7 +215,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
   draw(onto(texture(UNITS.M, D, gl.LINEAR, 1, gl.RGBA16F, ...stirred)), ...stirred, at.chart);
   // The sky for the sea to mirror, of which each frame draws a part.
   const sky = onto(texture(UNITS.T, D, gl.LINEAR_MIPMAP_LINEAR, 8, gl.RGBA16F, ...SKY));
-  let column = -1;
+  let column = -1, shown = 0;
   // The foam and the small waves: what the sea shows of them, and two pictures that they go back and forth between as they move.
   const seen = texture(UNITS.Q, D, gl.LINEAR, 1, gl.RGBA8, ...stirred);
   const moving = [0, 1].map(() => texture(MOVING, D, gl.LINEAR, 1, gl.RGBA16F, ...stirred)).map((t) => [t, onto(t, seen)]);
@@ -245,10 +250,49 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
   // The surfaces of stone, gravel, lichen, timber and foam, once. Ripples in two sizes, again and again.
   drawLayers(UNITS.C, at.surface, GRAIN, layered(UNITS.C, gl.RGBA8, GRAIN, 5, 4));
   const waves = layered(UNITS.R, gl.RGBA16F, SIDE, 2, 2);
+  // Moves the foam and the small waves on by `seconds`.
+  const stir = (eye, seconds) => {
+    const {program, B, E, K} = at.stir;
+    gl.useProgram(program);
+    gl.uniform4fv(B, sea);
+    gl.uniform4fv(E, eye);
+    gl.uniform1f(K, seconds);
+    gl.disable(gl.DEPTH_TEST);
+    gl.activeTexture(gl.TEXTURE0 + MOVING);
+    gl.bindTexture(D, moving[0][0]);
+    moving.reverse();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, moving[0][1]);
+    gl.viewport(0, 0, ...stirred);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
+  };
+
+  // The rain makes up its own corners, and the drops on the window have one row each: glass.rs.
+  const none = gl.createVertexArray(), pane = gl.createVertexArray(), beads = gl.createBuffer(), many = navigator.maxTouchPoints ? .5 : 1;
+  gl.bindVertexArray(pane);
+  gl.bindBuffer(gl.ARRAY_BUFFER, beads);
+  gl.bufferData(gl.ARRAY_BUFFER, 16 * GLASS_DROPS, gl.DYNAMIC_DRAW);
+  point(4, 4, 4, 0, 1);
+  gl.bindVertexArray(null);
+  // Starts a program for the picture. Returns its places.
+  const use = (which, view, eye, night, camera) => {
+    gl.useProgram(which.program);
+    gl.uniformMatrix4fv(which.V, false, view);
+    gl.uniform4fv(which.E, eye);
+    gl.uniform4fv(which.B, sea);
+    gl.uniform1f(which.F, night);
+    gl.uniform4fv(which.EV, camera);
+    gl.uniform4fv(which.A, clouds.values);
+    gl.uniform3fv(which.RAIN, weather);
+    gl.uniform4fv(which.BO, boat);
+    return which;
+  };
+  // How wide a pixel is, a metre away.
+  const pixel = (view, high = gl.drawingBufferHeight) => 2 / high / Math.hypot(view[1], view[5], view[9]);
 
   return {
     // While the page loads: draws some of the first picture of the clouds. Returns whether it is whole.
     prepare: () => clouds.draw(0, HURRY),
+    stir,
     // Before the room's picture: moves the clouds and the water on. moved: whether other things are in view than in
     // the last one. eye: with the sea's seconds behind it. passed: seconds since the last frame.
     begin(moved, eye, passed) {
@@ -256,7 +300,11 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
       clouds.draw(passed);
       gl.useProgram(at.mirrored.program);
       gl.uniform4fv(at.mirrored.A, clouds.values);
-      // The first time all of it.
+      gl.uniform4fv(at.mirrored.E, eye);
+      gl.uniform3fv(at.mirrored.RAIN, weather);
+      // The first time all of it, and also when the weather has changed while nobody looked.
+      if (Math.abs(weather[0] - shown) > .1) column = -1;
+      if (column <= 0) shown = weather[0];
       column < 0 ? draw(sky, ...SKY, at.mirrored) : draw(sky, ...SKY, at.mirrored, column, COLUMNS);
       column += column < 0 ? 1 : COLUMNS;
       if (column % SKY[0] == 0) {
@@ -271,40 +319,30 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
         drawLayers(UNITS.R, at.ripples, SIDE, waves);
       }
       if ((waited[1] += passed) > PAUSE) {
-        const {program, B, E, K} = at.stir;
-        gl.useProgram(program);
-        gl.uniform4fv(B, sea);
-        gl.uniform4fv(E, eye);
-        gl.uniform1f(K, Math.min(waited[1], .07));
+        stir(eye, Math.min(waited[1], .07));
         waited[1] = 0;
-        gl.disable(gl.DEPTH_TEST);
-        gl.activeTexture(gl.TEXTURE0 + MOVING);
-        gl.bindTexture(D, moving[0][0]);
-        moving.reverse();
-        gl.bindFramebuffer(gl.FRAMEBUFFER, moving[0][1]);
-        gl.viewport(0, 0, ...stirred);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
       }
     },
-    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1. camera: eye.rs has it.
-    draw(view, eye, night, camera) {
-      const use = ({program, V, E, B, A, F, EV}) => {
-        gl.useProgram(program);
-        gl.uniformMatrix4fv(V, false, view);
-        gl.uniform4fv(E, eye);
-        gl.uniform4fv(B, sea);
-        gl.uniform1f(F, night);
-        gl.uniform4fv(EV, camera);
-        gl.uniform4fv(A, clouds.values);
-      };
-      use(at.pier);
+    // Into the picture that is bound, the nearest first. high: its rows. night: its share of the light, from 0 to 1. camera: eye.rs has it.
+    draw(view, eye, high, night, camera) {
+      const put = (which) => use(which, view, eye, night, camera);
+      put(at.pier);
       drawPier();
-      use(at.rocks);
+      if (boat[3]) {
+        const lid = 6 * BOAT_LIDS;
+        put(at.boat);
+        gl.drawArrays(gl.TRIANGLES, first + count, craft - lid);
+        // The lid is only there in depth: it keeps the sea, which knows of no boat, out of it.
+        gl.colorMask(false, false, false, false);
+        gl.drawArrays(gl.TRIANGLES, first + count + craft - lid, lid);
+        gl.colorMask(true, true, true, true);
+      }
+      put(at.rocks);
       drawLists(stony);
-      use(at.thrown);
+      put(at.thrown);
       drawLists(thrown);
       // A blade has no back.
-      use(at.grass);
+      put(at.grass);
       gl.disable(gl.CULL_FACE);
       lawns.forEach((lawn, i) => {
         gl.uniform1f(at.grass.K, i);
@@ -312,14 +350,38 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
       });
       gl.enable(gl.CULL_FACE);
       // The sea hides the ground below it, which then need not be shaded.
-      use(at.water);
-      // How wide a pixel is, a metre away.
-      gl.uniform1f(at.water.K, 2 / gl.drawingBufferHeight / Math.hypot(view[1], view[5], view[9]));
+      gl.uniform1f(put(at.water).K, pixel(view, high));
       drawGrid(1);
-      use(at.ground);
+      put(at.ground);
       drawGrid(0);
-      use(at.sky);
+      put(at.sky);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    // Over that, with the same arguments: the rain in the air and where it lands, then `drops`, those on the outer pane. These
+    // stand among the window's frames, so they use the room's half of the depth. Nothing while it is dry.
+    rain(view, eye, night, camera, drops) {
+      if (!weather[1] && !drops.length) return;
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+      gl.depthMask(false);
+      gl.disable(gl.CULL_FACE);
+      if (weather[1]) for (const [which, most] of [[at.falling, FALLING], [at.splashes, SPLASHES]]) {
+        gl.bindVertexArray(none);
+        gl.uniform1f(use(which, view, eye, night, camera).K, pixel(view));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, most * many * weather[1] | 0);
+      }
+      if (drops.length) {
+        gl.bindVertexArray(pane);
+        gl.bindBuffer(gl.ARRAY_BUFFER, beads);
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, drops);
+        gl.depthRange(0, .5);
+        gl.uniform1f(use(at.glass, view, eye, night, camera).K, pixel(view));
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, drops.length / 4);
+      }
+      gl.bindVertexArray(null);
+      gl.enable(gl.CULL_FACE);
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
     },
   };
 }

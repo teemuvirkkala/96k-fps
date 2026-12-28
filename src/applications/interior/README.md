@@ -10,30 +10,34 @@ generated: it has no image, model or recipe.
 
 The room is 4 by 5 metres and 2.6 metres tall, with white walls, a wooden floor, a window of 2 by 1.8 metres half a
 metre above the floor, red curtains to draw in front of it, and a dining table under the only lamp. A switch on the opposite wall turns the lamp on, and the day into night. On the table
-lies a star of red, green, blue and yellow glass, whose green point points at the window until one turns it. Through the window one sees grass, a rocky shore,
+lies a star of red, green, blue and yellow glass, whose green point points at the window until one turns it, and beside it a jigsaw puzzle that somebody has begun. Through the window one sees grass, a rocky shore,
 an old timber pier and a rough sea under a sky of fair-weather clouds.
 
 ## Controls
 
 - **Phone:** drag on the left to walk and on the right to look.
 - **Desktop:** walk with W A S D or the arrow keys. Click to look with the mouse.
-- **Curtains:** within 2 metres, drag them open or shut, with a finger or with the mouse button held. While the mouse looks
+- **Curtains:** within 1 metre, drag them open or shut, with a finger or with the mouse button held. While the mouse looks
   around, a ring in the middle of the picture shows that one is in reach, and looking drags it. The lowest 30% of a touch screen
   always walks and looks, also in front of a closed curtain.
-- **Star:** within 2 metres, drag it sideways to turn it, with a finger or with the mouse button held. Dragging its left or right side up or down turns it too.
+- **Star:** within 1 metre, drag it sideways to turn it, with a finger or with the mouse button held. Dragging its left or right side up or down turns it too.
   A finger need not hit it exactly: a little beside it is enough. While the mouse looks around, the same ring
   shows that the star is in reach, and moving the mouse then turns it instead of the player. When let go, it falls into place with the nearest point at
   the window. It is also [a lock](#the-hidden-niche).
-- **Light switch:** turn around at the start. Within 2 metres, swipe it up for the lamp and the night, and down for the day, as you drag a curtain.
-- **Options:** tap or click the top-left corner, or press Esc.
+- **Puzzle:** within 1 metre, drag a piece over the table, with a finger or with the mouse button held. While the mouse looks around, the same ring shows that a piece is in reach,
+  and looking drags it. It turns upright in the hand, and falls into its place when it is let go within 3 cm of it. The picture is upright from the right side of the table.
+  On a touch screen look down, so that the pieces are above the lowest 30%.
+- **Light switch:** turn around at the start and walk up to it. Within 1 metre, swipe it up for the lamp and the night, and down for the day, as you drag a curtain.
+- **Options:** tap or click the gear in the top-left corner, or press Esc.
 
-The line in that corner shows the frames per second, the average and the worst frame time, and the GPU's time per
+A distance counts along the floor, from the player to the thing. What one holds slips out of the hand at 1.5 metres.
+
+The line beside the gear shows the frames per second, the average and the worst frame time, and the GPU's time per
 frame where the browser can measure it. The options can hide it, and the line at the bottom that explains the controls.
 
 ## Options
 
-As in the game without its HUD, nothing on show marks the corner that opens them. The room stands still behind
-them, but shows at once what an option does. The browser remembers all but fullscreen.
+The room stands still behind them, but shows at once what an option does. The browser remembers all but fullscreen.
 
 - **Textures** is the number of texels along 2 metres of a board. The workers paint the new ones while the old
   ones are still on show. It shows mostly close to the wood, and with every pixel drawn.
@@ -42,7 +46,8 @@ them, but shows at once what an option does. The browser remembers all but fulls
 - **Reflections (slower)** draws the room twice more in each frame, for the floor and the table top. Without it they
   mirror the cube map, as everything else does, which is less exact.
 - **Show FPS** is the line of frame times. Without it the corner still says that the page loads, and shows errors.
-- **Show help** is the line that explains the controls. The corner and Esc open the options without it too.
+- **Show HUD** is the gear that opens the options. As in the game, the corner still opens them when it is hidden.
+- **Show help** is the line that explains the controls.
 - **Fullscreen** fills the screen until it is turned off or the browser leaves it, as on Esc. A browser enters it only
   when asked, so each visit starts without it. It is not listed where the browser has none, as on an iPhone.
 
@@ -54,7 +59,10 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `cloth.rs` moves the curtains, and `drape.rs` keeps how they hang for the shader, the light and the player's hand
 - `star.rs` has the glass star on the table, and bends the sunlight that passes through it
 - `dial.rs` turns the star, knows its combination and opens the niche in the wall
+- `puzzle.rs` has the jigsaw puzzle: what its pieces look like, where they lie and what the hand does to them
+- `boat.rs` has the rowing boat, and lets it float on the waves
 - `switch.rs` is the light switch, and how far the night has come
+- `weather.rs` closes the sky and makes everything wet, and `glass.rs` moves the drops on the window
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
 - `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
@@ -62,7 +70,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
 - `sight.rs` finds what of that shows through the window, and `eye.rs` how a camera would take the view
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
-- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain, the star or the switch,
+- `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain, the star, a piece or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
 - `interior.vert`, `interior.frag` and `fade.frag` are the room's shaders. `lens.js` and `lens.frag` turn the picture into a photograph
 
@@ -91,8 +99,8 @@ with the curtains as they hang then, older passes count less, and the light on s
 found (`fade.frag`). The workers stop once the light is found, and start again when a curtain moves. The curtains scatter some of the light that falls on one side
 to the other and let a little of the sun straight through, which makes them glow and tints the floor.
 
-Every ray finds two lights, one of the sun and the sky and one of the lamp, which never mix. So both are ready when the player flips
-the switch, also after a curtain moved: the page only shows the other one, and no worker starts. The moon would add
+Every ray finds three lights, which never mix: that of a clear day, that of the lamp, and that of [an overcast day](#the-rain). So all are ready when the player flips
+the switch, also after a curtain moved: the page only shows another one, and no worker starts. The moon would add
 too little beside the lamp to see. The inside of the lamp's shade is as bright as it is small, so some rays go straight to its opening.
 The camera takes in more light at night, and sees less yellow in the lamp than there is.
 
@@ -114,7 +122,7 @@ the planes that it is made of: the ray bends where it enters and leaves, turns b
 loses more colour the farther it goes. Rust sends the sun's rays through the same planes
 and gathers where they land in a texture of the table around the star. So its shadow holds coloured light, sharper than
 the points of light could show it. All other light that passes through takes the colour but goes straight on. What is left of that is in the same
-texture, once by day and once by night, for light that comes from about where it does in the room. The room's own light is traced without the star. The glass does
+texture, once for each of the three lights, as if it came from about where it does in the room. The room's own light is traced without the star. The glass does
 not split white light into its colours, and bent sunlight that misses the table is lost. The texture is without the
 curtains: the shader takes away what they keep from the place where the light lands.
 
@@ -126,7 +134,7 @@ the texture along by as much as the star has turned since. What the worker then 
 
 The star works like the dial of a safe. A colour counts when the star is let go with it nearest the window, or held still there for half a second. What
 only passes the window does not count. The right colours, one after the other, open a niche of 60 by 40 cm in the right
-wall. A wrong one spoils nothing but the order: start again. The niche stays open until the page is loaded again.
+wall, at eye level. A wrong one spoils nothing but the order: start again. The niche stays open until the page is loaded again.
 
 The combination is a secret. `dial.rs` has only a hash of it, and neither the documentation nor the tests say it. That keeps it from whoever reads
 the code, but not from whoever tries every order: there are too few of them, and the tests do just that. Keep it out of commits, issues and pull requests.
@@ -134,6 +142,25 @@ the code, but not from whoever tries every order: there are too few of them, and
 Its panel has the wall's corners, paint and light, so nothing shows while it is shut. It sinks 24 mm into the wall and slides
 towards the window. The light in the niche is traced from the start as if it were open, and the shader
 lets in as much of it as the panel does. So it is there at once, and only what the opening changes in the room follows.
+
+### The puzzle
+
+It has 32 pieces. Its picture is the view from the window by day, with one thing that is not there: a rowing boat at the pier. The page takes the picture itself while it loads,
+once the first clouds are drawn, with the shaders that draw the real view. So the two always agree.
+
+At first only the lower left corner is laid, three pieces. The others lie about the table, turned any way, always the same. The picture's top is to the left of the window. Every cut between two pieces is a curve of its own,
+so each piece fits in one place only. Rust keeps the pieces, as it does the curtains: the hand takes the topmost, which rises a little on the way to the player's eye, so that it shows right over where it would fall.
+Let go elsewhere, it lies on what is there. No piece goes over the table's edge or into the star. A piece in its place stays there. Whoever walks off lets go. A reload scatters them again.
+
+The picture of a piece and its light are looked up where it lies. What the pieces shade on the table and on each other comes from one small picture of them from above, how high they lie, which is only drawn anew while one moves.
+The mirrors do not show the puzzle.
+
+### The boat
+
+When the last piece is in its place, the boat of the picture lies at the pier outside, too, 5 metres long and tied to two piles. Nobody sees it come: `page.rs` waits for a frame that shows no part of
+the window, whether a curtain covers it or not. From then on it stays until the page is loaded again. [Rain](#the-rain) wets it like the pier.
+
+It goes up and down and leans with the waves that Rust moves, by how high the water stands at its bow, its stern and its sides. The sea knows of no boat, so a lid that is drawn only in depth keeps the water out of it.
 
 ### The window
 
@@ -226,6 +253,23 @@ At night the moon stands where the sun was, so the shadows stay as they are. Its
 sun's does, so the night is the same view, dimmer and bluer, and mixes with the day while one turns into the other. To that come the moon's
 disc, stars where no cloud hides them, and the lamps along the pier, which light its deck and the water.
 
+### The rain
+
+Rain is seen mostly by what it does to everything else, so that is where the work goes. `weather.rs` closes the sky within seconds, and then it falls:
+
+- **The light:** the sun and its shadows go. The sky is one grey sheet, brightest straight up, with torn clouds below it. The room has
+  a traced light of its own for that, without any sun.
+- **The air:** `outside.vert` lets thousands of drops fall before the window, each as fast as one of its size does. They pass behind and in front of
+  the pier as anything there does. Those too far off to be seen one by one are a haze, which hides what is more than a kilometre or two away.
+- **What it hits:** wood, stone and grass turn darker and shine, and take a minute to dry. Drops splash on the deck and the rocks, and draw rings in
+  the puddles and on the sea.
+- **The window:** it is the closest to the eye, so its drops are not painted on but moved one by one (`glass.rs`), up to 12,000 of them. Each sticks to the glass,
+  grows with every one that hits it, and runs down once it is too heavy: in fits and starts, taking along what is in its way and leaving beads behind.
+  Each is drawn as a lens, which shows the view upside down as a real drop does. It looks up the sky, the colours of the sea and the shore and the pier's lamps, not the picture itself,
+  so there is no pier in it.
+
+A touch screen draws half of the drops in the air, but all of those on the window. All of it follows the page's clock and not the frame rate.
+
 ### The camera
 
 The day outside is far brighter than the room, and a camera has to choose. `eye.rs` sends a few rays through the picture in every frame to find how much of it
@@ -246,8 +290,8 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, flips the switch, lights it by day and by night and tries the options.
-- `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the puzzle, the pier, the boat, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, finishes the puzzle, flips the switch, lets it rain, lights it by day and by night and tries the options.
+- `npm run shot:interior` waits until the light has settled, finishes the puzzle and looks out at the boat, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place, or `--short` for [what CI runs](../../../docs/development.md#what-ci-runs).
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.

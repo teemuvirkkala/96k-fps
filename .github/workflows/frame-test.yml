@@ -59,7 +59,7 @@ jobs:
               npm run test:frame-bench -- --combine
             minutes: 25
           # The window's has the most runs, and each draws the clouds first.
-          - {name: interior-window, run: npm run test:frame-bench -- --interior --place=Window, minutes: 25}
+          - {name: interior-window, run: npm run test:frame-bench -- --interior --place=Window, minutes: 32}
           - {name: interior-room, run: npm run test:frame-bench -- --interior --place=Room}
     name: run (${{ matrix.name }})
     runs-on: ubuntu-24.04

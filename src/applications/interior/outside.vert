@@ -1,7 +1,8 @@
 #version 300 es
 // What is outside the window. The page compiles this and outside.frag once for each PART: 0 the
 // sky, 1 the sea, 2 the ground, 3 the pier, 4 the rocks, 5 the ripples of the sea, 6 the grass,
-// 7 the surface of stone, 8 how open the air over the shore is, and 9 what the sea threw between the rocks. PASS is 0 for
+// 7 the surface of stone, 8 how open the air over the shore is, 9 what the sea threw between the rocks, and 10 the boat. Of the rain,
+// 11 is the drops in the air, 12 what splashes where they land, and 13 the drops on the window. PASS is 0 for
 // the picture, 1 and 2 for what the sun sees of the pier alone and of the shore with the pier, and 3 for the shore from above.
 // In pass 4 the sky (0) is what the sea mirrors and the ground (2) a chart for the sea, and in pass 5 the sea (5) moves its foam.
 #define PART 0
@@ -9,12 +10,12 @@
 precision highp float;
 layout(location=0) in vec3 p;
 layout(location=1) in vec3 n;
-layout(location=2) in float c;  // how open a rock is there
+layout(location=2) in vec2 c;  // how open a rock is there. On the boat: up its planks and along them
 layout(location=3) in float m;
-layout(location=4) in vec4 a;   // a rock's middle and size, or a tuft's foot and a number of its own
+layout(location=4) in vec4 a;   // a rock's middle and size, or a tuft's foot and a number of its own. A drop on the window: its middle to the right and up, its radius and its speed
 layout(location=5) in vec4 b;   // a rock's turn, or a tuft's: fall to the right and to the house, height, dryness
 uniform mat4 V;  // view-projection
-uniform float K; // 1 for the tufts far off, which have fewer and wider blades. For the sea: how wide a pixel is, a metre away
+uniform float K; // 1 for the tufts far off, which have fewer and wider blades. For the sea and the rain: how wide a pixel is, a metre away
 #include outside.glsl
 #include clouds.glsl
 uniform highp sampler3D W;   // smooth noise in a (clouds.frag)
@@ -81,6 +82,45 @@ void wave(vec2 calm, float cell) {
     L += keep * high * vec4(size * s, size * sin(a + 1.5 * runs), s, 0);
   }
 }
+// How fast the wind takes the rain along, in metres a second.
+const float BLOWN = 3.6;
+// A drop in the air, which is a streak by the time that a picture takes. They fall in four boxes before the window, each larger than the last, and come in
+// again at the top. Whatever its size, a drop falls as fast as the air lets it (after Atlas).
+void falling() {
+  float n = float(gl_InstanceID), wide = 3. * pow(2.3, float(gl_InstanceID % 4)), size = 1. + 2.6 * pow(hash(vec2(n, 3.3)), 2.);
+  vec3 way = vec3(BLOWS.x * BLOWN, 10.3 * exp(-.6 * size) - 9.65, BLOWS.y * BLOWN), box = wide * vec3(2.6, 1.8, 1), low = vec3(E.x, E.y, -2.95) - box * vec3(.5, .55, 1);
+  P = low + mod(vec3(hash(vec2(n, 1.7)), hash(vec2(n, 5.1)), hash(vec2(n, 9.3))) * box + way * E.w - low, box);
+  float far = distance(P, E.xyz), half_ = .0005 * size, least = .55 * far * K;
+  // One thinner than a pixel is fainter instead.
+  L = vec4(.62 * half_ / max(half_, least), n, 0, 0);
+  P += way / 75. * (U.y * .5 + .5) + normalize(cross(way, P - E.xyz)) * U.x * max(half_, least);
+}
+// Where a drop lands, water is thrown up for a moment: on the pier's deck, on rocks and on the bank.
+void splash() {
+  float n = float(gl_InstanceID), t = E.w / .2 + 7. * hash(vec2(n, 2.1)), turn = mod(floor(t), 977.);
+  vec2 own = vec2(hash(vec2(n + .5, turn)), hash(vec2(turn + .5, n)));
+  float size = .035 + .05 * hash(vec2(n, turn + 3.));
+  vec3 foot;
+  if (gl_InstanceID % 3 == 0) {
+    vec2 at = vec2((own.x * 2. - 1.) * PIER_HALF, 26. * own.y * own.y);
+    foot = vec3(PIER_X + at.x * PIER_COS + at.y * PIER_SIN, PIER_DECK, PIER_Z + at.x * PIER_SIN - at.y * PIER_COS);
+  } else {
+    vec2 at = vec2((own.x * 2. - 1.) * 11., -3.6 - 14. * own.y);
+    foot = vec3(at.x, textureLod(H, above(at), 0.).x + SEA_LEVEL, at.y);
+    // None on the waves, where rings.
+    if (foot.y < SEA_LEVEL + 2.) size = 0.;
+  }
+  P = foot + size * (vec3(0, U.y * .5 + .5, 0) + normalize(cross(vec3(0, 1, 0), E.xyz - foot)) * U.x);
+  L = vec4(fract(t), n + turn, min(1., size / (distance(foot, E.xyz) * K * 3.)), 0);
+}
+// A drop on the outer pane, and above one that runs the film of water that it has just left.
+void beaded() {
+  float runs = smoothstep(.01, .08, a.w), tail = 1.25 + 9. * runs;
+  L = vec4(a.z, hash(floor(a.xz * vec2(400, 0) + a.z * 3e4)), runs, hash(a.zx * 97.));
+  U.y = U.y > 0. ? tail : -1.25;
+  U.x *= 1.25;
+  P = vec3(a.x + U.x * a.z, a.y + U.y * a.z, -(GLASS_Y));
+}
 void main() {
   P = p;
   L = D = vec4(0);
@@ -114,21 +154,54 @@ void main() {
     // Turned by its quaternion.
     P = a.xyz + a.w * (p + 2. * cross(b.xyz, cross(b.xyz, p) + b.w * p));
     N = n + 2. * cross(b.xyz, cross(b.xyz, n) + b.w * n);
-    L = vec4(hash(a.xz), hash(a.zx + 3.), c, a.w);
+    L = vec4(hash(a.xz), hash(a.zx + 3.), c.x, a.w);
     U = vec4(p * a.w, 0);
     // Which way driftwood lies.
     if (PART == 9) D.xyz = vec3(1, 0, 0) + 2. * cross(b.xyz, cross(b.xyz, vec3(1, 0, 0)) + b.w * vec3(1, 0, 0));
   }
   if (PART == 6) blade();
+  if (PART == 10) {
+    vec3 ahead = BO[1].xyz, up = BO[2].xyz, right = cross(ahead, up);
+    // Of a rope, n is the place on the boat that it goes to, and p the one at the pile. The slack hangs down.
+    bool rope = mat == MAT_ROPE;
+    vec3 at = rope ? n.xzy * vec3(1, 1, -1) : p;
+    P = BO[0].xyz + right * at.x + up * at.y - ahead * at.z;
+    U = vec4(at, 0);
+    L.xy = c;
+    N = right * n.x + up * n.y - ahead * n.z;
+    if (rope) {
+      vec3 way = P - p;
+      float slack = max(7.6 - length(way), 0.);
+      P = p + way * c.x;
+      P.y -= min(1.1 * sqrt(slack), 2.2) * 4. * c.x * (1. - c.x);
+      // Never much narrower than a pixel.
+      N = normalize(E.xyz - P);
+      P += normalize(cross(way, N)) * c.y * max(.016, distance(P, E.xyz) * .0007);
+    }
+  }
   if (PASS > 0 && PASS < 4) {
     gl_Position = vec4((PASS == 1 ? on_pier(P) : PASS == 2 ? on_shore(P) : vec3(above(P.xz), (2. - P.y) / 20.)) * 2. - 1., 1);
     return;
   }
+  if (PART > 10) {
+    U = vec4(gl_VertexID & 1, gl_VertexID >> 1, 0, 0) * 2. - 1.;
+    if (PART == 11) falling();
+    else if (PART == 12) splash();
+    else beaded();
+    N = vec3(0, 0, 1);
+  }
   gl_Position = V * vec4(P, 1);
+  // The drops on it stand among the window's frames.
+  if (PART == 13) return;
+  // A drop in the air may be closer than all else outside.
+  if (PART == 11) {
+    gl_Position.z = max(gl_Position.w - 2., -.999 * gl_Position.w);
+    return;
+  }
   // The window is nearer than any of this, and there is no end to it.
   gl_Position.z = gl_Position.w - 2.;
   // Far off, everything fades into the light of the air there.
-  if (PART > 0 && PART < 4 && PASS == 0) D.rgb = mirrored(normalize(vec3(P.x - E.x, .035 * length(P.xz - E.xz), P.z - E.z)), 3.);
+  if ((PART > 0 && PART < 4 || PART == 10) && PASS == 0) D.rgb = mirrored(normalize(vec3(P.x - E.x, .035 * length(P.xz - E.xz), P.z - E.z)), 3.);
   if (PART == 0 || PART == 5 || PART == 7 || PART == 8 || PASS > 3) {
     U.xy = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.;
     vec2 at = U.xy * 2. - 1.;

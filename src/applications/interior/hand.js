@@ -1,4 +1,4 @@
-// Taking hold of a curtain, the star or the light switch and dragging it. Rust decides what is in reach and moves it: this
+// Taking hold of a curtain, the star, a piece of the puzzle or a switch and dragging it. Rust decides what is in reach and moves it: this
 // only says where on the screen the pointer took it and where it goes.
 //   A locked mouse     holds the button. The hand is in the middle of the picture, so
 //                      looking around drags along what it holds. The star turns instead of the player

@@ -1,5 +1,5 @@
 //! The interior page's Wasm module (INTERIOR=1): one furnished room to walk around, with curtains
-//! to draw, a star to turn and a light switch, whose light this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
+//! to draw, a star to turn, a puzzle to finish and a light switch, whose light this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
 //! single-threaded and has no imports. The page runs one instance to walk in and to move the
 //! curtains and the switch, and one in each worker (rays.js) that traces the light and paints the textures.
 #![no_std]
@@ -13,6 +13,7 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 }
 
 mod air;
+mod boat;
 #[path = "../../core/camera.rs"]
 mod camera;
 mod charts;
@@ -26,6 +27,7 @@ mod drape;
 mod eye;
 #[path = "../../core/geometry.rs"]
 mod geometry;
+mod glass;
 #[path = "../../core/layout.rs"]
 mod layout;
 mod light;
@@ -35,11 +37,13 @@ mod math;
 mod movement;
 mod outside;
 mod paint;
+mod puzzle;
 mod scene;
 mod shore;
 mod sight;
 mod star;
 mod switch;
+mod weather;
 
 use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
@@ -48,16 +52,19 @@ use collision::EYE_HEIGHT;
 use dial::Dial;
 use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
+use glass::Glass;
 use layout::*;
 use light::{Light, Lights, FOUND};
 use math::{cs, mn, mx, sn, Vec3};
 use movement::Player;
+use puzzle::Puzzle;
 use scene::*;
 use shore::Shore;
 use sight::Sight;
-use switch::Switch;
+use switch::{Rocker, Switch};
+use weather::Weather;
 
-const VERTICES: usize = 150_000;
+const VERTICES: usize = 200_000;
 /// How far the cloth moves before the light has to follow, and at least when it comes to rest.
 const MOVED: f32 = 0.006;
 const SETTLED: f32 = 0.002;
@@ -70,7 +77,10 @@ enum Held {
     Nothing,
     Cloth,
     Switch,
+    /// One of those in the niche.
+    Secret(usize),
     Star,
+    Piece,
 }
 
 struct Room {
@@ -94,7 +104,11 @@ struct Room {
     curtains: [Curtain; 2],
     hand: Hand,
     switch: Switch,
-    // Whether the rocker or the time of day moved since the last frame.
+    // The four in the niche. The first one makes it rain.
+    secrets: [Rocker; 4],
+    weather: Weather,
+    glass: Glass,
+    // Whether a rocker, the time of day or the weather changed since the last frame.
     turned: bool,
     // What the hand holds, how far away it took it and at which Y, and where on the
     // screen it is.
@@ -107,6 +121,13 @@ struct Room {
     // The star, and whether the light has heard that the niche is open.
     dial: Dial,
     opened: bool,
+    // The puzzle, its pieces as the shader reads them, the boat likewise, and whether that has come.
+    puzzle: Puzzle,
+    pieces: [[f32; 4]; PIECES + 1],
+    boat: [f32; BOAT_FLOATS],
+    landed: bool,
+    // What the puzzle's picture is taken with: a view and an eye, as in `frame`.
+    print: [f32; FRAME_EYE_START + FRAME_EYE_LEN],
     // Which curtains moved since the last frame, and how they hung when the light last
     // heard of them.
     moved: [bool; 2],
@@ -117,8 +138,8 @@ struct Room {
     found: [[f32; FOUND]; POINTS],
     known: [[f32; FOUND]; POINTS],
     from: [Lights; POINTS],
-    // The atlases as the shader reads them, and some rows of a texture. Each light and where it comes from: by day, then by night.
-    lit: [[[u16; 4]; SIDE * SIDE]; 4],
+    // The atlases as the shader reads them, and some rows of a texture. Each light and where it comes from: by day, by night, then without sun.
+    lit: [[[u16; 4]; SIDE * SIDE]; 2 * LIGHTS],
     sunlit: [u8; SIDE * SIDE * FINE * FINE],
     texture: [[u8; 4]; WOOD_MOST * PAINT_ROWS],
     cast: star::Cast,
@@ -143,6 +164,9 @@ static mut ROOM_STATE: Room = Room {
     curtains: [Curtain::NEW, Curtain::NEW],
     hand: Hand::NEW,
     switch: Switch::NEW,
+    secrets: [Rocker::NEW; 4],
+    weather: Weather::NEW,
+    glass: Glass::NEW,
     turned: false,
     holds: Held::Nothing,
     far: 0.,
@@ -151,14 +175,19 @@ static mut ROOM_STATE: Room = Room {
     beside: 0.,
     dial: Dial::NEW,
     opened: false,
+    puzzle: Puzzle::NEW,
+    pieces: [[0.; 4]; PIECES + 1],
+    boat: [0.; BOAT_FLOATS],
+    landed: false,
+    print: [0.; FRAME_EYE_START + FRAME_EYE_LEN],
     moved: [false; 2],
     told: [[[[0.; 3]; cloth::COLS]; cloth::ROWS]; 2],
     atlas: Atlas::NEW,
     light: Light::NEW,
     found: [[0.; FOUND]; POINTS],
     known: [[0.; FOUND]; POINTS],
-    from: [[[0.; 3]; 2]; POINTS],
-    lit: [[[0; 4]; SIDE * SIDE]; 4],
+    from: [[[0.; 3]; LIGHTS]; POINTS],
+    lit: [[[0; 4]; SIDE * SIDE]; 2 * LIGHTS],
     sunlit: [0; SIDE * SIDE * FINE * FINE],
     texture: [[0; 4]; WOOD_MOST * PAINT_ROWS],
     cast: [[0.; 4]; CAST_SIDE * (CAST_SIDE + SOFT_SIDE)],
@@ -193,27 +222,34 @@ fn advance_to(at: f64) -> &'static mut Room {
 }
 
 impl Room {
-    /// One tick of the curtains, the star, the panel, the switch and the hand.
+    /// One tick of the curtains, the star, the panel, the puzzle, the switches, the weather and the hand.
     fn tick(&mut self) {
         if self.holds == Held::Star && !self.by_star(HOLD) {
             self.drop();
         }
         self.dial.tick(self.holds == Held::Star);
+        self.slide();
+        self.puzzle.tick(self.ray([0.; 2]).0);
         if self.holds == Held::Cloth {
             let (eye, d) = self.ray(self.point);
             // The hand slides along the curtains, and no farther away than an arm can.
             let k = (self.plane - eye[1]) / d[1];
-            self.hand.to = along(eye, d, if d[1] > 0. && k < HOLD { k } else { self.far });
+            self.hand.to = along(eye, d, if d[1] > 0. && k * flat(d) < HOLD { k } else { self.far });
             self.hand.to[1] = mn(self.hand.to[1], self.plane);
             // Whoever walks off lets go.
             let [x, _, z] = self.hand.at;
             let gone = along([x, HANG, z], eye, -1.);
-            if dot(gone, gone) >= HOLD * HOLD {
+            if flat(gone) >= HOLD {
                 self.holds = Held::Nothing;
             }
         }
         self.flick();
         self.turned |= self.switch.tick();
+        for rocker in &mut self.secrets {
+            self.turned |= rocker.tick();
+        }
+        self.turned |= self.weather.tick(self.secrets[0].up);
+        self.glass.tick(self.weather.falls());
         for (which, curtain) in self.curtains.iter_mut().enumerate() {
             let hand = if self.holds == Held::Cloth && self.hand.which == which { Some(&mut self.hand) } else { None };
             self.moved[which] |= curtain.tick(which, hand, self.player.pos);
@@ -223,35 +259,51 @@ impl Room {
     /// The rocker follows the hand that holds it, up and down. Every event asks for this as well as every tick, as a
     /// quick swipe can be over within one.
     fn flick(&mut self) {
-        if self.holds != Held::Switch {
+        let (eye, d) = self.ray(self.point);
+        let (rocker, place, a) = match self.holds {
+            Held::Switch => (&mut self.switch.rocker, SWITCH, 1),
+            Held::Secret(which) => (&mut self.secrets[which], SECRETS[which], 0),
+            _ => return,
+        };
+        if flat(along(place, eye, -1.)) >= HOLD {
+            self.drop();
+        } else if (place[a] - eye[a]) * d[a] > 0. {
+            rocker.lead(eye[2] + d[2] * (place[a] - eye[a]) / d[a]);
+        }
+    }
+
+    /// The piece in the hand goes where that points on the table. As with the rocker, every event asks for this too.
+    fn slide(&mut self) {
+        if self.holds != Held::Piece {
             return;
         }
-        let (eye, d) = self.ray(self.point);
-        let gone = along(SWITCH, eye, -1.);
-        if dot(gone, gone) >= HOLD * HOLD {
+        if flat(along(self.puzzle.place(), self.player.pos, -1.)) >= HOLD {
             self.drop();
-        } else if d[1] < 0. {
-            self.switch.lead(eye[2] + d[2] * (SWITCH[1] - eye[1]) / d[1]);
+        } else if let Some(p) = self.on_table(self.point) {
+            self.puzzle.lead(p);
         }
     }
 
     fn drop(&mut self) {
-        if core::mem::replace(&mut self.holds, Held::Nothing) == Held::Star {
-            self.dial.release();
+        match core::mem::replace(&mut self.holds, Held::Nothing) {
+            Held::Star => self.dial.release(),
+            Held::Piece => self.puzzle.put(),
+            _ => {}
         }
-        self.switch.let_go();
+        self.switch.rocker.let_go();
+        for rocker in &mut self.secrets {
+            rocker.let_go();
+        }
     }
 
-    /// Whether the player's eyes are within `reach` of the star.
+    /// Whether the player is within `reach` of the star.
     fn by_star(&self, reach: f32) -> bool {
-        let [x, y, z] = self.player.pos;
-        let gone = along([STAR_X, STAR_Y, TOP], [x, y, z + EYE_HEIGHT], -1.);
-        dot(gone, gone) < reach * reach
+        flat(along([STAR_X, STAR_Y, 0.], self.player.pos, -1.)) < reach
     }
 
     /// If the star is at a point of the screen and near enough to take, how far beside its middle that is, from -1 for its left
     /// side to 1. A little beside it counts too, and so does all that a finger covers, `finger` halves of the screen's shorter side to each
-    /// side: from two metres the star is smaller than that.
+    /// side: from a step away the star is smaller than that.
     fn at_star(&self, at: [f32; 2], finger: f32) -> Option<f32> {
         let (eye, d) = self.ray(at);
         let middle = [STAR_X, STAR_Y, TOP + 0.5 * STAR_HIGH];
@@ -267,27 +319,56 @@ impl Room {
         if on && ahead > 0. && self.by_star(REACH) { Some(mx(-1., mn(1., aside / mx(STAR_LONG * size, finger)))) } else { None }
     }
 
+    /// The same, but a piece of the puzzle right under a finger beside the star is what it wants.
+    fn found_star(&self, at: [f32; 2], finger: f32) -> Option<f32> {
+        self.at_star(at, if self.pointed(at).is_some() { 0. } else { finger })
+    }
+
+    /// Where a point of the screen meets the plane of the table's top.
+    fn on_table(&self, at: [f32; 2]) -> Option<[f32; 2]> {
+        let (eye, d) = self.ray(at);
+        let k = (TOP - eye[2]) / d[2];
+        let [x, y, _] = along(eye, d, k);
+        if k > 0. { Some([x, y]) } else { None }
+    }
+
+    /// The loose piece of the puzzle at a point of the screen, near enough to take, and where the hand meets the table.
+    fn pointed(&self, at: [f32; 2]) -> Option<(usize, [f32; 2])> {
+        let p = self.on_table(at)?;
+        let i = self.puzzle.find(p)?;
+        if flat(along([p[0], p[1], 0.], self.player.pos, -1.)) < REACH { Some((i, p)) } else { None }
+    }
+
     /// A point of the screen in halves of its shorter side, from the middle.
     fn even(&self, [x, y]: [f32; 2]) -> [f32; 2] {
         if self.aspect < 1. { [x, y / self.aspect] } else { [x * self.aspect, y] }
     }
 
-    /// Where a hand at a point of the screen finds the switch, near enough to take.
-    fn pressed(&self, at: [f32; 2]) -> Option<Vec3> {
+    /// Which switch a hand at a point of the screen finds, near enough to take, and where. Those in the niche only once it is open.
+    fn pressed(&self, at: [f32; 2]) -> Option<(Held, Vec3)> {
         let (eye, d) = self.ray(at);
-        let k = (SWITCH[1] - eye[1]) / d[1];
-        let p = along(eye, d, k);
-        if k > 0. && k < REACH && switch::beside(p) { Some(p) } else { None }
+        let (which, p) = if let Some(p) = switch::beside(eye, d) {
+            (Held::Switch, p)
+        } else {
+            let (which, p) = switch::inside(eye, d).filter(|_| self.dial.open())?;
+            (Held::Secret(which), p)
+        };
+        if flat(along(p, eye, -1.)) < REACH { Some((which, p)) } else { None }
     }
 
-    /// What the shader needs to know of the time of day and the rocker, and the light that the page shows.
+    /// What the shader needs to know of the time of day, the weather and the rockers, and the light that the page shows.
     fn turn(&mut self) {
-        let night = self.switch.night();
-        self.constants[1] = [SUN[0] * (1. - night), SUN[1] * (1. - night), SUN[2] * (1. - night), HANG];
+        let (night, grey) = (self.switch.night(), self.weather.grey());
+        let clear = (1. - night) * (1. - grey);
+        self.constants[1] = [SUN[0] * clear, SUN[1] * clear, SUN[2] * clear, HANG];
         // Of the inverse, so that what is left of the day never dazzles an eye that is used to the night.
-        let [r, g, b] = [0, 1, 2].map(|i| 1. / ((1. - night) / EXPOSURE[0][i] + night / EXPOSURE[1][i]));
+        let [r, g, b] = [0, 1, 2].map(|i| 1. / (clear / EXPOSURE[0][i] + night / EXPOSURE[1][i] + (1. - night) * grey / EXPOSURE[2][i]));
         self.constants[9] = [r, g, b, night];
         self.constants[10] = self.switch.lean();
+        self.constants[11] = [grey, self.weather.falls(), self.weather.wet(), 0.];
+        for (lean, rocker) in self.constants[12].iter_mut().zip(&self.secrets) {
+            *lean = sn(rocker.lean());
+        }
     }
 
     /// Which way is ahead, right and up for the player's eyes, as camera.rs sees it.
@@ -308,7 +389,7 @@ impl Room {
     fn aimed(&self, at: [f32; 2]) -> Option<(usize, Vec3, f32)> {
         let (eye, d) = self.ray(at);
         let k = (HANG - eye[1]) / d[1];
-        if !(k > 0. && k < REACH) {
+        if !(k > 0. && k * flat(d) < REACH) {
             return None;
         }
         let p = along(eye, d, k);
@@ -321,6 +402,11 @@ impl Room {
             })
         })
     }
+}
+
+/// How far `v` goes along the floor.
+fn flat([x, y, _]: Vec3) -> f32 {
+    math::sqr(x * x + y * y)
 }
 
 /// The chart of a point of light, and which of its points that is.
@@ -361,7 +447,7 @@ pub extern "C" fn init() -> usize {
     });
     s.constants = [
         point(SUN_AT, SUN_R),
-        [0.; 4], // this one and the last two change: Room::turn
+        [0.; 4], // this one and the last four change: Room::turn
         colour(THROUGH, HEM),
         colour(STRAIGHT, HEAD),
         point(ROOM[1], CLOTH_WIDE / (CLOTH_SIZE[0] - 1) as f32),
@@ -371,8 +457,15 @@ pub extern "C" fn init() -> usize {
         s.atlas.across_top(),
         [0.; 4],
         [0.; 4],
+        [0.; 4],
+        [0.; 4],
     ];
     s.switch.rest();
+    s.secrets = [Rocker::DOWN; 4];
+    s.weather = Weather::NEW;
+    s.glass.wipe();
+    s.puzzle.scatter();
+    s.landed = false;
     s.turn();
     s.count
 }
@@ -399,6 +492,39 @@ pub extern "C" fn pier() -> usize {
     let mut mesh = Mesh(&mut s.vertices, s.count);
     outside::pier(&mut mesh);
     mesh.1 - s.count
+}
+
+/// Lay out the boat behind the pier, whose vertices are `pier` many. Returns its vertex count, those of the lid
+/// included: 6 * BOAT_LIDS at the end.
+#[unsafe(no_mangle)]
+pub extern "C" fn boat(pier: usize) -> usize {
+    let s = room();
+    let from = s.count + pier;
+    let mut mesh = Mesh(&mut s.vertices, from);
+    boat::draw(&mut mesh);
+    mesh.1 - from
+}
+
+/// Get ready to take the puzzle's picture: the view at ptr(PTR_PRINT), and for the time `seconds` of the sea the waves at ptr(PTR_SEA) and
+/// the boat on them at ptr(PTR_BOAT). The next frame brings back what those two were.
+#[unsafe(no_mangle)]
+pub extern "C" fn print(seconds: f32) {
+    let s = room();
+    // Where someone at the window stands. The page draws nothing of the room, so nothing is in the way.
+    const EYE: Vec3 = [0., 1.9, 1.65];
+    const WIDE: f32 = PUZZLE_ACROSS as f32 * PIECE_WIDE / (PUZZLE_UP as f32 * PIECE_TALL);
+    // How much closer it is than what the player sees, and which way it looks.
+    const ZOOM: f32 = 1.35;
+    let eye = to_render(EYE);
+    let mut view = camera::camera(0.17, -0.3, eye, WIDE, FAR);
+    for column in view.chunks_exact_mut(4) {
+        (column[0], column[1]) = (column[0] * ZOOM, column[1] * ZOOM);
+    }
+    s.print[..FRAME_VIEW_LEN].copy_from_slice(&view);
+    s.print[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
+    s.print[FRAME_EYE_START + 3] = seconds;
+    outside::sea(seconds as f64, &mut s.sea);
+    s.boat = boat::float(&s.sea, true);
 }
 
 /// Lay out the shore: its ground, rocks and grass, for PTR_GROUND to PTR_LISTS. Only once.
@@ -441,9 +567,13 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_AIR => s.light.air.as_ptr().cast(),
         PTR_CAST => s.cast.as_ptr().cast(),
         PTR_DIAL => s.light.dial.as_ptr(),
+        PTR_GLASS => s.glass.shown.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),
         PTR_DRAPE => (&raw const s.light.drape).cast(),
+        PTR_PIECES => s.pieces.as_ptr().cast(),
+        PTR_BOAT => s.boat.as_ptr(),
+        PTR_PRINT => s.print.as_ptr(),
         _ => s.constants.as_ptr().cast(),
     }
 }
@@ -475,28 +605,36 @@ pub extern "C" fn resume(at: f64) {
 }
 
 /// What is near enough to take at a point of the screen, right and up from its middle, each from -1 to 1: 0 for
-/// nothing, 1 for a curtain or the light switch, and 2 for the star. `finger`: how far to each side a finger covers the screen,
+/// nothing, 1 for a curtain, a piece of the puzzle or a switch, and 2 for the star. `finger`: how far to each side a finger covers the screen,
 /// in halves of its shorter side, or 0 for a mouse.
 #[unsafe(no_mangle)]
 pub extern "C" fn near(x: f32, y: f32, finger: f32) -> usize {
     let s = room();
-    if s.at_star([x, y], finger).is_some() { 2 } else { (s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
+    if s.found_star([x, y], finger).is_some() { 2 } else { (s.pointed([x, y]).is_some() || s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
 }
 
 /// Take hold of what `near` finds at a point of the screen. Returns whether there is anything.
-/// From then on the cloth or the rocker follows that point, also when the player turns or walks, and the star turns with it.
+/// From then on the cloth, the piece or the rocker follows that point, also when the player turns or walks, and the star turns with it.
 #[unsafe(no_mangle)]
 pub extern "C" fn grab(x: f32, y: f32, finger: f32, at: f64) -> bool {
     let s = advance_to(at);
-    if let Some(beside) = s.at_star([x, y], finger) {
+    if let Some(beside) = s.found_star([x, y], finger) {
         s.dial.take();
         s.beside = beside;
         (s.holds, s.point) = (Held::Star, [x, y]);
         return true;
     }
-    if let Some(p) = s.pressed([x, y]) {
-        s.switch.take(p[2]);
-        (s.holds, s.point) = (Held::Switch, [x, y]);
+    if let Some((i, p)) = s.pointed([x, y]) {
+        s.puzzle.take(i, p);
+        (s.holds, s.point) = (Held::Piece, [x, y]);
+        return true;
+    }
+    if let Some((which, p)) = s.pressed([x, y]) {
+        match which {
+            Held::Secret(which) => s.secrets[which].take(p[2]),
+            _ => s.switch.rocker.take(p[2]),
+        }
+        (s.holds, s.point) = (which, [x, y]);
         return true;
     }
     // As they hang now, not in the last frame, whose time depends on the frame rate.
@@ -521,19 +659,21 @@ pub extern "C" fn drag(x: f32, y: f32, at: f64) {
         s.dial.drag(x - x0 + (y - y0) * s.beside);
     }
     s.flick();
+    s.slide();
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn letGo(at: f64) {
     let s = advance_to(at);
     s.flick();
+    s.slide();
     s.drop();
 }
 
 /// Bring the room to `now` and write what to draw then to ptr(PTR_FRAME). Returns, in bits,
 /// whether the drape at ptr(PTR_DRAPE) is new, whether that or the niche changes the light, whether the
-/// player holds something, whether the time of day or the switch changed ptr(PTR_CONSTANTS), and whether the
-/// star at ptr(PTR_DIAL) is turned.
+/// player holds something, whether the time of day, the weather or a switch changed ptr(PTR_CONSTANTS), whether the
+/// star at ptr(PTR_DIAL) is turned, and whether some piece at ptr(PTR_PIECES) moved. The boat at ptr(PTR_BOAT) moves with every wave.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     let s = advance_to(now);
@@ -546,6 +686,10 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     let dial = s.dial.state(s.clock.part());
     news |= ((dial[..2] != s.light.dial[..2]) as usize) << 4;
     s.light.dial = dial;
+    if core::mem::take(&mut s.puzzle.moved) {
+        s.puzzle.state(s.clock.part(), &mut s.pieces);
+        news |= 32;
+    }
     // The niche knows its light ahead, and what it changes in the room is little: once is enough.
     if s.dial.open() && !core::mem::replace(&mut s.opened, true) {
         news |= 2;
@@ -577,12 +721,22 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     // The sea stands still while the page is paused, as the player does.
     let seconds = s.clock.ms() / 1000.;
     s.frame[FRAME_EYE_START + 3] = seconds as f32;
-    s.eye.look(at, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], &s.light.drape, s.constants[9][3], seconds);
+    s.eye.look(at, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], &s.light.drape, [s.constants[9][3], s.constants[11][0]], s.dial.open(), seconds);
     outside::sea(seconds, &mut s.sea);
+    // Once the puzzle is whole the boat is there, but nobody sees it come: not while any part of the window is in the picture.
+    s.landed |= s.puzzle.whole() && !Sight::faces(&s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN]);
+    s.boat = boat::float(&s.sea, s.landed);
     news
 }
 
 // ---------------------------------------------------------------- light
+
+/// Write the drops on the window at the time of the last frame to ptr(PTR_GLASS). Returns how many there are.
+#[unsafe(no_mangle)]
+pub extern "C" fn drops() -> usize {
+    let s = room();
+    s.glass.show(s.clock.part())
+}
 
 /// How many points of light there are, and rows of them in the atlas.
 #[unsafe(no_mangle)]
@@ -645,7 +799,7 @@ pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
 
 /// Take in a whole pass from ptr(PTR_FOUND), with all before it, at ptr(PTR_KNOWN), counting for
 /// `most` passes at most. The light for the next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
-/// then both for the night.
+/// then both for the night and for the day without sun.
 #[unsafe(no_mangle)]
 pub extern "C" fn settle(most: f32) {
     let s = room();
@@ -656,7 +810,7 @@ pub extern "C" fn settle(most: f32) {
         for i in 0..w * h {
             let at = chart.start + i;
             let texel = (chart.at[1] + i / w) * SIDE + chart.at[0] + i % w;
-            for n in 0..2 {
+            for n in 0..LIGHTS {
                 let mut light = s.light.light[at][n];
                 if (CLOTH..DOMES).contains(&c) {
                     // Cloth shows both sides at once. The shader adds the sun.

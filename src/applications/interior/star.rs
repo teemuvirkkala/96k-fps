@@ -278,15 +278,16 @@ pub(super) fn cast(out: &mut Cast, turn: Turn, rays: usize) {
 /// Rays from a place on the table to what lights it but for the sun: to the window, to the lamp's shade, and to everywhere else.
 const SOFT: [usize; 3] = [16, 8, 24];
 const RAYS: usize = SOFT[0] + SOFT[1] + SOFT[2];
-/// How much of that light comes from the window by day, and from the lamp by night.
+/// How much of that light comes from the window by day, from the lamp by night, and from the window under an overcast sky.
 const FROM_WINDOW: f32 = 0.6;
 const FROM_LAMP: f32 = 0.8;
+const FROM_GREY: f32 = 0.7;
 
-/// What the star leaves of all light but the sun's around it, by day and beside that by night. That light is wide, so the
+/// What the star leaves of all light but the sun's around it, for each of the three lights beside each other. That light is wide, so the
 /// same few directions do for every place, and the picture has no noise.
 fn soften(out: &mut [[f32; 4]], turn: Turn) {
-    let mut rays = [([0.; 3], [0.; 2]); RAYS];
-    let mut sum = [0.; 2];
+    let mut rays = [([0.; 3], [0.; LIGHTS]); RAYS];
+    let mut sum = [0.; LIGHTS];
     for (r, (d, share)) in rays.iter_mut().enumerate() {
         let spread = |i: usize, n: usize| [(i as f32 + 0.5) / n as f32, fract(i as f32 * 0.618034)];
         let to = |p: Vec3, normal: Vec3| {
@@ -300,6 +301,7 @@ fn soften(out: &mut [[f32; 4]], turn: Turn) {
             (*d, far) = to([x0 + (x1 - x0) * a, HANG, z0 + (z1 - z0) * b], [0., 1., 0.]);
             // What of it is below the table gives nothing.
             share[0] = mx(far, 0.);
+            share[2] = share[0];
         } else if r < SOFT[0] + SOFT[1] {
             let [a, b] = spread(r - SOFT[0], SOFT[1]);
             (*d, share[1]) = to(along(DOME, toward(2. * PI * b, 0.), DOME_R * sqr(a)), [0., 0., 1.]);
@@ -308,15 +310,15 @@ fn soften(out: &mut [[f32; 4]], turn: Turn) {
             let turn = 2. * PI * b;
             *d = [cs(turn) * sqr(a), sn(turn) * sqr(a), sqr(1. - a)];
         }
-        sum = [0, 1].map(|n| sum[n] + share[n]);
+        sum = [0, 1, 2].map(|n| sum[n] + share[n]);
         *d = unturned(turn, *d);
     }
     for (r, (_, share)) in rays.iter_mut().enumerate() {
-        let part = [FROM_WINDOW, FROM_LAMP];
-        *share = [0, 1].map(|n| if r < SOFT[0] + SOFT[1] { share[n] / sum[n] * part[n] } else { (1. - part[n]) / SOFT[2] as f32 });
+        let part = [FROM_WINDOW, FROM_LAMP, FROM_GREY];
+        *share = [0, 1, 2].map(|n| if r < SOFT[0] + SOFT[1] { share[n] / sum[n] * part[n] } else { (1. - part[n]) / SOFT[2] as f32 });
     }
     for (j, i) in (0..SOFT_SIDE * SOFT_SIDE).map(|i| (i / SOFT_SIDE, i % SOFT_SIDE)) {
-        let mut left = [[0.; 4]; 2];
+        let mut left = [[0.; 4]; LIGHTS];
         for (r, &(d, share)) in rays.iter().enumerate() {
             // From all over the texel, so that edges come out smooth.
             let [x, y] = [(i, 0.7548777), (j, 0.5698403)].map(|(i, step)| ((i as f32 + fract(r as f32 * step)) / SOFT_SIDE as f32 - 0.5) * SOFT_WIDE);
