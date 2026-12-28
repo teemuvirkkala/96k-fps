@@ -1,4 +1,4 @@
-// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw and a light switch, as true to life as it can
+// The interior page (INTERIOR=1): a furnished room to walk around, with curtains to draw, a star to turn and a light switch, as true to life as it can
 // be. It began as the walkable page. Rust traces the light of the room into textures while it
 // is on show (rays.js), so a frame only has to look the light up. A frame mirrors the room in the
 // floor and in the table, draws it, puts the sea and the pier behind the window (outside.js), and
@@ -26,7 +26,7 @@ const GLIMPSE = 4;
 const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 * PANE, INNER = 2 * PANE;
 // The parts of interior.frag, and which materials are not of the first one.
 const PAINT = 0, CLOTH = 1, STAR = 2, PANED = 3, WOOD = 4;
-const PARTS = {[MAT_STAR]: STAR, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD};
+const PARTS = {[MAT_STAR]: STAR, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD, [MAT_NICHE]: WOOD};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
 const MIDDLE = [0, 1.35, 0], CUBE = 256, PLAIN = [1, 1, 0, 0];
 const c = document.querySelector('canvas'), h = document.getElementById('h');
@@ -107,7 +107,7 @@ WebAssembly.compile(W).then(async (module) => {
   const surfaces = room.map((programs) => Object.fromEntries(programs.map(([part, program]) => {
     gl.useProgram(program);
     for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
-    return [part, {program, ...Object.fromEntries([...'VEKMB', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
+    return [part, {program, ...Object.fromEntries([...'VEKMBJ', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
   })));
   surfaces[1][STAR] = surfaces[0][STAR];
   // Hands values to every program of the room: the constants (K) or the curtains' edges (B).
@@ -117,6 +117,7 @@ WebAssembly.compile(W).then(async (module) => {
   }));
   tell('K', constants);
   const points = new Float32Array(M, e.ptr(PTR_DRAPE), DRAPE_EDGES), edges = new Float32Array(M, e.ptr(PTR_DRAPE) + 4 * DRAPE_EDGES, 4 * DRAPE_HIGH);
+  const dial = new Float32Array(M, e.ptr(PTR_DIAL), DIAL_FLOATS);
   const drape = () => {
     tell('B', edges);
     gl.activeTexture(gl.TEXTURE0 + UNITS.H);
@@ -151,11 +152,12 @@ WebAssembly.compile(W).then(async (module) => {
   // cube. A program may not read what it draws into, so a mirror's has none. parts: which ones, in that order.
   const draw = (view, eye, mode, floor, ...parts) => {
     for (const part of parts) {
-      const {program, V, E, M, EV} = surfaces[+(mode > 0)][part];
+      const {program, V, E, M, J, EV} = surfaces[+(mode > 0)][part];
       gl.useProgram(program);
       gl.uniformMatrix4fv(V, false, view);
       gl.uniform3fv(E, eye);
       gl.uniform2f(M, mode, floor);
+      gl.uniform4fv(J, dial);
       // What a mirror shows is exposed with what mirrors it.
       gl.uniform4fv(EV, mode > 0 ? PLAIN : camera);
       if (part == CLOTH) {
@@ -263,6 +265,7 @@ WebAssembly.compile(W).then(async (module) => {
       upload(UNITS.A, gl.RGBA, gl.FLOAT, new Float32Array(M, e.ptr(PTR_CAST), 4 * CAST_SIDE * CAST_SIDE), CAST_SIDE, CAST_SIDE);
       show();
     },
+    cast(light) { upload(UNITS.A, gl.RGBA, gl.FLOAT, light, CAST_SIDE, CAST_SIDE); },
     lit(lights, pass, calm, last) {
       [NEXT, NIGHT].forEach((unit, i) => {
         upload(unit, gl.RGBA, gl.HALF_FLOAT, lights[2 * i], LIGHT_SIDE, rows);
@@ -299,6 +302,7 @@ WebAssembly.compile(W).then(async (module) => {
     const news = e.frame(now, w / h);
     if (news & 1) drape();
     if (news & 2) rays.moved();
+    if (news & 16) rays.turned();
     hand.show(news & 4);
     if (news & 8) {
       // The switch, or the time of day that it changes. Both lights are known, so the one on show follows at once.

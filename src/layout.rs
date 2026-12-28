@@ -240,7 +240,9 @@ pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
 pub const PTR_AIR: usize = 40; // the clear sky (src/applications/interior/air.rs)
 pub const PTR_SHOWN: usize = 41; // the rocks and tufts in view, and how many and which parts of the grids: src/applications/interior/sight.rs
 pub const PTR_COUNTS: usize = 42;
-pub const PTR_LENS: usize = 43; // how a camera would take the view: four floats, src/applications/interior/eye.rs
+pub const PTR_DIAL: usize = 43; // how the star is turned and how far the niche is open: src/applications/interior/dial.rs
+pub const DIAL_FLOATS: usize = 4;
+pub const PTR_LENS: usize = 44; // how a camera would take the view: four floats, src/applications/interior/eye.rs
 pub const LIGHT_FOUND: usize = 13; // floats that a pass finds for a point: by day, by night and 1
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -282,6 +284,15 @@ pub const MAT_PANE: usize = 19;
 pub const MAT_SPACER: usize = 20;
 pub const MAT_STAR: usize = 21;
 pub const MAT_ROCKER: usize = 22; // the light switch's, which interior.vert tilts
+// The panel of the right wall that hides a niche, and the oak that lines it.
+pub const MAT_PANEL: usize = 23;
+pub const MAT_NICHE: usize = 24;
+// The niche in the right wall, in metres: where the wall is, the lowest Y and Z of the opening, and how wide and tall it is.
+pub const NICHE_X: f32 = 2.0;
+pub const NICHE_Y: f32 = 0.9;
+pub const NICHE_Z: f32 = 1.05;
+pub const NICHE_WIDE: f32 = 0.6;
+pub const NICHE_TALL: f32 = 0.4;
 // The star on the table, in metres: its middle in the room, how far each point reaches, half its width at the widest, how high its upright rim is and how high its middle stands over that. Then the square of the table that has a texture of the sun: its middle, how wide it is, and its texels.
 pub const STAR_X: f32 = -0.3;
 pub const STAR_Y: f32 = 0.7;

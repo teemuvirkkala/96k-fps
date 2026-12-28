@@ -45,15 +45,32 @@ npm run serve      # serves dist/ on port 8000
   [`npm run compare-builds`](#compare-with-a-revision) names everything generated that a change
   touched.
 
-CI runs the tests and the first seven browser checks below on every pull request. `main` is
-published to <https://teemuvirkkala.github.io/96k-fps/> when all of them pass.
-CI shares the output of `npm run build:pages` across the browser checks and Node test shards.
-After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
-The size comparison reuses reports from the exact base commit or builds that commit on a cache miss.
-
 The version is in `package.json` and shown in the page title. The interior page has
 [its own](../src/applications/interior/README.md#versions). Versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0.0 any release may change anything.
+
+### What CI runs
+
+A pull request runs every test, and the browser checks of `CHECKS` in `.github/checks.mjs` that have not
+passed before with the same built page, tools and command. The version in a page's title does not count.
+A check that builds from the sources itself, such as the weapon's light, runs again when those change.
+The run's summary lists the checks and strikes out those that it left out.
+
+`main` runs no test again if a pull request passed with exactly the same files. It builds them and
+publishes them to <https://teemuvirkkala.github.io/96k-fps/>. Otherwise it runs what a pull request
+does, and publishes when all of it passes.
+
+What has passed is an artifact, named after a hash of what the check depends on. To run a check again
+all the same, delete its artifact `passed-…`, or `tested-…` for all of `main`. A new check is a row of `CHECKS`:
+name every page and script that it uses, or CI leaves it out when it should not.
+
+The [frame test](#where-the-time-goes) draws all of its runs in `.github/workflows/frame-test.yml`, once a week, when
+`bench/frame/` or its tools change, and by hand from the **Actions** tab. For every other change CI runs
+`npm run test:frame-bench -- --short`.
+
+CI shares the output of `npm run build:pages` across the browser checks and Node test shards.
+After that build, run one shard with `node --test --test-shard=1/4 test/*.test.mjs`.
+The size comparison reuses reports from the exact base commit or builds that commit on a cache miss.
 
 ### What each page needs
 
@@ -115,7 +132,7 @@ build, so run `npm run build` first.
 | `npm run shot:materials` | The weapon finishes under a sweep of light |
 | `npm run view -- --at x,z,yaw,pitch` | The picture, lamps and shading cost [from any place](#from-any-place) |
 | `npm run test:view` | Checks `npm run view` around the damaged bay door: its lamps, its counts and that counting leaves the picture alone |
-| `npm run test:frame-bench` | Runs every step of the [frame test](#where-the-time-goes) briefly. Its times mean nothing here |
+| `npm run test:frame-bench` | Runs every step of the [frame test](#where-the-time-goes) briefly. Its times mean nothing here. `-- --short` only links the shaders of every run and draws the island once, and `--short --interior` does so for the interior's |
 | `npm run test:blocks` | Compares the compressed 2048² maps with the uncompressed ones |
 | `npm run test:precision` | Draws fixed views as written and with every `mediump` step rounded to 16 bits, and fails if they differ visibly. Run it after changing `room.frag`, `gun.frag`, `light.glsl` or their slots ([limits](#16-bit-arithmetic)). Builds its own page |
 | `npm run shader-compare` | Compares the pixels of the readable and the minified shaders |
@@ -177,7 +194,7 @@ It goes through the airlock before the first frame. Then it stands under the can
 with the mountain ahead, and leaves out one part of the island at a time. Two rows add something
 instead: **Walking added** holds the key that walks ahead, and **Twice the pixels** shows how much time
 is left once the normal frame has reached 16.6 ms. `npm run test:frame-bench -- --island` checks that
-page. CI adds `--place=Island` and `--place=Mountain` in separate jobs, then runs
+page. The weekly run adds `--place=Island` and then `--place=Mountain`, and ends with
 `npm run test:frame-bench -- --combine` with both HTML results in `dist/shots/` to check the whole table.
 [What a phone took](#the-island).
 
@@ -558,6 +575,7 @@ src/applications/game/shaders/           shaders of the gun, bolts, island and l
 src/applications/game/shaders/slots/     what the game adds to the level's shaders, a file for each #slot in them
 tools/                 the build and the commands above
 test/                  the tests that `npm test` runs with Node
+.github/checks.mjs     which browser checks CI runs, and which have passed before
 bench/                 benchmark sources and recorded results; frame/ is the phone's frame test page
 docs/spec/             concept, plan and open questions
 docs/adr/              decisions

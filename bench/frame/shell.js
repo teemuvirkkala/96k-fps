@@ -139,7 +139,7 @@ export const test = ({unpack, runs, play}) => {
       const page = await unpack(await (await fetch('../index.html', {cache: 'no-store'})).arrayBuffer());
       // Keep every normal run of the selected place. The phone still times both together.
       const place = quick && asked.get('place');
-      const list = schedule(place ? runs.filter(run => run.at?.name === place) : runs), results = [];
+      const list = schedule(place ? runs.filter(run => run.at?.name === place) : runs).slice(0, quick && asked.has('normal') ? 1 : undefined), results = [];
       let hidden = false;
       const left = () => hidden ||= document.hidden;
       document.addEventListener('visibilitychange', left);

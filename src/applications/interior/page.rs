@@ -1,5 +1,5 @@
 //! The interior page's Wasm module (INTERIOR=1): one furnished room to walk around, with curtains
-//! to draw and a light switch, whose light this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
+//! to draw, a star to turn and a light switch, whose light this module traces. As in src/applications/walkable/page.rs, which it began as, the instance is
 //! single-threaded and has no imports. The page runs one instance to walk in and to move the
 //! curtains and the switch, and one in each worker (rays.js) that traces the light and paints the textures.
 #![no_std]
@@ -21,6 +21,7 @@ mod clock;
 mod cloth;
 #[path = "../../modules/collision/collision.rs"]
 mod collision;
+mod dial;
 mod drape;
 mod eye;
 #[path = "../../core/geometry.rs"]
@@ -40,10 +41,11 @@ mod sight;
 mod star;
 mod switch;
 
-use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
+use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, TABLETOP, VEIL};
 use clock::{Clock, DT};
 use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
+use dial::Dial;
 use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
 use layout::*;
@@ -68,6 +70,7 @@ enum Held {
     Nothing,
     Cloth,
     Switch,
+    Star,
 }
 
 struct Room {
@@ -99,6 +102,9 @@ struct Room {
     far: f32,
     plane: f32,
     point: [f32; 2],
+    // The star, and whether the light has heard that the niche is open.
+    dial: Dial,
+    opened: bool,
     // Which curtains moved since the last frame, and how they hung when the light last
     // heard of them.
     moved: [bool; 2],
@@ -140,6 +146,8 @@ static mut ROOM_STATE: Room = Room {
     far: 0.,
     plane: 0.,
     point: [0.; 2],
+    dial: Dial::NEW,
+    opened: false,
     moved: [false; 2],
     told: [[[[0.; 3]; cloth::COLS]; cloth::ROWS]; 2],
     atlas: Atlas::NEW,
@@ -182,8 +190,12 @@ fn advance_to(at: f64) -> &'static mut Room {
 }
 
 impl Room {
-    /// One tick of the curtains, the switch and the hand.
+    /// One tick of the curtains, the star, the panel, the switch and the hand.
     fn tick(&mut self) {
+        if self.holds == Held::Star && !self.by_star(HOLD) {
+            self.drop();
+        }
+        self.dial.tick(self.holds == Held::Star);
         if self.holds == Held::Cloth {
             let (eye, d) = self.ray(self.point);
             // The hand slides along the curtains, and no farther away than an arm can.
@@ -221,8 +233,31 @@ impl Room {
     }
 
     fn drop(&mut self) {
-        self.holds = Held::Nothing;
+        if core::mem::replace(&mut self.holds, Held::Nothing) == Held::Star {
+            self.dial.release();
+        }
         self.switch.let_go();
+    }
+
+    /// Whether the player's eyes are within `reach` of the star.
+    fn by_star(&self, reach: f32) -> bool {
+        let [x, y, z] = self.player.pos;
+        let gone = along([STAR_X, STAR_Y, TOP], [x, y, z + EYE_HEIGHT], -1.);
+        dot(gone, gone) < reach * reach
+    }
+
+    /// Whether the star is at a point of the screen, near enough to take. A finger covers it, so beside it counts too.
+    fn at_star(&self, at: [f32; 2]) -> bool {
+        let (eye, d) = self.ray(at);
+        let k = (TOP + 0.5 * STAR_HIGH - eye[2]) / d[2];
+        let [x, y, _] = along(along(eye, d, k), [STAR_X, STAR_Y, 0.], -1.);
+        const WIDE: f32 = STAR_LONG + 0.04;
+        k > 0. && self.by_star(REACH) && x * x + y * y < WIDE * WIDE
+    }
+
+    /// A point of the screen in halves of its shorter side, from the middle.
+    fn even(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        if self.aspect < 1. { [x, y / self.aspect] } else { [x * self.aspect, y] }
     }
 
     /// Where a hand at a point of the screen finds the switch, near enough to take.
@@ -245,9 +280,9 @@ impl Room {
 
     /// The player's eyes, and the way from there to a point of the screen: right and up, each
     /// from -1 to 1. As camera.rs sees it.
-    fn ray(&self, [x, y]: [f32; 2]) -> (Vec3, Vec3) {
+    fn ray(&self, at: [f32; 2]) -> (Vec3, Vec3) {
         let (sy, cy, sp, cp) = (sn(self.player.yaw), cs(self.player.yaw), sn(self.player.pitch), cs(self.player.pitch));
-        let (x, y) = if self.aspect < 1. { (x, y / self.aspect) } else { (x * self.aspect, y) };
+        let [x, y] = self.even(at);
         let d = along([sy * cp, cy * cp, sp], [cy, -sy, 0.], x / FOCAL);
         let [px, py, pz] = self.player.pos;
         ([px, py, pz + EYE_HEIGHT], unit(along(d, [-sy * sp, -cy * sp, cp], y / FOCAL)))
@@ -288,6 +323,7 @@ pub extern "C" fn init() -> usize {
     s.clock = Clock::NEW;
     s.player = Player { pos: SPAWN, vz: 0., airborne: false, yaw: SPAWN_YAW, pitch: SPAWN_PITCH };
     s.before = SPAWN;
+    s.light.dial = dial::CLOSED;
     s.atlas.build();
     air::build(&mut s.light.air);
     let mut mesh = Mesh(&mut s.vertices, 0);
@@ -388,6 +424,7 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_LENS => s.eye.lens.as_ptr(),
         PTR_AIR => s.light.air.as_ptr().cast(),
         PTR_CAST => s.cast.as_ptr().cast(),
+        PTR_DIAL => s.light.dial.as_ptr(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
         PTR_KNOWN => s.known.as_ptr().cast(),
         PTR_DRAPE => (&raw const s.light.drape).cast(),
@@ -395,10 +432,11 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
     }
 }
 
-/// Turn by a look delta in radians, received at `at`.
+/// Turn by a look delta in radians, received at `at`. While the player holds the star, it turns instead of them.
 #[unsafe(no_mangle)]
 pub extern "C" fn look(dyaw: f32, dpitch: f32, at: f64) {
-    advance_to(at).player.turn(dyaw, dpitch);
+    let s = advance_to(at);
+    if s.holds == Held::Star { s.dial.drag(dyaw) } else { s.player.turn(dyaw, dpitch) }
 }
 
 /// What the player holds from `at` on: right, left, forward and back in the low bits
@@ -420,19 +458,24 @@ pub extern "C" fn resume(at: f64) {
     advance_to(at).clock.paused = false;
 }
 
-/// Whether a curtain or the light switch is near enough to take at a point of the screen: right and up from its
-/// middle, each from -1 to 1.
+/// What is near enough to take at a point of the screen, right and up from its middle, each from -1 to 1: 0 for
+/// nothing, 1 for a curtain or the light switch, and 2 for the star.
 #[unsafe(no_mangle)]
-pub extern "C" fn near(x: f32, y: f32) -> bool {
+pub extern "C" fn near(x: f32, y: f32) -> usize {
     let s = room();
-    s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()
+    if s.at_star([x, y]) { 2 } else { (s.aimed([x, y]).is_some() || s.pressed([x, y]).is_some()) as usize }
 }
 
-/// Take hold of the curtain or the light switch at a point of the screen, if one is near enough. Returns whether it is.
-/// From then on the cloth or the rocker follows that point, also when the player turns or walks.
+/// Take hold of the star, the curtain or the light switch at a point of the screen, if one is near enough. Returns whether it is.
+/// From then on the cloth or the rocker follows that point, also when the player turns or walks, and the star turns with it.
 #[unsafe(no_mangle)]
 pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
     let s = advance_to(at);
+    if s.at_star([x, y]) {
+        s.dial.take();
+        (s.holds, s.point) = (Held::Star, [x, y]);
+        return true;
+    }
     if let Some(p) = s.pressed([x, y]) {
         s.switch.take(p[2]);
         (s.holds, s.point) = (Held::Switch, [x, y]);
@@ -453,7 +496,11 @@ pub extern "C" fn grab(x: f32, y: f32, at: f64) -> bool {
 #[unsafe(no_mangle)]
 pub extern "C" fn drag(x: f32, y: f32, at: f64) {
     let s = advance_to(at);
-    s.point = [x, y];
+    let before = core::mem::replace(&mut s.point, [x, y]);
+    if s.holds == Held::Star {
+        let right = s.even([x, y])[0] - s.even(before)[0];
+        s.dial.drag(right);
+    }
     s.flick();
 }
 
@@ -465,8 +512,9 @@ pub extern "C" fn letGo(at: f64) {
 }
 
 /// Bring the room to `now` and write what to draw then to ptr(PTR_FRAME). Returns, in bits,
-/// whether the drape at ptr(PTR_DRAPE) is new, whether that changes the light, whether the
-/// player holds a curtain or the switch, and whether the time of day or the switch changed ptr(PTR_CONSTANTS).
+/// whether the drape at ptr(PTR_DRAPE) is new, whether that or the niche changes the light, whether the
+/// player holds something, whether the time of day or the switch changed ptr(PTR_CONSTANTS), and whether the
+/// star at ptr(PTR_DIAL) is turned.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     let s = advance_to(now);
@@ -475,6 +523,13 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     if core::mem::take(&mut s.turned) {
         s.turn();
         news |= 8;
+    }
+    let dial = s.dial.state(s.clock.part());
+    news |= ((dial[..2] != s.light.dial[..2]) as usize) << 4;
+    s.light.dial = dial;
+    // The niche knows its light ahead, and what it changes in the room is little: once is enough.
+    if s.dial.open() && !core::mem::replace(&mut s.opened, true) {
+        news |= 2;
     }
     for (which, curtain) in s.curtains.iter().enumerate() {
         if !core::mem::take(&mut s.moved[which]) {
@@ -536,10 +591,22 @@ pub extern "C" fn sun(from: usize, to: usize) {
     }
 }
 
-/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST).
+/// Find the sun on the table around the star, as the star bends it, for ptr(PTR_CAST), with the turn at ptr(PTR_DIAL) and
+/// `rays` along each side of a texel. `first`: what is there does not have the sun without the star yet.
 #[unsafe(no_mangle)]
-pub extern "C" fn cast() {
-    star::cast(&mut room().cast);
+pub extern "C" fn cast(rays: usize, first: bool) {
+    let s = room();
+    if first {
+        star::bare(&mut s.cast);
+    }
+    star::cast(&mut s.cast, [s.light.dial[0], s.light.dial[1]], rays);
+}
+
+/// The point of light that is `part` of the way through those of the table's top.
+#[unsafe(no_mangle)]
+pub extern "C" fn top(part: f32) -> usize {
+    let chart = &room().atlas.charts[TABLETOP];
+    chart.start + (part * (chart.size[0] * chart.size[1]) as f32) as usize
 }
 
 /// The start of the row that `point` is in.
@@ -565,13 +632,14 @@ pub extern "C" fn trace(pass: usize, from: usize, to: usize) {
 }
 
 /// Take in a whole pass from ptr(PTR_FOUND), with all before it, at ptr(PTR_KNOWN), counting for
-/// `most` passes at most. The light for the next one goes to ptr(PTR_LIGHT) and the picture's,
-/// in half floats, to ptr(PTR_LIT): the day's, where it comes from, then both for the night.
+/// `most` passes at most, and on the table's top for `top`. `alone`: only that was traced. The light for the
+/// next one goes to ptr(PTR_LIGHT) and the picture's, in half floats, to ptr(PTR_LIT): the day's, where it comes from,
+/// then both for the night.
 #[unsafe(no_mangle)]
-pub extern "C" fn settle(most: f32) {
+pub extern "C" fn settle(most: f32, top: f32, alone: bool) {
     let s = room();
     let n = s.atlas.points;
-    light::settle(&s.atlas, most, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
+    light::settle(&s.atlas, [most, top], alone, &s.found[..n], &mut s.known[..n], &mut s.light.light[..n], &mut s.from[..n]);
     for (c, chart) in s.atlas.charts.iter().enumerate() {
         let [w, h] = chart.size;
         for i in 0..w * h {

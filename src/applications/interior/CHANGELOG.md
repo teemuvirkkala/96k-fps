@@ -4,7 +4,7 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
-## 0.11.0-alpha
+## 0.12.0-alpha
 
 - A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.
 - The room's shader is split by material, the three panes of glass are drawn as one, and a mirror is only drawn while its floor or table is in view. The picture takes half the memory.
@@ -15,7 +15,15 @@ The game has [its own changelog](../../../CHANGELOG.md).
 - The sun counts for more: darker shadows and undersides of clouds, a sharper path of light on the water, and haze near the horizon.
 - The picture is taken as by a camera ([how](README.md#the-camera)). The room and the window's frame darken as the view fills the picture, what is close blurs while one looks out to sea, the outer pane has salt and dust on it, and the corners are a little darker.
 - With software WebGL a frame right behind the window takes about a third less time than before, all of this included. No phone has measured any of it yet.
-- The page grows by 7,328 bytes to 84,252.
+- The page grows by 7,412 bytes to 86,239.
+
+## 0.11.0-alpha
+
+- The glass star on the table turns. Within 2 metres, drag it sideways with a finger or with the mouse button held ([how](README.md#controls)). It falls into place with a point at the window, and its coloured shadow turns with it.
+- It is the dial of [a hidden niche](README.md#the-hidden-niche) of 60 by 40 cm in the wall: the right colours towards the window, one after the other, open it. Which ones is a secret.
+- The star can also be taken in the lowest part of a touch screen, which otherwise only walks and looks.
+- No phone or graphics card has measured the turning star yet. On a cloud machine its shadow takes about 20 ms to find while it turns, in a worker of its own.
+- The page grows by 1,903 bytes to 78,827.
 
 ## 0.10.0-alpha
 

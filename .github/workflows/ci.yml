@@ -5,8 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# What has passed before is not run again: .github/checks.mjs finds that in the artifacts of older runs.
 permissions:
   contents: read
+  actions: read
 
 # A new push to a pull request cancels its older run. Runs on main never share
 # a group, so each one finishes and deploys.
@@ -37,7 +39,12 @@ jobs:
             target/*/debug/incremental
           key: native-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.*', '.cargo/config.toml') }}-${{ github.sha }}
           restore-keys: native-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.*', '.cargo/config.toml') }}-
-      - run: npm run test:rust
+      - id: checks
+        run: node .github/checks.mjs tested
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # Pull requests start from the cache that main saves, so main compiles the tests even if it need not run them.
+      - run: npm run test:rust -- ${{ steps.checks.outputs.tested == 'true' && '--no-run' || '' }}
       - uses: actions/cache/save@v4
         if: github.event_name == 'push' && steps.rust-cache.outputs.cache-hit != 'true'
         with:
@@ -48,6 +55,10 @@ jobs:
 
   build:
     runs-on: ubuntu-24.04
+    outputs:
+      tested: ${{ steps.checks.outputs.tested }}
+      marker: ${{ steps.checks.outputs.marker }}
+      browser: ${{ steps.checks.outputs.browser }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,6 +68,10 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: npm ci
       - run: npm run build:pages
+      - id: checks
+        run: node .github/checks.mjs plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       # Keep the JS metadata and unminified Wasm used by the tests, without Cargo's intermediates.
       # level.rs embeds the paths of the lighting records used by the boundary tests.
       - uses: actions/upload-artifact@v4
@@ -151,6 +166,7 @@ jobs:
 
   test:
     needs: build
+    if: needs.build.outputs.tested != 'true'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -170,81 +186,14 @@ jobs:
       - run: rustup target add wasm32-unknown-unknown
       - run: node --test --test-shard=${{ matrix.shard }}/${{ strategy.job-total }} test/*.test.mjs
 
+  # The checks of .github/checks.mjs that have not passed with these pages and tools yet.
   browser:
     needs: build
+    if: needs.build.outputs.browser != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include:
-          # Software WebGL takes seconds a frame here, so the two viewports run
-          # apart. The page as a desktop and a Pixel 7 (ADR-0001):
-          - check: shot-desktop
-            run: npm run shot -- --only desktop
-            shots: dist/shots/
-          - check: shot-phone
-            run: npm run shot -- --only phone
-            shots: dist/shots/
-          # The core page on both viewports (#339).
-          - check: core
-            run: npm run shot:core
-            shots: dist/shots/
-          # The minimal page on both, with its pixels checked (#361).
-          - check: minimal
-            run: npm run shot:minimal
-            shots: dist/shots/
-          # The walkable page on both: walks to a wall and turns (#380).
-          - check: walkable
-            run: npm run shot:walkable
-            shots: dist/shots/
-          # The interior page, once its light has settled: walks to a wall and turns. Its frames
-          # are the slowest: the two viewports run apart, and get more time as a slow runner needs it.
-          - check: interior-desktop
-            run: npm run shot:interior -- --only desktop
-            minutes: 25
-            shots: dist/shots/
-          - check: interior-phone
-            run: npm run shot:interior -- --only phone
-            minutes: 25
-            shots: dist/shots/
-          # The texture worker's cases that need a browser (ADR-0056).
-          - check: worker
-            run: npm run test:worker
-          # Every step of the phone's frame test page (bench/frame/).
-          - check: frame-bench
-            run: npm run test:frame-bench
-            shots: dist/shots/
-          - check: frame-bench-crawler
-            run: npm run test:frame-bench -- --crawler
-            shots: dist/shots/
-          - check: frame-bench-door
-            run: npm run test:frame-bench -- --door
-            shots: dist/shots/
-          - check: frame-bench-island
-            run: npm run test:frame-bench -- --island --place=Island
-            shots: dist/shots/
-          - check: frame-bench-mountain
-            run: npm run test:frame-bench -- --island --place=Mountain
-            shots: dist/shots/
-          # The interior's own test page, a job for each place. The window's has the most runs, and each draws the clouds first.
-          - check: frame-bench-interior-window
-            run: npm run test:frame-bench -- --interior --place=Window
-            minutes: 25
-            shots: dist/shots/
-          - check: frame-bench-interior-room
-            run: npm run test:frame-bench -- --interior --place=Room
-            shots: dist/shots/
-          - check: plants
-            run: node --test --test-name-pattern=plant test/mcp.test.mjs
-          # Each room's list of lamps against a loop over all of them (ADR-0106), in two
-          # places: the Rust tests check the lists themselves.
-          - check: lamps
-            run: npm run shot -- --lamps --quick
-            shots: dist/shots/
-          # The room's light on the weapon (ADR-0063), and view_level against another
-          # revision (#343). Both build their own diagnostics page.
-          - check: weapon-light
-            run: npm run shot:weapon-light && node --test test/view-level.test.mjs
-            shots: dist/shots/
+        include: ${{ fromJSON(needs.build.outputs.browser) }}
     name: browser (${{ matrix.check }})
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.minutes || 15 }}
@@ -271,39 +220,37 @@ jobs:
           name: ${{ matrix.check }}
           path: ${{ matrix.shots }}
           if-no-files-found: ignore
+          overwrite: true
+      - run: echo '${{ matrix.check }}' > "$RUNNER_TEMP/passed"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.marker }}
+          path: ${{ runner.temp }}/passed
+          overwrite: true
 
-  island-table:
-    needs: browser
+  # Tells the run on main after the merge that this code has passed. Checks left out have passed before.
+  passed:
+    needs: [rust, build, sizes, test, browser]
+    if: >-
+      github.event_name == 'pull_request' && !cancelled() &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - uses: actions/cache@v4
-        with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT }}
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: frame-bench-{island,mountain}
-          path: dist/shots
-          merge-multiple: true
-      - run: npm ci
-      - run: npm install --no-save --package-lock=false "playwright@$PLAYWRIGHT"
-      - run: npx playwright install --only-shell chromium
-      - run: npm run test:frame-bench -- --combine
+      - run: echo '${{ github.sha }}' > "$RUNNER_TEMP/passed"
       - uses: actions/upload-artifact@v4
-        if: ${{ !cancelled() }}
         with:
-          name: island-table
-          path: dist/shots/frame-bench.png
+          name: ${{ needs.build.outputs.marker }}
+          path: ${{ runner.temp }}/passed
+          overwrite: true
 
   # Publishes the page over HTTPS for testing on phones. Needs GitHub Pages
   # enabled with "GitHub Actions" as the source.
   pages:
-    if: github.event_name == 'push'
-    needs: [rust, build, sizes, test, browser, island-table]
+    needs: [rust, build, sizes, test, browser]
+    # Without this, a job left out would leave this one out too. A job out of time counts as cancelled.
+    if: >-
+      github.event_name == 'push' && !cancelled() &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     permissions:
       pages: write
