@@ -18,7 +18,7 @@
 //!
 //! What follows from these is worked out here: the hosts a light reaches, and
 //! the uniform buffer that the shaders read (src/modules/lighting/lamps.glsl), with the
-//! list of lamps of each host.
+//! list of lamps and the floor of each host.
 #![allow(dead_code)]
 use super::lights::{distance2, Host, Light};
 
@@ -66,8 +66,14 @@ pub struct Row<const B: usize> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Buffer<const H: usize, const L: usize, const B: usize> {
     pub lamps: [Row<B>; L],
-    /// Per host, a bit for each light that shines on anything in it, and padding.
+    /// Per host, a bit for each light that shines on anything in it, then its floor (`floor`).
     pub lists: [[u64; 2]; H],
+}
+
+/// The floor of a host as the second half of its row in the buffer: the lowest Z of its
+/// volume in metres, as the bits of a float, and 32 bits of padding.
+pub fn floor(volume: &[i32; 6]) -> u64 {
+    (volume[2] as f32 / 100.).to_bits() as u64
 }
 
 /// What WebGL2 lets a uniform buffer hold on every device.
@@ -178,6 +184,7 @@ impl<const H: usize, const L: usize, const B: usize> Level<H, L, B> {
                 *v = cm(data, volumes + 12 * h + 2 * k);
             }
             host.level = data[levels + h];
+            self.buffer.lists[h][1] = floor(&host.volume);
         }
         // The clip box to read next, and the shadow maps given out.
         let mut next = 0;

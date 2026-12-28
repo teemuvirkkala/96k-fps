@@ -17,12 +17,18 @@ out vec2 U;
 flat out float M;
 flat out vec3 glow;
 flat out highp uvec2 list;
+flat out vec2 foot;  // the floor of the room, and how far up in U its wall panels start
 invariant gl_Position;  // the depth pass must match
 void main() {
   P = K * vec4(p, 1); N = mat3(K) * n; U = u; glow = vec3(1);
   int k = int(m), room = int(Q.y) / 2;
   // A triangle in a doorway faces two rooms: it takes the lamps of both.
-  list = O[k / LAYER_SPAN % 64 + room].xy | O[k / LAYER_SPAN / 64 + room].xy;
+  uvec4 near = O[k / LAYER_SPAN % 64 + room], next = O[k / LAYER_SPAN / 64 + room];
+  list = near.xy | next.xy;
+  // Of two floors it stands on the higher one: the slopes run down from there.
+  foot = vec2(max(uintBitsToFloat(near.z), uintBitsToFloat(next.z)), 0);
+  // A flat wall takes its UV from its place in the world. That of a vault starts at its foot.
+  if (n.y == 0. && u.y * 2. == p.y) foot.y = foot.x * .5;
   k %= LAYER_SPAN;
   float l = float(k);
   M = l;

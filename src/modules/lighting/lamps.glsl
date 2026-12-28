@@ -5,5 +5,5 @@
 // layer in S or -1 without shadows, lamp broken, 0).
 layout(std140) uniform Lamps {
   highp vec4 L[LAMP_ROWS * LAMP_COUNT];
-  highp uvec4 O[HOST_COUNT];  // per room, a bit for each lamp in x and y
+  highp uvec4 O[HOST_COUNT];  // per room, a bit for each lamp in x and y, and its floor as a float's bits in z
 };
