@@ -63,6 +63,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `puzzle.rs` has the jigsaw puzzle: what its pieces look like, where they lie and what the hand does to them
 - `boat.rs` has the rowing boat, and lets it float on the waves
 - `switch.rs` is the light switch and those in the niche, and `dimmer.rs` lets the night and the lamp come and go
+- `lightning.rs` lets [lightning](#the-lightning) wait and strike, and `disco.rs` moves [the mirror ball](#the-mirror-ball)
 - `weather.rs` closes the sky and makes everything wet, and `glass.rs` moves the drops on the window
 - `charts.rs` makes the triangles, and gives every surface its points of light in one atlas
 - `light.rs` traces the light, and `paint.rs` paints the boards, the plaster and the weave
@@ -80,7 +81,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 The star, the puzzle, the switches and the weather each know only themselves. What one does to another is a rule in `story.rs`:
 
 ```
-things -- Facts --> story.rs -- Wishes --> night, lamp, weather, panel, boat
+things -- Facts --> story.rs -- Wishes --> night, lamp, weather, lightning, mirror ball, panel, boat
 ```
 
 In every tick the things say what is true of them, the rules make wishes of that, and what a wish is for moves there at its own pace. A new rule keeps to these:
@@ -89,10 +90,11 @@ In every tick the things say what is true of them, the rules make wishes of that
   that order to itself, in its own rule.
 - **Every wish is found in one place, anew in each tick.** So two rules never pull at the same thing, and which one wins stands in one expression.
 - **`story.rs` remembers only what the facts do not tell.** So far that is nothing.
-- **An effect is live or lasting.** Rain is live: it stops with its switch. The niche and the boat last, as the star stays unlocked and a piece stays in its place. A lasting effect
+- **An effect is live or lasting.** Rain and the mirror ball are live: they stop with their switch. The niche and the boat last, as the star stays unlocked and a piece stays in its place. A lasting effect
   whose facts can change back needs a memory of its own.
 - **A condition is read as it is now,** not as it was when a switch was flipped. If the star decided what a switch does, turning the star would change that at once.
-- **What wears out is counted where it happens.** Every switch says how often it was flipped, so that no quick swipe is missed, and a rule compares that with a number: `>=`, not `==`. No rule does yet.
+- **What wears out is counted where it happens.** Every switch says how often it was flipped, so that no quick swipe is missed, and a rule compares that with a number: `>=`, not `==`.
+  Where each flip counts, up or down, the wish is a number too, as for the lightning. What a wish is for keeps its own time, also if that is 20 seconds.
 - **What the player does too early counts later.** A rule asks whether something is so, not whether it just happened. Only where the order is the riddle, as with the star, does it matter.
 - **To come true and to show are two steps.** A `Surprise` waits until nobody sees its place, as [the boat](#the-boat) does.
 
@@ -293,6 +295,22 @@ Rain is seen mostly by what it does to everything else, so that is where the wor
 
 A touch screen draws half of the drops in the air, but all of those on the window. All of it follows the page's clock and not the frame rate.
 
+### The lightning
+
+It strikes 20 seconds after it is wished for, far out at sea, whatever the weather. `lightning.rs` picks a place that shows between the curtains from where the player stands just then,
+unless they are drawn. A strike flashes twice and lasts a little over a second, and the next one waits for it, so there are never more than three flashes in a second: more could bring on a seizure.
+
+`outside.frag` draws it as a jagged line with branches, another one each time, and lights the sky around it, the clouds, the sea and the shore. The room needs no light of
+its own for that: that of [an overcast day](#the-rain) comes from the sky alone too, so a flash lends it some of that (`fade.frag`). There is no thunder, as the page has no sound.
+
+### The mirror ball
+
+It is 8 cm wide and comes down through the ceiling of [the niche](#the-hidden-niche). Then four lamps in the colours of the star light up around it, and it turns once in 26 seconds. No light is traced for it. `spots()` in
+`interior.frag` follows the way from each place back to the ball instead, and finds which of its mirrors looks there and in which colour. That way has to lead through the niche's opening and past the table's top,
+so the spots end where those are in the way, but the lamp and the curtains cast no shadow in them. The colours are those of the star's glass.
+
+Its spots and the flash are as bright in the picture by day as by night. The cube map that metal mirrors shows neither, as it stands still.
+
 ### The camera
 
 The day outside is far brighter than the room, and a camera has to choose. `eye.rs` sends a few rays through the picture in every frame to find how much of it
@@ -313,8 +331,8 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the puzzle, the pier, the boat, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, finishes the puzzle, flips the switch, lets it rain, lights it by day and by night and tries the options.
-- `npm run shot:interior` waits until the light has settled, finishes the puzzle and looks out at the boat, walks into a wall, draws the curtains, opens the niche with the star, turns around, flips the light switch and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the puzzle, the pier, the boat, the rocks, the waves and the camera, walks in it, drags the curtains, turns the star, opens the niche, finishes the puzzle, flips the switches, lets it rain, waits for lightning, lets the mirror ball down, lights it by day and by night and tries the options.
+- `npm run shot:interior` waits until the light has settled, finishes the puzzle and looks out at the boat, walks into a wall, draws the curtains, opens the niche with the star, lets the mirror ball down, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place, or `--short` for [what CI runs](../../../docs/development.md#what-ci-runs).
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.

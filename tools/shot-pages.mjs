@@ -103,7 +103,7 @@ if (process.argv.includes('--minimal')) {
 const room = ['core', 'walkable', 'interior'].find((name) => process.argv.includes('--' + name));
 if (room) {
   const names = JSON.parse(readFileSync(new URL(`../target/${room}/exports.json`, import.meta.url)));
-  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL, PTR_CONSTANTS, LIGHT_CONSTANTS, STAR_X, STAR_Y, NICHE_X, NICHE_Y, NICHE_Z, NICHE_WIDE, NICHE_TALL, PTR_PIECES, PIECES, PUZZLE_ACROSS, PUZZLE_X, PUZZLE_Y, PIECE_WIDE, PIECE_TALL, PTR_BOAT} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
+  const {PTR_FRAME, FRAME_EYE_START, PTR_DRAPE, DRAPE_WIDE, DRAPE_HIGH, PTR_DIAL, PTR_CONSTANTS, LIGHT_CONSTANTS, STAR_X, STAR_Y, NICHE_X, NICHE_Y, NICHE_Z, NICHE_WIDE, NICHE_TALL, NICHE_DEEP, PTR_PIECES, PIECES, PUZZLE_ACROSS, PUZZLE_X, PUZZLE_Y, PIECE_WIDE, PIECE_TALL, PTR_BOAT} = readLayout(readFileSync(new URL('../src/layout.rs', import.meta.url), 'utf8'));
   await Promise.all([
     ['desktop', {viewport: {width: 1280, height: 720}}],
     ['phone', {...devices['Pixel 7 landscape']}],
@@ -339,7 +339,26 @@ if (room) {
       // Until the camera has it sharp.
       await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1); });
       await shot('niche');
+      // Up to it. The last of its switches brings the mirror ball, and takes it back.
       await face(null);
+      await page.evaluate(async () => { await stand(1.42, -1.65), await stand(1.42, -1.2); });
+      await face(NICHE_X, NICHE_Z + NICHE_TALL / 2, -NICHE_Y - NICHE_WIDE / 2);
+      const shone = await page.evaluate(async ([pointerType, x, y, z, shines]) => {
+        const send = (type, up) => { const [clientX, clientY] = screen(x, y + up, z); document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 8, clientX, clientY})); };
+        const swipe = async (up) => {
+          send('pointerdown', -up), send('pointermove', up), send('pointerup', up);
+          for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+          return values()[shines];
+        };
+        globalThis.dark = () => swipe(-.035);
+        return swipe(.035);
+      }, [options.hasTouch ? 'touch' : 'mouse', NICHE_X + NICHE_DEEP, NICHE_Z + NICHE_TALL / 2, -NICHE_Y - NICHE_WIDE / 8, 4 * 14]);
+      await shot('ball');
+      const left = await page.evaluate(() => dark());
+      console.log(name, 'mirror ball', shone, 'then', left);
+      if (!shone || left) fail('the mirror ball did not come and go');
+      await face(null);
+      await page.evaluate(async () => { await stand(1.42, -1.65), await stand(.6, -1.65); });
     }
     // Turn around by touch, which both pages take.
     await page.evaluate(async () => {

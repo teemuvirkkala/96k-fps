@@ -867,7 +867,7 @@ function atNiche(room = start()) {
     e.letGo(clock());
     return pass(.5), taken;
   };
-  return {...visit, constants, place, go, open, cross, take, ups: () => [...constants.subarray(48, 52)].map((lean) => +(lean > 0)), weather: () => [...constants.subarray(44, 47)]};
+  return {...visit, constants, place, go, open, cross, take, ups: () => [...constants.subarray(48, 52)].map((lean) => +(lean > 0)), weather: () => [...constants.subarray(44, 47)], bolt: () => [...constants.subarray(52, 56)], ball: () => [...constants.subarray(56, 59)]};
 }
 
 test('four switches as the one on the wall are in the niche, all off, and work only while it is open', () => {
@@ -897,7 +897,7 @@ test('four switches as the one on the wall are in the niche, all off, and work o
   near(1 / floats(L.PTR_LENS, 3)[2], L.NICHE_X + L.NICHE_DEEP - eye()[0], 'the focus', .01);
   assert.deepEqual([ups(), weather()], [[0, 0, 0, 0], [0, 0, 0]], 'off');
   assert.deepEqual([[0, 1, 2, 3].map((i) => e.near(...place(i), 0)), e.near(...place(1.5), 0), e.near(...place(0, .3), 0)], [[1, 1, 1, 1], 0, 0]);
-  // Each flips alone, and only the first one from the left brings anything.
+  // Each flips alone, and only the first one from the left brings rain.
   for (const [which, now] of [[3, [0, 0, 0, 1]], [1, [0, 1, 0, 1]], [2, [0, 1, 1, 1]]]) assert.deepEqual([take(which, true), ups()], [1, now]);
   pass(20);
   assert.deepEqual(weather(), [0, 0, 0]);
@@ -912,6 +912,76 @@ test('four switches as the one on the wall are in the niche, all off, and work o
   const away = L.NICHE_X + L.NICHE_DEEP - L.PLATE_DEEP - eye()[0];
   assert.ok(away > 1 && !e.near(...place(1), 0), `from ${away} m`);
   assert.equal(e.grab(...place(0), 0, clock()), 0);
+});
+
+test('each flip of the second switch, up or down, brings one lightning 20 seconds later, where the player sees it', () => {
+  const {e, open, cross, take, pass, go, bolt, floats, clock} = atNiche();
+  open();
+  cross();
+  // The seconds until it flashes, and how bright it is in every tick from then on until it is over.
+  const strike = () => {
+    let waited = 0;
+    for (; !bolt()[0] && waited < 30; waited += 1 / 60) pass(1 / 60);
+    const levels = [];
+    for (; bolt()[0]; pass(1 / 60)) levels.push(bolt()[0]);
+    return [waited, levels];
+  };
+  assert.deepEqual(bolt(), [0, 0, 0, 0]);
+  for (const [i, up] of [true, false].entries()) {
+    take(1, up);
+    const [waited, levels] = strike();
+    near(waited, 19.5, 'half a second after the flip it is still this far', .05);
+    assert.ok(levels[0] > .8 && levels.length < 75, `${levels}`);
+    // It flashes twice and no more, or it could bring on a seizure.
+    assert.equal(levels.filter((x, i) => i && x > levels[i - 1]).length, 1);
+    assert.deepEqual([bolt()[0], bolt()[2], bolt()[3]], [0, i + 1, 0]);
+    // The line from the eye goes between the curtains, clear of the window's middle.
+    const [x, , z] = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).slice(L.FRAME_EYE_START), sine = bolt()[1], slope = sine / Math.sqrt(1 - sine ** 2);
+    const [pane, hung] = [2.745, 2.38].map((y) => x + slope * (y + z)), hang = drape({floats}), row = Math.round(EYE / 2.39 * (L.DRAPE_HIGH - 1));
+    assert.ok(Math.abs(pane) > .12 && Math.abs(pane) < .84, `${pane}`);
+    assert.ok(hung > hang.point(0, row, L.DRAPE_WIDE - 1).p[0] && hung < hang.point(1, row, 0).p[0], `${hung}`);
+  }
+  // Three at once come one after the other, and nothing else follows.
+  for (const up of [true, false, true]) take(1, up);
+  const from = clock(), starts = [];
+  for (let i = 0, was = 0; i < 60 * 40; i++, was = bolt()[2]) if (pass(1 / 60), bolt()[2] != was) starts.push((clock() - from) / 1000);
+  assert.equal(starts.length, 3 + 1, 'the first reading and three strikes');
+  assert.ok(starts.slice(1).every((at, i) => !i || at - starts[i] > 1.19), `${starts}`);
+});
+
+test('the third switch brings nothing, and the fourth a mirror ball that comes down, lights up and turns until it is off', () => {
+  const {e, open, cross, take, pass, ball, bolt, weather, constants} = atNiche();
+  open();
+  cross();
+  const before = [...constants.subarray(0, 48), ...constants.subarray(52)];
+  take(2, true);
+  pass(40);
+  assert.deepEqual([...constants.subarray(0, 48), ...constants.subarray(52)], before);
+  // Out of sight above the niche's ceiling, all of it.
+  near(ball()[2], L.BALL_UP, 'it waits');
+  assert.ok(L.BALL_Z + ball()[2] - L.BALL_R > L.NICHE_Z + L.NICHE_TALL);
+  take(3, true);
+  assert.ok(ball()[0] == 0 && ball()[2] < L.BALL_UP && ball()[2] > 0, 'on its way, and dark');
+  pass(3);
+  const [bright, turn, high] = ball();
+  assert.ok(bright > 0 && high == 0);
+  pass(2.6);
+  near((ball()[1] - turn + 1) % 1, .1, 'it turns', .005);
+  assert.deepEqual([ball()[0], bolt()[0], weather()], [bright, 0, [0, 0, 0]]);
+  take(3, false);
+  pass(3);
+  assert.equal(ball()[0], 0);
+  near(ball()[2], L.BALL_UP, 'and is gone');
+  assert.equal(pass(1) & 8, 0, 'nothing moves');
+});
+
+test('the mirror ball hangs in the niche, clear of its walls and of the switches, with four lamps above it', () => {
+  const all = corners(start()), ball = span(all.filter(({mat}) => mat == L.MAT_BALL)), plates = all.filter(({mat, p}) => mat == L.MAT_ROCKER && p[0] > 2);
+  assert.ok(ball[0][0] > L.NICHE_X + .03 && ball[0][1] < L.NICHE_X + L.NICHE_DEEP - .03, `${ball[0]}`);
+  assert.ok(ball[2][0] > Math.max(...plates.map(({p}) => p[2])) + .02, `${ball[2]}`);
+  const lamps = all.filter(({mat}) => mat == L.MAT_SPOT), corner = ({p}) => +(p[0] > L.BALL_X) + 2 * (p[1] > L.BALL_Y);
+  assert.deepEqual([...new Set(lamps.map(corner))].sort(), [0, 1, 2, 3]);
+  assert.ok(lamps.every(({p}) => p[0] > L.NICHE_X && p[0] < L.NICHE_X + L.NICHE_DEEP && p[1] > L.NICHE_Y && p[1] < L.NICHE_Y + L.NICHE_WIDE));
 });
 
 test('rain gathers on the window as drops that join and run down, and dries when it is over', () => {
@@ -1719,8 +1789,8 @@ test('a finger swipes the switch: the page shows the night at once, and traces n
     const [, last] = uniforms().at(-1);
     assert.deepEqual([last[4], last[39], last[47]], [0, 1, 1], 'no sun, all night, and the lamp on');
     // The light on show is the lamp's.
-    const shares = calls.filter(([name, place]) => name == 'uniform3f' && place == 'F').map(([, , ...share]) => share.join());
-    assert.ok(shares.includes('1,0,1'), `${shares}`);
+    const shares = calls.filter(([name, place]) => name == 'uniform4f' && place == 'F').map(([, , ...share]) => share.join());
+    assert.ok(shares.includes('1,0,1,0'), `${shares}`);
     assert.ok(!g.className.includes('h'));
     assert.equal(d.textContent, help, 'no other text');
     // At rest a frame hands over nothing.

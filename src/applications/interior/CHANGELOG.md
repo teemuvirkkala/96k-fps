@@ -4,6 +4,13 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.16.0-alpha
+
+- The page can show lightning ([how](README.md#the-lightning)): a flash far out at sea that lights up the clouds, the water and the room. It takes its time.
+- It can show a small mirror ball too ([how](README.md#the-mirror-ball)), whose spots in the colours of the glass star wander over the walls, the floor, the table and the curtains.
+- No phone has measured either yet.
+- The page grows by 2,281 bytes to 106,802.
+
 ## 0.15.1-alpha
 
 - What one thing in the room does to another now stands in one file ([how](README.md#what-one-thing-does-to-another)). Nothing looks or works differently, but for the panel of the niche, which stirs one tick later.

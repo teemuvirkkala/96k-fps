@@ -27,8 +27,7 @@ const float PI = 3.14159265;
 vec3 SUNSHINE, SKYLIGHT;
 // How much of the latter reaches what looks along n. The sky is brightest around the sun, so what looks away from it is dark. A pall of rain is brightest straight up.
 float skyward(vec3 n) { return mix(.46 + .34 * n.y + .24 * dot(n.xz, SUN.xz), .5 + .5 * n.y, RAIN.x); }
-// How bright all is against the day. The moon stands where the sun was and its light scatters the same way, so the night is
-// a dim day (main), and only what shines by itself is divided by this.
+// dim() in outside.glsl.
 vec3 DIM;
 // Metres that a layer of ripples covers before it repeats.
 const vec2 WIDE = vec2(37., 7.1);
@@ -40,7 +39,7 @@ vec4 drifting(sampler2D clouds, vec3 d, float since, float lod) {
   return textureLod(clouds, spot(normalize(vec3(d.x, up, d.z))), lod);
 }
 // The sky without its clouds, or the pall of rain without its undersides, for what mirrors it dimly.
-vec3 bare(vec3 d) { return mix(air(d), overcast(d), RAIN.x); }
+vec3 bare(vec3 d) { return mix(air(d), overcast(d), RAIN.x) + flashed(d); }
 // The clouds that rain falls from: one grey sheet, darker where it hangs low, with torn scud below it that runs before the wind.
 vec3 pall(vec3 d) {
   float up = max(d.y, 0.) + .07, lod = max(log2(.0025 / (up * up)), 0.);
@@ -54,6 +53,22 @@ vec4 heavens(vec3 d, float lod) {
   vec4 c = mix(drifting(I, d, A.x, lod), drifting(J, d, A.y, lod), A.z);
   c.rgb += air(d) * c.a;
   return RAIN.x > 0. ? mix(c, vec4(pall(d), 0), RAIN.x) : c;
+}
+// The lightning itself, far out at sea: a jagged line from the clouds down to the horizon, with branches that run out on the way.
+float jag(float h, float own) { float i = floor(h); return mix(hash(vec2(i, own)), hash(vec2(i + 1., own)), h - i) - .5; }
+float jagged(float h, float own) { return .11 * jag(h * 9., own) + .045 * jag(h * 27., own + 1.) + .02 * jag(h * 71., own + 2.) + .008 * jag(h * 190., own + 3.); }
+vec3 stroke(vec3 d) {
+  float wide = max(length(fwidth(d)), .0008), ahead = max(dot(d.xz, struck()), 1e-3), h = d.y / ahead, own = 13. * STRIKE.z;
+  float aside = dot(d.xz, vec2(-struck().y, struck().x)) / ahead - jagged(h, own), sum = 0.;
+  for (int i = 0; i < 6; i++) {
+    float a = hash(vec2(own, i)), b = hash(vec2(i, own + 5.)), from = .1 + .26 * a, down = from - h, long_ = .05 + .13 * b;
+    // The first one is the stroke itself.
+    if (i == 0) down = h, long_ = 1.;
+    float off = i == 0 ? aside : aside - (a > .5 ? 1. : -1.) * (.35 + .9 * b) * down - .8 * (jagged(h * 1.3, own + 9. * float(i)) - jagged(from * 1.3, own + 9. * float(i)));
+    float size = i == 0 ? 1. : .4 * smoothstep(long_, 0., down), there = step(0., down) * step(down, long_);
+    sum += there * size * (30. * smoothstep(1.6 * wide, .3 * wide, abs(off)) + 1.5e-4 / (off * off + 1.5e-4));
+  }
+  return step(1e-2, dot(d.xz, struck())) * smoothstep(.5, .36, h) * min(sum, 40.) * vec3(.8, .86, 1.) / DIM;
 }
 // The stars, one here and there in cells around the horizon and up from it.
 vec3 stars(vec3 d) {
@@ -650,7 +665,7 @@ vec3 pier(vec3 v, float far) {
 
 // ---------------------------------------------------------------- the rain
 // What water in the air shows. It gathers light from almost everywhere, most of it from the sky.
-vec3 watery() { return 1.7 * overcast(vec3(0, .6, 0)) + 2.5 * lamps(P, normalize(E.xyz - P), vec3(0, 1, 0), 0.); }
+vec3 watery() { return STRIKE.x * vec3(.3, .33, .42) / DIM + 1.7 * overcast(vec3(0, .6, 0)) + 2.5 * lamps(P, normalize(E.xyz - P), vec3(0, 1, 0), 0.); }
 vec4 splashed() {
   // A crown, and some droplets that it throws, each on its own way up and down again.
   float age = L.x, sum = .5 * smoothstep(.16, .0, U.y + 1. - .35 * age * (1. - age)) * smoothstep(.12, .0, abs(abs(U.x) - .45 * age));
@@ -731,10 +746,9 @@ vec3 boat(vec3 v, float far) {
 }
 
 void main() {
-  // Clouds that hang low throw back what light there is on the coast.
-  DIM = mix(vec3(1), vec3(.014, .0165, .021) * (1. + RAIN.x), F);
+  DIM = dim();
   SUNSHINE = SUNLIGHT * (1. - RAIN.x);
-  SKYLIGHT = mix(vec3(1.02, 1.24, 1.52), GREY * 2.44, RAIN.x);
+  SKYLIGHT = mix(vec3(1.02, 1.24, 1.52), GREY * 2.44, RAIN.x) + STRIKE.x * vec3(.6, .66, .85) / DIM;
   if (PASS > 0) {
     if (PASS == 3) o = vec4(P.y - (SEA_LEVEL));
     if (PASS == 4 && PART == 0) {
@@ -782,6 +796,7 @@ void main() {
     vec3 d = normalize(P);
     vec4 all = heavens(d, 0.);
     c = all.rgb;
+    if (STRIKE.x > 0.) c += flashed(d) * (.2 + smoothstep(.1, 1.4, all.g)) + STRIKE.x * stroke(d); // The clouds keep their shapes.
     // The sun's disc is half a degree wide, and darker towards its edge.
     float off = length(cross(d, SUN)) / .00465, w = fwidth(off);
     c += step(0., dot(d, SUN)) * smoothstep(1. + .5 * w, 1. - .5 * w, off) * vec3(200, 185, 160) * (.5 + .5 * sqrt(max(1. - off * off, 0.))) * (1. - F) * (1. - RAIN.x);

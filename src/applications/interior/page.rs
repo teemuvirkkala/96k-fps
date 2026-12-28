@@ -24,6 +24,7 @@ mod cloth;
 mod collision;
 mod dial;
 mod dimmer;
+mod disco;
 mod drape;
 mod eye;
 #[path = "../../core/geometry.rs"]
@@ -32,6 +33,7 @@ mod glass;
 #[path = "../../core/layout.rs"]
 mod layout;
 mod light;
+mod lightning;
 #[path = "../../core/math.rs"]
 mod math;
 #[path = "../../modules/movement/movement.rs"]
@@ -54,11 +56,13 @@ use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
 use dial::Dial;
 use dimmer::Dimmer;
+use disco::Disco;
 use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
 use glass::Glass;
 use layout::*;
 use light::{Light, Lights, FOUND};
+use lightning::Lightning;
 use math::{cs, mn, mx, sn, Vec3};
 use movement::Player;
 use panel::Panel;
@@ -116,7 +120,9 @@ struct Room {
     lamp: Dimmer,
     weather: Weather,
     glass: Glass,
-    // Whether a rocker, the time of day or the weather changed since the last frame.
+    lightning: Lightning,
+    disco: Disco,
+    // Whether a rocker, the time of day, the weather, a flash or the mirror ball changed since the last frame.
     turned: bool,
     // What the hand holds, how far away it took it and at which Y, and where on the
     // screen it is.
@@ -180,6 +186,8 @@ static mut ROOM_STATE: Room = Room {
     lamp: Dimmer::NEW,
     weather: Weather::NEW,
     glass: Glass::NEW,
+    lightning: Lightning::NEW,
+    disco: Disco::NEW,
     turned: false,
     holds: Held::Nothing,
     far: 0.,
@@ -237,7 +245,7 @@ fn advance_to(at: f64) -> &'static mut Room {
 }
 
 impl Room {
-    /// One tick of the curtains, the star, the panel, the puzzle, the switches, the weather and the hand.
+    /// One tick of the curtains, the star, the panel, the puzzle, the switches, the weather, the lightning, the mirror ball and the hand.
     fn tick(&mut self) {
         if self.holds == Held::Star && !self.by_star(HOLD) {
             self.drop();
@@ -269,6 +277,14 @@ impl Room {
         self.turned |= self.lamp.tick(self.wishes.lamp);
         self.turned |= self.weather.tick(self.wishes.rain);
         self.glass.tick(self.weather.falls());
+        let [x, y, z] = self.player.pos;
+        let (eye, drape) = ([x, y, z + EYE_HEIGHT], &self.light.drape);
+        self.turned |= self.lightning.tick(self.wishes.strikes, eye, |x| {
+            let to = along([x, PANES[0], eye[2]], eye, -1.);
+            let hung = along(eye, to, (HANG - eye[1]) / to[1]);
+            eye[1] > HANG || (0..2).all(|which| drape.spot(which, hung, 0.03).is_none())
+        });
+        self.turned |= self.disco.tick(self.wishes.disco);
         for (which, curtain) in self.curtains.iter_mut().enumerate() {
             let hand = if self.holds == Held::Cloth && self.hand.which == which { Some(&mut self.hand) } else { None };
             self.moved[which] |= curtain.tick(which, hand, self.player.pos);
@@ -379,7 +395,7 @@ impl Room {
         if flat(along(p, eye, -1.)) < REACH { Some((which, p)) } else { None }
     }
 
-    /// What the shader needs to know of the time of day, the weather and the rockers, and the light that the page shows.
+    /// What the shader needs to know of the time of day, the weather, a flash, the mirror ball and the rockers, and the light that the page shows.
     fn turn(&mut self) {
         let (night, grey) = (self.night.share(), self.weather.grey());
         let clear = (1. - night) * (1. - grey);
@@ -392,6 +408,11 @@ impl Room {
         for (lean, rocker) in self.constants[12].iter_mut().zip(&self.secrets) {
             *lean = sn(rocker.lean());
         }
+        // Both are as bright in the picture by day as by night, or the day would drown them: less where the camera lets more in.
+        let [flash, right, strike] = self.lightning.state();
+        self.constants[13] = [flash, right, strike, FLASH * flash / g];
+        let [shines, turn, high] = self.disco.state();
+        self.constants[14] = [SPOTS * shines / g, turn, high, 0.];
     }
 
     /// Which way is ahead, right and up for the player's eyes, as camera.rs sees it.
@@ -470,7 +491,7 @@ pub extern "C" fn init() -> usize {
     });
     s.constants = [
         point(SUN_AT, SUN_R),
-        [0.; 4], // this one and the last four change: Room::turn
+        [0.; 4], // this one and the last six change: Room::turn
         colour(THROUGH, HEM),
         colour(STRAIGHT, HEAD),
         point(ROOM[1], CLOTH_WIDE / (CLOTH_SIZE[0] - 1) as f32),
@@ -482,12 +503,15 @@ pub extern "C" fn init() -> usize {
         [0.; 4],
         [0.; 4],
         [0.; 4],
+        [0.; 4],
+        [0.; 4],
     ];
     s.switch = Rocker::DOWN;
     s.secrets = [Rocker::DOWN; 4];
     (s.night, s.lamp) = (Dimmer::NEW, Dimmer::NEW);
     s.weather = Weather::NEW;
     s.glass.wipe();
+    (s.lightning, s.disco) = (Lightning::NEW, Disco::NEW);
     s.puzzle.scatter();
     s.landed = Surprise::NEW;
     s.turn();
@@ -696,7 +720,7 @@ pub extern "C" fn letGo(at: f64) {
 
 /// Bring the room to `now` and write what to draw then to ptr(PTR_FRAME). Returns, in bits,
 /// whether the drape at ptr(PTR_DRAPE) is new, whether that or the niche changes the light, whether the
-/// player holds something, whether the time of day, the weather or a switch changed ptr(PTR_CONSTANTS), whether the
+/// player holds something, whether the time of day, the weather, a flash, the mirror ball or a switch changed ptr(PTR_CONSTANTS), whether the
 /// star at ptr(PTR_DIAL) is turned, and whether some piece at ptr(PTR_PIECES) moved. The boat at ptr(PTR_BOAT) moves with every wave.
 #[unsafe(no_mangle)]
 pub extern "C" fn frame(now: f64, aspect: f32) -> usize {

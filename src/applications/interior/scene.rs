@@ -211,6 +211,10 @@ pub(super) const SUN_R: f32 = 0.006;
 /// The camera's exposure and white balance for each light of the room: by day, by night, when there is only the lamp, and on a day without sun.
 pub(super) const EXPOSURE: [Vec3; LIGHTS] = [[6.3, 7.7, 9.9], [30., 40., 68.], [16., 17.6, 19.5]];
 
+/// How bright a flash of lightning is in the room at its brightest, where a grey day is EXPOSURE's 17.6, and how bright a spot of the mirror ball. Both are before the camera.
+pub(super) const FLASH: f32 = 26.;
+pub(super) const SPOTS: f32 = 11.;
+
 /// What the clouds look like on average, and how much of the sky they cover: straight up, and as much more at the
 /// horizon, where one sees their sides. In the light of DAY in air.rs, as `outside` in interior.frag has them.
 const CLOUD: Vec3 = [0.95, 0.97, 1.];
