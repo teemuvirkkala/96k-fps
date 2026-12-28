@@ -225,6 +225,14 @@ jobs:
           - check: frame-bench-mountain
             run: npm run test:frame-bench -- --island --place=Mountain
             shots: dist/shots/
+          # The interior's own test page, a job for each place. The window's has the most runs, and each draws the clouds first.
+          - check: frame-bench-interior-window
+            run: npm run test:frame-bench -- --interior --place=Window
+            minutes: 25
+            shots: dist/shots/
+          - check: frame-bench-interior-room
+            run: npm run test:frame-bench -- --interior --place=Room
+            shots: dist/shots/
           - check: plants
             run: node --test --test-name-pattern=plant test/mcp.test.mjs
           # Each room's list of lamps against a loop over all of them (ADR-0106), in two

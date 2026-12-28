@@ -4,6 +4,15 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.10.0-alpha
+
+- The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.
+- The sea is drawn before the ground, so that the sea floor below it is no longer shaded.
+- The pier casts its shadow on the sea, as it always should have. Until now its shadow map was drawn from the grass by mistake.
+- [A test page](README.md#where-the-time-goes) times the page on a phone with one thing switched off at a time.
+- No phone has measured any of this yet.
+- The page grows by 2,829 bytes to 76,924.
+
 ## 0.9.0-alpha
 
 - A light switch, a white rocker on the wall opposite the window. Swipe it up and down as you drag a curtain ([how](README.md#controls)). Down is day with the lamp off, up is night with the lamp on. The page starts with it down, so the lamp is off by day now.

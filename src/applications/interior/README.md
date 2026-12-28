@@ -55,6 +55,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
 - `clouds.js` keeps the picture of the clouds, `clouds.frag` draws it, and `clouds.glsl` says where they are
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
+- `sight.rs` finds what of that shows through the window
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
@@ -164,7 +165,10 @@ shells among it. The deck is worn pale along its middle.
 ### The view
 
 What is outside is drawn into the picture after the room and behind it in depth, so only the
-pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. It has an exposure of
+pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. Of the rest Rust picks what may show
+through the window whenever the view changes: each rock and tuft by a ball around it, and the grids of the ground and the sea in strips
+that lead away from the house, each as far as it shows. What the lowest wave still hides is left out too. This does not change the picture. The sea is
+drawn before the ground, which it hides most of. The view has an exposure of
 its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
 clear sky with an even veil of cloud over a plain sea instead.
 
@@ -185,8 +189,24 @@ npm run serve          # then open http://localhost:8000/interior/
 - `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, flips the switch, lights it by day and by night and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
+- `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place.
 - The Rust is compiled for speed, not for size. CI still shows a table of the page's size, so that growth is seen.
 - [Development](../../../docs/development.md) has the rest, which it shares with the game.
+
+### Where the time goes
+
+A slow frame is the graphics card's, and software rendering does not predict what is slow on a phone. To measure one, open the
+[test page](https://teemuvirkkala.github.io/96k-fps/interior/bench/) on it, tap **Start**, and copy the table. It runs the published page for
+some seconds with one thing switched off at a time, right behind the window and where the player starts, so a minus is what that thing costs.
+
+- **Rocks**, **Grass** and **All of the outside** are not drawn. What is behind them then shows and is shaded, so they cost a little more than the row says.
+- The rows on **shading** draw one flat colour in place of what the shader works out. What is left is the cost of the triangles.
+- **Leaving out what is not in view** and **Drawing the sea before the ground** undo what the page does to save time, so a plus is what they save.
+- **2 of the 4 samples** fails on a device that has no 2 samples.
+
+The light is found once, in the first run, and nothing works on it while frames are timed. So the test does not show what the first
+seconds of the page cost. `npm run build:interior` writes the page to `dist/interior/bench/`, and the interior itself holds no code for it. To add a run,
+extend `INTERIOR_RUNS` in `bench/frame/interior-runs.js`. The arithmetic is that of [the game's test](../../../docs/development.md#where-the-time-goes).
 
 ## Versions
 

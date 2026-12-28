@@ -238,6 +238,8 @@ pub const PTR_KNOWN: usize = 37; // what all passes of light found, LIGHT_FOUND 
 pub const PTR_DRAPE: usize = 38; // how the curtains hang: src/applications/interior/drape.rs
 pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
 pub const PTR_AIR: usize = 40; // the clear sky (src/applications/interior/air.rs)
+pub const PTR_SHOWN: usize = 41; // the rocks and tufts in view, and how many and which parts of the grids: src/applications/interior/sight.rs
+pub const PTR_COUNTS: usize = 42;
 pub const LIGHT_FOUND: usize = 13; // floats that a pass finds for a point: by day, by night and 1
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light
@@ -298,6 +300,17 @@ pub const SEA_LEVEL: f32 = -8.0;
 // The grid that the sea and the shore are drawn on: points around the window, and rows of them outwards. A u16 counts them all.
 pub const GRID_ACROSS: usize = 180;
 pub const GRID_OUT: usize = 340;
+// Its cells are drawn in strips outwards, so many cells wide each but the last. Then how far around the window it goes in radians, how far behind the wall its middle is, and for the ground and the sea how far away the first row is and how much further each next one.
+pub const GRID_STRIP: usize = 12;
+pub const GRID_STRIPS: usize = 15;
+pub const GRID_TURN: f32 = 3.3;
+pub const GRID_BACK: f32 = 2.6;
+pub const LAND_FIRST: f32 = 1.2;
+pub const LAND_GROW: f32 = 1.0152;
+pub const SEA_FIRST: f32 = 8.0;
+pub const SEA_GROW: f32 = 1.0208;
+// How much sharper than round the waves' crests are.
+pub const SEA_SHARP: f32 = 2.3;
 // The ground as Rust makes it: points to the right and outwards, and the metres between them.
 pub const GROUND_ACROSS: usize = 640;
 pub const GROUND_OUT: usize = 160;
