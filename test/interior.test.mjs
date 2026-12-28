@@ -630,6 +630,50 @@ test('the clear sky is blue above and pale at the horizon, brightest around the 
   assert.deepEqual(written('sky.glsl', 'SUN'), [x, z, -y]);
 });
 
+test('a view of the outdoors darkens the room, one of the room brightens the outdoors, and what is looked at is sharp', () => {
+  let now = 0;
+  const {e, floats} = start(), lens = () => [...floats(L.PTR_LENS, 3)], pass = (seconds, rate = 60) => { for (let i = 0; i < seconds * rate; i++) e.frame(now += 1000 / rate, 2); };
+  pass(2);
+  // From the start the window is a small part of the picture, but in its middle: 0 is far away, or else 1 over the metres.
+  const [room, out, sharp] = lens();
+  assert.ok(room > .9 && room <= 1 && out > 1.25 && out <= 1.35 && sharp == 0, `${[room, out, sharp]}`);
+  // Up to the window.
+  e.look(-.34, 0, now);
+  e.walk(0, 0, 1, now);
+  pass(3);
+  e.walk(0, 1, 0, now);
+  pass(.55);
+  e.walk(0, 0, 0, now);
+  e.look(.12, .1, now);
+  pass(4);
+  const there = lens();
+  assert.ok(there[0] < .5 && there[1] < 1.12 && there[2] < .02, `${there}`);
+  // Down at the floor: the room gets its light back, but takes a moment for it, and the camera looks at something close.
+  e.look(Math.PI - .5, 1, now);
+  pass(1 / 60);
+  const [first] = lens();
+  assert.ok(first > there[0] && first < there[0] + .1, `${there[0]}, then ${first}`);
+  pass(4);
+  const down = lens();
+  assert.ok(down[0] > .95 && down[2] > .3, `${down}`);
+  // A pause leaves it as it is, and nothing is ever more than a number.
+  now += 60000;
+  pass(.1);
+  assert.ok(lens().every(Number.isFinite));
+});
+
+test('by night the camera takes in as much of the outdoors as of the room', () => {
+  const {wait, swipe, letGo, look, floats} = atSwitch();
+  swipe(1.12, 1.22);
+  letGo();
+  wait(5);
+  look(Math.PI, 0);
+  wait(5);
+  const [room, out] = floats(L.PTR_LENS, 2);
+  near(room, 1, 'the room', .02);
+  near(out, 1, 'outdoors', .02);
+});
+
 test('the player walks at an indoor pace and stops at the walls and at the table', () => {
   const {e, floats} = start(), feet = () => { const [x, y, z] = floats(L.PTR_FRAME, L.FRAME_EYE_START + 3).subarray(L.FRAME_EYE_START); return [x, -z, y - EYE]; };
   let now = 0;

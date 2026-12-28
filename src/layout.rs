@@ -240,6 +240,7 @@ pub const PTR_CAST: usize = 39; // the sun around the star, as its texture
 pub const PTR_AIR: usize = 40; // the clear sky (src/applications/interior/air.rs)
 pub const PTR_SHOWN: usize = 41; // the rocks and tufts in view, and how many and which parts of the grids: src/applications/interior/sight.rs
 pub const PTR_COUNTS: usize = 42;
+pub const PTR_LENS: usize = 43; // how a camera would take the view: four floats, src/applications/interior/eye.rs
 pub const LIGHT_FOUND: usize = 13; // floats that a pass finds for a point: by day, by night and 1
 pub const LIGHT_SIDE: usize = 512; // points of light in a row of the atlas
 pub const LIGHT_FINE: usize = 3; // points of sunlight along one of light

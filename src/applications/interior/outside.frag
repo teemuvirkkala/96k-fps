@@ -16,13 +16,16 @@ uniform float K;                 // the layer of ripples or of the surface to dr
 #include clouds.glsl
 uniform highp sampler3D W;       // round bumps in three sizes, and smooth noise in a (clouds.frag)
 uniform sampler2D I, J;          // the older and the newer picture of the clouds: their light, and in a what they let through
+uniform vec4 EV;                 // as in interior.frag
 in vec3 P, N;
 in vec4 U, L, D;
 flat in int mat;
 layout(location=0) out vec4 o;
 layout(location=1) out vec4 shown;  // of pass 5: Q as the sea reads it
 const float PI = 3.14159265;
-const vec3 SKYLIGHT = vec3(1.15, 1.45, 1.8);
+const vec3 SKYLIGHT = vec3(1.02, 1.24, 1.52);
+// How much of it reaches what looks along n. The sky is brightest around the sun, so what looks away from it is dark.
+float skyward(vec3 n) { return .46 + .34 * n.y + .24 * dot(n.xz, SUN.xz); }
 // How bright all is against the day. The moon stands where the sun was and its light scatters the same way, so the night is
 // a dim day (main), and only what shines by itself is divided by this.
 vec3 DIM;
@@ -48,8 +51,8 @@ vec3 stars(vec3 d) {
   return mix(vec3(1., .82, .65), vec3(.7, .82, 1.), own.x) * step(.45, own.y) * pow(bright, 6.) * smoothstep(wide, 0., far) * min(.004 / (wide * wide), 1.)
     * smoothstep(.03, .2, d.y) * (.8 + .2 * sin(E.w * (2. + 5. * own.x) + 40. * own.y));
 }
-// The air between, which takes light away and adds its own.
-vec3 haze(vec3 c, float far) { return mix(c, D.rgb, 1. - exp(-far * vec3(.000056, .000064, .000083))); }
+// The air between, which takes light away and adds its own. Spray from the surf makes it thicker than up in the sky.
+vec3 haze(vec3 c, float far) { return mix(c, D.rgb, 1. - exp(-far * vec3(.00015, .00017, .0002))); }
 
 // How much of the sun gets past what stands in `shade` to z, which is a place there. `soft`: how wide the edge is, in texels.
 float past(sampler2DShadow shade, vec3 z, float soft) {
@@ -210,7 +213,7 @@ vec3 sea(vec3 v, float far) {
   // Seen this flat, waves hide each other (after Smith), or the sea would only get brighter towards the horizon.
   float most = f / (8. * PI * rough * max(v.y, .5 * v.y + .4 * sigma) * h.y * h.y * h.y * h.y);
   // A soft shoulder: with a hard limit all of the path would be equally white.
-  c += SUNLIGHT * lit * falls * 2.6 * most / (most + 8.);
+  c += SUNLIGHT * lit * falls * 6. * most / (most + 6.);
 
   // How much foam there is. Close by it is kept, and further off it lies on the steepest crests, behind them, and in lines along the wind.
   float some = smoothstep(.17, .27, crest + .16 * (gust - .6) + .05 * r.z) + .5 * smoothstep(.12, .24, L.y + .22 * (gust - .75));
@@ -366,7 +369,7 @@ vec3 leant(vec3 n, vec3 lean, float by) { return normalize(n - by * (lean - n * 
 // Sun and sky on something dull.
 vec3 dull(vec3 base, vec3 n, float lit, float sees) {
   // What is hidden from the sky still gets some light from the stone around it, in its own colour.
-  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * (.55 + .45 * n.y) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + lamps(P, n, n, 0.));
+  return base / PI * (SUNLIGHT * lit * max(dot(n, SUN), 0.) + SKYLIGHT * skyward(n) * (sees + base * (1. - sees) * .6) + SUNLIGHT * .05 * sees * (.5 - .5 * n.y) + lamps(P, n, n, 0.));
 }
 // White water that runs off after each wave, and the shine of what it and the spray leave wet.
 vec3 washed(vec3 c, vec3 n, vec3 v, float over, float grain, float wet, float lit, float sees) {
@@ -590,7 +593,7 @@ vec3 pier(vec3 v, float far) {
     gloss = mix(.5, .06, eaten);
   }
   float nl = max(dot(n, SUN), 0.);
-  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * (.6 + .4 * n.y) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y) + lamps(P, n, n, 0.) * open);
+  vec3 c = base / PI * (SUNLIGHT * lit * nl + open * (SKYLIGHT * skyward(n) + SUNLIGHT * vec3(.05, .06, .06) * (.5 - .5 * n.y)) + under * vec3(.1, .16, .18) * (.6 - .4 * n.y) + lamps(P, n, n, 0.) * open);
   vec3 h = normalize(SUN + v);
   float f = .04 + .96 * pow(1. - max(dot(n, v), 0.), 5.);
   c += gloss * (f * air(reflect(-v, n)) * open * smoothstep(-.4, .3, reflect(-v, n).y) * .7 + SUNLIGHT * lit * pow(max(dot(n, h), 0.), 40.) * .25 * step(0., dot(N, SUN)));
@@ -658,6 +661,7 @@ void main() {
     if (PART < 4) c = haze(c, far);
   }
   // Exposed and balanced to white for the day outside, then squeezed as in interior.frag.
-  c *= vec3(2.2, 2.5, 2.95) * DIM;
-  o = vec4(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), 1);
+  c *= vec3(2.2, 2.5, 2.95) * DIM * EV.y;
+  // Like all of the room it is less sharp while the camera looks at something close.
+  o = vec4(sqrt(c / (1. + max(c.r, max(c.g, c.b)))), min(1.4 - EV.z, 1.));
 }

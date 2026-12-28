@@ -12,8 +12,10 @@ The game has [its own changelog](../../../CHANGELOG.md).
 - The sea no longer looks tiled. Gusts darken it in large patches, and near the rocks it is dark and murky in place of turquoise.
 - The pier is worn: uneven boards, some new and some rotten, leaning posts, a sagging railing, stains and puddles, rust on the lamps, and slime, barnacles and weed on the piles.
 - The rocks have a wet line, damp patches where spray hits them, and driftwood, sticks and weed between them.
+- The sun counts for more: darker shadows and undersides of clouds, a sharper path of light on the water, and haze near the horizon.
+- The picture is taken as by a camera ([how](README.md#the-camera)). The room and the window's frame darken as the view fills the picture, what is close blurs while one looks out to sea, the outer pane has salt and dust on it, and the corners are a little darker.
 - With software WebGL a frame right behind the window takes about a third less time than before, all of this included. No phone has measured any of it yet.
-- The page grows by 6,106 bytes to 83,030.
+- The page grows by 7,328 bytes to 84,252.
 
 ## 0.10.0-alpha
 

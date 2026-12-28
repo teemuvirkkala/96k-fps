@@ -22,6 +22,8 @@ uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, fro
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the sun around the star
 uniform samplerCube C;
+uniform highp sampler3D O;  // smooth noise in a, and bumps (clouds.frag)
+uniform vec4 EV;    // the exposure of the room and of what is outside, and what is sharp, as 1 over its metres (eye.rs)
 in vec3 P;
 centroid in vec2 U;  // on the right curtain 2 more
 centroid in vec3 N;
@@ -264,7 +266,16 @@ vec4 panes(vec3 v, vec3 g) {
     c += through * around(p, reflect(-v, n), 0.).rgb * (i < 2 ? vec3(1.3, .9, 1.15) : vec3(1)) * share;
     through *= 1. - share;
   }
-  return vec4(c * K[9].rgb * .13, through); // against a view that the eye has got used to, day or night
+  // Salt and dust on the outer one, wiped here and there and run down with the rain. Sunlight that comes through lights them up, most where it nearly
+  // meets the eye. The camera looks past them, so they have no sharp edges.
+  vec3 q = vec3(P.xy, 0);
+  vec4 down = texture(O, vec3(P.x * 3.1, P.y * .23, .6));
+  float film = texture(O, q * .43 + .2).a, runs = down.a, spots = down.r;
+  vec2 off = abs(vec2(abs(P.x) - .49, P.y - 1.4)) - vec2(.36, .72);
+  float dirt = .16 + .5 * smoothstep(.42, .7, film) * (.4 + .6 * smoothstep(.4, .62, runs)) + .35 * smoothstep(.5, .75, spots) * smoothstep(.45, .6, film) + .5 * smoothstep(-.1, .1, max(off.x, off.y));
+  float day = 1. - K[9].w;
+  c = c * K[9].rgb * .13 * EV.x + day * dirt * EV.y * vec3(12.3, 12.2, 11.8) * (.003 + .034 * min(turning(max(dot(-v, K[0].xyz), 0.), .72), 1.2));
+  return vec4(c, through * (1. - .09 * dirt * day));
 }
 // Squeezed below 1, so that the samples of an edge against the window average well, and its root, which needs fewer
 // bits. lens.frag undoes both.
@@ -401,5 +412,8 @@ void main() {
     o = vec4(min(c, 40.), mat == MAT_OUTSIDE ? 9. : P.y - M.y);
     return;
   }
-  o = vec4(squeeze(c * K[9].rgb), 1);
+  // How sharp it is goes along: the camera looks at one distance, and what is closer or farther away blurs (lens.frag). There are only four steps of that, so
+  // its pixels take turns between two.
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
+  o = vec4(squeeze(c * K[9].rgb * EV.x), PASS == 0 ? clamp(1.4 - abs(1. / distance(E, P) - EV.z), 0., 1.) + (turn - .5) / 3. : 1.);
 }

@@ -153,10 +153,10 @@ vec4 picture(vec3 d) {
       step_ *= 1.9;
     }
     before *= SOLID;
-    vec3 got = bright * (turns.x * exp(-before) + .55 * turns.y * exp(-.28 * before) + .42 * turns.z * exp(-.075 * before));
+    vec3 got = bright * (turns.x * exp(-before) + .55 * turns.y * exp(-.28 * before) + .4 * turns.z * exp(-.09 * before));
     // The sky from above, and what the sea sends up.
     float deep = max(top - high, 0.);
-    got += vec3(.19, .27, .42) * (.3 + .7 * clamp(high * 1.4, 0., 1.)) * exp(-1.4 * deep) + vec3(.075, .085, .09) * (1. - .6 * clamp(high * 2., 0., 1.));
+    got += vec3(.19, .27, .42) * (.12 + .88 * clamp(high * 1.4, 0., 1.)) * exp(-1.4 * deep) + vec3(.05, .058, .064) * (1. - .6 * clamp(high * 2., 0., 1.));
     float gone = 1. - exp(-here * SOLID * wide);
     light += left * gone * got;
     depth += left * gone * t;

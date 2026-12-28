@@ -55,7 +55,7 @@ A touch screen draws half of the grass outside. `#grass=0.2` in the address draw
 - `air.rs` finds the colours of the clear sky, and `sky.glsl` looks them up
 - `clouds.js` keeps the picture of the clouds, `clouds.frag` draws it, and `clouds.glsl` says where they are
 - `outside.rs` has the waves and the pier, and `shore.rs` the ground, the rocks and where grass grows
-- `sight.rs` finds what of that shows through the window
+- `sight.rs` finds what of that shows through the window, and `eye.rs` how a camera would take the view
 - `outside.js` draws what is outside, and `outside.vert`, `outside.frag` and `outside.glsl` are its shaders
 - `page.rs` is its crate root, `page.js` draws the frame, `hand.js` passes on where the pointer drags a curtain or the switch,
   `rays.js` runs the workers, `stats.js` shows the frame rate and times as the game does, and `menu.js` has the options
@@ -97,7 +97,7 @@ Shading is physically based, with a colour, a roughness and a metalness for each
 The floor and the table top mirror the room as drawn from below them, smeared by their roughness. Everything else mirrors
 a cube map of the room. `lens.js` finishes the picture as [the post module](../../../docs/spec/concept.md#the-boundary) does, with a glow and
 a film curve in `lens.frag`. It is a file of its own because its picture takes half the memory: each colour is kept as the root of `c / (1 + max)`, for
-which 10 bits are enough.
+which 10 bits are enough. The other 2 bits say how sharp a pixel is ([the camera](#the-camera)).
 
 Code costs a phone time even where it does not run. So `interior.frag` is compiled once for each `PART`: paint and metal, cloth, the star, the panes
 and wood. `PASS` leaves out what a mirror does not show. A mirror is not drawn at all while its floor or table is out of view.
@@ -119,6 +119,9 @@ the outer ones a single pane. Each mirrors the room with both its sides. `interi
 the other, so a pixel is blended once.
 The panes of an insulated glass are never quite flat, so each shows the lamp in another place, and the thin film of
 metal on one of them colours what it mirrors.
+
+The outer pane is dirty: salt from the sea in thin clouds, streaks where rain ran down, and dust along the frame. It is faint, takes
+a little of the view away, and lights up towards the sun.
 
 ### The sky
 
@@ -193,13 +196,22 @@ What is outside is drawn into the picture after the room and behind it in depth,
 pixels of the panes are shaded, and nothing is drawn while the pane is out of sight. Of the rest Rust picks what may show
 through the window whenever the view changes: each rock and tuft by a ball around it, and the grids of the ground and the sea in strips
 that lead away from the house, each as far as it shows. What the lowest wave still hides is left out too. This does not change the picture. The sea is
-drawn before the ground, which it hides most of. The view has an exposure of
-its own, as the eye takes a bright day and a dim room each by itself. The mirrors and the traced light see a
+drawn before the ground, which it hides most of. Haze from the surf makes what is far away paler, up to the horizon. The mirrors and the traced light see a
 clear sky with an even veil of cloud over a plain sea instead.
 
 At night the moon stands where the sun was, so the shadows stay as they are. Its light scatters in the air and the clouds as the
 sun's does, so the night is the same view, dimmer and bluer, and mixes with the day while one turns into the other. To that come the moon's
 disc, stars where no cloud hides them, and the lamps along the pier, which light its deck and the water.
+
+### The camera
+
+The day outside is far brighter than the room, and a camera has to choose. `eye.rs` sends a few rays through the picture in every frame to find how much of it
+is window that no curtain covers. The more it is, the darker the room gets, so right behind the glass the window's frame stands dark before the bright sea. From deep inside the room
+the view is a little too bright instead. It takes about a second to follow, as an eye does. At night both are equally bright.
+
+The ray through the middle of the picture says what the camera focuses on. What is much closer than that is blurred: the frame and the curtains, while one
+looks out to sea. `lens.frag` blurs only where something out of focus is near, which the small picture of the glow tells it. The corners of the picture are a little
+darker than its middle.
 
 ## Build and test
 
@@ -211,7 +223,7 @@ npm run shot:interior  # opens it as a desktop and a phone, and saves screenshot
 npm run serve          # then open http://localhost:8000/interior/
 ```
 
-- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks and the waves, walks in it, drags the curtains, flips the switch, lights it by day and by night and tries the options.
+- `test/interior.test.mjs` measures the room, the panes, the star and its light, the pier, the rocks, the waves and the camera, walks in it, drags the curtains, flips the switch, lights it by day and by night and tries the options.
 - `npm run shot:interior` waits until the light has settled, walks into a wall, draws the curtains, turns around, flips the light switch and tries the options.
   Add `-- --only desktop` or `-- --only phone` for one.
 - `npm run test:frame-bench -- --interior` runs every step of the [test page](#where-the-time-goes) briefly. Add `--place=Window` or `--place=Room` for one place.

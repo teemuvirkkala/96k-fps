@@ -41,7 +41,7 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
     const place = (name) => gl.getUniformLocation(program, name);
     for (const [sampler, unit] of Object.entries(UNITS)) gl.uniform1i(place(sampler), unit);
     clouds.units(program);
-    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F')}];
+    return [name, {program, V: place('V'), E: place('E'), B: place('B'), K: place('K'), A: place('A'), F: place('F'), EV: place('EV')}];
   }));
   const texture = (unit, target, filter, levels, format, ...size) => {
     const t = gl.createTexture();
@@ -286,14 +286,15 @@ export function createOutside(gl, programs, {first, count, sea, sharp, shore, ai
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 130, 64);
       }
     },
-    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1.
-    draw(view, eye, night) {
-      const use = ({program, V, E, B, A, F}) => {
+    // Into the room's picture, the nearest first. night: its share of the light, from 0 to 1. camera: eye.rs has it.
+    draw(view, eye, night, camera) {
+      const use = ({program, V, E, B, A, F, EV}) => {
         gl.useProgram(program);
         gl.uniformMatrix4fv(V, false, view);
         gl.uniform4fv(E, eye);
         gl.uniform4fv(B, sea);
         gl.uniform1f(F, night);
+        gl.uniform4fv(EV, camera);
         gl.uniform4fv(A, clouds.values);
       };
       use(at.pier);

@@ -22,6 +22,7 @@ mod cloth;
 #[path = "../../modules/collision/collision.rs"]
 mod collision;
 mod drape;
+mod eye;
 #[path = "../../core/geometry.rs"]
 mod geometry;
 #[path = "../../core/layout.rs"]
@@ -43,6 +44,7 @@ use charts::{Atlas, CLOTH, CLOTH_SIZE, DOMES, FINE, POINTS, SIDE, VEIL};
 use clock::{Clock, DT};
 use cloth::{Curtain, Hand};
 use collision::EYE_HEIGHT;
+use eye::Eye;
 use geometry::{to_render, Triangles, Vertex};
 use layout::*;
 use light::{Light, Lights, FOUND};
@@ -84,6 +86,7 @@ struct Room {
     sea: [[f32; 4]; SWELLS],
     shore: Shore,
     sight: Sight,
+    eye: Eye,
     vertices: [Vertex; VERTICES],
     curtains: [Curtain; 2],
     hand: Hand,
@@ -127,6 +130,7 @@ static mut ROOM_STATE: Room = Room {
     sea: [[0.; 4]; SWELLS],
     shore: Shore::NEW,
     sight: Sight::NEW,
+    eye: Eye::NEW,
     vertices: [[0.; VERTEX_STRIDE]; VERTICES],
     curtains: [Curtain::NEW, Curtain::NEW],
     hand: Hand::NEW,
@@ -381,6 +385,7 @@ pub extern "C" fn ptr(i: usize) -> *const f32 {
         PTR_LISTS => s.shore.counts.as_ptr(),
         PTR_SHOWN => s.sight.shown.as_ptr().cast(),
         PTR_COUNTS => s.sight.counts.as_ptr(),
+        PTR_LENS => s.eye.lens.as_ptr(),
         PTR_AIR => s.light.air.as_ptr().cast(),
         PTR_CAST => s.cast.as_ptr().cast(),
         PTR_TEXTURE => s.texture.as_ptr().cast(),
@@ -491,12 +496,14 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     for (p, before) in feet.iter_mut().zip(s.before) {
         *p = before + (*p - before) * s.clock.part();
     }
-    let eye = to_render([feet[0], feet[1], feet[2] + EYE_HEIGHT]);
+    let at = [feet[0], feet[1], feet[2] + EYE_HEIGHT];
+    let eye = to_render(at);
     s.frame[..FRAME_VIEW_LEN].copy_from_slice(&camera::camera(s.player.yaw, s.player.pitch, eye, aspect, FAR));
     s.frame[FRAME_EYE_START..FRAME_EYE_START + 3].copy_from_slice(&eye);
     // The sea stands still while the page is paused, as the player does.
     let seconds = s.clock.ms() / 1000.;
     s.frame[FRAME_EYE_START + 3] = seconds as f32;
+    s.eye.look(at, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], &s.light.drape, s.constants[9][3], seconds);
     outside::sea(seconds, &mut s.sea);
     news
 }

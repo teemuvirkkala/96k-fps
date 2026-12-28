@@ -15,7 +15,7 @@ import {createStats} from './stats.js';
 // Each key's bit of e.walk: right, left, forward and back.
 const KEYS = {KeyD: 0, ArrowRight: 0, KeyA: 1, ArrowLeft: 1, KeyW: 2, ArrowUp: 2, KeyS: 3, ArrowDown: 3};
 // Texture units, by the sampler's name in interior.frag. lens.js has 6 to 8, outside.js 11 to 16 and 26 to 30, and clouds.js 20 to 24.
-const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20};
+const UNITS = {L: 0, D: 1, S: 2, W: 3, T: 4, C: 5, R: 9, Q: 10, H: 17, A: 19, Y: 20, O: 23};
 // The units of the light that a pass found, by day and by night, and how much of the way to it the light on show goes in
 // a second.
 const NEXT = 18, NIGHT = 25, HASTE = 5;
@@ -28,7 +28,7 @@ const SHEETS = 2 * (DRAPE_WIDE - 1) * (DRAPE_HIGH - 1) * 6, PANE = 6, PANES = 5 
 const PAINT = 0, CLOTH = 1, STAR = 2, PANED = 3, WOOD = 4;
 const PARTS = {[MAT_STAR]: STAR, [MAT_FLOOR]: WOOD, [MAT_TABLE]: WOOD, [MAT_TABLE_UP]: WOOD, [MAT_TABLE_ACROSS]: WOOD};
 // Where the room is seen from for what its metal and its paint mirror, and how large that is.
-const MIDDLE = [0, 1.35, 0], CUBE = 256;
+const MIDDLE = [0, 1.35, 0], CUBE = 256, PLAIN = [1, 1, 0, 0];
 const c = document.querySelector('canvas'), h = document.getElementById('h');
 window.onerror = window.onunhandledrejection = (ev) => { h.textContent = ev.reason || ev.message || ev; };
 const gl = openGl(c, {antialias: false, alpha: false, powerPreference: 'high-performance'});
@@ -107,7 +107,7 @@ WebAssembly.compile(W).then(async (module) => {
   const surfaces = room.map((programs) => Object.fromEntries(programs.map(([part, program]) => {
     gl.useProgram(program);
     for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(gl.getUniformLocation(program, name), unit);
-    return [part, {program, ...Object.fromEntries([...'VEKMB'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
+    return [part, {program, ...Object.fromEntries([...'VEKMB', 'EV'].map((name) => [name, gl.getUniformLocation(program, name)]))}];
   })));
   surfaces[1][STAR] = surfaces[0][STAR];
   // Hands values to every program of the room: the constants (K) or the curtains' edges (B).
@@ -145,16 +145,19 @@ WebAssembly.compile(W).then(async (module) => {
   const outside = createOutside(gl, outdoors, {first: n, count: beyond, sea: new Float32Array(M, e.ptr(PTR_SEA), 4 * SWELLS), sharp, shore,
     air: list(PTR_AIR, 4 * AIR_SIDE * AIR_ROWS), panorama: navigator.maxTouchPoints ? 1536 : 2048});
 
+  const camera = new Float32Array(M, e.ptr(PTR_LENS), 4);
   // The room as `view` shows it to `eye`. mode: 0 for the picture, 1 for a mirror's, which shows
   // what is above `floor`, or -1 for the picture without mirrors, whose floor and table mirror the
   // cube. A program may not read what it draws into, so a mirror's has none. parts: which ones, in that order.
   const draw = (view, eye, mode, floor, ...parts) => {
     for (const part of parts) {
-      const {program, V, E, M} = surfaces[+(mode > 0)][part];
+      const {program, V, E, M, EV} = surfaces[+(mode > 0)][part];
       gl.useProgram(program);
       gl.uniformMatrix4fv(V, false, view);
       gl.uniform3fv(E, eye);
       gl.uniform2f(M, mode, floor);
+      // What a mirror shows is exposed with what mirrors it.
+      gl.uniform4fv(EV, mode > 0 ? PLAIN : camera);
       if (part == CLOTH) {
         gl.disable(gl.CULL_FACE);
         gl.drawArrays(gl.TRIANGLES, 0, SHEETS);
@@ -361,7 +364,7 @@ WebAssembly.compile(W).then(async (module) => {
     draw(view, eye, mirror ? 0 : -1, -1, CLOTH, PAINT, WOOD, STAR);
     if (open) {
       gl.depthRange(.5, 1);
-      outside.draw(view, moment, night);
+      outside.draw(view, moment, night, camera);
       // The panes dim what is behind them a little and add what they mirror.
       gl.depthRange(0, .5);
       gl.enable(gl.BLEND);
