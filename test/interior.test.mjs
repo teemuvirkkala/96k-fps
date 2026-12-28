@@ -1024,8 +1024,8 @@ async function open({saved, passed = 4, clouds = passed > 0, fullscreenEnabled =
   assert.ok(passes() >= passed, elements.h.textContent);
   // The first picture of the clouds is drawn before anything is on show, unless a test needs the time before.
   if (clouds) play(1100);
-  const [corner, dialog] = body.children.slice(-2), [long, full, mirror, fps, help, wide] = dialog.children.map(({children}) => children[0]);
-  return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, fps, help, wide, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
+  const [corner, dialog] = body.children.slice(-2), [long, full, mirror, fps, hud, help, wide] = dialog.children.map(({children}) => children[0]);
+  return {calls, elements, play, page, canvas, localStorage, corner, dialog, long, full, mirror, fps, hud, help, wide, close: dialog.children.at(-1), stop: () => workers.forEach((worker) => worker.terminate())};
 }
 
 test('the page traces in workers, mirrors the room and shows the frame rate and times', async () => {
@@ -1258,7 +1258,8 @@ test('the top-left corner opens the options, which show at once what they do and
     input.onchange();
   };
   try {
-    assert.deepEqual([corner.tag, corner['aria-label'], corner.textContent], ['button', 'Options', undefined], 'no icon');
+    assert.deepEqual([corner.tag, corner['aria-label'], corner.textContent], ['button', 'Options', undefined]);
+    assert.match(corner.innerHTML, /^<svg .*<\/svg>$/, 'an icon and no text');
     assert.deepEqual([long.options.map(({value}) => +value), long.value, full.checked, mirror.checked], [[512, 1024, 2048], '1024', false, true]);
     assert.ok(!full.parentNode.hidden, 'the screen has 3 pixels for each of CSS');
     play(100);
@@ -1282,7 +1283,7 @@ test('the top-left corner opens the options, which show at once what they do and
     assert.deepEqual(made, [[512, 1024], [256, 256]]);
     assert.equal(calls.filter(([name]) => name == 'deleteTexture').length, 2);
     assert.equal(drawn(500), 1);
-    assert.equal(localStorage.interior, '[512,true,false,true,true]');
+    assert.equal(localStorage.interior, '[512,true,false,true,true,true]');
     close.onclick();
     assert.ok(!dialog.open && drawn(200) == 4, 'the room goes on');
     // Esc opens them too, and so does losing the mouse to it.
@@ -1317,7 +1318,7 @@ test('the options hide the frame times and the help, but not errors', async () =
     pick(fps, false);
     pick(help, false);
     play(50);
-    assert.deepEqual([h.textContent, d.hidden, localStorage.interior], ['', true, '[1024,false,true,false,false]']);
+    assert.deepEqual([h.textContent, d.hidden, localStorage.interior], ['', true, '[1024,false,true,false,false,true]']);
     close.onclick();
     play(1200);
     assert.equal(h.textContent, '');
@@ -1338,6 +1339,29 @@ test('the options hide the frame times and the help, but not errors', async () =
   } finally {
     stop();
   }
+});
+
+test('the HUD is the icon of the options, which shows unless they hide it, and works all the same', async () => {
+  const {page: {document: {body}}, localStorage, corner, dialog, hud, close, stop} = await open({passed: 0});
+  try {
+    assert.deepEqual([hud.checked, body.className], [true, 'hud'], 'as the page starts');
+    corner.onclick();
+    hud.checked = false;
+    hud.onchange();
+    assert.deepEqual([body.className, localStorage.interior], ['', '[1024,false,true,true,true,false]']);
+    close.onclick();
+    corner.onclick();
+    assert.ok(dialog.open, 'the corner opens them without an icon');
+  } finally {
+    stop();
+  }
+  const again = await open({saved: '[1024,false,true,true,true,false]', passed: 0});
+  again.stop();
+  assert.deepEqual([again.hud.checked, again.page.document.body.className], [false, ''], 'kept');
+  // The icon alone goes, not the button that it is on.
+  const style = again.page.document.body.children.find(({tag}) => tag == 'style').textContent;
+  assert.match(style, /body>button\{[^}]*opacity:0[;}]/);
+  assert.match(style, /\.hud>button\{opacity:1\}/);
 });
 
 test('hidden frame times leave only the word that the page loads, until the first picture', async () => {

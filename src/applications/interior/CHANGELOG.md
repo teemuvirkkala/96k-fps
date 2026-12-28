@@ -4,6 +4,10 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.13.0-alpha
+
+- A gear in the top-left corner shows where the options are. The new option Show HUD hides it, and the corner works without it too.
+
 ## 0.12.0-alpha
 
 - A frame takes less work. The rocks that nobody can see from the room are left out, those further off have fewer points, and how much of the sky a place on the shore sees is worked out once instead of in every pixel.
