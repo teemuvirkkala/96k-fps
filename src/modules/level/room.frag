@@ -11,6 +11,7 @@ precision mediump sampler2DArray;
 in vec3 P, N;
 in vec2 U;
 flat in float M;
+flat in vec2 foot;  // the floor of the room, and how far up in U its wall panels start
 flat in mediump vec3 glow;  // glow of the lamp or strip this pixel belongs to
 uniform sampler2D D;  // micro slopes and height
 uniform sampler2DArray A;  // albedo (sRGB) + gloss
@@ -86,12 +87,16 @@ void main() {
   // shows one of its tile's four panels, maybe mirrored, picked by a hash of
   // where it is. Straight walls instead follow an 8 m reinforced layout.
   // Seams stay in place.
-  vec2 t1 = dFdx(U), t2 = dFdy(U), w = vec2(1), q = U, G = floor(U * 2.);
+  vec2 t1 = dFdx(U), t2 = dFdy(U), w = vec2(1), q = U, u = U - vec2(0, foot.y), G = floor(u * 2.);
+  float up = P.y - foot.x;  // above the floor of the room
   // Slabs (6,8) use steel. Their indicators (9,10) use strip lights.
   bool slab = METAL && (M == 6. || M == 8.);
   mediump float K = 1.;
   float layer = slab ? 2. : M >= 9. ? 7. : M;
-  bool side = !METAL && M == 1. && abs(N.x) > .9999 && abs(N.y) < .0001;
+  // Past the first rooms the end walls take the layout too. The first of them stands
+  // on the line, so look a little in front of the face.
+  bool side = !METAL && M == 1. && abs(N.y) < .0001 && (abs(N.x) > .9999
+      || abs(N.z) > .9999 && P.z + N.z * .05 < TERMINAL_START_Z);
   float bay = floor(G.x * .5);
   float slot = mod(bay, 4.);
   bool vault = !METAL && M == 1. && N.y < -.01;
@@ -114,20 +119,20 @@ void main() {
     i ^= i >> 15; i *= 0x2c1b3c6du; i ^= i >> 12;
     w = vec2(i & 1u, i >> 1 & 1u) * 2. - 1.;
     // The lowest wall panels take the tile's lower row, which is dirtier.
-    vec2 o = vec2(i >> 2 & 1u, abs(N.x) > .9 && P.y < 2.16 ? 1u : i >> 3 & 1u);
+    vec2 o = vec2(i >> 2 & 1u, abs(N.x) > .9 && up < 2.16 ? 1u : i >> 3 & 1u);
     if (side) {
       // The left and right wall UVs run in opposite vertical directions.
-      w = vec2(1., -sign(N.x));
+      w = vec2(1., N.x > .5 ? -1. : 1.);
       // The tile's first panel is the vent, its last the plain one.
-      if (layer == 1.) o = vec2(!(slot == 3. && mod(G.x, 2.) == 0. && P.y >= 2.16));
+      if (layer == 1.) o = vec2(!(slot == 3. && mod(G.x, 2.) == 0. && up >= 2.16));
     }
     if (vault) w = vec2(1);
     // Pair one ribbed plate with one hatch in each tall bay.
     if (layer == 8.) o.x = mod(G.x, 2.);
-    q = (o + .5 + w * (U * 2. - G - .5)) * .5;
+    q = (o + .5 + w * (u * 2. - G - .5)) * .5;
     if (layer >= 8.) {
       if (layer == 9.) q.x = U.x + (vault ? .5 * mod(floor(U.y), 2.) : 0.);
-      q.y = U.y * w.y;
+      q.y = u.y * w.y;
     }
     float tint = float((i >> 8) & 255u) / 127.5 - 1.;
     float wave = sin(dot(P, vec3(.73, 1.17, .51)))
@@ -225,8 +230,8 @@ void main() {
     float dirt = textureGrad(D, U * stretch + vec2(.13, .37),
                              t1 * stretch, t2 * stretch).z;
     float streak = smoothstep(.50, .78, dirt);
-    float base = 1. - smoothstep(1.12, 1.72, P.y);
-    float stripe = 1. - smoothstep(.035, .055, abs(P.y - 1.85));
+    float base = 1. - smoothstep(1.12, 1.72, up);
+    float stripe = 1. - smoothstep(.035, .055, abs(up - 1.85));
     float wear = 1. - smoothstep(.45, 1.25,
         length(P.zy - vec2(4. * sign(P.x), 1.95)));
     a.rgb *= mix(vec3(1.), vec3(.82, .88, .91), stripe);

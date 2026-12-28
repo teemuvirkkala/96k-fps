@@ -270,7 +270,7 @@ impl Lighting {
 // Every surface is lit by the lamps that shine in its room (ADR-0106), however
 // many rooms are in view. src/modules/lighting/light_pack.rs works out the list of each host, a
 // room or connector, when it unpacks the level. A vertex says which hosts its
-// triangle faces, and room.vert looks up their lists.
+// triangle faces, and room.vert looks up their lists and their floor (ADR-0121).
 //
 // A triangle's material number is its layer, below LAYER_SPAN, plus that times
 // the two hosts: the lower one, and MAX_HOSTS of src/modules/lighting/lights.rs times the other.

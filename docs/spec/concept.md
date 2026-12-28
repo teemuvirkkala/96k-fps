@@ -799,7 +799,10 @@ texture lookup per fragment and no extra texture storage
 Since 0.3.3-alpha the deck and wall panels are shuffled and mirrored per 1 m panel in the
 shader, with a tone per panel and a broad wave, so the 2 m textures do not visibly repeat
 ([ADR-0009](../adr/0009-panel-shuffle.md)). Grime gathers in their seams and around the
-tread bumps, and the lowest wall panels are dirtier.
+tread bumps, and the lowest wall panels are dirtier. Straight walls follow an arranged layout instead,
+with a painted stripe and more grime near the floor. In the terminal so do the end walls. All of it
+is measured from the floor of the wall's own room
+([ADR-0121](../adr/0121-floor-per-room.md)).
 
 Since 0.3.4-alpha gloss varies with wear, dust and oil. Material programs give perceptual
 roughness: `G(r)` in `src/applications/game/lib.rs` gives the gloss byte that `room.frag` decodes, and the `TO`

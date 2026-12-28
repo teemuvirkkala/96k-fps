@@ -339,11 +339,13 @@ if (process.argv.includes('--lamps')) {
         return [pixels, gl.canvas.toDataURL().split(',')[1]];
       };
       const rooms = new Uint32Array(memory.buffer, wasm.ptr(l.PTR_LAMPS) + lists * 4, sizes.hosts * 4), all = rooms.slice();
-      for (let i = 0; i < all.length; i++) all[i] = [2 ** Math.min(32, sizes.count) - 1, 2 ** Math.max(0, sizes.count - 32) - 1, 0, 0][i % 4];
+      // Each row holds a room's floor after its list, which stays.
+      const none = rooms.map((v, i) => i % 4 < 2 ? 0 : v);
+      for (let i = 0; i < all.length; i++) if (i % 4 < 2) all[i] = 2 ** Math.min(32, Math.max(0, sizes.count - 32 * (i % 4))) - 1;
       globalThis.compare = async () => {
         await play(0);
         const draw = (to) => (gl.bufferSubData(gl.UNIFORM_BUFFER, lists * 4, to), read());
-        const [a, one] = await draw(rooms), [b, two] = await draw(all), [dark] = await draw(new Uint32Array(all.length));
+        const [a, one] = await draw(rooms), [b, two] = await draw(all), [dark] = await draw(none);
         await draw(rooms); // the glow keeps a trace of the frame before
         const [c] = await draw(rooms);
         let most = 0, changed = 0, unsteady = 0, lit = 0;
