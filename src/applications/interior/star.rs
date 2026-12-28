@@ -1,5 +1,6 @@
 //! The glass on the table: a star of four points, each of another colour, with a ground foot. The green one
-//! points at the window. It tints the light that passes through it, and bends the sun's onto the table.
+//! points at the window until the player turns it (dial.rs). It tints the light that passes through it, and bends the
+//! sun's onto the table. Its planes stay where they are: whatever meets it is turned the other way instead.
 //! interior.frag follows the eye's rays through the same planes.
 use super::geometry::Triangles;
 use super::charts::vertex;
@@ -36,7 +37,16 @@ const BOTTOM: usize = 4;
 /// How high the middle stands.
 const TALL: f32 = STAR_RIM + STAR_HIGH;
 
-/// A direction of the room in the axes of point `k`, and back.
+/// The cosine and sine of its turn: a place or a direction of the star in the room, and back.
+pub(super) type Turn = [f32; 2];
+fn turned([c, s]: Turn, [x, y, z]: Vec3) -> Vec3 {
+    [c * x - s * y, s * x + c * y, z]
+}
+fn unturned([c, s]: Turn, v: Vec3) -> Vec3 {
+    turned([c, -s], v)
+}
+
+/// A direction of the star in the axes of point `k`, and back.
 fn into(k: usize, [x, y, z]: Vec3) -> Vec3 {
     [[y, x, z], [x, y, z], [-y, x, z], [-x, y, z]][k]
 }
@@ -90,8 +100,8 @@ fn faded(k: usize, far: f32) -> Vec3 {
 }
 
 /// How much of the light along a ray gets through the star, as if it went straight on.
-pub(super) fn stain(o: Vec3, d: Vec3, far: f32) -> Vec3 {
-    let q = along(o, FOOT, -1.);
+pub(super) fn stain(turn: Turn, o: Vec3, d: Vec3, far: f32) -> Vec3 {
+    let (q, d) = (unturned(turn, along(o, FOOT, -1.)), unturned(turn, d));
     let mut left = [1.; 3];
     if close(q, d) {
         for k in 0..4 {
@@ -190,55 +200,61 @@ pub(super) type Cast = [[f32; 4]; CAST_SIDE * CAST_SIDE];
 /// Metres between its texels, and its corner seen from the star's foot.
 const TEXEL: f32 = CAST_WIDE / CAST_SIDE as f32;
 const CORNER: [f32; 2] = [-0.5 * CAST_WIDE, CAST_Y - STAR_Y - 0.5 * CAST_WIDE];
-/// Rays of the sun along each side of a texel, where the star is in their way.
-const RAYS: usize = 5;
 
-pub(super) fn cast(out: &mut Cast) {
-    let place = |i: usize, j: usize, a: f32, b: f32| [CORNER[0] + (i as f32 + a) * TEXEL, CORNER[1] + (j as f32 + b) * TEXEL, 0.];
+fn place(i: usize, j: usize, a: f32, b: f32) -> Vec3 {
+    [CORNER[0] + (i as f32 + a) * TEXEL, CORNER[1] + (j as f32 + b) * TEXEL, 0.]
+}
+
+/// How much sun there would be without the star, which never changes.
+pub(super) fn bare(out: &mut Cast) {
     for (at, texel) in out.iter_mut().enumerate() {
         let (i, j) = (at % CAST_SIDE, at / CAST_SIDE);
         *texel = [0.; 4];
         if place(i + 1, j, 0., 0.)[0] + STAR_X < BLOCKS[0].lo[0] {
             continue; // beside the table
         }
-        // What reaches the table past the star: from the texel's corners first, and with more rays if they differ.
-        let mut sum = [0.; 4];
+        // From the texel's corners first, and with more rays if they differ.
         for (n, rays) in [(2, 4.), (8, 64.)] {
-            sum = [0.; 4];
+            let mut sum = 0.;
             for r in 0..n * n {
                 let [a, b] = [r % n, r / n].map(|k| if n == 2 { k as f32 } else { (k as f32 + 0.5) / n as f32 });
                 let d = sunward(hash(r as u32));
-                let q = along(place(i, j, a, b), d, 1.5e-3);
-                let light = sunlit(along(q, FOOT, 1.), d) as u32 as f32 / rays;
-                let free = !close(q, d) || (0..4).all(|k| clip(k, q, d).is_none_or(|[_, (to, _)]| to < 0.));
-                for part in &mut sum[..3] {
-                    *part += light * free as u32 as f32;
-                }
-                sum[3] += light;
+                sum += sunlit(along(along(place(i, j, a, b), d, 1.5e-3), FOOT, 1.), d) as u32 as f32 / rays;
             }
-            if sum == [0.; 4] || sum == [1.; 4] {
+            texel[3] = sum;
+            if sum == 0. || sum == 1. {
                 break;
             }
         }
-        *texel = sum;
     }
-    // What the star bends: rays towards every place that it shades.
+}
+
+/// The rest of it with the star turned by `turn`, after `bare`. `rays`: of the sun along each side of a texel.
+pub(super) fn cast(out: &mut Cast, turn: Turn, rays: usize) {
+    for texel in out.iter_mut() {
+        *texel = [texel[3]; 4];
+    }
+    // Rays towards every place that it can shade, however it is turned.
     let shade = TALL / SUN_AT[2];
     let (lo, hi) = ([-STAR_LONG - shade * SUN_AT[0], -STAR_LONG - shade * SUN_AT[1]], STAR_LONG);
     let index = |x: f32, a: usize| ((x - CORNER[a]) / TEXEL) as usize;
+    let part = 1. / (rays * rays) as f32;
     for (i, j) in (index(lo[1], 1)..index(hi, 1) + 1).flat_map(|j| (index(lo[0], 0)..index(hi, 0) + 1).map(move |i| (i, j))) {
-        for r in 0..RAYS * RAYS {
-            let [a, b] = [r % RAYS, r / RAYS].map(|k| (k as f32 + 0.5) / RAYS as f32);
-            let up = sunward(hash((r + RAYS * RAYS * (i + CAST_SIDE * j)) as u32));
-            let d = up.map(|x| -x);
-            let from = along(place(i, j, a, b), up, 1.);
+        let sun = out[j * CAST_SIDE + i][3];
+        if sun == 0. {
+            continue;
+        }
+        let mut met = 0;
+        for r in 0..rays * rays {
+            let [a, b] = [r % rays, r / rays].map(|k| (k as f32 + 0.5) / rays as f32);
+            let up = sunward(hash((r + rays * rays * (i + CAST_SIDE * j)) as u32));
+            let d = unturned(turn, up.map(|x| -x));
+            let from = unturned(turn, along(place(i, j, a, b), up, 1.));
             let Some((t, k, n)) = meet(from, d) else { continue };
-            let q = along(from, d, t);
-            if !sunlit(along(along(q, n, 1e-3), FOOT, 1.), up) {
-                continue;
-            }
-            let Some((q, left)) = follow(q, d, k, n) else { continue };
+            met += 1;
+            let Some((q, left)) = follow(along(from, d, t), d, k, n) else { continue };
             // Shared by the four texels around where it ends.
+            let q = turned(turn, q);
             let [x, y] = [0, 1].map(|a| (q[a] - CORNER[a]) / TEXEL - 0.5);
             if x < 0. || y < 0. || x >= (CAST_SIDE - 1) as f32 || y >= (CAST_SIDE - 1) as f32 {
                 continue;
@@ -247,9 +263,12 @@ pub(super) fn cast(out: &mut Cast) {
             let at = y as usize * CAST_SIDE + x as usize;
             for (at, k) in [(at, (1. - s) * (1. - t)), (at + 1, s * (1. - t)), (at + CAST_SIDE, (1. - s) * t), (at + CAST_SIDE + 1, s * t)] {
                 for c in 0..3 {
-                    out[at][c] += left[c] * k / (RAYS * RAYS) as f32;
+                    out[at][c] += left[c] * k * sun * part;
                 }
             }
+        }
+        for c in &mut out[j * CAST_SIDE + i][..3] {
+            *c = mx(*c - met as f32 * part * sun, 0.);
         }
     }
 }

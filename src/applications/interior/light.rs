@@ -8,7 +8,8 @@
 use super::air::{self, Air};
 use super::charts::*;
 use super::drape::{Drape, Spot};
-use super::layout::{AIR_ROWS, AIR_SIDE, LIGHT_FOUND, MAT_CURTAIN};
+use super::dial::CLOSED;
+use super::layout::{AIR_ROWS, AIR_SIDE, DIAL_FLOATS, LIGHT_FOUND, MAT_CURTAIN, NICHE_WIDE};
 use super::math::*;
 use super::scene::*;
 use super::star::stain;
@@ -39,6 +40,8 @@ pub(super) struct Light {
     pub(super) sun: [u8; POINTS * FINE * FINE],
     /// How the curtains hang.
     pub(super) drape: Drape,
+    /// How the star is turned, and how far the niche is open.
+    pub(super) dial: [f32; DIAL_FLOATS],
     /// The clear sky.
     pub(super) air: Air,
 }
@@ -136,31 +139,53 @@ fn ball(o: Vec3, d: Vec3, at: Vec3, r: f32) -> Option<[f32; 2]> {
 /// Whether a point is inside something, or in no room at all.
 fn within(p: Vec3) -> bool {
     BLOCKS[..TRACED].iter().any(|b| (0..3).all(|a| p[a] > b.lo[a] && p[a] < b.hi[a]))
-        || ![ROOM, WINDOW].iter().any(|[lo, hi]| (0..3).all(|a| p[a] >= lo[a] && p[a] <= hi[a]))
+        || ![ROOM, WINDOW, NICHE].iter().any(|[lo, hi]| (0..3).all(|a| p[a] >= lo[a] && p[a] <= hi[a]))
 }
 
-/// What a ray meets first, before `most`. `cloth`: the curtains, if they stop it.
-fn trace(o: Vec3, d: Vec3, most: f32, cloth: Option<&Drape>) -> (f32, Hit) {
+/// What a ray meets first, before `most`. `cloth`: the curtains, if they stop it. `open`: how many metres of the niche
+/// are, for a ray from the room.
+fn trace(o: Vec3, d: Vec3, most: f32, cloth: Option<&Drape>, open: f32) -> (f32, Hit) {
     let (mut t, mut hit) = (most, Hit::Outside);
-    // The room itself, seen from inside, and the opening in its wall.
-    let deep = o[1] > ROOM[1][1];
-    let (mut k, mut side) = if deep { leave(o, d, WINDOW[0], WINDOW[1]) } else { leave(o, d, ROOM[0], ROOM[1]) };
-    let mut inner = deep;
-    let p = along(o, d, k);
-    let opening = p[0] > WINDOW[0][0] && p[0] < WINDOW[1][0] && p[2] > WINDOW[0][2] && p[2] < WINDOW[1][2];
-    if deep && side == 2 {
+    // The room itself, seen from inside, and what goes into its walls: the window's opening and the niche.
+    #[derive(PartialEq)]
+    enum In {
+        Room,
+        Window,
+        Niche,
+    }
+    let (mut k, mut side, mut inner) = (0., 0, In::Room);
+    // A ray from one of them may stay in it, or come out into the room.
+    let out = if o[1] > ROOM[1][1] { Some((In::Window, WINDOW, 2)) } else if o[0] > ROOM[1][0] { Some((In::Niche, NICHE, 0)) } else { None };
+    if let Some((place, [lo, hi], way)) = out {
+        (k, side) = leave(o, d, lo, hi);
+        if side != way {
+            inner = place;
+        }
+    }
+    if inner == In::Room {
         (k, side) = leave(o, d, ROOM[0], ROOM[1]);
-        inner = false;
-    } else if !deep && side == 3 && opening {
-        (k, side) = leave(p, d, WINDOW[0], WINDOW[1]);
-        let q = along(p, d, k);
-        k = dot(along(q, o, -1.), d);
-        inner = true;
+        let p = along(o, d, k);
+        let within = |[lo, hi]: [Vec3; 2], a: usize| p[a] > lo[a] && p[a] < hi[a];
+        let next = if side == 3 && within(WINDOW, 0) && within(WINDOW, 2) {
+            Some((In::Window, WINDOW))
+        } else if side == 1 && within(NICHE, 1) && within(NICHE, 2) && p[1] < NICHE[0][1] + open {
+            Some((In::Niche, NICHE))
+        } else {
+            None
+        };
+        if let Some((place, [lo, hi])) = next {
+            inner = place;
+            (k, side) = leave(p, d, lo, hi);
+            let q = along(p, d, k);
+            k = dot(along(q, o, -1.), d);
+        }
     }
     if k < t {
         t = k;
-        hit = if !inner {
+        hit = if inner == In::Room {
             Hit::Chart([LEFT, RIGHT, NEAR, FAR_WALL, GROUND, ROOF][side])
+        } else if inner == In::Niche {
+            Hit::Chart(NICHES + side.saturating_sub(1))
         } else {
             match side {
                 0 | 1 => Hit::Chart(REVEAL + side),
@@ -211,7 +236,7 @@ pub(super) fn sunward(seed: u32) -> Vec3 {
 
 /// Whether the sun's light comes along a ray towards it, but for the star and the curtains.
 pub(super) fn sunlit(o: Vec3, d: Vec3) -> bool {
-    trace(o, d, NEVER, None).1 == Hit::Outside
+    trace(o, d, NEVER, None, 0.).1 == Hit::Outside
 }
 
 /// A ray from the cloth itself starts between its folds. Where it leaves them, or where it
@@ -248,7 +273,7 @@ fn cloth(c: usize) -> Option<(usize, bool)> {
 }
 
 impl Light {
-    pub(super) const NEW: Light = Light { light: [DARK; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW, air: [[[0.; 4]; AIR_SIDE]; AIR_ROWS] };
+    pub(super) const NEW: Light = Light { light: [DARK; POINTS], sun: [0; POINTS * FINE * FINE], drape: Drape::NEW, dial: CLOSED, air: [[[0.; 4]; AIR_SIDE]; AIR_ROWS] };
 
     /// The light that a surface sends towards whoever looks at it, over PI.
     fn sent(&self, atlas: &Atlas, c: usize, p: Vec3) -> Lights {
@@ -308,11 +333,13 @@ impl Light {
             return [0.; FOUND];
         }
         let folds = cloth(c);
+        // The niche has the light that it gets when it is open, also before: the shader takes it away.
+        let open = if c >= NICHES { NICHE_WIDE } else { self.dial[3] };
         let [u, v] = across(n);
         let mut found = [0.; FOUND];
         found[SURE] = 1.;
         let mut add = |d: Vec3, lights: Lights, k: f32, far: f32| {
-            let stain = stain(start, d, far);
+            let stain = stain([self.dial[0], self.dial[1]], start, d, far);
             for (light, found) in lights.iter().zip(found.chunks_exact_mut(6)) {
                 let light = [0, 1, 2].map(|i| light[i] * stain[i] * k);
                 let bright = light[0] * 0.3 + light[1] * 0.59 + light[2] * 0.11;
@@ -333,7 +360,7 @@ impl Light {
                 Some((which, front)) => unfold(&self.drape, which, front, start, d),
                 None => (start, false),
             };
-            let (t, hit) = trace(o, d, sqr(far), Some(&self.drape).filter(|_| folds.is_none()));
+            let (t, hit) = trace(o, d, sqr(far), Some(&self.drape).filter(|_| folds.is_none()), open);
             if !met && (hit == Hit::Bulb || t >= sqr(far)) {
                 add(d, [[0.; 3], GLOW], facing / far, sqr(far));
             }
@@ -350,7 +377,7 @@ impl Light {
                     Some((which, front)) => unfold(&self.drape, which, front, start, d),
                     None => (start, false),
                 };
-                let hit = trace(o, d, NEVER, Some(&self.drape).filter(|_| folds.is_none()));
+                let hit = trace(o, d, NEVER, Some(&self.drape).filter(|_| folds.is_none()), open);
                 if !met && hit.1 == SHADE {
                     add(d, self.seen(atlas, o, d, hit), facing * d[2] / far * PI * DOME_R * DOME_R / AT_SHADE as f32, hit.0);
                 }
@@ -367,7 +394,7 @@ impl Light {
                 let (far, d) = (dot(to, to), unit(to));
                 let facing = dot(n, d);
                 if facing > 0. {
-                    let hit = trace(start, d, NEVER, Some(&self.drape));
+                    let hit = trace(start, d, NEVER, Some(&self.drape), open);
                     // Anything nearer is not in the window: `around` finds it.
                     if hit.0 * d[1] > HANG - start[1] - 1e-3 {
                         add(d, self.seen(atlas, start, d, hit), mn(facing * d[1] / far, 4.) * k, hit.0);
@@ -383,7 +410,7 @@ impl Light {
             let k = PI / AROUND as f32;
             if let Some((which, front)) = folds {
                 let (o, met) = unfold(&self.drape, which, front, start, d);
-                let hit = trace(o, d, NEVER, None);
+                let hit = trace(o, d, NEVER, None, open);
                 if met {
                     add(d, self.sent(atlas, c, o).map(|light| light.map(|x| x / PI)), k, 0.);
                 } else if !(below && hit.1 == SHADE) {
@@ -391,7 +418,7 @@ impl Light {
                 }
                 continue;
             }
-            let hit = trace(start, d, NEVER, Some(&self.drape));
+            let hit = trace(start, d, NEVER, Some(&self.drape), open);
             if below && hit.1 == SHADE {
                 continue;
             }
@@ -439,7 +466,7 @@ impl Light {
                 let (r, turn) = (SUN_R * sqr(a), 2. * PI * b);
                 let d = unit(along(along(SUN_AT, right, r * cs(turn)), up, r * sn(turn)));
                 rays += 1.;
-                bare += (trace(start, d, NEVER, None).1 == Hit::Outside) as u32 as f32;
+                bare += (trace(start, d, NEVER, None, 0.).1 == Hit::Outside) as u32 as f32;
             }
             self.sun[first + i] = (bare * 255. / rays + 0.5) as u8;
         }
@@ -448,9 +475,16 @@ impl Light {
 
 /// Add what a pass found to what is known, and write `light` for the next one: averages of the
 /// passes, spread to points inside something and smoothed. All passes before this one count for
-/// `most` at most, and `seen` gets each point's direction.
-pub(super) fn settle(atlas: &Atlas, most: f32, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Lights], seen: &mut [Lights]) {
-    for (k, f) in known.iter_mut().zip(found) {
+/// `most` at most, and on the table's top for `top`. `alone`: only that was traced. `seen` gets each point's direction.
+pub(super) fn settle(atlas: &Atlas, [most, top]: [f32; 2], alone: bool, found: &[[f32; FOUND]], known: &mut [[f32; FOUND]], light: &mut [Lights], seen: &mut [Lights]) {
+    let table = &atlas.charts[TABLETOP];
+    let table = table.start..table.start + table.size[0] * table.size[1];
+    for (i, (k, f)) in known.iter_mut().zip(found).enumerate() {
+        let on = table.contains(&i);
+        if alone && !on {
+            continue;
+        }
+        let most = if on { top } else { most };
         let less = if k[SURE] > most { most / k[SURE] } else { 1. };
         for (k, f) in k.iter_mut().zip(f) {
             *k = *f + *k * less;

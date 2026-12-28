@@ -14,6 +14,7 @@ uniform vec3 E;     // eye
 // camera's exposure and white balance, and the night's share of the light; and last how the switch's rocker leans, for interior.vert.
 uniform vec4 K[LIGHT_CONSTANTS];
 uniform vec4 B[DRAPE_HIGH];  // the edges of the left and the right curtain, from hem to head
+uniform vec4 J;     // how the star is turned, as a cosine and a sine, and how far the panel is in the wall and to the side
 uniform vec2 M;     // 1 for a mirror's or the cube's picture, 0 for the player's, -1 without mirrors; and the height that a mirror's room ends at
 uniform sampler2D L, D, S, W, T, R, Q, A;  // light, where from, sun, boards, tile, the room under the floor and under the table, the sun around the star
 uniform samplerCube C;
@@ -124,7 +125,8 @@ const vec3 STAIN = vec3(.375, .288, .252); // the table's
 
 // ---------------------------------------------------------------- the star
 // The glass on the table. star.rs has its shape and colours, and has traced what it does to the light. Here a ray from the
-// eye goes through the same planes. Places are metres right of its foot's middle, towards the window and up.
+// eye goes through the same planes. Places are metres from its foot's middle: right, towards the window and up, before it was
+// turned. room() turns them to where they are.
 const vec3 SLOPE = vec3(1. / STAR_LONG, (1. - STAR_WIDE / STAR_LONG) / STAR_WIDE, 1. / STAR_HIGH);
 const float DENSE = 1.52;
 // The planes around a point: two slopes, the rim below each, the foot, and the two that it shares with its neighbours.
@@ -134,6 +136,7 @@ vec4 plane(int i) {
   return i < 2 ? vec4(SLOPE * vec3(1, a, 1), 1. + STAR_RIM * SLOPE.z) : i < 4 ? vec4(SLOPE.x, SLOPE.y * a, 0, 1) : i < 5 ? vec4(0, 0, -1, 0) : vec4(-1, -a, 0, 0);
 }
 const vec2 STAR = vec2(STAR_X, STAR_Y);
+vec2 room(vec2 v) { return vec2(J.x * v.x - J.y * v.y, J.y * v.x + J.x * v.y); }
 // In the axes of point k, which is green, blue, red or yellow: out along it, across it and up. And back.
 vec3 into(int k, vec3 v) { return k == 0 ? v.yxz : k == 1 ? v : k == 2 ? vec3(-v.y, v.xz) : vec3(-v.x, v.yz); }
 vec3 back(int k, vec3 v) { return k == 0 ? v.yxz : k == 1 ? v : k == 2 ? vec3(v.y, -v.x, v.z) : vec3(-v.x, v.yz); }
@@ -142,7 +145,7 @@ vec3 faded(int k, float far) {
   return exp(-far * (k == 0 ? vec3(75, 9, 50) : k == 1 ? vec3(90, 38, 6) : k == 2 ? vec3(6, 95, 90) : vec3(4, 16, 110)));
 }
 
-// The sun on the table's top at q, against all of it, and in w how much there would be without the star. Both
+// The sun on the table's top at q, a place in the room from the star's middle, against all of it, and in w how much there would be without the star. Both
 // are without the curtains.
 // `known`: how far this is inside the texture of the star's surroundings.
 vec4 sunny(vec2 q, out float known) {
@@ -160,9 +163,11 @@ vec3 lit(vec2 q) {
   return textureLod(L, at, 0.).rgb + K[1].rgb * K[0].y * sun;
 }
 // The foot is ground, so that it is as white as the light on it.
-vec3 foot(vec2 q) { return .62 * lit(q) / PI; }
+vec3 foot(vec2 q) { return .62 * lit(room(q)) / PI; }
 // What there is to see from q along d, but for the star itself.
 vec3 beyond(vec3 q, vec3 d) {
+  q.xy = room(q.xy);
+  d.xy = room(d.xy);
   vec2 at = q.xy - d.xy * q.z / min(d.z, -1e-4), place = at + STAR;
   if (d.z < 0. && all(lessThan(abs(place), K[5].xy))) {
     vec2 slope;
@@ -199,7 +204,8 @@ float mirrored(float c, float k, float eta) {
 }
 
 vec3 star(vec3 v) {
-  vec3 q = vec3(vec2(P.x, -P.z) - STAR, P.y - K[5].z), d = vec3(-v.x, v.z, -v.y), sun = vec3(K[0].x, -K[0].z, K[0].y);
+  mat2 back_ = mat2(J.x, -J.y, J.y, J.x);
+  vec3 q = vec3(back_ * (vec2(P.x, -P.z) - STAR), P.y - K[5].z), d = vec3(back_ * vec2(-v.x, v.z), -v.y), sun = vec3(back_ * vec2(K[0].x, -K[0].z), K[0].y);
   int k = abs(q.x) > abs(q.y) ? q.x > 0. ? 1 : 3 : q.y > 0. ? 0 : 2;
   // The edges are polished round, a millimetre wide or as wide as a pixel.
   vec3 apart = fwidth(P);
@@ -210,7 +216,7 @@ vec3 star(vec3 v) {
   vec3 seen = across(q, reflect(d, n)) * share, left = vec3(1. - share);
   // The sun in it, where no curtain is in the way.
   float known, nl = dot(n, sun), nh = max(dot(n, normalize(sun - d)), 0.), e = nh * nh * (1.6e-5 - 1.) + 1.;
-  if (nl > 0.) seen += K[1].rgb * nl * sunny(q.xy - sun.xy * q.z / sun.z, known).a * (1. - covered(P)) * share * min(1.6e-5 / (PI * e * e), 200.) * .25;
+  if (nl > 0.) seen += K[1].rgb * nl * sunny(room(q.xy - sun.xy * q.z / sun.z), known).a * (1. - covered(P)) * share * min(1.6e-5 / (PI * e * e), 200.) * .25;
   d = d / DENSE + n * (c / DENSE - g);
   for (int i = 0; i < 9; i++) {
     // The nearest of the planes around this point of the star.
@@ -242,6 +248,14 @@ vec3 star(vec3 v) {
     d = reflect(d, n);
   }
   return seen;
+}
+
+// How much of the light on a wall reaches a place `deep` behind it, from the edges of the niche's opening.
+float ajar(float deep) {
+  vec2 at = vec2(-P.z, P.y) - vec2(NICHE_Y, NICHE_Z);
+  vec4 edge = max(vec4(at, vec2(NICHE_WIDE, NICHE_TALL) - at), 0.) + 1e-4;
+  edge = .5 + .5 * edge / sqrt(edge * edge + deep * deep);
+  return edge.x * edge.y * edge.z * edge.w;
 }
 
 void main() {
@@ -298,14 +312,16 @@ void main() {
       slope += round * -.28 + (vec2(own, fract(own * 7.7)) - .5) * .009 + .0022 * cos(p * vec2(4.1, 47.) + own * 40.);
       n = normalize(vec3(-slope.y, 1, -slope.x));
       rough = .3 + .22 * (1. - wood.a) + .05 * noise(p * 3.);
-    } else if (mat == MAT_TABLE || mat == MAT_TABLE_UP || mat == MAT_TABLE_ACROSS) {
-      vec3 a = mat == MAT_TABLE ? vec3(0, 0, 1) : mat == MAT_TABLE_UP ? vec3(0, 1, 0) : vec3(1, 0, 0);
+    } else if (mat == MAT_TABLE || mat == MAT_TABLE_UP || mat == MAT_TABLE_ACROSS || mat == MAT_NICHE) {
+      vec3 a = mat == MAT_TABLE || mat == MAT_NICHE && way.z < .5 ? vec3(0, 0, 1) : mat != MAT_TABLE_ACROSS ? vec3(0, 1, 0) : vec3(1, 0, 0);
       vec3 b = abs(cross(a, way.x > max(way.y, way.z) ? vec3(1, 0, 0) : way.y > way.z ? vec3(0, 1, 0) : vec3(0, 0, 1)));
       if (dot(b, b) < .5) b = a.x > .5 ? vec3(0, 1, 0) : vec3(1, 0, 0);
       float own;
       vec4 wood = boards(vec2(dot(P, a) + .95, dot(P, b) + 4.95), vec2(1.9, .1125), 3. + float(mat), slope, own);
-      base = wood.rgb * STAIN * (.86 + .28 * own);
-      if (g.y > .999 && P.y > K[5].z - .001) {
+      base = wood.rgb * (mat == MAT_NICHE ? vec3(1) : STAIN) * (.86 + .28 * own);
+      // The niche's light is that of the open one. Behind the panel there is as much of it as the panel lets in.
+      if (mat == MAT_NICHE && P.x > NICHE_X + J.z) light *= J.w / NICHE_WIDE;
+      if (mat == MAT_TABLE && g.y > .999 && P.y > K[5].z - .001) {
         // Around the star.
         float known;
         vec4 near = sunny(vec2(P.x, -P.z) - STAR, known);
@@ -347,8 +363,10 @@ void main() {
       rough = .3;
       light *= .3 + .9 * max(dot(g, from), 0.);
     } else {
-      // Paint: rolled on the walls, brushed on the wood.
-      vec2 p = way.x > max(way.y, way.z) ? P.zy : way.y > way.z ? P.xz : P.xy;
+      // Paint: rolled on the walls, brushed on the wood. The panel takes its own along.
+      vec3 q = P;
+      if (mat == MAT_PANEL) q.xz -= vec2(J.z, -J.w), light *= ajar(J.z);
+      vec2 p = way.x > max(way.y, way.z) ? q.zy : way.y > way.z ? q.xz : q.xy;
       vec3 a = way.x > max(way.y, way.z) ? vec3(0, 0, 1) : vec3(1, 0, 0), b = way.y > max(way.x, way.z) ? vec3(0, 0, 1) : vec3(0, 1, 0);
       slope = (texture(T, p / .42).rg - .502) * (mat == MAT_TRIM ? .1 : .5);
       n = normalize(g - a * slope.x - b * slope.y);

@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.11.0-alpha
+
+- The glass star on the table turns. Within 2 metres, drag it sideways with a finger or with the mouse button held ([how](README.md#controls)). It falls into place with a point at the window, and its coloured shadow turns with it.
+- It is the dial of [a hidden niche](README.md#the-hidden-niche) of 60 by 40 cm in the wall: the right colours towards the window, one after the other, open it. Which ones is a secret.
+- The star can also be taken in the lowest part of a touch screen, which otherwise only walks and looks.
+- No phone or graphics card has measured the turning star yet. On a cloud machine its shadow takes about 20 ms to find while it turns, in a worker of its own.
+- The page grows by 1,903 bytes to 78,827.
+
 ## 0.10.0-alpha
 
 - The page draws only those rocks, blades of grass and parts of the ground and the sea that show through the window. From where the player starts these are about an eighth of the triangles, and right behind the window about two thirds.
