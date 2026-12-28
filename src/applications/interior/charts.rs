@@ -285,7 +285,11 @@ impl Atlas {
         super::star::draw(out);
         super::puzzle::draw(out);
         let wall = &self.charts[NEAR];
-        super::switch::draw(wall.place(wall.across(SWITCH), self.rows), out);
+        super::switch::draw(wall.place(wall.across(SWITCH), self.rows), SWITCH, false, out);
+        let back = &self.charts[NICHES];
+        for place in SECRETS {
+            super::switch::draw(back.place(back.across(place), self.rows), place, true, out);
+        }
         // The panes, the farthest first, as page.js blends each over what is behind it. The outer one fills the
         // whole opening, for pictures in which it is the view. The others are in their sashes, and
         // have their number in place of a place in the atlas.

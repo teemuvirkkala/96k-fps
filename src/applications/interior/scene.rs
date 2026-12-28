@@ -13,7 +13,7 @@ pub(super) const ROOM: [Vec3; 2] = [[-2., -2.5, 0.], [2., 2.5, 2.6]];
 /// at the room's far end to the outside.
 pub(super) const WINDOW: [Vec3; 2] = [[-1., 2.5, 0.5], [1., 2.8, 2.3]];
 /// The niche in the right wall, behind a panel that looks like the wall until it opens.
-pub(super) const NICHE: [Vec3; 2] = [[NICHE_X, NICHE_Y, NICHE_Z], [NICHE_X + 0.25, NICHE_Y + NICHE_WIDE, NICHE_Z + NICHE_TALL]];
+pub(super) const NICHE: [Vec3; 2] = [[NICHE_X, NICHE_Y, NICHE_Z], [NICHE_X + NICHE_DEEP, NICHE_Y + NICHE_WIDE, NICHE_Z + NICHE_TALL]];
 /// How far the panel sinks into the wall, and how far it then slides towards the window: a little of its edge stays
 /// in sight. And how thick it is.
 pub(super) const PANEL: [f32; 2] = [0.024, NICHE_WIDE - 0.004];
@@ -74,6 +74,12 @@ const fn block(lo: Vec3, hi: Vec3, mat: u8, round: f32, grain: f32) -> Block {
     Block { lo, hi, mat, round, grain }
 }
 
+/// The plate of a switch in the niche.
+const fn plate(which: usize) -> Block {
+    let [x, y, z] = SECRETS[which];
+    block([x, y - PLATE[0], z - PLATE[1]], [NICHE[1][0], y + PLATE[0], z + PLATE[1]], TRIM, 0.003, 0.02)
+}
+
 pub(super) const TOP: f32 = 0.75; // of the table
 const LEG: f32 = 0.715; // under its top
 const PAINT: f32 = 0.003;
@@ -82,7 +88,7 @@ const PAINT: f32 = 0.003;
 /// back or cast a shadow: the rays leave that out.
 pub(super) const TABLE_BLOCKS: usize = 9;
 pub(super) const TRACED: usize = TABLE_BLOCKS + 22;
-pub(super) const BLOCKS: [Block; TRACED + 16] = [
+pub(super) const BLOCKS: [Block; TRACED + 20] = [
     block([-0.45, -0.9, LEG], [0.45, 0.9, TOP], TABLE, 0.006, 0.02),
     block([-0.41, -0.86, 0.], [-0.345, -0.795, LEG], TABLE_UP, 0.005, 0.025),
     block([0.345, -0.86, 0.], [0.41, -0.795, LEG], TABLE_UP, 0.005, 0.025),
@@ -125,7 +131,7 @@ pub(super) const BLOCKS: [Block; TRACED + 16] = [
     block([0.879, 2.626, 0.62], [0.89, 2.642, 2.19], SPACER, 0.001, 0.12),
     block([0.07, 2.626, 0.62], [0.88, 2.642, 0.631], SPACER, 0.001, 0.12),
     block([0.07, 2.626, 2.179], [0.88, 2.642, 2.19], SPACER, 0.001, 0.12),
-    // Skirting boards, the window's handle, and the plate of the light switch.
+    // Skirting boards, the window's handle, and the plates of the light switches.
     block([-2., -2.5, 0.], [-1.986, 2.5, 0.08], TRIM, 0.005, 0.03),
     block([1.986, -2.5, 0.], [2., 2.5, 0.08], TRIM, 0.005, 0.03),
     block([-1.986, -2.5, 0.], [1.986, -2.486, 0.08], TRIM, 0.005, 0.03),
@@ -134,6 +140,10 @@ pub(super) const BLOCKS: [Block; TRACED + 16] = [
     block([0.026, 2.565, 1.3], [0.038, 2.594, 1.312], BRASS, 0.002, 0.03),
     block([0.024, 2.555, 1.2], [0.04, 2.567, 1.318], BRASS, 0.005, 0.03),
     block([SWITCH[0] - PLATE[0], ROOM[0][1], SWITCH[2] - PLATE[1]], [SWITCH[0] + PLATE[0], SWITCH[1], SWITCH[2] + PLATE[1]], TRIM, 0.003, 0.02),
+    plate(0),
+    plate(1),
+    plate(2),
+    plate(3),
 ];
 
 /// What stops the player: the walls, the table and, just before the window, the curtains' plane.
@@ -161,18 +171,24 @@ pub(super) const DRAWN: [[f32; 2]; 2] = [[-1.3, -0.46], [0.36, 1.3]];
 pub(super) const FOLDS: usize = 8;
 pub(super) const CLOTH_WIDE: f32 = 1.55;
 pub(super) const SEAM: f32 = 0.008;
-/// How near the player's eyes must be to take hold of one, of the star or of the light switch, and to keep it.
-pub(super) const REACH: f32 = 2.;
-pub(super) const HOLD: f32 = 2.8;
+/// How near the player must be to take hold of one, of the star or of a switch, and to keep it. Both are
+/// measured along the floor, or a table's top would be out of reach for whoever stands beside it.
+pub(super) const REACH: f32 = 1.;
+pub(super) const HOLD: f32 = 1.5;
 
 // ---------------------------------------------------------------- the light switch
 
 /// The middle of its plate's face, on the wall behind the player's start. They face away from the window
 /// to use it.
-pub(super) const SWITCH: Vec3 = [-1.2, ROOM[0][1] + 0.008, 1.15];
+pub(super) const SWITCH: Vec3 = [-1.2, ROOM[0][1] + PLATE_DEEP, 1.15];
 /// Half the plate's width and height, and how far beside it a hand still finds the rocker.
 pub(super) const PLATE: [f32; 2] = [0.043, 0.062];
 pub(super) const BESIDE: f32 = 0.06;
+/// The same for the four on the back of the niche, from the left as one looks at them.
+pub(super) const SECRETS: [Vec3; 4] = [secret(0), secret(1), secret(2), secret(3)];
+const fn secret(which: usize) -> Vec3 {
+    [NICHE_X + NICHE_DEEP - PLATE_DEEP, NICHE_Y + NICHE_WIDE * (1. - (which as f32 + 0.5) / 4.), NICHE_Z + 0.5 * NICHE_TALL]
+}
 
 // ---------------------------------------------------------------- the lamp
 
@@ -192,8 +208,8 @@ pub(super) const SUN: Vec3 = [25., 22.6, 19.];
 /// How wide it is: the radius of its disc a metre away, with some haze around it.
 pub(super) const SUN_R: f32 = 0.006;
 
-/// The camera's exposure and white balance by day and by night, when the room has only its lamp.
-pub(super) const EXPOSURE: [Vec3; 2] = [[6.3, 7.7, 9.9], [30., 40., 68.]];
+/// The camera's exposure and white balance for each light of the room: by day, by night, when there is only the lamp, and on a day without sun.
+pub(super) const EXPOSURE: [Vec3; LIGHTS] = [[6.3, 7.7, 9.9], [30., 40., 68.], [16., 17.6, 19.5]];
 
 /// What the clouds look like on average, and how much of the sky they cover: straight up, and as much more at the
 /// horizon, where one sees their sides. In the light of DAY in air.rs, as `outside` in interior.frag has them.
@@ -208,6 +224,13 @@ pub(super) fn sky(clear: Vec3, d: Vec3) -> Vec3 {
     }
     let cover = COVER[0] + COVER[1] * (1. - d[2]);
     [0, 1, 2].map(|i| (clear[i] + (CLOUD[i] - clear[i]) * cover) * SUN[i] / super::air::DAY[i])
+}
+
+/// The same while it rains: a grey pall that is brightest straight up, as the CIE has it, over a grey sea. Its colour is that of
+/// GREY in sky.glsl.
+pub(super) fn overcast(d: Vec3) -> Vec3 {
+    let k = if d[2] < 0. { 0.3 } else { (1. + 2. * d[2]) / 3. };
+    [1.42 * k, 1.5 * k, 1.58 * k]
 }
 
 pub(super) fn dot(a: Vec3, b: Vec3) -> f32 {

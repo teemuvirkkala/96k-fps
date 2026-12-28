@@ -4,6 +4,14 @@ All notable changes of [the interior page](README.md), which has versions of its
 [Semantic Versioning](https://semver.org/). The newest one here is what the build puts in the page's title.
 The game has [its own changelog](../../../CHANGELOG.md).
 
+## 0.14.0-alpha
+
+- A gear in the top-left corner shows where the options are. The new option Show HUD hides it, and the corner works without it too.
+- Curtains, the star, the pieces of the puzzle and the light switch are in reach from 1 metre in place of 2, measured along the floor. What one holds slips out of the hand at 1.5 metres in place of 2.8.
+- The hidden niche is at eye level.
+- The page can show rain ([how](README.md#the-rain)): a closed sky with a traced light of its own, drops that fall, splash and draw rings, wet wood and stone, and drops on the window that join, run down and bend the view. No phone has measured it yet.
+- The page grows by 6,286 bytes to 103,716.
+
 ## 0.13.0-alpha
 
 - A jigsaw puzzle of 32 pieces lies on the table, with three of them laid in its lower left corner. Within 2 metres, drag the others with a finger or with the mouse button held ([how](README.md#controls)). A piece falls into its place from 3 cm away and stays there.

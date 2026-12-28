@@ -50,14 +50,20 @@ void main() {
   } else if (mat == MAT_PANEL) {
     P.xz += vec2(J.z, -J.w);
   } else if (mat == MAT_ROCKER) {
-    // Tilted around its middle.
+    // Tilted around its middle: how far up from that a point is, and how far behind the plate.
+    bool niche = p.x > NICHE_X;
     vec4 lean = K[10];
+    if (niche) {
+      float leans = K[12][clamp(int((p.z + NICHE_Y + NICHE_WIDE) / NICHE_WIDE * 4.), 0, 3)];
+      lean = vec4(leans, sqrt(1. - leans * leans), NICHE_Z + .5 * NICHE_TALL, NICHE_X + NICHE_DEEP - PLATE_DEEP);
+    }
     mat2 turn = mat2(lean.y, lean.x, -lean.x, lean.y);
-    P.yz = lean.zw + turn * (p.yz - lean.zw);
-    N.yz = turn * n.yz;
+    vec2 at = lean.zw + turn * ((niche ? p.yx : p.yz) - lean.zw), to = turn * (niche ? n.yx : n.yz);
+    P = niche ? vec3(at.yx, p.z) : vec3(p.x, at);
+    N = niche ? vec3(to.yx, n.z) : vec3(n.x, to);
     if (uv.y == 0.) mat = MAT_BRASS;
   }
   // What is behind the panel would shine through its joints while it is shut.
-  if (J.z == 0. && (mat == MAT_NICHE || mat == MAT_PANEL && n.x > -.5)) P = vec3(0);
+  if (J.z == 0. && (mat == MAT_NICHE || mat == MAT_PANEL && n.x > -.5 || p.x > NICHE_X + .1)) P = vec3(0);
   gl_Position = V * vec4(P, 1);
 }

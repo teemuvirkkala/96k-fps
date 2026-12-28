@@ -129,6 +129,21 @@ if (room) {
         globalThis.edges = () => [at(0, DRAPE_WIDE - 1)[0], at(1, 0)[0]];
         // How the star is turned, and how far the niche is open.
         globalThis.dial = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_DIAL), 4)];
+        // Walk to a place in the interior, for a player who looks at the window or, `back`, away from it. All is in reach from a
+        // metre only, and how far whole frames go depends on how slow they are. Rust goes by the times of the keys, at most 250 ms at once.
+        globalThis.stand = async (x, z, back) => {
+          for (let i = 0; i < 40; i++) {
+            const [ex, , ez] = eye(), [right, ahead] = [x - ex, ez - z].map((far) => back ? -far : far), aside = Math.abs(ahead) < .06, far = aside ? right : ahead;
+            if (Math.abs(far) < .06) return;
+            const code = aside ? far > 0 ? 'KeyD' : 'KeyA' : far > 0 ? 'KeyW' : 'KeyS';
+            dispatchEvent(new KeyboardEvent('keydown', {code}));
+            // A timer would be late while software WebGL draws, and the step too long.
+            for (const end = performance.now() + Math.min(Math.abs(far) / 2.2 * 1000, 240); performance.now() < end;);
+            dispatchEvent(new KeyboardEvent('keyup', {code}));
+            await draw(1);
+          }
+          throw Error(`The player got to ${eye()}, not to ${[x, z]}`);
+        };
         // Where the puzzle's pieces lie, and where the boat is and whether it is there.
         globalThis.pieces = () => new Float32Array(e[memory].buffer, e[ptr](PTR_PIECES), 4 * PIECES);
         globalThis.boat = () => [...new Float32Array(e[memory].buffer, e[ptr](PTR_BOAT), 4)];
@@ -184,32 +199,36 @@ if (room) {
           await draw(1);
         }
       }, [x, 0, z]);
-      // The puzzle, from the right of the table, and all its pieces to their places. Then away from the window, where the boat comes, and to it.
+      // The puzzle: the pieces in reach from the left of the table go to their places, and then the others from its right. Then away from the window, where the boat comes, and to it.
       await page.evaluate(() => { globalThis.faced = [.34, -.1]; });
-      await face(null);
-      const [x, , z] = await page.evaluate(() => eye());
-      // Around the table's near end.
-      await go(x, 1.5);
-      await go(1, 1.5);
-      await go(.9, .1);
-      // So far down that a finger can take the nearest pieces too.
-      await face(.06, .75, .1);
-      await shot('puzzle');
+      const [x, , z] = await page.evaluate(() => eye()), signs = new Set();
       const before = await page.evaluate(() => boat()[3]);
-      const taken = await page.evaluate(async ([pointerType, homes]) => {
-        const sign = document.getElementById('g'), signs = new Set();
-        for (const [i, [a, b]] of homes.entries()) {
-          const [x, y] = pieces().subarray(4 * i);
-          if (Math.hypot(x - a, y - b) < 1e-3) continue;
-          const send = (type, x, y) => { const [clientX, clientY] = screen(x, .75, -y); document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 7, clientX, clientY})); };
-          send('pointerdown', x, y);
-          send('pointermove', a, b);
-          if (!signs.size) await draw(1), signs.add(sign.className);
-          send('pointerup', a, b);
-        }
-        for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
-        return [[...signs].join(), homes.filter(([a, b], i) => Math.hypot(pieces()[4 * i] - a, pieces()[4 * i + 1] - b) < 1e-3).length];
-      }, [options.hasTouch ? 'touch' : 'mouse', Array.from({length: PIECES}, (_, i) => [PUZZLE_X - ((i / PUZZLE_ACROSS | 0) + .5) * PIECE_TALL, PUZZLE_Y + (i % PUZZLE_ACROSS + .5) * PIECE_WIDE])]);
+      const homes = Array.from({length: PIECES}, (_, i) => [PUZZLE_X - ((i / PUZZLE_ACROSS | 0) + .5) * PIECE_TALL, PUZZLE_Y + (i % PUZZLE_ACROSS + .5) * PIECE_WIDE]);
+      for (const [side, out] of [[-.87, .5], [-.87, -.1], [.87, -.5], [.87, -.25]]) {
+        await face(null);
+        // Around the table's near end.
+        if (side > 0 && out == -.5) await go(-.87, 1.5), await go(.87, 1.5);
+        await go(side, out);
+        // So far down that a finger can take the nearest pieces too.
+        await face(.05 * Math.sign(side), .75, out);
+        if (out == .5) await shot('puzzle');
+        const sign = await page.evaluate(async ([pointerType, homes]) => {
+          const signs = [], [ex, , ez] = eye(), far = (x, y) => Math.hypot(x - ex, y + ez);
+          for (const [i, [a, b]] of homes.entries()) {
+            const [x, y] = pieces().subarray(4 * i);
+            if (Math.hypot(x - a, y - b) < 1e-3 || far(x, y) > .98 || far(a, b) > 1.45) continue;
+            const send = (type, x, y) => { const [clientX, clientY] = screen(x, .75, -y); document.querySelector('canvas').dispatchEvent(new PointerEvent(type, {pointerType, pointerId: 7, clientX, clientY})); };
+            send('pointerdown', x, y);
+            send('pointermove', a, b);
+            if (!signs.length) await draw(1), signs.push(document.getElementById('g').className);
+            send('pointerup', a, b);
+          }
+          for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1);
+          return signs;
+        }, [options.hasTouch ? 'touch' : 'mouse', homes]);
+        sign.forEach((name) => signs.add(name));
+      }
+      const laid = await page.evaluate((homes) => homes.filter(([a, b], i) => Math.hypot(pieces()[4 * i] - a, pieces()[4 * i + 1] - b) < 1e-3).length, homes);
       await shot('puzzle-whole');
       await face(0, 1.6, 9);
       const after = await page.evaluate(() => boat()[3]);
@@ -220,8 +239,8 @@ if (room) {
       await face(bx, by, bz);
       await page.evaluate(() => draw(3));
       await shot('boat');
-      console.log(name, 'puzzle:', taken[1], 'of', PIECES, 'pieces laid | held', taken[0], '| boat', before, after, still);
-      if (taken[1] != PIECES || !taken[0].includes('h')) fail('the puzzle is not whole');
+      console.log(name, 'puzzle:', laid, 'of', PIECES, 'pieces laid | held', [...signs].join(), '| boat', before, after, still);
+      if (laid != PIECES || ![...signs].some((name) => name.includes('h'))) fail('the puzzle is not whole');
       if (before || !after || !still) fail('the boat did not come');
       // Back to the start.
       await face(null);
@@ -253,16 +272,9 @@ if (room) {
     if (gone(from, near) < 1) fail('the player did not move');
     if (gone(near, far) > .05) fail('the wall did not stop the player');
     if (room == 'interior') {
-      // Back from the window and across until both curtains are in reach, then drag each edge to the middle.
+      // Back from the window and between the curtains, where both are in reach, then drag each edge to the middle.
       const [open, shut, near] = await page.evaluate(async (pointerType) => {
-        const go = async (code, n) => {
-          dispatchEvent(new KeyboardEvent('keydown', {code}));
-          for (; n; n--) await new Promise((r) => setTimeout(r, 250)), await draw(1);
-          dispatchEvent(new KeyboardEvent('keyup', {code}));
-          await draw(1);
-        };
-        await go('KeyS', 2);
-        await go('KeyD', 2);
+        await stand(0, -1.65);
         const open = edges(), near = [], sign = document.getElementById('g');
         for (const curtain of [0, 1]) {
           const side = curtain ? 1 : -1;
@@ -293,6 +305,7 @@ if (room) {
       if (!near.every((sign, i) => i % 2 ? sign.split(' ').includes('h') : options.hasTouch || sign == 'n')) fail('the sign of a curtain in reach:', near);
       await shot('curtains');
       // Look at the star and turn it by a quarter. Then try every order of colours, as the right one is a secret, look at the niche, and back.
+      await page.evaluate(async () => { await stand(-.9, -1.65), await stand(-.9, -.6); });
       await face(STAR_X, .78, -STAR_Y);
       const turned = await page.evaluate(async ([pointerType, x, z]) => {
         const [left, y] = screen(x, .78, z), turn = (quarters) => {
@@ -320,7 +333,11 @@ if (room) {
       const [, , deep, aside] = await page.evaluate(() => dial());
       console.log(name, 'star turned to', turned, '| niche open', aside.toFixed(2), 'm');
       if (turned != '0,1' || !(deep > .02 && aside > NICHE_WIDE - .01)) fail('the star did not open the niche');
+      await face(null);
+      await page.evaluate(async () => { await stand(-.9, -1.65), await stand(.6, -1.65); });
       await face(NICHE_X, NICHE_Z + NICHE_TALL / 2, -NICHE_Y - NICHE_WIDE / 2);
+      // Until the camera has it sharp.
+      await page.evaluate(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 250)), await draw(1); });
       await shot('niche');
       await face(null);
     }
@@ -350,7 +367,7 @@ if (room) {
         await go('KeyW', 6);
         await turn(-Math.PI / 2, 0);
         await go('KeyW', 6);
-        await go('KeyS', 1);
+        await stand(-1.2, 1.7, true);
         await turn(0, .25);
         const night = () => values()[K], day = night(), near = [], sign = document.getElementById('g');
         const [x, y] = screen(-1.2, 1.15, 2.49);

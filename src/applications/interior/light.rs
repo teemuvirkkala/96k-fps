@@ -3,24 +3,24 @@
 //! more in each and the noise falls. A point's result depends only on the pass and on what the
 //! pass before found, so any number of workers gives the same picture. When a curtain moves, the
 //! passes go on with the drape as it is then, and what the old ones found counts less and less.
-//! Every ray finds two lights, the day's and the lamp's. They never mix, so the page shows either one at once when the
-//! player flips the switch.
+//! Every ray finds three lights: that of a clear day, the lamp's, and that of an overcast day. They never mix, so the page shows
+//! any of them at once.
 use super::air::{self, Air};
 use super::charts::*;
 use super::drape::{Drape, Spot};
 use super::dial::CLOSED;
-use super::layout::{AIR_ROWS, AIR_SIDE, DIAL_FLOATS, LIGHT_FOUND, MAT_CURTAIN, NICHE_WIDE};
+use super::layout::{AIR_ROWS, AIR_SIDE, DIAL_FLOATS, LIGHTS, LIGHT_FOUND, MAT_CURTAIN, NICHE_WIDE};
 use super::math::*;
 use super::scene::*;
 use super::star::stain;
 
 /// What a pass finds for a point: its light by day, where that comes from as a direction weighted by
-/// brightness, both again by night, and 1, or all zeros for a point inside something.
+/// brightness, both again by night and without sun, and 1, or all zeros for a point inside something.
 pub(super) const FOUND: usize = LIGHT_FOUND;
 const SURE: usize = FOUND - 1;
-/// Light by day, and by night from the lamp alone.
-pub(super) type Lights = [Vec3; 2];
-const DARK: Lights = [[0.; 3]; 2];
+/// Light by day, by night from the lamp alone, and by day from an overcast sky.
+pub(super) type Lights = [Vec3; LIGHTS];
+const DARK: Lights = [[0.; 3]; LIGHTS];
 /// Rays of a point in each pass: to the lamp's shade, to the window and its curtains, and to everywhere else.
 const AT_SHADE: u32 = 4;
 const AT_WINDOW: u32 = 20;
@@ -285,7 +285,7 @@ impl Light {
             let veil = &atlas.charts[VEIL];
             let sun = sun * self.sun[veil.sunny(veil.across(p))] as f32 / 255.;
             let on = if front { THROUGH } else { ALBEDO[MAT_CURTAIN] };
-            return [0, 1].map(|n| {
+            return [0, 1, 2].map(|n| {
                 let sun = if n == 0 { sun } else { 0. };
                 [0, 1, 2].map(|i| ALBEDO[MAT_CURTAIN][i] * near[n][i] + THROUGH[i] * far[n][i] + on[i] * sun * SUN[i])
             });
@@ -303,13 +303,13 @@ impl Light {
         let sun = if facing > 0. { self.sun[chart.sunny(at)] as f32 / 255. * facing } else { 0. };
         // Through the cloth comes only a little.
         let left = if sun > 0. && self.drape.covers(p) { STRAIGHT } else { [1.; 3] };
-        [0, 1].map(|n| [0, 1, 2].map(|i| ALBEDO[chart.mat][i] * (light[n][i] + if n == 0 { SUN[i] * sun * left[i] } else { 0. })))
+        [0, 1, 2].map(|n| [0, 1, 2].map(|i| ALBEDO[chart.mat][i] * (light[n][i] + if n == 0 { SUN[i] * sun * left[i] } else { 0. })))
     }
 
     /// The light along a ray that met `hit`.
     fn seen(&self, atlas: &Atlas, o: Vec3, d: Vec3, (t, hit): (f32, Hit)) -> Lights {
         match hit {
-            Hit::Outside => [sky(air::clear(&self.air, d), d), [0.; 3]],
+            Hit::Outside => [sky(air::clear(&self.air, d), d), [0.; 3], overcast(d)],
             Hit::Chart(c) => self.sent(atlas, c, along(o, d, t)).map(|light| light.map(|x| x / PI)),
             Hit::Bulb => DARK, // `gather` asks for the lamp by itself
         }
@@ -362,7 +362,7 @@ impl Light {
             };
             let (t, hit) = trace(o, d, sqr(far), Some(&self.drape).filter(|_| folds.is_none()), open);
             if !met && (hit == Hit::Bulb || t >= sqr(far)) {
-                add(d, [[0.; 3], GLOW], facing / far, sqr(far));
+                add(d, [[0.; 3], GLOW, [0.; 3]], facing / far, sqr(far));
             }
         }
         // The inside of the shade gives almost as much, and is far too small for chance to find: through its opening.
@@ -511,7 +511,7 @@ pub(super) fn settle(atlas: &Atlas, [most, top]: [f32; 2], alone: bool, found: &
         }
         // Nothing stands close to the ceiling and the walls, so their light has no edges.
         if [ROOF, LEFT, RIGHT, NEAR, FAR_WALL].contains(&c) {
-            for n in 0..2 {
+            for n in 0..LIGHTS {
                 smooth_out(&mut light[chart.start..][..w * h], n, &known[chart.start..], w);
             }
         }
