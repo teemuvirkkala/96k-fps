@@ -1,6 +1,6 @@
 //! What the interior page has: a room of 4 by 5 metres, 2.6 metres tall, with one window
 //! behind two red curtains, and a dining table under the only lamp, with a glass star
-//! on it (star.rs) that opens a niche in the right wall (dial.rs), and the lamp's switch on the wall opposite the window (switch.rs). In metres with Z up.
+//! on it (star.rs) that opens a niche in the right wall (panel.rs), and the lamp's switch on the wall opposite the window (switch.rs). In metres with Z up.
 //! The mesh, the collision and the traced light all come from what stands here. How the
 //! curtains move is in cloth.rs.
 use super::collision::Solid;

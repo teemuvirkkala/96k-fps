@@ -390,9 +390,9 @@ test('whoever walks off lets go of the star', () => {
 
 // Someone at the puzzle, on the right of the table with the picture upright before them, who walks to a place of the room, faces another and moves pieces. Like in page.rs a pose is where a piece's middle is,
 // how high over the table, and how far it is turned.
-function atPuzzle(room = start(), from = [.85, -.4], fps = 60) {
+function atPuzzle(room = start(), from = [.85, -.4], fps = 60, now = 0) {
   const {e, floats} = room, all = floats(L.PTR_PIECES, 4 * L.PIECES + 4), frame = floats(L.PTR_FRAME, 20);
-  let now = 0, yaw = 0, pitch = 0;
+  let yaw = 0, pitch = 0;
   const pass = (seconds) => { let news = 0; for (const end = now + 1000 * seconds; now < end - 1;) news |= e.frame(now += 1000 / fps, 16 / 9); return news; };
   const turn = (to, up = 0) => { e.look(to - yaw, pitch - up, now); [yaw, pitch] = [to, up]; pass(.05); };
   const face = (x, y, z = .75) => { const [ex, ey, ez] = frame.subarray(16); turn(Math.atan2(x - ex, y + ez), Math.atan2(z - ey, Math.hypot(x - ex, y + ez))); };
@@ -941,6 +941,24 @@ test('rain gathers on the window as drops that join and run down, and dries when
   assert.ok(!clear && !over && wet > .5 && constants[4] == sun, 'the sun is back, and all is wet still');
   pass(200);
   assert.deepEqual([weather(), e.drops()], [[0, 0, 0], 0]);
+});
+
+test('the puzzle brings the boat however the star and the switches are, and nothing takes back the niche, the rain or the boat', () => {
+  const niche = atNiche(), {open, cross, take, ups, weather, dial} = niche;
+  open();
+  cross();
+  for (const which of [0, 2]) take(which, true);
+  niche.pass(20);
+  assert.deepEqual([ups(), weather()], [[1, 0, 1, 0], [1, 1, 1]]);
+  const wide = dial()[3], {go, turn, pass, loose, close, lay, boat} = atPuzzle(niche, null, 60, niche.clock());
+  // Both sides of the table, from the right wall around its near end.
+  turn(0);
+  for (const stop of [[[.85, .3]], [[.85, -.4]], [[.95, -1.4], [-.95, -1.4]], [[-.85, -.5]], [[-.85, .1]]]) turn(0), go(...stop), loose().filter(close).forEach(lay);
+  assert.deepEqual(loose(), []);
+  turn(Math.PI);
+  assert.equal(boat()[3], 1);
+  pass(1);
+  assert.deepEqual([ups(), weather(), dial()[3], boat()[3]], [[1, 0, 1, 0], [1, 1, 1], wide, 1]);
 });
 
 test('it rains alike on any frame rate', () => {

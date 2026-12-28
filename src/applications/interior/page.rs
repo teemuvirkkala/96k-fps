@@ -37,11 +37,13 @@ mod math;
 mod movement;
 mod outside;
 mod paint;
+mod panel;
 mod puzzle;
 mod scene;
 mod shore;
 mod sight;
 mod star;
+mod story;
 mod switch;
 mod weather;
 
@@ -57,10 +59,12 @@ use layout::*;
 use light::{Light, Lights, FOUND};
 use math::{cs, mn, mx, sn, Vec3};
 use movement::Player;
+use panel::Panel;
 use puzzle::Puzzle;
 use scene::*;
 use shore::Shore;
 use sight::Sight;
+use story::{Facts, Surprise, Wishes};
 use switch::{Rocker, Switch};
 use weather::Weather;
 
@@ -104,7 +108,7 @@ struct Room {
     curtains: [Curtain; 2],
     hand: Hand,
     switch: Switch,
-    // The four in the niche. The first one makes it rain.
+    // The four in the niche.
     secrets: [Rocker; 4],
     weather: Weather,
     glass: Glass,
@@ -118,14 +122,17 @@ struct Room {
     point: [f32; 2],
     // How far beside the star's middle the hand took it, from -1 for its left side to 1.
     beside: f32,
-    // The star, and whether the light has heard that the niche is open.
+    // What the things do to each other, as of the last tick.
+    wishes: Wishes,
+    // The star, the panel before the niche, and whether the light has heard that it is open.
     dial: Dial,
+    panel: Panel,
     opened: bool,
     // The puzzle, its pieces as the shader reads them, the boat likewise, and whether that has come.
     puzzle: Puzzle,
     pieces: [[f32; 4]; PIECES + 1],
     boat: [f32; BOAT_FLOATS],
-    landed: bool,
+    landed: Surprise,
     // What the puzzle's picture is taken with: a view and an eye, as in `frame`.
     print: [f32; FRAME_EYE_START + FRAME_EYE_LEN],
     // Which curtains moved since the last frame, and how they hung when the light last
@@ -173,12 +180,14 @@ static mut ROOM_STATE: Room = Room {
     plane: 0.,
     point: [0.; 2],
     beside: 0.,
+    wishes: Wishes::NONE,
     dial: Dial::NEW,
+    panel: Panel::NEW,
     opened: false,
     puzzle: Puzzle::NEW,
     pieces: [[0.; 4]; PIECES + 1],
     boat: [0.; BOAT_FLOATS],
-    landed: false,
+    landed: Surprise::NEW,
     print: [0.; FRAME_EYE_START + FRAME_EYE_LEN],
     moved: [false; 2],
     told: [[[[0.; 3]; cloth::COLS]; cloth::ROWS]; 2],
@@ -248,12 +257,18 @@ impl Room {
         for rocker in &mut self.secrets {
             self.turned |= rocker.tick();
         }
-        self.turned |= self.weather.tick(self.secrets[0].up);
+        self.wishes = Wishes::of(&self.facts());
+        self.panel.tick(self.wishes.niche);
+        self.turned |= self.weather.tick(self.wishes.rain);
         self.glass.tick(self.weather.falls());
         for (which, curtain) in self.curtains.iter_mut().enumerate() {
             let hand = if self.holds == Held::Cloth && self.hand.which == which { Some(&mut self.hand) } else { None };
             self.moved[which] |= curtain.tick(which, hand, self.player.pos);
         }
+    }
+
+    fn facts(&self) -> Facts {
+        Facts { secrets: [0, 1, 2, 3].map(|i| self.secrets[i].up), unlocked: self.dial.unlocked, whole: self.puzzle.whole() }
     }
 
     /// The rocker follows the hand that holds it, up and down. Every event asks for this as well as every tick, as a
@@ -350,7 +365,7 @@ impl Room {
         let (which, p) = if let Some(p) = switch::beside(eye, d) {
             (Held::Switch, p)
         } else {
-            let (which, p) = switch::inside(eye, d).filter(|_| self.dial.open())?;
+            let (which, p) = switch::inside(eye, d).filter(|_| self.panel.open())?;
             (Held::Secret(which), p)
         };
         if flat(along(p, eye, -1.)) < REACH { Some((which, p)) } else { None }
@@ -465,7 +480,7 @@ pub extern "C" fn init() -> usize {
     s.weather = Weather::NEW;
     s.glass.wipe();
     s.puzzle.scatter();
-    s.landed = false;
+    s.landed = Surprise::NEW;
     s.turn();
     s.count
 }
@@ -683,7 +698,8 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
         s.turn();
         news |= 8;
     }
-    let dial = s.dial.state(s.clock.part());
+    let (star, panel) = (s.dial.state(s.clock.part()), s.panel.state(s.clock.part()));
+    let dial = [star[0], star[1], panel[0], panel[1]];
     news |= ((dial[..2] != s.light.dial[..2]) as usize) << 4;
     s.light.dial = dial;
     if core::mem::take(&mut s.puzzle.moved) {
@@ -691,7 +707,7 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
         news |= 32;
     }
     // The niche knows its light ahead, and what it changes in the room is little: once is enough.
-    if s.dial.open() && !core::mem::replace(&mut s.opened, true) {
+    if s.panel.open() && !core::mem::replace(&mut s.opened, true) {
         news |= 2;
     }
     for (which, curtain) in s.curtains.iter().enumerate() {
@@ -721,11 +737,11 @@ pub extern "C" fn frame(now: f64, aspect: f32) -> usize {
     // The sea stands still while the page is paused, as the player does.
     let seconds = s.clock.ms() / 1000.;
     s.frame[FRAME_EYE_START + 3] = seconds as f32;
-    s.eye.look(at, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], &s.light.drape, [s.constants[9][3], s.constants[11][0]], s.dial.open(), seconds);
+    s.eye.look(at, &s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN], &s.light.drape, [s.constants[9][3], s.constants[11][0]], s.panel.open(), seconds);
     outside::sea(seconds, &mut s.sea);
-    // Once the puzzle is whole the boat is there, but nobody sees it come: not while any part of the window is in the picture.
-    s.landed |= s.puzzle.whole() && !Sight::faces(&s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN]);
-    s.boat = boat::float(&s.sea, s.landed);
+    // Nobody sees the boat come: not while any part of the window is in the picture.
+    let there = s.landed.there(s.wishes.boat, Sight::faces(&s.frame[FRAME_VIEW_START..FRAME_VIEW_START + FRAME_VIEW_LEN]));
+    s.boat = boat::float(&s.sea, there);
     news
 }
 

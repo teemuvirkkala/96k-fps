@@ -1,5 +1,5 @@
 //! The light switch: a white rocker in a plate. Down is day with the lamp off, up is night with the lamp on. It is
-//! flipped as the curtains are drawn: the hand takes hold of it and moves up or down. The niche (dial.rs) has four more like it.
+//! flipped as the curtains are drawn: the hand takes hold of it and moves up or down. The niche (panel.rs) has four more like it.
 use super::charts::{turned, vertex};
 use super::clock::DT;
 use super::geometry::Triangles;
