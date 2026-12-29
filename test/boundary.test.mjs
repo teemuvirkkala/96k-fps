@@ -365,9 +365,9 @@ test('each page without the game builds from its own files alone, to the same by
       assert.match(await adding(page, 'src/applications/walkable/page.rs', '\n#[path = "../../modules/animation/door.rs"]\nmod door;\n'), /couldn't read .*animation\/door\.rs/);
       assert.match(await adding(page, 'src/applications/walkable/page.js', "\nimport '../../modules/post/post.js';\n"), /Could not resolve "\.\.\/\.\.\/modules\/post\/post\.js"/);
     }),
-    t.test('the interior page has six modules and no assets', async t => {
+    t.test('the interior page has seven modules and no assets', async t => {
       const page = alone(t, 'interior');
-      assert.deepEqual(readdirSync(join(page.dir, 'src/modules')).sort(), ['collision', 'environment', 'input', 'lighting', 'movement', 'post']);
+      assert.deepEqual(readdirSync(join(page.dir, 'src/modules')).sort(), ['collision', 'environment', 'input', 'lighting', 'movement', 'post', 'targets']);
       assert.deepEqual(readdirSync(join(page.dir, 'src/applications')), ['interior']);
       assert.ok(!existsSync(join(page.dir, 'assets')));
       assert.equal(await page.build(), '');

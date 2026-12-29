@@ -158,7 +158,8 @@ no two need each other ([ADR-0114](../adr/0114-modules-by-concern.md)).
 | `materials/` | the material generator and encoder, and larger maps from a worker | – | the game, the core page |
 | `lighting/` | lamps, their coverage, baked light and contact map, and [basic light](../../src/modules/lighting/basic.glsl) without a level | environment | all but the minimal page |
 | `shadows/` | shadow maps of the lamps | lighting | the game, the core page |
-| `post/` | multisampling, bloom, tone mapping, FXAA and grain | lighting | the game, the core and the interior page |
+| `targets/` | texture attachments and matching colour and depth renderbuffers | – | the game, the core and the interior page |
+| `post/` | multisampling, bloom, tone mapping, FXAA and grain | lighting, targets | the game, the core and the interior page |
 | `animation/` | a door that lifts. The application says when | collision, movement | the game, the core page |
 | [`level/`](#the-level-module) | a level's state, mesh, rays, room shaders and renderer | collision, movement, environment, materials, lighting, animation | the game, the core page |
 | [`audio/`](#the-audio-module) | sound effects from cues | – | the game |

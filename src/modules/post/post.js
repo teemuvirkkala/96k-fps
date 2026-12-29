@@ -7,6 +7,7 @@
 // targets (or with #ldr in the address) the scene's shaders tone map into RGBA8 and
 // the resolve goes straight to the canvas.
 import {start} from '../../core/render.js';
+import {attachTexture, resizeScene} from '../targets/targets.js';
 /* global PV, PF, DIAGNOSTICS */
 
 export const postProgram = (gl) => start(gl, PV, PF);
@@ -34,19 +35,13 @@ export function createPost(gl, program) {
     gl.texParameteri(D, gl.TEXTURE_MIN_FILTER, unit == 7 ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
     gl.texParameteri(D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, D, t, 0);
+    attachTexture(gl, f, D, t);
     return f;
   });
   let size = '';
   const resize = (w, h) => {
     const f = hdr ? gl.RGBA16F : gl.RGBA8, samples = Math.min(4, gl.getInternalformatParameter(RB, f, gl.SAMPLES)[0] | 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, scene);
-    [[colour, f, gl.COLOR_ATTACHMENT0], [depth, gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].forEach(([r, f, a]) => {
-      gl.bindRenderbuffer(RB, r);
-      gl.renderbufferStorageMultisample(RB, samples, f, w, h);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, a, RB, r);
-    });
+    resizeScene(gl, scene, colour, depth, f, samples, w, h);
     for (let i = 0; hdr && i < 3; i++) {
       gl.activeTexture(gl.TEXTURE6 + i);
       gl.texImage2D(D, 0, gl.RGBA16F, i ? w + 3 >> 2 : w, i ? h + 3 >> 2 : h, 0, gl.RGBA, gl.HALF_FLOAT, null);

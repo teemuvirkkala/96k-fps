@@ -235,15 +235,29 @@ pub extern "C" fn encode_layer(size: i32, layer: i32, etc: bool) -> i32 {
 
 // ------------------------------------------------------------ the core page
 
-const core = (shadows, post) => [
-  modules(LEVEL, ['level', ...shadows ? ['shadows'] : [], ...post ? ['post'] : [], 'input']),
+// Measure targets with a multisampled LDR scene resolved straight to the canvas.
+const ldr = `import {resizeScene} from '../../modules/targets/targets.js';
+function createPost(gl) {
+  const scene = gl.createFramebuffer(), colour = gl.createRenderbuffer(), depth = gl.createRenderbuffer();
+  let size;
+  return {scene, fit(w, h) {
+    if (size != w + 'x' + h) resizeScene(gl, scene, colour, depth, gl.RGBA8, 4, w, h);
+    size = w + 'x' + h;
+  }, draw(w, h) {
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  }};
+}
+`;
+const core = (shadows, post, targets = false) => [
+  modules(LEVEL, ['level', ...shadows ? ['shadows'] : [], ...post ? ['post'] : targets ? ['targets'] : [], 'input']),
   [BUILD, "shaders: {FS: 'room.frag', DF: 'depth.frag', PF: 'post.frag', VS: 'room.vert', SV: 'shadow.vert', PV: 'post.vert'},",
     `shaders: {FS: 'room.frag', DF: 'depth.frag', ${post ? "PF: 'post.frag', " : ''}VS: 'room.vert', ${shadows ? "SV: 'shadow.vert', " : ''}${post ? "PV: 'post.vert'" : ''}},`],
   [CORE, '{shadow: shadowProgram(gl), post: postProgram(gl)}', `{${[shadows && 'shadow: shadowProgram(gl)', post && 'post: postProgram(gl)'].filter(Boolean).join(', ')}}`],
-  [CORE, '() => {}, createShadows, createPost)', `() => {}${post ? `, ${shadows ? 'createShadows' : '0'}, createPost` : shadows ? ', createShadows' : ''})`],
+  [CORE, '() => {}, createShadows, createPost)', `() => {}${post || targets ? `, ${shadows ? 'createShadows' : '0'}, createPost` : shadows ? ', createShadows' : ''})`],
   ...shadows ? [] : drop(CORE, "import {createShadows, shadowProgram} from '../../modules/shadows/shadows.js';\n"),
   // Without targets of its own, the scene needs the canvas's depth and antialiasing.
-  ...post ? [] : [...drop(CORE, "import {createPost, postProgram} from '../../modules/post/post.js';\n"), [CORE, ', antialias: false, depth: false', '']],
+  ...post ? [] : targets ? [[CORE, "import {createPost, postProgram} from '../../modules/post/post.js';\n", ldr]] : [...drop(CORE, "import {createPost, postProgram} from '../../modules/post/post.js';\n"), [CORE, ', antialias: false, depth: false', '']],
 ];
 
 // ------------------------------------------------------------ the builds
@@ -263,8 +277,9 @@ export const BUILDS = {
     files: {'materials.bin': () => Buffer.concat([shippedMaterial(1).bytes, Buffer.alloc(9)])}},
   core: {page: 'core', edits: [], without: []},
   'core, no shadows': {page: 'core', edits: core(false, true), without: ['shadows']},
-  'core, no post': {page: 'core', edits: core(true, false), without: ['post']},
-  'core, neither': {page: 'core', edits: core(false, false), without: ['shadows', 'post']},
+  'core, targets': {page: 'core', edits: core(true, false, true), without: ['post']},
+  'core, no post': {page: 'core', edits: core(true, false), without: ['post', 'targets']},
+  'core, neither': {page: 'core', edits: core(false, false), without: ['shadows', 'post', 'targets']},
 };
 
 // A row for each module: the build with it, the one without, and what the difference holds
@@ -279,7 +294,8 @@ export const PAIRS = [
   ['audio', 'audio', 'walkable', 'one sound'],
   ['materials', 'materials', 'walkable', "one recipe and its texture lookups, less the shader's own pattern"],
   ['shadows', 'core', 'core, no shadows', 'the lookups in the light'],
-  ['post', 'core', 'core, no post', ''],
+  ['targets', 'core, targets', 'core, no post', 'multisampled scene and canvas blit'],
+  ['post', 'core', 'core, targets', ''],
   ['shadows and post', 'core', 'core, neither', ''],
 ];
 

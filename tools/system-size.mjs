@@ -17,7 +17,7 @@ import {OPTIMIZE} from './wasm.mjs';
 // level's.
 const systems = [
   ['Loader', 3, 5, {'HTML and boot': 'core', 'Loading screen': 'game', 'JS glue': 'core', 'Wasm metadata': 'core'}],
-  ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Shadow maps': 'shadows', 'Bloom and resolve': 'post',
+  ['Engine core', 15, 20, {'Shared code': 'core', 'Drawing helpers': 'core', 'World construction': 'level', 'Renderer': 'level', 'Shadow maps': 'shadows', 'Render targets': 'targets', 'Bloom and resolve': 'post',
     'Game passes': 'game', 'Reflections': 'game', 'Level state': 'level', 'Collision': 'collision', 'Movement': 'movement', 'Doors': 'animation',
     'Movement controls': 'input', 'Start, tick and frame': 'mixed', 'Init and lighting': 'lighting', 'Island': 'module', 'Airlock lock': 'game'}],
   ['Textures', 6, 10, {'Material generator': 'materials', 'Texture encoder': 'materials', 'Progressive textures': 'materials'}],
@@ -30,7 +30,7 @@ const systems = [
 ];
 
 const modules = {
-  'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'shadows.js': 'Shadow maps', 'post.js': 'Bloom and resolve', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
+  'refine.js': 'Progressive textures', 'render.js': 'Drawing helpers', 'island.js': 'Island', 'hack.js': 'Airlock lock', 'renderer.js': 'Renderer', 'scene.js': 'Renderer', 'shadows.js': 'Shadow maps', 'targets.js': 'Render targets', 'post.js': 'Bloom and resolve', 'reflections.js': 'Reflections', 'passes.js': 'Game passes', 'programs.js': 'Game passes', 'effects.js': 'Frame feedback', 'voices.js': 'Playback', 'audio.js': 'When sounds play',
   'input.js': 'Input and menus', 'walk.js': 'Movement controls', 'page.js': 'JS glue', 'overlay.js': 'Weapon overlay', 'hud.js': 'HUD', 'load.js': 'Loading screen',
   'bolt.js': 'Bolts', 'weapons.js': 'Weapon helpers', '<define:WEAPON_ANCHORS>': 'Anchors',
   '<define:WEAPON_ROWS>': 'Weapon rows', '<define:RECOIL_TRACKS>': 'Recoil tracks',
